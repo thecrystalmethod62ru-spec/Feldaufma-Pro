@@ -376,6 +376,7 @@ final class RouteSketch extends View {
   }
   Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setTextSize(10*d);p.setStrokeWidth(d);
   java.util.ArrayList<android.graphics.RectF> occupied=new java.util.ArrayList<>();
+  for(DimensionHit hit:dimensionHits)occupied.add(new android.graphics.RectF(hit.bounds));
   Double previous=null;
   for(Double station:boundaries){
    if(previous!=null){
@@ -394,13 +395,22 @@ final class RouteSketch extends View {
       float halfW=Math.abs(ux)*(w/2+3*d)+Math.abs(uy)*12*d;
       float halfH=Math.abs(uy)*(w/2+3*d)+Math.abs(ux)*12*d;
       android.graphics.RectF bounds=new android.graphics.RectF();
-      for(int lane=0;lane<12;lane++){
-       offset=(25+lane*19)*d;
+      boolean foundLane=false;
+      for(int lane=0;lane<24;lane++){
+       // Prefer the existing side, but try the opposite side before moving farther away.
+       offset=(25+(lane/2)*19)*d*(lane%2==0?1:-1);
        float cx=(ax+bx)/2+nx*offset,cy=(ay+by)/2+ny*offset;
        bounds.set(cx-halfW,cy-halfH,cx+halfW,cy+halfH);
+       if(bounds.left<4*d||bounds.top<4*d||bounds.right>getWidth()-4*d||bounds.bottom>getHeight()-4*d)continue;
        boolean collision=false;
        for(android.graphics.RectF other:occupied)if(android.graphics.RectF.intersects(bounds,other)){collision=true;break;}
-       if(!collision)break;
+       if(!collision){foundLane=true;break;}
+      }
+      if(!foundLane){
+       // Retain a visible, draggable dimension if the viewport is too crowded.
+       offset=25*d;
+       float cx=(ax+bx)/2+nx*offset,cy=(ay+by)/2+ny*offset;
+       bounds.set(cx-halfW,cy-halfH,cx+halfW,cy+halfH);
       }
       String dimensionKey=Double.toString(previous)+":"+Double.toString(station);
       Float manual=dimensionOffsets.get(dimensionKey);
@@ -1115,7 +1125,7 @@ final class RouteSketch extends View {
      if(!overlap){tx=originalX+dx;ty=originalY+dy;placed=true;break;}
     }
     if(!placed){bounds.set(original);tx=originalX;ty=originalY;}
-    if(placed&&Math.abs(ty-originalY)>density){paint.setColor(darkPalette()?0xff657773:0xff879391);paint.setStrokeWidth(density);c.drawLine(originalX,originalY,tx,ty,paint);}
+    if(placed&&Math.hypot(tx-originalX,ty-originalY)>density){paint.setColor(darkPalette()?0xff657773:0xff879391);paint.setStrokeWidth(density);c.drawLine(originalX,originalY,tx,ty,paint);}
    }
    dimensionHits.add(new DimensionHit(key,bounds,0,0,0));
    c.save();c.translate(tx,ty);c.rotate(angle);
