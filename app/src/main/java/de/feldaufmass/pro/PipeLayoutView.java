@@ -61,8 +61,9 @@ public final class PipeLayoutView extends View {
         for(PipeLayout.Pipe pipe:pipes){leftExtent=Math.max(leftExtent,-pipe.offset+pipe.diameter/2);rightExtent=Math.max(rightExtent,pipe.offset+pipe.diameter/2);above=Math.max(above,pipe.bedding+pipe.diameter);}
         float annotationGutter=technicalSheet?Math.min(96*density,getWidth()*.24f):pad;
         scale=(float)Math.min((getWidth()-pad-annotationGutter)/(leftExtent+rightExtent),(getHeight()-2*pad)/above);
+        if(technicalSheet)scale=Math.min(scale,(float)(getHeight()*.72/above));
         if(dragged>=0&&dragScale>0){scale=dragScale;cx=dragCx;bottom=dragBottom;}
-        else{cx=(pad+getWidth()-annotationGutter)/2f+(float)((leftExtent-rightExtent)*scale/2);bottom=getHeight()-pad;}
+        else{cx=(pad+getWidth()-annotationGutter)/2f+(float)((leftExtent-rightExtent)*scale/2);bottom=technicalSheet?(getHeight()+(float)(above*scale))/2f:getHeight()-pad;}
         if(!Float.isFinite(scale)||scale<=0)return;
         float left=cx-(float)(width*scale/2),right=cx+(float)(width*scale/2),top=bottom-(float)(depth*scale);
         texture(c,left,top,right,bottom,ProfileMaterialRenderer.Pattern.BACKFILL);
@@ -119,6 +120,7 @@ public final class PipeLayoutView extends View {
         }
         p.setTextSize(11*getResources().getDisplayMetrics().scaledDensity);
         float widthY=top-pad*.28f,depthX=left-pad*.55f;
+        if(technicalSheet){float shoulder=Math.min(28*density,Math.max(12*density,(right-left)*.35f));depthX=Math.max(8*density,Math.min(left-(float)(cutLeft*scale),left-shoulder)-8*density);}
         p.setColor(0xffcbd6d5);p.setStrokeWidth(Math.max(.6f,density*.55f));
         c.drawLine(left,top,left,widthY-3*density,p);
         c.drawLine(right,top,right,widthY-3*density,p);

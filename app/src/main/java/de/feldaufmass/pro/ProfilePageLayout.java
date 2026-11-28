@@ -30,7 +30,7 @@ final class ProfilePageLayout {
   fullCross=new PipeLayoutView(context);profileCenter.addView(fullCross,new LinearLayout.LayoutParams(-1,0,1));profileWork.setOrientation(LinearLayout.VERTICAL);
   profileInfo=new LinearLayout(context);profileInfo.setOrientation(1);profileInfo.setPadding(dp(4),dp(3),dp(4),dp(3));android.graphics.drawable.GradientDrawable parameterFrame=editorShape(Color.BLACK,2);parameterFrame.setStroke(dp(1),0xff008b93);profileInfo.setBackground(parameterFrame);
   profileInfoScroll=new ScrollView(context);profileInfoScroll.addView(profileInfo);profileInfoScroll.setFillViewport(true);profileWork.addView(profileInfoScroll,new LinearLayout.LayoutParams(-1,0,2));
-  profileDimensions=sheetText("",11,false);profileDimensions.setTextColor(0xff28d5c7);TextView parameterTitle=sheetText("Parameter",12,true);parameterTitle.setTextColor(0xff28d5c7);profileInfo.addView(parameterTitle);profileInfo.addView(profileDimensions);profileDimensions.setPadding(dp(4),dp(3),dp(4),dp(3));android.graphics.drawable.GradientDrawable dimensionFrame=editorShape(Color.BLACK,4);dimensionFrame.setStroke(dp(1),0xff008b93);profileDimensions.setBackground(dimensionFrame);profileDimensions.setVisibility(View.GONE);
+  profileDimensions=sheetText("",11,false);profileDimensions.setTextColor(0xff28d5c7);TextView parameterTitle=sheetText("Parameter",12,true);parameterTitle.setTextColor(0xff28d5c7);parameterTitle.setPadding(dp(4),dp(3),dp(4),dp(3));parameterTitle.setBackgroundColor(0xff102628);profileInfo.addView(parameterTitle);profileInfo.addView(profileDimensions);profileDimensions.setPadding(dp(4),dp(3),dp(4),dp(3));android.graphics.drawable.GradientDrawable dimensionFrame=editorShape(Color.BLACK,4);dimensionFrame.setStroke(dp(1),0xff008b93);profileDimensions.setBackground(dimensionFrame);profileDimensions.setVisibility(View.GONE);
   profileMaterial=sheetText("",11,false);profileMaterial.setTextColor(0xffcbd6d5);profileInfo.addView(profileMaterial);profileMaterial.setPadding(dp(4),dp(3),dp(4),dp(3));
   LinearLayout parameterRows=new LinearLayout(context);parameterRows.setOrientation(LinearLayout.VERTICAL);
   profileInfo.addView(parameterRows,1,new LinearLayout.LayoutParams(-1,-2));
@@ -105,7 +105,7 @@ final class ProfilePageLayout {
   LinearLayout profileActions=new LinearLayout(context);profilePage.addView(profileActions,new LinearLayout.LayoutParams(-1,dp(40)));
   for(Button b:new Button[]{editSectionProfile,baseSettings}){android.graphics.drawable.Drawable icon=b.getCompoundDrawables()[1];b.setCompoundDrawables(icon,null,null,null);b.setMinHeight(0);b.setMinimumHeight(0);b.setTextSize(12);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(6),0,dp(6),0);}
   profileInfo.addView(editSectionProfile,new LinearLayout.LayoutParams(-1,dp(26)));
-  TextView catalogTitle=sheetText("Profilkatalog",12,true);catalogTitle.setTextColor(0xff28d5c7);profileCatalog.addView(catalogTitle);
+  TextView catalogTitle=sheetText("Profilkatalog",12,true);catalogTitle.setTextColor(0xff28d5c7);catalogTitle.setPadding(dp(4),dp(3),dp(4),dp(3));catalogTitle.setBackgroundColor(0xff102628);profileCatalog.addView(catalogTitle);
   Button standard=new Button(context);standardCard=standard;style.accept(standard,true);standard.setText("Standardprofil");configureAction(standard);standard.setOnClickListener(v->baseSettings.performClick());catalogRow(standard,true);profileCatalog.addView(standard,catalogParams(36));
   Button section=new Button(context);sectionCard=section;style.accept(section,false);section.setText("Abschnitt");configureAction(section);section.setOnClickListener(v->editSectionProfile.performClick());catalogRow(section,false);profileCatalog.addView(section,catalogParams(36));
   savedProfiles=new LinearLayout(context);savedProfiles.setOrientation(LinearLayout.VERTICAL);profileCatalog.addView(savedProfiles);
@@ -123,9 +123,10 @@ final class ProfilePageLayout {
  void bindSavedProfiles(java.util.List<ProfileTemplateStore.Template> templates,Runnable add,java.util.function.Consumer<ProfileTemplateStore.Template> choose){
   if(savedProfiles==null)return;
   savedProfiles.removeAllViews();
+  int profileNumber=2;
   for(ProfileTemplateStore.Template template:templates){
    Button row=new Button(context);configureAction(row);catalogRow(row,false);
-   row.setText(template.label());row.setSingleLine(false);row.setMaxLines(2);row.setEllipsize(android.text.TextUtils.TruncateAt.END);
+   row.setText("R"+(profileNumber++)+" · "+template.label());row.setSingleLine(false);row.setMaxLines(2);row.setEllipsize(android.text.TextUtils.TruncateAt.END);
    savedProfiles.addView(row,catalogParams(36));row.setOnClickListener(v->choose.accept(template));
   }
   Button addButton=new Button(context);configureAction(addButton);addButton.setText("+ Profil speichern");catalogRow(addButton,false);addButton.setTextColor(0xff28d5c7);
@@ -141,7 +142,7 @@ final class ProfilePageLayout {
  }
  void updateCatalog(String standard,String section,boolean sectionSelected){
   if(standardCard==null||sectionCard==null)return;
-  standardCard.setText("Standardprofil\n"+standard);
+  standardCard.setText("R1 · Standardprofil\n"+standard);
   sectionCard.setText(section==null?"Abschnitt auswählen":section);
   catalogRow(standardCard,!sectionSelected);catalogRow(sectionCard,sectionSelected);
  }
