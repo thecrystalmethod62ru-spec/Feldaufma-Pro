@@ -46,7 +46,10 @@ final class ProfilePageLayout {
    pipeValue.setText(pipes.isEmpty()?"—":android.text.TextUtils.join(", ",names));
    bedValue.setText(pipes.isEmpty()?"—":Math.abs(max-min)<1e-8?String.format(java.util.Locale.GERMANY,"%.2f m",min):String.format(java.util.Locale.GERMANY,"%.2f–%.2f m",min,max));
    String material=profileMaterial.getText().toString();
-   surfaceValue.setText(material.startsWith("Oberfläche: ")?material.substring(12):material);
+   String surface=material.startsWith("Oberfläche: ")?material.substring(12):material;
+   double deck=fullCross.profileDeck(),base=fullCross.profileBase();
+   if(deck>0||base>0)surface+="\n"+String.format(java.util.Locale.GERMANY,"%.2f / %.2f m",deck,base);
+   surfaceValue.setText(surface);
   };
   android.text.TextWatcher refreshWatcher=new android.text.TextWatcher(){
    public void beforeTextChanged(CharSequence s,int start,int count,int after){}
@@ -126,7 +129,7 @@ final class ProfilePageLayout {
   int profileNumber=2;
   for(ProfileTemplateStore.Template template:templates){
    Button row=new Button(context);configureAction(row);catalogRow(row,false);
-   row.setText("R"+(profileNumber++)+" · "+template.label());row.setSingleLine(false);row.setMaxLines(2);row.setEllipsize(android.text.TextUtils.TruncateAt.END);
+   profileIndicator(row,false);row.setText("R"+(profileNumber++)+" · "+template.label());row.setSingleLine(false);row.setMaxLines(2);row.setEllipsize(android.text.TextUtils.TruncateAt.END);
    savedProfiles.addView(row,catalogParams(36));row.setOnClickListener(v->choose.accept(template));
   }
   Button addButton=new Button(context);configureAction(addButton);addButton.setText("+ Profil speichern");catalogRow(addButton,false);addButton.setTextColor(0xff28d5c7);
@@ -145,9 +148,24 @@ final class ProfilePageLayout {
   standardCard.setText("R1 · Standardprofil\n"+standard);
   sectionCard.setText(section==null?"Abschnitt auswählen":section);
   catalogRow(standardCard,!sectionSelected);catalogRow(sectionCard,sectionSelected);
+  profileIndicator(standardCard,!sectionSelected);profileIndicator(sectionCard,sectionSelected);
  }
  private LinearLayout.LayoutParams catalogParams(int height){
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(height));lp.setMargins(0,dp(1),0,dp(1));return lp;
+ }
+ private void profileIndicator(Button button,boolean selected){
+  android.graphics.drawable.Drawable indicator=new android.graphics.drawable.Drawable(){
+   private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+   @Override public void draw(android.graphics.Canvas canvas){
+    float x=getBounds().exactCenterX(),y=getBounds().exactCenterY(),radius=Math.min(getBounds().width(),getBounds().height())*.38f;
+    paint.setColor(selected?0xff28d5c7:0xff879a99);paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,dp(1)));canvas.drawCircle(x,y,radius,paint);
+    if(selected){paint.setStyle(android.graphics.Paint.Style.FILL);canvas.drawCircle(x,y,radius*.48f,paint);}
+   }
+   @Override public void setAlpha(int alpha){paint.setAlpha(alpha);}
+   @Override public void setColorFilter(android.graphics.ColorFilter filter){paint.setColorFilter(filter);}
+   @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+  };
+  indicator.setBounds(0,0,dp(14),dp(14));button.setCompoundDrawables(indicator,null,null,null);button.setCompoundDrawablePadding(dp(4));
  }
  private void catalogRow(Button b,boolean selected){
   configureAction(b);b.setTextSize(10);b.setIncludeFontPadding(false);b.setSingleLine(false);b.setMaxLines(2);b.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -165,7 +183,7 @@ final class ProfilePageLayout {
   TextView value=sheetText("—",11,true);value.setTextColor(Color.WHITE);value.setGravity(android.view.Gravity.END);
   row.addView(key,new LinearLayout.LayoutParams(0,-2,1));value.setMaxLines(2);value.setEllipsize(android.text.TextUtils.TruncateAt.END);row.addView(value,new LinearLayout.LayoutParams(0,-2,1));
   TextView arrow=sheetText("›",14,true);arrow.setTextColor(0xff28d5c7);arrow.setGravity(android.view.Gravity.CENTER);row.addView(arrow,new LinearLayout.LayoutParams(dp(12),-2));
-  parent.addView(row,new LinearLayout.LayoutParams(-1,dp(22)));
+  parent.addView(row,new LinearLayout.LayoutParams(-1,dp(name.equals("Oberbau")?34:22)));
   View rule=new View(context);rule.setBackgroundColor(0xff263b3d);parent.addView(rule,new LinearLayout.LayoutParams(-1,dp(1)));
   return value;
  }

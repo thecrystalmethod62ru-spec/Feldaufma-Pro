@@ -44,6 +44,8 @@ public final class PipeLayoutView extends View {
     }
     double profileWidth(){return width;}
     double profileDepth(){return depth;}
+    double profileDeck(){return deck;}
+    double profileBase(){return base;}
     List<PipeLayout.Pipe> profilePipes(){return new ArrayList<>(pipes);}
     public String dimensionSummary(){return String.format(java.util.Locale.GERMANY,"Breite: %.2f m\nTiefe: %.2f m",width,depth);}
     public void setSelection(Selection selection){this.selection=selection;}
