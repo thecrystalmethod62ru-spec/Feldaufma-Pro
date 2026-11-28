@@ -1298,6 +1298,15 @@ public class MainActivity extends Activity {
   b.setTextColor(selected?0xff28d5c7:0xffe6efee);
   b.setSelected(selected);
  }
+ /** Shared borderless toolbar style; leaves icon bounds, text size and layout intact. */
+ void styleFramelessTool(Button b,boolean active){
+  b.setBackgroundTintList(null);
+  android.graphics.drawable.GradientDrawable surface=editorShape(active?0xff103638:Color.BLACK,0);
+  b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3328d5c7),surface,null));
+  int color=active?0xff28d5c7:0xffe6efee;
+  b.setTextColor(color);b.setSelected(active);
+  for(android.graphics.drawable.Drawable icon:b.getCompoundDrawables())if(icon!=null)icon.setTint(color);
+ }
  void styleEditorButton(Button b,boolean primary){
   b.setAllCaps(false);b.setTextSize(primary?15:12);b.setTextColor(Color.WHITE);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(4),dp(4),dp(4),dp(4));b.setBackgroundTintList(null);
   b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3312665f),proButtonShape(primary),null));
@@ -1497,16 +1506,14 @@ public class MainActivity extends Activity {
   String[] modeLabels={"Auswählen","Zeichnen","Bearbeiten","Maße"},modeIcons={"cursor","pencil","nodes","measure"};
   int[] modeValues={2,0,2,1};
   java.util.function.IntConsumer highlightTool=active->{for(int k=0;k<modeTools.length;k++){
-   Button tool=modeTools[k];boolean selected=k==active;
-   styleEditorButton(tool,selected);
-   if(getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT){
-    android.graphics.drawable.GradientDrawable bg=editorShape(selected?0xff008b93:Color.BLACK,2);bg.setStroke(dp(1),0xff008b93);tool.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3328d5c7),bg,null));tool.setTextSize(9);tool.setPadding(dp(1),0,dp(1),0);tool.setIncludeFontPadding(false);
-   }
+   styleFramelessTool(modeTools[k],k==active);
   }};
   for(int k=0;k<modeTools.length;k++){final int index=k;Button tool=modeTools[k];styleEditorButton(tool,false);compactToolIcon(tool,modeLabels[k],modeIcons[k]);tools.addView(tool,new LinearLayout.LayoutParams(0,dp(54),1));tool.setOnClickListener(v->{route.selectionOnly=index==0;mode.setSelection(modeValues[index]);highlightTool.accept(index);if(index==3)showFullscreenMeasures(route);});}
   highlightTool.accept(mode.getSelectedItemPosition()==0?1:mode.getSelectedItemPosition()==1?3:2);
-  for(Button tool:new Button[]{buildTool,docsTool,assistantTool})styleEditorButton(tool,false);
+  for(Button tool:new Button[]{buildTool,docsTool,assistantTool})styleFramelessTool(tool,false);
   compactToolIcon(buildTool,"Leitungsbau ▾","pipe");compactToolIcon(docsTool,"Unterlagen ▾","map");compactToolIcon(assistantTool,"Assistent","mic");
+  for(Button tool:new Button[]{buildTool,docsTool,assistantTool})styleFramelessTool(tool,false);
+  styleFramelessTool(save,false);
   buildTool.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Leitungsbau").setItems(new String[]{"Leitungen / Formstücke / Objekte","Objekt platzieren","Objekt bearbeiten","Einzelobjekt ohne Trasse"},(d,i)->{if(i==0)openObjects.run();else{route.selectionOnly=false;mode.setSelection(i+2);}}).show());
   docsTool.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Unterlagen").setItems(new String[]{"Schachtscheine","Ausführungsplan / Foto / Skizze","Legende","Zentrieren","Cloud"},(d,i)->{if(i==0)showUtilitySheets();else if(i==1){if(templateAction!=null)templateAction.performClick();else notice("Keine Zeichenvorlage verfügbar.");}else if(i==2)route.editLegend();else if(i==3)resetZoom.performClick();else openCloud();}).show());
   assistantTool.setOnClickListener(v->mic.performClick());
