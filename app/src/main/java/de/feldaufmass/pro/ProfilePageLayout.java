@@ -68,7 +68,7 @@ final class ProfilePageLayout {
    int height=b-t-profileWork.getPaddingTop()-profileWork.getPaddingBottom();
    if(width<=0||height<=0)return;
    boolean wide=getResourcesLandscape();
-   int panelHeight=Math.min(dp(190),Math.max(dp(150),Math.round(height*.28f)));
+   int panelHeight=Math.min(dp(190),Math.max(dp(166),Math.round(height*.30f)));
    if(initialized[0]&&lastWide[0]==wide){
     if(!wide&&portraitPanels.getLayoutParams().height!=panelHeight)portraitPanels.setLayoutParams(new LinearLayout.LayoutParams(-1,panelHeight));
     return;
@@ -108,7 +108,7 @@ final class ProfilePageLayout {
   Button standard=new Button(context);standardCard=standard;style.accept(standard,true);standard.setText("Standardprofil");configureAction(standard);standard.setOnClickListener(v->baseSettings.performClick());catalogRow(standard,true);profileCatalog.addView(standard,catalogParams(36));
   Button section=new Button(context);sectionCard=section;style.accept(section,false);section.setText("Abschnitt");configureAction(section);section.setOnClickListener(v->editSectionProfile.performClick());catalogRow(section,false);profileCatalog.addView(section,catalogParams(36));
   savedProfiles=new LinearLayout(context);savedProfiles.setOrientation(LinearLayout.VERTICAL);profileCatalog.addView(savedProfiles);
-  for(Button b:new Button[]{baseSettings,profileEdit,applyProfile})profileActions.addView(b,new LinearLayout.LayoutParams(0,-1,1));
+  for(Button b:new Button[]{baseSettings,profileEdit,applyProfile}){configureAction(b);b.setTextSize(11);LinearLayout.LayoutParams actionLp=new LinearLayout.LayoutParams(0,-1,1);actionLp.setMargins(dp(2),dp(2),dp(2),dp(2));profileActions.addView(b,actionLp);}
   Button more=new Button(context);more.setText("Weitere Aktionen ▾");configureAction(more);style.accept(more,false);configureAction(more);
   catalogRow(more,false);profileCatalog.addView(more,catalogParams(28));
   more.setOnClickListener(v->{android.widget.PopupMenu menu=new android.widget.PopupMenu(context,more);
@@ -116,7 +116,7 @@ final class ProfilePageLayout {
    for(int i=0;i<actions.length;i++)menu.getMenu().add(0,i,i,actions[i].getText());
    menu.setOnMenuItemClickListener(item->{actions[item.getItemId()].performClick();return true;});menu.show();});
   profilePage.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{
-   boolean wide=getResourcesLandscape();profileActions.setVisibility(View.GONE);more.setVisibility(View.VISIBLE);
+   boolean wide=getResourcesLandscape();profileActions.setVisibility(View.VISIBLE);more.setVisibility(View.VISIBLE);
   });
  }
  void bindSavedProfiles(java.util.List<ProfileTemplateStore.Template> templates,Runnable add,java.util.function.Consumer<ProfileTemplateStore.Template> choose){
@@ -124,8 +124,8 @@ final class ProfilePageLayout {
   savedProfiles.removeAllViews();
   for(ProfileTemplateStore.Template template:templates){
    Button row=new Button(context);configureAction(row);catalogRow(row,false);
-   row.setText(template.label());row.setSingleLine(true);row.setEllipsize(android.text.TextUtils.TruncateAt.END);
-   savedProfiles.addView(row,catalogParams(30));row.setOnClickListener(v->choose.accept(template));
+   row.setText(template.label());row.setSingleLine(false);row.setMaxLines(2);row.setEllipsize(android.text.TextUtils.TruncateAt.END);
+   savedProfiles.addView(row,catalogParams(36));row.setOnClickListener(v->choose.accept(template));
   }
   Button addButton=new Button(context);configureAction(addButton);addButton.setText("+ Profil speichern");catalogRow(addButton,false);addButton.setTextColor(0xff28d5c7);
   savedProfiles.addView(addButton,catalogParams(30));addButton.setOnClickListener(v->add.run());
