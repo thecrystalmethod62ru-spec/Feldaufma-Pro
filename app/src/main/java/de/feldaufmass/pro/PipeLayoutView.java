@@ -85,17 +85,22 @@ public final class PipeLayoutView extends View {
         p.setColor(0xffeeeeee);c.drawLine(left,top,left,bottom,p);c.drawLine(right,top,right,bottom,p);c.drawLine(left,bottom,right,bottom,p);
         if(civilProfile){
             float a=left-(float)(cutLeft*scale),b=right+(float)(cutRight*scale);
-            texture(c,0,top,left,bottom,ProfileMaterialRenderer.Pattern.NATIVE_SOIL);texture(c,right,top,getWidth(),bottom,ProfileMaterialRenderer.Pattern.NATIVE_SOIL);
+            // Keep the side soil within a local cross-section, leaving the annotation gutter black.
+            // Include the actual saw-cut offsets even when they exceed the display shoulder.
+            float shoulder=technicalSheet?Math.min(28*density,Math.max(12*density,(right-left)*.35f)):16*density;
+            float soilLeft=Math.max(0,Math.min(a,left-shoulder));
+            float soilRight=Math.min(getWidth(),Math.max(b,right+shoulder));
+            texture(c,soilLeft,top,left,bottom,ProfileMaterialRenderer.Pattern.NATIVE_SOIL);texture(c,right,top,soilRight,bottom,ProfileMaterialRenderer.Pattern.NATIVE_SOIL);
             float deckBottom=top+(float)(Math.min(depth,deck)*scale),baseBottom=top+(float)(Math.min(depth,deck+base)*scale);
-            texture(c,0,top,a,deckBottom,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);texture(c,b,top,getWidth(),deckBottom,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);
-            texture(c,0,deckBottom,left,baseBottom,ProfileMaterialRenderer.Pattern.GRAVEL);texture(c,right,deckBottom,getWidth(),baseBottom,ProfileMaterialRenderer.Pattern.GRAVEL);
+            texture(c,soilLeft,top,a,deckBottom,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);texture(c,b,top,soilRight,deckBottom,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);
+            texture(c,soilLeft,deckBottom,left,baseBottom,ProfileMaterialRenderer.Pattern.GRAVEL);texture(c,right,deckBottom,soilRight,baseBottom,ProfileMaterialRenderer.Pattern.GRAVEL);
             p.setColor(0xffeeeeee);p.setStrokeWidth(1.5f);c.drawLine(left,top,left,bottom,p);c.drawLine(right,top,right,bottom,p);c.drawLine(left,bottom,right,bottom,p);
             p.setTextSize(11*getResources().getDisplayMetrics().scaledDensity);
 
             p.setColor(0xffeeeeee);p.setStrokeWidth(Math.max(.7f,density*.7f));
-            c.drawLine(0,top,getWidth(),top,p);
-            if(deckBottom>top)c.drawLine(0,deckBottom,getWidth(),deckBottom,p);
-            if(baseBottom>deckBottom)c.drawLine(0,baseBottom,getWidth(),baseBottom,p);
+            c.drawLine(soilLeft,top,soilRight,top,p);
+            if(deckBottom>top)c.drawLine(soilLeft,deckBottom,soilRight,deckBottom,p);
+            if(baseBottom>deckBottom)c.drawLine(soilLeft,baseBottom,soilRight,baseBottom,p);
             if(cutLeft+cutRight>0)annotations.dimension(c,a,top-pad*.80f,b,top-pad*.80f,width+cutLeft+cutRight);
             // Show actual layer values, not illustrative sample dimensions.
             if(deck>0&&deckBottom>top&&(technicalSheet||deckBottom-top>=10*density))annotations.leader(c,String.format(java.util.Locale.GERMANY,"%s %.2f m",asphaltProfile?"Asphalt":"Deckschicht",Math.min(depth,deck)),right-3*density,(top+deckBottom)/2,right+12*density,top+12*density,0xffeeeeee);
