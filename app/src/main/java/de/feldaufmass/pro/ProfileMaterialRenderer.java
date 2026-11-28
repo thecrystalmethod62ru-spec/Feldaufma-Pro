@@ -17,16 +17,16 @@ final class ProfileMaterialRenderer {
         boolean nativeSoil=pattern==Pattern.NATIVE_SOIL;
         boolean gravel=pattern==Pattern.GRAVEL;
         if(asphalt||nativeSoil){
-            float step=(nativeSoil?6:3.5f)*d;
+            float step=(nativeSoil?9:4.5f)*d;
             for(float k=(float)Math.floor((l+t)/step)*step;k<r+b;k+=step)c.drawLine(k-b,b,k-t,t,p);
             if(asphalt)for(float k=(float)Math.floor((l-b)/step)*step;k<r-t;k+=step)c.drawLine(k+b,b,k+t,t,p);
         }else{
             if(pattern==Pattern.BACKFILL){
                 p.setColor(0xff565656);
-                float hatch=8*d;for(float k=(float)Math.floor((l+t)/hatch)*hatch;k<r+b;k+=hatch)c.drawLine(k-b,b,k-t,t,p);
+                float hatch=10*d;for(float k=(float)Math.floor((l+t)/hatch)*hatch;k<r+b;k+=hatch)c.drawLine(k-b,b,k-t,t,p);
                 p.setColor(0xffa3a3a3);
             }
-            float step=(gravel?6.5f:pattern==Pattern.SAND?2.6f:4.5f)*d;
+            float step=(gravel?6.5f:pattern==Pattern.SAND?3.5f:6f)*d;
             for(int row=(int)Math.floor(t/step); row*step<b;row++)for(int col=(int)Math.floor(l/step);col*step<r;col++){
                 float x=(col+.20f+((row*7+col*3)%5)*.11f)*step;
                 float y=(row+.20f+((row*3+col*7)%5)*.11f)*step;

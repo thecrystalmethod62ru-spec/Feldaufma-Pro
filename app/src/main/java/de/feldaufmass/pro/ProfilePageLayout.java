@@ -58,6 +58,7 @@ final class ProfilePageLayout {
   profileMaterial.setVisibility(View.GONE);
   parameterRows.setOnClickListener(v->{if(profileEdit!=null)profileEdit.performClick();});
   parameterRows.setContentDescription("Grabenbreite und Grabentiefe bearbeiten");
+  for(int i=0;i<parameterRows.getChildCount();i+=2)parameterRows.getChildAt(i).setOnClickListener(v->{if(profileEdit!=null)profileEdit.performClick();});
   final LinearLayout portraitPanels=new LinearLayout(context);
   portraitPanels.setOrientation(LinearLayout.HORIZONTAL);
   final ScrollView catalogScroll=new ScrollView(context);
@@ -68,7 +69,7 @@ final class ProfilePageLayout {
    int height=b-t-profileWork.getPaddingTop()-profileWork.getPaddingBottom();
    if(width<=0||height<=0)return;
    boolean wide=getResourcesLandscape();
-   int panelHeight=Math.min(dp(190),Math.max(dp(166),Math.round(height*.30f)));
+   int panelHeight=Math.min(dp(164),Math.max(dp(128),Math.round(height*.26f)));
    if(initialized[0]&&lastWide[0]==wide){
     if(!wide&&portraitPanels.getLayoutParams().height!=panelHeight)portraitPanels.setLayoutParams(new LinearLayout.LayoutParams(-1,panelHeight));
     return;
@@ -116,7 +117,7 @@ final class ProfilePageLayout {
    for(int i=0;i<actions.length;i++)menu.getMenu().add(0,i,i,actions[i].getText());
    menu.setOnMenuItemClickListener(item->{actions[item.getItemId()].performClick();return true;});menu.show();});
   profilePage.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{
-   boolean wide=getResourcesLandscape();profileActions.setVisibility(View.VISIBLE);more.setVisibility(View.VISIBLE);
+   boolean wide=getResourcesLandscape();profileActions.setVisibility(View.GONE);more.setVisibility(View.VISIBLE);
   });
  }
  void bindSavedProfiles(java.util.List<ProfileTemplateStore.Template> templates,Runnable add,java.util.function.Consumer<ProfileTemplateStore.Template> choose){
@@ -150,7 +151,7 @@ final class ProfilePageLayout {
  private void catalogRow(Button b,boolean selected){
   configureAction(b);b.setTextSize(10);b.setIncludeFontPadding(false);b.setSingleLine(false);b.setMaxLines(2);b.setEllipsize(android.text.TextUtils.TruncateAt.END);
   b.setGravity(android.view.Gravity.CENTER_VERTICAL|android.view.Gravity.START);
-  GradientDrawable bg=editorShape(selected?0xff103638:Color.BLACK,2);bg.setStroke(dp(1),selected?0xff28d5c7:0xff25474a);
+  GradientDrawable bg=editorShape(selected?0xff102628:Color.BLACK,0);bg.setStroke(dp(1),selected?0xff28d5c7:0xff25474a);
   b.setBackgroundTintList(null);b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3328d5c7),bg,null));b.setTextColor(selected?0xff28d5c7:0xffe6efee);b.setSelected(selected);
  }
  private static String valueFor(String[] lines,String label){
@@ -162,6 +163,7 @@ final class ProfilePageLayout {
   TextView key=sheetText(name,11,false);key.setTextColor(0xffd0d5d5);
   TextView value=sheetText("—",11,true);value.setTextColor(Color.WHITE);value.setGravity(android.view.Gravity.END);
   row.addView(key,new LinearLayout.LayoutParams(0,-2,1));value.setMaxLines(2);value.setEllipsize(android.text.TextUtils.TruncateAt.END);row.addView(value,new LinearLayout.LayoutParams(0,-2,1));
+  TextView arrow=sheetText("›",14,true);arrow.setTextColor(0xff28d5c7);arrow.setGravity(android.view.Gravity.CENTER);row.addView(arrow,new LinearLayout.LayoutParams(dp(12),-2));
   parent.addView(row,new LinearLayout.LayoutParams(-1,dp(22)));
   View rule=new View(context);rule.setBackgroundColor(0xff263b3d);parent.addView(rule,new LinearLayout.LayoutParams(-1,dp(1)));
   return value;

@@ -14,10 +14,10 @@ final class ProfileLegend {
  }
  static LinearLayout createCompact(Context context){
   LinearLayout root=new LinearLayout(context);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(context,4),dp(context,2),dp(context,4),dp(context,2));
-  TextView title=label(context,"Legende",11,true);title.setTextColor(0xffeeeeee);root.addView(title);
+  TextView title=label(context,"Legende",11,true);title.setTextColor(0xffeeeeee);title.setVisibility(View.GONE);root.addView(title);
   LinearLayout row=new LinearLayout(context);root.addView(row,new LinearLayout.LayoutParams(-1,-2));
   String[] names={"Deckschicht","Tragschicht","Verfüllung","Boden","Bettung"};
-  for(int i=0;i<names.length;i++){LinearLayout cell=new LinearLayout(context);cell.setOrientation(LinearLayout.VERTICAL);cell.setGravity(Gravity.CENTER);row.addView(cell,new LinearLayout.LayoutParams(0,-2,1));cell.addView(new ProfileHatchView(context,i),new LinearLayout.LayoutParams(dp(context,30),dp(context,14)));TextView name=label(context,names[i],10,false);name.setTextColor(0xffeeeeee);name.setGravity(Gravity.CENTER);cell.addView(name);}
+  for(int i=0;i<names.length;i++){LinearLayout cell=new LinearLayout(context);cell.setOrientation(LinearLayout.VERTICAL);cell.setGravity(Gravity.CENTER);row.addView(cell,new LinearLayout.LayoutParams(0,-2,1));cell.addView(new ProfileHatchView(context,i),new LinearLayout.LayoutParams(dp(context,26),dp(context,10)));TextView name=label(context,names[i],9,false);name.setTextColor(0xffeeeeee);name.setGravity(Gravity.CENTER);cell.addView(name);}
   return root;
  }
  private static int dp(Context context,int value){return Math.round(value*context.getResources().getDisplayMetrics().density);}
