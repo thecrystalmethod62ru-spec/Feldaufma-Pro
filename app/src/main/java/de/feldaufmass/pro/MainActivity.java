@@ -1763,7 +1763,18 @@ public class MainActivity extends Activity {
     if(pipeIndex<0||pipeIndex>=pipes.size())return;
     PipeLayout.Pipe old=pipes.get(pipeIndex);
     if(old.fixed)return;
-    if(old.soleId!=null){notice("Zugeordnete Leitung über Leitungslage bearbeiten oder Zuordnung lösen.");refreshFullProfile.run();return;}
+    if(old.soleId!=null){
+     SteppedTrenchGeometry assigned=fullCross.steppedProfile();
+     if(assigned==null)throw new IllegalArgumentException("Sohlenzuordnung nicht verfügbar.");
+     int soleIndex=-1;
+     for(int j=0;j<assigned.soles.size();j++)if(old.soleId.equals(assigned.soles.get(j).id)){soleIndex=j;break;}
+     if(soleIndex<0)throw new IllegalArgumentException("Zugeordnete Sohle nicht gefunden.");
+     SteppedTrenchGeometry.Sole sole=assigned.soles.get(soleIndex);
+     double start=-assigned.bottomWidth()/2+assigned.soleStart(soleIndex);
+     double axis=assigned.maxDepth()-bedding-old.diameter/2;
+     if(!Double.isFinite(offset)||!Double.isFinite(bedding)||offset-old.diameter/2<start-1e-8||offset+old.diameter/2>start+sole.width+1e-8||axis<old.diameter/2-1e-8||axis+old.diameter/2>sole.depth+1e-8)
+      throw new IllegalArgumentException("Leitung muss innerhalb der zugeordneten Sohle liegen.");
+    }
     pipes.set(pipeIndex,new PipeLayout.Pipe(old.name,offset,old.diameter,old.wall,bedding,old.minGap,old.minCover,old.fixed,old.soleId));
     PipeLayoutStore store=new PipeLayoutStore(getPreferences(0));
     SteppedTrenchGeometry geometry=fullCross.steppedProfile();
