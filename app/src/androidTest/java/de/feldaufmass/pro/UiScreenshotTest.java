@@ -82,6 +82,7 @@ public class UiScreenshotTest {
     InstrumentationRegistry.getInstrumentation().waitForIdleSync();
     scenario.onActivity(a->{
      for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews()){
+      if(!root.hasWindowFocus())continue;
       android.widget.Button tab=visibleButton(root,"Regelprofil");
       if(tab!=null){assertTrue(tab.performClick());opened[0]=true;break;}
      }
