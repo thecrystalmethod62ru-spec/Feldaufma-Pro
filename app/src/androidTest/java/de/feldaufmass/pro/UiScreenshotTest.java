@@ -60,6 +60,17 @@ public class UiScreenshotTest {
   }
   return null;
  }
+ private boolean visibleProfile(android.view.View view){
+  if(view instanceof PipeLayoutView){
+   android.graphics.Rect bounds=new android.graphics.Rect();
+   if(view.isShown()&&view.getGlobalVisibleRect(bounds)&&bounds.width()>80&&bounds.height()>80)return true;
+  }
+  if(view instanceof android.view.ViewGroup){
+   android.view.ViewGroup group=(android.view.ViewGroup)view;
+   for(int i=0;i<group.getChildCount();i++)if(visibleProfile(group.getChildAt(i)))return true;
+  }
+  return false;
+ }
  @androidx.test.filters.SdkSuppress(minSdkVersion=29)
  @Test public void regelprofil() throws Exception {
   try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
@@ -85,7 +96,7 @@ public class UiScreenshotTest {
     InstrumentationRegistry.getInstrumentation().waitForIdleSync();
     scenario.onActivity(a->{
      for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews()){
-      if(visibleButton(root,"Maße bearbeiten")!=null){visible[0]=true;break;}
+      if(root.hasWindowFocus()&&visibleProfile(root)&&visibleButton(root,"Katalog")!=null){visible[0]=true;break;}
      }
     });
     if(!visible[0])android.os.SystemClock.sleep(250);
