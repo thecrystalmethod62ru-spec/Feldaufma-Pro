@@ -21,7 +21,7 @@ final class FillMaterialQuantities {
   return width*(high-z)*(high-z)/(2*(high-low));
  }
  static Result calculate(SteppedTrenchGeometry g,Map<String,List<FillLayerOrder.Layer>> stacks,double length){
-  g.volume(length);
+  List<SteppedTrenchGeometry.SoleQuantity> soleQuantities=g.quantities(length);
   Result result=new Result();
   for(int i=0;i<g.soles.size();i++){
    SteppedTrenchGeometry.Sole sole=g.soles.get(i);
@@ -40,7 +40,7 @@ final class FillMaterialQuantities {
     if(volume>0){quantities.merge(layer.material,volume,Double::sum);result.total.merge(layer.material,volume,Double::sum);}
     assigned+=volume;cursor=upper;
    }
-   result.unassignedVolume+=Math.max(0,g.quantities(length).get(i).totalVolume-assigned);
+   result.unassignedVolume+=Math.max(0,soleQuantities.get(i).totalVolume-assigned);
   }
   return result;
  }
