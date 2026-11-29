@@ -29,4 +29,25 @@ public class StationedUtilityTest {
   StationedUtility c=cable(),other=new StationedUtility("c2",c.name,true,c.group,c.spans,Collections.emptyList());
   assertEquals(Arrays.asList("c1","c2"),StationedUtility.profiles(5,20,Arrays.asList(c,other)).get(0).utilityIds);
  }
+ @Test public void profileUtilityUsesExactSectionRange(){
+  StationedUtility p=StationedUtility.forProfile("profile-p1","PE DN 110",false,"Rohr",10,24.5);
+  assertEquals("profile-p1",p.id);
+  assertEquals(14.5,p.newInstallationLength(),1e-9);
+  assertFalse(p.contains(9.9));
+  assertTrue(p.contains(10));
+  assertTrue(p.contains(24.5));
+  assertFalse(p.contains(24.6));
+  assertTrue(p.connections.isEmpty());
+  List<StationedUtility.ProfileInterval> profiles=StationedUtility.profiles(0,30,Collections.singletonList(p));
+  assertEquals(3,profiles.size());
+  assertTrue(profiles.get(0).utilityIds.isEmpty());
+  assertEquals(Collections.singletonList(p.id),profiles.get(1).utilityIds);
+  assertTrue(profiles.get(2).utilityIds.isEmpty());
+ }
+ @Test(expected=IllegalArgumentException.class) public void profileUtilityRejectsUnmeasuredSection(){
+  StationedUtility.forProfile("c","Kabel",true,"1 kV",0,Double.NaN);
+ }
+ @Test(expected=IllegalArgumentException.class) public void profileUtilityRejectsEmptySection(){
+  StationedUtility.forProfile("c","Kabel",true,"1 kV",10,10);
+ }
 }
