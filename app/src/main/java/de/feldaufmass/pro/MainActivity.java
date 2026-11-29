@@ -208,7 +208,7 @@ public class MainActivity extends Activity {
   return name;
  }
  void requestProjectBackup(){
-  new android.app.AlertDialog.Builder(this).setTitle("Projekt sichern").setMessage("Gespeicherte Projektdaten und Fotos als ZIP exportieren. Externe Unterlagen bleiben Verweise. Bitte Änderungen vorher speichern.").setNegativeButton("Abbrechen",null).setPositiveButton("Exportieren",(d,w)->{
+  new android.app.AlertDialog.Builder(this).setTitle("Projektsicherung erstellen").setMessage("Gespeicherte Projektdaten und Fotos als ZIP exportieren. Externe Unterlagen bleiben Verweise. Bitte Änderungen vorher speichern.").setNegativeButton("Abbrechen",null).setPositiveButton("Exportieren",(d,w)->{
    android.content.Intent i=new android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT);i.setType("application/zip");i.addCategory(android.content.Intent.CATEGORY_OPENABLE);
    String name=getPreferences(0).getString("project","Projekt").replaceAll("[^\\p{L}\\p{N}._-]","_");
    i.putExtra(android.content.Intent.EXTRA_TITLE,name+"_"+System.currentTimeMillis()+".zip");startActivityForResult(i,414);
@@ -1067,7 +1067,7 @@ public class MainActivity extends Activity {
   },"utility-plan-import").start();
  }
  void chooseRouteUnderlay(){
-  new android.app.AlertDialog.Builder(this).setTitle("Zeichnungsunterlage – PDF / Foto")
+  new android.app.AlertDialog.Builder(this).setTitle("Zeichnungsvorlage")
    .setMessage("PDF-Seite oder Foto als Hintergrund verwenden. Trasse und Maße bleiben unverändert. Maßstab bei Bedarf kalibrieren.")
    .setNegativeButton("Abbrechen",null).setPositiveButton("Datei auswählen",(d,w)->{
     android.content.Intent i=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);i.addCategory(android.content.Intent.CATEGORY_OPENABLE);i.setType("*/*");i.putExtra(android.content.Intent.EXTRA_MIME_TYPES,new String[]{"image/*","application/pdf"});startActivityForResult(i,427);
@@ -1232,7 +1232,7 @@ public class MainActivity extends Activity {
   LinearLayout quantities=new LinearLayout(this);quantities.setPadding(dp(4),dp(4),dp(4),dp(8));form.addView(quantities);
   TextView[] results=new TextView[2];String[] resultLabels={"Fläche","Volumen"};
   for(int k=0;k<2;k++){LinearLayout column=new LinearLayout(this);column.setOrientation(1);quantities.addView(column,new LinearLayout.LayoutParams(0,-2,1));TextView caption=sheetText(resultLabels[k],13,false);caption.setTextColor(0xffa4b9b5);column.addView(caption);results[k]=sheetText("—",24,true);results[k].setTextColor(k==0?0xffe3f0ed:0xff69cdbb);column.addView(results[k]);}
-  TextView quantityHint=sheetText("Geometrische Detailmengen – nicht zur Trasse addiert.",12,false);quantityHint.setTextColor(0xffa4b9b5);form.addView(quantityHint);
+  TextView quantityHint=sheetText("Geometrische Einzelmengen – nicht zur Trasse addiert.",12,false);quantityHint.setTextColor(0xffa4b9b5);form.addView(quantityHint);
   Runnable updateQuantities=()->{
    double[] values={Double.NaN,Double.NaN,Double.NaN};
    for(int k=0;k<3;k++)try{double n=number(fields[k]);if(Double.isFinite(n)&&n>0)values[k]=n;}catch(Exception ignored){}
@@ -1435,7 +1435,7 @@ public class MainActivity extends Activity {
   Button gpsButton=new Button(this);styleEditorButton(gpsButton,false);compactToolIcon(gpsButton,"","center");gpsButton.setContentDescription("GPS-Aufzeichnung");gpsButton.setMinHeight(0);controls.addView(gpsButton,new LinearLayout.LayoutParams(dp(44),dp(44)));gpsButton.setOnClickListener(v->showGpsTrackControls());
   controls.removeView(layersButton);controls.removeView(gpsButton);header.addView(layersButton,new LinearLayout.LayoutParams(dp(40),dp(40)));header.addView(gpsButton,new LinearLayout.LayoutParams(dp(40),dp(40)));
   Button settingsTool=new Button(this);styleEditorButton(settingsTool,false);compactToolIcon(settingsTool,"","settings");settingsTool.setContentDescription("Zeichenoptionen");settingsTool.setMinHeight(0);header.addView(settingsTool,new LinearLayout.LayoutParams(dp(40),dp(40)));controls.setVisibility(View.GONE);
-  settingsTool.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Zeichenoptionen").setItems(new String[]{"Zeichenmodus / Winkel / Smart","Auto / Quer / Hoch","Legende"},(dialog,which)->{if(which==0){controls.setVisibility(controls.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);}else if(which==1){new android.app.AlertDialog.Builder(this).setTitle("Ausrichtung").setItems(new String[]{"Auto","Quer","Hoch"},(d,k)->{orientation.setSelection(k);setRequestedOrientation(k==1?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:k==2?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);}).show();}else route.editLegend();}).show());
+  settingsTool.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Zeichenoptionen").setItems(new String[]{"Zeichenmodus & Winkelfang","Bildschirmausrichtung","Legende"},(dialog,which)->{if(which==0){controls.setVisibility(controls.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);}else if(which==1){new android.app.AlertDialog.Builder(this).setTitle("Ausrichtung").setItems(new String[]{"Auto","Quer","Hoch"},(d,k)->{orientation.setSelection(k);setRequestedOrientation(k==1?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:k==2?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);}).show();}else route.editLegend();}).show());
   route.darkEditor=true;route.invalidate();root.addView(route,new LinearLayout.LayoutParams(-1,0,1));
   route.utilitySelection=(id,segment,fraction,x,y,held)->{
    if(held)showUtilityRadial(route,id,segment,x,y);
@@ -1713,9 +1713,9 @@ public class MainActivity extends Activity {
     Runnable addRight=()->{if(section!=selectedSection[0]){notice("Abschnitt erneut auswählen.");return;}openProfileSoleEditor(profileLayout,fullCross,route,section,()->selectedSection[0],refreshFullProfile,updateFloatingCross,false);};
     RadialMenu.showWithSymbol(fullCross,new android.graphics.PointF(x,y),"▤",
      new RadialMenu.Action("▤","Graben\nverfüllung",openProfileFill),
-     new RadialMenu.Action("→","Sohle rechts",addRight),
+     new RadialMenu.Action("→","Grabensohle rechts",addRight),
      new RadialMenu.Action("×","Abbrechen",()->{}),
-     new RadialMenu.Action("←","Sohle links",addLeft));
+     new RadialMenu.Action("←","Grabensohle links",addLeft));
     return;
    }
    int chosen=selectedSection[0];
@@ -2188,7 +2188,7 @@ public class MainActivity extends Activity {
    if(!getPreferences(0).getString("routeUnderlay","").isEmpty()||calibration[0].length()>0){notice("Zeichenvorlage oder Kalibrierung vorhanden. Umformung nicht verfügbar.");return;}
    if(!route.rebuildMeasuredGeometry())notice("Alle Abschnittsmaße und eindeutige Segmentrichtungen erforderlich.");
   });
-  Button resetDimensions=new Button(this);resetDimensions.setAllCaps(false);resetDimensions.setText("Maße ↺");resetDimensions.setContentDescription("Maßpositionen zurücksetzen");historyBar.addView(resetDimensions,new LinearLayout.LayoutParams(0,-2,1));resetDimensions.setOnClickListener(v->route.resetDimensionLayout());
+  Button resetDimensions=new Button(this);resetDimensions.setAllCaps(false);resetDimensions.setText("Maße zurücksetzen");resetDimensions.setContentDescription("Maßpositionen zurücksetzen");historyBar.addView(resetDimensions,new LinearLayout.LayoutParams(0,-2,1));resetDimensions.setOnClickListener(v->route.resetDimensionLayout());
   Button deletePoint=new Button(this);deletePoint.setAllCaps(false);deletePoint.setText("Punkt −");deletePoint.setContentDescription("Punkt löschen");historyBar.addView(deletePoint,new LinearLayout.LayoutParams(0,-2,1));deletePoint.setOnClickListener(v->deleteRoutePoint(route));
   Button remove=new Button(this);remove.setText("Letzten Abschnitt entfernen");form.addView(remove);
   TextView scaleStatus=sheetText("",13,false);form.addView(scaleStatus);
@@ -3043,7 +3043,7 @@ public class MainActivity extends Activity {
   LinearLayout form=page();ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(form);
   form.addView(sheetText("Prüfhinweise, keine automatische Anerkennung oder Änderung von LV-Mengen. Vertrag, Anordnung und Abrechnung getrennt prüfen.",14,true));
   org.json.JSONArray lv=lvPositions();int hints=0;
-  form.addView(sheetText("Soll / Ist – Auffälligkeiten",16,true));
+  form.addView(sheetText("Soll-Ist-Abweichungen",16,true));
   for(int j=0;j<lv.length();j++){
    org.json.JSONObject o=lv.optJSONObject(j);if(o==null)continue;double ist=lvQuantity(o),soll=o.optDouble("target");
    if(lvHasStaleAnsatz(o)){addNachtragHint(form,lvLabel(o),"Mengenansatz geändert – Quelle prüfen");hints++;continue;}
@@ -3061,7 +3061,7 @@ public class MainActivity extends Activity {
   form.addView(sheetText("Dokumentierte Nachträge",16,true));
   org.json.JSONArray saved=nachtraege();
   if(saved.length()==0)form.addView(sheetText("Noch keine Nachträge erfasst.",13,false));
-  for(int j=0;j<saved.length();j++){final int index=j;org.json.JSONObject o=saved.optJSONObject(j);if(o==null)continue;Button b=new Button(this);b.setAllCaps(false);b.setText(o.optString("title")+"\n"+o.optString("date")+" · "+o.optString("status"));b.setOnClickListener(v->editNachtrag(index,"",""));form.addView(b);Button photos=new Button(this);photos.setAllCaps(false);photos.setText("Nachweisfotos ("+dailyPhotos(o).length()+")");photos.setOnClickListener(v->chooseRecordPhotos(index,true));form.addView(photos);Button pdf=new Button(this);pdf.setAllCaps(false);pdf.setText("Nachtrag als PDF");pdf.setOnClickListener(v->exportNachtragPdf(index));form.addView(pdf);}
+  for(int j=0;j<saved.length();j++){final int index=j;org.json.JSONObject o=saved.optJSONObject(j);if(o==null)continue;Button b=new Button(this);b.setAllCaps(false);b.setText(o.optString("title")+"\n"+o.optString("date")+" · "+o.optString("status"));b.setOnClickListener(v->editNachtrag(index,"",""));form.addView(b);Button photos=new Button(this);photos.setAllCaps(false);photos.setText("Nachweisfotos ("+dailyPhotos(o).length()+")");photos.setOnClickListener(v->chooseRecordPhotos(index,true));form.addView(photos);Button pdf=new Button(this);pdf.setAllCaps(false);pdf.setText("Nachtragsdokumentation als PDF");pdf.setOnClickListener(v->exportNachtragPdf(index));form.addView(pdf);}
   new android.app.AlertDialog.Builder(this).setTitle("Nachtragsmanagement").setView(scroll).setNegativeButton("Schließen",null).setPositiveButton("Neuer Nachtrag",(d,w)->editNachtrag(-1,"","")).show();
  }
  void editNachtrag(int index,String suggestedTitle,String suggestedReason){
@@ -4948,11 +4948,11 @@ public class MainActivity extends Activity {
   sheetHeading(projectFilePage,"Projektunterlagen");
   overviewAction(projectFilePage,"Ausführungsunterlagen","document",()->showPage(documentsPage));
   overviewAction(projectFilePage,"Schachtscheine","map",()->showUtilitySheets());
-  overviewAction(projectFilePage,"Fotobericht als PDF","image",()->exportPhotoReport());
+  overviewAction(projectFilePage,"Fotodokumentation als PDF","image",()->exportPhotoReport());
   overviewAction(projectFilePage,"Bautagesberichte","document",()->showDailyReports());
   overviewAction(projectFilePage,"Rohrleitungsbau – Montage","layers",()->showMontage());
-  overviewAction(projectFilePage,"PDF-Unterlagen analysieren","document",()->choosePdfAnalysis());
-  overviewAction(projectFilePage,"Foto / Handskizze analysieren","image",()->chooseImageAnalysis());
+  overviewAction(projectFilePage,"Planunterlagen analysieren","document",()->choosePdfAnalysis());
+  overviewAction(projectFilePage,"Skizzen- und Fotoanalyse","image",()->chooseImageAnalysis());
   sheetHeading(projectFilePage,"Export & Ablage");
   overviewAction(projectFilePage,"PDF","document",()->exportPdf());
   overviewAction(projectFilePage,"DXF exportieren","document",()->exportDxf());
@@ -4962,7 +4962,7 @@ public class MainActivity extends Activity {
   overviewAction(projectFilePage,"Cloud","cloud",()->openCloud());
   sheetHeading(projectFilePage,"Projektorganisation");
   overviewAction(projectFilePage,"Projekte","layers",()->showProjects());
-  overviewAction(projectFilePage,"Projekt sichern","save",()->requestProjectBackup());
+  overviewAction(projectFilePage,"Projektsicherung erstellen","save",()->requestProjectBackup());
   overviewAction(projectFilePage,"Projekt wiederherstellen","document",()->requestProjectRestore());
   overviewAction(projectFilePage,"Projektverlauf","document",()->showProjectHistory());
   overviewAction(projectFilePage,"Sicherungsversionen","document",()->showAutomaticBackups());
@@ -5048,7 +5048,7 @@ public class MainActivity extends Activity {
  overviewAction(planPage,"Zeichnungsebenen","layers",()->showDrawingLayers());
  overviewAction(planPage,"GPS-Aufzeichnung","center",()->showGpsTrackControls());
  overviewAction(planPage,"Trassenvergleich","sections",()->showGpsTrackComparison());
- overviewAction(planPage,"Zeichnungsunterlage – PDF / Foto","image",()->chooseRouteUnderlay());
+ overviewAction(planPage,"Zeichnungsvorlage","image",()->chooseRouteUnderlay());
  overviewAction(planPage,"Schachtscheine","map",()->showUtilitySheets());
  addDrawingTools();
  routePreviewBox=page();planPage.addView(routePreviewBox);
@@ -5311,7 +5311,7 @@ public class MainActivity extends Activity {
    try{report.append(fillMaterialReport(rows,new RouteSketch(this,routeData()).stationedUtilities()));}catch(Exception ex){report.append("\nGrabenverfüllung: Schichtaufbau oder Abschnittsmaße prüfen.");}
    report.append("\n\nBrutto mit gespeicherten Böschungswinkeln; keine Überschneidungsabzüge. Abschnittsbezogene Sondermaße außerhalb dieser Profile sind nicht berücksichtigt. Nicht zusätzlich zum allgemeinen Aushub addieren.");
    TextView resultText=new TextView(this);resultText.setPadding(dp(16),dp(12),dp(16),dp(12));resultText.setText(report.toString());ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(resultText);
-   new android.app.AlertDialog.Builder(this).setTitle("Mengenermittlung – Abschnittsprofile").setView(scroll).setPositiveButton("Schließen",null).show();
+   new android.app.AlertDialog.Builder(this).setTitle("Mengenermittlung nach Abschnitten").setView(scroll).setPositiveButton("Schließen",null).show();
   }catch(Exception ex){notice("Mengenermittlung: "+ex.getMessage());}
  });
  actionButtonSingle(sectionCatalog,"Abschnittsprofile anzeigen",()->{
@@ -6113,7 +6113,7 @@ public class MainActivity extends Activity {
  void exportPhotoReport(){
   RouteSketch route=new RouteSketch(this,routeData());
   if(photoCount(route)==0){notice("Noch keine Fotos zugeordnet.");return;}
-  new android.app.AlertDialog.Builder(this).setTitle("Fotobericht als PDF")
+  new android.app.AlertDialog.Builder(this).setTitle("Fotodokumentation als PDF")
    .setMessage(photoCount(route)+" Fotos im aktuellen Projekt. Der Bericht enthält vorhandene Foto-GPS-Koordinaten und Beschreibungen.")
    .setNegativeButton("Abbrechen",null).setPositiveButton("Exportieren",(d,w)->{
     android.content.Intent i=new android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT);
@@ -7061,7 +7061,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   java.util.ArrayList<String> files=new java.util.ArrayList<>(),labels=new java.util.ArrayList<>();
   labels.add("Bilddatei / Handskizze auswählen");
   for(int j=0;j<route.vertices.size();j++){RouteSketch.Vertex v=route.vertices.get(j);for(int k=0;k<v.photos.length();k++){files.add(v.photos.optString(k));labels.add("Punkt "+(j+1)+" · Foto "+(k+1)+(v.name.isEmpty()?"":" · "+v.name));}}
-  new android.app.AlertDialog.Builder(this).setTitle("Foto / Handskizze analysieren").setItems(labels.toArray(new String[0]),(d,w)->{
+  new android.app.AlertDialog.Builder(this).setTitle("Skizzen- und Fotoanalyse").setItems(labels.toArray(new String[0]),(d,w)->{
    if(w==0){android.content.Intent i=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);i.addCategory(android.content.Intent.CATEGORY_OPENABLE);i.setType("image/*");startActivityForResult(i,426);}
    else analyzeImageDocument(photoUri(files.get(w-1)),labels.get(w));
   }).setNegativeButton("Abbrechen",null).show();
