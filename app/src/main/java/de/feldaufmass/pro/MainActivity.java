@@ -7088,8 +7088,10 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
     String profileLegend=view.materialLegend(type);
     if(!profileLegend.isEmpty()){
      android.text.TextPaint legendPaint=new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);legendPaint.setColor(INK);legendPaint.setTextSize(11);
-     android.text.StaticLayout legendLayout=android.text.StaticLayout.Builder.obtain(profileLegend,0,profileLegend.length(),legendPaint,1111).setMaxLines(2).setEllipsize(android.text.TextUtils.TruncateAt.END).build();
-     c.save();c.translate(40,752);legendLayout.draw(c);c.restore();
+     android.text.StaticLayout legendLayout=android.text.StaticLayout.Builder.obtain(profileLegend,0,profileLegend.length(),legendPaint,1111).build();
+     // Preserve every legend entry within the available footer space.
+     float legendScale=Math.min(1f,30f/Math.max(1,legendLayout.getHeight()));
+     c.save();c.translate(40,752);c.scale(legendScale,legendScale);legendLayout.draw(c);c.restore();
     }
     c.drawText("Geometrische Darstellung · kein festgelegter Druckmaßstab · Maße in m",40,786,pen);
     c.drawText("Seite "+pageNo,1090,808,pen);
