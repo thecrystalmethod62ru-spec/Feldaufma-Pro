@@ -21,6 +21,10 @@ public final class PipeLayoutView extends View {
     private double cutLeft,cutRight,deck,base;
     private int surfaceColor=0xff777777;
     private boolean civilProfile;
+    private double slopeAngle=TrenchGeometry.DEFAULT_ANGLE;
+    public void setSlopeAngle(double angle){TrenchGeometry.sideRun(0,angle);slopeAngle=angle;invalidate();}
+    public double slopeAngle(){return slopeAngle;}
+    public double excavationArea(){return TrenchGeometry.area(width,depth,slopeAngle);}
     private boolean asphaltProfile;
     public void setAsphaltProfile(boolean asphalt){asphaltProfile=asphalt;invalidate();}
     public void setCivilProfile(double left,double right,double deck,double base,int color){
@@ -59,7 +63,8 @@ public final class PipeLayoutView extends View {
         float pad=Math.min(32*density,Math.min(getWidth(),getHeight())*.14f);
         boolean technicalSheet=civilProfile&&getWidth()/density>=280&&getHeight()/density>=200;
         if(getWidth()<=0||getHeight()<=0)return;
-        double leftExtent=width/2+cutLeft,rightExtent=width/2+cutRight,above=depth;
+        double run=civilProfile?TrenchGeometry.sideRun(depth,slopeAngle):0;
+        double leftExtent=width/2+run+cutLeft,rightExtent=width/2+run+cutRight,above=depth;
         for(PipeLayout.Pipe pipe:pipes){leftExtent=Math.max(leftExtent,-pipe.offset+pipe.diameter/2);rightExtent=Math.max(rightExtent,pipe.offset+pipe.diameter/2);above=Math.max(above,pipe.bedding+pipe.diameter);}
         float annotationGutter=technicalSheet?Math.min(96*density,getWidth()*.24f):pad;
         scale=(float)Math.min((getWidth()-pad-annotationGutter)/(leftExtent+rightExtent),(getHeight()-2*pad)/above);
@@ -68,8 +73,13 @@ public final class PipeLayoutView extends View {
         else{cx=(pad+getWidth()-annotationGutter)/2f+(float)((leftExtent-rightExtent)*scale/2);bottom=technicalSheet?(getHeight()+(float)(above*scale))/2f:getHeight()-pad;}
         if(!Float.isFinite(scale)||scale<=0)return;
         float left=cx-(float)(width*scale/2),right=cx+(float)(width*scale/2),top=bottom-(float)(depth*scale);
-        texture(c,left,top,right,bottom,ProfileMaterialRenderer.Pattern.BACKFILL);
-        if(civilProfile){float dt=top+(float)(Math.min(depth,deck)*scale),bt=top+(float)(Math.min(depth,deck+base)*scale);texture(c,left,top,right,dt,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);texture(c,left,dt,right,bt,ProfileMaterialRenderer.Pattern.GRAVEL);p.setColor(0xffeeeeee);if(deck>0)c.drawLine(left,dt,right,dt,p);if(base>0)c.drawLine(left,bt,right,bt,p);}
+        float topLeft=left-(float)(run*scale),topRight=right+(float)(run*scale);
+        android.graphics.Path trench=new android.graphics.Path();
+        trench.moveTo(topLeft,top);trench.lineTo(topRight,top);trench.lineTo(right,bottom);trench.lineTo(left,bottom);trench.close();
+        // Clip the fill and all layers to the same trapezoid.
+        c.save();c.clipPath(trench);
+        texture(c,topLeft,top,topRight,bottom,ProfileMaterialRenderer.Pattern.BACKFILL);
+        if(civilProfile){float dt=top+(float)(Math.min(depth,deck)*scale),bt=top+(float)(Math.min(depth,deck+base)*scale);texture(c,topLeft,top,topRight,dt,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);texture(c,topLeft,dt,topRight,bt,ProfileMaterialRenderer.Pattern.GRAVEL);p.setColor(0xffeeeeee);if(deck>0)c.drawLine(left,dt,right,dt,p);if(base>0)c.drawLine(left,bt,right,bt,p);}
         // Bedding is the stored distance from trench bottom to pipe underside.
         // Do not assume a material thickness or cover that is not in the project.
         float beddingTop=bottom;
@@ -79,38 +89,45 @@ public final class PipeLayoutView extends View {
             if(Double.isFinite(bedding)&&bedding>0){
                 float bedTop=bottom-(float)(Math.min(bedding,Math.max(0,depth-deck-base))*scale);
                 beddingTop=bedTop;
-                texture(c,left,bedTop,right,bottom,ProfileMaterialRenderer.Pattern.SAND);
+                texture(c,topLeft,bedTop,topRight,bottom,ProfileMaterialRenderer.Pattern.SAND);
                 p.setColor(0xffeeeeee);p.setStrokeWidth(Math.max(1f,density*.7f));
                 c.drawLine(left,bedTop,right,bedTop,p);
             }
         }
-        p.setColor(0xffeeeeee);p.setStrokeWidth(1.5f);c.drawLine(left,top,right,top,p);
-        p.setColor(0xffeeeeee);c.drawLine(left,top,left,bottom,p);c.drawLine(right,top,right,bottom,p);c.drawLine(left,bottom,right,bottom,p);
+        c.restore();
+        p.setColor(0xffeeeeee);p.setStrokeWidth(1.5f);c.drawLine(topLeft,top,topRight,top,p);
+        p.setColor(0xffeeeeee);c.drawLine(topLeft,top,left,bottom,p);c.drawLine(topRight,top,right,bottom,p);c.drawLine(left,bottom,right,bottom,p);
         if(civilProfile){
-            float a=left-(float)(cutLeft*scale),b=right+(float)(cutRight*scale);
+            float a=topLeft-(float)(cutLeft*scale),b=topRight+(float)(cutRight*scale);
             // Extend surrounding ground across the engineering sheet, without changing excavation geometry.
             // Include the actual saw-cut offsets even when they exceed the display shoulder.
             float shoulder=technicalSheet?Math.min(28*density,Math.max(12*density,(right-left)*.35f)):16*density;
             float soilLeft=technicalSheet?Math.min(a,6*density):Math.max(0,Math.min(a,left-shoulder));
             float soilRight=technicalSheet?Math.max(b,getWidth()-6*density):Math.min(getWidth(),Math.max(b,right+shoulder));
             soilLeft=Math.max(0,soilLeft);soilRight=Math.min(getWidth(),soilRight);
-            if(technicalSheet){
-                ProfileMaterialRenderer.drawGroundContext(c,p,getWidth(),getHeight(),density,soilLeft,top,left,bottom);
-                ProfileMaterialRenderer.drawGroundContext(c,p,getWidth(),getHeight(),density,right,top,soilRight,bottom);
-            }else{
-                texture(c,soilLeft,top,left,bottom,ProfileMaterialRenderer.Pattern.NATIVE_SOIL);texture(c,right,top,soilRight,bottom,ProfileMaterialRenderer.Pattern.NATIVE_SOIL);
-            }
             float deckBottom=top+(float)(Math.min(depth,deck)*scale),baseBottom=top+(float)(Math.min(depth,deck+base)*scale);
-            texture(c,soilLeft,top,a,deckBottom,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);texture(c,b,top,soilRight,deckBottom,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);
-            texture(c,soilLeft,deckBottom,left,baseBottom,ProfileMaterialRenderer.Pattern.GRAVEL);texture(c,right,deckBottom,soilRight,baseBottom,ProfileMaterialRenderer.Pattern.GRAVEL);
-            p.setColor(0xffeeeeee);p.setStrokeWidth(1.5f);c.drawLine(left,top,left,bottom,p);c.drawLine(right,top,right,bottom,p);c.drawLine(left,bottom,right,bottom,p);
+            android.graphics.Path leftGround=new android.graphics.Path();
+            leftGround.moveTo(soilLeft,top);leftGround.lineTo(topLeft,top);leftGround.lineTo(left,bottom);leftGround.lineTo(soilLeft,bottom);leftGround.close();
+            android.graphics.Path rightGround=new android.graphics.Path();
+            rightGround.moveTo(topRight,top);rightGround.lineTo(soilRight,top);rightGround.lineTo(soilRight,bottom);rightGround.lineTo(right,bottom);rightGround.close();
+            c.save();c.clipPath(leftGround);
+            if(technicalSheet)ProfileMaterialRenderer.drawGroundContext(c,p,getWidth(),getHeight(),density,soilLeft,top,left,bottom);
+            else texture(c,soilLeft,top,left,bottom,ProfileMaterialRenderer.Pattern.NATIVE_SOIL);
+            texture(c,soilLeft,top,left,deckBottom,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);
+            texture(c,soilLeft,deckBottom,left,baseBottom,ProfileMaterialRenderer.Pattern.GRAVEL);c.restore();
+            c.save();c.clipPath(rightGround);
+            if(technicalSheet)ProfileMaterialRenderer.drawGroundContext(c,p,getWidth(),getHeight(),density,right,top,soilRight,bottom);
+            else texture(c,right,top,soilRight,bottom,ProfileMaterialRenderer.Pattern.NATIVE_SOIL);
+            texture(c,right,top,soilRight,deckBottom,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);
+            texture(c,right,deckBottom,soilRight,baseBottom,ProfileMaterialRenderer.Pattern.GRAVEL);c.restore();
+            p.setColor(0xffeeeeee);p.setStrokeWidth(1.5f);c.drawLine(topLeft,top,left,bottom,p);c.drawLine(topRight,top,right,bottom,p);c.drawLine(left,bottom,right,bottom,p);
             p.setTextSize(11*getResources().getDisplayMetrics().scaledDensity);
 
             p.setColor(0xffeeeeee);p.setStrokeWidth(Math.max(.7f,density*.7f));
             c.drawLine(soilLeft,top,soilRight,top,p);
             if(deckBottom>top)c.drawLine(soilLeft,deckBottom,soilRight,deckBottom,p);
             if(baseBottom>deckBottom)c.drawLine(soilLeft,baseBottom,soilRight,baseBottom,p);
-            if(cutLeft+cutRight>0)annotations.dimension(c,a,top-pad*.80f,b,top-pad*.80f,width+cutLeft+cutRight);
+            if(cutLeft+cutRight>0)annotations.dimension(c,a,top-pad*.80f,b,top-pad*.80f,TrenchGeometry.topWidth(width,depth,slopeAngle)+cutLeft+cutRight);
             // Show actual layer values, not illustrative sample dimensions.
             if(deck>0&&deckBottom>top&&(technicalSheet||deckBottom-top>=10*density))annotations.leader(c,String.format(java.util.Locale.GERMANY,"%s %.2f m",asphaltProfile?"Asphalt":"Deckschicht",Math.min(depth,deck)),right-3*density,(top+deckBottom)/2,right+12*density,top+12*density,0xffeeeeee);
             if(base>0&&baseBottom>deckBottom&&(technicalSheet||baseBottom-deckBottom>=10*density))annotations.leader(c,String.format(java.util.Locale.GERMANY,"Tragschicht %.2f m",Math.min(base,Math.max(0,depth-deck))),right-3*density,(deckBottom+baseBottom)/2,right+12*density,Math.max(deckBottom+12*density,top+32*density),0xffeeeeee);
@@ -127,14 +144,15 @@ public final class PipeLayoutView extends View {
             }
         }
         p.setTextSize(11*getResources().getDisplayMetrics().scaledDensity);
-        float widthY=top-pad*.28f,depthX=left-pad*.55f;
-        if(technicalSheet){float shoulder=Math.min(28*density,Math.max(12*density,(right-left)*.35f));depthX=Math.max(8*density,Math.min(left-(float)(cutLeft*scale),left-shoulder)-8*density);}
+        float widthY=top-pad*.28f,depthX=topLeft-pad*.55f;
+        if(technicalSheet){float shoulder=Math.min(28*density,Math.max(12*density,(right-left)*.35f));depthX=Math.max(8*density,Math.min(topLeft-(float)(cutLeft*scale),topLeft-shoulder)-8*density);}
         p.setColor(0xffcbd6d5);p.setStrokeWidth(Math.max(.6f,density*.55f));
-        c.drawLine(left,top,left,widthY-3*density,p);
-        c.drawLine(right,top,right,widthY-3*density,p);
-        c.drawLine(left,top,depthX-3*density,top,p);
+        c.drawLine(topLeft,top,topLeft,widthY-3*density,p);
+        c.drawLine(topRight,top,topRight,widthY-3*density,p);
+        c.drawLine(topLeft,top,depthX-3*density,top,p);
         c.drawLine(left,bottom,depthX-3*density,bottom,p);
-        annotations.dimension(c,left,widthY,right,widthY,width);
+        annotations.dimension(c,topLeft,widthY,topRight,widthY,TrenchGeometry.topWidth(width,depth,civilProfile?slopeAngle:90));
+        if(run>0){annotations.dimension(c,left,bottom+12*density,right,bottom+12*density,width);annotations.drawLabel(c,String.format(java.util.Locale.GERMANY,"%.0f°",slopeAngle),topLeft+5*density,top+18*density,0xffeeeeee);}
         annotations.dimension(c,depthX,top,depthX,bottom,depth);
         if(civilProfile&&getWidth()/density>=280&&getHeight()/density>=220){
             float fillTop=top+(float)(Math.min(depth,deck+base)*scale);
