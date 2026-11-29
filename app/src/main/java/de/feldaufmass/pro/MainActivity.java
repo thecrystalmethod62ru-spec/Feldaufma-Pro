@@ -1667,6 +1667,7 @@ public class MainActivity extends Activity {
   sectionPosition.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){floatingTitle.setText(selectedSection[0]<0?"Regelprofil":String.format(java.util.Locale.GERMANY,"Regelprofil · A%02d",selectedSection[0]+1));if(resizeProfile.getVisibility()==View.VISIBLE)updateFloatingCross.run();}public void afterTextChanged(android.text.Editable e){}});
 
   ProfilePageLayout profileLayout=new ProfilePageLayout(this);
+  addProfileRotation(profileLayout);
   LinearLayout profilePage=profileLayout.profilePage,profileWork=profileLayout.profileWork,profileInfo=profileLayout.profileInfo;
   TextView profilePageTitle=profileLayout.profilePageTitle;
   PipeLayoutView fullCross=profileLayout.fullCross;
@@ -1739,8 +1740,8 @@ public class MainActivity extends Activity {
   profileEdit.setOnClickListener(v->{if(selectedSection[0]>=0)editSectionProfile.performClick();else notice("Bitte zuerst einen Abschnitt erstellen.");});
   Runnable normalizeViewTabs=()->{for(Button tab:new Button[]{drawingTab,profileTab}){tab.setTextSize(12);tab.setPadding(dp(4),0,dp(4),0);if(getResources().getConfiguration().orientation!=android.content.res.Configuration.ORIENTATION_LANDSCAPE){tab.setCompoundDrawables(null,null,null,null);boolean active=tab==drawingTab?profilePage.getVisibility()!=View.VISIBLE:profilePage.getVisibility()==View.VISIBLE;android.graphics.drawable.GradientDrawable bg=editorShape(active?0xff20d9d1:Color.BLACK,4);bg.setStroke(dp(1),0xff20d9d1);tab.setBackgroundTintList(null);tab.setBackground(bg);tab.setTextColor(active?Color.BLACK:Color.WHITE);}tab.setSingleLine(true);tab.setEllipsize(android.text.TextUtils.TruncateAt.END);}};
   normalizeViewTabs.run();
-  drawingTab.setOnClickListener(v->{profilePage.setVisibility(View.GONE);route.setVisibility(View.VISIBLE);sectionStrip.setVisibility(View.VISIBLE);floatingProfile.setVisibility(View.GONE);layerPanel.setVisibility(View.VISIBLE);portraitPanels.setVisibility(View.VISIBLE);rotateScreen.bringToFront();controls.setVisibility(View.GONE);historyBar.setVisibility(View.GONE);tools.setVisibility(View.VISIBLE);styleEditorButton(drawingTab,true);styleEditorButton(profileTab,false);normalizeViewTabs.run();});
-  profileTab.setOnClickListener(v->{portraitPanels.setVisibility(View.GONE);layerPanel.setVisibility(View.GONE);sectionStrip.setVisibility(View.GONE);route.setVisibility(View.GONE);floatingProfile.setVisibility(View.GONE);controls.setVisibility(View.GONE);historyBar.setVisibility(View.GONE);tools.setVisibility(View.VISIBLE);profilePage.setVisibility(View.VISIBLE);profileInfoScroll.scrollTo(0,0);profilePage.bringToFront();rotateScreen.bringToFront();profilePage.requestLayout();canvasFrame.requestLayout();styleEditorButton(drawingTab,false);styleEditorButton(profileTab,true);normalizeViewTabs.run();refreshFullProfile.run();});
+  drawingTab.setOnClickListener(v->{profilePage.setVisibility(View.GONE);route.setVisibility(View.VISIBLE);sectionStrip.setVisibility(View.VISIBLE);floatingProfile.setVisibility(View.GONE);layerPanel.setVisibility(View.VISIBLE);portraitPanels.setVisibility(View.VISIBLE);rotateScreen.setVisibility(View.VISIBLE);rotateScreen.bringToFront();controls.setVisibility(View.GONE);historyBar.setVisibility(View.GONE);tools.setVisibility(View.VISIBLE);styleEditorButton(drawingTab,true);styleEditorButton(profileTab,false);normalizeViewTabs.run();});
+  profileTab.setOnClickListener(v->{portraitPanels.setVisibility(View.GONE);layerPanel.setVisibility(View.GONE);sectionStrip.setVisibility(View.GONE);route.setVisibility(View.GONE);floatingProfile.setVisibility(View.GONE);controls.setVisibility(View.GONE);historyBar.setVisibility(View.GONE);tools.setVisibility(View.VISIBLE);profilePage.setVisibility(View.VISIBLE);profileInfoScroll.scrollTo(0,0);profilePage.bringToFront();rotateScreen.setVisibility(View.GONE);profilePage.requestLayout();canvasFrame.requestLayout();styleEditorButton(drawingTab,false);styleEditorButton(profileTab,true);normalizeViewTabs.run();refreshFullProfile.run();});
   sectionPosition.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){if(profilePage.getVisibility()==View.VISIBLE)refreshFullProfile.run();}public void afterTextChanged(android.text.Editable e){}});
   Button restoreTools=new Button(this);restoreTools.setText("☰");restoreTools.setContentDescription("Werkzeuge anzeigen");styleEditorButton(restoreTools,false);
   android.widget.FrameLayout.LayoutParams floating=new android.widget.FrameLayout.LayoutParams(dp(44),dp(44),Gravity.TOP|Gravity.RIGHT);floating.setMargins(dp(4),dp(4),dp(4),dp(4));canvasFrame.addView(restoreTools,floating);restoreTools.setVisibility(View.GONE);
@@ -5168,6 +5169,16 @@ public class MainActivity extends Activity {
  installMainProfileLayout(sizes,buildPanel,pipeDetails,optionsPanel);
  save.setOnClickListener(v->{if(calculate())showPage(planPage);});if(projectChosen&&length.length()>0&&width.length()>0&&depth.length()>0)calculate();showPage(planPage);if(!projectChosen)showProjectStart();
  }
+ void addProfileRotation(ProfilePageLayout ui){
+  android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
+  int index=ui.profileCenter.indexOfChild(ui.fullCross);
+  ui.profileCenter.removeView(ui.fullCross);
+  ui.profileCenter.addView(frame,index,new LinearLayout.LayoutParams(-1,0,1));
+  frame.addView(ui.fullCross,new android.widget.FrameLayout.LayoutParams(-1,-1));
+  Button rotate=new Button(this);styleEditorButton(rotate,false);rotate.setText("↻");rotate.setTextSize(20);rotate.setContentDescription("Bildschirm drehen");rotate.setMinWidth(0);rotate.setMinimumWidth(0);rotate.setPadding(0,0,0,0);
+  android.widget.FrameLayout.LayoutParams params=new android.widget.FrameLayout.LayoutParams(dp(44),dp(44),Gravity.TOP|Gravity.RIGHT);params.setMargins(0,dp(6),dp(6),0);frame.addView(rotate,params);
+  rotate.setOnClickListener(v->setRequestedOrientation(getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE));
+ }
  ProfilePageLayout mainProfileLayout;
  void installMainProfileLayout(LinearLayout sizes,LinearLayout buildPanel,LinearLayout pipeDetails,LinearLayout optionsPanel){
   // Reuse the same page and engineering drawing as the route editor, retaining existing project fields.
@@ -5177,6 +5188,7 @@ public class MainActivity extends Activity {
   profilePage.removeAllViews();profilePage.setPadding(0,0,0,0);
   mainProfileLayout=new ProfilePageLayout(this);
   ProfilePageLayout ui=mainProfileLayout;
+  addProfileRotation(ui);
   ui.buildActions(this::styleEditorButton,(button,label)->compactToolIcon(button,label,"settings"));
   ui.profilePage.setVisibility(View.VISIBLE);
   profilePage.addView(ui.profilePage,new LinearLayout.LayoutParams(-1,-1));
