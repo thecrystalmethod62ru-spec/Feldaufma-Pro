@@ -75,6 +75,7 @@ final class RouteSketch extends View {
  SegmentListener selected;
  interface SegmentContextListener {void select(int endpoint,double fraction);}
  SegmentContextListener segmentContext;
+ java.util.function.Consumer<Runnable> savedPointAction=action->{};
  android.graphics.PointF screenPoint(android.graphics.PointF p){return new android.graphics.PointF(left()+p.x*scale(),top()+p.y*scale());}
  SegmentListener dimensionSelected;
 
