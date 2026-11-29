@@ -119,4 +119,32 @@ public class FillNetQuantitiesTest {
   assertEquals(1,q.unresolved.size());
   assertEquals(11,q.total.get("Boden"),1e-9);
  }
+
+ @Test public void pipeInOuterSlopeIsDeducted(){
+  SteppedTrenchGeometry g=new SteppedTrenchGeometry(Collections.singletonList(sole),45,45);
+  PipeLayout.Pipe p=new PipeLayout.Pipe("Rohr",-.7,.2,.01,.5);
+  FillNetQuantities.Result q=FillNetQuantities.calculate(g,layers(),Collections.singletonList(p),10);
+  assertTrue(q.unresolved.isEmpty());
+  assertEquals(20-.1*Math.PI,q.total.get("Boden"),1e-9);
+ }
+ @Test public void pipeInInternalSlopeIsAssignedToDeeperSole(){
+  SteppedTrenchGeometry.Sole a=new SteppedTrenchGeometry.Sole(.5,1);
+  SteppedTrenchGeometry.Sole b=new SteppedTrenchGeometry.Sole(.5,1.5);
+  SteppedTrenchGeometry g=new SteppedTrenchGeometry(Arrays.asList(a,b),90,90,Arrays.asList(45.0));
+  Map<String,List<FillLayerOrder.Layer>> stacks=new LinkedHashMap<>();
+  stacks.put(a.id,Collections.singletonList(new FillLayerOrder.Layer("a","Sand",0,true)));
+  stacks.put(b.id,Collections.singletonList(new FillLayerOrder.Layer("b","Boden",0,true)));
+  PipeLayout.Pipe p=new PipeLayout.Pipe("Rohr",0,.2,.01,.6);
+  FillNetQuantities.Result q=FillNetQuantities.calculate(g,stacks,Collections.singletonList(p),10);
+  assertTrue(q.unresolved.isEmpty());
+  assertEquals(5,q.total.get("Sand"),1e-9);
+  assertEquals(13.75-.1*Math.PI,q.total.get("Boden"),1e-9);
+ }
+ @Test public void pipeOutsideSlopeIsNotDeducted(){
+  SteppedTrenchGeometry g=new SteppedTrenchGeometry(Collections.singletonList(sole),45,45);
+  PipeLayout.Pipe p=new PipeLayout.Pipe("Rohr",-.9,.2,.01,.1);
+  FillNetQuantities.Result q=FillNetQuantities.calculate(g,layers(),Collections.singletonList(p),10);
+  assertEquals(1,q.unresolved.size());
+  assertEquals(20,q.total.get("Boden"),1e-9);
+ }
 }

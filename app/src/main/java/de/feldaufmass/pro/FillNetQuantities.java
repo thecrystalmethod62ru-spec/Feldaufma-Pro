@@ -59,6 +59,43 @@ final class FillNetQuantities {
   double area=split*b+(below(r,a)-below(r,split))/2;
   return Math.signum(x)*Math.signum(y)*area;
  }
+ /** Disk area intersecting a horizontal band of a linear-bottom strip.
+  * Split at all line/circle and horizontal/circle intersections, then integrate
+  * the active boundaries analytically on each interval.
+  */
+ static double slopeBand(double r,double l,double h,double d0,double d1,double top,double bottom){
+  if(h<=l||bottom<=top)return 0;
+  double lo=Math.max(l,-r),hi=Math.min(h,r);
+  if(hi<=lo)return 0;
+  double m=(d1-d0)/(h-l),c=d0-m*l;
+  List<Double> cuts=new ArrayList<>(Arrays.asList(lo,hi));
+  for(double y:new double[]{top,bottom}){
+   if(Math.abs(y)<r){double z=Math.sqrt(r*r-y*y);addCut(cuts,-z,lo,hi);addCut(cuts,z,lo,hi);}
+   if(m!=0)addCut(cuts,(y-c)/m,lo,hi);
+  }
+  double discriminant=(1+m*m)*r*r-c*c;
+  if(discriminant>=0){
+   double z=Math.sqrt(discriminant);
+   addCut(cuts,(-m*c-z)/(1+m*m),lo,hi);
+   addCut(cuts,(-m*c+z)/(1+m*m),lo,hi);
+  }
+  Collections.sort(cuts);
+  double area=0;
+  for(int i=1;i<cuts.size();i++){
+   double a=cuts.get(i-1),b=cuts.get(i),x=(a+b)/2;
+   double s=Math.sqrt(Math.max(0,r*r-x*x)),line=m*x+c;
+   double upper=Math.min(s,Math.min(bottom,line)),lower=Math.max(-s,top);
+   if(upper<=lower)continue;
+   double arc=(below(r,b)-below(r,a))/2;
+   double u=upper==s?arc:upper==bottom?bottom*(b-a):(m*(a+b)/2+c)*(b-a);
+   double v=lower==-s?-arc:top*(b-a);
+   area+=Math.max(0,u-v);
+  }
+  return area;
+ }
+ private static void addCut(List<Double> cuts,double x,double lo,double hi){
+  if(x>lo&&x<hi)cuts.add(x);
+ }
  static Result calculate(SteppedTrenchGeometry g,Map<String,List<FillLayerOrder.Layer>> stacks,List<PipeLayout.Pipe> pipes,double length){
   FillMaterialQuantities.Result gross=FillMaterialQuantities.calculate(g,stacks,length);
   Result result=new Result();
@@ -71,8 +108,7 @@ final class FillNetQuantities {
     if(Math.hypot(p.offset-q.offset,p.centerHeight()-q.centerHeight())<(p.diameter+q.diameter)/2-1e-9)overlap=true;
    }
    if(overlap||p.utilityId!=null){result.unresolved.add(p.name);continue;}
-   // Integrate circular displacement in each rectangular sole band.
-   // Preserve conservative warnings for slopes, unfilled areas and invalid assignments.
+   // Integrate displacement over the same sole and slope zones as gross fill.
    Map<String,Map<String,Double>> deductions=new LinkedHashMap<>();
    double covered=0;
    boolean knownSole=p.soleId==null;
@@ -80,13 +116,19 @@ final class FillNetQuantities {
     SteppedTrenchGeometry.Sole s=g.soles.get(j);
     if(s.id.equals(p.soleId))knownSole=true;
     double left=g.soleStart(j)-x,right=left+s.width;
-    if(right<=-r||left>=r)continue;
     List<FillLayerOrder.Layer> source=stacks.get(s.id);
     if(source==null||source.isEmpty())continue;
     double lower=s.depth;
     for(FillLayerOrder.Layer layer:FillLayerOrder.resolve(source,s.depth)){
      double upper=Math.max(0,lower-layer.thickness);
-     double area=rectangleCircle(r,left,right,upper-axis,lower-axis);
+     double top=upper-axis,bottom=lower-axis,depth=s.depth-axis;
+     double area=rectangleCircle(r,left,right,top,bottom);
+     if(j==0)area+=slopeBand(r,left-g.leftRun(),left,-axis,depth,top,bottom);
+     if(j==g.soles.size()-1)area+=slopeBand(r,right,right+g.rightRun(),depth,-axis,top,bottom);
+     if(j>0&&s.depth>g.soles.get(j-1).depth)
+      area+=slopeBand(r,left-g.transitionRun(j-1),left,g.soles.get(j-1).depth-axis,depth,top,bottom);
+     if(j+1<g.soles.size()&&s.depth>=g.soles.get(j+1).depth)
+      area+=slopeBand(r,right,right+g.transitionRun(j),depth,g.soles.get(j+1).depth-axis,top,bottom);
      if(area>0){
       deductions.computeIfAbsent(s.id,k->new LinkedHashMap<>()).merge(layer.material,area*length,Double::sum);
       covered+=area;
