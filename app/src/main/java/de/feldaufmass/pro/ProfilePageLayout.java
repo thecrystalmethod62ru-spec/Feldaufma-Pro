@@ -230,9 +230,9 @@ final class ProfilePageLayout {
   Runnable placeOverview=()->{
    if(crossFrame.getWidth()<=0||crossFrame.getHeight()<=0)return;
    int maxW=Math.max(1,crossFrame.getWidth()-dp(8));
-   int maxH=Math.max(1,crossFrame.getHeight()-dp(86));
+   int maxH=Math.max(1,crossFrame.getHeight()-dp(106));
    // Temporarily hide when even the header cannot fit; preserve the saved preferences.
-   boolean fits=crossFrame.getWidth()>=dp(96)&&crossFrame.getHeight()>=dp(86);
+   boolean fits=crossFrame.getWidth()>=dp(96)&&crossFrame.getHeight()>=dp(106);
    float alpha=fits?1f:0f;
    if(overviewPanel.getAlpha()!=alpha)overviewPanel.setAlpha(alpha);
    if(overviewPanel.getVisibility()!=View.GONE){int visibility=fits?View.VISIBLE:View.INVISIBLE;if(overviewPanel.getVisibility()!=visibility)overviewPanel.setVisibility(visibility);}
@@ -244,7 +244,7 @@ final class ProfilePageLayout {
    if(map.height!=height){map.height=height;routeOverview.setLayoutParams(map);}
    int panelHeight=dp(26)+(collapsed[0]?0:height);
    overviewPanel.setX(dp(4)+position[0]*Math.max(0,crossFrame.getWidth()-width-dp(8)));
-   overviewPanel.setY(dp(56)+position[1]*Math.max(0,crossFrame.getHeight()-panelHeight-dp(60)));
+   overviewPanel.setY(dp(76)+position[1]*Math.max(0,crossFrame.getHeight()-panelHeight-dp(80)));
   };
   Runnable restoreOverview=()->{
    String key=getResourcesLandscape()?"landscape_":"portrait_";
@@ -263,9 +263,9 @@ final class ProfilePageLayout {
   overviewTitle.setOnTouchListener(new View.OnTouchListener(){float x,y,bx,by;public boolean onTouch(View v,android.view.MotionEvent e){switch(e.getActionMasked()){
    case android.view.MotionEvent.ACTION_DOWN:x=e.getRawX();y=e.getRawY();bx=overviewPanel.getX();by=overviewPanel.getY();return true;
    case android.view.MotionEvent.ACTION_MOVE:
-    int mx=Math.max(0,crossFrame.getWidth()-overviewPanel.getWidth()-dp(8)),my=Math.max(0,crossFrame.getHeight()-overviewPanel.getHeight()-dp(60));
+    int mx=Math.max(0,crossFrame.getWidth()-overviewPanel.getWidth()-dp(8)),my=Math.max(0,crossFrame.getHeight()-overviewPanel.getHeight()-dp(80));
     if(mx>0)position[0]=Math.max(0,Math.min(1,(bx-dp(4)+e.getRawX()-x)/mx));
-    if(my>0)position[1]=Math.max(0,Math.min(1,(by-dp(56)+e.getRawY()-y)/my));
+    if(my>0)position[1]=Math.max(0,Math.min(1,(by-dp(76)+e.getRawY()-y)/my));
     placeOverview.run();return true;
    case android.view.MotionEvent.ACTION_UP:case android.view.MotionEvent.ACTION_CANCEL:saveOverview.run();return true;
    default:return true;}}});
