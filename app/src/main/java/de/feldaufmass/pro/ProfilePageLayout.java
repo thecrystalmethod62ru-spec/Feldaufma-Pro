@@ -30,7 +30,7 @@ final class ProfilePageLayout {
   fullCross=new PipeLayoutView(context);profileCenter.addView(fullCross,new LinearLayout.LayoutParams(-1,0,1));profileWork.setOrientation(LinearLayout.VERTICAL);
   profileInfo=new LinearLayout(context);profileInfo.setOrientation(1);profileInfo.setPadding(dp(4),dp(3),dp(4),dp(3));android.graphics.drawable.GradientDrawable parameterFrame=editorShape(Color.BLACK,2);parameterFrame.setStroke(dp(1),0xff008b93);profileInfo.setBackground(parameterFrame);
   profileInfoScroll=new ScrollView(context);profileInfoScroll.addView(profileInfo);profileInfoScroll.setFillViewport(true);profileWork.addView(profileInfoScroll,new LinearLayout.LayoutParams(-1,0,2));
-  profileDimensions=sheetText("",11,false);profileDimensions.setTextColor(0xff28d5c7);TextView parameterTitle=sheetText("Grabenparameter",12,true);parameterTitle.setTextColor(0xff28d5c7);parameterTitle.setPadding(dp(4),dp(3),dp(4),dp(3));parameterTitle.setBackgroundColor(0xff102628);profileInfo.addView(parameterTitle);profileInfo.addView(profileDimensions);profileDimensions.setPadding(dp(4),dp(3),dp(4),dp(3));android.graphics.drawable.GradientDrawable dimensionFrame=editorShape(Color.BLACK,4);dimensionFrame.setStroke(dp(1),0xff008b93);profileDimensions.setBackground(dimensionFrame);profileDimensions.setVisibility(View.GONE);
+  profileDimensions=sheetText("",11,false);profileDimensions.setTextColor(0xff28d5c7);TextView parameterTitle=panelHeading("Grabenparameter",true);profileInfo.addView(parameterTitle);profileInfo.addView(profileDimensions);profileDimensions.setPadding(dp(4),dp(3),dp(4),dp(3));android.graphics.drawable.GradientDrawable dimensionFrame=editorShape(Color.BLACK,4);dimensionFrame.setStroke(dp(1),0xff008b93);profileDimensions.setBackground(dimensionFrame);profileDimensions.setVisibility(View.GONE);
   profileMaterial=sheetText("",11,false);profileMaterial.setTextColor(0xffcbd6d5);profileInfo.addView(profileMaterial);profileMaterial.setPadding(dp(4),dp(3),dp(4),dp(3));
   LinearLayout parameterRows=new LinearLayout(context);parameterRows.setOrientation(LinearLayout.VERTICAL);
   profileInfo.addView(parameterRows,1,new LinearLayout.LayoutParams(-1,-2));
@@ -109,7 +109,7 @@ final class ProfilePageLayout {
   LinearLayout profileActions=new LinearLayout(context);profilePage.addView(profileActions,new LinearLayout.LayoutParams(-1,dp(40)));
   for(Button b:new Button[]{editSectionProfile,baseSettings}){android.graphics.drawable.Drawable icon=b.getCompoundDrawables()[1];b.setCompoundDrawables(icon,null,null,null);b.setMinHeight(0);b.setMinimumHeight(0);b.setTextSize(12);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(6),0,dp(6),0);}
   profileInfo.addView(editSectionProfile,new LinearLayout.LayoutParams(-1,dp(24)));
-  TextView catalogTitle=sheetText("Abschnitte",12,true);catalogTitle.setTextColor(0xff28d5c7);catalogTitle.setPadding(dp(4),dp(3),dp(4),dp(3));catalogTitle.setBackgroundColor(0xff102628);profileCatalog.addView(catalogTitle);
+  TextView catalogTitle=panelHeading("Abschnitte",false);profileCatalog.addView(catalogTitle);
   Button standard=new Button(context);standardCard=standard;style.accept(standard,true);standard.setText("Standardprofil");configureAction(standard);standard.setOnClickListener(v->baseSettings.performClick());catalogRow(standard,true);profileCatalog.addView(standard,catalogParams(34));
   Button section=new Button(context);sectionCard=section;style.accept(section,false);section.setText("Abschnitt");configureAction(section);section.setOnClickListener(v->editSectionProfile.performClick());catalogRow(section,false);profileCatalog.addView(section,catalogParams(32));
   savedProfiles=new LinearLayout(context);savedProfiles.setOrientation(LinearLayout.VERTICAL);profileCatalog.addView(savedProfiles);
@@ -214,6 +214,26 @@ final class ProfilePageLayout {
  private GradientDrawable panelFrame(){GradientDrawable d=editorShape(Color.BLACK,2);d.setStroke(dp(1),0xff008b93);return d;}
  private void configureAction(Button b){b.setAllCaps(false);b.setMinHeight(0);b.setMinimumHeight(0);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(4),0,dp(4),0);b.setTextSize(12);}
  private int dp(int value){return Math.round(value*context.getResources().getDisplayMetrics().density);}
+ private TextView panelHeading(String label,boolean parameters){
+  TextView title=sheetText(label,12,true);title.setTextColor(0xffe6efee);
+  title.setPadding(dp(4),dp(4),dp(4),dp(4));title.setGravity(android.view.Gravity.CENTER_VERTICAL);
+  title.setBackgroundColor(Color.TRANSPARENT);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+  android.graphics.drawable.Drawable icon=new android.graphics.drawable.Drawable(){
+   final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+   @Override public void draw(android.graphics.Canvas canvas){
+    canvas.save();canvas.translate(getBounds().left,getBounds().top);canvas.scale(getBounds().width()/24f,getBounds().height()/24f);
+    p.setColor(0xff28d5c7);p.setStrokeWidth(1.4f);p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+    if(parameters){
+     for(int i=0;i<3;i++){float y=5+i*7,x=i==1?16:8;canvas.drawLine(2,y,22,y,p);p.setColor(Color.BLACK);p.setStyle(android.graphics.Paint.Style.FILL);canvas.drawCircle(x,y,3,p);p.setColor(0xff28d5c7);p.setStyle(android.graphics.Paint.Style.STROKE);canvas.drawCircle(x,y,3,p);}
+    }else{canvas.drawLine(3,12,21,12,p);for(int x=3;x<=21;x+=6)canvas.drawLine(x,7,x,17,p);}
+    canvas.restore();
+   }
+   @Override public void setAlpha(int alpha){p.setAlpha(alpha);}
+   @Override public void setColorFilter(android.graphics.ColorFilter filter){p.setColorFilter(filter);}
+   @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+  };
+  icon.setBounds(0,0,dp(17),dp(17));title.setCompoundDrawables(icon,null,null,null);title.setCompoundDrawablePadding(dp(5));return title;
+ }
  private TextView sheetText(String text,int size,boolean bold){TextView v=new TextView(context);v.setText(text);v.setTextSize(size);if(bold)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return v;}
  private GradientDrawable editorShape(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
 }
