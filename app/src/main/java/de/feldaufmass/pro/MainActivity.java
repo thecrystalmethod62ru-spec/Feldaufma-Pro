@@ -727,30 +727,22 @@ public class MainActivity extends Activity {
  void showRouteSegmentMenu(RouteSketch route,int i,double fraction){
   if(i<1||i>=route.vertices.size())return;
   route.highlight=i;route.invalidate();
-  android.widget.PopupMenu menu=new android.widget.PopupMenu(this,route);
-  menu.getMenu().add(0,0,0,"Abschnitt "+i).setEnabled(false);
-  menu.getMenu().add(0,4,0,"Punkt einfügen").setEnabled(fraction>0.0001&&fraction<0.9999);
   RouteSketch.Vertex start=route.vertices.get(i-1),end=route.vertices.get(i);
-  menu.getMenu().add(0,1,1,"Länge ändern");
-  menu.getMenu().add(0,2,2,"Winkel ändern");
-  menu.getMenu().add(0,3,3,"Knickpunkt entfernen").setEnabled(i<route.vertices.size()-1);
-  menu.setOnMenuItemClickListener(item->{switch(item.getItemId()){
-   case 4:
-    if(i>=route.vertices.size()||route.vertices.get(i-1)!=start||route.vertices.get(i)!=end)return true;
-    if(!Double.isFinite(fraction)||fraction<=0.0001||fraction>=0.9999)return true;
-    double length=end.metres,first=Double.isFinite(length)&&length>0?length*fraction:Double.NaN;
-    double second=Double.isFinite(first)?length-first:Double.NaN;
-    android.graphics.PointF position=new android.graphics.PointF((float)(start.point.x+(end.point.x-start.point.x)*fraction),(float)(start.point.y+(end.point.y-start.point.y)*fraction));
-    if(position.equals(start.point)||position.equals(end.point))return true;
-    route.vertices.add(i,new RouteSketch.Vertex(position,first));end.metres=second;
-    route.highlight=i;route.dragged=-1;if(route.changed!=null)route.changed.run();route.invalidate();
-    notice(Double.isFinite(first)?"Punkt eingefügt – Teilmaße rechnerisch aufgeteilt, bitte prüfen.":"Punkt eingefügt – Abschnittsmaße fehlen.");
-    return true;
-   case 1:measureSegment(route,i);return true;
-   case 2:new android.app.AlertDialog.Builder(this).setTitle("Winkel ändern").setItems(new String[]{"0°","15°","30°","45°","60°","75°","90°"},(d,w)->{if(i>=route.vertices.size())return;int previous=route.angle;route.angle=w*15;android.graphics.PointF p=route.vertices.get(i).point;route.movePoint(i,new android.graphics.PointF(p.x,p.y));route.angle=previous;if(route.changed!=null)route.changed.run();route.invalidate();}).show();return true;
-   case 3:confirmDeleteRoutePoint(route,i);return true;
-   default:return false;
-  }});menu.show();
+  android.graphics.PointF position=new android.graphics.PointF((float)(start.point.x+(end.point.x-start.point.x)*fraction),(float)(start.point.y+(end.point.y-start.point.y)*fraction));
+  Runnable insert=fraction>0.0001&&fraction<0.9999?()->{
+   if(i>=route.vertices.size()||route.vertices.get(i-1)!=start||route.vertices.get(i)!=end)return;
+   if(position.equals(start.point)||position.equals(end.point))return;
+   double length=end.metres,first=Double.isFinite(length)&&length>0?length*fraction:Double.NaN;
+   route.vertices.add(i,new RouteSketch.Vertex(position,first));end.metres=Double.isFinite(first)?length-first:Double.NaN;
+   route.highlight=i;route.dragged=-1;if(route.changed!=null)route.changed.run();route.invalidate();
+   notice(Double.isFinite(first)?"Punkt eingefügt – Teilmaße rechnerisch aufgeteilt, bitte prüfen.":"Punkt eingefügt – Abschnittsmaße fehlen.");
+   route.post(()->{if(route.pointSelected!=null)route.pointSelected.select(i);});
+  }:null;
+  RadialMenu.show(route,route.screenPoint(position),
+   new RadialMenu.Action("+","Punkt\neinfügen",insert),
+   new RadialMenu.Action("↔","Länge\nändern",()->measureSegment(route,i)),
+   new RadialMenu.Action("∠","Winkel\nändern",()->new android.app.AlertDialog.Builder(this).setTitle("Winkel ändern").setItems(new String[]{"0°","15°","30°","45°","60°","75°","90°"},(dialog,which)->{if(i>=route.vertices.size()||route.vertices.get(i)!=end)return;int previous=route.angle;route.angle=which*15;route.movePoint(i,new android.graphics.PointF(end.point.x,end.point.y));route.angle=previous;if(route.changed!=null)route.changed.run();route.invalidate();}).show()),
+   new RadialMenu.Action("×","Knickpunkt\nentfernen",i<route.vertices.size()-1?()->confirmDeleteRoutePoint(route,i):null));
  }
  void measureSegment(RouteSketch route,int i){
   if(i<=0||i>=route.vertices.size()){notice("Abschnitt nicht mehr vorhanden.");return;}
@@ -2068,12 +2060,14 @@ public class MainActivity extends Activity {
    if(i<0||i>=route.vertices.size())return;
    route.highlight=i;route.invalidate();
    RouteSketch.Vertex p=route.vertices.get(i);
-   android.widget.PopupMenu menu=new android.widget.PopupMenu(this,route);
-   menu.getMenu().add(0,0,0,"Punkt "+(i+1)+(p.name.isEmpty()?"":" · "+p.name)).setEnabled(false);
-   if(i>0&&i<route.vertices.size()-1)menu.getMenu().add(0,1,1,"Löschen und verbinden");
-   else menu.getMenu().add(0,2,1,"Start- oder Endpunkt").setEnabled(false);
-   menu.setOnMenuItemClickListener(item->{if(item.getItemId()==1){confirmDeleteRoutePoint(route,i);return true;}return false;});
-   menu.show();
+   RadialMenu.show(route,route.screenPoint(p.point),
+    new RadialMenu.Action("↔","Verschieben",()->{mode.setSelection(2);route.moving=true;route.dimensioning=false;notice("Punkt zum Verschieben ziehen.");}),
+    new RadialMenu.Action("↔","Bemaßen",route.vertices.size()>1?()->measureSegment(route,i==0?1:i):null),
+    new RadialMenu.Action("✎","Umbenennen",()->{
+     EditText name=new EditText(this);name.setSingleLine(true);name.setText(p.name);
+     new android.app.AlertDialog.Builder(this).setTitle("Punkt umbenennen").setView(name).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",(dialog,which)->{if(!route.vertices.contains(p))return;p.name=name.getText().toString().trim();if(route.changed!=null)route.changed.run();route.invalidate();}).show();
+    }),
+    new RadialMenu.Action("×","Löschen",i>0&&i<route.vertices.size()-1?()->confirmDeleteRoutePoint(route,i):null));
   };
   Runnable refreshEditor=()->{
    undo.setEnabled(!history.undo.isEmpty());redo.setEnabled(!history.redo.isEmpty());
