@@ -52,6 +52,16 @@ public final class PipeLayoutView extends View {
     private boolean holdOpened;
     private android.graphics.Path touchTrench;
     void setProfileHold(ProfileHold callback){profileHold=callback;}
+    void selectProfilePipe(int index){
+        if(index>=0&&index<pipes.size()&&selection!=null)selection.select(index);
+    }
+    boolean containsProfileCircle(double offset,double axisHeight,double radius){
+        if(touchTrench==null||!Float.isFinite(scale)||scale<=0||!Double.isFinite(offset)||!Double.isFinite(axisHeight)||!Double.isFinite(radius)||radius<=0)return false;
+        android.graphics.Path circle=new android.graphics.Path();
+        circle.addCircle(cx+(float)(offset*scale),bottom-(float)(axisHeight*scale),(float)(radius*scale),android.graphics.Path.Direction.CW);
+        android.graphics.Path outside=new android.graphics.Path(circle);
+        return outside.op(touchTrench,android.graphics.Path.Op.DIFFERENCE)&&outside.isEmpty();
+    }
     private final Runnable openProfileHold=()->{
         if(profileHold==null||moving||dragScale<=0)return;
         if(dragged<0){if(touchTrench==null)return;android.graphics.Region region=new android.graphics.Region();region.setPath(touchTrench,new android.graphics.Region(0,0,getWidth(),getHeight()));if(!region.contains((int)startX,(int)startY))return;}
