@@ -8052,16 +8052,16 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
  soil(c,20,top,x,bottom,0xff302922,0xff78634d);soil(c,z,top,340,bottom,0xff302922,0xff78634d);
  soil(c,x,top,z,bottom,0xff303b35,0xff64766a);
  float layerTop=top;
- if(Double.isFinite(topThickness)){
+ if(Double.isFinite(topThickness)&&topThickness>0){
  RouteSketch style=new RouteSketch(MainActivity.this,"[]");style.bindDimensionProject(activeProject);
  org.json.JSONObject settings=style.legendSettings();
  int material=style.configuredSurfaceColor(covering,settings);p.setColor(android.graphics.Color.rgb((android.graphics.Color.red(material)+100)/2,(android.graphics.Color.green(material)+110)/2,(android.graphics.Color.blue(material)+115)/2));layerTop=top+(float)(topThickness*scale);c.drawRect(20,top,340,layerTop,p);
  int hatch=style.configuredHatch(covering,settings);
  if(hatch>=0&&layerTop>top){c.save();c.clipRect(20,top,340,layerTop);float band=12*getResources().getDisplayMetrics().density;for(float yy=top+band/2;yy<layerTop+band/2;yy+=band){c.save();c.translate(20,yy);style.drawHatchBand(c,320,band/12,hatch);c.restore();}c.restore();}
  }
- if(Double.isFinite(base)){soil(c,20,layerTop,340,Math.min(bottom,layerTop+(float)(base*scale)),0xff666052,0xffa39a83);}
+ if(Double.isFinite(base)&&base>0){soil(c,20,layerTop,340,Math.min(bottom,layerTop+(float)(base*scale)),0xff666052,0xffa39a83);}
  if(!covering.equals("Asphalt")&&!covering.equals("Unbekannt")&&!covering.equals("Unbefestigt")&&!covering.equals("Sonstiges")){p.setColor(0xff777777);c.drawLine(20,top,340,top,p);for(int i=20;i<340;i+=covering.contains("platten")||covering.contains("Platten")?28:12)c.drawLine(i,top-4,i,top,p);}
- if("Asphalt".equals(covering)){
+ if("Asphalt".equals(covering)&&Double.isFinite(topThickness)&&topThickness>0){
   // Original cut edges and additional recut edges are distinct.
   float cutBottom=Math.max(top+9,layerTop);
   p.setStrokeWidth(1.5f);p.setColor(0xffd5d9dc);
@@ -8099,9 +8099,11 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
  c.drawLine(z+12,top,z+12,bottom,p);c.drawLine(z+7,top,z+17,top,p);c.drawLine(z+7,bottom,z+17,bottom,p);c.drawText(m(d),z+18,(top+bottom)/2,p);
  if(Double.isFinite(left)&&Double.isFinite(right)&&(nl+nr)>0){float a=x-(float)(nl*scale),b=z+(float)(nr*scale);c.drawLine(a,35,b,35,p);c.drawLine(a,30,a,45,p);c.drawLine(b,30,b,45,p);p.setTextSize(13);String cutLabel=m(w+nl+nr);c.drawText(cutLabel,(a+b-p.measureText(cutLabel))/2,27,p);}
  else if(!Double.isFinite(left)||!Double.isFinite(right))label(c,"Nachschnitt: nicht vollständig erfasst",20,27);
- label(c,"Oberfläche: "+covering,20,238);
- label(c,Double.isFinite(topThickness)?"Belagsstärke: "+m(topThickness):"Belagsstärke: nicht erfasst",20,252);
- label(c,utilities.length()>0?"Leitungen: "+(utilities.length()+(Double.isFinite(previewPipe)?1:0))+" (Lage symbolisch)":Double.isFinite(previewPipe)?"Rohr Ø "+previewPipe+" mm (Lage symbolisch)":"Rohrmaße: unbekannt",20,266);
+ if(Double.isFinite(topThickness)&&topThickness>0)label(c,"Oberfläche: "+covering,20,238);
+ if(Double.isFinite(topThickness)&&topThickness>0)label(c,"Belagsstärke: "+m(topThickness),20,252);
+ int visiblePipes=Double.isFinite(previewPipe)&&previewPipe>0?1:0;
+ for(android.graphics.RectF hit:utilityHits)if(hit!=null)visiblePipes++;
+ if(visiblePipes>0)label(c,"Leitungen: "+visiblePipes+" (Lage symbolisch)",20,266);
  double station=Math.max(0,Math.min(l,profileShoringStation));double[] shoring=shoringAtStation(station);
  if(shoring[0]>0||shoring[1]>0){
   p.setColor(0xffa65e19);p.setStrokeWidth(3);
