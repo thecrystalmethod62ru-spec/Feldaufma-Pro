@@ -42,7 +42,13 @@ final class ProfilePageLayout {
   soleControls.removeAllViews();
   fullCross.selectSole(null);
   addSole.setEnabled(steppedCommit!=null&&steppedDraft!=null);
-  if(steppedDraft==null||steppedDraft.soles.size()<2)return;
+  if(steppedDraft==null||steppedDraft.soles.size()<2){expandedSoleId=null;return;}
+  // Preserve deliberate collapse, but recover selection when its sole was removed.
+  if(expandedSoleId!=null&&!expandedSoleId.isEmpty()){
+   boolean found=false;
+   for(SteppedTrenchGeometry.Sole sole:steppedDraft.soles)if(sole.id.equals(expandedSoleId)){found=true;break;}
+   if(!found)expandedSoleId=null;
+  }
   for(int i=0;i<steppedDraft.soles.size();i++){
    final int index=i;
    SteppedTrenchGeometry.Sole sole=steppedDraft.soles.get(i);
