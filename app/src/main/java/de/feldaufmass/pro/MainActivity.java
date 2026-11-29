@@ -6497,6 +6497,38 @@ public class MainActivity extends Activity {
   }
   return result;
  }
+ String fillMaterialReport(JSONArray rows)throws org.json.JSONException{
+  StringBuilder detail=new StringBuilder();
+  java.util.Map<String,Double> total=new java.util.LinkedHashMap<>();
+  double unassigned=0;
+  boolean configured=false;
+  for(int j=0;j<rows.length();j++){
+   JSONObject row=rows.getJSONObject(j);
+   if(!row.has(FillSectionCodec.KEY)&&!row.has(FillSectionCodec.SOLE_KEY))continue;
+   double from=row.getDouble("from"),to=row.getDouble("to");
+   if(!Double.isFinite(from)||!Double.isFinite(to)||to<=from)throw new IllegalArgumentException("Ungültige Abschnittsstation");
+   SteppedTrenchGeometry geometry=SteppedProfileCodec.read(row);
+   java.util.Map<String,java.util.List<FillLayerOrder.Layer>> stacks=new java.util.LinkedHashMap<>();
+   for(SteppedTrenchGeometry.Sole sole:geometry.soles)stacks.put(sole.id,FillSectionCodec.readSole(row,sole.id));
+   FillMaterialQuantities.Result q=FillMaterialQuantities.calculate(geometry,stacks,to-from);
+   configured=true;unassigned+=q.unassignedVolume;
+   detail.append(String.format(java.util.Locale.GERMANY,"\nStation %.2f – %.2f m",from,to));
+   for(int i=0;i<geometry.soles.size();i++){
+    SteppedTrenchGeometry.Sole sole=geometry.soles.get(i);
+    detail.append(String.format(java.util.Locale.GERMANY,"\n  Sohle %d · %.2f m tief",i+1,sole.depth));
+    java.util.Map<String,Double> amounts=q.bySole.get(sole.id);
+    if(amounts.isEmpty())detail.append("\n    Schichtaufbau fehlt");
+    for(java.util.Map.Entry<String,Double> e:amounts.entrySet())detail.append(String.format(java.util.Locale.GERMANY,"\n    %s: %.3f m³",e.getKey(),e.getValue()));
+   }
+   for(java.util.Map.Entry<String,Double> e:q.total.entrySet())total.merge(e.getKey(),e.getValue(),Double::sum);
+  }
+  if(!configured)return "";
+  StringBuilder report=new StringBuilder("\n\nGrabenverfüllung · Bruttomengen (ohne Leitungsabzug) · konfigurierte Abschnitte");
+  report.append(detail).append("\n\nMaterial gesamt");
+  for(java.util.Map.Entry<String,Double> e:total.entrySet())report.append(String.format(java.util.Locale.GERMANY,"\n%s: %.3f m³",e.getKey(),e.getValue()));
+  if(unassigned>1e-8)report.append(String.format(java.util.Locale.GERMANY,"\nNicht zugeordnet: %.3f m³",unassigned));
+  return report.toString();
+ }
  void refreshMainQuantities(){
   if(result==null)return;
   String basic="Trassenmaße fehlen";
@@ -6509,6 +6541,7 @@ public class MainActivity extends Activity {
   RouteSketch route=new RouteSketch(this,routeData());double measured=route.measuredLength();
   String overlap=mainOverlapNotice(route);
   try{if(l>0&&w>0&&d>0)basic+=steppedQuantityReport(l,w,d,projectSlopeAngle(),new PipeLayoutStore(getPreferences(0)).sections());}catch(Exception ex){basic+="\nSohlendetailmengen nicht verfügbar.";}
+  try{basic+=fillMaterialReport(new PipeLayoutStore(getPreferences(0)).sections());}catch(Exception ex){basic+="\nGrabenverfüllung: Schichtaufbau oder Abschnittsmaße prüfen.";}
   try{
    UtilityProtectionQuantities protection=UtilityProtectionQuantities.calculate(route.stationedUtilities());
    if(protection.bandMetres>0||protection.platePieces>0||protection.unresolvedUtilities>0||route.hasUnresolvedStationedUtilities()){
