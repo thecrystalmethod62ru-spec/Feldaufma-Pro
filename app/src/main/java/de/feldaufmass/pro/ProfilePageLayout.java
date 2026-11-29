@@ -72,7 +72,8 @@ final class ProfilePageLayout {
    int height=b-t-profileWork.getPaddingTop()-profileWork.getPaddingBottom();
    if(width<=0||height<=0)return;
    boolean wide=getResourcesLandscape();
-   int panelHeight=Math.min(dp(164),Math.max(dp(128),Math.round(height*.26f)));
+   // Fit the full five parameter rows and default catalog actions when space permits.
+   int panelHeight=Math.min(dp(192),Math.min(Math.round(height*.43f),Math.max(dp(174),Math.round(height*.34f))));
    if(initialized[0]&&lastWide[0]==wide){
     if(!wide&&portraitPanels.getLayoutParams().height!=panelHeight)portraitPanels.setLayoutParams(new LinearLayout.LayoutParams(-1,panelHeight));
     return;
@@ -107,10 +108,10 @@ final class ProfilePageLayout {
   for(int i=0;i<names.length;i++){Button b=new Button(context);fullButtons[i]=b;style.accept(b,i==0);b.setText(names[i]);b.setAllCaps(false);b.setTextSize(11);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(0,0,0,0);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);lp.setMargins(dp(2),0,dp(2),0);fullTabs.addView(b,lp);}
   LinearLayout profileActions=new LinearLayout(context);profilePage.addView(profileActions,new LinearLayout.LayoutParams(-1,dp(40)));
   for(Button b:new Button[]{editSectionProfile,baseSettings}){android.graphics.drawable.Drawable icon=b.getCompoundDrawables()[1];b.setCompoundDrawables(icon,null,null,null);b.setMinHeight(0);b.setMinimumHeight(0);b.setTextSize(12);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(6),0,dp(6),0);}
-  profileInfo.addView(editSectionProfile,new LinearLayout.LayoutParams(-1,dp(26)));
+  profileInfo.addView(editSectionProfile,new LinearLayout.LayoutParams(-1,dp(24)));
   TextView catalogTitle=sheetText("Profilkatalog",12,true);catalogTitle.setTextColor(0xff28d5c7);catalogTitle.setPadding(dp(4),dp(3),dp(4),dp(3));catalogTitle.setBackgroundColor(0xff102628);profileCatalog.addView(catalogTitle);
-  Button standard=new Button(context);standardCard=standard;style.accept(standard,true);standard.setText("Standardprofil");configureAction(standard);standard.setOnClickListener(v->baseSettings.performClick());catalogRow(standard,true);profileCatalog.addView(standard,catalogParams(36));
-  Button section=new Button(context);sectionCard=section;style.accept(section,false);section.setText("Abschnitt");configureAction(section);section.setOnClickListener(v->editSectionProfile.performClick());catalogRow(section,false);profileCatalog.addView(section,catalogParams(36));
+  Button standard=new Button(context);standardCard=standard;style.accept(standard,true);standard.setText("Standardprofil");configureAction(standard);standard.setOnClickListener(v->baseSettings.performClick());catalogRow(standard,true);profileCatalog.addView(standard,catalogParams(34));
+  Button section=new Button(context);sectionCard=section;style.accept(section,false);section.setText("Abschnitt");configureAction(section);section.setOnClickListener(v->editSectionProfile.performClick());catalogRow(section,false);profileCatalog.addView(section,catalogParams(32));
   savedProfiles=new LinearLayout(context);savedProfiles.setOrientation(LinearLayout.VERTICAL);profileCatalog.addView(savedProfiles);
   for(Button b:new Button[]{baseSettings,profileEdit,applyProfile}){configureAction(b);b.setTextSize(11);LinearLayout.LayoutParams actionLp=new LinearLayout.LayoutParams(0,-1,1);actionLp.setMargins(dp(2),dp(2),dp(2),dp(2));profileActions.addView(b,actionLp);}
   Button more=new Button(context);more.setText("Weitere Aktionen ▾");configureAction(more);style.accept(more,false);configureAction(more);
@@ -183,7 +184,7 @@ final class ProfilePageLayout {
   TextView value=sheetText("—",11,true);value.setTextColor(Color.WHITE);value.setGravity(android.view.Gravity.END);
   row.addView(key,new LinearLayout.LayoutParams(0,-2,1));value.setMaxLines(2);value.setEllipsize(android.text.TextUtils.TruncateAt.END);row.addView(value,new LinearLayout.LayoutParams(0,-2,1));
   TextView arrow=sheetText("›",14,true);arrow.setTextColor(0xff28d5c7);arrow.setGravity(android.view.Gravity.CENTER);row.addView(arrow,new LinearLayout.LayoutParams(dp(12),-2));
-  parent.addView(row,new LinearLayout.LayoutParams(-1,dp(name.equals("Oberbau")?34:22)));
+  parent.addView(row,new LinearLayout.LayoutParams(-1,dp(name.equals("Oberbau")?32:21)));
   View rule=new View(context);rule.setBackgroundColor(0xff263b3d);parent.addView(rule,new LinearLayout.LayoutParams(-1,dp(1)));
   return value;
  }
