@@ -8017,6 +8017,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
  @Override public boolean performClick(){super.performClick();return true;}
  int dragUtility=-1;float downX,downY,profileLeft,profileTop,profileScale;boolean utilityMoved;org.json.JSONArray dragRows;
  @Override public boolean onTouchEvent(android.view.MotionEvent e){
+  if(getWidth()<=0||getHeight()<=0)return false;
   float xx=e.getX()*360f/getWidth(),yy=e.getY()*300f/getHeight();
   switch(e.getActionMasked()){
    case android.view.MotionEvent.ACTION_DOWN:
@@ -8026,13 +8027,13 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    case android.view.MotionEvent.ACTION_MOVE:
     if(dragUtility>=0&&profileScale>0){
      if(Math.hypot(xx-downX,yy-downY)>3)utilityMoved=true;
-     if(utilityMoved){org.json.JSONObject o=dragRows.optJSONObject(dragUtility);double radius=o.optDouble("diameter")/2000;
-      if(radius*2<=w&&radius*2<=d)try{o.put("offset",Math.max(radius,Math.min(w-radius,(xx-profileLeft)/profileScale)));o.put("axisDepth",Math.max(radius,Math.min(d-radius,(yy-profileTop)/profileScale)));invalidate();}catch(Exception ignored){}
+     if(utilityMoved&&dragRows!=null){org.json.JSONObject o=dragRows.optJSONObject(dragUtility);if(o==null)return true;double radius=o.optDouble("diameter")/2000;
+      if(Double.isFinite(radius)&&radius>0&&radius*2<=w&&radius*2<=d)try{o.put("offset",Math.max(radius,Math.min(w-radius,(xx-profileLeft)/profileScale)));o.put("axisDepth",Math.max(radius,Math.min(d-radius,(yy-profileTop)/profileScale)));invalidate();}catch(Exception ignored){}
      }
     }return true;
    case android.view.MotionEvent.ACTION_UP:
     int selected=dragUtility;dragUtility=-1;getParent().requestDisallowInterceptTouchEvent(false);
-    if(selected>=0){if(utilityMoved){saveUtilities(dragRows);}else{performClick();utilityMenu(selected);}}dragRows=null;invalidate();return true;
+    if(selected>=0){if(utilityMoved){if(dragRows!=null)saveUtilities(dragRows);}else{performClick();utilityMenu(selected);}}dragRows=null;invalidate();return true;
    case android.view.MotionEvent.ACTION_CANCEL:
     dragUtility=-1;dragRows=null;getParent().requestDisallowInterceptTouchEvent(false);invalidate();return true;
   }return true;
@@ -8091,7 +8092,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   if(gap<0){gap=0;cursor=x;label(c,"Leitungsanordnung prüfen",20,224);}
   {
    if(validMainPipe){float radius=(float)(previewPipe/2000*scale);p.setColor(0xff3686bc);pipeSymbol(c,Math.max(x+radius,Math.min(z-radius,cursor+radius)),bottom-radius,radius);cursor+=2*radius+gap;}
-   for(int i=0;i<utilities.length();i++){org.json.JSONObject o=utilities.optJSONObject(i);if(o==null){utilityHits.add(null);continue;}double diameter=o.optDouble("diameter",0)/1000;if(!Double.isFinite(diameter)||diameter<=0||diameter>Math.min(w,d)){utilityHits.add(null);continue;}float radius=(float)(diameter/2*scale);String type=o.optString("type");p.setColor(type.equals("Gas")?0xffe9b63c:type.equals("Trinkwasser")?0xff3686bc:0xffc66d56);if(radius*2<=bottom-top&&radius*2<=z-x){float cx=(float)(x+o.optDouble("offset",(cursor+radius-x)/scale)*scale),cy=(float)(top+o.optDouble("axisDepth",(bottom-radius-top)/scale)*scale);cx=Math.max(x+radius,Math.min(z-radius,cx));cy=Math.max(top+radius,Math.min(bottom-radius,cy));pipeSymbol(c,cx,cy,radius);utilityHits.add(new android.graphics.RectF(cx-radius,cy-radius,cx+radius,cy+radius));}else{utilityHits.add(null);label(c,"Leitungstiefe prüfen",20,224);}cursor+=2*radius+gap;}
+   for(int i=0;i<utilities.length();i++){org.json.JSONObject o=utilities.optJSONObject(i);if(o==null){utilityHits.add(null);continue;}double diameter=o.optDouble("diameter",0)/1000;if(!Double.isFinite(diameter)||diameter<=0||diameter>Math.min(w,d)){utilityHits.add(null);continue;}float radius=(float)(diameter/2*scale);String type=o.optString("type");p.setColor(type.equals("Gas")?0xffe9b63c:type.equals("Trinkwasser")?0xff3686bc:0xffc66d56);if(radius*2<=bottom-top&&radius*2<=z-x){double ox=o.optDouble("offset"),oy=o.optDouble("axisDepth");if(!Double.isFinite(ox))ox=(cursor+radius-x)/scale;if(!Double.isFinite(oy))oy=(bottom-radius-top)/scale;float cx=(float)(x+ox*scale),cy=(float)(top+oy*scale);cx=Math.max(x+radius,Math.min(z-radius,cx));cy=Math.max(top+radius,Math.min(bottom-radius,cy));pipeSymbol(c,cx,cy,radius);utilityHits.add(new android.graphics.RectF(cx-radius,cy-radius,cx+radius,cy+radius));}else{utilityHits.add(null);label(c,"Leitungstiefe prüfen",20,224);}cursor+=2*radius+gap;}
   }
  }
 
