@@ -312,7 +312,7 @@ public final class PipeLayoutView extends View {
         if(!fillLayers.isEmpty())drawFillLayers(c,topLeft,topRight,bottom,density);
         c.restore();
         p.setColor(0xffeeeeee);p.setStrokeWidth(1.5f);c.drawLine(topLeft,top,topRight,top,p);
-        p.setColor(0xffeeeeee);c.drawLine(topLeft,top,left,bottom,p);c.drawLine(topRight,top,right,bottom,p);c.drawLine(left,bottom,right,bottom,p);
+        p.setColor(0xff28d5c7);p.setStrokeWidth(Math.max(1f,1.35f*density));c.drawLine(topLeft,top,left,bottom,p);c.drawLine(topRight,top,right,bottom,p);c.drawLine(left,bottom,right,bottom,p);
         if(civilProfile){
             float a=topLeft-(float)(cutLeft*scale),b=topRight+(float)(cutRight*scale);
             // Extend surrounding ground across the engineering sheet, without changing excavation geometry.
@@ -336,7 +336,7 @@ public final class PipeLayoutView extends View {
             else texture(c,right,top,soilRight,bottom,ProfileMaterialRenderer.Pattern.NATIVE_SOIL);
             texture(c,right,top,soilRight,deckBottom,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);
             texture(c,right,deckBottom,soilRight,baseBottom,ProfileMaterialRenderer.Pattern.GRAVEL);c.restore();
-            p.setColor(0xffeeeeee);p.setStrokeWidth(1.5f);c.drawLine(topLeft,top,left,bottom,p);c.drawLine(topRight,top,right,bottom,p);c.drawLine(left,bottom,right,bottom,p);
+            p.setColor(0xff28d5c7);p.setStrokeWidth(Math.max(1f,1.35f*density));c.drawLine(topLeft,top,left,bottom,p);c.drawLine(topRight,top,right,bottom,p);c.drawLine(left,bottom,right,bottom,p);
             p.setTextSize(11*getResources().getDisplayMetrics().scaledDensity);
 
             p.setColor(0xffeeeeee);p.setStrokeWidth(Math.max(.7f,density*.7f));
@@ -379,7 +379,7 @@ public final class PipeLayoutView extends View {
             }
             if(bottom-beddingTop>3*density)annotations.leader(c,String.format(java.util.Locale.GERMANY,"Bettung %.2f m",(bottom-beddingTop)/scale),right-4*density,(beddingTop+bottom)/2,right+12*density,bottom-4*density,0xffeeeeee);
         }
-        int[] colors={0xffeeeeee,0xffd4ab35,0xff398b75,0xff9567b8};
+        int[] colors={0xff174b49,0xff66552f,0xff27554b,0xff514060};
         p.setTextSize(12*getResources().getDisplayMetrics().scaledDensity);
         for(int i=0;i<pipes.size();i++){
             PipeLayout.Pipe pipe=pipes.get(i);
@@ -395,7 +395,7 @@ public final class PipeLayoutView extends View {
             float inner=Math.max(0,r-(float)(pipe.wall*scale));
             p.setColor(0xff080c0d);c.drawCircle(x,y,inner,p);
             p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(.7f,density*.7f));
-            p.setColor(conflict?0xffff8a80:0xffeeeeee);c.drawCircle(x,y,r,p);
+            p.setColor(conflict?0xffff8a80:0xff28d5c7);c.drawCircle(x,y,r,p);
             if(inner>0)c.drawCircle(x,y,inner,p);
             p.setStyle(Paint.Style.FILL);
             if(technicalSheet){p.setColor(0xff949d9d);p.setStrokeWidth(Math.max(.7f,density*.5f));float axis=Math.min(r*.55f,5*density);c.drawLine(x-axis,y,x+axis,y,p);c.drawLine(x,y-axis,x,y+axis,p);}
@@ -494,7 +494,14 @@ public final class PipeLayoutView extends View {
                 double gap=Math.hypot(pipe.offset-other.offset,pipe.centerHeight()-other.centerHeight())-(pipe.diameter+other.diameter)/2;
                 if(gap+1e-9<Math.max(minGap,Math.max(pipe.minGap,other.minGap)))conflict=true;
             }
-            p.setColor(conflict?0xffd32f2f:0xff28d5c7);c.drawCircle(px,py,radius,p);p.setColor(0xff080c0d);c.drawCircle(px,py,Math.max(0,radius-(float)(pipe.wall*scale)),p);
+            p.setStyle(Paint.Style.FILL);p.setColor(conflict?0xff702626:0xff174b49);c.drawCircle(px,py,radius,p);
+            float inner=Math.max(0,radius-(float)(pipe.wall*scale));
+            p.setColor(0xff000000);c.drawCircle(px,py,inner,p);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(.7f,density*.7f));
+            p.setColor(conflict?0xffff8a80:0xff28d5c7);c.drawCircle(px,py,radius,p);if(inner>0)c.drawCircle(px,py,inner,p);
+            p.setColor(0xff949d9d);p.setStrokeWidth(Math.max(.5f,density*.5f));
+            float axis=radius*.8f;c.drawLine(px-axis,py,px+axis,py,p);c.drawLine(px,py-axis,px,py+axis,p);
+            p.setStyle(Paint.Style.FILL);
             drawUtilityProtection(c,pipe,px,py-radius,density,outline);
             annotations.drawLabel(c,pipe.name,px-p.measureText(pipe.name)/2,py-radius-3*density,conflict?0xffff8a80:0xffeeeeee);
         }
