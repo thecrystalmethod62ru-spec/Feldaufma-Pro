@@ -338,9 +338,7 @@ final class ProfilePageLayout {
   profileDimensions.addTextChangedListener(refreshWatcher);
   profileMaterial.addTextChangedListener(refreshWatcher);
   profileMaterial.setVisibility(View.GONE);
-  parameterRows.setOnClickListener(v->{if(profileEdit!=null)profileEdit.performClick();});
-  parameterRows.setContentDescription("Grabenbreite und Grabentiefe bearbeiten");
-  for(int i=4;i<parameterRows.getChildCount();i+=2)if(parameterRows.getChildAt(i)!=fillButton&&parameterRows.getChildAt(i)!=addSole)parameterRows.getChildAt(i).setOnClickListener(v->{if(profileEdit!=null)profileEdit.performClick();});
+  // Calculated values are read-only; editing uses explicit controls and the profile radial menu.
   final LinearLayout portraitPanels=new LinearLayout(context);
   portraitPanels.setOrientation(LinearLayout.HORIZONTAL);portraitPanelHost=portraitPanels;
   final ScrollView catalogScroll=new ScrollView(context);
