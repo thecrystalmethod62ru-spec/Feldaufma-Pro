@@ -7924,27 +7924,43 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    final String selected=current;
    JSONObject row=rows.getJSONObject(indices.get(selected));
    SteppedTrenchGeometry geometry=SteppedProfileCodec.read(row);
-   if(geometry!=null&&geometry.soles.size()>1)throw new IllegalArgumentException("Mehrere Grabensohlen: Schichtaufbau je Sohle noch nicht verfügbar.");
-   double depth=row.getDouble("depth");
-   java.util.List<FillLayerOrder.Layer> initial=FillSectionCodec.read(row);
-   if(initial.isEmpty()){
-    initial=new java.util.ArrayList<>();
-    initial.add(new FillLayerOrder.Layer("bedding","Sandbettung",.10,false));
-    initial.add(new FillLayerOrder.Layer("fill","Verfüllboden",0,true));
-    initial=FillLayerOrder.resolve(initial,depth);
-   }
-   FillEditorDialog.show(this,initial,depth,layers->FillScopeDialog.show(this,selected,labels,(scope,targets)->{
+   java.util.function.IntConsumer editSole=soleIndex->{
     try{
-     java.util.Map<Integer,java.util.List<FillLayerOrder.Layer>> batch=new java.util.LinkedHashMap<>();
-     for(String target:targets){
-      Integer index=indices.get(target);
-      if(index==null)throw new IllegalArgumentException(labels.get(target)+": Abschnittsprofil zuerst speichern.");
-      batch.put(index,layers);
+     SteppedTrenchGeometry.Sole sole=geometry.soles.get(soleIndex);
+     java.util.List<FillLayerOrder.Layer> initial=FillSectionCodec.readSole(row,sole.id);
+     if(initial.isEmpty()){
+      initial=new java.util.ArrayList<>();
+      initial.add(new FillLayerOrder.Layer("bedding","Sandbettung",Math.min(sole.depth,sole.bedding>0?sole.bedding:.10),false));
+      initial.add(new FillLayerOrder.Layer("fill","Verfüllboden",0,true));
+      initial=FillLayerOrder.resolve(initial,sole.depth);
      }
-     store.saveFillLayers(batch,snapshot);
-     refresh.run();floating.run();route.invalidate();refreshMainQuantities();notice("Grabenverfüllung gespeichert.");
-    }catch(org.json.JSONException ex){throw new IllegalStateException("Schichtaufbau konnte nicht gespeichert werden",ex);}
-   }));
+     FillEditorDialog.show(this,initial,sole.depth,layers->FillScopeDialog.show(this,selected,labels,(scope,targets)->{
+      try{
+       java.util.Map<Integer,java.util.Map<String,java.util.List<FillLayerOrder.Layer>>> batch=new java.util.LinkedHashMap<>();
+       for(String target:targets){
+        Integer index=indices.get(target);
+        if(index==null)throw new IllegalArgumentException(labels.get(target)+": Abschnittsprofil zuerst speichern.");
+        SteppedTrenchGeometry targetGeometry=SteppedProfileCodec.read(rows.getJSONObject(index));
+        if(targetGeometry.soles.size()!=geometry.soles.size())throw new IllegalArgumentException(labels.get(target)+": Abweichende Sohlenanzahl. Bitte einzeln bearbeiten.");
+        SteppedTrenchGeometry.Sole targetSole=targetGeometry.soles.get(soleIndex);
+        batch.put(index,java.util.Collections.singletonMap(targetSole.id,layers));
+       }
+       store.saveSoleFillLayers(batch,snapshot);
+       refresh.run();floating.run();route.invalidate();refreshMainQuantities();notice("Grabenverfüllung gespeichert.");
+      }catch(org.json.JSONException ex){throw new IllegalStateException("Schichtaufbau konnte nicht gespeichert werden",ex);}
+     }));
+    }catch(Exception ex){notice("Grabenverfüllung: "+ex.getMessage());}
+   };
+   if(geometry.soles.size()==1){editSole.accept(0);}
+   else{
+    String[] choices=new String[geometry.soles.size()];
+    for(int j=0;j<choices.length;j++){
+     SteppedTrenchGeometry.Sole sole=geometry.soles.get(j);
+     choices[j]=String.format(java.util.Locale.GERMANY,"Sohle %d · %.2f m breit · %.2f m tief",j+1,sole.width,sole.depth);
+    }
+    new android.app.AlertDialog.Builder(this).setTitle("Grabenverfüllung · Grabensohle auswählen")
+     .setItems(choices,(dialog,index)->editSole.accept(index)).setNegativeButton("Abbrechen",null).show();
+   }
   }catch(Exception ex){notice("Grabenverfüllung: "+ex.getMessage());}
  }
  void openFreeUtilityDrawing(RouteSketch route){
