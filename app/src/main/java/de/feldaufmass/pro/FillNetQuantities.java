@@ -9,6 +9,41 @@ final class FillNetQuantities {
   final List<String> unresolved=new ArrayList<>();
  }
  private FillNetQuantities(){}
+ /** Partition at actual utility start/end stations; each slice uses its active cross-section. */
+ static Result calculateStationed(SteppedTrenchGeometry g,Map<String,List<FillLayerOrder.Layer>> stacks,List<PipeLayout.Pipe> pipes,double from,double to,List<StationedUtility> utilities){
+  new StationedUtility.Span(from,to);
+  Map<String,StationedUtility> lookup=new LinkedHashMap<>();
+  for(StationedUtility u:utilities)if(lookup.put(u.id,u)!=null)throw new IllegalArgumentException("Doppelte Leitungs-ID");
+  Result result=new Result();
+  Set<String> warnings=new LinkedHashSet<>();
+  for(StationedUtility.ProfileInterval slice:StationedUtility.profiles(from,to,utilities)){
+   List<PipeLayout.Pipe> active=new ArrayList<>();
+   Set<String> linked=new HashSet<>();
+   for(PipeLayout.Pipe p:pipes){
+    if(p.utilityId==null){active.add(p);continue;}
+    StationedUtility u=lookup.get(p.utilityId);
+    if(u==null||u.freeGeometry!=null){warnings.add(p.name);continue;}
+    if(u.status==StationedUtility.Status.RUECKBAU)continue;
+    if(!slice.utilityIds.contains(u.id))continue;
+    if(!linked.add(u.id)){warnings.add(p.name);continue;}
+    active.add(p.withUtilityId(null));
+   }
+   for(String id:slice.utilityIds){
+    StationedUtility u=lookup.get(id);
+    if(u.status!=StationedUtility.Status.RUECKBAU&&!linked.contains(id))warnings.add(u.name+" (Profilzuordnung fehlt)");
+   }
+   Result part=calculate(g,stacks,active,slice.to-slice.from);
+   warnings.addAll(part.unresolved);
+   for(Map.Entry<String,Map<String,Double>> e:part.bySole.entrySet()){
+    Map<String,Double> values=result.bySole.computeIfAbsent(e.getKey(),k->new LinkedHashMap<>());
+    for(Map.Entry<String,Double> v:e.getValue().entrySet())values.merge(v.getKey(),v.getValue(),Double::sum);
+   }
+   for(Map.Entry<String,Double> e:part.total.entrySet())result.total.merge(e.getKey(),e.getValue(),Double::sum);
+  }
+  result.unresolved.addAll(warnings);
+  return result;
+ }
+
  static double below(double r,double y){
   if(y<=-r)return 0;
   if(y>=r)return Math.PI*r*r;
