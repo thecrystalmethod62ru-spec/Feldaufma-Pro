@@ -899,14 +899,28 @@ final class RouteSketch extends View {
   if(layerVisible(LAYER_ROUTE))try{JSONArray rows=new JSONArray(((android.app.Activity)getContext()).getPreferences(0).getString("metricVerbauSections","[]"));for(int j=0;j<rows.length();j++){JSONArray row=rows.optJSONArray(j);if(row!=null&&row.optDouble(0)<row.optDouble(1)&&stationPoint(row.optDouble(0))!=null&&stationPoint(row.optDouble(1))!=null&&(row.optDouble(2,0)>0||row.optDouble(3,0)>0)){entries.put("Verbau",darkPalette()?0xffe6a45e:0xffa65e19);break;}}}catch(Exception ignored){}
   if(layerVisible(LAYER_SURFACES))for(int j=0;j<surfaceSections.length();j++){
    org.json.JSONObject o=surfaceSections.optJSONObject(j);if(o==null)continue;
-   String name=o.optString("surface").trim();if(!name.isEmpty())entries.put(name,surfaceColor(name));
-   if("Asphalt".equals(name)&&o.optDouble("width")>0&&stationPoint(o.optDouble("from"))!=null&&stationPoint(o.optDouble("to"))!=null&&o.optDouble("to")>o.optDouble("from")){
+   double from=o.optDouble("from"),to=o.optDouble("to"),width=o.optDouble("width");
+   if(!Double.isFinite(from)||!Double.isFinite(to)||from>=to||stationPoint(from)==null||stationPoint(to)==null)continue;
+   boolean surfaceDrawn=false,cutDrawn=false;
+   double start=0,total=measuredLength();
+   boolean validCut=Double.isFinite(total)&&Double.isFinite(width)&&width>0&&from>=0&&to<=total+1e-8;
+   for(int i=1;i<vertices.size();i++){
+    double len=vertices.get(i).metres,end=start+len,lo=Math.max(from,start),hi=Math.min(to,end);
+    if(hi>lo){PointF a=stationPoint(lo),b=stationPoint(hi);if(a!=null&&b!=null){
+     double pixels=Math.hypot(b.x-a.x,b.y-a.y)*scale();
+     if(!darkEditor||printPlan||!layerVisible(LAYER_ROUTE)||(Double.isFinite(width)&&width>0&&pixels>1))surfaceDrawn=true;
+     if(validCut&&Math.hypot(vertices.get(i).point.x-vertices.get(i-1).point.x,vertices.get(i).point.y-vertices.get(i-1).point.y)>1e-8)cutDrawn=true;
+    }}
+    start=end;
+   }
+   String name=o.optString("surface").trim();if(surfaceDrawn&&!name.isEmpty())entries.put(name,surfaceColor(name));
+   if("Asphalt".equals(name)&&cutDrawn){
     entries.put("Asphaltschnitt",darkPalette()?0xffd5d9dc:0xff465968);
     if(o.optDouble("left")>0||o.optDouble("right")>0)entries.put("Rückschnitt (zusätzlicher Asphaltschnitt)",0xffe49a42);
    }
   }
   if(layerVisible(LAYER_OBJECTS))for(int j=0;j<stationObjects.length();j++){
-   org.json.JSONObject o=stationObjects.optJSONObject(j);if(o!=null)entries.put(o.optString("type","Objekt"),0xffa65e19);
+   org.json.JSONObject o=stationObjects.optJSONObject(j);if(o!=null&&objectFootprint(o)!=null)entries.put(o.optString("type","Objekt"),0xffa65e19);
   }
   if(layerVisible(LAYER_OBJECTS))for(SingleObject o:singleObjects)entries.put(o.type,darkPalette()?0xffffb267:0xff884208);
   if(layerVisible(LAYER_GPS_TRACK)&&independentGpsTrack.length()>0)entries.put("GPS-Aufzeichnung",0xff35b9ff);
