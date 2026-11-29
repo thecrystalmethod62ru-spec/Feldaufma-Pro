@@ -30,7 +30,8 @@ final class RadialMenu extends View {
   float x=event.getX()+a[0]-b[0],y=event.getY()+a[1]-b[1];
   if(action==MotionEvent.ACTION_MOVE){wheel.selected=wheel.sector(x,y);wheel.invalidate();}
   else if(action==MotionEvent.ACTION_UP){int i=wheel.sector(x,y);if(i>=0&&wheel.selected==i){wheel.popup.dismiss();if(wheel.actions[i].run!=null)wheel.actions[i].run.run();}else{wheel.selected=-1;wheel.invalidate();}}
-  else if(action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN)wheel.popup.dismiss();
+  else if(action==MotionEvent.ACTION_CANCEL){wheel.selected=-1;wheel.invalidate();}
+  else if(action==MotionEvent.ACTION_POINTER_DOWN)wheel.popup.dismiss();
   return true;
  }
  private RadialMenu(View anchor,Action[] actions,PopupWindow popup){
