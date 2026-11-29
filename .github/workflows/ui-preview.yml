@@ -18,7 +18,7 @@ jobs:
   preview:
     runs-on: ubuntu-latest
     env:
-      SOURCE_RUN: ${{ inputs.source_run_id || 'latest' }}
+      SOURCE_RUN: ${{ inputs.source_run_id || '46254884022' }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Resolve APK source revision
