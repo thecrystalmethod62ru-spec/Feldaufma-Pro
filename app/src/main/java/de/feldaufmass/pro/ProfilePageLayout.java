@@ -158,7 +158,7 @@ final class ProfilePageLayout {
   crossFrame.addView(fullCross,new android.widget.FrameLayout.LayoutParams(-1,-1));
   overviewPanel=new LinearLayout(context);overviewPanel.setOrientation(1);overviewPanel.setBackgroundColor(Color.BLACK);
   LinearLayout overviewHeader=new LinearLayout(context);overviewHeader.setGravity(android.view.Gravity.CENTER_VERTICAL);
-  TextView overviewTitle=sheetText("Trassenübersicht",10,true);overviewTitle.setTextColor(Color.WHITE);
+  TextView overviewTitle=sheetText("Trassenübersicht",10,true);overviewTitle.setTextColor(Color.WHITE);overviewTitle.setSingleLine(true);overviewTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
   overviewHeader.addView(overviewTitle,new LinearLayout.LayoutParams(0,dp(26),1));
   TextView collapseOverview=sheetText("−",16,true);collapseOverview.setGravity(android.view.Gravity.CENTER);collapseOverview.setContentDescription("Trassenübersicht einklappen");
   overviewHeader.addView(collapseOverview,new LinearLayout.LayoutParams(dp(26),dp(26)));
@@ -183,14 +183,20 @@ final class ProfilePageLayout {
    if(crossFrame.getWidth()<=0||crossFrame.getHeight()<=0)return;
    int maxW=Math.max(1,crossFrame.getWidth()-dp(8));
    int maxH=Math.max(1,crossFrame.getHeight()-dp(34));
+   // Temporarily hide when even the header cannot fit; preserve the saved preferences.
+   boolean fits=crossFrame.getWidth()>=dp(96)&&crossFrame.getHeight()>=dp(34);
+   float alpha=fits?1f:0f;
+   if(overviewPanel.getAlpha()!=alpha)overviewPanel.setAlpha(alpha);
+   if(overviewPanel.getVisibility()!=View.GONE){int visibility=fits?View.VISIBLE:View.INVISIBLE;if(overviewPanel.getVisibility()!=visibility)overviewPanel.setVisibility(visibility);}
+   overviewTitle.setEnabled(fits);resizeOverview.setEnabled(fits);collapseOverview.setEnabled(fits);routeOverview.setEnabled(fits);
    int width=Math.min(dp(preferredWidth[0]),maxW);
    int height=Math.min(Math.max(dp(60),width-dp(40)),maxH);
    android.view.ViewGroup.LayoutParams panel=overviewPanel.getLayoutParams(),map=routeOverview.getLayoutParams();
    if(panel.width!=width){panel.width=width;overviewPanel.setLayoutParams(panel);}
    if(map.height!=height){map.height=height;routeOverview.setLayoutParams(map);}
    int panelHeight=dp(26)+(collapsed[0]?0:height);
-   overviewPanel.setX(position[0]*Math.max(0,crossFrame.getWidth()-width-dp(4)));
-   overviewPanel.setY(position[1]*Math.max(0,crossFrame.getHeight()-panelHeight-dp(4)));
+   overviewPanel.setX(dp(4)+position[0]*Math.max(0,crossFrame.getWidth()-width-dp(8)));
+   overviewPanel.setY(dp(4)+position[1]*Math.max(0,crossFrame.getHeight()-panelHeight-dp(8)));
   };
   Runnable restoreOverview=()->{
    String key=getResourcesLandscape()?"landscape_":"portrait_";
@@ -209,9 +215,9 @@ final class ProfilePageLayout {
   overviewTitle.setOnTouchListener(new View.OnTouchListener(){float x,y,bx,by;public boolean onTouch(View v,android.view.MotionEvent e){switch(e.getActionMasked()){
    case android.view.MotionEvent.ACTION_DOWN:x=e.getRawX();y=e.getRawY();bx=overviewPanel.getX();by=overviewPanel.getY();return true;
    case android.view.MotionEvent.ACTION_MOVE:
-    int mx=Math.max(0,crossFrame.getWidth()-overviewPanel.getWidth()-dp(4)),my=Math.max(0,crossFrame.getHeight()-overviewPanel.getHeight()-dp(4));
-    if(mx>0)position[0]=Math.max(0,Math.min(1,(bx+e.getRawX()-x)/mx));
-    if(my>0)position[1]=Math.max(0,Math.min(1,(by+e.getRawY()-y)/my));
+    int mx=Math.max(0,crossFrame.getWidth()-overviewPanel.getWidth()-dp(8)),my=Math.max(0,crossFrame.getHeight()-overviewPanel.getHeight()-dp(8));
+    if(mx>0)position[0]=Math.max(0,Math.min(1,(bx-dp(4)+e.getRawX()-x)/mx));
+    if(my>0)position[1]=Math.max(0,Math.min(1,(by-dp(4)+e.getRawY()-y)/my));
     placeOverview.run();return true;
    case android.view.MotionEvent.ACTION_UP:case android.view.MotionEvent.ACTION_CANCEL:saveOverview.run();return true;
    default:return true;}}});
