@@ -1652,9 +1652,9 @@ public class MainActivity extends Activity {
     for(int j=0;j<rows.length();j++){org.json.JSONObject p=rows.getJSONObject(j);if(Math.abs(p.optDouble("from")-from)<0.001&&Math.abs(p.optDouble("to")-to)<0.001){match=p;break;}}
     if(match==null)return;
     double ww=match.optDouble("width"),dd=match.optDouble("depth");
-    if(!Double.isFinite(ww)||!Double.isFinite(dd)||ww<=0||dd<=0){profilePlaceholder.setText("Profilmaße fehlen");return;}
-    floatingCross.setLayoutData(PipeLayoutStore.decode(match.getJSONArray("pipes").toString()),ww,dd);floatingCross.setSlopeAngle(PipeLayoutStore.slope(match,90));floatingCross.setSteppedProfile(SteppedProfileCodec.read(match));
-    SteppedTrenchGeometry floatingGeometry=SteppedProfileCodec.read(match);
+    if(!Double.isFinite(ww)||!Double.isFinite(dd)||ww<=0||dd<=0){floatingCross.setVisibility(View.GONE);profilePlaceholder.setText("Profilmaße fehlen");profilePlaceholder.setVisibility(View.VISIBLE);return;}
+    floatingCross.setLayoutData(PipeLayoutStore.decode(match.getJSONArray("pipes").toString()),ww,dd);floatingCross.setSlopeAngle(PipeLayoutStore.slope(match,90));SteppedTrenchGeometry floatingGeometry=SteppedProfileCodec.read(match);
+    floatingCross.setSteppedProfile(floatingGeometry);
     if(floatingGeometry.soles.size()==1)floatingCross.setFillLayers(FillSectionCodec.readSole(match,floatingGeometry.soles.get(0).id));
     else{java.util.Map<String,java.util.List<FillLayerOrder.Layer>> stacks=new java.util.LinkedHashMap<>();for(SteppedTrenchGeometry.Sole sole:floatingGeometry.soles)stacks.put(sole.id,FillSectionCodec.readSole(match,sole.id));floatingCross.setSoleFillLayers(stacks);}
     org.json.JSONObject seg=findSurfaceSection(match);
