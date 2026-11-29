@@ -40,13 +40,13 @@ final class ProfileDimensionRenderer {
         }
         String label=String.format(java.util.Locale.GERMANY,"%.3f m",metres);
         float textWidth=p.measureText(label), textHeight=p.getTextSize();
-        float originalX=(x1+x2-textWidth)/2,originalY=(y1+y2)/2-5*d;
+        float originalX=(x1+x2-textWidth)/2,originalY=(y1+y2)/2-6*d;
         RectF slot=findLabelSlot(originalX,originalY,textWidth,textHeight);
         if(slot==null)return; // Keep dimension geometry rather than paint overlapping text.
         float x=slot.left+3*d,y=slot.top+textHeight;
         dimensionLabels.add(slot);
-        if(Math.abs(y-originalY)>d||Math.abs(x-originalX)>d){
-            p.setColor(color);p.setStrokeWidth(d);
+        if(Math.abs(y-originalY)>2*d||Math.abs(x-originalX)>2*d){
+            p.setColor(color);p.setStrokeWidth(Math.max(.6f,.65f*d));
             c.drawLine((x1+x2)/2,(y1+y2)/2,x+textWidth/2,y-textHeight/2,p);
         }
         p.setStyle(Paint.Style.FILL);p.setColor(0xff000000);c.drawRect(x-2*d,y-p.getTextSize(),x+p.measureText(label)+2*d,y+2*d,p);
@@ -93,11 +93,11 @@ final class ProfileDimensionRenderer {
         if(Float.isFinite(anchorX)&&Float.isFinite(anchorY)){
             float endX=anchorX<x+w/2?x-3*d:x+w+3*d;
             float endY=y-h/2;
-            float elbow=endX+(anchorX<endX?-6*d:6*d);
+            float elbow=endX+(anchorX<endX?-10*d:10*d);
             p.setStyle(Paint.Style.FILL);p.setColor(0xff000000);p.setStrokeWidth(2.5f*d);
             c.drawLine(anchorX,anchorY,elbow,endY,p);c.drawLine(elbow,endY,endX,endY,p);
             p.setColor(color);p.setStrokeWidth(Math.max(0.7f,d*.7f));
-            c.drawLine(anchorX,anchorY,elbow,endY,p);c.drawLine(elbow,endY,endX,endY,p);c.drawCircle(anchorX,anchorY,1.3f*d,p);
+            c.drawLine(anchorX,anchorY,elbow,endY,p);c.drawLine(elbow,endY,endX,endY,p);c.drawCircle(anchorX,anchorY,.8f*d,p);
         }
         p.setStyle(Paint.Style.FILL);p.setColor(0xff000000);c.drawRect(x-2*d,y-h,x+w+2*d,y+2*d,p);
         p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawText(label,x,y,p);
