@@ -1841,7 +1841,7 @@ public class MainActivity extends Activity {
     new RadialMenu.Action("○","Rohrleitung",()->openCatalog.accept(false)),
     new RadialMenu.Action("≋","Kabel",()->openCatalog.accept(true)),
     new RadialMenu.Action("◎","Schutzrohr",null),
-    new RadialMenu.Action("▦","Rohrpaket",null),
+    new RadialMenu.Action("▦","Grabensohle bearbeiten",()->{SteppedTrenchGeometry g=fullCross.steppedProfile();if(g==null||g.soles.size()<2){profileLayout.profileEdit.performClick();return;}double local=offset+g.bottomWidth()/2;for(int j=0;j<g.soles.size();j++){SteppedTrenchGeometry.Sole sole=g.soles.get(j);if(local>=g.soleStart(j)&&local<=g.soleStart(j)+sole.width){profileLayout.selectSoleParameters(sole.id);return;}}notice("Bitte eine Grabensohle auswählen.");}),
     new RadialMenu.Action("▤","Leitungs\nschutz",null),
     new RadialMenu.Action("×","Abbrechen",()->{}));
   });
