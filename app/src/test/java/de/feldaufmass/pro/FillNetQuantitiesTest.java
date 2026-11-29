@@ -95,4 +95,28 @@ public class FillNetQuantitiesTest {
   assertEquals(12.5,q.unassignedVolume,1e-9);
   assertEquals(g.volume(10),q.total.get("Sand")+q.unassignedVolume,1e-9);
  }
+
+ @Test public void pipeAcrossTwoSolesSplitsDisplacement(){
+  SteppedTrenchGeometry.Sole a=new SteppedTrenchGeometry.Sole(.5,1);
+  SteppedTrenchGeometry.Sole b=new SteppedTrenchGeometry.Sole(.5,1.2);
+  SteppedTrenchGeometry g=new SteppedTrenchGeometry(Arrays.asList(a,b),90,90);
+  Map<String,List<FillLayerOrder.Layer>> stacks=new LinkedHashMap<>();
+  stacks.put(a.id,Collections.singletonList(new FillLayerOrder.Layer("a","Sand",0,true)));
+  stacks.put(b.id,Collections.singletonList(new FillLayerOrder.Layer("b","Boden",0,true)));
+  PipeLayout.Pipe p=new PipeLayout.Pipe("Rohr",0,.2,.01,.5,0,0,false,a.id);
+  FillNetQuantities.Result q=FillNetQuantities.calculate(g,stacks,Collections.singletonList(p),10);
+  assertTrue(q.unresolved.isEmpty());
+  assertEquals(5-.05*Math.PI,q.total.get("Sand"),1e-9);
+  assertEquals(6-.05*Math.PI,q.total.get("Boden"),1e-9);
+ }
+ @Test public void pipeIntersectingStepRemainsUnresolved(){
+  SteppedTrenchGeometry.Sole a=new SteppedTrenchGeometry.Sole(.5,1);
+  SteppedTrenchGeometry.Sole b=new SteppedTrenchGeometry.Sole(.5,1.2);
+  SteppedTrenchGeometry g=new SteppedTrenchGeometry(Arrays.asList(a,b),90,90);
+  Map<String,List<FillLayerOrder.Layer>> stacks=new LinkedHashMap<>();
+  for(SteppedTrenchGeometry.Sole s:g.soles)stacks.put(s.id,Collections.singletonList(new FillLayerOrder.Layer("rest","Boden",0,true)));
+  FillNetQuantities.Result q=FillNetQuantities.calculate(g,stacks,Collections.singletonList(new PipeLayout.Pipe("Rohr",0,.2,.01,.05)),10);
+  assertEquals(1,q.unresolved.size());
+  assertEquals(11,q.total.get("Boden"),1e-9);
+ }
 }

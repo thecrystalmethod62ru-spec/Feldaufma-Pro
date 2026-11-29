@@ -49,6 +49,16 @@ final class FillNetQuantities {
   if(y>=r)return Math.PI*r*r;
   return r*r*(Math.asin(y/r)+Math.PI/2)+y*Math.sqrt(Math.max(0,r*r-y*y));
  }
+ /** Exact area of a disk clipped to an axis-aligned rectangle, by quadrant symmetry. */
+ static double rectangleCircle(double r,double l,double h,double t,double b){
+  return Math.max(0,signedQuadrant(r,h,b)-signedQuadrant(r,l,b)-signedQuadrant(r,h,t)+signedQuadrant(r,l,t));
+ }
+ private static double signedQuadrant(double r,double x,double y){
+  double a=Math.min(r,Math.abs(x)),b=Math.min(r,Math.abs(y));
+  double split=Math.min(a,Math.sqrt(Math.max(0,r*r-b*b)));
+  double area=split*b+(below(r,a)-below(r,split))/2;
+  return Math.signum(x)*Math.signum(y)*area;
+ }
  static Result calculate(SteppedTrenchGeometry g,Map<String,List<FillLayerOrder.Layer>> stacks,List<PipeLayout.Pipe> pipes,double length){
   FillMaterialQuantities.Result gross=FillMaterialQuantities.calculate(g,stacks,length);
   Result result=new Result();
@@ -61,23 +71,34 @@ final class FillNetQuantities {
     if(Math.hypot(p.offset-q.offset,p.centerHeight()-q.centerHeight())<(p.diameter+q.diameter)/2-1e-9)overlap=true;
    }
    if(overlap||p.utilityId!=null){result.unresolved.add(p.name);continue;}
-   SteppedTrenchGeometry.Sole owner=null;
+   // Integrate circular displacement in each rectangular sole band.
+   // Preserve conservative warnings for slopes, unfilled areas and invalid assignments.
+   Map<String,Map<String,Double>> deductions=new LinkedHashMap<>();
+   double covered=0;
+   boolean knownSole=p.soleId==null;
    for(int j=0;j<g.soles.size();j++){
-    SteppedTrenchGeometry.Sole s=g.soles.get(j);double start=g.soleStart(j);
-    if((p.soleId==null||p.soleId.equals(s.id))&&x-r>=start-1e-9&&x+r<=start+s.width+1e-9&&axis-r>=-1e-9&&axis+r<=s.depth+1e-9){owner=s;break;}
+    SteppedTrenchGeometry.Sole s=g.soles.get(j);
+    if(s.id.equals(p.soleId))knownSole=true;
+    double left=g.soleStart(j)-x,right=left+s.width;
+    if(right<=-r||left>=r)continue;
+    List<FillLayerOrder.Layer> source=stacks.get(s.id);
+    if(source==null||source.isEmpty())continue;
+    double lower=s.depth;
+    for(FillLayerOrder.Layer layer:FillLayerOrder.resolve(source,s.depth)){
+     double upper=Math.max(0,lower-layer.thickness);
+     double area=rectangleCircle(r,left,right,upper-axis,lower-axis);
+     if(area>0){
+      deductions.computeIfAbsent(s.id,k->new LinkedHashMap<>()).merge(layer.material,area*length,Double::sum);
+      covered+=area;
+     }
+     lower=upper;
+    }
    }
-   if(owner==null||stacks.get(owner.id)==null||stacks.get(owner.id).isEmpty()){result.unresolved.add(p.name);continue;}
-   List<FillLayerOrder.Layer> layers=FillLayerOrder.resolve(stacks.get(owner.id),owner.depth);
-   double lower=owner.depth,covered=0;
-   Map<String,Double> deductions=new LinkedHashMap<>();
-   for(FillLayerOrder.Layer layer:layers){
-    double upper=lower-layer.thickness;
-    double area=Math.max(0,below(r,lower-axis)-below(r,upper-axis));
-    deductions.merge(layer.material,area*length,Double::sum);covered+=area;lower=upper;
+   if(!knownSole||Math.abs(covered-Math.PI*r*r)>Math.max(1e-12,Math.PI*r*r*1e-8)){result.unresolved.add(p.name);continue;}
+   for(Map.Entry<String,Map<String,Double>> d:deductions.entrySet()){
+    Map<String,Double> net=result.bySole.get(d.getKey());
+    for(Map.Entry<String,Double> e:d.getValue().entrySet())net.put(e.getKey(),Math.max(0,net.getOrDefault(e.getKey(),0.0)-e.getValue()));
    }
-   if(Math.abs(covered-Math.PI*r*r)>1e-9){result.unresolved.add(p.name);continue;}
-   Map<String,Double> net=result.bySole.get(owner.id);
-   for(Map.Entry<String,Double> e:deductions.entrySet())net.put(e.getKey(),Math.max(0,net.getOrDefault(e.getKey(),0.0)-e.getValue()));
   }
   for(Map<String,Double> values:result.bySole.values())for(Map.Entry<String,Double> e:values.entrySet())result.total.merge(e.getKey(),e.getValue(),Double::sum);
   return result;
