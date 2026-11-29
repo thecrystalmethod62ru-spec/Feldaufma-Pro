@@ -1348,6 +1348,9 @@ public class MainActivity extends Activity {
      case "pencil":c.drawLine(4,20,7,13,p);c.drawLine(7,13,17,3,p);c.drawLine(17,3,21,7,p);c.drawLine(21,7,11,17,p);c.drawLine(11,17,4,20,p);c.drawLine(14,6,18,10,p);break;
      case "nodes":c.drawLine(4,19,12,8,p);c.drawLine(12,8,20,13,p);for(float[] pt:new float[][]{{4,19},{12,8},{20,13}}){p.setStyle(Paint.Style.FILL);p.setColor(0xff000000);c.drawRect(pt[0]-2,pt[1]-2,pt[0]+2,pt[1]+2,p);p.setColor(button.getCurrentTextColor());p.setStyle(Paint.Style.STROKE);c.drawRect(pt[0]-2,pt[1]-2,pt[0]+2,pt[1]+2,p);}break;
      case "measure":c.drawLine(3,12,21,12,p);c.drawLine(3,5,3,19,p);c.drawLine(21,5,21,19,p);c.drawLine(3,12,8,8,p);c.drawLine(3,12,8,16,p);c.drawLine(21,12,16,8,p);c.drawLine(21,12,16,16,p);break;
+     case "crosssection":c.drawLine(2,5,8,5,p);c.drawLine(16,5,22,5,p);c.drawLine(8,5,8,20,p);c.drawLine(16,5,16,20,p);c.drawLine(8,20,16,20,p);c.drawCircle(12,16,2,p);break;
+     case "longitudinal":c.drawLine(3,3,3,21,p);c.drawLine(3,21,22,21,p);c.drawLine(5,7,10,9,p);c.drawLine(10,9,16,6,p);c.drawLine(16,6,21,11,p);c.drawLine(5,15,21,18,p);break;
+     case "rotate":c.drawRoundRect(8,3,16,16,1.5f,1.5f,p);c.drawArc(3,4,21,22,0,180,false,p);c.drawLine(21,13,21,8,p);c.drawLine(21,8,17,12,p);break;
      case "folder":c.drawRoundRect(3,7,21,20,2,2,p);c.drawLine(3,7,3,4,p);c.drawLine(3,4,10,4,p);c.drawLine(10,4,13,7,p);break;
      case "document":c.drawRoundRect(5,3,19,21,2,2,p);for(int yy=8;yy<=16;yy+=4)c.drawLine(8,yy,16,yy,p);break;
      case "save":c.drawRoundRect(4,3,20,21,2,2,p);c.drawRect(8,3,16,9,p);c.drawRect(8,13,16,21,p);break;
@@ -1574,7 +1577,7 @@ public class MainActivity extends Activity {
   final LinearLayout portraitPanels=new LinearLayout(this);
   portraitPanels.setOrientation(LinearLayout.HORIZONTAL);
   portraitPanels.setPadding(dp(2),dp(2),dp(2),dp(2));
-  Button rotateScreen=new Button(this);styleEditorButton(rotateScreen,false);rotateScreen.setText("↻");rotateScreen.setContentDescription("Bildschirm drehen");rotateScreen.setTextSize(20);rotateScreen.setMinWidth(0);rotateScreen.setMinimumWidth(0);rotateScreen.setPadding(0,0,0,0);
+  Button rotateScreen=new Button(this);styleRotationButton(rotateScreen);
   android.widget.FrameLayout.LayoutParams rotateParams=new android.widget.FrameLayout.LayoutParams(dp(44),dp(44),Gravity.TOP|Gravity.RIGHT);rotateParams.setMargins(0,dp(6),dp(6),0);canvasFrame.addView(rotateScreen,rotateParams);
   rotateScreen.setOnClickListener(v->setRequestedOrientation(getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE));
   final PortraitWorkspaceLayout portraitUi=new PortraitWorkspaceLayout(this);
@@ -1738,13 +1741,14 @@ public class MainActivity extends Activity {
    }catch(Exception ex){bw.setError("Positive Maße eingeben");bd.setError("Positive Maße eingeben");}});
   });
   profileEdit.setOnClickListener(v->{if(selectedSection[0]>=0)editSectionProfile.performClick();else notice("Bitte zuerst einen Abschnitt erstellen.");});
-  Runnable normalizeViewTabs=()->{for(Button tab:new Button[]{drawingTab,profileTab,longitudinalTab,projectFileTab}){tab.setTextSize(11);tab.setPadding(dp(2),0,dp(2),0);tab.setCompoundDrawables(null,null,null,null);if(getResources().getConfiguration().orientation!=android.content.res.Configuration.ORIENTATION_LANDSCAPE){tab.setCompoundDrawables(null,null,null,null);boolean active=tab==drawingTab?profilePage.getVisibility()!=View.VISIBLE:tab==profileTab&&profilePage.getVisibility()==View.VISIBLE;android.graphics.drawable.GradientDrawable bg=editorShape(active?0xff20d9d1:Color.BLACK,4);bg.setStroke(dp(1),0xff20d9d1);tab.setBackgroundTintList(null);tab.setBackground(bg);tab.setTextColor(active?Color.BLACK:Color.WHITE);}tab.setSingleLine(true);tab.setEllipsize(android.text.TextUtils.TruncateAt.END);}};
+  Runnable normalizeViewTabs=()->{boolean wide=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;int height=dp(wide?44:54);if(viewTabs.getLayoutParams().height!=height){viewTabs.getLayoutParams().height=height;viewTabs.requestLayout();}for(Button tab:new Button[]{drawingTab,profileTab,longitudinalTab,projectFileTab}){boolean active=tab==drawingTab?profilePage.getVisibility()!=View.VISIBLE:tab==profileTab&&profilePage.getVisibility()==View.VISIBLE;styleNavigationTab(tab,active);tab.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));}};
+  viewTabs.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{boolean wide=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;if(viewTabs.getLayoutParams().height!=dp(wide?44:54))normalizeViewTabs.run();});
   normalizeViewTabs.run();
-  java.util.function.Consumer<Runnable> navigateSaved=destination->new android.app.AlertDialog.Builder(this).setTitle("Zeichnung speichern").setMessage("Zum Wechsel wird die aktuelle Zeichnung gespeichert.").setNegativeButton("Abbrechen",null).setPositiveButton("Speichern und öffnen",(dialog,which)->{if(!editor.isShowing())return;editor.getButton(-1).performClick();if(!editor.isShowing()){full.dismiss();root.post(destination);}}).show();
+  java.util.function.Consumer<Runnable> navigateSaved=destination->new android.app.AlertDialog.Builder(this).setTitle("Zeichnung speichern").setMessage("Zum Wechsel wird die aktuelle Zeichnung gespeichert.").setNegativeButton("Abbrechen",null).setPositiveButton("Speichern und öffnen",(dialog,which)->{if(!editor.isShowing())return;editor.getButton(-1).performClick();if(!editor.isShowing()){full.dismiss();new android.os.Handler(android.os.Looper.getMainLooper()).post(destination);}}).show();
   longitudinalTab.setOnClickListener(v->navigateSaved.accept(()->showLongitudinalProfile()));
   projectFileTab.setOnClickListener(v->navigateSaved.accept(()->showPage(projectFilePage)));
-  drawingTab.setOnClickListener(v->{profilePage.setVisibility(View.GONE);route.setVisibility(View.VISIBLE);sectionStrip.setVisibility(View.VISIBLE);floatingProfile.setVisibility(View.GONE);layerPanel.setVisibility(View.VISIBLE);portraitPanels.setVisibility(View.VISIBLE);rotateScreen.setVisibility(View.VISIBLE);rotateScreen.bringToFront();controls.setVisibility(View.GONE);historyBar.setVisibility(View.GONE);tools.setVisibility(View.VISIBLE);styleEditorButton(drawingTab,true);styleEditorButton(profileTab,false);normalizeViewTabs.run();});
-  profileTab.setOnClickListener(v->{portraitPanels.setVisibility(View.GONE);layerPanel.setVisibility(View.GONE);sectionStrip.setVisibility(View.GONE);route.setVisibility(View.GONE);floatingProfile.setVisibility(View.GONE);controls.setVisibility(View.GONE);historyBar.setVisibility(View.GONE);tools.setVisibility(View.VISIBLE);profilePage.setVisibility(View.VISIBLE);profileInfoScroll.scrollTo(0,0);profilePage.bringToFront();rotateScreen.setVisibility(View.GONE);profilePage.requestLayout();canvasFrame.requestLayout();styleEditorButton(drawingTab,false);styleEditorButton(profileTab,true);normalizeViewTabs.run();refreshFullProfile.run();});
+  drawingTab.setOnClickListener(v->{canvasFrame.setForeground(drawingBorder);profilePage.setVisibility(View.GONE);route.setVisibility(View.VISIBLE);sectionStrip.setVisibility(View.VISIBLE);floatingProfile.setVisibility(View.GONE);layerPanel.setVisibility(View.VISIBLE);portraitPanels.setVisibility(View.VISIBLE);rotateScreen.setVisibility(View.VISIBLE);rotateScreen.bringToFront();controls.setVisibility(View.GONE);historyBar.setVisibility(View.GONE);tools.setVisibility(View.VISIBLE);styleEditorButton(drawingTab,true);styleEditorButton(profileTab,false);normalizeViewTabs.run();});
+  profileTab.setOnClickListener(v->{canvasFrame.setForeground(null);portraitPanels.setVisibility(View.GONE);layerPanel.setVisibility(View.GONE);sectionStrip.setVisibility(View.GONE);route.setVisibility(View.GONE);floatingProfile.setVisibility(View.GONE);controls.setVisibility(View.GONE);historyBar.setVisibility(View.GONE);tools.setVisibility(View.VISIBLE);profilePage.setVisibility(View.VISIBLE);profileInfoScroll.scrollTo(0,0);profilePage.bringToFront();rotateScreen.setVisibility(View.GONE);profilePage.requestLayout();canvasFrame.requestLayout();styleEditorButton(drawingTab,false);styleEditorButton(profileTab,true);normalizeViewTabs.run();refreshFullProfile.run();});
   sectionPosition.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){if(profilePage.getVisibility()==View.VISIBLE)refreshFullProfile.run();}public void afterTextChanged(android.text.Editable e){}});
   Button restoreTools=new Button(this);restoreTools.setText("☰");restoreTools.setContentDescription("Werkzeuge anzeigen");styleEditorButton(restoreTools,false);
   android.widget.FrameLayout.LayoutParams floating=new android.widget.FrameLayout.LayoutParams(dp(44),dp(44),Gravity.TOP|Gravity.LEFT);floating.setMargins(dp(4),dp(4),dp(4),dp(4));canvasFrame.addView(restoreTools,floating);restoreTools.setVisibility(View.GONE);
@@ -2123,12 +2127,19 @@ public class MainActivity extends Activity {
   button.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);button.setTextSize(14);button.setMinHeight(dp(48));button.setPadding(dp(12),dp(6),dp(12),dp(6));
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(4);button.setLayoutParams(lp);
  }
+ void styleNavigationTab(Button tab,boolean active){
+  String name=tab.getText().toString();String kind=name.equals("Zeichnungsebene")?"pencil":name.equals("Regelprofil")?"crosssection":name.equals("Längsschnitt")?"longitudinal":"folder";
+  styleEditorButton(tab,active);compactToolIcon(tab,name,kind);styleFramelessTool(tab,active);tab.setSelected(active);
+  boolean wide=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+  android.graphics.drawable.Drawable icon=tab.getCompoundDrawables()[1];icon.setBounds(0,0,dp(20),dp(20));if(wide)tab.setCompoundDrawables(icon,null,null,null);
+  tab.setMinHeight(0);tab.setMinimumHeight(0);tab.setTextSize(wide?12:10);tab.setSingleLine(false);tab.setMaxLines(2);tab.setIncludeFontPadding(false);tab.setPadding(dp(2),dp(2),dp(2),dp(2));
+ }
+ void styleRotationButton(Button button){styleEditorButton(button,false);compactToolIcon(button,"","rotate");styleFramelessTool(button,false);button.setContentDescription("Bildschirm drehen");button.setMinimumHeight(0);button.setMinHeight(0);button.setPadding(0,0,0,0);}
  void addSheetTab(LinearLayout bar,String name,LinearLayout sheet){
   Button tab=new Button(this);
-  styleEditorButton(tab,false);tab.setTextSize(14);
-  tab.setSingleLine(false);tab.setMaxLines(2);tab.setTextSize(12);tab.setPadding(dp(2),dp(4),dp(2),dp(4));
-  tab.setText(name);
-  bar.addView(tab,new LinearLayout.LayoutParams(0,-2,1));
+  tab.setText(name);styleNavigationTab(tab,false);
+  bar.addView(tab,new LinearLayout.LayoutParams(0,dp(54),1));
+  tab.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{boolean wide=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;int height=dp(wide?44:54);if(tab.getLayoutParams().height!=height){tab.getLayoutParams().height=height;styleNavigationTab(tab,tab.isSelected());tab.requestLayout();}});
   sheetTabs.put(sheet,tab);
   tab.setOnClickListener(v->showPage(sheet));
  }
@@ -4682,9 +4693,7 @@ public class MainActivity extends Activity {
   for(java.util.Map.Entry<LinearLayout,Button> entry:sheetTabs.entrySet()){
    boolean selected=entry.getKey()==p||(entry.getKey()==projectFilePage&&(p==quantityPage||p==documentsPage))||(entry.getKey()==planPage&&(p==measurePage||p==segmentPage||p==objectPage||p==voicePage));
    Button tab=entry.getValue();
-   tab.setSelected(selected);
-   tab.setBackground(editorShape(selected?0xff28564c:0xff202827,10));
-   tab.setTextColor(selected?Color.WHITE:0xffb5b5b5);
+   styleNavigationTab(tab,selected);
   }
   if(p==profilePage&&mainProfileLayout!=null){if(profilePage.getParent()!=null)((android.view.ViewGroup)profilePage.getParent()).removeView(profilePage);body.removeAllViews();body.addView(profilePage,new LinearLayout.LayoutParams(-1,-1));refreshMainProfileLayout();return;}if(p==documentsPage)compareSoll();if(p==quantityPage)refreshDetailQuantities();body.removeAllViews();ScrollView sc=WorkspaceStyle.scroll(this);sc.setFillViewport(true);if(p.getParent()!=null)((android.view.ViewGroup)p.getParent()).removeView(p);sc.addView(p);body.addView(sc,new LinearLayout.LayoutParams(-1,-1));}
  private void fitSystemPanels(LinearLayout root){
@@ -5178,7 +5187,7 @@ public class MainActivity extends Activity {
   ui.profileCenter.removeView(ui.fullCross);
   ui.profileCenter.addView(frame,index,new LinearLayout.LayoutParams(-1,0,1));
   frame.addView(ui.fullCross,new android.widget.FrameLayout.LayoutParams(-1,-1));
-  Button rotate=new Button(this);styleEditorButton(rotate,false);rotate.setText("↻");rotate.setTextSize(20);rotate.setContentDescription("Bildschirm drehen");rotate.setMinWidth(0);rotate.setMinimumWidth(0);rotate.setPadding(0,0,0,0);
+  Button rotate=new Button(this);styleRotationButton(rotate);
   android.widget.FrameLayout.LayoutParams params=new android.widget.FrameLayout.LayoutParams(dp(44),dp(44),Gravity.TOP|Gravity.RIGHT);params.setMargins(0,dp(6),dp(6),0);frame.addView(rotate,params);
   rotate.setOnClickListener(v->setRequestedOrientation(getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE));
  }
