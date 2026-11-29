@@ -9,11 +9,13 @@ import java.util.List;
  */
 final class SteppedTrenchGeometry {
     static final class Sole {
-        final double width, depth;
-        Sole(double width,double depth){
+        final double width, depth, bedding;
+        Sole(double width,double depth){this(width,depth,0);}
+        Sole(double width,double depth,double bedding){
             if(!Double.isFinite(width)||width<=0||!Double.isFinite(depth)||depth<=0)
                 throw new IllegalArgumentException("Ungültige Sohlenmaße");
-            this.width=width;this.depth=depth;
+            if(!Double.isFinite(bedding)||bedding<0||bedding>depth)throw new IllegalArgumentException("Ungültige Bettungsstärke");
+            this.width=width;this.depth=depth;this.bedding=bedding;
         }
     }
     final List<Sole> soles;
@@ -41,11 +43,11 @@ final class SteppedTrenchGeometry {
     }
     static final class SoleQuantity {
         final int index;
-        final double depth,width,length,soleArea,coreVolume,outerSlopeVolume,totalVolume;
+        final double depth,width,length,soleArea,coreVolume,outerSlopeVolume,totalVolume,beddingVolume;
         SoleQuantity(int index,Sole sole,double length,double slopeArea){
             this.index=index;this.depth=sole.depth;this.width=sole.width;this.length=length;
             soleArea=length*width;coreVolume=soleArea*depth;outerSlopeVolume=length*slopeArea;
-            totalVolume=coreVolume+outerSlopeVolume;
+            totalVolume=coreVolume+outerSlopeVolume;beddingVolume=soleArea*sole.bedding;
         }
     }
     /** Each outer slope is assigned only to its adjacent sole; internal transitions are vertical. */
