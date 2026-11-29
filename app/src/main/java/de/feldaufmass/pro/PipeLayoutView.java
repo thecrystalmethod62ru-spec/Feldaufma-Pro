@@ -122,8 +122,8 @@ public final class PipeLayoutView extends View {
         boolean stepped=steppedProfile!=null&&steppedProfile.soles.size()>1;
         double top=civilProfile||stepped?Math.min(depth,deck):0;
         double support=civilProfile||stepped?Math.min(Math.max(0,depth-top),base):0;
-        if(top>0)rows.add(asphaltProfile?"Asphalt":surface==null||surface.trim().isEmpty()||"Unbekannt".equals(surface)?"Deckschicht":surface);
-        if(support>0)rows.add("Tragschicht");
+        if(top>0&&!(stepped&&hasConfiguredSoleFill()))rows.add(asphaltProfile?"Asphalt":surface==null||surface.trim().isEmpty()||"Unbekannt".equals(surface)?"Deckschicht":surface);
+        if(support>0&&!(stepped&&hasConfiguredSoleFill()))rows.add("Tragschicht");
         boolean bed=false,fill=false;
         if(stepped){
             for(SteppedTrenchGeometry.Sole sole:steppedProfile.soles){
@@ -139,11 +139,11 @@ public final class PipeLayoutView extends View {
             }
             bed=bedding>0;fill=depth-top-support-bedding>1e-8;
         }
-        if(stepped&&!soleFillLayers.isEmpty()){
+        if(stepped&&hasConfiguredSoleFill()){
             for(SteppedTrenchGeometry.Sole sole:steppedProfile.soles){
                 List<FillLayerOrder.Layer> layers=soleFillLayers.get(sole.id);
-                if(layers==null||layers.isEmpty()){if(sole.bedding>0)rows.add("Bettung");if(sole.depth>top+support+sole.bedding)rows.add("Verfüllung");}
-                else try{for(FillLayerOrder.Layer layer:FillLayerOrder.resolve(layers,sole.depth))if(layer.thickness>0)rows.add(layer.material);}catch(IllegalArgumentException ex){rows.add("Schichtaufbau prüfen");}
+                if(layers==null||layers.isEmpty()){rows.add("Nicht zugeordnet");}
+                else try{double assigned=0;for(FillLayerOrder.Layer layer:FillLayerOrder.resolve(layers,sole.depth)){if(layer.thickness>0)rows.add(layer.material);assigned+=layer.thickness;}if(assigned<sole.depth-1e-8)rows.add("Nicht zugeordnet");}catch(IllegalArgumentException ex){rows.add("Schichtaufbau prüfen");}
             }
         }
         else if(fillLayers.isEmpty()){if(fill)rows.add("Verfüllung");if(bed)rows.add("Bettung");}
@@ -427,6 +427,10 @@ public final class PipeLayoutView extends View {
         }
         drawUtilityPreview(c,density);
     }
+    private boolean hasConfiguredSoleFill(){
+        for(List<FillLayerOrder.Layer> layers:soleFillLayers.values())if(!layers.isEmpty())return true;
+        return false;
+    }
     private void drawSteppedProfile(Canvas c,float density,float pad,boolean technicalSheet){
         SteppedTrenchGeometry g=steppedProfile;
         scale=(float)Math.min((getWidth()-2*pad)/g.topWidth(),(getHeight()-3*pad)/g.maxDepth());
@@ -444,15 +448,19 @@ public final class PipeLayoutView extends View {
         float left=origin-(float)(g.leftRun()*scale),right=origin+(float)((g.bottomWidth()+g.rightRun())*scale);
         ProfileMaterialRenderer.drawGroundContext(c,p,getWidth(),getHeight(),density,4*density,top,getWidth()-4*density,bottomY);
         c.save();c.clipPath(outline);
-        texture(c,left,top,right,bottomY,ProfileMaterialRenderer.Pattern.BACKFILL);
+        boolean configured=hasConfiguredSoleFill();
+        if(configured){p.setStyle(Paint.Style.FILL);p.setColor(0xff000000);c.drawRect(left,top,right,bottomY,p);}
+        else texture(c,left,top,right,bottomY,ProfileMaterialRenderer.Pattern.BACKFILL);
         float deckY=top+(float)(Math.min(g.maxDepth(),deck)*scale),baseY=top+(float)(Math.min(g.maxDepth(),deck+base)*scale);
-        texture(c,left,top,right,deckY,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);
-        texture(c,left,deckY,right,baseY,ProfileMaterialRenderer.Pattern.GRAVEL);
+        if(!configured){
+            texture(c,left,top,right,deckY,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);
+            texture(c,left,deckY,right,baseY,ProfileMaterialRenderer.Pattern.GRAVEL);
+        }
         double beddingCursor=0;
         for(int i=0;i<g.soles.size();i++){
             SteppedTrenchGeometry.Sole sole=g.soles.get(i);
             beddingCursor=g.soleStart(i);
-            if(sole.bedding>0){
+            if(!configured&&sole.bedding>0){
                 float a=origin+(float)(beddingCursor*scale),b=a+(float)(sole.width*scale);
                 float y=top+(float)(sole.depth*scale),bedY=y-(float)(sole.bedding*scale);
                 texture(c,a,bedY,b,y,ProfileMaterialRenderer.Pattern.SAND);
