@@ -231,6 +231,15 @@ public final class PipeLayoutView extends View {
         float deckY=top+(float)(Math.min(g.maxDepth(),deck)*scale),baseY=top+(float)(Math.min(g.maxDepth(),deck+base)*scale);
         texture(c,left,top,right,deckY,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);
         texture(c,left,deckY,right,baseY,ProfileMaterialRenderer.Pattern.GRAVEL);
+        double beddingCursor=0;
+        for(SteppedTrenchGeometry.Sole sole:g.soles){
+            if(sole.bedding>0){
+                float a=origin+(float)(beddingCursor*scale),b=a+(float)(sole.width*scale);
+                float y=top+(float)(sole.depth*scale),bedY=y-(float)(sole.bedding*scale);
+                texture(c,a,bedY,b,y,ProfileMaterialRenderer.Pattern.SAND);
+            }
+            beddingCursor+=sole.width;
+        }
         c.restore();
         p.setColor(0xffcbd6d5);p.setStrokeWidth(Math.max(.7f,density*.7f));
         c.drawLine(4*density,top,getWidth()-4*density,top,p);
