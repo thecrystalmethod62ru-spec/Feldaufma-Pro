@@ -14,7 +14,9 @@ final class StationedUtilityCodec {
    JSONArray spans=new JSONArray(),parts=new JSONArray();
    for(StationedUtility.Span s:u.spans)spans.put(new JSONObject().put("from",s.from).put("to",s.to));
    for(StationedUtility.Connection c:u.connections)parts.put(new JSONObject().put("id",c.id).put("catalogId",c.catalogId).put("name",c.name).put("station",c.station));
-   data.put(new JSONObject().put("id",u.id).put("name",u.name).put("group",u.group).put("cable",u.cable).put("spans",spans).put("connections",parts).put("status",u.status.name()).put("protection",encodeProtection(u.protection)));
+   JSONObject row=new JSONObject().put("id",u.id).put("name",u.name).put("group",u.group).put("cable",u.cable).put("spans",spans).put("connections",parts).put("status",u.status.name()).put("protection",encodeProtection(u.protection));
+   if(u.freeGeometry!=null)row.put("freeGeometry",FreeUtilityGeometryCodec.encode(u.freeGeometry));
+   data.put(row);
   }
   route.put(KEY,data);
  }
@@ -32,7 +34,8 @@ final class StationedUtilityCodec {
     StationedUtility.Status status=StationedUtility.Status.valueOf(u.optString("status","NEUVERLEGUNG"));
     boolean cable=u.getBoolean("cable");String group=u.getString("group");
     UtilityProtection protection=u.has("protection")?decodeProtection(u.getJSONObject("protection")):UtilityProtection.defaults(cable,group,status==StationedUtility.Status.NEUVERLEGUNG);
-    out.add(new StationedUtility(u.getString("id"),u.getString("name"),cable,group,spans,parts,status,protection));
+    FreeUtilityGeometry geometry=u.has("freeGeometry")?FreeUtilityGeometryCodec.decode(u.getJSONObject("freeGeometry")):null;
+    out.add(new StationedUtility(u.getString("id"),u.getString("name"),cable,group,spans,parts,status,protection,geometry));
    }
   }
   validate(out,routeLength);
