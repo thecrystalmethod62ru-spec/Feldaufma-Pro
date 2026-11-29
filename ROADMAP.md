@@ -91,3 +91,9 @@ Priorität bleibt die fachliche Fertigstellung der Android-App einschließlich B
 
 ### Freigabekriterien
 Keine kommerzielle Veröffentlichung ohne geprüfte Release-Signierung, Lizenz- und Datenschutzkonzept, reproduzierbare Builds, Gerätetests und nachvollziehbare ingenieurtechnische Mengenprüfung.
+
+## Regelprofil – bestätigter Kontexteditor (29.11.2026)
+- [ ] Nach Auswahl im Radialmenü im Hochformat die beiden Parameter-/Abschnittspanels durch einen gemeinsamen ausklappbaren Kontexteditor ersetzen. Zeichnung, Legende, Register und untere Werkzeugleiste bleiben sichtbar und unverändert.
+- [ ] Referenz: bestätigter Entwurf „Kabel hinzufügen“ mit Griff, türkisfarbener Überschrift, Schließen, zweispaltigen Eingabefeldern, Lageauswahl, Schutzrohr-Schalter sowie Abbrechen und Übernehmen. Achstiefe eindeutig als Tiefe bis Kabelachse bezeichnen.
+- [ ] Position aus Berührung übernehmen; Links/Mitte/Rechts nur bei ausdrücklicher Auswahl. Vorschau ohne Speichern, Abbrechen verwirft Entwurf, Übernehmen validiert und speichert. Danach ursprüngliche Panels wiederherstellen.
+- [ ] Gleiche Gestaltung für Rohrleitung, Schutzrohr und weitere Kontextaktionen. Querformat separat abstimmen. Sechssektoriges Radialmenü und bestehende Grabenverfüllung-Zugänge beibehalten.
