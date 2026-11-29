@@ -36,6 +36,8 @@ final class UtilityCatalogDialog {
   category(body,"Kabel",true,()->{d.dismiss();cableGroups();});
   show(d);
  }
+ void openPipes(){entries(false,false);}
+ void openCables(){cableGroups();}
  private void category(LinearLayout body,String title,boolean cable,Runnable action){
   LinearLayout row=new LinearLayout(context);row.setGravity(android.view.Gravity.CENTER_VERTICAL);
   row.addView(new Symbol(context,cable),new LinearLayout.LayoutParams(dp(42),dp(42)));
