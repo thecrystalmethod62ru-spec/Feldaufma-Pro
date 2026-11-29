@@ -1745,17 +1745,35 @@ public class MainActivity extends Activity {
      depthInput.setText(String.format(java.util.Locale.GERMANY,"%.3f",fullCross.profileDepth()-axisHeight));
      offsetInput.setText(String.format(java.util.Locale.GERMANY,"%.3f",offset));
      java.util.function.ToDoubleFunction<EditText> number=f->Double.parseDouble(f.getText().toString().trim().replace(',','.'));
-     fields.addView(sheetText("Lage im Graben",13,false));
+     final SteppedTrenchGeometry geometry=fullCross.steppedProfile();
+     final android.widget.Spinner soleChoice=new android.widget.Spinner(this);
+     java.util.List<String> soleLabels=new java.util.ArrayList<>();soleLabels.add("Frei positioniert");
+     int initialSole=0;
+     if(geometry!=null){
+      double local=offset+geometry.bottomWidth()/2;
+      for(int j=0;j<geometry.soles.size();j++){
+       SteppedTrenchGeometry.Sole sole=geometry.soles.get(j);
+       soleLabels.add(String.format(java.util.Locale.GERMANY,"Sohle %d · %.2f m",j+1,sole.depth));
+       if(local>=geometry.soleStart(j)&&local<=geometry.soleStart(j)+sole.width&&fullCross.profileDepth()-axisHeight<=sole.depth)initialSole=j+1;
+      }
+     }
+     soleChoice.setAdapter(new android.widget.ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,soleLabels));
+     soleChoice.setSelection(initialSole);
+     if(geometry!=null&&geometry.soles.size()>1){fields.addView(sheetText("Grabensohle",13,true));fields.addView(soleChoice);}
+     fields.addView(sheetText("Lage innerhalb der Grabensohle",13,false));
      LinearLayout positions=new LinearLayout(this);fields.addView(positions);
      for(int pos=-1;pos<=1;pos++){
       final int side=pos;Button button=new Button(this);button.setAllCaps(false);button.setText(pos<0?"Links":pos>0?"Rechts":"Mitte");
       button.setTextColor(0xff28d5c7);button.setBackground(WorkspaceStyle.panelGlow(this));positions.addView(button,new LinearLayout.LayoutParams(0,-2,1));
       button.setOnClickListener(v->{try{
-       if(fullCross.steppedProfile()!=null&&fullCross.steppedProfile().soles.size()>1&&side!=0)throw new IllegalArgumentException("Bei Stufenprofilen Position direkt eingeben.");
        double radius=number.applyAsDouble(diameterInput)/2000.0;
-       double available=fullCross.profileWidth()/2-radius;
+       int index=soleChoice.getSelectedItemPosition()-1;
+       if(geometry!=null&&geometry.soles.size()>1&&index<0)throw new IllegalArgumentException("Bitte zuerst eine Grabensohle auswählen.");
+       double width=fullCross.profileWidth(),center=0;
+       if(geometry!=null&&index>=0){width=geometry.soles.get(index).width;center=geometry.soleStart(index)+width/2-geometry.bottomWidth()/2;}
+       double available=width/2-radius;
        if(!Double.isFinite(radius)||radius<=0||available<0)throw new IllegalArgumentException("Leitung passt nicht in die Grabensohle.");
-       offsetInput.setText(String.format(java.util.Locale.GERMANY,"%.6f",side*available));
+       offsetInput.setText(String.format(java.util.Locale.GERMANY,"%.6f",center+side*available));
       }catch(IllegalArgumentException ex){notice(ex.getMessage());}});
      }
      Runnable preview=()->{
@@ -1783,7 +1801,17 @@ public class MainActivity extends Activity {
       if(!fullCross.containsProfileCircle(position,height,diameter/2))throw new IllegalArgumentException("Leitung passt nicht an diese Stelle.");
       java.util.List<PipeLayout.Pipe> next=fullCross.profilePipes();
       for(PipeLayout.Pipe p:next)if(Math.hypot(p.offset-position,p.centerHeight()-height)<(p.diameter+diameter)/2-1e-9)throw new IllegalArgumentException("Leitung überschneidet eine vorhandene Leitung.");
-      next.add(new PipeLayout.Pipe(name,position,diameter,wall,bedding));
+      String soleId=null;
+      int soleIndex=soleChoice.getSelectedItemPosition()-1;
+      if(geometry!=null&&soleIndex>=0){
+       SteppedTrenchGeometry.Sole sole=geometry.soles.get(soleIndex);
+       double local=position+geometry.bottomWidth()/2;
+       double start=geometry.soleStart(soleIndex);
+       if(local-diameter/2<start-1e-6||local+diameter/2>start+sole.width+1e-6||fullCross.profileDepth()-height+diameter/2>sole.depth+1e-6)
+        throw new IllegalArgumentException("Leitung liegt außerhalb der gewählten Grabensohle.");
+       soleId=sole.id;
+      }
+      next.add(new PipeLayout.Pipe(name,position,diameter,wall,bedding,0,0,false,soleId));
       saveHeldProfile(fullCross,range,next);fullCross.clearUtilityPreview();refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();
      }catch(Exception ex){throw new IllegalStateException("Leitung: "+ex.getMessage(),ex);}};
      if(profileLayout.showContextEditor(cable?"Kabel hinzufügen":"Rohrleitung hinzufügen",fields,commit,fullCross::clearUtilityPreview)){
