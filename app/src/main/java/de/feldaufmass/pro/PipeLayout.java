@@ -9,6 +9,7 @@ public final class PipeLayout {
     public static final class Pipe {
         public final String name;
         public final String soleId;
+        public final String utilityId;
         public final boolean fixed;
         public final double offset, diameter, wall, bedding, minGap, minCover;
         public Pipe(String name,double offset,double diameter,double wall,double bedding){
@@ -21,6 +22,10 @@ public final class PipeLayout {
             this(name,offset,diameter,wall,bedding,minGap,minCover,fixed,null);
         }
         public Pipe(String name,double offset,double diameter,double wall,double bedding,double minGap,double minCover,boolean fixed,String soleId){
+            this(name,offset,diameter,wall,bedding,minGap,minCover,fixed,soleId,null);
+        }
+        public Pipe(String name,double offset,double diameter,double wall,double bedding,double minGap,double minCover,boolean fixed,String soleId,String utilityId){
+            this.utilityId=utilityId==null||utilityId.trim().isEmpty()?null:utilityId;
             this.soleId=soleId==null||soleId.trim().isEmpty()?null:soleId;
             this.fixed=fixed;
             if(!Double.isFinite(minGap)||minGap<0||!Double.isFinite(minCover)||minCover<0)throw new IllegalArgumentException("Ungültige Rohrgrenzwerte");
@@ -29,6 +34,12 @@ public final class PipeLayout {
                 throw new IllegalArgumentException("Ungültige Rohrbezeichnung oder Lage");
             new PipeSection(0,1,bedding,diameter,wall);
             this.name=name;this.offset=offset;this.diameter=diameter;this.wall=wall;this.bedding=bedding;
+        }
+        public Pipe withPosition(double offset,double bedding){
+            return new Pipe(name,offset,diameter,wall,bedding,minGap,minCover,fixed,soleId,utilityId);
+        }
+        public Pipe withUtilityId(String id){
+            return new Pipe(name,offset,diameter,wall,bedding,minGap,minCover,fixed,soleId,id);
         }
         public double centerHeight(){return bedding+diameter/2;}
         public PipeSection section(double ground,double depth){return new PipeSection(ground,depth,bedding,diameter,wall);}
@@ -129,7 +140,7 @@ public final class PipeLayout {
                         }
                     }
                     if (fits) {
-                        chosen = new Pipe(pipe.name, offset, pipe.diameter, pipe.wall, floor, pipe.minGap, pipe.minCover);
+                        chosen = pipe.withPosition(offset,floor);
                         break;
                     }
                 }
@@ -161,7 +172,7 @@ public final class PipeLayout {
         for(int i=0;i<pipes.size();i++){
             Pipe a=pipes.get(i);
             if(i>0)cursor+=Math.max(clearance,Math.max(a.minGap,pipes.get(i-1).minGap));
-            result.add(new Pipe(a.name,cursor+a.diameter/2,a.diameter,a.wall,a.bedding,a.minGap,a.minCover));
+            result.add(a.withPosition(cursor+a.diameter/2,a.bedding));
             cursor+=a.diameter;
         }
         if(!warnings(result,width,depth,clearance,minCover).isEmpty())return new ArrayList<>();
@@ -183,7 +194,7 @@ public final class PipeLayout {
             }
             double bedding=Math.max(floor,a.bedding);
             if(bedding+a.diameter+Math.max(minCover,a.minCover)>depth+EPS)return new ArrayList<>();
-            result.add(new Pipe(a.name,cursor+a.diameter/2,a.diameter,a.wall,bedding,a.minGap,a.minCover));
+            result.add(a.withPosition(cursor+a.diameter/2,bedding));
             top=Math.max(top,bedding+a.diameter);
             cursor+=a.diameter+gap;
         }
