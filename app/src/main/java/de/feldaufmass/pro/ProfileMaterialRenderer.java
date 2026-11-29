@@ -64,12 +64,15 @@ final class ProfileMaterialRenderer {
         c.drawRect(0,top,width,Math.min(height,bottom+8*d),bandPaint);
         bandPaint.setStyle(Paint.Style.STROKE);bandPaint.setColor(0xff999999);
         float unit=5*d;
+        // Rotate the tile lattice, not the excavation clipping path.
         c.rotate(45);
         android.graphics.Rect bounds=c.getClipBounds();
         int iMin=(int)Math.floor((bounds.left+bounds.top)/(4*unit))-2;
         int iMax=(int)Math.ceil((bounds.right+bounds.bottom)/(4*unit))+2;
         int jMin=(int)Math.floor((bounds.left-bounds.bottom)/(2*unit))-2;
         int jMax=(int)Math.ceil((bounds.right-bounds.top)/(2*unit))+2;
+        // Each lattice cell contains four unit squares with distinct (x+y) mod 4.
+        // This keeps adjacent rectangles edge-to-edge without overlapping interiors.
         for(int i=iMin;i<=iMax;i++)for(int j=jMin;j<=jMax;j++){
             float x=(2*i+j)*unit,y=(2*i-j)*unit;
             c.drawRect(x,y,x+2*unit,y+unit,bandPaint);
