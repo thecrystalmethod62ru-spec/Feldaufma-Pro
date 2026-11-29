@@ -186,7 +186,13 @@ public final class PipeLayoutStore {
             for(int i=0;i<next.length();i++){JSONObject row=next.getJSONObject(i);if(Math.abs(row.getDouble("from")-target[0])<1e-6&&Math.abs(row.getDouble("to")-target[1])<1e-6){destination=row;break;}}
             if(destination==null)throw new IllegalArgumentException("Zielprofil nicht gespeichert");
             SteppedTrenchGeometry sg=SteppedProfileCodec.read(source),dg=SteppedProfileCodec.read(destination);
-            if(Math.abs(sg.leftAngle-dg.leftAngle)>1e-8||Math.abs(sg.rightAngle-dg.rightAngle)>1e-8||!sg.transitionAngles.equals(dg.transitionAngles)||sg.soles.size()!=dg.soles.size()||!destination.optString(SteppedProfileCodec.KEY,"").equals(source.optString(SteppedProfileCodec.KEY,""))||Math.abs(sg.bottomWidth()-dg.bottomWidth())>1e-8||Math.abs(sg.maxDepth()-dg.maxDepth())>1e-8)throw new IllegalArgumentException("Grabengeometrie der Zielabschnitte stimmt nicht überein");
+            boolean compatible=sg.soles.size()==dg.soles.size()&&Math.abs(sg.leftAngle-dg.leftAngle)<1e-8&&Math.abs(sg.rightAngle-dg.rightAngle)<1e-8;
+            if(compatible)for(int j=0;j<sg.soles.size();j++){
+                SteppedTrenchGeometry.Sole x=sg.soles.get(j),y=dg.soles.get(j);
+                if(!x.id.equals(y.id)||Math.abs(x.width-y.width)>1e-8||Math.abs(x.depth-y.depth)>1e-8||Math.abs(x.bedding-y.bedding)>1e-8)compatible=false;
+                if(j<sg.transitionAngles.size()&&Math.abs(sg.transitionAngles.get(j)-dg.transitionAngles.get(j))>1e-8)compatible=false;
+            }
+            if(!compatible)throw new IllegalArgumentException("Grabengeometrie oder Sohlenzuordnung der Zielabschnitte stimmt nicht überein");
             if(utilities){JSONArray pipes=new JSONArray(source.getJSONArray("pipes").toString());for(int i=0;i<pipes.length();i++)pipes.getJSONObject(i).remove("utilityId");destination.put("pipes",pipes);}
             if(fill)for(String key:new String[]{FillSectionCodec.KEY,FillSectionCodec.SOLE_KEY}){if(source.has(key))destination.put(key,source.get(key));else destination.remove(key);}
         }
