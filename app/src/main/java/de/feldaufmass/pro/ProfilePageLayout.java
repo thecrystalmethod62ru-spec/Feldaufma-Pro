@@ -24,6 +24,57 @@ final class ProfilePageLayout {
  private TextView sliderWidthValue,sliderDepthValue;
  private java.util.function.BiConsumer<Double,Double> dimensionCommit;
  private boolean syncingSliders;
+ private LinearLayout soleControls;
+ private Button addSole;
+ private SteppedTrenchGeometry steppedDraft;
+ private java.util.function.Consumer<SteppedTrenchGeometry> steppedCommit;
+ void bindSteppedProfile(SteppedTrenchGeometry geometry,java.util.function.Consumer<SteppedTrenchGeometry> commit){
+  steppedDraft=geometry;steppedCommit=commit;rebuildSoleControls();
+ }
+ private void rebuildSoleControls(){
+  if(soleControls==null)return;
+  soleControls.removeAllViews();
+  addSole.setEnabled(steppedCommit!=null&&steppedDraft!=null);
+  if(steppedDraft==null||steppedDraft.soles.size()<2)return;
+  for(int i=0;i<steppedDraft.soles.size();i++){
+   final int index=i;
+   SteppedTrenchGeometry.Sole sole=steppedDraft.soles.get(i);
+   LinearLayout header=new LinearLayout(context);header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+   TextView name=sheetText("Grabensohle "+(i+1),12,true);name.setTextColor(0xff28d5c7);
+   header.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+   Button remove=new Button(context);configureAction(remove);remove.setText("−");remove.setContentDescription("Sohle "+(i+1)+" löschen");
+   remove.setOnClickListener(v->{java.util.List<SteppedTrenchGeometry.Sole> rows=new java.util.ArrayList<>(steppedDraft.soles);rows.remove(index);commitSoles(rows);});
+   header.addView(remove,new LinearLayout.LayoutParams(dp(36),dp(32)));soleControls.addView(header);
+   soleSlider(index,"Breite",sole.width,600,true);
+   soleSlider(index,"Tiefe",sole.depth,800,false);
+  }
+  TextView totals=parameterRow(soleControls,"Aushub je Meter gesamt");
+  totals.setText(String.format(java.util.Locale.GERMANY,"%.3f m³",steppedDraft.area()));
+ }
+ private void commitSoles(java.util.List<SteppedTrenchGeometry.Sole> rows){
+  if(steppedCommit==null||rows.isEmpty())return;
+  steppedCommit.accept(new SteppedTrenchGeometry(rows,steppedDraft.leftAngle,steppedDraft.rightAngle));
+ }
+ private void soleSlider(int index,String label,double initial,int maximum,boolean width){
+  TextView value=parameterRow(soleControls,label);
+  value.setText(String.format(java.util.Locale.GERMANY,"%.2f m",initial));
+  android.widget.SeekBar bar=new android.widget.SeekBar(context);
+  bar.setMax(Math.max(maximum,(int)Math.ceil(initial*100))-10);bar.setProgress(Math.max(0,(int)Math.round(initial*100)-10));
+  bar.setPadding(dp(6),0,dp(6),0);bar.setContentDescription("Sohle "+(index+1)+" "+label);
+  bar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff28d5c7));
+  bar.setThumbTintList(android.content.res.ColorStateList.valueOf(0xff28d5c7));
+  soleControls.addView(bar,new LinearLayout.LayoutParams(-1,dp(32)));
+  bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
+   public void onStartTrackingTouch(android.widget.SeekBar seek){}
+   public void onProgressChanged(android.widget.SeekBar seek,int progress,boolean user){if(user)value.setText(String.format(java.util.Locale.GERMANY,"%.2f m",(progress+10)/100.0));}
+   public void onStopTrackingTouch(android.widget.SeekBar seek){
+    if(steppedDraft==null||index>=steppedDraft.soles.size())return;
+    java.util.List<SteppedTrenchGeometry.Sole> rows=new java.util.ArrayList<>(steppedDraft.soles);
+    SteppedTrenchGeometry.Sole old=rows.get(index);double next=(seek.getProgress()+10)/100.0;
+    rows.set(index,new SteppedTrenchGeometry.Sole(width?next:old.width,width?old.depth:next));commitSoles(rows);
+   }
+  });
+ }
  private android.widget.SeekBar slopeSlider;
  private TextView slopeValue,topWidthValue,excavationValue;
  private java.util.function.DoubleConsumer slopeCommit;
@@ -77,6 +128,10 @@ final class ProfilePageLayout {
    }
    public void onStopTrackingTouch(android.widget.SeekBar seek){if(slopeCommit!=null)slopeCommit.accept(fullCross.slopeAngle());}
   });
+  addSole=new Button(context);configureAction(addSole);addSole.setText("+ Sohle hinzufügen");addSole.setTextColor(0xff28d5c7);addSole.setBackground(WorkspaceStyle.panelGlow(context));addSole.setEnabled(false);
+  parameterRows.addView(addSole,new LinearLayout.LayoutParams(-1,dp(36)));
+  soleControls=new LinearLayout(context);soleControls.setOrientation(LinearLayout.VERTICAL);parameterRows.addView(soleControls,new LinearLayout.LayoutParams(-1,-2));
+  addSole.setOnClickListener(v->{if(steppedDraft==null)return;java.util.List<SteppedTrenchGeometry.Sole> rows=new java.util.ArrayList<>(steppedDraft.soles);SteppedTrenchGeometry.Sole last=rows.get(rows.size()-1);rows.add(new SteppedTrenchGeometry.Sole(last.width,last.depth));commitSoles(rows);});
   TextView widthValue=sliderWidthValue,depthValue=sliderDepthValue;
   TextView pipeValue=parameterRow(parameterRows,"Rohrdimension"),bedValue=parameterRow(parameterRows,"Bettung"),surfaceValue=parameterRow(parameterRows,"Oberbau");
   Runnable refreshValues=()->{
