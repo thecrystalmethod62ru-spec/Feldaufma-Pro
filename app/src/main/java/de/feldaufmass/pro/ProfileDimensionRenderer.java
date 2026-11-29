@@ -23,15 +23,15 @@ final class ProfileDimensionRenderer {
         p.setStrokeWidth(2.4f*d);
         c.drawLine(x1,y1,x2,y2,p);
         p.setColor(color);
-        p.setStrokeWidth(.8f*d);
+        p.setStrokeWidth(Math.max(.6f,.65f*d));
         c.drawLine(x1,y1,x2,y2,p);
         double length=Math.hypot(x2-x1,y2-y1);
         if(length>0){
-            float tick=(float)Math.min(4*d,length/4);
+            float tick=(float)Math.min(2*d,length/8);
             float nx=(float)(-(y2-y1)/length*tick),ny=(float)((x2-x1)/length*tick);
             c.drawLine(x1-nx,y1-ny,x1+nx,y1+ny,p);
             c.drawLine(x2-nx,y2-ny,x2+nx,y2+ny,p);
-            float arrow=(float)Math.min(6*d,length/3);
+            float arrow=(float)Math.min(7*d,length/3);
             float ux=(float)((x2-x1)/length*arrow),uy=(float)((y2-y1)/length*arrow);
             c.drawLine(x1,y1,x1+ux+nx,y1+uy+ny,p);c.drawLine(x1,y1,x1+ux-nx,y1+uy-ny,p);
             c.drawLine(x2,y2,x2-ux+nx,y2-uy+ny,p);c.drawLine(x2,y2,x2-ux-nx,y2-uy-ny,p);
@@ -93,7 +93,7 @@ final class ProfileDimensionRenderer {
             p.setColor(color);p.setStrokeWidth(Math.max(0.7f,d*.7f));
             c.drawLine(anchorX,anchorY,elbow,endY,p);c.drawLine(elbow,endY,endX,endY,p);c.drawCircle(anchorX,anchorY,1.3f*d,p);
         }
-        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setColor(0xff141414);c.drawText(label,x,y,p);
+        p.setStyle(Paint.Style.FILL);p.setColor(0xff000000);c.drawRect(x-2*d,y-h,x+w+2*d,y+2*d,p);
         p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawText(label,x,y,p);
         p.setStyle(previous);p.setStrokeWidth(stroke);
     }
