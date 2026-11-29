@@ -1254,9 +1254,27 @@ final class RouteSketch extends View {
    .setOnCancelListener(d->{stroke.clear();invalidate();})
    .show();
  }
+ private boolean radialHold;
+ private final Runnable openRadialHold=()->{
+  if(!editable||touchMoved||gesture||selectionOnly||placingObject||editingObjects||placingSingle||heldSingle!=null||draggedObject>=0||activeDimension!=null||!layerVisible(LAYER_ROUTE))return;
+  if(tappedPoint>=0&&pointSelected!=null){highlight=tappedPoint;pointSelected.select(tappedPoint);}
+  else if(segmentContext!=null)selectSegment(point(touchStartX,touchStartY));
+  if(RadialMenu.isOpen()){radialHold=true;stroke.clear();dragged=-1;tappedPoint=-1;invalidate();}
+ };
+ @Override protected void onDetachedFromWindow(){removeCallbacks(openRadialHold);radialHold=false;super.onDetachedFromWindow();}
  @Override public boolean onTouchEvent(MotionEvent event){
   if(!editable && pointSelected==null)return false;
   int action=event.getActionMasked();
+  if(radialHold){
+   if(action!=MotionEvent.ACTION_DOWN){
+    RadialMenu.forwardHold(this,event);
+    if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){radialHold=false;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);}
+    return true;
+   }
+   radialHold=false;
+  }
+  if(action==MotionEvent.ACTION_DOWN){removeCallbacks(openRadialHold);if(editable&&!selectionOnly&&segmentContext!=null)postDelayed(openRadialHold,POINT_CONTEXT_HOLD_MS);}
+  else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||event.getPointerCount()>1||(action==MotionEvent.ACTION_MOVE&&Math.hypot(event.getX()-touchStartX,event.getY()-touchStartY)>android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()))removeCallbacks(openRadialHold);
   if(event.getPointerCount()>=2&&activeDimension!=null){restoreDimensionDrag();activeDimension=null;}
   if(editable&&!placingObject&&!editingObjects&&!placingSingle&&layerVisible(LAYER_DIMENSIONS)&&action==MotionEvent.ACTION_DOWN){
    // Prefer exact label hits before expanded accessibility targets.
