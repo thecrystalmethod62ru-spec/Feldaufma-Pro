@@ -45,4 +45,35 @@ final class WorkspaceStyle {
    @Override public int getOpacity(){return android.graphics.PixelFormat.OPAQUE;}
   };
  }
+ static android.graphics.drawable.Drawable roundedPanelGlow(Context context){
+  return new android.graphics.drawable.Drawable(){
+   final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+   final android.graphics.RectF frame=new android.graphics.RectF();
+   @Override public void draw(android.graphics.Canvas canvas){
+    frame.set(getBounds());if(frame.isEmpty())return;
+    float density=context.getResources().getDisplayMetrics().density;
+    float stroke=Math.max(1f,.8f*density),radius=7*density;
+    frame.inset(stroke/2,stroke/2);
+    p.setShader(null);p.setStyle(android.graphics.Paint.Style.FILL);p.setColor(0xff020504);
+    canvas.drawRoundRect(frame,radius,radius,p);
+    float edge=Math.min(9*density,Math.min(frame.width(),frame.height())/3);
+    if(edge>0){
+     p.setStyle(android.graphics.Paint.Style.STROKE);
+     for(int k=0;k<12;k++){
+      float inset=edge*k/12f;
+      android.graphics.RectF inner=new android.graphics.RectF(frame);inner.inset(inset,inset);
+      p.setStrokeWidth(edge/12f+0.5f);
+      p.setColor(android.graphics.Color.argb(Math.round(42*(1-k/12f)*(1-k/12f)),40,213,199));
+      canvas.drawRoundRect(inner,Math.max(0,radius-inset),Math.max(0,radius-inset),p);
+     }
+    }
+    p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(stroke);p.setColor(0xff33746d);
+    canvas.drawRoundRect(frame,radius,radius,p);
+   }
+   @Override public void setAlpha(int alpha){p.setAlpha(alpha);}
+   @Override public void setColorFilter(android.graphics.ColorFilter filter){p.setColorFilter(filter);}
+   @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+  };
+ }
+
 }
