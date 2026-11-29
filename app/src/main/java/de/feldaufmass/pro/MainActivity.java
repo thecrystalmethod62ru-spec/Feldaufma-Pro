@@ -5041,6 +5041,7 @@ public class MainActivity extends Activity {
      }catch(Exception ex){report.append("\nGesamtaushub nicht ermittelbar: allgemeine Grabenmaße fehlen.");}
     }
    }
+   try{if(l>0)report.append(steppedQuantityReport(l,number(width),number(depth),projectSlopeAngle(),profiles));}catch(Exception ex){report.append("\nSohlendetailmengen nicht verfügbar.");}
    report.append("\n\nBrutto mit gespeicherten Böschungswinkeln; keine Überschneidungsabzüge. Abschnittsbezogene Sondermaße außerhalb dieser Profile sind nicht berücksichtigt. Nicht zusätzlich zum allgemeinen Aushub addieren.");
    TextView resultText=new TextView(this);resultText.setPadding(dp(16),dp(12),dp(16),dp(12));resultText.setText(report.toString());ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(resultText);
    new android.app.AlertDialog.Builder(this).setTitle("Mengenermittlung – Abschnittsprofile").setView(scroll).setPositiveButton("Schließen",null).show();
@@ -6090,6 +6091,37 @@ public class MainActivity extends Activity {
    return String.format(java.util.Locale.GERMANY,"Überlappungskontrolle: %.2f m² im Streifenmodell der Haupttrasse (auch an Knicken). Bruttomengen unverändert; Netto / Eckergänzungen / Abzweige in Maßstäbliche Vorschau prüfen.",r.overlap);
   }catch(Exception e){return "Überlappungskontrolle Haupttrasse offen – Geometrie / Maße prüfen.";}
  }
+ static String steppedQuantityReport(double length,double width,double depth,double angle,org.json.JSONArray profiles)throws org.json.JSONException{
+  double[] total=mainTrenchQuantities(length,width,depth,profiles,angle);
+  java.util.List<org.json.JSONObject> rows=new java.util.ArrayList<>();
+  boolean stepped=false;
+  for(int i=0;i<profiles.length();i++){org.json.JSONObject row=profiles.getJSONObject(i);rows.add(row);if(SteppedProfileCodec.read(row).soles.size()>1)stepped=true;}
+  if(!stepped)return "";
+  rows.sort((a,b)->Double.compare(a.optDouble("from"),b.optDouble("from")));
+  java.util.SortedMap<Double,Double> groups=new java.util.TreeMap<>();
+  StringBuilder report=new StringBuilder("\n\nGrabensohlen – Detailmengen (brutto)");
+  double covered=0;
+  for(org.json.JSONObject row:rows){
+   double from=row.getDouble("from"),to=row.getDouble("to"),len=to-from;
+   SteppedTrenchGeometry g=SteppedProfileCodec.read(row);covered+=len;
+   report.append(String.format(java.util.Locale.GERMANY,"\n\nStation %.2f – %.2f m",from,to));
+   for(SteppedTrenchGeometry.SoleQuantity q:g.quantities(len)){
+    groups.merge(q.depth,q.totalVolume,Double::sum);
+    report.append(String.format(java.util.Locale.GERMANY,"\nSohle %d · Tiefe %.2f m · Breite %.2f m\nSohlfläche %.2f m² · Aushub %.3f m³",q.index+1,q.depth,q.width,q.soleArea,q.totalVolume));
+    if(q.outerSlopeVolume>0)report.append(String.format(java.util.Locale.GERMANY," (davon Böschung %.3f m³)",q.outerSlopeVolume));
+   }
+   report.append(String.format(java.util.Locale.GERMANY,"\nAbschnitt gesamt: %.3f m³",g.volume(len)));
+  }
+  double remaining=Math.max(0,length-covered);
+  if(remaining>1e-8){
+   double volume=TrenchGeometry.volume(remaining,width,depth,angle);groups.merge(depth,volume,Double::sum);
+   report.append(String.format(java.util.Locale.GERMANY,"\n\nResttrasse · Tiefe %.2f m: %.3f m³",depth,volume));
+  }
+  report.append("\n\nAushub nach Tiefe – Gesamttrasse");
+  for(java.util.Map.Entry<Double,Double> group:groups.entrySet())report.append(String.format(java.util.Locale.GERMANY,"\nTiefe %.2f m: %.3f m³",group.getKey(),group.getValue()));
+  report.append(String.format(java.util.Locale.GERMANY,"\nAushub gesamt: %.3f m³\nDetail- und Summenmengen nicht addieren; keine Überschneidungsabzüge.",total[1]));
+  return report.toString();
+ }
  void refreshMainQuantities(){
   if(result==null)return;
   String basic="Trassenmaße fehlen";
@@ -6101,6 +6133,7 @@ public class MainActivity extends Activity {
   if(segments.length()==0&&"Asphalt".equals(covering)&&l>0)basic+="\n"+asphaltCutReport(l,w,Double.isFinite(left)&&Double.isFinite(right)?w+left+right:Double.NaN,left,right);
   RouteSketch route=new RouteSketch(this,routeData());double measured=route.measuredLength();
   String overlap=mainOverlapNotice(route);
+  try{if(l>0&&w>0&&d>0)basic+=steppedQuantityReport(l,w,d,projectSlopeAngle(),new PipeLayoutStore(getPreferences(0)).sections());}catch(Exception ex){basic+="\nSohlendetailmengen nicht verfügbar.";}
   result.setText(basic+routeLengthWarning(measured)+(overlap.isEmpty()?"":"\n"+overlap));
   if(shoringQuantities!=null)shoringQuantities.setText(shoringReport());
  }
