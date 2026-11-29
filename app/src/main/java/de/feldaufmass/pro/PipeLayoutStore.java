@@ -48,18 +48,32 @@ public final class PipeLayoutStore {
     }
     static double slope(JSONObject row,double fallback){double angle=row==null?fallback:row.optDouble("slopeAngle",fallback);return Double.isFinite(angle)&&angle>=45&&angle<=90?angle:90;}
     private void saveSectionWithSurfaces(double from,double to,double width,double depth,List<PipeLayout.Pipe> pipes,JSONArray surfaces,Double angle) throws JSONException {
+        saveSectionInternal(from,to,width,depth,pipes,surfaces,angle,null);
+    }
+    void saveSteppedSection(double from,double to,SteppedTrenchGeometry geometry,List<PipeLayout.Pipe> pipes) throws JSONException {
+        saveSectionInternal(from,to,geometry.bottomWidth(),geometry.maxDepth(),pipes,null,null,geometry);
+    }
+    private void saveSectionInternal(double from,double to,double width,double depth,List<PipeLayout.Pipe> pipes,JSONArray surfaces,Double angle,SteppedTrenchGeometry geometry) throws JSONException {
         if(!Double.isFinite(from)||!Double.isFinite(to)||from<0||to<=from||!Double.isFinite(width)||width<=0||!Double.isFinite(depth)||depth<=0)
             throw new IllegalArgumentException("Ungültige Abschnittsmaße");
         JSONArray old=new JSONArray(prefs.getString(SECTION_KEY,"[]")), next=new JSONArray();
-        double storedAngle=90;
+        double storedAngle=90;JSONObject existing=null;
         for(int i=0;i<old.length();i++){
             JSONObject row=old.getJSONObject(i);
             double a=row.getDouble("from"),b=row.getDouble("to");
-            if(Math.abs(a-from)<1e-6&&Math.abs(b-to)<1e-6){storedAngle=slope(row,90);continue;}
+            if(Math.abs(a-from)<1e-6&&Math.abs(b-to)<1e-6){storedAngle=slope(row,90);existing=row;continue;}
             if(from<b&&to>a)throw new IllegalArgumentException("Abschnitt überschneidet vorhandenes Rohrprofil");
             next.put(row);
         }
-        JSONObject row=new JSONObject();row.put("from",from);row.put("to",to);row.put("width",width);row.put("depth",depth);row.put("slopeAngle",angle==null?storedAngle:angle);row.put("pipes",encode(pipes));next.put(row);
+        JSONObject row=new JSONObject();row.put("from",from);row.put("to",to);row.put("width",width);row.put("depth",depth);row.put("slopeAngle",angle==null?storedAngle:angle);row.put("pipes",encode(pipes));
+        if(geometry!=null){SteppedProfileCodec.write(row,geometry);}
+        else if(existing!=null&&existing.has(SteppedProfileCodec.KEY)){
+            SteppedTrenchGeometry previous=SteppedProfileCodec.read(existing);
+            if(Math.abs(width-previous.bottomWidth())>1e-8||Math.abs(depth-previous.maxDepth())>1e-8)
+                throw new IllegalArgumentException("Bitte die einzelnen Sohlenmaße bearbeiten.");
+            SteppedProfileCodec.write(row,new SteppedTrenchGeometry(previous.soles,angle==null?previous.leftAngle:angle,angle==null?previous.rightAngle:angle));
+        }
+        next.put(row);
         SharedPreferences.Editor editor=prefs.edit().putString(SECTION_KEY,next.toString());
         if(surfaces!=null)editor.putString("segments",surfaces.toString());
         if(!editor.commit())throw new IllegalStateException("Abschnitt konnte nicht gespeichert werden");
