@@ -295,7 +295,7 @@ public class MainActivity extends Activity {
  }
  void showProjectStart(){
   LinearLayout start=page();start.setGravity(Gravity.TOP);start.setBackgroundColor(Color.BLACK);start.setPadding(dp(20),dp(16),dp(20),dp(12));setContentView(start);fitSystemPanels(start);
-  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);start.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+  ScrollView scroll=WorkspaceStyle.scroll(this);scroll.setFillViewport(true);start.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout content=page();content.setPadding(0,0,0,0);content.setBackgroundColor(Color.BLACK);scroll.addView(content);
   TextView brand=sheetText("Feldaufmaß Pro",26,true);android.text.SpannableString brandText=new android.text.SpannableString("Feldaufmaß Pro");brandText.setSpan(new android.text.style.ForegroundColorSpan(0xff26d9d0),11,14,0);brand.setText(brandText);content.addView(brand);
   TextView subtitle=sheetText("Tiefbau · Leitungsbau",14,false);subtitle.setTextColor(0xff9aabaa);content.addView(subtitle);
@@ -343,7 +343,7 @@ public class MainActivity extends Activity {
   EditText name=new EditText(this);name.setSingleLine(true);name.setHint("Projektname");
   android.app.Dialog dialog=new android.app.Dialog(this);
   LinearLayout root=page();root.setPadding(dp(20),dp(16),dp(20),dp(16));
-  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.addView(root);
+  ScrollView scroll=WorkspaceStyle.scroll(this);scroll.setFillViewport(true);scroll.addView(root);
   root.addView(sheetText("Neues Projekt",24,true));
   root.addView(sheetText("Projektdaten",14,false));
   name.setTextColor(Color.WHITE);name.setHintTextColor(0xff9aabaa);name.setPadding(dp(12),dp(10),dp(12),dp(10));name.setBackground(editorShape(0xff202827,10));root.addView(name,new LinearLayout.LayoutParams(-1,-2));
@@ -628,7 +628,7 @@ public class MainActivity extends Activity {
    int mask=0;for(int j=0;j<checked.length;j++)if(checked[j])mask|=masks[j];apply.accept(mask);
    dialog[0].dismiss();showUtilitySheets();
   });
-  ScrollView scroll=new ScrollView(this);LinearLayout choices=new LinearLayout(this);choices.setOrientation(1);scroll.addView(choices);panel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+  ScrollView scroll=WorkspaceStyle.scroll(this);LinearLayout choices=new LinearLayout(this);choices.setOrientation(1);scroll.addView(choices);panel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   for(int j=0;j<labels.length;j++){final int index=j;CheckBox check=new CheckBox(this);check.setText(labels[j]);check.setTextColor(Color.WHITE);check.setChecked(checked[j]);check.setOnCheckedChangeListener((b,on)->checked[index]=on);choices.addView(check,new LinearLayout.LayoutParams(-1,dp(48)));}
   dialog[0]=new android.app.AlertDialog.Builder(this).setTitle("Zeichnungsebenen").setView(panel)
    .setNegativeButton("Abbrechen",null).setNeutralButton("Alle anzeigen",(d,w)->apply.accept(RouteSketch.ALL_LAYERS))
@@ -709,7 +709,7 @@ public class MainActivity extends Activity {
    EditText input=new EditText(this);input.setSingleLine(true);input.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789,."));input.setHint("z. B. 12,50");fields.addView(input);inputs.add(input);targets.add(vertex);
   }
   if(inputs.isEmpty())return;
-  ScrollView scroll=new ScrollView(this);scroll.addView(fields);
+  ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(fields);
   android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Trasse bemaßen").setView(scroll).setNegativeButton("Später",null).setPositiveButton("Übernehmen",null).create();
   dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
    double[] values=new double[inputs.size()];
@@ -988,7 +988,7 @@ public class MainActivity extends Activity {
     org.json.JSONObject row=rows.getJSONObject(j);final int index=j;
     Button button=actionButtonSingle(form,row.optString("name","Planblatt")+(row.optBoolean("visible",true)?" · sichtbar":" · ausgeblendet"),()->{if(!projectId.equals(activeProject))return;dialog[0].dismiss();editUtilitySheet(index);});button.setAllCaps(false);
    }
-   ScrollView scroll=new ScrollView(this);scroll.addView(form);
+   ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(form);
    dialog[0]=new android.app.AlertDialog.Builder(this).setTitle("Schachtscheine ("+rows.length()+")").setView(scroll).setPositiveButton("Schließen",null).create();dialog[0].show();
    add.setOnClickListener(v->{if(!projectId.equals(activeProject))return;if(rows.length()>=MAX_UTILITY_SHEETS){notice("Maximal 12 Planblätter je Projekt.");return;}dialog[0].dismiss();android.content.Intent i=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);i.addCategory(android.content.Intent.CATEGORY_OPENABLE);i.setType("*/*");i.putExtra(android.content.Intent.EXTRA_MIME_TYPES,new String[]{"image/*","application/pdf"});startActivityForResult(i,454);});
   }catch(Exception e){notice("Schachtscheine konnten nicht gelesen werden.");}
@@ -1020,7 +1020,7 @@ public class MainActivity extends Activity {
    };
    visible.setOnCheckedChangeListener((b,on)->update.run());
    for(int j=0;j<keys.length;j++){final int k=j;TextView label=sheetText(labels[j],14,false);form.addView(label);SeekBar bar=new SeekBar(this);bar.setMax(1000);bar.setProgress(Math.round((values[j]-mins[j])*1000/(maxs[j]-mins[j])));form.addView(bar);bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}public void onProgressChanged(SeekBar b,int p,boolean user){if(user){values[k]=mins[k]+(maxs[k]-mins[k])*p/1000f;update.run();}}});}
-   update.run();ScrollView scroll=new ScrollView(this);scroll.addView(form);
+   update.run();ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(form);
    new android.app.AlertDialog.Builder(this).setTitle(row.optString("name","Schachtschein")).setView(scroll).setNegativeButton("Abbrechen",null).setNeutralButton("Entfernen",(d,b)->new android.app.AlertDialog.Builder(this).setMessage("Planblatt aus Projekt entfernen? Trasse bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Entfernen",(x,y)->{try{if(!projectId.equals(activeProject)||!utilitySheets().toString().equals(original))return;rows.remove(index);if(saveUtilitySheets(rows))showUtilitySheets();}catch(Exception e){notice("Entfernen fehlgeschlagen.");}}).show()).setPositiveButton("Speichern",(d,b)->{try{if(!projectId.equals(activeProject)||!utilitySheets().toString().equals(original)){notice("Planblätter geändert. Neu öffnen.");return;}for(int k=0;k<keys.length;k++)row.put(keys[k],(double)values[k]);row.put("alpha",Math.round(values[4])).put("visible",visible.isChecked());if(saveUtilitySheets(rows))showUtilitySheets();}catch(Exception e){notice("Speichern fehlgeschlagen.");}}).show();
   }catch(Exception e){notice("Planblatt konnte nicht geöffnet werden.");}
  }
@@ -1171,7 +1171,7 @@ public class MainActivity extends Activity {
   new android.app.AlertDialog.Builder(this).setTitle("Abschnitte bemaßen").setItems(labels,(d,w)->{if(w+1<route.vertices.size())measureSegment(route,w+1);}).setNegativeButton("Schließen",null).show();
  }
  void showEditorObjects(RouteSketch route,org.json.JSONArray draft,Runnable refresh){
-  LinearLayout form=page();ScrollView scroll=new ScrollView(this);scroll.addView(form);
+  LinearLayout form=page();ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(form);
   form.addView(sheetText("Änderungen werden erst mit der Trasse gespeichert. Überlappungen bleiben erhalten. Eintrag antippen, um ihn zu bearbeiten.",14,false));
   for(int j=0;j<draft.length();j++){final int index=j;org.json.JSONObject o=draft.optJSONObject(j);if(o==null)continue;Button b=new Button(this);b.setAllCaps(false);b.setText(o.optString("type")+" · "+o.optString("station")+" m"+detailSummary(o));b.setOnClickListener(v->chooseEditorObject(route,draft,refresh,index));form.addView(b);}
   new android.app.AlertDialog.Builder(this).setTitle("Trassenobjekte – Entwurf").setView(scroll).setNegativeButton("Schließen",null).setPositiveButton("Objekt hinzufügen",(d,w)->addEditorObject(route,draft,refresh)).show();
@@ -1210,7 +1210,7 @@ public class MainActivity extends Activity {
   org.json.JSONObject old=index<0?null:draft.optJSONObject(index);if(index>=0&&old==null)return;
   double total=route.measuredLength();
   if(!Double.isFinite(total)||total<=0){notice("Zuerst die Trasse vollständig bemaßen, damit Stationen eindeutig sind.");return;}
-  LinearLayout form=new LinearLayout(this);form.setOrientation(1);form.setPadding(dp(8),0,dp(8),0);ScrollView scroll=new ScrollView(this);scroll.addView(form);
+  LinearLayout form=new LinearLayout(this);form.setOrientation(1);form.setPadding(dp(8),0,dp(8),0);ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(form);
   java.util.ArrayList<String> types=new java.util.ArrayList<>(java.util.Arrays.asList("Hausanschluss","Suchschachtung","Hindernis","Startgrube","Zielgrube","KVS","Knickpunkt"));if(old!=null&&!types.contains(old.optString("type")))types.add(old.optString("type"));Spinner type=choices(form,types.toArray(new String[0]));if(old!=null)type.setSelection(types.indexOf(old.optString("type")));
   EditText station=new EditText(this);station.setInputType(8194);station.setHint("Station in m (0 – "+csvNumber(total)+")");if(Double.isFinite(suggestedStation)){station.setText(java.math.BigDecimal.valueOf(suggestedStation).stripTrailingZeros().toPlainString().replace('.',','));}if(old!=null)station.setText(old.optString("station"));form.addView(station);
   String[] sides={"Unbekannt","links","rechts","mittig"};Spinner side=choices(form,sides);if(old!=null)side.setSelection(Math.max(0,java.util.Arrays.asList(sides).indexOf(old.optString("side"))));
@@ -1428,11 +1428,11 @@ public class MainActivity extends Activity {
   Button settingsTool=new Button(this);styleEditorButton(settingsTool,false);compactToolIcon(settingsTool,"","settings");settingsTool.setContentDescription("Zeichenoptionen");settingsTool.setMinHeight(0);header.addView(settingsTool,new LinearLayout.LayoutParams(dp(40),dp(40)));controls.setVisibility(View.GONE);
   settingsTool.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Zeichenoptionen").setItems(new String[]{"Zeichenmodus / Winkel / Smart","Auto / Quer / Hoch","Legende"},(dialog,which)->{if(which==0){controls.setVisibility(controls.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);}else if(which==1){new android.app.AlertDialog.Builder(this).setTitle("Ausrichtung").setItems(new String[]{"Auto","Quer","Hoch"},(d,k)->{orientation.setSelection(k);setRequestedOrientation(k==1?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:k==2?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);}).show();}else route.editLegend();}).show());
   route.darkEditor=true;route.invalidate();root.addView(route,new LinearLayout.LayoutParams(-1,0,1));
-  LinearLayout sectionStrip=new LinearLayout(this);sectionStrip.setOrientation(1);sectionStrip.setPadding(dp(6),dp(2),dp(6),dp(2));android.graphics.drawable.GradientDrawable sectionFrame=editorShape(Color.BLACK,2);sectionFrame.setStroke(dp(1),0xff008b93);sectionStrip.setBackground(sectionFrame);
+  LinearLayout sectionStrip=new LinearLayout(this);sectionStrip.setOrientation(1);sectionStrip.setPadding(dp(6),dp(2),dp(6),dp(2));sectionStrip.setBackground(WorkspaceStyle.panelGlow(this));
   TextView sectionTitle=sheetText("Abschnitte",12,true);sectionTitle.setTextColor(0xff28d5c7);sectionStrip.addView(sectionTitle);
   android.widget.HorizontalScrollView sectionScroll=new android.widget.HorizontalScrollView(this);sectionScroll.setHorizontalScrollBarEnabled(false);sectionStrip.addView(sectionScroll);sectionTitle.setText("Abschnitte ▴");final boolean[] sectionsCollapsed={false};sectionScroll.setVisibility(View.VISIBLE);
   LinearLayout sectionCards=new LinearLayout(this);sectionScroll.addView(sectionCards);
-  ScrollView verticalSections=new ScrollView(this);verticalSections.setFillViewport(false);verticalSections.setVisibility(View.GONE);
+  ScrollView verticalSections=WorkspaceStyle.scroll(this);verticalSections.setFillViewport(false);verticalSections.setVisibility(View.GONE);
   root.addView(sectionStrip,new LinearLayout.LayoutParams(-1,-2));
   final int[] selectedSection={-1};
   final String[] selectedSectionStart={null},selectedSectionEnd={null};
@@ -1467,7 +1467,7 @@ public class MainActivity extends Activity {
    apply.setOnClickListener(v->{try{if(index+1>=route.vertices.size()||!java.util.Objects.equals(selectedSectionStart[0],route.vertices.get(index).id)||!java.util.Objects.equals(selectedSectionEnd[0],route.vertices.get(index+1).id))throw new IllegalArgumentException("Abschnitt erneut auswählen.");if(!Double.isFinite(from)||!Double.isFinite(to)||to<=from)throw new IllegalArgumentException("Zuerst Abschnitt bemaßen.");double currentFrom=0;for(int k=1;k<=index;k++){double len=route.vertices.get(k).metres;if(!Double.isFinite(len)||len<=0)throw new IllegalArgumentException("Zuerst Abschnitt bemaßen.");currentFrom+=len;}double currentTo=currentFrom+route.vertices.get(index+1).metres;if(Double.compare(currentFrom,from)!=0||Double.compare(currentTo,to)!=0)throw new IllegalArgumentException("Abschnitt erneut auswählen.");double ww=number(widthField),dd=number(depthField),total=recut.isChecked()?number(cutField):ww;saveReferenceSection(route,from,to,ww,dd,selectedMaterial[0],recut.isChecked(),total,leftCut,rightCut);notice("Abschnitt gespeichert.");}catch(Exception ex){notice("Abschnitt: "+ex.getMessage());}});
 
   };
-  sectionPosition.setOnClickListener(v->{if(getResources().getConfiguration().orientation!=android.content.res.Configuration.ORIENTATION_PORTRAIT||selectedSection[0]<0)return;refreshSectionEditor.run();if(sectionEditor.getParent()!=sectionStrip)return;sectionStrip.removeView(sectionEditor);ScrollView editScroll=new ScrollView(this);editScroll.addView(sectionEditor);sectionEditor.setVisibility(View.VISIBLE);android.app.AlertDialog editDialog=new android.app.AlertDialog.Builder(this).setTitle("Abschnitt bearbeiten").setView(editScroll).setPositiveButton("Schließen",null).create();editDialog.setOnDismissListener(d->{editScroll.removeView(sectionEditor);sectionStrip.addView(sectionEditor,new LinearLayout.LayoutParams(-1,-2));sectionEditor.setVisibility(View.GONE);});editDialog.show();});
+  sectionPosition.setOnClickListener(v->{if(getResources().getConfiguration().orientation!=android.content.res.Configuration.ORIENTATION_PORTRAIT||selectedSection[0]<0)return;refreshSectionEditor.run();if(sectionEditor.getParent()!=sectionStrip)return;sectionStrip.removeView(sectionEditor);ScrollView editScroll=WorkspaceStyle.scroll(this);editScroll.addView(sectionEditor);sectionEditor.setVisibility(View.VISIBLE);android.app.AlertDialog editDialog=new android.app.AlertDialog.Builder(this).setTitle("Abschnitt bearbeiten").setView(editScroll).setPositiveButton("Schließen",null).create();editDialog.setOnDismissListener(d->{editScroll.removeView(sectionEditor);sectionStrip.addView(sectionEditor,new LinearLayout.LayoutParams(-1,-2));sectionEditor.setVisibility(View.GONE);});editDialog.show();});
   sectionTitle.setOnClickListener(v->{sectionsCollapsed[0]=!sectionsCollapsed[0];int visibility=sectionsCollapsed[0]?View.GONE:View.VISIBLE;sectionScroll.setVisibility(sectionScroll.getParent()==sectionStrip?visibility:View.GONE);verticalSections.setVisibility(verticalSections.getParent()==sectionStrip?visibility:View.GONE);refreshSectionEditor.run();String label=sectionTitle.getText().toString();if(label.endsWith("▾")||label.endsWith("▴"))label=label.substring(0,label.length()-1).trim();sectionTitle.setText(label+" "+(sectionsCollapsed[0]?"▾":"▴"));});
   sectionPosition.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){refreshSectionEditor.run();}public void afterTextChanged(android.text.Editable e){}});
   Runnable refreshSections=()->{
@@ -1514,7 +1514,7 @@ public class MainActivity extends Activity {
    underlay.setOnClickListener(v->{
     if(underlayControls.getParent()!=form)return;
     int position=form.indexOfChild(underlayControls);android.view.ViewGroup.LayoutParams originalParams=underlayControls.getLayoutParams();
-    form.removeView(underlayControls);ScrollView panel=new ScrollView(this);panel.addView(underlayControls);
+    form.removeView(underlayControls);ScrollView panel=WorkspaceStyle.scroll(this);panel.addView(underlayControls);
     android.app.AlertDialog settings=new android.app.AlertDialog.Builder(this).setTitle("Zeichenvorlage").setView(panel).setPositiveButton("Fertig",null).create();
     settings.setOnDismissListener(d->{panel.removeView(underlayControls);form.addView(underlayControls,Math.min(position,form.getChildCount()),originalParams);});settings.show();
    });
@@ -1554,9 +1554,9 @@ public class MainActivity extends Activity {
   int canvasIndex=root.indexOfChild(route);root.removeView(route);root.addView(canvasFrame,canvasIndex,new LinearLayout.LayoutParams(-1,0,1));
   canvasFrame.addView(route,new android.widget.FrameLayout.LayoutParams(-1,-1));
   android.graphics.drawable.GradientDrawable drawingBorder=editorShape(Color.TRANSPARENT,0);drawingBorder.setStroke(dp(1),0xff008b93);canvasFrame.setForeground(drawingBorder);
-  LinearLayout layerPanel=new LinearLayout(this);layerPanel.setOrientation(1);layerPanel.setPadding(dp(4),dp(3),dp(4),dp(3));android.graphics.drawable.GradientDrawable layerFrame=editorShape(Color.BLACK,2);layerFrame.setStroke(dp(1),0xff008b93);layerPanel.setBackground(layerFrame);
+  LinearLayout layerPanel=new LinearLayout(this);layerPanel.setOrientation(1);layerPanel.setPadding(dp(4),dp(3),dp(4),dp(3));layerPanel.setBackground(WorkspaceStyle.panelGlow(this));
   TextView layerTitle=sheetText("Ebenen",12,true);layerTitle.setTextColor(0xff28d5c7);layerPanel.addView(layerTitle);
-  ScrollView layerScroll=new ScrollView(this);LinearLayout layerChoices=new LinearLayout(this);layerChoices.setOrientation(1);layerScroll.addView(layerChoices);layerPanel.addView(layerScroll,new LinearLayout.LayoutParams(-1,0,1));
+  ScrollView layerScroll=WorkspaceStyle.scroll(this);LinearLayout layerChoices=new LinearLayout(this);layerChoices.setOrientation(1);layerScroll.addView(layerChoices);layerPanel.addView(layerScroll,new LinearLayout.LayoutParams(-1,0,1));
   String[] layerNames={"Trasse","Oberflächen","Bemaßung","Oberflächenmaße","Punktnamen","Objekte","Schachtscheine","GPS","GPS-Spur","GPS-Abweichung","GPX-Referenz","Fotos"};
   int[] layerMasks={RouteSketch.LAYER_ROUTE,RouteSketch.LAYER_SURFACES,RouteSketch.LAYER_DIMENSIONS,RouteSketch.LAYER_SURFACE_DIMENSIONS,RouteSketch.LAYER_NAMES,RouteSketch.LAYER_OBJECTS,RouteSketch.LAYER_SCHACHTSCHEINE,RouteSketch.LAYER_GPS,RouteSketch.LAYER_GPS_TRACK,RouteSketch.LAYER_GPS_DEVIATIONS,RouteSketch.LAYER_GPS_REFERENCE,RouteSketch.LAYER_PHOTOS};
   for(int k=0;k<layerNames.length;k++){final int mask=layerMasks[k];CheckBox check=new CheckBox(this);check.setText(layerNames[k]);check.setTextSize(11);check.setTextColor(Color.WHITE);check.setButtonTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0xff00e5ee,0xff52686d}));check.setMinHeight(0);check.setMinimumHeight(0);check.setPadding(0,0,0,0);check.setChecked((drawingLayers()&mask)!=0);layerChoices.addView(check,new LinearLayout.LayoutParams(-1,dp(getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT?21:23)));check.setOnCheckedChangeListener((b,on)->{int current=drawingLayers();int next=on?current|mask:current&~mask;if(applyDrawingLayers(next))route.setVisibleLayers(next);});}
@@ -1593,7 +1593,7 @@ public class MainActivity extends Activity {
    if(!landscape)portraitUi.configureToolbar(tools,modeTools,buildTool,docsTool);else tools.setPadding(dp(6),dp(3),dp(6),dp(3));
    root.addView(tools,new LinearLayout.LayoutParams(-1,-2));
    workspace.setPadding(dp(3),dp(3),dp(3),dp(3));workspace.setOrientation(landscape?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);drawingColumn.setLayoutParams(landscape?new LinearLayout.LayoutParams(0,-1,1):new LinearLayout.LayoutParams(-1,0,1));sectionStrip.setLayoutParams(landscape?new LinearLayout.LayoutParams(Math.max(dp(190),(rr-l)*23/100),-1):new LinearLayout.LayoutParams(-1,-2));if(sectionStrip.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)sectionStrip.getParent()).removeView(sectionStrip);workspace.removeView(portraitPanels);if(landscape)workspace.addView(sectionStrip);else{workspace.addView(portraitPanels,new LinearLayout.LayoutParams(-1,portraitUi.panelHeight(bb-t)));portraitPanels.addView(sectionStrip,new LinearLayout.LayoutParams(0,-1,1));}boolean layersWereVisible=layerPanel.getVisibility()==View.VISIBLE;if(layerPanel.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)layerPanel.getParent()).removeView(layerPanel);if(landscape){workspace.addView(layerPanel,0,new LinearLayout.LayoutParams(Math.max(dp(140),(rr-l)*19/100),-1));layerPanel.setVisibility(sectionStrip.getVisibility()==View.VISIBLE?View.VISIBLE:View.GONE);}else{portraitPanels.addView(layerPanel,0,portraitUi.leftPanelParams());layerPanel.setVisibility(sectionStrip.getVisibility());}{sectionScroll.removeView(sectionCards);sectionStrip.removeView(sectionScroll);if(sectionCards.getParent()==verticalSections)verticalSections.removeView(sectionCards);sectionStrip.removeView(verticalSections);sectionCards.setOrientation(LinearLayout.VERTICAL);verticalSections.addView(sectionCards);sectionStrip.addView(verticalSections,2,new LinearLayout.LayoutParams(-1,0,1));}sectionScroll.setVisibility(View.GONE);verticalSections.setVisibility(!sectionsCollapsed[0]?View.VISIBLE:View.GONE);portraitPanels.setVisibility(sectionStrip.getVisibility());rotateScreen.bringToFront();refreshSections.run();});
-  LinearLayout floatingProfile=new LinearLayout(this);floatingProfile.setOrientation(1);floatingProfile.setPadding(dp(6),dp(4),dp(6),dp(4));floatingProfile.setBackground(editorShape(0xff151b1a,10));
+  LinearLayout floatingProfile=new LinearLayout(this);floatingProfile.setOrientation(1);floatingProfile.setPadding(dp(6),dp(4),dp(6),dp(4));floatingProfile.setBackground(WorkspaceStyle.panelGlow(this));
   LinearLayout floatingHeader=new LinearLayout(this);floatingHeader.setGravity(Gravity.CENTER_VERTICAL);floatingProfile.addView(floatingHeader);
   TextView floatingTitle=sheetText("Regelprofil",12,true);floatingTitle.setTextColor(Color.WHITE);floatingHeader.addView(floatingTitle,new LinearLayout.LayoutParams(0,dp(30),1));
   Button collapseProfile=new Button(this);styleEditorButton(collapseProfile,false);collapseProfile.setText("−");floatingHeader.addView(collapseProfile,new LinearLayout.LayoutParams(dp(32),dp(30)));
@@ -1814,7 +1814,7 @@ public class MainActivity extends Activity {
  void editRoute(boolean measure){editRoute(measure,false);}
  void editRoute(boolean measure,boolean startFullscreen){
   LinearLayout form=page();
-  ScrollView scroll=new ScrollView(this);scroll.addView(form);
+  ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(form);
   RouteSketch route=new RouteSketch(this,routeData());route.editable=true;route.darkPreview=true;route.bindDimensionProject(activeProject);route.setIndependentGpsTrack(gpsTrack());route.setImportedGpsReference(importedGpsReference());route.setVisibleLayers(drawingLayers());loadUtilitySheets(route);
   TextView hint=sheetText("Trasse mit dem Finger zeichnen. Loslassen zum Bearbeiten.",15,false);
   form.addView(hint);
@@ -2259,7 +2259,7 @@ public class MainActivity extends Activity {
   }
  }
  void showLongitudinalProfile(){
-  LinearLayout form=page();ScrollView scroll=new ScrollView(this);scroll.addView(form);
+  LinearLayout form=page();ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(form);
   RouteSketch route=new RouteSketch(this,routeData());
   double measured=route.measuredLength();
   boolean complete=Double.isFinite(measured)&&measured>0;
@@ -2386,7 +2386,7 @@ public class MainActivity extends Activity {
   org.json.JSONArray original=lvPositions();org.json.JSONObject position=original.optJSONObject(index);if(position==null)return;
   org.json.JSONArray rows=position.optJSONArray("ansatz");if(rows==null)rows=new org.json.JSONArray();
   final org.json.JSONArray stored=rows;
-  LinearLayout form=page();ScrollView scroll=new ScrollView(this);scroll.addView(form);
+  LinearLayout form=page();ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(form);
   form.addView(sheetText(lvLabel(position),16,true));
   form.addView(sheetText("Mengenansätze sind bestätigte Messwert-Schnappschüsse. Geänderte Quellen neu übernehmen. Keine automatische Addition zu anderen LV-Positionen oder Abzüge.",14,false));
   double sum=sumAnsatz(position);form.addView(sheetText("Summe: "+(Double.isFinite(sum)?csvNumber(sum)+" "+position.optString("unit"):"offen"),16,true));
@@ -2496,7 +2496,7 @@ public class MainActivity extends Activity {
    if(o.optString("unit").isEmpty()||!o.has("target"))missing++;
    if(j<50)preview.append(lvLabel(o)).append(" · Soll: ").append(o.has("target")?csvNumber(o.optDouble("target")):"offen").append(duplicate?" · vorhanden, übersprungen":"").append("\n");
   }
-  LinearLayout form=page();ScrollView scroll=new ScrollView(this);scroll.addView(form);
+  LinearLayout form=page();ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(form);
   form.addView(sheetText(imported.length()+" Positionen gelesen · "+added+" neu · "+duplicates+" bereits vorhanden · "+missing+" ohne vollständige Sollmenge/Einheit",16,true));
   form.addView(sheetText("Vorhandene OZ bleiben unverändert. Keine automatische Mengenzuordnung. Sonderpositionen, OZ-Gliederung und Vertragstexte prüfen; keine GAEB-Schemaprüfung.",14,false));
   form.addView(sheetText(preview.toString()+(imported.length()>50?"\nWeitere Positionen im LV nach Import.":""),13,false));
@@ -2506,7 +2506,7 @@ public class MainActivity extends Activity {
   }).create();dialog.show();dialog.getButton(-1).setEnabled(added>0);
  }
  void showLv(){
-  org.json.JSONArray rows=lvPositions();LinearLayout form=page();ScrollView scroll=new ScrollView(this);scroll.addView(form);
+  org.json.JSONArray rows=lvPositions();LinearLayout form=page();ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(form);
   form.addView(sheetText("Manuelles LV · Zuordnung durch Anwender. Geometrische Mengen vor Abrechnung prüfen.",14,false));
   for(int j=0;j<rows.length();j++){
    final int index=j;org.json.JSONObject o=rows.optJSONObject(j);if(o==null)continue;double qty=lvQuantity(o),target=o.optDouble("target");
@@ -2517,7 +2517,7 @@ public class MainActivity extends Activity {
  }
  void editLv(int index){
   org.json.JSONArray original=lvPositions();org.json.JSONObject old=index<0?null:original.optJSONObject(index);
-  LinearLayout form=page();ScrollView scroll=new ScrollView(this);scroll.addView(form);
+  LinearLayout form=page();ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(form);
   String[] keys={"oz","title","unit","target","quantity"},hints={"Ordnungszahl / LV-Position","Kurztext","Einheit (m, m², m³, St ...)","Sollmenge (optional)","Istmenge manuell (optional)"};
   EditText[] fields=new EditText[5];
   for(int j=0;j<fields.length;j++){form.addView(sheetText(hints[j],14,false));fields[j]=new EditText(this);fields[j].setSingleLine(true);if(j>=3)fields[j].setInputType(8194);if(old!=null)fields[j].setText(old.optString(keys[j],""));form.addView(fields[j]);}
@@ -2640,7 +2640,7 @@ public class MainActivity extends Activity {
    return page;
  }
  void showDailyReports(){
-  org.json.JSONArray rows=dailyReports();LinearLayout form=page();ScrollView scroll=new ScrollView(this);scroll.addView(form);
+  org.json.JSONArray rows=dailyReports();LinearLayout form=page();ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(form);
   if(rows.length()==0)form.addView(sheetText("Noch keine Bautagesberichte vorhanden.",15,false));
   for(int j=rows.length()-1;j>=0;j--){
    final int index=j;org.json.JSONObject o=rows.optJSONObject(j);if(o==null)continue;Button b=new Button(this);b.setAllCaps(false);
@@ -2652,7 +2652,7 @@ public class MainActivity extends Activity {
  }
  void editDailyReport(int index){
   org.json.JSONArray original=dailyReports();org.json.JSONObject old=index<0?null:original.optJSONObject(index);
-  LinearLayout form=page();ScrollView scroll=new ScrollView(this);scroll.addView(form);
+  LinearLayout form=page();ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(form);
   EditText[] fields=new EditText[DAILY_KEYS.length];
   for(int j=0;j<fields.length;j++){
    form.addView(sheetText(DAILY_LABELS[j],14,true));fields[j]=new EditText(this);
@@ -2736,7 +2736,7 @@ public class MainActivity extends Activity {
    return page;
  }
  void showNachtraege(){
-  LinearLayout form=page();ScrollView scroll=new ScrollView(this);scroll.addView(form);
+  LinearLayout form=page();ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(form);
   form.addView(sheetText("Prüfhinweise, keine automatische Anerkennung oder Änderung von LV-Mengen. Vertrag, Anordnung und Abrechnung getrennt prüfen.",14,true));
   org.json.JSONArray lv=lvPositions();int hints=0;
   form.addView(sheetText("Soll / Ist – Auffälligkeiten",16,true));
@@ -2762,7 +2762,7 @@ public class MainActivity extends Activity {
  }
  void editNachtrag(int index,String suggestedTitle,String suggestedReason){
   org.json.JSONArray original=nachtraege();org.json.JSONObject old=index<0?null:original.optJSONObject(index);
-  LinearLayout form=page();ScrollView scroll=new ScrollView(this);scroll.addView(form);
+  LinearLayout form=page();ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(form);
   String[] keys={"title","date","reason","order","evidence","quantity","unit"},labels={"Bezeichnung / LV-Bezug","Datum (JJJJ-MM-TT)","Beschreibung / Begründung","Anordnung / Auftraggeber","Nachweise (Foto, Bericht, Station)","Zusätzliche Menge (optional)","Einheit"};
   EditText[] fields=new EditText[keys.length];
   for(int j=0;j<fields.length;j++){form.addView(sheetText(labels[j],14,true));fields[j]=new EditText(this);if(j==5)fields[j].setInputType(8194);if(j==2||j==3||j==4)fields[j].setMinLines(2);else fields[j].setSingleLine(true);fields[j].setText(old==null?(j==0?suggestedTitle:j==1?java.time.LocalDate.now().toString():j==2?suggestedReason:""):old.optString(keys[j],""));form.addView(fields[j]);}
@@ -3033,7 +3033,7 @@ public class MainActivity extends Activity {
     panel.addView(sheetText("Montageplan · Abschnittslängen in Metern, Richtungen aus der Skizze",15,true));
     panel.addView(map,new LinearLayout.LayoutParams(-1,dp(240)));
    }else panel.addView(sheetText("Geometrische Zuordnung offen: Skizzenmaße fehlen oder stimmen nicht mit der Trassenlänge überein.",14,false));
-   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
+   android.widget.ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(panel);
    android.app.AlertDialog.Builder builder=new android.app.AlertDialog.Builder(this).setTitle("Gesamtplan – Stationierung").setView(scroll)
        .setNegativeButton("Zurück",(d,w)->showMontage());
    if(map!=null)builder.setPositiveButton("Plan als PDF",(d,w)->{
@@ -3130,7 +3130,7 @@ public class MainActivity extends Activity {
   }catch(Exception e){notice("Montageplan konnte nicht gespeichert werden.");}finally{pdf.close();}
  }
  void showMontageCatalog(){
-  android.widget.ScrollView scroll=new android.widget.ScrollView(this);
+  android.widget.ScrollView scroll=WorkspaceStyle.scroll(this);
   LinearLayout grid=new LinearLayout(this);grid.setOrientation(1);grid.setPadding(dp(8),dp(8),dp(8),dp(8));scroll.addView(grid);
   TextView hint=new TextView(this);hint.setText("Schematische Symbole – DIN-Prüfung ausstehend");grid.addView(hint);
   android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Formstückkatalog").setView(scroll).setNegativeButton("Zurück",(d,w)->showMontage()).create();
@@ -3279,7 +3279,7 @@ public class MainActivity extends Activity {
    public void afterTextChanged(android.text.Editable s){}
   });
   mirror.setOnCheckedChangeListener((button,checked)->updatePreview.run());updatePreview.run();
-  android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
+  android.widget.ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(panel);
   android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle(fitting.label).setView(scroll).setNegativeButton("Zurück",(d,w)->{if(reviewResult!=null)reviewResult.accept(false);else if(original==null)showMontageCatalog();else showMontageInventory();}).setPositiveButton(original==null?"Zum Projekt hinzufügen":"Änderungen speichern",null).create();
   if(reviewResult!=null)dialog.setOnCancelListener(d->reviewResult.accept(false));
   if(original!=null)dialog.setButton(android.app.AlertDialog.BUTTON_NEUTRAL,"Entfernen",(android.content.DialogInterface.OnClickListener)(d,w)->
@@ -3561,7 +3561,7 @@ public class MainActivity extends Activity {
        for(int j=0;j<values.length;j++)inputs[j].setText(values[j]);
       }catch(Exception ex){notice("Abzweigung konnte nicht geöffnet werden");return;}
      }
-     android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(fields);
+     android.widget.ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(fields);
      android.app.AlertDialog.Builder builder=new android.app.AlertDialog.Builder(this).setTitle(existing==null?"Abzweigung hinzufügen":"Abzweigung bearbeiten").setView(scroll).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",null);
      if(existing!=null)builder.setNeutralButton("Löschen",(d,w)->new android.app.AlertDialog.Builder(this).setMessage("Abzweigung wirklich löschen?").setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(dd,ww)->{
       try{java.util.List<RouteBranch> updated=branchStore.load();updated.removeIf(item->item.id.equals(existing.id));branchStore.save(updated);branchChanged[0].run();for(int k=0;k<panel.getChildCount();k++)panel.getChildAt(k).invalidate();notice("Abzweigung gelöscht");}catch(Exception ex){notice("Speichern fehlgeschlagen: "+ex.getMessage());}
@@ -3669,7 +3669,7 @@ public class MainActivity extends Activity {
        android.widget.LinearLayout previewContent=new android.widget.LinearLayout(this);previewContent.setOrientation(1);
        previewContent.addView(preview,new android.widget.LinearLayout.LayoutParams(-1,dp(240)));
        TextView previewInfo=new TextView(this);previewInfo.setText((layered?"Vorschlag: mehrlagig. Höhenlage kann sich ändern; fachlich prüfen.\n":"Vorschlag: Bettung unverändert.\n")+android.text.TextUtils.join("\n",PipeLayout.dimensions(proposal,bw,bd)));
-       android.widget.ScrollView previewScroll=new android.widget.ScrollView(this);previewScroll.addView(previewInfo);previewContent.addView(previewScroll,new android.widget.LinearLayout.LayoutParams(-1,dp(140)));
+       android.widget.ScrollView previewScroll=WorkspaceStyle.scroll(this);previewScroll.addView(previewInfo);previewContent.addView(previewScroll,new android.widget.LinearLayout.LayoutParams(-1,dp(140)));
        new android.app.AlertDialog.Builder(this).setTitle("Rohranordnung – Vorschau").setView(previewContent).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dialog,which)->{
         try{multiPipeStore.save(proposal);pipes.clear();pipes.addAll(proposal);refresh.run();}
         catch(Exception ex){warnings.setText("Speichern fehlgeschlagen: "+ex.getMessage());}
@@ -3762,7 +3762,7 @@ public class MainActivity extends Activity {
         }catch(Exception ex){liveWarnings.setText("Maße prüfen");}};
         for(EditText f:new EditText[]{offset,bedding,gapInput,coverInput,diameterInput,wallInput})f.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int d){}public void onTextChanged(CharSequence s,int a,int b,int c){previewUpdate.run();}public void afterTextChanged(android.text.Editable e){}});
         previewUpdate.run();
-        ScrollView editScroll=new ScrollView(this);editScroll.addView(fields);
+        ScrollView editScroll=WorkspaceStyle.scroll(this);editScroll.addView(fields);
         final android.widget.LinearLayout sheet=new android.widget.LinearLayout(this);sheet.setOrientation(1);sheet.setBackgroundColor(0xff202827);
         TextView dragHandle=new TextView(this);dragHandle.setText("☰  Leitung bearbeiten");dragHandle.setTextColor(Color.WHITE);dragHandle.setPadding(dp(12),dp(8),dp(12),dp(8));dragHandle.setContentDescription("Einstellungsfenster verschieben");android.widget.LinearLayout titleBar=new android.widget.LinearLayout(this);sheet.addView(titleBar);titleBar.addView(dragHandle,new android.widget.LinearLayout.LayoutParams(0,-2,1));Button collapse=new Button(this);collapse.setText("−");titleBar.addView(collapse,new android.widget.LinearLayout.LayoutParams(dp(48),dp(44)));
         sheet.addView(editScroll,new android.widget.LinearLayout.LayoutParams(-1,0,1));
@@ -4633,7 +4633,7 @@ public class MainActivity extends Activity {
   });
   Button editLegend=new Button(this);editLegend.setText("Legende bearbeiten");panel.addView(editLegend);editLegend.setOnClickListener(v->route.editLegend());
   Button reloadLegend=new Button(this);reloadLegend.setText("Legende aktualisieren");panel.addView(reloadLegend);reloadLegend.setOnClickListener(v->refreshLegend.run());
-  ScrollView scroll=new ScrollView(this);scroll.addView(panel);
+  ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(panel);
   new android.app.AlertDialog.Builder(this).setTitle("Tiefbau – Maßstäbliche Vorschau").setView(scroll).setPositiveButton("Schließen",null).show();
  }
  void showTools(){
@@ -4675,7 +4675,7 @@ public class MainActivity extends Activity {
    tab.setBackground(editorShape(selected?0xff28564c:0xff202827,10));
    tab.setTextColor(selected?Color.WHITE:0xffb5b5b5);
   }
-  if(p==profilePage&&mainProfileLayout!=null){if(profilePage.getParent()!=null)((android.view.ViewGroup)profilePage.getParent()).removeView(profilePage);body.removeAllViews();body.addView(profilePage,new LinearLayout.LayoutParams(-1,-1));refreshMainProfileLayout();return;}if(p==documentsPage)compareSoll();if(p==quantityPage)refreshDetailQuantities();body.removeAllViews();ScrollView sc=new ScrollView(this);sc.setFillViewport(true);if(p.getParent()!=null)((android.view.ViewGroup)p.getParent()).removeView(p);sc.addView(p);body.addView(sc,new LinearLayout.LayoutParams(-1,-1));}
+  if(p==profilePage&&mainProfileLayout!=null){if(profilePage.getParent()!=null)((android.view.ViewGroup)profilePage.getParent()).removeView(profilePage);body.removeAllViews();body.addView(profilePage,new LinearLayout.LayoutParams(-1,-1));refreshMainProfileLayout();return;}if(p==documentsPage)compareSoll();if(p==quantityPage)refreshDetailQuantities();body.removeAllViews();ScrollView sc=WorkspaceStyle.scroll(this);sc.setFillViewport(true);if(p.getParent()!=null)((android.view.ViewGroup)p.getParent()).removeView(p);sc.addView(p);body.addView(sc,new LinearLayout.LayoutParams(-1,-1));}
  private void fitSystemPanels(LinearLayout root){
   Window window=getWindow();
   androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window,false);
@@ -4898,7 +4898,7 @@ public class MainActivity extends Activity {
    }catch(Exception ex){notice(ex.getMessage());}
   });
   Button reset=new Button(this);reset.setText("Berechnung zurücksetzen");fields.addView(reset);reset.setOnClickListener(button->{new android.app.AlertDialog.Builder(this).setMessage("Alle Verbauabschnitte löschen?").setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(dialog,which)->{entries.clear();editing[0]=-1;add.setText("Abschnitt hinzufügen");remove.setEnabled(true);for(EditText field:inputs)field.setText("");saveVerbau.run();}).show();});
-  ScrollView scroll=new ScrollView(this);scroll.addView(fields);
+  ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(fields);
   new android.app.AlertDialog.Builder(this).setTitle("Verbau – Flächenvorberechnung").setView(scroll).setPositiveButton("Schließen",null).show();
  });
  actionButtonSingle(earthCatalog,"Bodenaustausch und Entsorgung",()->{
@@ -4916,7 +4916,7 @@ public class MainActivity extends Activity {
     resultText.setText(String.format(java.util.Locale.GERMANY,"Wiedereinbau (angenommen 1:1): %.3f m³\nEntsorgung fest: %.3f m³\nEntsorgung lose: %.3f m³\nErsatzmaterial verdichtet: %.3f m³\nLiefermenge lose: %.3f m³\n\nAnnahme: Festvolumen des wiederverwendeten Bodens entspricht dem verdichteten Einbauvolumen. Faktoren projektspezifisch prüfen.",reuse,disposal,disposal*v[3],replacement,replacement*v[4]));
    }catch(Exception ex){resultText.setText("Berechnung nicht möglich: "+ex.getMessage());}
   });
-  ScrollView scroll=new ScrollView(this);scroll.addView(fields);
+  ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(fields);
   new android.app.AlertDialog.Builder(this).setTitle("Bodenbilanz – Vorberechnung").setView(scroll).setPositiveButton("Schließen",null).show();
  });
  actionButtonSingle(earthCatalog,"Leitungszone und Verfüllung",()->{
@@ -4945,7 +4945,7 @@ public class MainActivity extends Activity {
      }
      report.append(String.format(java.util.Locale.GERMANY,"Summen (%.2f m)\nBettung: %.3f m³\nLeitungszone: %.3f m³\nRestverfüllung: %.3f m³\nRohrverdrängung: %.3f m³",covered,totals[0],totals[1],totals[2],totals[3]));
      report.append("\n\nRechteckiger Querschnitt. Restverfüllung einschließlich Oberflächenaufbau; Schichten noch abzuziehen. Nur gespeicherte Profile. Keine Verdichtungszuschläge.");
-     TextView resultText=new TextView(this);resultText.setPadding(dp(16),dp(12),dp(16),dp(12));resultText.setText(report.toString());ScrollView scroll=new ScrollView(this);scroll.addView(resultText);
+     TextView resultText=new TextView(this);resultText.setPadding(dp(16),dp(12),dp(16),dp(12));resultText.setText(report.toString());ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(resultText);
      inputDialog.dismiss();new android.app.AlertDialog.Builder(this).setTitle("Leitungszone – Mengen").setView(scroll).setPositiveButton("Schließen",null).show();
     }catch(Exception ex){coverZone.setError(ex.getMessage());}
    }));inputDialog.show();
@@ -4954,14 +4954,14 @@ public class MainActivity extends Activity {
  actionButtonSingle(surfaceWorkCatalog,"Schichtvolumen berechnen",()->{
   try{
    String report=surfaceVolumeReport();
-   TextView resultText=new TextView(this);resultText.setPadding(dp(16),dp(12),dp(16),dp(12));resultText.setText(report);ScrollView scroll=new ScrollView(this);scroll.addView(resultText);
+   TextView resultText=new TextView(this);resultText.setPadding(dp(16),dp(12),dp(16),dp(12));resultText.setText(report);ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(resultText);
    new android.app.AlertDialog.Builder(this).setTitle("Oberflächenaufbau – Schichtvolumen").setView(scroll).setPositiveButton("Schließen",null).show();
   }catch(Exception ex){notice("Schichtvolumen: "+ex.getMessage());}
  });
  actionButtonSingle(surfaceWorkCatalog,"Oberflächenmengen nach Abschnitt",()->{
   try{
    String report=surfaceAreaReport();
-   TextView resultText=new TextView(this);resultText.setPadding(dp(16),dp(12),dp(16),dp(12));resultText.setText(report);ScrollView scroll=new ScrollView(this);scroll.addView(resultText);
+   TextView resultText=new TextView(this);resultText.setPadding(dp(16),dp(12),dp(16),dp(12));resultText.setText(report);ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(resultText);
    new android.app.AlertDialog.Builder(this).setTitle("Oberflächenmengen").setView(scroll).setPositiveButton("Schließen",null).show();
   }catch(Exception ex){notice("Oberflächenmengen: "+ex.getMessage());}
  });
@@ -4998,7 +4998,7 @@ public class MainActivity extends Activity {
     }
    }
    report.append("\n\nBrutto, rechteckig; keine Abzüge oder Böschungen. Abschnittsbezogene Sondermaße außerhalb dieser Profile sind nicht berücksichtigt. Nicht zusätzlich zum allgemeinen Aushub addieren.");
-   TextView resultText=new TextView(this);resultText.setPadding(dp(16),dp(12),dp(16),dp(12));resultText.setText(report.toString());ScrollView scroll=new ScrollView(this);scroll.addView(resultText);
+   TextView resultText=new TextView(this);resultText.setPadding(dp(16),dp(12),dp(16),dp(12));resultText.setText(report.toString());ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(resultText);
    new android.app.AlertDialog.Builder(this).setTitle("Mengenermittlung – Abschnittsprofile").setView(scroll).setPositiveButton("Schließen",null).show();
   }catch(Exception ex){notice("Mengenermittlung: "+ex.getMessage());}
  });
@@ -5017,7 +5017,7 @@ public class MainActivity extends Activity {
      PipeLayoutView view=new PipeLayoutView(this);view.setLayoutData(pipes,bw,bd);
      body.addView(view,new LinearLayout.LayoutParams(-1,dp(300)));
      TextView dimensionsText=new TextView(this);dimensionsText.setText(android.text.TextUtils.join("\n",PipeLayout.dimensions(pipes,bw,bd)));body.addView(dimensionsText);
-     ScrollView scroll=new ScrollView(this);scroll.addView(body);
+     ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(body);
      new android.app.AlertDialog.Builder(this).setTitle(labels[index]).setView(scroll).setPositiveButton("Schließen",null).setNeutralButton("Löschen",(preview,which)->{
       new android.app.AlertDialog.Builder(this).setTitle("Abschnittsprofil löschen?").setMessage(labels[index]).setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(confirm,choice)->{
        try{new PipeLayoutStore(getPreferences(0)).deleteSection(p.getDouble("from"),p.getDouble("to"));refreshMainQuantities();if(sketch!=null)sketch.invalidate();notice("Abschnittsprofil gelöscht.");}
@@ -5125,7 +5125,7 @@ public class MainActivity extends Activity {
  boolean wideProfile=profileWorkspace.getOrientation()==LinearLayout.HORIZONTAL;
  profileWorkspace.addView(profile,wideProfile?new LinearLayout.LayoutParams(0,dp(300),3):new LinearLayout.LayoutParams(-1,dp(260)));
  LinearLayout parameterBox=new LinearLayout(this);parameterBox.setOrientation(1);parameterBox.setPadding(dp(8),dp(6),dp(8),dp(6));
- android.graphics.drawable.GradientDrawable parameterBorder=editorShape(0xff080e10,6);parameterBorder.setStroke(dp(1),0xff008b93);parameterBox.setBackground(parameterBorder);
+ parameterBox.setBackground(WorkspaceStyle.panelGlow(this));
  parameterBox.addView(sheetText("Parameter",16,true));parameterBox.addView(sizes);
  profileWorkspace.addView(parameterBox,wideProfile?new LinearLayout.LayoutParams(0,-2,2):new LinearLayout.LayoutParams(-1,-2));
  LinearLayout toolbar=new LinearLayout(this);profilePage.addView(toolbar,1);
@@ -5249,7 +5249,7 @@ public class MainActivity extends Activity {
  }
  LinearLayout sectionProfilePanel;
  void showProfilePanel(String title,LinearLayout panel){
-  if(panel.getParent()!=null)return;ScrollView scroll=new ScrollView(this);scroll.addView(panel);android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle(title).setView(scroll).setPositiveButton("Fertig",null).create();dialog.setOnDismissListener(v->{scroll.removeView(panel);refreshProfileDraft();if(profile!=null)profile.invalidate();refreshMainProfileLayout();});dialog.show();
+  if(panel.getParent()!=null)return;ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(panel);android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle(title).setView(scroll).setPositiveButton("Fertig",null).create();dialog.setOnDismissListener(v->{scroll.removeView(panel);refreshProfileDraft();if(profile!=null)profile.invalidate();refreshMainProfileLayout();});dialog.show();
  }
  void openSectionProfilePicker(){
   sectionProfilePanel.removeAllViews();
@@ -6502,7 +6502,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   },"image-ocr").start();
  }
  void reviewImageText(String name,String recognized){
-  LinearLayout form=page();ScrollView scroll=new ScrollView(this);scroll.addView(form);
+  LinearLayout form=page();ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(form);
   form.addView(sheetText(name+"\nOCR – Handschrift kann falsch oder unvollständig erkannt werden. Bitte mit dem Original vergleichen.",14,true));
   EditText content=new EditText(this);content.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);content.setMinLines(5);content.setText(recognized);form.addView(content);
   form.addView(sheetText("Fehlende Bezeichnungen ergänzen, z. B. Grabenbreite 0,92 m. Einzelne unbeschriftete Zahlen werden nicht automatisch zugeordnet.",14,false));
@@ -6608,7 +6608,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   },"pdf-analysis").start();
  }
  void previewDocumentMeasures(String name,String summary,java.util.ArrayList<DocMeasure> found){
-  LinearLayout form=page();ScrollView scroll=new ScrollView(this);scroll.addView(form);
+  LinearLayout form=page();ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(form);
   form.addView(sheetText(name+"\n"+summary,15,true));
   form.addView(sheetText("Textsuche und OCR, keine geometrische Zeichnungsinterpretation. OCR kann Ziffern und Einheiten falsch erkennen. Nur am Original geprüfte Werte als Soll übernehmen. Istmaße bleiben unverändert.",14,false));
   Spinner[] picks=new Spinner[DOC_KEYS.length];
@@ -6652,7 +6652,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
      EditText material=new EditText(this);material.setHint("Material (optional)");material.setText(c.material);review.addView(material);
      fields.add(new EditText[]{type,dn,material});
     }
-    android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(review);
+    android.widget.ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(review);
     android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Soll-Leitungen bearbeiten").setView(scroll).setNegativeButton("Abbrechen",null).setPositiveButton("Vorschau",null).create();
     dialog.setOnShowListener(x->dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
      StringBuilder summary=new StringBuilder("Geprüfte Eingaben – nur Vorschau, noch nicht gespeichert.\n\n");
@@ -7101,7 +7101,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
  }
  void confirmVoiceDailyReport(String german){
   if(german==null||german.trim().isEmpty()){notice("Kein Text erkannt.");return;}
-  LinearLayout form=page();ScrollView scroll=new ScrollView(this);scroll.addView(form);
+  LinearLayout form=page();ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(form);
   form.addView(sheetText("Datum",14,true));EditText date=new EditText(this);date.setSingleLine(true);date.setText(java.time.LocalDate.now().toString());form.addView(date);
   String[] labels=java.util.Arrays.copyOfRange(DAILY_LABELS,1,DAILY_LABELS.length);
   form.addView(sheetText("Abschnitt des Bautagesberichts",14,true));Spinner section=choices(form,labels);section.setSelection(3);
@@ -7514,7 +7514,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    public void onTextChanged(CharSequence s,int start,int before,int count){preview.invalidate();groupBack.setEnabled(!groupUndo.isEmpty());groupForward.setEnabled(!groupRedo.isEmpty());}
    public void afterTextChanged(android.text.Editable e){}
   });
-  ScrollView positionScroll=new ScrollView(this);positionScroll.setFillViewport(false);positionScroll.addView(form);
+  ScrollView positionScroll=WorkspaceStyle.scroll(this);positionScroll.setFillViewport(false);positionScroll.addView(form);
   android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Leitungslage – Querschnitt").setView(positionScroll).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",null).create();
   Button fullscreen=new Button(this);fullscreen.setText("Vollbild");form.addView(fullscreen,2);
   Button toggleControls=new Button(this);toggleControls.setText("Maße −");form.addView(toggleControls,3);form.addView(undoPosition,4);form.addView(redoPosition,5);
@@ -7596,7 +7596,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
  void editInstalledUtility(org.json.JSONArray rows,int index){
   org.json.JSONObject source=rows.optJSONObject(index);if(source==null)return;
   String before=rows.toString(),projectId=activeProject;
-  LinearLayout form=page();ScrollView scroll=new ScrollView(this);scroll.addView(form);
+  LinearLayout form=page();ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(form);
   form.addView(sheetText(source.optString("type")+" · "+source.optDouble("diameter")+" mm",16,true));
   String[] keys={"sdr","pn","installedLength"},labels={"SDR (optional)","PN (optional)","Gemessene Einbaulänge (m)"};
   EditText[] fields=new EditText[keys.length];
