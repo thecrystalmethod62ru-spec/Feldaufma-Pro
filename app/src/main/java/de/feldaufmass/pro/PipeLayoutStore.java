@@ -73,6 +73,7 @@ public final class PipeLayoutStore {
                 throw new IllegalArgumentException("Bitte die einzelnen Sohlenmaße bearbeiten.");
             SteppedProfileCodec.write(row,new SteppedTrenchGeometry(previous.soles,angle==null?previous.leftAngle:angle,angle==null?previous.rightAngle:angle,previous.transitionAngles));
         }
+        if(existing!=null&&existing.has(FillSectionCodec.KEY))row.put(FillSectionCodec.KEY,existing.get(FillSectionCodec.KEY));
         next.put(row);
         SharedPreferences.Editor editor=prefs.edit().putString(SECTION_KEY,next.toString());
         if(surfaces!=null)editor.putString("segments",surfaces.toString());
@@ -128,6 +129,12 @@ public final class PipeLayoutStore {
             return newStations[i-1]+fraction*(newStations[i]-newStations[i-1]);
         }
         throw new IllegalArgumentException("Station außerhalb der Trasse");
+    }
+    synchronized void saveFillLayers(java.util.Map<Integer,java.util.List<FillLayerOrder.Layer>> templates,String expectedSections) throws JSONException {
+        JSONArray current=sections();
+        if(!current.toString().equals(expectedSections))throw new IllegalStateException("Abschnitte wurden geändert. Bitte erneut öffnen.");
+        JSONArray next=FillSectionCodec.apply(current,templates);
+        if(!prefs.edit().putString(SECTION_KEY,next.toString()).commit())throw new IllegalStateException("Schichtaufbau konnte nicht gespeichert werden");
     }
     public JSONArray sections() throws JSONException {return new JSONArray(prefs.getString(SECTION_KEY,"[]"));}
 }
