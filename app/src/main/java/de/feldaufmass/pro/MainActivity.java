@@ -1688,7 +1688,8 @@ public class MainActivity extends Activity {
    double[] range=index<0?null:ProfileStationRange.resolve(index,k->route.vertices.get(k).metres);
    if(range==null){notice("Bitte zuerst die Abschnittsmaße eingeben.");return;}
    try{
-    new PipeLayoutStore(getPreferences(0)).saveSteppedSection(range[0],range[1],geometry,fullCross.profilePipes());
+    java.util.List<PipeLayout.Pipe> moved=adjustPipesForSoles(fullCross.steppedProfile(),geometry,fullCross.profileDepth(),fullCross.profilePipes());
+    new PipeLayoutStore(getPreferences(0)).saveSteppedSection(range[0],range[1],geometry,moved);
     refreshMainQuantities();updateFloatingCross.run();route.invalidate();
    }catch(Exception ex){notice("Sohlenprofil konnte nicht gespeichert werden: "+ex.getMessage());}
    refreshFullProfile.run();
@@ -1701,7 +1702,19 @@ public class MainActivity extends Activity {
    if(pipeIndex<0||pipeIndex>=pipes.size())return;
    PipeLayout.Pipe old=pipes.get(pipeIndex);
    double profileDepth=fullCross.profileDepth();
+   SteppedTrenchGeometry currentGeometry=fullCross.steppedProfile();
    LinearLayout fields=page();
+   android.widget.Spinner solePicker=new android.widget.Spinner(this);
+   java.util.List<String> soleNames=new java.util.ArrayList<>();soleNames.add("Frei positioniert");
+   int selectedSole=0;
+   if(currentGeometry!=null)for(int j=0;j<currentGeometry.soles.size();j++){
+    SteppedTrenchGeometry.Sole sole=currentGeometry.soles.get(j);
+    soleNames.add(String.format(java.util.Locale.GERMANY,"Grabensohle %d · %.2f m",j+1,sole.depth));
+    if(sole.id.equals(old.soleId))selectedSole=j+1;
+   }
+   fields.addView(sheetText("Grabensohle zuordnen",14,true));
+   solePicker.setAdapter(new android.widget.ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,soleNames));
+   fields.addView(solePicker);solePicker.setSelection(selectedSole);
    EditText horizontal=projectFormField(fields,"Horizontale Position ab Mitte (m)");
    EditText axisDepth=projectFormField(fields,"Verlegetiefe bis Rohrachse (m)");
    EditText minGap=projectFormField(fields,"Mindestabstand (m)");
@@ -1721,7 +1734,18 @@ public class MainActivity extends Activity {
      double bed=profileDepth-axis-old.diameter/2;
      if(!Double.isFinite(axis)||axis<old.diameter/2||bed<0)throw new IllegalArgumentException("Verlegetiefe außerhalb des Profils.");
      if(old.fixed&&fixed.isChecked()&&(Math.abs(offset-old.offset)>0.00051||Math.abs(bed-old.bedding)>0.00051))throw new IllegalArgumentException("Position zuerst entsperren.");
-     pipes.set(pipeIndex,new PipeLayout.Pipe(old.name,offset,old.diameter,old.wall,bed,gap,cover,fixed.isChecked()));
+     String soleId=null;
+     int selected=solePicker.getSelectedItemPosition();
+     if(selected>0&&currentGeometry!=null){
+      SteppedTrenchGeometry.Sole sole=currentGeometry.soles.get(selected-1);
+      double start=-currentGeometry.bottomWidth()/2;
+      for(int j=0;j<selected-1;j++)start+=currentGeometry.soles.get(j).width;
+      if(offset-old.diameter/2<start-1e-8||offset+old.diameter/2>start+sole.width+1e-8)
+       throw new IllegalArgumentException("Leitung muss innerhalb der zugeordneten Sohlbreite liegen.");
+      if(axis+old.diameter/2>sole.depth+1e-8)throw new IllegalArgumentException("Leitung liegt unter der zugeordneten Sohle.");
+      soleId=sole.id;
+     }
+     pipes.set(pipeIndex,new PipeLayout.Pipe(old.name,offset,old.diameter,old.wall,bed,gap,cover,fixed.isChecked(),soleId));
      PipeLayoutStore store=new PipeLayoutStore(getPreferences(0));
      SteppedTrenchGeometry geometry=fullCross.steppedProfile();
      if(geometry!=null)store.saveSteppedSection(range[0],range[1],geometry,pipes);
@@ -1739,6 +1763,7 @@ public class MainActivity extends Activity {
     if(pipeIndex<0||pipeIndex>=pipes.size())return;
     PipeLayout.Pipe old=pipes.get(pipeIndex);
     if(old.fixed)return;
+    if(old.soleId!=null){notice("Zugeordnete Leitung über Leitungslage bearbeiten oder Zuordnung lösen.");refreshFullProfile.run();return;}
     pipes.set(pipeIndex,new PipeLayout.Pipe(old.name,offset,old.diameter,old.wall,bedding,old.minGap,old.minCover,old.fixed));
     PipeLayoutStore store=new PipeLayoutStore(getPreferences(0));
     SteppedTrenchGeometry geometry=fullCross.steppedProfile();
@@ -6189,6 +6214,29 @@ public class MainActivity extends Activity {
    report.append(String.format(java.util.Locale.GERMANY,"\nBettung gesamt (erfasste Sohlen): %.3f m³\nRechteckige Bettungsstreifen, ohne Rohrabzüge; nicht zum Aushub addieren.",beddingTotal));
   }
   return report.toString();
+ }
+ static java.util.List<PipeLayout.Pipe> adjustPipesForSoles(SteppedTrenchGeometry before,SteppedTrenchGeometry after,double previousDepth,java.util.List<PipeLayout.Pipe> pipes){
+  java.util.List<PipeLayout.Pipe> result=new java.util.ArrayList<>();
+  for(PipeLayout.Pipe pipe:pipes){
+   double axis=previousDepth-pipe.centerHeight(),offset=pipe.offset;
+   if(pipe.soleId!=null){
+    if(before==null)throw new IllegalArgumentException("Sohlenzuordnung nicht verfügbar.");
+    SteppedTrenchGeometry.Sole oldSole=null,newSole=null;
+    double oldLeft=-before.bottomWidth()/2,newLeft=-after.bottomWidth()/2;
+    for(SteppedTrenchGeometry.Sole sole:before.soles){if(sole.id.equals(pipe.soleId)){oldSole=sole;break;}oldLeft+=sole.width;}
+    for(SteppedTrenchGeometry.Sole sole:after.soles){if(sole.id.equals(pipe.soleId)){newSole=sole;break;}newLeft+=sole.width;}
+    if(oldSole==null||newSole==null)throw new IllegalArgumentException("Zugeordnete Sohle zuerst von Leitungen lösen: "+pipe.name);
+    axis+=newSole.depth-oldSole.depth;offset+=newLeft-oldLeft;
+    if(offset-pipe.diameter/2<newLeft-1e-8||offset+pipe.diameter/2>newLeft+newSole.width+1e-8)
+     throw new IllegalArgumentException("Sohle zu schmal für "+pipe.name);
+    if(pipe.fixed&&(Math.abs(offset-pipe.offset)>1e-8||Math.abs(axis-(previousDepth-pipe.centerHeight()))>1e-8))
+     throw new IllegalArgumentException("Fixierte Leitung zuerst entsperren: "+pipe.name);
+   }
+   double bedding=after.maxDepth()-axis-pipe.diameter/2;
+   if(bedding< -1e-8||axis<pipe.diameter/2-1e-8)throw new IllegalArgumentException("Leitungslage außerhalb des neuen Profils: "+pipe.name);
+   result.add(new PipeLayout.Pipe(pipe.name,offset,pipe.diameter,pipe.wall,Math.max(0,bedding),pipe.minGap,pipe.minCover,pipe.fixed,pipe.soleId));
+  }
+  return result;
  }
  void refreshMainQuantities(){
   if(result==null)return;
