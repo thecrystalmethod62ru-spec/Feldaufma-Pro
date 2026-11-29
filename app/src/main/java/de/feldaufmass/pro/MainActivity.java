@@ -1703,6 +1703,56 @@ public class MainActivity extends Activity {
    }catch(Exception ex){notice("Sohlenprofil konnte nicht gespeichert werden: "+ex.getMessage());}
    refreshFullProfile.run();
   });
+  fullCross.setProfileHold((pipeIndex,x,y,offset,axisHeight)->{
+   int chosen=selectedSection[0];
+   double[] range=chosen<0?null:ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
+   if(range==null){notice("Bitte zuerst einen vermessenen Abschnitt auswählen.");return;}
+   android.graphics.PointF point=new android.graphics.PointF(x,y);
+   java.util.List<PipeLayout.Pipe> existing=fullCross.profilePipes();
+   if(pipeIndex>=0&&pipeIndex<existing.size()){
+    PipeLayout.Pipe original=existing.get(pipeIndex);
+    RadialMenu.showWithSymbol(fullCross,point,"○",
+     new RadialMenu.Action("✎","Bearbeiten",()->fullCross.selectProfilePipe(pipeIndex)),
+     new RadialMenu.Action("↔","Verschieben",()->notice("Leitung mit dem Finger verschieben.")),
+     new RadialMenu.Action("×","Löschen",()->new android.app.AlertDialog.Builder(this).setTitle("Leitung entfernen?").setMessage(original.name).setNegativeButton("Abbrechen",null).setPositiveButton("Entfernen",(dialog,i)->{
+      try{
+       if(chosen!=selectedSection[0]||!fullCross.profilePipes().equals(existing))throw new IllegalStateException("Profil erneut auswählen.");
+       java.util.List<PipeLayout.Pipe> next=new java.util.ArrayList<>(existing);next.remove(pipeIndex);
+       saveHeldProfile(fullCross,range,next);refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();
+      }catch(Exception ex){notice(ex.getMessage());}
+     }).show()),
+     new RadialMenu.Action("▤","Leitungs\nschutz",original.utilityId==null?null:()->editUtilityProtection(route,original.utilityId)),
+     new RadialMenu.Action("⇥","Kabel\neinziehen",null),
+     new RadialMenu.Action("◎","Belegung",null));
+    return;
+   }
+   java.util.function.Consumer<Boolean> openCatalog=cable->{
+    UtilityCatalogDialog catalog=new UtilityCatalogDialog(this,(type,name,material,mm)->{
+     try{
+      double[] current=ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
+      if(chosen!=selectedSection[0]||current==null||!java.util.Arrays.equals(range,current))throw new IllegalStateException("Abschnitt erneut auswählen.");
+      double diameter=mm/1000.0,wall=0;
+      if(!cable)for(PipeCatalog.Entry entry:PipeCatalog.entries())if(entry.label().equals(name)){wall=entry.wallMetres();break;}
+      if(!Double.isFinite(diameter)||diameter<=0)throw new IllegalArgumentException("Ungültiger Durchmesser.");
+      double bedding=axisHeight-diameter/2;
+      if(bedding<0||axisHeight+diameter/2>fullCross.profileDepth())throw new IllegalArgumentException("Leitung außerhalb des Profils.");
+      if(!fullCross.containsProfileCircle(offset,axisHeight,diameter/2))throw new IllegalArgumentException("Leitung passt nicht an diese Stelle.");
+      java.util.List<PipeLayout.Pipe> next=fullCross.profilePipes();
+      for(PipeLayout.Pipe p:next)if(Math.hypot(p.offset-offset,p.centerHeight()-axisHeight)<(p.diameter+diameter)/2-1e-9)throw new IllegalArgumentException("Leitung überschneidet eine vorhandene Leitung.");
+      next.add(new PipeLayout.Pipe(name,offset,diameter,wall,bedding));
+      saveHeldProfile(fullCross,range,next);refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();
+     }catch(Exception ex){notice("Leitung: "+ex.getMessage());}
+    });
+    if(cable)catalog.openCables();else catalog.openPipes();
+   };
+   RadialMenu.showWithSymbol(fullCross,point,"○",
+    new RadialMenu.Action("○","Rohrleitung",()->openCatalog.accept(false)),
+    new RadialMenu.Action("≋","Kabel",()->openCatalog.accept(true)),
+    new RadialMenu.Action("◎","Schutzrohr",null),
+    new RadialMenu.Action("▦","Rohrpaket",null),
+    new RadialMenu.Action("▤","Leitungs\nschutz",null),
+    new RadialMenu.Action("×","Abbrechen",()->{}));
+  });
   fullCross.setSelection(pipeIndex->{
    int chosen=selectedSection[0];
    double[] range=chosen<0?null:ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
@@ -1754,7 +1804,7 @@ public class MainActivity extends Activity {
       if(axis+old.diameter/2>sole.depth+1e-8)throw new IllegalArgumentException("Leitung liegt unter der zugeordneten Sohle.");
       soleId=sole.id;
      }
-     pipes.set(pipeIndex,new PipeLayout.Pipe(old.name,offset,old.diameter,old.wall,bed,gap,cover,fixed.isChecked(),soleId));
+     pipes.set(pipeIndex,new PipeLayout.Pipe(old.name,offset,old.diameter,old.wall,bed,gap,cover,fixed.isChecked(),soleId,old.utilityId));
      PipeLayoutStore store=new PipeLayoutStore(getPreferences(0));
      SteppedTrenchGeometry geometry=fullCross.steppedProfile();
      if(geometry!=null)store.saveSteppedSection(range[0],range[1],geometry,pipes);
@@ -1784,7 +1834,7 @@ public class MainActivity extends Activity {
      if(!Double.isFinite(offset)||!Double.isFinite(bedding)||offset-old.diameter/2<start-1e-8||offset+old.diameter/2>start+sole.width+1e-8||axis<old.diameter/2-1e-8||axis+old.diameter/2>sole.depth+1e-8)
       throw new IllegalArgumentException("Leitung muss innerhalb der zugeordneten Sohle liegen.");
     }
-    pipes.set(pipeIndex,new PipeLayout.Pipe(old.name,offset,old.diameter,old.wall,bedding,old.minGap,old.minCover,old.fixed,old.soleId));
+    pipes.set(pipeIndex,new PipeLayout.Pipe(old.name,offset,old.diameter,old.wall,bedding,old.minGap,old.minCover,old.fixed,old.soleId,old.utilityId));
     PipeLayoutStore store=new PipeLayoutStore(getPreferences(0));
     SteppedTrenchGeometry geometry=fullCross.steppedProfile();
     if(geometry!=null)store.saveSteppedSection(range[0],range[1],geometry,pipes);
@@ -7701,6 +7751,12 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    try{double metres=Double.parseDouble(input.getText().toString().trim().replace(',','.'));replaceStationedUtility(route,u,u.withFreeGeometry(u.freeGeometry.measure(segment,metres)));dialog.dismiss();}
    catch(Exception ex){input.setError(ex.getMessage()==null?"Gültiges Maß eingeben":ex.getMessage());}
   });
+ }
+ void saveHeldProfile(PipeLayoutView view,double[] range,java.util.List<PipeLayout.Pipe> pipes)throws Exception{
+  PipeLayoutStore store=new PipeLayoutStore(getPreferences(0));
+  SteppedTrenchGeometry geometry=view.steppedProfile();
+  if(geometry!=null)store.saveSteppedSection(range[0],range[1],geometry,pipes);
+  else store.saveSectionWithSlope(range[0],range[1],view.profileWidth(),view.profileDepth(),pipes,view.slopeAngle());
  }
  void openFreeUtilityDrawing(RouteSketch route){
   if(route.hasUnresolvedStationedUtilities()){notice("Vorhandene Leitungen zuerst prüfen.");return;}
