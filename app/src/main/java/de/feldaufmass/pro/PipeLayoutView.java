@@ -47,6 +47,17 @@ public final class PipeLayoutView extends View {
     private float startX,startY,dragScale,dragCx,dragBottom;
     private PipeLayout.Pipe original;
     private boolean moving;
+    interface ProfileHold { void hold(int index,float x,float y,double offset,double axisHeight); }
+    private ProfileHold profileHold;
+    private boolean holdOpened;
+    private android.graphics.Path touchTrench;
+    void setProfileHold(ProfileHold callback){profileHold=callback;}
+    private final Runnable openProfileHold=()->{
+        if(profileHold==null||moving||dragScale<=0)return;
+        if(dragged<0){if(touchTrench==null)return;android.graphics.Region region=new android.graphics.Region();region.setPath(touchTrench,new android.graphics.Region(0,0,getWidth(),getHeight()));if(!region.contains((int)startX,(int)startY))return;}
+        holdOpened=true;profileHold.hold(dragged,startX,startY,(startX-dragCx)/dragScale,(dragBottom-startY)/dragScale);
+    };
+    @Override protected void onDetachedFromWindow(){removeCallbacks(openProfileHold);super.onDetachedFromWindow();}
     public void setMove(Move move){this.move=move;}
     public PipeLayoutView(Context context){super(context);setBackgroundColor(android.graphics.Color.BLACK);setContentDescription("Rohrquerschnitt");}
     public void setLayoutData(List<PipeLayout.Pipe> pipes,double width,double depth){
@@ -177,6 +188,7 @@ public final class PipeLayoutView extends View {
         float topLeft=left-(float)(leftRun*scale),topRight=right+(float)(rightRun*scale);
         android.graphics.Path trench=new android.graphics.Path();
         trench.moveTo(topLeft,top);trench.lineTo(topRight,top);trench.lineTo(right,bottom);trench.lineTo(left,bottom);trench.close();
+        touchTrench=new android.graphics.Path(trench);
         // Clip the fill and all layers to the same trapezoid.
         c.save();c.clipPath(trench);
         texture(c,topLeft,top,topRight,bottom,ProfileMaterialRenderer.Pattern.BACKFILL);
@@ -318,6 +330,7 @@ public final class PipeLayoutView extends View {
             if(first){outline.moveTo(x,y);first=false;}else outline.lineTo(x,y);
         }
         outline.close();
+        touchTrench=new android.graphics.Path(outline);
         float left=origin-(float)(g.leftRun()*scale),right=origin+(float)((g.bottomWidth()+g.rightRun())*scale);
         ProfileMaterialRenderer.drawGroundContext(c,p,getWidth(),getHeight(),density,4*density,top,getWidth()-4*density,bottomY);
         c.save();c.clipPath(outline);
@@ -390,10 +403,15 @@ public final class PipeLayoutView extends View {
     @Override protected void onDetachedFromWindow(){removeCallbacks(profileHoldAction);super.onDetachedFromWindow();}
     @Override public boolean onTouchEvent(MotionEvent event){
 
-        switch(event.getActionMasked()){
+        int action=event.getActionMasked();
+        if(holdOpened&&action!=MotionEvent.ACTION_DOWN){RadialMenu.forwardHold(this,event);if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){holdOpened=false;dragged=-1;original=null;moving=false;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);}return true;}
+        if(action==MotionEvent.ACTION_MOVE&&Math.hypot(event.getX()-startX,event.getY()-startY)>android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop())removeCallbacks(openProfileHold);
+        if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN)removeCallbacks(openProfileHold);
+        switch(action){
             case MotionEvent.ACTION_DOWN:
                 dragged=hit(event.getX(),event.getY());startX=event.getX();startY=event.getY();dragScale=scale;dragCx=cx;dragBottom=bottom;moving=false;
                 original=dragged>=0?pipes.get(dragged):null;
+                holdOpened=false;removeCallbacks(openProfileHold);if(profileHold!=null){postDelayed(openProfileHold,2000);if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);}
                 profileHeld=false;removeCallbacks(profileHoldAction);if(profileHold!=null)postDelayed(profileHoldAction,2000);
                 if(dragged>=0&&move!=null&&getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);
                 return true;
