@@ -33,7 +33,7 @@ final class UtilityCatalogDialog {
   LinearLayout body=panel();body.addView(text("Leitungen",20,FG));
   AlertDialog d=new AlertDialog.Builder(context).setView(body).setNegativeButton("Schließen",null).create();
   category(body,"Rohre",false,()->{d.dismiss();entries(false,false);});
-  category(body,"Kabel",true,()->{d.dismiss();entries(true,false);});
+  category(body,"Kabel",true,()->{d.dismiss();cableGroups();});
   show(d);
  }
  private void category(LinearLayout body,String title,boolean cable,Runnable action){
@@ -42,23 +42,37 @@ final class UtilityCatalogDialog {
   row.addView(text(title,17,ACCENT),new LinearLayout.LayoutParams(0,dp(52),1));
   row.setContentDescription(title);row.setOnClickListener(v->action.run());body.addView(row);
  }
+ private String activeCableGroup="1 kV";
+ private void cableGroups(){
+  LinearLayout body=panel();body.addView(text("Kabel · Spannungsebene",20,FG));
+  ScrollView scroll=new ScrollView(context);LinearLayout rows=panel();scroll.addView(rows);body.addView(scroll,new LinearLayout.LayoutParams(-1,dp(360)));
+  AlertDialog d=new AlertDialog.Builder(context).setView(body).setNegativeButton("Zurück",null).create();
+  for(String group:CableCatalog.groups())category(rows,group,true,()->{activeCableGroup=group;d.dismiss();entries(true,false);});
+  show(d);d.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v->{d.dismiss();open();});
+ }
  private void entries(boolean cable,boolean onlyFavorites){
-  LinearLayout body=panel();body.addView(text(cable?"Kabel":"Rohre",20,FG));
+  LinearLayout body=panel();body.addView(text(cable?"Kabel · "+activeCableGroup:"Rohre",20,FG));
   TextView filter=text(onlyFavorites?"Alle anzeigen":"☆ Favoriten",15,ACCENT);body.addView(filter);
   ScrollView scroll=new ScrollView(context);LinearLayout rows=panel();scroll.addView(rows);
   body.addView(scroll,new LinearLayout.LayoutParams(-1,dp(340)));
   AlertDialog d=new AlertDialog.Builder(context).setView(body).setNegativeButton("Zurück",null).create();
   filter.setOnClickListener(v->{d.dismiss();entries(cable,!onlyFavorites);});
   if(cable){
-   List<CableCatalog.Entry> list=onlyFavorites?cables.favorites():CableCatalog.entries();
-   for(CableCatalog.Entry e:list)addRow(rows,e.label(),cables.isFavorite(e),()->{d.dismiss();cableDiameter(e);},()->cables.toggleFavorite(e),onlyFavorites,()->{d.dismiss();entries(true,true);});
-   if(list.isEmpty())rows.addView(text("Keine Favoriten",15,FG));
+   EditText search=new EditText(context);search.setSingleLine(true);search.setTextColor(FG);search.setHintTextColor(0xff8c9fa1);search.setHint("Kabel suchen…");body.addView(search,2);
+   Runnable refresh=()->{
+    rows.removeAllViews();
+    List<CableCatalog.Entry> list=cables.search(activeCableGroup,search.getText().toString(),onlyFavorites);
+    for(CableCatalog.Entry e:list)addRow(rows,e.label(),cables.isFavorite(e),()->{d.dismiss();cableDiameter(e);},()->cables.toggleFavorite(e),onlyFavorites,()->{d.dismiss();entries(true,true);});
+    if(list.isEmpty())rows.addView(text("Keine passenden Kabel",15,FG));
+   };
+   search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int b,int c){refresh.run();}public void afterTextChanged(android.text.Editable e){}});
+   refresh.run();
   }else{
    List<PipeCatalog.Entry> list=onlyFavorites?pipes.favorites():PipeCatalog.entries();
    for(PipeCatalog.Entry e:list)addRow(rows,e.label(),pipes.isFavorite(e),()->{d.dismiss();selection.selected(e.medium,e.label(),e.material,e.diameter);},()->pipes.toggleFavorite(e),onlyFavorites,()->{d.dismiss();entries(false,true);});
    if(list.isEmpty())rows.addView(text("Keine Favoriten",15,FG));
   }
-  show(d);d.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v->{d.dismiss();open();});
+  show(d);d.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v->{d.dismiss();if(cable)cableGroups();else open();});
  }
  private void addRow(LinearLayout rows,String label,boolean favorite,Runnable choose,Runnable toggle,boolean filtered,Runnable refresh){
   LinearLayout row=new LinearLayout(context);row.setGravity(android.view.Gravity.CENTER_VERTICAL);
