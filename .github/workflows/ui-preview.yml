@@ -10,7 +10,7 @@ on:
       source_run_id:
         description: Android APK build run ID
         required: true
-        default: '46251978120'
+        default: 'latest'
 permissions:
   contents: read
   actions: read
@@ -18,12 +18,20 @@ jobs:
   preview:
     runs-on: ubuntu-latest
     env:
-      SOURCE_RUN: ${{ inputs.source_run_id || '46251978120' }}
+      SOURCE_RUN: ${{ inputs.source_run_id || 'latest' }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Resolve APK source revision
         id: source
         run: |
+          set -euo pipefail
+          if [ "$SOURCE_RUN" = latest ]; then
+            SOURCE_RUN=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?branch=main&status=success&per_page=50" --jq '[.workflow_runs[] | select(.name == "Fast Build - Android APK")][0].id // empty')
+          fi
+          test -n "$SOURCE_RUN"
+          RUN_STATUS=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$SOURCE_RUN" --jq .conclusion)
+          test "$RUN_STATUS" = success
+          echo "SOURCE_RUN=$SOURCE_RUN" >> "$GITHUB_ENV"
           echo "sha=$(gh api repos/${GITHUB_REPOSITORY}/actions/runs/$SOURCE_RUN --jq .head_sha)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
