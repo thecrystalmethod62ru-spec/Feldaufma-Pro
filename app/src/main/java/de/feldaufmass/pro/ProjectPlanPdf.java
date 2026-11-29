@@ -30,6 +30,13 @@ final class ProjectPlanPdf {
         c.drawText(text,x,y,pen);
     }
 
+    private void measurement(Canvas c,String value,float x,float y,float size,int width){
+        pen.setColor(INK);pen.setTypeface(Typeface.MONOSPACE);pen.setTextSize(size);
+        float measured=pen.measureText(value);
+        if(measured>width)pen.setTextSize(size*width/measured);
+        c.drawText(value,x,y,pen);
+    }
+
     private void view(Canvas c,View v,int x,int y,int width,int height){
         // Render at device density for consistent paper text sizes across phones.
         float density=activity.getResources().getDisplayMetrics().density;
@@ -39,7 +46,7 @@ final class ProjectPlanPdf {
     }
 
     private boolean profileAvailable(){return activity.w>0&&activity.d>0;}
-    private String metres(double m){return Double.isFinite(m)?activity.reportMeasure(m):"offen";}
+    private String metres(double m){return Double.isFinite(m)?String.format(Locale.GERMANY,"%.3f m",m):"offen";}
 
     int append(PdfDocument pdf,int next,RouteSketch route)throws Exception{
         int sections=Math.max(0,route.vertices.size()-1);
@@ -69,7 +76,8 @@ final class ProjectPlanPdf {
                     int y=155+(i-first)*59;
                     label(c,String.format(Locale.GERMANY,"A%02d",i+1),39,y,15,162,true);
                     boolean known=Double.isFinite(station)&&Double.isFinite(length)&&length>0;
-                    label(c,known?metres(station)+" – "+metres(station+length):"Station nicht vollständig erfasst",39,y+17,11,164,false);
+                    if(known)measurement(c,metres(station)+" – "+metres(station+length),39,y+17,10,164);
+                    else label(c,"Station nicht vollständig erfasst",39,y+17,11,164,false);
                     String detail=Double.isFinite(length)&&length>0?metres(length):"Länge offen";
                     if(stationVolumes){
                         double area=activity.w*activity.d,volume=length*area;
@@ -80,7 +88,7 @@ final class ProjectPlanPdf {
                         }
                         detail+=String.format(Locale.GERMANY,"  /  %.2f m³",volume);
                     }
-                    label(c,detail,39,y+33,11,164,false);
+                    measurement(c,detail,39,y+33,10,164);
                     station=known?station+length:Double.NaN;
                 }
                 if(profileAvailable()&&activity.l>0&&Double.isFinite(totalVolume))label(c,String.format(Locale.GERMANY,"Aushub   %.2f m³",totalVolume),39,521,13,164,true);
@@ -91,8 +99,8 @@ final class ProjectPlanPdf {
                 if(profileAvailable()){
                     label(c,"Regelprofil",228,451,14,140,true);
                     view(c,activity.new Profile(),228,461,90,75);
-                    label(c,"Breite  "+metres(activity.w),328,480,12,185,false);
-                    label(c,"Tiefe    "+metres(activity.d),328,500,12,185,false);
+                    measurement(c,"Breite  "+metres(activity.w),328,480,12,185);
+                    measurement(c,"Tiefe   "+metres(activity.d),328,500,12,185);
                 }
                 if(!route.singleObjects.isEmpty()){
                     label(c,"Einzelobjekte · "+route.singleObjects.size(),525,451,14,275,true);
