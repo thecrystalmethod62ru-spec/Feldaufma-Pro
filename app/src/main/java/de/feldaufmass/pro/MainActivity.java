@@ -1771,10 +1771,10 @@ public class MainActivity extends Activity {
      soleChoice.setSelection(initialSole);
      if(geometry!=null&&geometry.soles.size()>1){fields.addView(sheetText("Grabensohle",13,true));fields.addView(soleChoice);}
      fields.addView(sheetText("Lage innerhalb der Grabensohle",13,false));
-     LinearLayout positions=new LinearLayout(this);fields.addView(positions);
+     LinearLayout solePositionButtons=new LinearLayout(this);fields.addView(solePositionButtons);
      for(int pos=-1;pos<=1;pos++){
       final int side=pos;Button button=new Button(this);button.setAllCaps(false);button.setText(pos<0?"Links":pos>0?"Rechts":"Mitte");
-      button.setTextColor(0xff28d5c7);button.setBackground(WorkspaceStyle.panelGlow(this));positions.addView(button,new LinearLayout.LayoutParams(0,-2,1));
+      button.setTextColor(0xff28d5c7);button.setBackground(WorkspaceStyle.panelGlow(this));solePositionButtons.addView(button,new LinearLayout.LayoutParams(0,-2,1));
       button.setOnClickListener(v->{try{
        double radius=number.applyAsDouble(diameterInput)/2000.0;
        int index=soleChoice.getSelectedItemPosition()-1;
