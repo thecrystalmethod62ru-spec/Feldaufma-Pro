@@ -76,9 +76,31 @@ public final class PipeLayoutView extends View {
     @Override protected void onDetachedFromWindow(){removeCallbacks(openProfileHold);super.onDetachedFromWindow();}
     public void setMove(Move move){this.move=move;}
     public PipeLayoutView(Context context){super(context);setBackgroundColor(android.graphics.Color.BLACK);setContentDescription("Rohrquerschnitt");}
+    private List<FillLayerOrder.Layer> fillLayers=new ArrayList<>();
+    void setFillLayers(List<FillLayerOrder.Layer> layers){
+        fillLayers=new ArrayList<>(layers);invalidate();
+    }
+    private ProfileMaterialRenderer.Pattern fillPattern(String material){
+        String name=material.toLowerCase(java.util.Locale.ROOT);
+        if(name.contains("asphalt"))return ProfileMaterialRenderer.Pattern.ASPHALT;
+        if(name.contains("sand"))return ProfileMaterialRenderer.Pattern.SAND;
+        if(name.contains("schotter")||name.contains("kies")||name.contains("frostschutz")||name.contains("tragschicht"))return ProfileMaterialRenderer.Pattern.GRAVEL;
+        return ProfileMaterialRenderer.Pattern.BACKFILL;
+    }
+    private void drawFillLayers(Canvas c,float left,float right,float bottom,float density){
+        double cursor=0;
+        for(FillLayerOrder.Layer layer:FillLayerOrder.resolve(fillLayers,depth)){
+            float yBottom=bottom-(float)(cursor*scale);cursor+=layer.thickness;
+            float yTop=bottom-(float)(cursor*scale);
+            if(yBottom<=yTop)continue;
+            texture(c,left,yTop,right,yBottom,fillPattern(layer.material));
+            p.setStyle(Paint.Style.STROKE);p.setColor(0xff607573);p.setStrokeWidth(Math.max(.6f,density*.5f));c.drawLine(left,yTop,right,yTop,p);
+            p.setStyle(Paint.Style.FILL);
+        }
+    }
     public void setLayoutData(List<PipeLayout.Pipe> pipes,double width,double depth){
         if(!Double.isFinite(width)||width<=0||!Double.isFinite(depth)||depth<=0)throw new IllegalArgumentException("Ungültige Grabenmaße");
-        this.pipes=new ArrayList<>(pipes);this.width=width;this.depth=depth;steppedProfile=null;invalidate();
+        this.pipes=new ArrayList<>(pipes);this.width=width;this.depth=depth;steppedProfile=null;fillLayers.clear();invalidate();
     }
     /** Material names reflect the layers of this cross-section, not project defaults. */
     String materialLegend(String surface){
@@ -103,8 +125,8 @@ public final class PipeLayoutView extends View {
             }
             bed=bedding>0;fill=depth-top-support-bedding>1e-8;
         }
-        if(fill)rows.add("Verfüllung");
-        if(bed)rows.add("Bettung");
+        if(fillLayers.isEmpty()){if(fill)rows.add("Verfüllung");if(bed)rows.add("Bettung");}
+        else for(FillLayerOrder.Layer layer:fillLayers)if(layer.thickness>0)rows.add(layer.material);
         if(stepped||civilProfile&&depth>top+support)rows.add("Anstehender Boden");
         if(!stepped&&civilProfile&&asphaltProfile&&top>0){
             rows.add("Asphaltschnitt");
@@ -223,6 +245,7 @@ public final class PipeLayoutView extends View {
                 c.drawLine(left,bedTop,right,bedTop,p);
             }
         }
+        if(!fillLayers.isEmpty())drawFillLayers(c,topLeft,topRight,bottom,density);
         c.restore();
         p.setColor(0xffeeeeee);p.setStrokeWidth(1.5f);c.drawLine(topLeft,top,topRight,top,p);
         p.setColor(0xffeeeeee);c.drawLine(topLeft,top,left,bottom,p);c.drawLine(topRight,top,right,bottom,p);c.drawLine(left,bottom,right,bottom,p);
