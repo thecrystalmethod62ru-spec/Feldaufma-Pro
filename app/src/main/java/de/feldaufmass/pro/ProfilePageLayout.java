@@ -24,6 +24,22 @@ final class ProfilePageLayout {
  private TextView sliderWidthValue,sliderDepthValue;
  private java.util.function.BiConsumer<Double,Double> dimensionCommit;
  private boolean syncingSliders;
+ private android.widget.SeekBar slopeSlider;
+ private TextView slopeValue,topWidthValue,excavationValue;
+ private java.util.function.DoubleConsumer slopeCommit;
+ void bindSlopeSlider(java.util.function.DoubleConsumer commit){slopeCommit=commit;syncSlopeSlider();}
+ private void syncSlopeSlider(){
+  if(slopeSlider==null)return;
+  slopeSlider.setProgress((int)Math.round(fullCross.slopeAngle())-45);
+  slopeSlider.setEnabled(slopeCommit!=null);
+  refreshSlopeValues();
+ }
+ private void refreshSlopeValues(){
+  if(slopeValue==null)return;
+  slopeValue.setText(String.format(java.util.Locale.GERMANY,"%.0f°",fullCross.slopeAngle()));
+  topWidthValue.setText(String.format(java.util.Locale.GERMANY,"%.2f m",TrenchGeometry.topWidth(fullCross.profileWidth(),fullCross.profileDepth(),fullCross.slopeAngle())));
+  excavationValue.setText(String.format(java.util.Locale.GERMANY,"%.3f m³",fullCross.excavationArea()));
+ }
  private boolean panelsCollapsed;
  private Button panelToggle;
  private double draftWidth,draftDepth;
@@ -44,12 +60,29 @@ final class ProfilePageLayout {
   sliderWidthValue=sheetText("—",11,true);sliderDepthValue=sheetText("—",11,true);
   widthSlider=dimensionSlider(parameterRows,"Breite",sliderWidthValue,600);
   depthSlider=dimensionSlider(parameterRows,"Tiefe",sliderDepthValue,800);
+  slopeValue=parameterRow(parameterRows,"Böschungswinkel");
+  slopeSlider=new android.widget.SeekBar(context);slopeSlider.setMax(45);slopeSlider.setProgress(45);
+  slopeSlider.setPadding(dp(6),0,dp(6),0);slopeSlider.setContentDescription("Böschungswinkel in Grad");
+  slopeSlider.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff28d5c7));
+  slopeSlider.setThumbTintList(android.content.res.ColorStateList.valueOf(0xff28d5c7));
+  slopeSlider.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff344849));
+  slopeSlider.setEnabled(false);parameterRows.addView(slopeSlider,new LinearLayout.LayoutParams(-1,dp(32)));
+  topWidthValue=parameterRow(parameterRows,"Breite oben");
+  excavationValue=parameterRow(parameterRows,"Aushub je Meter");
+  slopeSlider.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
+   public void onStartTrackingTouch(android.widget.SeekBar seek){}
+   public void onProgressChanged(android.widget.SeekBar seek,int progress,boolean user){
+    if(!user||slopeCommit==null)return;
+    fullCross.setSlopeAngle(45+progress);refreshSlopeValues();
+   }
+   public void onStopTrackingTouch(android.widget.SeekBar seek){if(slopeCommit!=null)slopeCommit.accept(fullCross.slopeAngle());}
+  });
   TextView widthValue=sliderWidthValue,depthValue=sliderDepthValue;
   TextView pipeValue=parameterRow(parameterRows,"Rohrdimension"),bedValue=parameterRow(parameterRows,"Bettung"),surfaceValue=parameterRow(parameterRows,"Oberbau");
   Runnable refreshValues=()->{
    widthValue.setText(String.format(java.util.Locale.GERMANY,"%.2f m",fullCross.profileWidth()));
    depthValue.setText(String.format(java.util.Locale.GERMANY,"%.2f m",fullCross.profileDepth()));
-   syncDimensionSliders();
+   syncDimensionSliders();syncSlopeSlider();
    java.util.List<PipeLayout.Pipe> pipes=fullCross.profilePipes();
    java.util.LinkedHashSet<String> names=new java.util.LinkedHashSet<>();
    double min=Double.POSITIVE_INFINITY,max=0;
@@ -313,7 +346,7 @@ final class ProfilePageLayout {
     double next=(progress+10)/100.0;
     if(bar==widthSlider)draftWidth=next;else draftDepth=next;
     value.setText(String.format(java.util.Locale.GERMANY,"%.2f m",next));
-    fullCross.setLayoutData(fullCross.profilePipes(),draftWidth,draftDepth);
+    fullCross.setLayoutData(fullCross.profilePipes(),draftWidth,draftDepth);refreshSlopeValues();
    }
    public void onStopTrackingTouch(android.widget.SeekBar seek){if(dimensionCommit!=null&&!syncingSliders)dimensionCommit.accept(draftWidth,draftDepth);}
   });
