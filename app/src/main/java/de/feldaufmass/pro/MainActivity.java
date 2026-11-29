@@ -1693,6 +1693,43 @@ public class MainActivity extends Activity {
    }catch(Exception ex){notice("Sohlenprofil konnte nicht gespeichert werden: "+ex.getMessage());}
    refreshFullProfile.run();
   });
+  fullCross.setSelection(pipeIndex->{
+   int chosen=selectedSection[0];
+   double[] range=chosen<0?null:ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
+   if(range==null){notice("Bitte zuerst einen vermessenen Abschnitt auswählen.");return;}
+   java.util.List<PipeLayout.Pipe> pipes=fullCross.profilePipes();
+   if(pipeIndex<0||pipeIndex>=pipes.size())return;
+   PipeLayout.Pipe old=pipes.get(pipeIndex);
+   double profileDepth=fullCross.profileDepth();
+   LinearLayout fields=page();
+   EditText horizontal=projectFormField(fields,"Horizontale Position ab Mitte (m)");
+   EditText axisDepth=projectFormField(fields,"Verlegetiefe bis Rohrachse (m)");
+   EditText minGap=projectFormField(fields,"Mindestabstand (m)");
+   EditText minCover=projectFormField(fields,"Mindestüberdeckung (m)");
+   for(EditText f:new EditText[]{horizontal,axisDepth,minGap,minCover})f.setInputType(12290);
+   horizontal.setText(String.format(java.util.Locale.GERMANY,"%.3f",old.offset));
+   axisDepth.setText(String.format(java.util.Locale.GERMANY,"%.3f",profileDepth-old.centerHeight()));
+   minGap.setText(String.format(java.util.Locale.GERMANY,"%.3f",old.minGap));
+   minCover.setText(String.format(java.util.Locale.GERMANY,"%.3f",old.minCover));
+   android.widget.CheckBox fixed=new android.widget.CheckBox(this);fixed.setText("Position fixieren");fixed.setChecked(old.fixed);fields.addView(fixed);
+   ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(fields);
+   android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle(old.name+" – Leitungslage").setView(scroll).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",null).create();
+   dialog.show();dialog.getButton(-1).setOnClickListener(v->{
+    try{
+     if(chosen!=selectedSection[0])throw new IllegalArgumentException("Abschnitt hat sich geändert.");
+     double offset=number(horizontal),axis=number(axisDepth),gap=number(minGap),cover=number(minCover);
+     double bed=profileDepth-axis-old.diameter/2;
+     if(!Double.isFinite(axis)||axis<old.diameter/2||bed<0)throw new IllegalArgumentException("Verlegetiefe außerhalb des Profils.");
+     if(old.fixed&&fixed.isChecked()&&(Math.abs(offset-old.offset)>0.00051||Math.abs(bed-old.bedding)>0.00051))throw new IllegalArgumentException("Position zuerst entsperren.");
+     pipes.set(pipeIndex,new PipeLayout.Pipe(old.name,offset,old.diameter,old.wall,bed,gap,cover,fixed.isChecked()));
+     PipeLayoutStore store=new PipeLayoutStore(getPreferences(0));
+     SteppedTrenchGeometry geometry=fullCross.steppedProfile();
+     if(geometry!=null)store.saveSteppedSection(range[0],range[1],geometry,pipes);
+     else store.saveSectionWithSlope(range[0],range[1],fullCross.profileWidth(),fullCross.profileDepth(),pipes,fullCross.slopeAngle());
+     dialog.dismiss();refreshFullProfile.run();updateFloatingCross.run();route.invalidate();
+    }catch(Exception ex){notice("Leitungslage: "+ex.getMessage());}
+   });
+  });
   fullCross.setMove((pipeIndex,offset,bedding)->{
    int index=selectedSection[0];
    double[] range=index<0?null:ProfileStationRange.resolve(index,k->route.vertices.get(k).metres);
