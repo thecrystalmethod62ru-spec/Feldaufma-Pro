@@ -146,7 +146,6 @@ public final class PipeLayoutView extends View {
         }
         else if(fillLayers.isEmpty()){if(fill)rows.add("Verfüllung");if(bed)rows.add("Bettung");}
         else for(FillLayerOrder.Layer layer:fillLayers)if(layer.thickness>0)rows.add(layer.material);
-        if(stepped||civilProfile&&depth>top+support)rows.add("Anstehender Boden");
         if(!stepped&&civilProfile&&asphaltProfile&&top>0){
             rows.add("Asphaltschnitt");
             if(cutLeft>0||cutRight>0)rows.add("Rückschnitt");
@@ -371,7 +370,11 @@ public final class PipeLayoutView extends View {
         annotations.dimension(c,depthX,top,depthX,bottom,depth);
         if(civilProfile&&getWidth()/density>=280&&getHeight()/density>=220){
             float fillTop=top+(float)(Math.min(depth,deck+base)*scale);
-            if(beddingTop-fillTop>18*density)annotations.leader(c,"Verfüllung",right-4*density,(fillTop+beddingTop)/2,right+12*density,(fillTop+beddingTop)/2,0xffeeeeee);
+            if(beddingTop-fillTop>18*density){
+                float fillY=(fillTop+beddingTop)/2;
+                float fillEdge=right+(topRight-right)*(bottom-fillY)/Math.max(1f,bottom-top);
+                annotations.leader(c,"Verfüllung",fillEdge-4*density,fillY,fillEdge+12*density,fillY,0xffeeeeee);
+            }
             if(bottom-beddingTop>3*density)annotations.leader(c,String.format(java.util.Locale.GERMANY,"Bettung %.2f m",(bottom-beddingTop)/scale),right-4*density,(beddingTop+bottom)/2,right+12*density,bottom-4*density,0xffeeeeee);
         }
         int[] colors={0xffeeeeee,0xffd4ab35,0xff398b75,0xff9567b8};
