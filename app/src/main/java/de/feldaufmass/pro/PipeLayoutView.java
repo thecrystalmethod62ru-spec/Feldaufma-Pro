@@ -21,10 +21,17 @@ public final class PipeLayoutView extends View {
     private double cutLeft,cutRight,deck,base;
     private int surfaceColor=0xff777777;
     private boolean civilProfile;
+    private SteppedTrenchGeometry steppedProfile;
+    void setSteppedProfile(SteppedTrenchGeometry geometry){
+        steppedProfile=geometry;
+        if(geometry!=null){width=geometry.bottomWidth();depth=geometry.maxDepth();slopeAngle=geometry.leftAngle;}
+        invalidate();
+    }
+    SteppedTrenchGeometry steppedProfile(){return steppedProfile;}
     private double slopeAngle=TrenchGeometry.DEFAULT_ANGLE;
     public void setSlopeAngle(double angle){TrenchGeometry.sideRun(0,angle);slopeAngle=angle;invalidate();}
     public double slopeAngle(){return slopeAngle;}
-    public double excavationArea(){return TrenchGeometry.area(width,depth,slopeAngle);}
+    public double excavationArea(){return steppedProfile==null?TrenchGeometry.area(width,depth,slopeAngle):steppedProfile.area();}
     private boolean asphaltProfile;
     public void setAsphaltProfile(boolean asphalt){asphaltProfile=asphalt;invalidate();}
     public void setCivilProfile(double left,double right,double deck,double base,int color){
@@ -44,7 +51,7 @@ public final class PipeLayoutView extends View {
     public PipeLayoutView(Context context){super(context);setBackgroundColor(android.graphics.Color.BLACK);setContentDescription("Rohrquerschnitt");}
     public void setLayoutData(List<PipeLayout.Pipe> pipes,double width,double depth){
         if(!Double.isFinite(width)||width<=0||!Double.isFinite(depth)||depth<=0)throw new IllegalArgumentException("Ungültige Grabenmaße");
-        this.pipes=new ArrayList<>(pipes);this.width=width;this.depth=depth;invalidate();
+        this.pipes=new ArrayList<>(pipes);this.width=width;this.depth=depth;steppedProfile=null;invalidate();
     }
     double profileWidth(){return width;}
     double profileDepth(){return depth;}
@@ -63,6 +70,7 @@ public final class PipeLayoutView extends View {
         float pad=Math.min(32*density,Math.min(getWidth(),getHeight())*.14f);
         boolean technicalSheet=civilProfile&&getWidth()/density>=280&&getHeight()/density>=200;
         if(getWidth()<=0||getHeight()<=0)return;
+        if(steppedProfile!=null&&steppedProfile.soles.size()>1){drawSteppedProfile(c,density,pad,technicalSheet);return;}
         double run=civilProfile?TrenchGeometry.sideRun(depth,slopeAngle):0;
         double leftExtent=width/2+run+cutLeft,rightExtent=width/2+run+cutRight,above=depth;
         for(PipeLayout.Pipe pipe:pipes){leftExtent=Math.max(leftExtent,-pipe.offset+pipe.diameter/2);rightExtent=Math.max(rightExtent,pipe.offset+pipe.diameter/2);above=Math.max(above,pipe.bedding+pipe.diameter);}
@@ -203,6 +211,52 @@ public final class PipeLayoutView extends View {
             }
         }
     }
+    private void drawSteppedProfile(Canvas c,float density,float pad,boolean technicalSheet){
+        SteppedTrenchGeometry g=steppedProfile;
+        scale=(float)Math.min((getWidth()-2*pad)/g.topWidth(),(getHeight()-3*pad)/g.maxDepth());
+        if(!Float.isFinite(scale)||scale<=0)return;
+        float origin=(getWidth()-(float)(g.topWidth()*scale))/2+(float)(g.leftRun()*scale);
+        float top=pad,bottomY=top+(float)(g.maxDepth()*scale);
+        cx=origin+(float)(g.bottomWidth()*scale/2);bottom=bottomY;
+        android.graphics.Path outline=new android.graphics.Path();boolean first=true;
+        for(double[] point:g.outline()){
+            float x=origin+(float)(point[0]*scale),y=top+(float)(point[1]*scale);
+            if(first){outline.moveTo(x,y);first=false;}else outline.lineTo(x,y);
+        }
+        outline.close();
+        float left=origin-(float)(g.leftRun()*scale),right=origin+(float)((g.bottomWidth()+g.rightRun())*scale);
+        ProfileMaterialRenderer.drawGroundContext(c,p,getWidth(),getHeight(),density,4*density,top,getWidth()-4*density,bottomY);
+        c.save();c.clipPath(outline);
+        texture(c,left,top,right,bottomY,ProfileMaterialRenderer.Pattern.BACKFILL);
+        float deckY=top+(float)(Math.min(g.maxDepth(),deck)*scale),baseY=top+(float)(Math.min(g.maxDepth(),deck+base)*scale);
+        texture(c,left,top,right,deckY,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);
+        texture(c,left,deckY,right,baseY,ProfileMaterialRenderer.Pattern.GRAVEL);
+        c.restore();
+        p.setColor(0xffcbd6d5);p.setStrokeWidth(Math.max(.7f,density*.7f));
+        c.drawLine(4*density,top,getWidth()-4*density,top,p);
+        p.setColor(0xff28d5c7);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1f,density));c.drawPath(outline,p);p.setStyle(Paint.Style.FILL);
+        p.setTextSize(10*getResources().getDisplayMetrics().scaledDensity);
+        annotations.dimension(c,left,top-pad*.4f,right,top-pad*.4f,g.topWidth());
+        double x=0;
+        for(int i=0;i<g.soles.size();i++){
+            SteppedTrenchGeometry.Sole sole=g.soles.get(i);
+            float a=origin+(float)(x*scale),b=a+(float)(sole.width*scale),y=top+(float)(sole.depth*scale);
+            annotations.dimension(c,a,y+10*density,b,y+10*density,sole.width);
+            String label=String.format(java.util.Locale.GERMANY,"S%d · %.2f m",i+1,sole.depth);
+            annotations.drawLabel(c,label,(a+b-p.measureText(label))/2,Math.max(top+12*density,y-7*density),0xffeeeeee);
+            x+=sole.width;
+        }
+        // Existing pipes retain their absolute height above the deepest datum.
+        // Mark pipes outside the excavation rather than silently relocating them.
+        for(int i=0;i<pipes.size();i++){
+            PipeLayout.Pipe pipe=pipes.get(i);float px=cx+(float)(pipe.offset*scale),py=bottomY-(float)(pipe.centerHeight()*scale),radius=(float)(pipe.diameter*scale/2);
+            android.graphics.Path circle=new android.graphics.Path();circle.addCircle(px,py,radius,android.graphics.Path.Direction.CW);
+            android.graphics.Path outside=new android.graphics.Path(circle);outside.op(outline,android.graphics.Path.Op.DIFFERENCE);
+            boolean conflict=!outside.isEmpty();
+            p.setColor(conflict?0xffd32f2f:0xff28d5c7);c.drawCircle(px,py,radius,p);p.setColor(0xff080c0d);c.drawCircle(px,py,Math.max(0,radius-(float)(pipe.wall*scale)),p);
+            annotations.drawLabel(c,pipe.name,px-p.measureText(pipe.name)/2,py-radius-3*density,conflict?0xffff8a80:0xffeeeeee);
+        }
+    }
     private int hit(float x,float y){
         int best=-1;double distance=Double.POSITIVE_INFINITY;
         if(scale<=0)return best;
@@ -214,6 +268,7 @@ public final class PipeLayoutView extends View {
         return best;
     }
     @Override public boolean onTouchEvent(MotionEvent event){
+        if(steppedProfile!=null&&steppedProfile.soles.size()>1)return false;
         switch(event.getActionMasked()){
             case MotionEvent.ACTION_DOWN:
                 dragged=hit(event.getX(),event.getY());startX=event.getX();startY=event.getY();dragScale=scale;dragCx=cx;dragBottom=bottom;moving=false;
