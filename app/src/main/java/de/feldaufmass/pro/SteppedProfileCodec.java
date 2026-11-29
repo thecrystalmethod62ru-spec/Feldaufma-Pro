@@ -17,17 +17,17 @@ final class SteppedProfileCodec {
             JSONArray items=row.getJSONArray(KEY);
             for(int i=0;i<items.length();i++){
                 JSONObject item=items.getJSONObject(i);
-                soles.add(new SteppedTrenchGeometry.Sole(item.getDouble("width"),item.getDouble("depth"),item.optDouble("bedding",0)));
+                soles.add(new SteppedTrenchGeometry.Sole(item.optString("id","legacy-sole-"+i),item.getDouble("width"),item.getDouble("depth"),item.optDouble("bedding",0)));
             }
         }else{
-            soles.add(new SteppedTrenchGeometry.Sole(row.getDouble("width"),row.getDouble("depth")));
+            soles.add(new SteppedTrenchGeometry.Sole("legacy-sole-0",row.getDouble("width"),row.getDouble("depth"),0));
         }
         return new SteppedTrenchGeometry(soles,row.optDouble("leftSlopeAngle",angle),row.optDouble("rightSlopeAngle",angle));
     }
     static JSONObject write(JSONObject row,SteppedTrenchGeometry geometry) throws JSONException {
         JSONArray items=new JSONArray();
         for(SteppedTrenchGeometry.Sole sole:geometry.soles){
-            items.put(new JSONObject().put("width",sole.width).put("depth",sole.depth).put("bedding",sole.bedding));
+            items.put(new JSONObject().put("id",sole.id).put("width",sole.width).put("depth",sole.depth).put("bedding",sole.bedding));
         }
         return row.put(KEY,items)
             .put("width",geometry.bottomWidth()).put("depth",geometry.maxDepth())
