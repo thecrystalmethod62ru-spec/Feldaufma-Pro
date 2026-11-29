@@ -1744,7 +1744,8 @@ public class MainActivity extends Activity {
             org.json.JSONArray updated=new org.json.JSONArray(surfaceSnapshot);
             for(double[] target:targets){int found=-1;for(int j=0;j<updated.length();j++){org.json.JSONObject row=updated.getJSONObject(j);if(Math.abs(row.optDouble("from")-target[0])<1e-6&&Math.abs(row.optDouble("to")-target[1])<1e-6){found=j;break;}}
              if(found<0||!Double.isFinite(updated.getJSONObject(found).optDouble("width"))||Math.abs(updated.getJSONObject(found).optDouble("width")-src.optDouble("width"))>1e-6)throw new IllegalArgumentException("Zieloberbau fehlt oder Grabenbreite weicht ab.");
-             updated.put(found,new org.json.JSONObject(src.toString()).put("from",target[0]).put("to",target[1]));
+             org.json.JSONObject dst=updated.getJSONObject(found);
+             for(String key:new String[]{"surface","left","right","cutWidth","topThickness","baseThickness"}){if(src.has(key))dst.put(key,src.get(key));else dst.remove(key);}
             }
             if(!getPreferences(0).edit().putString("segments",updated.toString()).commit())throw new IllegalStateException("Oberbau konnte nicht gespeichert werden.");
             segments=updated;showSegments();refreshStationLayers();
