@@ -893,6 +893,21 @@ final class RouteSketch extends View {
   c.drawBitmap(underlay,null,new android.graphics.RectF(x,y,x+w,y+h),underlayPaint);
   c.restore();
  }
+ /** The track draws individual projected points; the reference draws only consecutive pairs. */
+ private boolean hasDrawableGps(JSONArray rows,boolean requirePair){
+  if(rows.length()==0)return false;
+  GpsTransform transform=gpsTransform(-1);
+  if(transform==null)return false;
+  boolean previous=false;
+  for(int i=0;i<rows.length();i++){
+   JSONObject row=rows.optJSONObject(i);
+   PointF projected=row==null?null:transform.project(row.optDouble("lat"),row.optDouble("lon"));
+   boolean valid=projected!=null;
+   if(valid&&(!requirePair||previous))return true;
+   previous=valid;
+  }
+  return false;
+ }
  java.util.LinkedHashMap<String,Integer> legendEntries(){
   java.util.LinkedHashMap<String,Integer> entries=new java.util.LinkedHashMap<>();
   if(layerVisible(LAYER_ROUTE)&&vertices.size()>1)entries.put("Trasse",printPlan?0xff174dcc:0xff13665f);
@@ -923,8 +938,8 @@ final class RouteSketch extends View {
    org.json.JSONObject o=stationObjects.optJSONObject(j);if(o!=null&&objectFootprint(o)!=null)entries.put(o.optString("type","Objekt"),0xffa65e19);
   }
   if(layerVisible(LAYER_OBJECTS))for(SingleObject o:singleObjects)entries.put(o.type,darkPalette()?0xffffb267:0xff884208);
-  if(layerVisible(LAYER_GPS_TRACK)&&independentGpsTrack.length()>0)entries.put("GPS-Aufzeichnung",0xff35b9ff);
-  if(layerVisible(LAYER_GPS_REFERENCE)&&importedGpsReference.length()>0)entries.put("GPS-Referenz",0xffeab54d);
+  if(layerVisible(LAYER_GPS_TRACK)&&hasDrawableGps(independentGpsTrack,false))entries.put("GPS-Aufzeichnung",0xff35b9ff);
+  if(layerVisible(LAYER_GPS_REFERENCE)&&hasDrawableGps(importedGpsReference,true))entries.put("GPS-Referenz",0xffeab54d);
   for(Vertex v:vertices){
    if(layerVisible(LAYER_GPS)&&Double.isFinite(v.latitude)&&Double.isFinite(v.longitude))entries.put("GPS-Punkt",0xff4285ef);
    if(layerVisible(LAYER_PHOTOS)&&v.photos.length()>0)entries.put("Foto",0xff536c80);
