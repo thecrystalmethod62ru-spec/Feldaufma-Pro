@@ -144,7 +144,7 @@ final class ProfilePageLayout {
   sectionList.removeAllViews();
   if(labels.isEmpty()){sectionList.addView(sheetText("Keine Abschnitte vorhanden",11,false));}
   for(int i=0;i<labels.size();i++){
-   final int index=i;Button row=new Button(context);row.setText(labels.get(i));catalogRow(row,i==selected);profileIndicator(row,i==selected);
+   final int index=i;Button row=new Button(context);row.setText(labels.get(i));sectionSelectionRow(row,i==selected);
    sectionList.addView(row,catalogParams(36));row.setOnClickListener(v->choose.accept(index));
   }
   catalogShortcut.setOnClickListener(v->{
@@ -197,6 +197,41 @@ final class ProfilePageLayout {
    @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
   };
   indicator.setBounds(0,0,dp(14),dp(14));button.setCompoundDrawables(indicator,null,null,null);button.setCompoundDrawablePadding(dp(4));
+ }
+ private void sectionSelectionRow(Button b,boolean selected){
+  configureAction(b);b.setTextSize(12);b.setIncludeFontPadding(false);b.setSingleLine(true);b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+  b.setGravity(android.view.Gravity.CENTER_VERTICAL|android.view.Gravity.START);b.setPadding(dp(8),0,dp(8),0);
+  android.graphics.drawable.Drawable background=new android.graphics.drawable.Drawable(){
+   final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+   @Override public void draw(android.graphics.Canvas canvas){
+    if(!selected)return;
+    android.graphics.Rect r=getBounds();p.setStyle(android.graphics.Paint.Style.FILL);p.setColor(0xff0b1c1c);canvas.drawRect(r,p);
+    p.setColor(0xff28d5c7);p.setStrokeWidth(Math.max(1f,context.getResources().getDisplayMetrics().density*.8f));
+    float inset=p.getStrokeWidth()/2f;
+    canvas.drawLine(r.left,r.top+inset,r.right,r.top+inset,p);
+    canvas.drawLine(r.left,r.bottom-inset,r.right,r.bottom-inset,p);
+   }
+   @Override public void setAlpha(int alpha){p.setAlpha(alpha);}
+   @Override public void setColorFilter(android.graphics.ColorFilter filter){p.setColorFilter(filter);}
+   @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+  };
+  b.setBackgroundTintList(null);
+  b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3328d5c7),background,new android.graphics.drawable.ColorDrawable(Color.WHITE)));
+  b.setTextColor(selected?0xff28d5c7:0xffe6efee);b.setSelected(selected);
+  android.graphics.drawable.Drawable mark=new android.graphics.drawable.Drawable(){
+   final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+   @Override public void draw(android.graphics.Canvas canvas){
+    canvas.save();canvas.translate(getBounds().left,getBounds().top);canvas.scale(getBounds().width()/16f,getBounds().height()/16f);
+    p.setColor(selected?0xff28d5c7:0xff526564);p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(1.4f);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+    android.graphics.Path path=new android.graphics.Path();
+    if(selected){path.moveTo(2,8);path.lineTo(6,12);path.lineTo(14,4);}else{path.moveTo(6,4);path.lineTo(10,8);path.lineTo(6,12);}
+    canvas.drawPath(path,p);canvas.restore();
+   }
+   @Override public void setAlpha(int alpha){p.setAlpha(alpha);}
+   @Override public void setColorFilter(android.graphics.ColorFilter filter){p.setColorFilter(filter);}
+   @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+  };
+  mark.setBounds(0,0,dp(14),dp(14));b.setCompoundDrawables(null,null,mark,null);b.setCompoundDrawablePadding(dp(6));
  }
  private void catalogRow(Button b,boolean selected){
   configureAction(b);b.setTextSize(10);b.setIncludeFontPadding(false);b.setSingleLine(false);b.setMaxLines(2);b.setEllipsize(android.text.TextUtils.TruncateAt.END);
