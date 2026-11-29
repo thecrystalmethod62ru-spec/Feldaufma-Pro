@@ -6684,7 +6684,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    PipeLayoutView view=new PipeLayoutView(this);
    view.setLayoutData(pipes,g.bottomWidth(),g.maxDepth());
    view.setSlopeAngle(g.leftAngle);
-   if(row.has(SteppedProfileCodec.KEY))view.setSteppedProfile(g);
+   view.setSteppedProfile(g);
    org.json.JSONObject seg=findSurfaceSection(row);
    String type=seg==null?covering:seg.optString("surface",covering);
    view.setAsphaltProfile("Asphalt".equals(type));
