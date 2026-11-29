@@ -143,5 +143,34 @@ public final class PipeLayoutStore {
         JSONArray next=FillSectionCodec.apply(current,templates);
         if(!prefs.edit().putString(SECTION_KEY,next.toString()).commit())throw new IllegalStateException("Schichtaufbau konnte nicht gespeichert werden");
     }
+    /** Copy stored cross-section geometry and fill stacks, preserving destination station ranges.
+     * Utility bindings and surface sections are deliberately not transferred.
+     */
+    synchronized void copySectionProfile(double from,double to,List<double[]> targets,String expectedSections) throws JSONException {
+        JSONArray current=sections();
+        if(!current.toString().equals(expectedSections))throw new IllegalStateException("Abschnitte wurden geändert. Bitte erneut öffnen.");
+        JSONObject source=null;
+        for(int i=0;i<current.length();i++){
+            JSONObject row=current.getJSONObject(i);
+            if(Math.abs(row.getDouble("from")-from)<1e-6&&Math.abs(row.getDouble("to")-to)<1e-6){source=row;break;}
+        }
+        if(source==null)throw new IllegalArgumentException("Quellprofil nicht gespeichert");
+        JSONArray next=new JSONArray(current.toString());
+        for(double[] target:targets){
+            if(target==null||target.length!=2||!Double.isFinite(target[0])||!Double.isFinite(target[1])||target[0]<0||target[1]<=target[0])throw new IllegalArgumentException("Ungültiger Zielabschnitt");
+            if(Math.abs(target[0]-from)<1e-6&&Math.abs(target[1]-to)<1e-6)continue;
+            int replace=-1;
+            for(int i=0;i<next.length();i++){
+                JSONObject row=next.getJSONObject(i);double a=row.getDouble("from"),b=row.getDouble("to");
+                if(Math.abs(a-target[0])<1e-6&&Math.abs(b-target[1])<1e-6){replace=i;continue;}
+                if(target[0]<b-1e-6&&target[1]>a+1e-6)throw new IllegalArgumentException("Zielabschnitt überschneidet vorhandenes Profil");
+            }
+            JSONObject copy=new JSONObject(source.toString()).put("from",target[0]).put("to",target[1]);
+            JSONArray pipes=copy.getJSONArray("pipes");
+            for(int i=0;i<pipes.length();i++)pipes.getJSONObject(i).remove("utilityId");
+            if(replace<0)next.put(copy);else next.put(replace,copy);
+        }
+        if(!prefs.edit().putString(SECTION_KEY,next.toString()).commit())throw new IllegalStateException("Profilübertragung fehlgeschlagen");
+    }
     public JSONArray sections() throws JSONException {return new JSONArray(prefs.getString(SECTION_KEY,"[]"));}
 }
