@@ -1725,13 +1725,21 @@ public class MainActivity extends Activity {
       java.util.List<double[]> targets=new java.util.ArrayList<>();
       for(int k=0;k<checked.length;k++)if(checked[k])targets.add(ranges.get(k));
       if(targets.isEmpty()){notice("Keine Zielabschnitte ausgewählt.");return;}
-      new android.app.AlertDialog.Builder(this).setTitle("Zielprofile ersetzen?")
-       .setMessage("Geometrie, Leitungsquerschnitte und Grabenverfüllung werden für "+targets.size()+" Abschnitte ersetzt. Oberbau bleibt unverändert. Leitungszuordnungen werden nicht kopiert.")
-       .setNegativeButton("Abbrechen",null).setPositiveButton("Übertragen",(confirm,which)->{
-        try{if(source!=selectedSection[0])throw new IllegalStateException("Quellabschnitt erneut auswählen.");
-         store.copySectionProfile(origin[0],origin[1],targets,snapshot);
-         refreshMainQuantities();refreshFullProfile.run();updateFloatingCross.run();route.invalidate();notice("Profile übertragen.");
-        }catch(Exception ex){notice("Profilübertragung: "+ex.getMessage());}
+      String[] modes={"Gesamtes Grabenprofil","Leitungen und Kabel","Grabenverfüllung","Leitungen und Grabenverfüllung"};
+      int[] mode={0};
+      new android.app.AlertDialog.Builder(this).setTitle("Profilbestandteile auswählen")
+       .setSingleChoiceItems(modes,0,(dialog,index)->mode[0]=index)
+       .setNegativeButton("Abbrechen",null).setPositiveButton("Weiter",(choice,unused)->{
+        int selectedMode=mode[0];
+        new android.app.AlertDialog.Builder(this).setTitle("Zielprofile ersetzen?")
+         .setMessage(modes[selectedMode]+" für "+targets.size()+" Abschnitte übertragen? Oberbau bleibt unverändert. Bei Leitungsübertragung werden Leitungszuordnungen nicht kopiert. Teilübertragung erfordert übereinstimmende Grabengeometrie.")
+         .setNegativeButton("Abbrechen",null).setPositiveButton("Übertragen",(confirm,which)->{
+          try{if(source!=selectedSection[0])throw new IllegalStateException("Quellabschnitt erneut auswählen.");
+           if(selectedMode==0)store.copySectionProfile(origin[0],origin[1],targets,snapshot);
+           else store.copySectionComponents(origin[0],origin[1],targets,snapshot,selectedMode==1||selectedMode==3,selectedMode==2||selectedMode==3);
+           refreshMainQuantities();refreshFullProfile.run();updateFloatingCross.run();route.invalidate();notice("Profile übertragen.");
+          }catch(Exception ex){notice("Profilübertragung: "+ex.getMessage());}
+         }).show();
        }).show();
      }).show();
    }catch(Exception ex){notice("Profilübertragung: "+ex.getMessage());}
