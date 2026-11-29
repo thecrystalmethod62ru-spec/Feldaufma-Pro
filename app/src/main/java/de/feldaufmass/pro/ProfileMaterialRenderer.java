@@ -13,18 +13,9 @@ final class ProfileMaterialRenderer {
         if(r<=l||b<=t)return;
         c.save();c.clipRect(l,t,r,b);
         p.setStyle(Paint.Style.FILL);p.setColor(0xff080c0d);c.drawRect(l,t,r,b,p);
-        float step=12*d;
-        for(int row=(int)Math.floor(t/step);row*step<b;row++)for(int col=(int)Math.floor(l/step);col*step<r;col++){
-            int hash=(row*73856093)^(col*19349663);
-            float x=(col+.15f+((hash>>>4)&7)*.09f)*step;
-            float y=(row+.15f+((hash>>>8)&7)*.09f)*step;
-            p.setStyle(Paint.Style.FILL);p.setColor(0xff424a4b);c.drawCircle(x,y,Math.max(.5f,.38f*d),p);
-            if((hash&15)==0){
-                p.setStyle(Paint.Style.STROKE);p.setColor(0xff657071);p.setStrokeWidth(Math.max(.6f,.55f*d));
-                android.graphics.Path stone=new android.graphics.Path();
-                stone.moveTo(x-3*d,y);stone.lineTo(x-1*d,y-2*d);stone.lineTo(x+3*d,y-2.5f*d);stone.lineTo(x+4*d,y);stone.lineTo(x+1*d,y+2*d);stone.close();c.drawPath(stone,p);
-            }
-        }
+        float step=9*d;
+        p.setStyle(Paint.Style.STROKE);p.setColor(0xff304344);p.setStrokeWidth(Math.max(.5f,.6f*d));
+        for(float k=(float)Math.floor((l+t)/step)*step;k<r+b;k+=step)c.drawLine(k-b,b,k-t,t,p);
         p.setStyle(Paint.Style.FILL);c.restore();
     }
 
@@ -33,7 +24,7 @@ final class ProfileMaterialRenderer {
         if(r<=l||b<=t)return;
         p.setStyle(Paint.Style.FILL);p.setColor(pattern==Pattern.ASPHALT?0xff171c20:pattern==Pattern.GRAVEL?0xff101619:0xff080c0d);c.drawRect(l,t,r,b,p);
         c.save();c.clipRect(l,t,r,b);
-        p.setColor(pattern==Pattern.NATIVE_SOIL?0xffb0b0b0:pattern==Pattern.BACKFILL?0xff929292:0xffd0d0d0);p.setStrokeWidth(Math.max(0.7f,d*.65f));
+        p.setColor(pattern==Pattern.NATIVE_SOIL?0xff304344:pattern==Pattern.BACKFILL?0xff929292:0xffd0d0d0);p.setStrokeWidth(Math.max(0.7f,d*.65f));
         boolean asphalt=pattern==Pattern.ASPHALT;
         boolean nativeSoil=pattern==Pattern.NATIVE_SOIL;
         boolean gravel=pattern==Pattern.GRAVEL;
