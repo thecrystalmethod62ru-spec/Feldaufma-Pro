@@ -96,6 +96,40 @@ public final class PipeLayoutView extends View {
     private void texture(Canvas c,float l,float t,float r,float b,ProfileMaterialRenderer.Pattern pattern){
         ProfileMaterialRenderer.draw(c,p,getWidth(),getHeight(),getResources().getDisplayMetrics().density,l,t,r,b,pattern);
     }
+    private final java.util.Map<String,UtilityProtection> utilityProtectionById=new java.util.HashMap<>();
+    void setUtilityProtection(java.util.List<StationedUtility> utilities){
+        utilityProtectionById.clear();
+        for(StationedUtility u:utilities)utilityProtectionById.put(u.id,u.protection);
+        invalidate();
+    }
+    private void drawUtilityProtection(Canvas c,PipeLayout.Pipe pipe,float x,float crown,float density,android.graphics.Path trench){
+        UtilityProtection protection=utilityProtectionById.get(pipe.utilityId);
+        if(protection==null)return;
+        Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        c.save();c.clipPath(trench);
+        for(int type=0;type<2;type++){
+            int count=type==0?protection.bands:protection.plateRows;
+            double width=type==0?protection.bandWidth:protection.plateWidth;
+            double clearance=type==0?protection.bandClearance:protection.plateClearance;
+            double offset=type==0?protection.bandOffset:protection.plateOffset;
+            float y=crown-(float)(clearance*scale);
+            for(int i=0;i<count;i++){
+                float center=x+(float)((offset+(i-(count-1)/2.0)*width)*scale);
+                float half=(float)(width*scale/2);
+                if(type==0){
+                    paint.setColor(0xffeab83c);paint.setStrokeWidth(Math.max(1,density));paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{4*density,2*density},0));
+                    c.drawLine(center-half,y,center+half,y,paint);
+                }else{
+                    paint.setPathEffect(null);paint.setStyle(Paint.Style.FILL);paint.setColor(0xffbc6555);
+                    float height=(float)(protection.plateThickness*scale);
+                    c.drawRect(center-half,y-height,center+half,y,paint);
+                    paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(.7f,density*.5f));paint.setColor(0xffe9b9ae);
+                    c.drawRect(center-half,y-height,center+half,y,paint);
+                }
+            }
+        }
+        c.restore();
+    }
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);
         annotations.begin(getWidth(),getHeight(),getResources().getDisplayMetrics().density);
@@ -223,6 +257,7 @@ public final class PipeLayoutView extends View {
             if(inner>0)c.drawCircle(x,y,inner,p);
             p.setStyle(Paint.Style.FILL);
             if(technicalSheet){p.setColor(0xff949d9d);p.setStrokeWidth(Math.max(.7f,density*.5f));float axis=Math.min(r*.55f,5*density);c.drawLine(x-axis,y,x+axis,y,p);c.drawLine(x,y-axis,x,y+axis,p);}
+            drawUtilityProtection(c,pipe,x,y-r,density,trench);
             String label=pipe.name+(pipe.fixed?" [fix]":"");
             if(technicalSheet)annotations.leader(c,label,x+r,y,right+12*density,y-r-4*density,conflict?0xffff8a80:0xffeeeeee);
             else annotations.drawLabel(c,label,x-p.measureText(label)/2,y-r-4,conflict?0xffff8a80:0xffeeeeee);
