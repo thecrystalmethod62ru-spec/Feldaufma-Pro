@@ -97,6 +97,18 @@ public class UiScreenshotTest {
  @Test public void normalLandscape() throws Exception {editor(false,true,"03-normal-landscape");}
  @Test public void fullPortrait() throws Exception {editor(true,false,"04-full-portrait");}
  @Test public void fullLandscape() throws Exception {editor(true,true,"05-full-landscape");}
+ private int visibleDimensionSliders(android.view.View view){
+  int count=0;
+  if(view instanceof android.widget.SeekBar){
+   CharSequence label=view.getContentDescription();
+   if(("Breite in Metern".contentEquals(label==null?"":label)||"Tiefe in Metern".contentEquals(label==null?"":label))&&view.isShown()&&view.isEnabled())count++;
+  }
+  if(view instanceof android.view.ViewGroup){
+   android.view.ViewGroup group=(android.view.ViewGroup)view;
+   for(int i=0;i<group.getChildCount();i++)count+=visibleDimensionSliders(group.getChildAt(i));
+  }
+  return count;
+ }
  private boolean visibleProfile(android.view.View view){
   if(view instanceof PipeLayoutView){
    android.graphics.Rect bounds=new android.graphics.Rect();
@@ -148,7 +160,7 @@ public class UiScreenshotTest {
     InstrumentationRegistry.getInstrumentation().waitForIdleSync();
     scenario.onActivity(a->{
      for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews()){
-      if(root.hasWindowFocus()&&visibleButton(root,"Zeichnungsebene")!=null&&visibleProfile(root)&&visibleButton(root,"Katalog")!=null){visible[0]=true;break;}
+      if(root.hasWindowFocus()&&visibleButton(root,"Zeichnungsebene")!=null&&visibleProfile(root)&&visibleButton(root,"Abschnitte")!=null){visible[0]=true;break;}
      }
     });
     if(!visible[0])android.os.SystemClock.sleep(250);
@@ -158,9 +170,11 @@ public class UiScreenshotTest {
    scenario.onActivity(a->{
     boolean stillVisible=false;
     for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews()){
-     if(root.hasWindowFocus()&&visibleButton(root,"Zeichnungsebene")!=null&&visibleProfile(root)&&visibleButton(root,"Katalog")!=null){stillVisible=true;break;}
+     if(root.hasWindowFocus()&&visibleButton(root,"Zeichnungsebene")!=null&&visibleProfile(root)&&visibleButton(root,"Abschnitte")!=null){stillVisible=true;break;}
     }
     assertTrue("Regelprofil must remain foreground during capture",stillVisible);
+    int sliders=0;for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews())if(root.hasWindowFocus())sliders+=visibleDimensionSliders(root);
+    assertEquals("Both interactive trench dimension sliders must exist",2,sliders);
    });
   }
  }
