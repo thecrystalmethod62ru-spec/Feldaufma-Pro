@@ -6421,6 +6421,7 @@ for(int j=0;j<route.surfaceSections.length();j++){
    }
    if(trenchWidth>0||widths.length()>0)try{
     org.json.JSONArray rows=new org.json.JSONArray(getPreferences(0).getString("metricVerbauSections","[]"));
+    boolean shoringDrawn=false;
     double station=0;
     p.setColor(0xffa65e19);p.setStrokeWidth(.8f);
     for(int i=1;i<route.vertices.size();i++){
@@ -6442,12 +6443,13 @@ for(int j=0;j<route.surfaceSections.length();j++){
         double offset=(side==0?1:-1)*bw/(2*factor),nx=dy/n*offset,ny=-dx/n*offset;
         double t1=(start-station)/len,t2=(end-station)/len;
         c.drawLine((float)(40+(a.point.x+dx*t1+nx-minX)*unit),(float)(85+(a.point.y+dy*t1+ny-minY)*unit),(float)(40+(a.point.x+dx*t2+nx-minX)*unit),(float)(85+(a.point.y+dy*t2+ny-minY)*unit),p);
+        shoringDrawn=true;
        }
       }
      }
      station+=len;
     }
-    if(rows.length()>0){p.setTextSize(10);c.drawText("Braun: Verbau an Grabenkante (symbolisch)",36,height-65,p);}
+    if(shoringDrawn){p.setTextSize(10);c.drawText("Braun: Verbau an Grabenkante (symbolisch)",36,height-65,p);}
    }catch(Exception ignored){}
    if(trenchWidth>0||widths.length()>0){
     java.util.ArrayList<double[]> pdfDepthSections=new java.util.ArrayList<>();
@@ -6735,7 +6737,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    try{
     Canvas c=page.getCanvas();Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);pen.setColor(INK);pen.setTextSize(24);
     c.drawText("Regelprofil – Querschnitt",40,48,pen);pen.setTextSize(14);
-    c.drawText(String.format(java.util.Locale.GERMANY,"Station %.2f – %.2f m  |  Oberfläche: %s",from,to,type),40,76,pen);
+    c.drawText(String.format(java.util.Locale.GERMANY,"Station %.2f – %.2f m",from,to),40,76,pen);
     c.drawText(String.format(java.util.Locale.GERMANY,"Breite %.3f m  |  Tiefe %.3f m  |  Aushub %.3f m³",g.topWidth(),g.maxDepth(),g.volume(to-from)),40,99,pen);
     float density=getResources().getDisplayMetrics().density;
     int vw=Math.round(1111*density),vh=Math.round(630*density);
@@ -6745,6 +6747,12 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
     Paint background=new Paint();background.setColor(android.graphics.Color.BLACK);c.drawRect(0,0,vw,vh,background);
     view.draw(c);c.restore();
     pen.setTextSize(12);pen.setColor(INK);
+    String profileLegend=view.materialLegend(type);
+    if(!profileLegend.isEmpty()){
+     android.text.TextPaint legendPaint=new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);legendPaint.setColor(INK);legendPaint.setTextSize(11);
+     android.text.StaticLayout legendLayout=android.text.StaticLayout.Builder.obtain(profileLegend,0,profileLegend.length(),legendPaint,1111).setMaxLines(2).setEllipsize(android.text.TextUtils.TruncateAt.END).build();
+     c.save();c.translate(40,752);legendLayout.draw(c);c.restore();
+    }
     c.drawText("Geometrische Darstellung · kein festgelegter Druckmaßstab · Maße in m",40,786,pen);
     c.drawText("Seite "+pageNo,1090,808,pen);
    }finally{pdf.finishPage(page);}
