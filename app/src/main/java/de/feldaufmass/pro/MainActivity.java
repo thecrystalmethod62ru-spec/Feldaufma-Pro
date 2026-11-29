@@ -1709,8 +1709,8 @@ public class MainActivity extends Activity {
   fullCross.setProfileHold((pipeIndex,x,y,offset,axisHeight)->{
    if(pipeIndex==-2){
     int section=selectedSection[0];
-    Runnable addLeft=()->{if(section!=selectedSection[0]){notice("Abschnitt erneut auswählen.");return;}addProfileSole(fullCross,steppedEditor.get(),true);};
-    Runnable addRight=()->{if(section!=selectedSection[0]){notice("Abschnitt erneut auswählen.");return;}addProfileSole(fullCross,steppedEditor.get(),false);};
+    Runnable addLeft=()->{if(section!=selectedSection[0]){notice("Abschnitt erneut auswählen.");return;}openProfileSoleEditor(profileLayout,fullCross,route,section,()->selectedSection[0],refreshFullProfile,updateFloatingCross,true);};
+    Runnable addRight=()->{if(section!=selectedSection[0]){notice("Abschnitt erneut auswählen.");return;}openProfileSoleEditor(profileLayout,fullCross,route,section,()->selectedSection[0],refreshFullProfile,updateFloatingCross,false);};
     RadialMenu.showWithSymbol(fullCross,new android.graphics.PointF(x,y),"▤",
      new RadialMenu.Action("▤","Graben\nverfüllung",openProfileFill),
      new RadialMenu.Action("→","Sohle rechts",addRight),
@@ -6421,18 +6421,42 @@ public class MainActivity extends Activity {
   }
   return report.toString();
  }
- void addProfileSole(PipeLayoutView view,java.util.function.Consumer<SteppedTrenchGeometry> save,boolean left){
-  if(save==null){notice("Bitte zuerst einen vermessenen Abschnitt auswählen.");return;}
-  try{
-   SteppedTrenchGeometry before=view.steppedProfile();
-   if(before==null)before=new SteppedTrenchGeometry(java.util.Collections.singletonList(new SteppedTrenchGeometry.Sole(view.profileWidth(),view.profileDepth())),view.slopeAngle(),view.slopeAngle());
+ void openProfileSoleEditor(ProfilePageLayout layout,PipeLayoutView view,RouteSketch route,int section,java.util.function.IntSupplier selected,Runnable refresh,Runnable floating,boolean left){
+  double[] range=section<0?null:ProfileStationRange.resolve(section,k->route.vertices.get(k).metres);
+  if(range==null){notice("Bitte zuerst einen vermessenen Abschnitt auswählen.");return;}
+  final SteppedTrenchGeometry stored=view.steppedProfile();
+  final SteppedTrenchGeometry before=stored!=null?stored:new SteppedTrenchGeometry(java.util.Collections.singletonList(new SteppedTrenchGeometry.Sole(view.profileWidth(),view.profileDepth())),view.slopeAngle(),view.slopeAngle());
+  final double oldDepth=view.profileDepth();
+  final java.util.List<PipeLayout.Pipe> original=view.profilePipes();
+  SteppedTrenchGeometry.Sole adjacent=before.soles.get(left?0:before.soles.size()-1);
+  LinearLayout fields=new LinearLayout(this);fields.setOrientation(1);
+  EditText width=projectFormField(fields,"Breite (m)"),depth=projectFormField(fields,"Tiefe (m)"),bed=projectFormField(fields,"Bettung (m)"),angle=projectFormField(fields,"Übergangswinkel (°)");
+  EditText[] inputs={width,depth,bed,angle};double[] defaults={adjacent.width,adjacent.depth,adjacent.bedding,90};
+  for(int j=0;j<inputs.length;j++){inputs[j].setInputType(8194);inputs[j].setText(String.format(java.util.Locale.GERMANY,"%.3f",defaults[j]));}
+  final String id=java.util.UUID.randomUUID().toString();
+  java.util.function.Supplier<SteppedTrenchGeometry> draft=()->{
+   double[] values=new double[4];for(int j=0;j<4;j++)values[j]=Double.parseDouble(inputs[j].getText().toString().trim().replace(',','.'));
    java.util.List<SteppedTrenchGeometry.Sole> rows=new java.util.ArrayList<>(before.soles);
    java.util.List<Double> transitions=new java.util.ArrayList<>(before.transitionAngles);
-   SteppedTrenchGeometry.Sole adjacent=rows.get(left?0:rows.size()-1);
-   SteppedTrenchGeometry.Sole added=new SteppedTrenchGeometry.Sole(adjacent.width,adjacent.depth,adjacent.bedding);
-   if(left){rows.add(0,added);transitions.add(0,90.0);}else{rows.add(added);transitions.add(90.0);}
-   save.accept(new SteppedTrenchGeometry(rows,before.leftAngle,before.rightAngle,transitions));
-  }catch(IllegalArgumentException ex){notice(ex.getMessage());}
+   SteppedTrenchGeometry.Sole added=new SteppedTrenchGeometry.Sole(id,values[0],values[1],values[2]);
+   if(left){rows.add(0,added);transitions.add(0,values[3]);}else{rows.add(added);transitions.add(values[3]);}
+   return new SteppedTrenchGeometry(rows,before.leftAngle,before.rightAngle,transitions);
+  };
+  Runnable commit=()->{
+   try{
+    double[] current=ProfileStationRange.resolve(section,k->route.vertices.get(k).metres);
+    if(selected.getAsInt()!=section||!java.util.Arrays.equals(range,current))throw new IllegalStateException("Abschnitt erneut auswählen.");
+    SteppedTrenchGeometry geometry=draft.get();
+    java.util.List<PipeLayout.Pipe> moved=adjustPipesForSoles(stored,geometry,oldDepth,original);
+    new PipeLayoutStore(getPreferences(0)).saveSteppedSection(range[0],range[1],geometry,moved);
+    refresh.run();floating.run();route.invalidate();refreshMainQuantities();
+   }catch(Exception ex){throw new IllegalStateException("Sohlenprofil: "+ex.getMessage(),ex);}
+  };
+  String title=left?"Sohle links hinzufügen":"Sohle rechts hinzufügen";
+  if(!layout.showContextEditor(title,fields,commit,()->{})){
+   android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle(title).setView(fields).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+   dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{try{commit.run();dialog.dismiss();}catch(IllegalStateException ex){notice(ex.getMessage());}}));dialog.show();
+  }
  }
  static java.util.List<PipeLayout.Pipe> adjustPipesForSoles(SteppedTrenchGeometry before,SteppedTrenchGeometry after,double previousDepth,java.util.List<PipeLayout.Pipe> pipes){
   java.util.List<PipeLayout.Pipe> result=new java.util.ArrayList<>();
