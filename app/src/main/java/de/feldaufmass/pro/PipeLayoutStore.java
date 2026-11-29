@@ -189,12 +189,35 @@ public final class PipeLayoutStore {
             boolean compatible=sg.soles.size()==dg.soles.size()&&Math.abs(sg.leftAngle-dg.leftAngle)<1e-8&&Math.abs(sg.rightAngle-dg.rightAngle)<1e-8;
             if(compatible)for(int j=0;j<sg.soles.size();j++){
                 SteppedTrenchGeometry.Sole x=sg.soles.get(j),y=dg.soles.get(j);
-                if(!x.id.equals(y.id)||Math.abs(x.width-y.width)>1e-8||Math.abs(x.depth-y.depth)>1e-8||Math.abs(x.bedding-y.bedding)>1e-8)compatible=false;
+                if(Math.abs(x.width-y.width)>1e-8||Math.abs(x.depth-y.depth)>1e-8||Math.abs(x.bedding-y.bedding)>1e-8)compatible=false;
                 if(j<sg.transitionAngles.size()&&Math.abs(sg.transitionAngles.get(j)-dg.transitionAngles.get(j))>1e-8)compatible=false;
             }
             if(!compatible)throw new IllegalArgumentException("Grabengeometrie oder Sohlenzuordnung der Zielabschnitte stimmt nicht überein");
-            if(utilities){JSONArray pipes=new JSONArray(source.getJSONArray("pipes").toString());for(int i=0;i<pipes.length();i++)pipes.getJSONObject(i).remove("utilityId");destination.put("pipes",pipes);}
-            if(fill)for(String key:new String[]{FillSectionCodec.KEY,FillSectionCodec.SOLE_KEY}){if(source.has(key))destination.put(key,source.get(key));else destination.remove(key);}
+            java.util.Map<String,String> soleIds=new java.util.HashMap<>();
+            for(int j=0;j<sg.soles.size();j++)soleIds.put(sg.soles.get(j).id,dg.soles.get(j).id);
+            if(utilities){
+                JSONArray pipes=new JSONArray(source.getJSONArray("pipes").toString());
+                for(int i=0;i<pipes.length();i++){
+                    JSONObject pipe=pipes.getJSONObject(i);pipe.remove("utilityId");
+                    if(pipe.has("soleId")&&!pipe.isNull("soleId")){
+                        String mapped=soleIds.get(pipe.getString("soleId"));
+                        if(mapped==null)throw new IllegalArgumentException("Unbekannte Grabensohle der Leitung");
+                        pipe.put("soleId",mapped);
+                    }
+                }
+                destination.put("pipes",pipes);
+            }
+            if(fill){
+                if(source.has(FillSectionCodec.KEY))destination.put(FillSectionCodec.KEY,source.get(FillSectionCodec.KEY));else destination.remove(FillSectionCodec.KEY);
+                JSONObject layers=source.optJSONObject(FillSectionCodec.SOLE_KEY);
+                if(layers==null)destination.remove(FillSectionCodec.SOLE_KEY);
+                else{
+                    JSONObject mapped=new JSONObject();
+                    java.util.Iterator<String> keys=layers.keys();
+                    while(keys.hasNext()){String key=keys.next(),id=soleIds.get(key);if(id==null)throw new IllegalArgumentException("Unbekannte Grabensohle der Verfüllung");mapped.put(id,layers.get(key));}
+                    destination.put(FillSectionCodec.SOLE_KEY,mapped);
+                }
+            }
         }
         if(!prefs.edit().putString(SECTION_KEY,next.toString()).commit())throw new IllegalStateException("Profilübertragung fehlgeschlagen");
     }
