@@ -48,12 +48,18 @@ public final class PipeLayoutStore {
     }
     static double slope(JSONObject row,double fallback){double angle=row==null?fallback:row.optDouble("slopeAngle",fallback);return Double.isFinite(angle)&&angle>=45&&angle<=90?angle:90;}
     private void saveSectionWithSurfaces(double from,double to,double width,double depth,List<PipeLayout.Pipe> pipes,JSONArray surfaces,Double angle) throws JSONException {
-        saveSectionInternal(from,to,width,depth,pipes,surfaces,angle,null);
+        saveSectionInternal(from,to,width,depth,pipes,surfaces,angle,null,null);
     }
     void saveSteppedSection(double from,double to,SteppedTrenchGeometry geometry,List<PipeLayout.Pipe> pipes) throws JSONException {
-        saveSectionInternal(from,to,geometry.bottomWidth(),geometry.maxDepth(),pipes,null,null,geometry);
+        saveSectionInternal(from,to,geometry.bottomWidth(),geometry.maxDepth(),pipes,null,null,geometry,null);
     }
-    private void saveSectionInternal(double from,double to,double width,double depth,List<PipeLayout.Pipe> pipes,JSONArray surfaces,Double angle,SteppedTrenchGeometry geometry) throws JSONException {
+    /** Stage a profile in a caller-owned project transaction; do not commit independently. */
+    void stageLinkedSection(SharedPreferences.Editor transaction,double from,double to,double width,double depth,List<PipeLayout.Pipe> pipes,double angle,SteppedTrenchGeometry geometry) throws JSONException {
+        if(transaction==null)throw new IllegalArgumentException("Speichertransaktion fehlt");
+        TrenchGeometry.sideRun(0,angle);
+        saveSectionInternal(from,to,geometry==null?width:geometry.bottomWidth(),geometry==null?depth:geometry.maxDepth(),pipes,null,geometry==null?angle:null,geometry,transaction);
+    }
+    private void saveSectionInternal(double from,double to,double width,double depth,List<PipeLayout.Pipe> pipes,JSONArray surfaces,Double angle,SteppedTrenchGeometry geometry,SharedPreferences.Editor transaction) throws JSONException {
         if(!Double.isFinite(from)||!Double.isFinite(to)||from<0||to<=from||!Double.isFinite(width)||width<=0||!Double.isFinite(depth)||depth<=0)
             throw new IllegalArgumentException("Ungültige Abschnittsmaße");
         JSONArray old=new JSONArray(prefs.getString(SECTION_KEY,"[]")), next=new JSONArray();
@@ -76,9 +82,9 @@ public final class PipeLayoutStore {
         if(existing!=null&&existing.has(FillSectionCodec.KEY))row.put(FillSectionCodec.KEY,existing.get(FillSectionCodec.KEY));
         if(existing!=null&&existing.has(FillSectionCodec.SOLE_KEY))row.put(FillSectionCodec.SOLE_KEY,existing.get(FillSectionCodec.SOLE_KEY));
         next.put(row);
-        SharedPreferences.Editor editor=prefs.edit().putString(SECTION_KEY,next.toString());
+        SharedPreferences.Editor editor=(transaction==null?prefs.edit():transaction).putString(SECTION_KEY,next.toString());
         if(surfaces!=null)editor.putString("segments",surfaces.toString());
-        if(!editor.commit())throw new IllegalStateException("Abschnitt konnte nicht gespeichert werden");
+        if(transaction==null&&!editor.commit())throw new IllegalStateException("Abschnitt konnte nicht gespeichert werden");
     }
     public void deleteSection(double from,double to) throws JSONException {
         JSONArray rows=sections(),next=new JSONArray();boolean found=false;
