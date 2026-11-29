@@ -6466,16 +6466,16 @@ public class MainActivity extends Activity {
   for(org.json.JSONObject row:rows){
    double from=row.getDouble("from"),to=row.getDouble("to"),len=to-from;
    SteppedTrenchGeometry g=SteppedProfileCodec.read(row);covered+=len;double sectionBedding=0,sectionTransition=0;
-   report.append(String.format(java.util.Locale.GERMANY,"\n\nStation %.2f – %.2f m",from,to));
+   report.append(String.format(java.util.Locale.GERMANY,"\n\nStation %.3f – %.3f m",from,to));
    for(SteppedTrenchGeometry.SoleQuantity q:g.quantities(len)){
     groups.merge(q.depth,q.totalVolume,Double::sum);
-    report.append(String.format(java.util.Locale.GERMANY,"\nSohle %d · Tiefe %.2f m · Breite %.2f m\nSohlfläche %.2f m² · Aushub %.3f m³",q.index+1,q.depth,q.width,q.soleArea,q.totalVolume));
+    report.append(String.format(java.util.Locale.GERMANY,"\nSohle %d · Tiefe %.3f m · Breite %.3f m\nSohlfläche %.3f m² · Aushub %.3f m³",q.index+1,q.depth,q.width,q.soleArea,q.totalVolume));
     if(q.outerSlopeVolume>0)report.append(String.format(java.util.Locale.GERMANY," (davon Außenböschung %.3f m³)",q.outerSlopeVolume));
     if(q.transitionVolume>0)report.append(String.format(java.util.Locale.GERMANY,"\nDavon Sohlenübergang: %.3f m³",q.transitionVolume));
     sectionTransition+=q.transitionVolume;
     if(row.has(SteppedProfileCodec.KEY)){
      double thickness=g.soles.get(q.index).bedding;
-     report.append(String.format(java.util.Locale.GERMANY,"\nBettung %.2f m · %.3f m³",thickness,q.beddingVolume));
+     report.append(String.format(java.util.Locale.GERMANY,"\nBettung %.3f m · %.3f m³",thickness,q.beddingVolume));
      sectionBedding+=q.beddingVolume;beddingGroups.merge(q.depth,q.beddingVolume,Double::sum);
     }
    }
@@ -6488,15 +6488,15 @@ public class MainActivity extends Activity {
   double remaining=Math.max(0,length-covered);
   if(remaining>1e-8){
    double volume=TrenchGeometry.volume(remaining,width,depth,angle);groups.merge(depth,volume,Double::sum);
-   report.append(String.format(java.util.Locale.GERMANY,"\n\nResttrasse · Tiefe %.2f m: %.3f m³",depth,volume));
+   report.append(String.format(java.util.Locale.GERMANY,"\n\nResttrasse · Tiefe %.3f m: %.3f m³",depth,volume));
   }
   report.append("\n\nAushub nach Tiefe – Gesamttrasse");
-  for(java.util.Map.Entry<Double,Double> group:groups.entrySet())report.append(String.format(java.util.Locale.GERMANY,"\nTiefe %.2f m: %.3f m³",group.getKey(),group.getValue()));
+  for(java.util.Map.Entry<Double,Double> group:groups.entrySet())report.append(String.format(java.util.Locale.GERMANY,"\nTiefe %.3f m: %.3f m³",group.getKey(),group.getValue()));
   report.append(String.format(java.util.Locale.GERMANY,"\nAushub gesamt: %.3f m³\nDetail- und Summenmengen nicht addieren; keine Überschneidungsabzüge.",total[1]));
   if(transitionTotal>0)report.append(String.format(java.util.Locale.GERMANY,"\nDavon Sohlenübergänge gesamt: %.3f m³ (im Aushub enthalten)",transitionTotal));
   if(!beddingGroups.isEmpty()){
    report.append("\n\nBettung nach Grabentiefe (erfasste Sohlen)");
-   for(java.util.Map.Entry<Double,Double> group:beddingGroups.entrySet())report.append(String.format(java.util.Locale.GERMANY,"\nTiefe %.2f m: %.3f m³",group.getKey(),group.getValue()));
+   for(java.util.Map.Entry<Double,Double> group:beddingGroups.entrySet())report.append(String.format(java.util.Locale.GERMANY,"\nTiefe %.3f m: %.3f m³",group.getKey(),group.getValue()));
    report.append(String.format(java.util.Locale.GERMANY,"\nBettung gesamt (erfasste Sohlen): %.3f m³\nRechteckige Bettungsstreifen, ohne Rohrabzüge; nicht zum Aushub addieren.",beddingTotal));
   }
   return report.toString();
