@@ -7067,7 +7067,8 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
     view.layout(0,0,vw,vh);
     // Render the dark editor profile as a high-resolution monochrome print plate.
     // Keep the screen palette untouched; invert luminance rather than individual hues.
-    int printWidth=2222,printHeight=1260;
+    // Four pixels per PDF point: 288 DPI at the intended A3 print size.
+    int printWidth=4444,printHeight=2520;
     android.graphics.Bitmap plate=android.graphics.Bitmap.createBitmap(printWidth,printHeight,android.graphics.Bitmap.Config.ARGB_8888);
     try{
      plate.eraseColor(Color.BLACK);
