@@ -342,6 +342,7 @@ public final class PipeLayoutView extends View {
                 if(gap+1e-9<Math.max(minGap,Math.max(pipe.minGap,other.minGap)))conflict=true;
             }
             p.setColor(conflict?0xffd32f2f:0xff28d5c7);c.drawCircle(px,py,radius,p);p.setColor(0xff080c0d);c.drawCircle(px,py,Math.max(0,radius-(float)(pipe.wall*scale)),p);
+            drawUtilityProtection(c,pipe,px,py-radius,density,outline);
             annotations.drawLabel(c,pipe.name,px-p.measureText(pipe.name)/2,py-radius-3*density,conflict?0xffff8a80:0xffeeeeee);
         }
     }
