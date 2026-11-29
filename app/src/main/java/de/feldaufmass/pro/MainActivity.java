@@ -6442,6 +6442,22 @@ public class MainActivity extends Activity {
    if(left){rows.add(0,added);transitions.add(0,values[3]);}else{rows.add(added);transitions.add(values[3]);}
    return new SteppedTrenchGeometry(rows,before.leftAngle,before.rightAngle,transitions);
   };
+  TextView feedback=sheetText("",12,false);fields.addView(feedback);
+  Runnable preview=()->{
+   try{
+    if(selected.getAsInt()!=section){view.clearSolePreview();return;}
+    SteppedTrenchGeometry geometry=draft.get();
+    java.util.List<PipeLayout.Pipe> moved=adjustPipesForSoles(stored,geometry,oldDepth,original);
+    view.setSolePreview(geometry,moved);feedback.setTextColor(0xff28d5c7);
+    feedback.setText(String.format(java.util.Locale.GERMANY,"Vorschau · Gesamtbreite %.2f m · Aushub %.3f m³/m",geometry.bottomWidth(),geometry.area()));
+   }catch(IllegalArgumentException ex){view.clearSolePreview();feedback.setTextColor(0xffff6666);feedback.setText(ex.getMessage());}
+  };
+  android.text.TextWatcher watcher=new android.text.TextWatcher(){
+   public void beforeTextChanged(CharSequence value,int start,int count,int after){}
+   public void onTextChanged(CharSequence value,int start,int before,int count){preview.run();}
+   public void afterTextChanged(android.text.Editable value){}
+  };
+  for(EditText input:inputs)input.addTextChangedListener(watcher);
   Runnable commit=()->{
    try{
     double[] current=ProfileStationRange.resolve(section,k->route.vertices.get(k).metres);
@@ -6449,13 +6465,13 @@ public class MainActivity extends Activity {
     SteppedTrenchGeometry geometry=draft.get();
     java.util.List<PipeLayout.Pipe> moved=adjustPipesForSoles(stored,geometry,oldDepth,original);
     new PipeLayoutStore(getPreferences(0)).saveSteppedSection(range[0],range[1],geometry,moved);
-    refresh.run();floating.run();route.invalidate();refreshMainQuantities();
+    view.clearSolePreview();refresh.run();floating.run();route.invalidate();refreshMainQuantities();
    }catch(Exception ex){throw new IllegalStateException("Sohlenprofil: "+ex.getMessage(),ex);}
   };
   String title=left?"Sohle links hinzufügen":"Sohle rechts hinzufügen";
-  if(!layout.showContextEditor(title,fields,commit,()->{})){
+  if(layout.showContextEditor(title,fields,commit,view::clearSolePreview)){preview.run();}else{
    android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle(title).setView(fields).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
-   dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{try{commit.run();dialog.dismiss();}catch(IllegalStateException ex){notice(ex.getMessage());}}));dialog.show();
+   dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{try{commit.run();dialog.dismiss();}catch(IllegalStateException ex){notice(ex.getMessage());}}));dialog.setOnDismissListener(d->view.clearSolePreview());dialog.show();preview.run();
   }
  }
  static java.util.List<PipeLayout.Pipe> adjustPipesForSoles(SteppedTrenchGeometry before,SteppedTrenchGeometry after,double previousDepth,java.util.List<PipeLayout.Pipe> pipes){
