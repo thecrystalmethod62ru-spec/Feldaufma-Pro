@@ -429,7 +429,7 @@ final class RouteSketch extends View {
      if(len>.1f){
       float ux=(bx-ax)/len,uy=(by-ay)/len,nx=-uy,ny=ux;
       if(ny<0||(Math.abs(ny)<.001f&&nx<0)){nx=-nx;ny=-ny;}
-      String label=String.format(Locale.GERMANY,"%.2f m",station-previous);
+      String label=String.format(Locale.GERMANY,"%.3f m",station-previous);
       float w=p.measureText(label);
       float offset=25*d;
       float halfW=Math.abs(ux)*(w/2+3*d)+Math.abs(uy)*12*d;
@@ -466,7 +466,8 @@ final class RouteSketch extends View {
       c.drawLine(ax+nx*7*d,ay+ny*7*d,x1+nx*4*d,y1+ny*4*d,p);
       c.drawLine(bx+nx*7*d,by+ny*7*d,x2+nx*4*d,y2+ny*4*d,p);
       c.drawLine(x1,y1,x2,y2,p);
-      for(int k=0;k<2;k++){float x=k==0?x1:x2,y=k==0?y1:y2;c.drawLine(x-(ux+nx)*3*d,y-(uy+ny)*3*d,x+(ux+nx)*3*d,y+(uy+ny)*3*d,p);}
+      float arrow=Math.min(8*d,len/3),wing=Math.min(2.6f*d,arrow/3);
+      for(int k=0;k<2;k++){float x=k==0?x1:x2,y=k==0?y1:y2,sign=k==0?1:-1;c.drawLine(x,y,x+sign*ux*arrow+nx*wing,y+sign*uy*arrow+ny*wing,p);c.drawLine(x,y,x+sign*ux*arrow-nx*wing,y+sign*uy*arrow-ny*wing,p);}
       float tx=(x1+x2)/2,ty=(y1+y2)/2;
       float angle=(float)Math.toDegrees(Math.atan2(uy,ux));if(angle>90)angle-=180;if(angle<-90)angle+=180;
       c.save();c.translate(tx,ty);c.rotate(angle);
@@ -1267,7 +1268,8 @@ final class RouteSketch extends View {
    if(layerVisible(LAYER_ROUTE)){paint.setColor(printPlan?0xff174dcc:darkPalette()?0xff00e5ee:0xff13665f);paint.setStrokeWidth(darkEditor&&!printPlan?.9f*density:4);if(darkEditor&&!printPlan)paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{6*density,4*density},0));line(c,a,b);paint.setPathEffect(null);}
    if(!layerVisible(LAYER_DIMENSIONS))continue;
    double metres=vertices.get(i).metres;
-   String label=Double.isFinite(metres)&&metres>0?String.format(Locale.GERMANY,"%.2f m",metres):"Maß fehlt";
+   android.graphics.Typeface oldDimensionFont=paint.getTypeface();paint.setTypeface(android.graphics.Typeface.MONOSPACE);
+   String label=Double.isFinite(metres)&&metres>0?String.format(Locale.GERMANY,"%.3f m",metres):"Maß fehlt";
    if(printPlan)label=String.format(Locale.GERMANY,"A%02d · %s",i,label);
    else if(darkEditor)label="A"+i+" · "+label;
    float tx=left()+(a.x+b.x)*scale()/2,ty=top()+(a.y+b.y)*scale()/2-6*density;
@@ -1283,7 +1285,7 @@ final class RouteSketch extends View {
      c.drawLine(ax+nx*(half+4*density),ay+ny*(half+4*density),x1+nx*4*density,y1+ny*4*density,dim);
      c.drawLine(bx+nx*(half+4*density),by+ny*(half+4*density),x2+nx*4*density,y2+ny*4*density,dim);
      c.drawLine(x1,y1,x2,y2,dim);
-     for(int sign:new int[]{-1,1}){float ex=sign<0?x1:x2,ey=sign<0?y1:y2;float ux=(bx-ax)/px*sign,uy=(by-ay)/px*sign;c.drawLine(ex,ey,ex-ux*5*density+nx*3*density,ey-uy*5*density+ny*3*density,dim);c.drawLine(ex,ey,ex-ux*5*density-nx*3*density,ey-uy*5*density-ny*3*density,dim);}
+     for(int sign:new int[]{-1,1}){float ex=sign<0?x1:x2,ey=sign<0?y1:y2;float ux=(bx-ax)/px*sign,uy=(by-ay)/px*sign;c.drawLine(ex,ey,ex-ux*Math.min(8*density,px/3)+nx*3*density,ey-uy*Math.min(8*density,px/3)+ny*3*density,dim);c.drawLine(ex,ey,ex-ux*Math.min(8*density,px/3)-nx*3*density,ey-uy*Math.min(8*density,px/3)-ny*3*density,dim);}
      tx=(x1+x2)/2-paint.measureText(label)/2;ty=(y1+y2)/2+4*density;
     }
    }
@@ -1321,7 +1323,7 @@ final class RouteSketch extends View {
     c.drawRoundRect(-2*density,-14*density,paint.measureText(label)+2*density,3*density,4,4,paint);
     paint.setColor(!Double.isFinite(metres)?0xff173c42:darkPalette()?0xffe3f0ed:0xff173c42);
    }
-   c.drawText(label,0,0,paint);c.restore();
+   c.drawText(label,0,0,paint);c.restore();paint.setTypeface(oldDimensionFont);
   }
   for(int i=0;i<vertices.size();i++){
    PointF p=vertices.get(i).point;
