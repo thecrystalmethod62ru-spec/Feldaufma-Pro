@@ -6500,6 +6500,8 @@ public class MainActivity extends Activity {
  String fillMaterialReport(JSONArray rows)throws org.json.JSONException{
   StringBuilder detail=new StringBuilder();
   java.util.Map<String,Double> total=new java.util.LinkedHashMap<>();
+  java.util.Map<String,Double> netTotal=new java.util.LinkedHashMap<>();
+  int unresolved=0;
   double unassigned=0;
   boolean configured=false;
   for(int j=0;j<rows.length();j++){
@@ -6511,6 +6513,9 @@ public class MainActivity extends Activity {
    java.util.Map<String,java.util.List<FillLayerOrder.Layer>> stacks=new java.util.LinkedHashMap<>();
    for(SteppedTrenchGeometry.Sole sole:geometry.soles)stacks.put(sole.id,FillSectionCodec.readSole(row,sole.id));
    FillMaterialQuantities.Result q=FillMaterialQuantities.calculate(geometry,stacks,to-from);
+   FillNetQuantities.Result net=FillNetQuantities.calculate(geometry,stacks,PipeLayoutStore.decode(row.getJSONArray("pipes").toString()),to-from);
+   unresolved+=net.unresolved.size();
+   for(java.util.Map.Entry<String,Double> e:net.total.entrySet())netTotal.merge(e.getKey(),e.getValue(),Double::sum);
    configured=true;unassigned+=q.unassignedVolume;
    detail.append(String.format(java.util.Locale.GERMANY,"\nStation %.2f – %.2f m",from,to));
    for(int i=0;i<geometry.soles.size();i++){
@@ -6518,14 +6523,16 @@ public class MainActivity extends Activity {
     detail.append(String.format(java.util.Locale.GERMANY,"\n  Sohle %d · %.2f m tief",i+1,sole.depth));
     java.util.Map<String,Double> amounts=q.bySole.get(sole.id);
     if(amounts.isEmpty())detail.append("\n    Schichtaufbau fehlt");
-    for(java.util.Map.Entry<String,Double> e:amounts.entrySet())detail.append(String.format(java.util.Locale.GERMANY,"\n    %s: %.3f m³",e.getKey(),e.getValue()));
+    for(java.util.Map.Entry<String,Double> e:amounts.entrySet())detail.append(String.format(java.util.Locale.GERMANY,"\n    %s: brutto %.3f m³ · netto%s %.3f m³",e.getKey(),e.getValue(),net.unresolved.isEmpty()?"":" vorläufig",net.bySole.get(sole.id).getOrDefault(e.getKey(),0.0)));
    }
    for(java.util.Map.Entry<String,Double> e:q.total.entrySet())total.merge(e.getKey(),e.getValue(),Double::sum);
   }
   if(!configured)return "";
-  StringBuilder report=new StringBuilder("\n\nGrabenverfüllung · Bruttomengen (ohne Leitungsabzug) · konfigurierte Abschnitte");
+  StringBuilder report=new StringBuilder("\n\nGrabenverfüllung · geometrische Mengen · konfigurierte Abschnitte");
   report.append(detail).append("\n\nMaterial gesamt");
-  for(java.util.Map.Entry<String,Double> e:total.entrySet())report.append(String.format(java.util.Locale.GERMANY,"\n%s: %.3f m³",e.getKey(),e.getValue()));
+  for(java.util.Map.Entry<String,Double> e:total.entrySet())report.append(String.format(java.util.Locale.GERMANY,"\n%s: brutto %.3f m³ · netto%s %.3f m³",e.getKey(),e.getValue(),unresolved>0?" vorläufig":"",netTotal.getOrDefault(e.getKey(),0.0)));
+  if(unresolved>0)report.append("\nLeitungsabzug unvollständig: "+unresolved+" nicht eindeutig zuordenbare Leitungen.");
+  report.append("\nGeometrischer Abzug; vertragliche Abrechnungsregeln nicht berücksichtigt.");
   if(unassigned>1e-8)report.append(String.format(java.util.Locale.GERMANY,"\nNicht zugeordnet: %.3f m³",unassigned));
   return report.toString();
  }
