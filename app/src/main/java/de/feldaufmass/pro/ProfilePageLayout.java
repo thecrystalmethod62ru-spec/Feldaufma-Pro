@@ -36,7 +36,7 @@ final class ProfilePageLayout {
   profileCenter=new LinearLayout(context);profileCenter.setOrientation(LinearLayout.VERTICAL);profileWork.addView(profileCenter,new LinearLayout.LayoutParams(-1,0,3));
   fullCross=new PipeLayoutView(context);profileCenter.addView(fullCross,new LinearLayout.LayoutParams(-1,0,1));profileWork.setOrientation(LinearLayout.VERTICAL);
   profileInfo=new LinearLayout(context);profileInfo.setOrientation(1);profileInfo.setPadding(dp(4),dp(3),dp(4),dp(3));profileInfo.setBackground(panelGlow());
-  profileInfoScroll=new ScrollView(context);profileInfoScroll.addView(profileInfo);profileInfoScroll.setFillViewport(true);profileWork.addView(profileInfoScroll,new LinearLayout.LayoutParams(-1,0,2));
+  profileInfoScroll=new ScrollView(context);profileInfoScroll.addView(profileInfo);profileInfoScroll.setFillViewport(true);configurePanelScrollbar(profileInfoScroll);profileWork.addView(profileInfoScroll,new LinearLayout.LayoutParams(-1,0,2));
   profileDimensions=sheetText("",11,false);profileDimensions.setTextColor(0xff28d5c7);TextView parameterTitle=panelHeading("Grabenparameter",true);profileInfo.addView(parameterTitle);profileInfo.addView(profileDimensions);profileDimensions.setPadding(dp(4),dp(3),dp(4),dp(3));android.graphics.drawable.GradientDrawable dimensionFrame=editorShape(Color.BLACK,4);dimensionFrame.setStroke(dp(1),0xff008b93);profileDimensions.setBackground(dimensionFrame);profileDimensions.setVisibility(View.GONE);
   profileMaterial=sheetText("",11,false);profileMaterial.setTextColor(0xffcbd6d5);profileInfo.addView(profileMaterial);profileMaterial.setPadding(dp(4),dp(3),dp(4),dp(3));
   LinearLayout parameterRows=new LinearLayout(context);parameterRows.setOrientation(LinearLayout.VERTICAL);
@@ -76,7 +76,7 @@ final class ProfilePageLayout {
   final LinearLayout portraitPanels=new LinearLayout(context);
   portraitPanels.setOrientation(LinearLayout.HORIZONTAL);
   final ScrollView catalogScroll=new ScrollView(context);
-  catalogScroll.setFillViewport(true);
+  catalogScroll.setFillViewport(true);configurePanelScrollbar(catalogScroll);
   panelToggle=new Button(context);configureAction(panelToggle);panelToggle.setTextColor(0xff28d5c7);panelToggle.setTextSize(20);panelToggle.setBackgroundColor(Color.TRANSPARENT);
   profilePage.addView(panelToggle,new LinearLayout.LayoutParams(-1,dp(28)));
   android.content.SharedPreferences layoutPrefs=context.getSharedPreferences("profile_ui",Context.MODE_PRIVATE);
@@ -345,6 +345,21 @@ final class ProfilePageLayout {
   icon.setBounds(0,0,dp(17),dp(17));title.setCompoundDrawables(icon,null,null,null);title.setCompoundDrawablePadding(dp(5));return title;
  }
  private TextView sheetText(String text,int size,boolean bold){TextView v=new TextView(context);v.setText(text);v.setTextSize(size);if(bold)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return v;}
+ private void configurePanelScrollbar(ScrollView scroll){
+  scroll.setVerticalScrollBarEnabled(true);
+  scroll.setScrollbarFadingEnabled(true);
+  scroll.setScrollBarDefaultDelayBeforeFade(550);
+  scroll.setScrollBarFadeDuration(250);
+  scroll.setScrollBarSize(dp(2));
+  scroll.setScrollBarStyle(View.SCROLLBARS_INSIDE_INSET);
+  scroll.setPadding(0,0,dp(3),0);
+  if(android.os.Build.VERSION.SDK_INT>=29){
+   GradientDrawable thumb=editorShape(0x9928d5c7,2);
+   thumb.setSize(dp(2),dp(24));
+   scroll.setVerticalScrollbarThumbDrawable(thumb);
+   scroll.setVerticalScrollbarTrackDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+  }
+ }
  private android.graphics.drawable.Drawable panelGlow(){
   return new android.graphics.drawable.Drawable(){
    final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
