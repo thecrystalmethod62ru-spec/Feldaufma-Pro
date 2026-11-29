@@ -68,7 +68,7 @@ final class ProfilePageLayout {
     if(steppedDraft==null||index>=steppedDraft.soles.size())return;
     java.util.List<SteppedTrenchGeometry.Sole> rows=new java.util.ArrayList<>(steppedDraft.soles);
     SteppedTrenchGeometry.Sole old=rows.get(index);
-    rows.set(index,new SteppedTrenchGeometry.Sole(old.width,old.depth,Math.min(old.depth,seek.getProgress()/100.0)));commitSoles(rows);
+    rows.set(index,new SteppedTrenchGeometry.Sole(old.id,old.width,old.depth,Math.min(old.depth,seek.getProgress()/100.0)));commitSoles(rows);
    }
   });
  }
@@ -93,7 +93,7 @@ final class ProfilePageLayout {
     java.util.List<SteppedTrenchGeometry.Sole> rows=new java.util.ArrayList<>(steppedDraft.soles);
     SteppedTrenchGeometry.Sole old=rows.get(index);double next=(seek.getProgress()+10)/100.0;
     if(!width&&next<old.bedding){bar.setProgress((int)Math.round(old.depth*100)-10);value.setText(String.format(java.util.Locale.GERMANY,"%.2f m",old.depth));android.widget.Toast.makeText(context,"Tiefe darf nicht kleiner als Bettung sein.",android.widget.Toast.LENGTH_SHORT).show();return;}
-    rows.set(index,new SteppedTrenchGeometry.Sole(width?next:old.width,width?old.depth:next,old.bedding));commitSoles(rows);
+    rows.set(index,new SteppedTrenchGeometry.Sole(old.id,width?next:old.width,width?old.depth:next,old.bedding));commitSoles(rows);
    }
   });
  }
