@@ -5329,11 +5329,7 @@ public class MainActivity extends Activity {
  save.setOnClickListener(v->{if(calculate())showPage(planPage);});if(projectChosen&&length.length()>0&&width.length()>0&&depth.length()>0)calculate();showPage(planPage);if(!projectChosen)showProjectStart();
  }
  void addProfileRotation(ProfilePageLayout ui){
-  android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
-  int index=ui.profileCenter.indexOfChild(ui.fullCross);
-  ui.profileCenter.removeView(ui.fullCross);
-  ui.profileCenter.addView(frame,index,new LinearLayout.LayoutParams(-1,0,1));
-  frame.addView(ui.fullCross,new android.widget.FrameLayout.LayoutParams(-1,-1));
+  android.widget.FrameLayout frame=ui.crossFrame;
   Button rotate=new Button(this);styleRotationButton(rotate);
   android.widget.FrameLayout.LayoutParams params=new android.widget.FrameLayout.LayoutParams(dp(44),dp(44),Gravity.TOP|Gravity.RIGHT);params.setMargins(0,dp(6),dp(6),0);frame.addView(rotate,params);
   rotate.setOnClickListener(v->setRequestedOrientation(getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE));
