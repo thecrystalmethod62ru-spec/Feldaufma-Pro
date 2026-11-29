@@ -942,6 +942,56 @@ final class RouteSketch extends View {
   }
   return false;
  }
+ private int utilityColor(StationedUtility u){
+  switch(u.status){
+   case BESTAND:return 0xffaeb9b8;
+   case RUECKBAU:return 0xffe26759;
+   case AUSSER_BETRIEB:return 0xff778382;
+   default:return u.cable?0xffe5b951:0xff28d5c7;
+  }
+ }
+ private String utilityLegend(StationedUtility u){
+  String type=u.cable?"Kabel "+u.group:"Rohrleitung";
+  switch(u.status){case BESTAND:return "Bestand · "+type;case RUECKBAU:return "Rückbau · "+type;case AUSSER_BETRIEB:return "Außer Betrieb · "+type;default:return type;}
+ }
+ private boolean drawableSpan(StationedUtility.Span span){return stationPoint(span.from)!=null&&stationPoint(span.to)!=null;}
+ private void drawStationedUtilities(Canvas canvas,float density){
+  if(!layerVisible(LAYER_OBJECTS)||stationedUtilities.isEmpty())return;
+  Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);
+  int lane=0;
+  for(StationedUtility u:stationedUtilities){
+   float offset=(lane++-(stationedUtilities.size()-1)/2f)*7*density;
+   p.setColor(utilityColor(u));p.setStrokeWidth(2*density);
+   p.setPathEffect(u.status==StationedUtility.Status.NEUVERLEGUNG?null:new android.graphics.DashPathEffect(new float[]{5*density,4*density},0));
+   for(StationedUtility.Span span:u.spans){
+    if(!drawableSpan(span))continue;
+    double start=0;
+    for(int i=1;i<vertices.size();i++){
+     double end=start+vertices.get(i).metres,lo=Math.max(start,span.from),hi=Math.min(end,span.to);
+     if(hi>lo){
+      PointF a=screenPoint(stationPoint(lo)),b=screenPoint(stationPoint(hi));
+      float dx=b.x-a.x,dy=b.y-a.y,len=(float)Math.hypot(dx,dy);
+      if(len>0){
+       float nx=-dy/len,ny=dx/len;
+       canvas.drawLine(a.x+nx*offset,a.y+ny*offset,b.x+nx*offset,b.y+ny*offset,p);
+      }
+     }
+     start=end;
+    }
+   }
+   p.setPathEffect(null);
+   for(StationedUtility.Connection joint:u.connections){
+    PointF point=stationPoint(joint.station);if(point==null)continue;
+    PointF before=stationPoint(Math.max(0,joint.station-.001)),after=stationPoint(Math.min(measuredLength(),joint.station+.001));
+    if(before==null||after==null)continue;
+    PointF center=screenPoint(point);float dx=after.x-before.x,dy=after.y-before.y,len=(float)Math.hypot(dx,dy);if(len<=0)continue;
+    center.x-=dy/len*offset;center.y+=dx/len*offset;
+    canvas.save();canvas.translate(center.x,center.y);canvas.rotate((float)Math.toDegrees(Math.atan2(dy,dx)));
+    p.setStyle(Paint.Style.FILL);p.setColor(darkPalette()?Color.BLACK:Color.WHITE);canvas.drawRect(-5*density,-3*density,5*density,3*density,p);
+    p.setStyle(Paint.Style.STROKE);p.setColor(utilityColor(u));p.setStrokeWidth(density);canvas.drawRect(-5*density,-3*density,5*density,3*density,p);canvas.restore();
+   }
+  }
+ }
  java.util.LinkedHashMap<String,Integer> legendEntries(){
   java.util.LinkedHashMap<String,Integer> entries=new java.util.LinkedHashMap<>();
   if(layerVisible(LAYER_ROUTE)&&vertices.size()>1)entries.put("Trasse",printPlan?0xff174dcc:0xff13665f);
@@ -972,6 +1022,11 @@ final class RouteSketch extends View {
    org.json.JSONObject o=stationObjects.optJSONObject(j);if(o!=null&&objectFootprint(o)!=null)entries.put(o.optString("type","Objekt"),0xffa65e19);
   }
   if(layerVisible(LAYER_OBJECTS))for(SingleObject o:singleObjects)entries.put(o.type,darkPalette()?0xffffb267:0xff884208);
+  if(layerVisible(LAYER_OBJECTS))for(StationedUtility u:stationedUtilities){
+   boolean drawn=false;for(StationedUtility.Span span:u.spans)if(drawableSpan(span)){drawn=true;break;}
+   if(drawn)entries.put(utilityLegend(u),utilityColor(u));
+   for(StationedUtility.Connection joint:u.connections)if(stationPoint(joint.station)!=null)entries.put(joint.name,utilityColor(u));
+  }
   if(layerVisible(LAYER_GPS_TRACK)&&hasDrawableGps(independentGpsTrack,false))entries.put("GPS-Aufzeichnung",0xff35b9ff);
   if(layerVisible(LAYER_GPS_REFERENCE)&&hasDrawableGps(importedGpsReference,true))entries.put("GPS-Referenz",0xffeab54d);
   for(Vertex v:vertices){
@@ -1232,6 +1287,7 @@ final class RouteSketch extends View {
   }
   drawSurfaceDimensions(c,density);
   drawPlanReference(c,density);
+  drawStationedUtilities(c,density);
   drawStationObjects(c,density);
   if(layerVisible(LAYER_OBJECTS))for(SingleObject o:singleObjects){
    float x=left()+scale()*o.point.x,y=top()+scale()*o.point.y;
