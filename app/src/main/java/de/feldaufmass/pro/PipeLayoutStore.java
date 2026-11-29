@@ -283,5 +283,26 @@ public final class PipeLayoutStore {
         }
         if(!prefs.edit().putString(SECTION_KEY,next.toString()).commit())throw new IllegalStateException("Bettungsübertragung fehlgeschlagen.");
     }
+    /** Immutable serialized profile state for a future combined route/profile history. */
+    String sectionSnapshot() throws JSONException {return sections().toString();}
+    /** Compare complete profile state before restoring; never overwrite a newer edit. */
+    synchronized boolean restoreSectionSnapshot(String expected,String snapshot) throws JSONException {
+        if(!sectionSnapshot().equals(expected))return false;
+        JSONArray rows=new JSONArray(snapshot);
+        for(int i=0;i<rows.length();i++){
+            JSONObject row=rows.getJSONObject(i);
+            double from=row.getDouble("from"),to=row.getDouble("to");
+            if(!Double.isFinite(from)||!Double.isFinite(to)||from<0||to<=from)
+                throw new IllegalArgumentException("Ungültige Stationsgrenzen");
+            SteppedProfileCodec.read(row);
+            decode(row.getJSONArray("pipes").toString());
+            for(int j=0;j<i;j++){
+                JSONObject previous=rows.getJSONObject(j);
+                if(from<previous.getDouble("to")&&to>previous.getDouble("from"))
+                    throw new IllegalArgumentException("Abschnittsprofile überlappen");
+            }
+        }
+        return prefs.edit().putString(SECTION_KEY,rows.toString()).commit();
+    }
     public JSONArray sections() throws JSONException {return new JSONArray(prefs.getString(SECTION_KEY,"[]"));}
 }
