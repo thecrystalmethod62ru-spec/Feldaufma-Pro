@@ -10,7 +10,7 @@ on:
       source_run_id:
         description: Android APK build run ID
         required: true
-        default: '46247677142'
+        default: '46251978120'
 permissions:
   contents: read
   actions: read
@@ -18,7 +18,7 @@ jobs:
   preview:
     runs-on: ubuntu-latest
     env:
-      SOURCE_RUN: ${{ inputs.source_run_id || '46247677142' }}
+      SOURCE_RUN: ${{ inputs.source_run_id || '46251978120' }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Resolve APK source revision
@@ -127,6 +127,7 @@ jobs:
           gh api "repos/${GITHUB_REPOSITORY}/contents/tools/compare_preview.py?ref=${GITHUB_SHA}" -H 'Accept: application/vnd.github.raw+json' > compare_preview.py
           python3 -m pip install Pillow
           python3 compare_preview.py
+          python3 -c 'import json; from pathlib import Path; report=json.loads(Path("ui-screenshots/comparison/report.json").read_text()); assert all(report.get(name, "").startswith("Compared;") for name in ("drawing", "profile")), "Approved reference or actual screenshot missing; visual comparison not performed"'
       - name: Upload screenshots and logs
         if: always()
         uses: actions/upload-artifact@v4
