@@ -37,27 +37,13 @@ final class ProfileDimensionRenderer {
             c.drawLine(x2,y2,x2-ux+nx,y2-uy+ny,p);c.drawLine(x2,y2,x2-ux-nx,y2-uy-ny,p);
         }
         String label=String.format(java.util.Locale.GERMANY,Math.abs(metres*100-Math.rint(metres*100))<1e-7?"%.2f m":"%.3f m",metres);
-        float x=(x1+x2-p.measureText(label))/2,y=(y1+y2)/2-5*d;
-        x=Math.max(4*d,Math.min(x,width-p.measureText(label)-4*d));y=Math.max(p.getTextSize()+4*d,Math.min(y,height-4*d));
         float textWidth=p.measureText(label), textHeight=p.getTextSize();
-        android.graphics.RectF bounds=new android.graphics.RectF();
-        float originalX=x,originalY=y;
-        boolean placed=false;
-        for(int i=0;i<25;i++){
-            int ring=(i+1)/2;
-            float offset=(i%2==1?-1:1)*ring*(textHeight+8*d);
-            x=originalX;
-            y=Math.max(textHeight+4*d,Math.min(originalY+offset,height-4*d));
-            bounds.set(x-3*d,y-textHeight,x+textWidth+3*d,y+3*d);
-            boolean overlaps=false;
-            for(android.graphics.RectF other:dimensionLabels){
-                if(android.graphics.RectF.intersects(bounds,other)){overlaps=true;break;}
-            }
-            if(!overlaps){placed=true;break;}
-        }
-        if(!placed){x=originalX;y=originalY;bounds.set(x-3*d,y-textHeight,x+textWidth+3*d,y+3*d);}
-        dimensionLabels.add(new android.graphics.RectF(bounds));
-        if(placed&&Math.abs(y-originalY)>d){
+        float originalX=(x1+x2-textWidth)/2,originalY=(y1+y2)/2-5*d;
+        RectF slot=findLabelSlot(originalX,originalY,textWidth,textHeight);
+        if(slot==null)return; // Keep dimension geometry rather than paint overlapping text.
+        float x=slot.left+3*d,y=slot.top+textHeight;
+        dimensionLabels.add(slot);
+        if(Math.abs(y-originalY)>d||Math.abs(x-originalX)>d){
             p.setColor(color);p.setStrokeWidth(d);
             c.drawLine((x1+x2)/2,(y1+y2)/2,x+textWidth/2,y-textHeight/2,p);
         }
@@ -70,20 +56,33 @@ final class ProfileDimensionRenderer {
     void leader(Canvas c,String label,float anchorX,float anchorY,float x,float y,int color){
         drawLabelInternal(c,label,x,y,color,anchorX,anchorY);
     }
+    /** Prefer the requested column; use neighboring columns only when necessary. */
+    private RectF findLabelSlot(float x,float y,float w,float h){
+        float d=density,minX=4*d,maxX=width-w-4*d,minY=h+4*d,maxY=height-4*d;
+        if(maxX<minX||maxY<minY)return null;
+        float originX=Math.max(minX,Math.min(x,maxX)),originY=Math.max(minY,Math.min(y,maxY));
+        int rows=(int)Math.ceil((maxY-minY)/(h+8*d))+1;
+        int columns=(int)Math.ceil((maxX-minX)/Math.max(w+8*d,12*d))+1;
+        for(int col=0;col<=2*columns;col++){
+            int ring=(col+1)/2;
+            float xx=Math.max(minX,Math.min(originX+(col%2==1?-1:1)*ring*Math.max(w+8*d,12*d),maxX));
+            for(int row=0;row<=2*rows;row++){
+                int level=(row+1)/2;
+                float yy=Math.max(minY,Math.min(originY+(row%2==1?-1:1)*level*(h+8*d),maxY));
+                RectF candidate=new RectF(xx-3*d,yy-h,xx+w+3*d,yy+3*d);
+                boolean free=true;
+                for(RectF other:dimensionLabels){if(RectF.intersects(candidate,other)){free=false;break;}}
+                if(free)return candidate;
+            }
+        }
+        return null;
+    }
     private void drawLabelInternal(Canvas c,String label,float x,float y,int color,float anchorX,float anchorY){
         float d=density,w=p.measureText(label),h=p.getTextSize();
-        x=Math.max(4*d,Math.min(x,width-w-4*d));
-        float originalY=y;
-        android.graphics.RectF bounds=new android.graphics.RectF();
-        for(int i=0;i<25;i++){
-            int ring=(i+1)/2;
-            y=Math.max(h+4*d,Math.min(originalY+(i%2==1?-1:1)*ring*(h+8*d),height-4*d));
-            bounds.set(x-3*d,y-h,x+w+3*d,y+3*d);
-            boolean overlap=false;
-            for(android.graphics.RectF other:dimensionLabels){if(android.graphics.RectF.intersects(bounds,other)){overlap=true;break;}}
-            if(!overlap)break;
-        }
-        dimensionLabels.add(new android.graphics.RectF(bounds));
+        RectF bounds=findLabelSlot(x,y,w,h);
+        if(bounds==null)return;
+        x=bounds.left+3*d;y=bounds.top+h;
+        dimensionLabels.add(bounds);
         Paint.Style previous=p.getStyle();float stroke=p.getStrokeWidth();
         if(Float.isFinite(anchorX)&&Float.isFinite(anchorY)){
             float endX=anchorX<x+w/2?x-3*d:x+w+3*d;
