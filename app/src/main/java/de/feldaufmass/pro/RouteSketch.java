@@ -77,6 +77,11 @@ final class RouteSketch extends View {
   invalidate();
  }
  boolean hasUnresolvedStationedUtilities(){return pendingUtilityData!=null;}
+ void restoreStationedUtilities(RouteSketch snapshot){
+  stationedUtilities=snapshot.stationedUtilities;
+  pendingUtilityData=snapshot.pendingUtilityData;
+  invalidate();
+ }
 
  private final ArrayList<PointF> stroke=new ArrayList<>();
  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
