@@ -191,5 +191,22 @@ public final class PipeLayoutStore {
         }
         if(!prefs.edit().putString(SECTION_KEY,next.toString()).commit())throw new IllegalStateException("Profilübertragung fehlgeschlagen");
     }
+    /** Geometry-only transfer: refuse changes to populated profiles until compatibility can be validated. */
+    synchronized void copySectionGeometry(double from,double to,List<double[]> targets,String expectedSections) throws JSONException {
+        JSONArray current=sections();
+        if(!current.toString().equals(expectedSections))throw new IllegalStateException("Abschnitte wurden geändert. Bitte erneut öffnen.");
+        JSONObject source=null;
+        for(int i=0;i<current.length();i++){JSONObject row=current.getJSONObject(i);if(Math.abs(row.getDouble("from")-from)<1e-6&&Math.abs(row.getDouble("to")-to)<1e-6){source=row;break;}}
+        if(source==null)throw new IllegalArgumentException("Quellprofil nicht gespeichert");
+        JSONArray next=new JSONArray(current.toString());
+        for(double[] target:targets){
+            JSONObject dst=null;
+            for(int i=0;i<next.length();i++){JSONObject row=next.getJSONObject(i);if(Math.abs(row.getDouble("from")-target[0])<1e-6&&Math.abs(row.getDouble("to")-target[1])<1e-6){dst=row;break;}}
+            if(dst==null)throw new IllegalArgumentException("Zielprofil nicht gespeichert");
+            if(dst.getJSONArray("pipes").length()>0||dst.has(FillSectionCodec.KEY)||dst.has(FillSectionCodec.SOLE_KEY))throw new IllegalArgumentException("Zielprofil enthält Leitungen oder Verfüllung. Geometrie bitte einzeln bearbeiten.");
+            for(String key:new String[]{"width","depth","slopeAngle",SteppedProfileCodec.KEY}){if(source.has(key))dst.put(key,source.get(key));else dst.remove(key);}
+        }
+        if(!prefs.edit().putString(SECTION_KEY,next.toString()).commit())throw new IllegalStateException("Geometrieübertragung fehlgeschlagen");
+    }
     public JSONArray sections() throws JSONException {return new JSONArray(prefs.getString(SECTION_KEY,"[]"));}
 }
