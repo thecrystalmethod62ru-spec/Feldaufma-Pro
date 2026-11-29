@@ -40,6 +40,7 @@ final class ProfilePageLayout {
  private void rebuildSoleControls(){
   if(soleControls==null)return;
   soleControls.removeAllViews();
+  fullCross.selectSole(null);
   addSole.setEnabled(steppedCommit!=null&&steppedDraft!=null);
   if(steppedDraft==null||steppedDraft.soles.size()<2)return;
   for(int i=0;i<steppedDraft.soles.size();i++){
@@ -56,6 +57,7 @@ final class ProfilePageLayout {
    name.setText("Grabensohle "+(i+1)+(expanded?" ▴":" ▾"));
    name.setOnClickListener(v->{expandedSoleId=expanded?"":sole.id;rebuildSoleControls();});
    if(expanded){
+    fullCross.selectSole(sole.id);
     soleSlider(index,"Sohlenbreite",sole.width,600,true);
     soleSlider(index,"Grabentiefe",sole.depth,800,false);
     soleBeddingSlider(index,sole);
