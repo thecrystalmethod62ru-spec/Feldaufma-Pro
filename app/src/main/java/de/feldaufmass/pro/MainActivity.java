@@ -5006,14 +5006,14 @@ public class MainActivity extends Activity {
    for(int i=0;i<rows.length();i++)sorted.add(rows.getJSONObject(i));
    sorted.sort((a,b)->Double.compare(a.optDouble("from"),b.optDouble("from")));
    double total=0,covered=0,last=0;
-   StringBuilder report=new StringBuilder("Aushub – rechteckig, brutto\n\n");
+   StringBuilder report=new StringBuilder("Aushub – geometrisch, brutto\n\n");
    for(org.json.JSONObject row:sorted){
     double from=row.getDouble("from"),to=row.getDouble("to"),bw=row.getDouble("width"),bd=row.getDouble("depth");
     if(!Double.isFinite(from)||!Double.isFinite(to)||!Double.isFinite(bw)||!Double.isFinite(bd)||from<last||to<=from||bw<=0||bd<=0)throw new IllegalArgumentException("Ungültige oder überlappende Abschnittsprofile");
-    double length=to-from,volume=CivilGeometry.rectangularVolume(length,bw,bd);
+    double length=to-from,angle=PipeLayoutStore.slope(row,90),volume=TrenchGeometry.volume(length,bw,bd,angle);
     if(!Double.isFinite(volume)||!Double.isFinite(total+volume)||!Double.isFinite(covered+length))throw new IllegalArgumentException("Abschnittsmengen außerhalb des Zahlenbereichs");
     total+=volume;covered+=length;last=to;
-    report.append(String.format(java.util.Locale.GERMANY,"Station %.2f – %.2f m\n%.2f × %.2f × %.2f = %.3f m³\n\n",from,to,length,bw,bd,volume));
+    report.append(String.format(java.util.Locale.GERMANY,"Station %.2f – %.2f m\nLänge %.2f m · Sohle %.2f m · Tiefe %.2f m · Böschung %.0f°\nAushub %.3f m³\n\n",from,to,length,bw,bd,angle,volume));
    }
    report.append(String.format(java.util.Locale.GERMANY,"Summe: %.3f m³\nErfasste Länge: %.2f m",total,covered));
    if(l>0){if(last>l)report.append("\nAchtung: Profil endet außerhalb der Trasse.");else report.append(String.format(java.util.Locale.GERMANY,"\nNicht erfasste Länge: %.2f m",Math.max(0,l-covered)));}
@@ -5024,13 +5024,13 @@ public class MainActivity extends Activity {
      try{
       double standardWidth=number(width),standardDepth=number(depth);
       if(!Double.isFinite(standardWidth)||!Double.isFinite(standardDepth)||standardWidth<=0||standardDepth<=0)throw new IllegalArgumentException();
-      double remainderVolume=CivilGeometry.rectangularVolume(remaining,standardWidth,standardDepth);
+      double remainderVolume=TrenchGeometry.volume(remaining,standardWidth,standardDepth,projectSlopeAngle());
       if(!Double.isFinite(remainderVolume)||!Double.isFinite(total+remainderVolume))throw new IllegalArgumentException();
       report.append(String.format(java.util.Locale.GERMANY,"\nResttrasse (allgemeines Regelprofil): %.2f × %.2f × %.2f = %.3f m³\nGesamtaushub: %.3f m³",remaining,standardWidth,standardDepth,remainderVolume,total+remainderVolume));
      }catch(Exception ex){report.append("\nGesamtaushub nicht ermittelbar: allgemeine Grabenmaße fehlen.");}
     }
    }
-   report.append("\n\nBrutto, rechteckig; keine Abzüge oder Böschungen. Abschnittsbezogene Sondermaße außerhalb dieser Profile sind nicht berücksichtigt. Nicht zusätzlich zum allgemeinen Aushub addieren.");
+   report.append("\n\nBrutto mit gespeicherten Böschungswinkeln; keine Überschneidungsabzüge. Abschnittsbezogene Sondermaße außerhalb dieser Profile sind nicht berücksichtigt. Nicht zusätzlich zum allgemeinen Aushub addieren.");
    TextView resultText=new TextView(this);resultText.setPadding(dp(16),dp(12),dp(16),dp(12));resultText.setText(report.toString());ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(resultText);
    new android.app.AlertDialog.Builder(this).setTitle("Mengenermittlung – Abschnittsprofile").setView(scroll).setPositiveButton("Schließen",null).show();
   }catch(Exception ex){notice("Mengenermittlung: "+ex.getMessage());}
@@ -5065,7 +5065,7 @@ public class MainActivity extends Activity {
       utilitySlider(fields,newDepth,"Grabentiefe (m)",0.1,Math.max(8,bd),0.01,true);
       PipeLayoutView draftView=new PipeLayoutView(this);draftView.setLayoutData(pipes,bw,bd);fields.addView(draftView,new LinearLayout.LayoutParams(-1,dp(180)));
       TextView volumePreview=new TextView(this);fields.addView(volumePreview);
-      Runnable updateDraft=()->{try{double ww=number(newWidth),dd=number(newDepth);if(!Double.isFinite(ww)||!Double.isFinite(dd)||ww<=0||dd<=0)return;draftView.setLayoutData(pipes,ww,dd);volumePreview.setText(String.format(java.util.Locale.GERMANY,"Aushub (rechteckig, brutto): %.3f m³",ww*dd*(p.optDouble("to")-p.optDouble("from"))));}catch(Exception ignored){}};
+      Runnable updateDraft=()->{try{double ww=number(newWidth),dd=number(newDepth);if(!Double.isFinite(ww)||!Double.isFinite(dd)||ww<=0||dd<=0)return;draftView.setLayoutData(pipes,ww,dd);draftView.setSlopeAngle(PipeLayoutStore.slope(p,90));volumePreview.setText(String.format(java.util.Locale.GERMANY,"Aushub (brutto): %.3f m³",TrenchGeometry.volume(p.optDouble("to")-p.optDouble("from"),ww,dd,PipeLayoutStore.slope(p,90))));}catch(Exception ignored){}};
       android.text.TextWatcher draftWatcher=new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){updateDraft.run();}public void afterTextChanged(android.text.Editable e){}};
       newWidth.addTextChangedListener(draftWatcher);newDepth.addTextChangedListener(draftWatcher);updateDraft.run();
       android.app.AlertDialog editor=new android.app.AlertDialog.Builder(this).setTitle(labels[index]).setView(fields).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",null).create();
@@ -5339,7 +5339,7 @@ public class MainActivity extends Activity {
     RouteSketch style=new RouteSketch(MainActivity.this,"[]");style.bindDimensionProject(activeProject);
     view.setAsphaltProfile("Asphalt".equals(type));
     view.setCivilProfile(optional(cutL),optional(cutR),optional(topLayer),optional(baseLayer),style.configuredSurfaceColor(type,style.legendSettings()));
-    quantity.setText(String.format(java.util.Locale.GERMANY,"Aushub (brutto): %.3f m³",(p.getDouble("to")-p.getDouble("from"))*ww*dd));}catch(Exception ignored){}};
+    quantity.setText(String.format(java.util.Locale.GERMANY,"Aushub (brutto): %.3f m³",TrenchGeometry.volume(p.getDouble("to")-p.getDouble("from"),ww,dd,PipeLayoutStore.slope(p,90))));}catch(Exception ignored){}};
    android.text.TextWatcher watcher=new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){preview.run();}public void afterTextChanged(android.text.Editable e){}};
    bw.addTextChangedListener(watcher);bd.addTextChangedListener(watcher);for(EditText field:extras)field.addTextChangedListener(watcher);
    java.util.function.IntConsumer load=i->{boolean standard=i==0;controls.setVisibility(standard?View.GONE:View.VISIBLE);if(standard)return;org.json.JSONObject p=rows.get(i-1);loading[0]=true;bw.setText(String.valueOf(p.optDouble("width")));bd.setText(p.optDouble("depth")>0?String.valueOf(p.optDouble("depth")):"");org.json.JSONObject seg=findSurfaceSection(p);String[] keys={"left","right","topThickness","baseThickness"};for(int j=0;j<extras.length;j++)extras[j].setText(seg==null?"":seg.optString(keys[j],""));loading[0]=false;preview.run();};
@@ -5641,7 +5641,7 @@ public class MainActivity extends Activity {
      out.append(RebExport.record(oz,formula,address++)).append("\r\n");
     }
    }else if("area".equals(source)||"volume".equals(source)){
-    for(String formula:trenchRebFormulas(l,w,d,new PipeLayoutStore(getPreferences(0)).sections(),"volume".equals(source)))
+    for(String formula:trenchRebFormulas(l,w,d,new PipeLayoutStore(getPreferences(0)).sections(),"volume".equals(source),projectSlopeAngle()))
      out.append(RebExport.record(oz,formula,address++)).append("\r\n");
    }else if("cut".equals(source)){
     for(double[] part:currentCutIntervals())out.append(RebExport.record(oz,RebExport.product(part[0],part[1]),address++)).append("\r\n");
@@ -5968,29 +5968,37 @@ public class MainActivity extends Activity {
   return report.toString();
  }
  static double[] mainTrenchQuantities(double l,double w,double d,org.json.JSONArray profiles)throws org.json.JSONException{
+  return mainTrenchQuantities(l,w,d,profiles,90);
+ }
+ double projectSlopeAngle(){return PipeLayoutStore.slope(null,getPreferences(0).getFloat("baseSlopeAngle",90f));}
+ static double[] mainTrenchQuantities(double l,double w,double d,org.json.JSONArray profiles,double angle)throws org.json.JSONException{
   if(!Double.isFinite(l*w*d)||l<=0||w<=0||d<=0)throw new IllegalArgumentException("Trassenmaße fehlen");
-  double volume=l*w*d,area=l*w;
+  double standardArea=TrenchGeometry.area(w,d,angle),volume=l*standardArea,area=l*w;
   for(int i=0;i<profiles.length();i++){
    org.json.JSONObject p=profiles.getJSONObject(i);double a=p.getDouble("from"),b=p.getDouble("to"),bw=p.getDouble("width"),bd=p.getDouble("depth");
    if(a<0||b<=a||b>l||bw<=0||bd<=0||!Double.isFinite(a+b+bw+bd))throw new IllegalArgumentException("Abschnitt außerhalb der Trasse oder ungültig");
    for(int j=0;j<i;j++){org.json.JSONObject q=profiles.getJSONObject(j);if(a<q.getDouble("to")&&b>q.getDouble("from"))throw new IllegalArgumentException("Abschnittsprofile überlappen");}
-   volume+=(b-a)*(bw*bd-w*d);area+=(b-a)*(bw-w);
+   volume+=(b-a)*(TrenchGeometry.area(bw,bd,PipeLayoutStore.slope(p,90))-standardArea);area+=(b-a)*(bw-w);
   }
   if(!Double.isFinite(volume)||!Double.isFinite(area)||volume<=0||area<=0)throw new IllegalArgumentException("Ungültige Mengen");
   return new double[]{area,volume};
  }
  static java.util.List<String> trenchRebFormulas(double l,double w,double d,org.json.JSONArray profiles,boolean volume)throws Exception{
-  mainTrenchQuantities(l,w,d,profiles);
+  return trenchRebFormulas(l,w,d,profiles,volume,90);
+ }
+ static java.util.List<String> trenchRebFormulas(double l,double w,double d,org.json.JSONArray profiles,boolean volume,double angle)throws Exception{
+  mainTrenchQuantities(l,w,d,profiles,angle);
   java.util.ArrayList<org.json.JSONObject> sorted=new java.util.ArrayList<>();
   for(int j=0;j<profiles.length();j++)sorted.add(profiles.getJSONObject(j));
   sorted.sort((a,b)->Double.compare(a.optDouble("from"),b.optDouble("from")));
   java.util.List<String> formulas=new java.util.ArrayList<>();double cursor=0;
   for(org.json.JSONObject p:sorted){
    double from=p.getDouble("from"),to=p.getDouble("to"),bw=p.getDouble("width"),bd=p.getDouble("depth");
-   if(from>cursor)formulas.add(volume?RebExport.product(from-cursor,w,d):RebExport.product(from-cursor,w));
-   formulas.add(volume?RebExport.product(to-from,bw,bd):RebExport.product(to-from,bw));cursor=to;
+   if(from>cursor)formulas.add(volume?(angle==90?RebExport.product(from-cursor,w,d):RebExport.product(from-cursor,(w+TrenchGeometry.topWidth(w,d,angle))/2,d)):RebExport.product(from-cursor,w));
+   double sectionAngle=PipeLayoutStore.slope(p,90);
+   formulas.add(volume?(sectionAngle==90?RebExport.product(to-from,bw,bd):RebExport.product(to-from,(bw+TrenchGeometry.topWidth(bw,bd,sectionAngle))/2,bd)):RebExport.product(to-from,bw));cursor=to;
   }
-  if(cursor<l)formulas.add(volume?RebExport.product(l-cursor,w,d):RebExport.product(l-cursor,w));
+  if(cursor<l)formulas.add(volume?(angle==90?RebExport.product(l-cursor,w,d):RebExport.product(l-cursor,(w+TrenchGeometry.topWidth(w,d,angle))/2,d)):RebExport.product(l-cursor,w));
   return formulas;
  }
  static java.util.List<double[]> cutIntervals(double l,double w,double d,double left,double right,org.json.JSONArray profiles,org.json.JSONArray surfaces)throws Exception{
@@ -6031,7 +6039,7 @@ public class MainActivity extends Activity {
   catch(Exception e){return Double.NaN;}
  }
  double[] currentTrenchQuantities(){
-  try{return mainTrenchQuantities(l,w,d,new PipeLayoutStore(getPreferences(0)).sections());}
+  try{return mainTrenchQuantities(l,w,d,new PipeLayoutStore(getPreferences(0)).sections(),projectSlopeAngle());}
   catch(Exception e){return new double[]{Double.NaN,Double.NaN};}
  }
  static StripOverlap.Result mainRouteOverlap(RouteSketch route,double l,double w,double d,org.json.JSONArray profiles)throws Exception{
