@@ -53,6 +53,39 @@ public final class PipeLayoutView extends View {
         if(!Double.isFinite(width)||width<=0||!Double.isFinite(depth)||depth<=0)throw new IllegalArgumentException("Ungültige Grabenmaße");
         this.pipes=new ArrayList<>(pipes);this.width=width;this.depth=depth;steppedProfile=null;invalidate();
     }
+    /** Material names reflect the layers of this cross-section, not project defaults. */
+    String materialLegend(String surface){
+        java.util.LinkedHashSet<String> rows=new java.util.LinkedHashSet<>();
+        boolean stepped=steppedProfile!=null&&steppedProfile.soles.size()>1;
+        double top=civilProfile||stepped?Math.min(depth,deck):0;
+        double support=civilProfile||stepped?Math.min(Math.max(0,depth-top),base):0;
+        if(top>0)rows.add(asphaltProfile?"Asphalt":surface==null||surface.trim().isEmpty()||"Unbekannt".equals(surface)?"Deckschicht":surface);
+        if(support>0)rows.add("Tragschicht");
+        boolean bed=false,fill=false;
+        if(stepped){
+            for(SteppedTrenchGeometry.Sole sole:steppedProfile.soles){
+                if(sole.bedding>0)bed=true;
+                if(sole.depth-top-support-sole.bedding>1e-8)fill=true;
+            }
+        }else{
+            double bedding=0;
+            if(civilProfile&&!pipes.isEmpty()){
+                double smallest=Double.POSITIVE_INFINITY;
+                for(PipeLayout.Pipe pipe:pipes)smallest=Math.min(smallest,pipe.bedding);
+                if(Double.isFinite(smallest))bedding=Math.max(0,Math.min(smallest,depth-top-support));
+            }
+            bed=bedding>0;fill=depth-top-support-bedding>1e-8;
+        }
+        if(fill)rows.add("Verfüllung");
+        if(bed)rows.add("Bettung");
+        if(stepped||civilProfile&&depth>top+support)rows.add("Anstehender Boden");
+        if(!stepped&&civilProfile&&asphaltProfile&&top>0){
+            rows.add("Asphaltschnitt");
+            if(cutLeft>0||cutRight>0)rows.add("Rückschnitt");
+        }
+        for(PipeLayout.Pipe pipe:pipes)if(pipe.diameter>0)rows.add(pipe.name);
+        return rows.isEmpty()?"":"Legende: "+android.text.TextUtils.join(" · ",rows);
+    }
     double profileWidth(){return width;}
     double profileDepth(){return depth;}
     double profileDeck(){return deck;}
