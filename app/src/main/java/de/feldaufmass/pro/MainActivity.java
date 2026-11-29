@@ -354,6 +354,12 @@ public class MainActivity extends Activity {
   String[] typeNames={"Tiefbau","Leitungsbau","Rohrleitungsbau","Sonstiges"};
   for(int k=0;k<typeNames.length;k++){android.widget.RadioButton option=new android.widget.RadioButton(this);option.setId(k+1);option.setText(typeNames[k]);option.setTextColor(Color.WHITE);option.setButtonTintList(android.content.res.ColorStateList.valueOf(TEAL));types.addView(option);}
   types.check(1);root.addView(types);
+  root.addView(sheetText("Standardprofil",16,true));
+  SharedPreferences projectDefaults=getSharedPreferences("base_profile_defaults",MODE_PRIVATE);
+  EditText defaultWidth=projectFormField(root,"Grabenbreite (m)"),defaultDepth=projectFormField(root,"Grabentiefe (m)");
+  for(EditText field:new EditText[]{defaultWidth,defaultDepth})field.setInputType(8194);
+  defaultWidth.setText(String.format(java.util.Locale.GERMANY,"%.2f",projectDefaults.getFloat("width",0.4f)));
+  defaultDepth.setText(String.format(java.util.Locale.GERMANY,"%.2f",projectDefaults.getFloat("depth",1.0f)));
   root.addView(sheetText("Aktuelle Eingaben werden automatisch als Entwurf gespeichert.",13,false));
   overviewAction(root,"Abbrechen","back",()->dialog.dismiss());
   Button create=actionButtonSingle(root,"Projekt erstellen",()->{});
@@ -362,8 +368,11 @@ public class MainActivity extends Activity {
   create.setOnClickListener(b->{
    String title=name.getText().toString().trim();if(title.isEmpty()){name.setError("Projektname erforderlich");return;}
    String id=java.util.UUID.randomUUID().toString();
-   SharedPreferences defaults=getSharedPreferences("base_profile_defaults",MODE_PRIVATE);
-   if(!projectStorage(id).edit().putString("width",String.format(java.util.Locale.GERMANY,"%.2f",defaults.getFloat("width",0.4f))).putString("depth",String.format(java.util.Locale.GERMANY,"%.2f",defaults.getFloat("depth",1.0f))).putString("project",title).putString("projectSite",site.getText().toString().trim()).putString("projectClient",client.getText().toString().trim()).putString("projectType",typeNames[Math.max(0,types.getCheckedRadioButtonId()-1)]).putInt("dictationLanguage",getPreferences(0).getInt("dictationLanguage",1)).commit()){notice("Projekt konnte nicht erstellt werden.");return;}
+   double initialWidth,initialDepth;
+   try{initialWidth=number(defaultWidth);initialDepth=number(defaultDepth);}catch(Exception ex){defaultWidth.setError("Gültige Maße eingeben");return;}
+   if(!Double.isFinite(initialWidth)||initialWidth<0.1||initialWidth>6){defaultWidth.setError("0,10 – 6,00 m");return;}
+   if(!Double.isFinite(initialDepth)||initialDepth<0.1||initialDepth>8){defaultDepth.setError("0,10 – 8,00 m");return;}
+   if(!projectStorage(id).edit().putFloat("baseProfileWidth",(float)initialWidth).putFloat("baseProfileDepth",(float)initialDepth).putString("width",String.format(java.util.Locale.GERMANY,"%.2f",initialWidth)).putString("depth",String.format(java.util.Locale.GERMANY,"%.2f",initialDepth)).putString("project",title).putString("projectSite",site.getText().toString().trim()).putString("projectClient",client.getText().toString().trim()).putString("projectType",typeNames[Math.max(0,types.getCheckedRadioButtonId()-1)]).putInt("dictationLanguage",getPreferences(0).getInt("dictationLanguage",1)).commit()){notice("Projekt konnte nicht erstellt werden.");return;}
    java.util.Set<String> ids=new java.util.HashSet<>(projectRegistry().getStringSet("ids",java.util.Collections.emptySet()));ids.add(id);
    if(!projectRegistry().edit().putStringSet("ids",ids).putString("active",id).commit()){notice("Projekt konnte nicht aktiviert werden.");return;}
    dialog.dismiss();restartForProject();
@@ -1590,9 +1599,9 @@ public class MainActivity extends Activity {
   Button collapseProfile=new Button(this);styleEditorButton(collapseProfile,false);collapseProfile.setText("−");floatingHeader.addView(collapseProfile,new LinearLayout.LayoutParams(dp(32),dp(30)));
   TextView profilePlaceholder=sheetText("Abschnitt auswählen",12,false);profilePlaceholder.setTextColor(0xffaeb9b8);floatingProfile.addView(profilePlaceholder,new LinearLayout.LayoutParams(-1,dp(36)));
   PipeLayoutView floatingCross=new PipeLayoutView(this);floatingCross.setEnabled(false);floatingCross.setVisibility(View.GONE);floatingProfile.addView(floatingCross,new LinearLayout.LayoutParams(-1,dp(140)));
-  android.content.SharedPreferences baseProfilePrefs=getSharedPreferences("base_profile_defaults",MODE_PRIVATE);
+  android.content.SharedPreferences baseProfilePrefs=getPreferences(0);
   java.util.function.Consumer<PipeLayoutView> showBaseCross=cross->{
-   double w=baseProfilePrefs.getFloat("width",0.4f),d=baseProfilePrefs.getFloat("depth",1.0f);
+   double w=baseProfilePrefs.getFloat("baseProfileWidth",0.4f),d=baseProfilePrefs.getFloat("baseProfileDepth",1.0f);
    if(!Double.isFinite(w)||w<=0)w=0.4;
    if(!Double.isFinite(d)||d<=0)d=1.0;
    try{double v=number(width);if(Double.isFinite(v)&&v>0)w=v;}catch(Exception ignored){}
@@ -1668,7 +1677,7 @@ public class MainActivity extends Activity {
   editSectionProfile.setOnClickListener(v->{if(sectionProfilePanel.getParent()!=null)return;openSectionProfilePicker();showProfilePanel("Abschnitte",sectionProfilePanel);});
   for(int i=0;i<profileLayout.fullButtons.length;i++){final int tab=i;profileLayout.fullButtons[i].setOnClickListener(v->{if(tab==0){profileEdit.performClick();return;}if(tab==1){editUtilities();}else if(tab==2){openBelagsDetails();}else{if(length.length()>0)calculate();else notice("Bitte zuerst die Trassenlänge eingeben.");}});}
   canvasFrame.addView(profilePage,new android.widget.FrameLayout.LayoutParams(-1,-1));
-  Runnable refreshFullProfile=()->{profilePageTitle.setText(selectedSection[0]<0?"Regelprofil · Standardprofil":"Regelprofil · "+sectionPosition.getText());showBaseCross.accept(fullCross);profileDimensions.setText(fullCross.dimensionSummary());profileMaterial.setText("Oberfläche: "+covering);profileLayout.updateCatalog(String.format(java.util.Locale.GERMANY,"%.2f × %.2f m",baseProfilePrefs.getFloat("width",0.4f),baseProfilePrefs.getFloat("depth",1.0f)),selectedSection[0]<0?null:sectionPosition.getText()+"\n"+fullCross.dimensionSummary().replace("\n"," · "),selectedSection[0]>=0);if(selectedSection[0]<0||selectedSection[0]+1>=route.vertices.size())return;double[] stationRange=ProfileStationRange.resolve(selectedSection[0],index->route.vertices.get(index).metres);if(stationRange==null)return;double start=stationRange[0],end=stationRange[1];try{org.json.JSONArray rows=new PipeLayoutStore(getPreferences(0)).sections();for(int j=0;j<rows.length();j++){org.json.JSONObject p=rows.getJSONObject(j);if(!(Math.abs(p.optDouble("from")-start)<0.001&&Math.abs(p.optDouble("to")-end)<0.001))continue;double w=p.optDouble("width"),d=p.optDouble("depth");if(Double.isFinite(w)&&Double.isFinite(d)&&w>0&&d>0){fullCross.setLayoutData(PipeLayoutStore.decode(p.getJSONArray("pipes").toString()),w,d);org.json.JSONObject seg=findSurfaceSection(p);String type=seg==null?covering:seg.optString("surface",covering);fullCross.setAsphaltProfile("Asphalt".equals(type));fullCross.setCivilProfile(seg==null?0:seg.optDouble("left",0),seg==null?0:seg.optDouble("right",0),seg==null?0:seg.optDouble("topThickness",0),seg==null?0:seg.optDouble("baseThickness",0),route.configuredSurfaceColor(type,route.legendSettings()));profileMaterial.setText("Oberfläche: "+type);fullCross.setVisibility(View.VISIBLE);profileDimensions.setText(fullCross.dimensionSummary());profileLayout.updateCatalog(String.format(java.util.Locale.GERMANY,"%.2f × %.2f m",baseProfilePrefs.getFloat("width",0.4f),baseProfilePrefs.getFloat("depth",1.0f)),sectionPosition.getText()+"\n"+String.format(java.util.Locale.GERMANY,"%.2f × %.2f m",w,d),true);}break;}}catch(Exception ignored){}};
+  Runnable refreshFullProfile=()->{java.util.List<String> sectionLabels=new java.util.ArrayList<>();double sectionStation=0;for(int k=1;k<route.vertices.size();k++){double len=route.vertices.get(k).metres;sectionLabels.add("A"+k+" · "+(Double.isFinite(len)&&len>0?String.format(java.util.Locale.GERMANY,"%.2f m",len):"Maß fehlt"));sectionStation+=len;}profileLayout.bindSections(sectionLabels,selectedSection[0],index->{if(index>=0&&index<sectionCards.getChildCount())sectionCards.getChildAt(index).performClick();});profilePageTitle.setText(selectedSection[0]<0?"Regelprofil · Standardprofil":"Regelprofil · "+sectionPosition.getText());showBaseCross.accept(fullCross);profileDimensions.setText(fullCross.dimensionSummary());profileMaterial.setText("Oberfläche: "+covering);profileLayout.updateCatalog(String.format(java.util.Locale.GERMANY,"%.2f × %.2f m",baseProfilePrefs.getFloat("baseProfileWidth",0.4f),baseProfilePrefs.getFloat("baseProfileDepth",1.0f)),selectedSection[0]<0?null:sectionPosition.getText()+"\n"+fullCross.dimensionSummary().replace("\n"," · "),selectedSection[0]>=0);if(selectedSection[0]<0||selectedSection[0]+1>=route.vertices.size())return;double[] stationRange=ProfileStationRange.resolve(selectedSection[0],index->route.vertices.get(index).metres);if(stationRange==null)return;double start=stationRange[0],end=stationRange[1];try{org.json.JSONArray rows=new PipeLayoutStore(getPreferences(0)).sections();for(int j=0;j<rows.length();j++){org.json.JSONObject p=rows.getJSONObject(j);if(!(Math.abs(p.optDouble("from")-start)<0.001&&Math.abs(p.optDouble("to")-end)<0.001))continue;double w=p.optDouble("width"),d=p.optDouble("depth");if(Double.isFinite(w)&&Double.isFinite(d)&&w>0&&d>0){fullCross.setLayoutData(PipeLayoutStore.decode(p.getJSONArray("pipes").toString()),w,d);org.json.JSONObject seg=findSurfaceSection(p);String type=seg==null?covering:seg.optString("surface",covering);fullCross.setAsphaltProfile("Asphalt".equals(type));fullCross.setCivilProfile(seg==null?0:seg.optDouble("left",0),seg==null?0:seg.optDouble("right",0),seg==null?0:seg.optDouble("topThickness",0),seg==null?0:seg.optDouble("baseThickness",0),route.configuredSurfaceColor(type,route.legendSettings()));profileMaterial.setText("Oberfläche: "+type);fullCross.setVisibility(View.VISIBLE);profileDimensions.setText(fullCross.dimensionSummary());profileLayout.updateCatalog(String.format(java.util.Locale.GERMANY,"%.2f × %.2f m",baseProfilePrefs.getFloat("baseProfileWidth",0.4f),baseProfilePrefs.getFloat("baseProfileDepth",1.0f)),sectionPosition.getText()+"\n"+String.format(java.util.Locale.GERMANY,"%.2f × %.2f m",w,d),true);}break;}}catch(Exception ignored){}};
   applyProfile.setOnClickListener(v->{refreshFullProfile.run();updateFloatingCross.run();save.performClick();});
   ProfileTemplateStore templateStore=new ProfileTemplateStore(getSharedPreferences("profile_templates",MODE_PRIVATE));
   Runnable[] reloadTemplates=new Runnable[1];
@@ -1703,8 +1712,8 @@ public class MainActivity extends Activity {
    LinearLayout fields=new LinearLayout(this);fields.setOrientation(1);fields.setPadding(dp(20),dp(8),dp(20),dp(8));
    EditText bw=new EditText(this),bd=new EditText(this);
    bw.setInputType(8194);bd.setInputType(8194);
-   bw.setText(String.format(java.util.Locale.GERMANY,"%.2f",baseProfilePrefs.getFloat("width",0.4f)));
-   bd.setText(String.format(java.util.Locale.GERMANY,"%.2f",baseProfilePrefs.getFloat("depth",1.0f)));
+   bw.setText(String.format(java.util.Locale.GERMANY,"%.2f",baseProfilePrefs.getFloat("baseProfileWidth",0.4f)));
+   bd.setText(String.format(java.util.Locale.GERMANY,"%.2f",baseProfilePrefs.getFloat("baseProfileDepth",1.0f)));
    fields.addView(sheetText("Grabenbreite (m)",14,false));fields.addView(bw);
    fields.addView(sheetText("Grabentiefe (m)",14,false));fields.addView(bd);
    fields.addView(sheetText("Vorgabe für fehlende Profilmaße. Gespeicherte Maße bleiben unverändert.",12,false));
@@ -1714,11 +1723,11 @@ public class MainActivity extends Activity {
    dialog.getButton(-1).setOnClickListener(x->{try{
     double w=number(bw),d=number(bd);
     if(!Double.isFinite(w)||!Double.isFinite(d)||w<=0||d<=0||w>Float.MAX_VALUE||d>Float.MAX_VALUE)throw new IllegalArgumentException();
-    baseProfilePrefs.edit().putFloat("width",(float)w).putFloat("depth",(float)d).apply();
+    baseProfilePrefs.edit().putFloat("baseProfileWidth",(float)w).putFloat("baseProfileDepth",(float)d).apply();
     updateFloatingCross.run();refreshFullProfile.run();dialog.dismiss();
    }catch(Exception ex){bw.setError("Positive Maße eingeben");bd.setError("Positive Maße eingeben");}});
   });
-  profileEdit.setOnClickListener(v->{if(selectedSection[0]>=0)editSectionProfile.performClick();else baseSettings.performClick();});
+  profileEdit.setOnClickListener(v->{if(selectedSection[0]>=0)editSectionProfile.performClick();else notice("Bitte zuerst einen Abschnitt erstellen.");});
   Runnable normalizeViewTabs=()->{for(Button tab:new Button[]{drawingTab,profileTab}){tab.setTextSize(12);tab.setPadding(dp(4),0,dp(4),0);if(getResources().getConfiguration().orientation!=android.content.res.Configuration.ORIENTATION_LANDSCAPE){tab.setCompoundDrawables(null,null,null,null);boolean active=tab==drawingTab?profilePage.getVisibility()!=View.VISIBLE:profilePage.getVisibility()==View.VISIBLE;android.graphics.drawable.GradientDrawable bg=editorShape(active?0xff20d9d1:Color.BLACK,4);bg.setStroke(dp(1),0xff20d9d1);tab.setBackgroundTintList(null);tab.setBackground(bg);tab.setTextColor(active?Color.BLACK:Color.WHITE);}tab.setSingleLine(true);tab.setEllipsize(android.text.TextUtils.TruncateAt.END);}};
   normalizeViewTabs.run();
   drawingTab.setOnClickListener(v->{profilePage.setVisibility(View.GONE);route.setVisibility(View.VISIBLE);sectionStrip.setVisibility(View.VISIBLE);floatingProfile.setVisibility(View.GONE);layerPanel.setVisibility(View.VISIBLE);portraitPanels.setVisibility(View.VISIBLE);rotateScreen.bringToFront();controls.setVisibility(View.GONE);historyBar.setVisibility(View.GONE);tools.setVisibility(View.VISIBLE);styleEditorButton(drawingTab,true);styleEditorButton(profileTab,false);normalizeViewTabs.run();});
