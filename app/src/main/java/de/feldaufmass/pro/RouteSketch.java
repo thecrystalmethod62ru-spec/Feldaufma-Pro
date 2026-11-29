@@ -962,7 +962,7 @@ final class RouteSketch extends View {
   // Measured segments use their local drawing scale; unmeasured segments show schematic spacing.
   float ppm=Double.isFinite(metres)&&metres>0?(float)(len/metres):24*density;
   Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setStyle(Paint.Style.STROKE);
-  for(int type=0;type<2;type++){
+  for(int type=0;type<1;type++){
    int count=type==0?protection.bands:protection.plateRows;
    double width=type==0?protection.bandWidth:protection.plateWidth;
    double shift=type==0?protection.bandOffset:protection.plateOffset;
@@ -1081,7 +1081,7 @@ final class RouteSketch extends View {
    boolean drawn=u.freeGeometry!=null;for(StationedUtility.Span span:u.spans)if(drawableSpan(span)){drawn=true;break;}
    if(drawn)entries.put(utilityLegend(u),utilityColor(u));
    if(drawn&&u.protection.bands>0)entries.put("Trassenwarnband",WARNBAND_COLOR);
-   if(drawn&&u.protection.plateRows>0)entries.put("Kabelabdeckplatten",COVER_PLATE_COLOR);
+   // Cover plates are intentionally hidden in plan view; their quantities remain in the model.
    for(StationedUtility.Connection joint:u.connections)if(stationPoint(joint.station)!=null)entries.put(joint.name,utilityColor(u));
   }
   if(layerVisible(LAYER_GPS_TRACK)&&hasDrawableGps(independentGpsTrack,false))entries.put("GPS-Aufzeichnung",0xff35b9ff);
