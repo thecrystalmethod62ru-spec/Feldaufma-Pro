@@ -38,4 +38,34 @@ public class FillNetQuantitiesTest {
   assertEquals(5-5*Math.PI*.01,q.total.get("Sand"),1e-9);
   assertEquals(5-5*Math.PI*.01,q.total.get("Boden"),1e-9);
  }
+
+ @Test public void twoSolesWithOuterAndInternalSlopesBalance(){
+  SteppedTrenchGeometry.Sole shallow=new SteppedTrenchGeometry.Sole(.5,1);
+  SteppedTrenchGeometry.Sole deep=new SteppedTrenchGeometry.Sole(.5,1.5);
+  SteppedTrenchGeometry g=new SteppedTrenchGeometry(Arrays.asList(shallow,deep),45,45,Arrays.asList(45.0));
+  Map<String,List<FillLayerOrder.Layer>> stacks=new LinkedHashMap<>();
+  stacks.put(shallow.id,Collections.singletonList(new FillLayerOrder.Layer("a","Sand",0,true)));
+  stacks.put(deep.id,Collections.singletonList(new FillLayerOrder.Layer("b","Boden",0,true)));
+  FillMaterialQuantities.Result gross=FillMaterialQuantities.calculate(g,stacks,10);
+  assertEquals(10,gross.total.get("Sand"),1e-9);
+  assertEquals(25,gross.total.get("Boden"),1e-9);
+  assertEquals(g.volume(10),gross.total.values().stream().mapToDouble(Double::doubleValue).sum(),1e-9);
+  assertEquals(0,gross.unassignedVolume,1e-9);
+  PipeLayout.Pipe a=new PipeLayout.Pipe("A",-.5,.2,.01,.7,0,0,false,shallow.id);
+  PipeLayout.Pipe b=new PipeLayout.Pipe("B",.5,.2,.01,.1,0,0,false,deep.id);
+  FillNetQuantities.Result net=FillNetQuantities.calculate(g,stacks,Arrays.asList(a,b),10);
+  assertTrue(net.unresolved.isEmpty());
+  assertEquals(10-.1*Math.PI,net.total.get("Sand"),1e-9);
+  assertEquals(25-.1*Math.PI,net.total.get("Boden"),1e-9);
+ }
+ @Test public void missingSoleStackRemainsUnassigned(){
+  SteppedTrenchGeometry.Sole shallow=new SteppedTrenchGeometry.Sole(.5,1);
+  SteppedTrenchGeometry.Sole deep=new SteppedTrenchGeometry.Sole(.5,1.2);
+  SteppedTrenchGeometry g=new SteppedTrenchGeometry(Arrays.asList(shallow,deep),90,90);
+  Map<String,List<FillLayerOrder.Layer>> stacks=Collections.singletonMap(shallow.id,Collections.singletonList(new FillLayerOrder.Layer("a","Sand",0,true)));
+  FillMaterialQuantities.Result gross=FillMaterialQuantities.calculate(g,stacks,10);
+  assertEquals(5,gross.total.get("Sand"),1e-9);
+  assertEquals(6,gross.unassignedVolume,1e-9);
+  assertEquals(g.volume(10),gross.total.get("Sand")+gross.unassignedVolume,1e-9);
+ }
 }
