@@ -2354,6 +2354,19 @@ public class MainActivity extends Activity {
    super(MainActivity.this);this.points=points;this.markers=markers;this.total=total;this.absolute=absolute;setContentDescription("Längsschnitt Höhenprofil");
   }
   double value(org.json.JSONObject o,int k){if(absolute)return elevationValue(o,k);if(k!=1||o==null)return Double.NaN;double n=o.optDouble("depth");return Double.isFinite(n)&&n>0?-n:Double.NaN;}
+  boolean hasSeries(int k){
+   if(!Double.isFinite(total)||total<=0)return false;
+   if(!absolute&&k==0)return true;
+   for(int j=0;j<points.length();j++){org.json.JSONObject o=points.optJSONObject(j);if(o==null)continue;double st=o.optDouble("station");if(Double.isFinite(st)&&st>=0&&st<=total&&Double.isFinite(value(o,k)))return true;}
+   return false;
+  }
+  String seriesLabel(int k){return k==0?(absolute?"OK Gelände":"Oberfläche (Bezug)"):k==1?"Grabensohle":"Rohrsohle";}
+  String legendText(){
+   java.util.ArrayList<String> entries=new java.util.ArrayList<>();
+   String[] names={"Grau","Braun","Grün"};
+   for(int k=0;k<3;k++)if(hasSeries(k))entries.add(names[k]+": "+seriesLabel(k));
+   return android.text.TextUtils.join(" · ",entries);
+  }
   void label(Canvas c,String s,float x,float y){p.setColor(INK);p.setTextSize(dp(10));c.drawText(s,x,y,p);}
   protected void onDraw(Canvas c){
    c.drawColor(Color.WHITE);
@@ -2418,8 +2431,9 @@ public class MainActivity extends Activity {
   for(int j=0;j<points.length();j++){org.json.JSONObject o=points.optJSONObject(j);if(o!=null&&Double.isFinite(o.optDouble("depth"))&&o.optDouble("depth")>0&&o.optDouble("station")>=0&&o.optDouble("station")<=total)relative=true;}
   if(Double.isFinite(total)&&total>0&&(absolute||relative)){
    form.addView(sheetText(absolute?"Höhenprofil · gemeinsamer Höhenbezug":"Relatives Tiefenprofil · Oberfläche = 0 m (Bezug)",16,true));
-   form.addView(sheetText(absolute?"Grau: OK Gelände · Braun: Grabensohle · Grün: Rohrsohle":"Grau: Bezugslinie · Braun: gemessene Grabentiefe",14,false));
-   form.addView(new ElevationProfileView(points,objects,total,absolute),new LinearLayout.LayoutParams(-1,dp(300)));
+   ElevationProfileView elevationView=new ElevationProfileView(points,objects,total,absolute);
+   if(!elevationView.legendText().isEmpty())form.addView(sheetText(elevationView.legendText(),14,false));
+   form.addView(elevationView,new LinearLayout.LayoutParams(-1,dp(300)));
    form.addView(sheetText("Verbindung nur zwischen benachbarten vorhandenen Messwerten. Keine Extrapolation. Fehlende Werte bleiben offen. Vertikal überhöht / nicht maßstäblich.",13,false));
   }else if(!Double.isFinite(total)||total<=0||!Double.isFinite(depth)||depth<=0){
    form.addView(sheetText("Zuerst gültige Trassenlänge und Grabentiefe speichern.",16,true));
@@ -6062,9 +6076,8 @@ public class MainActivity extends Activity {
     float density=getResources().getDisplayMetrics().density;
     ElevationProfileView view=new ElevationProfileView(points,objects,total,absolute);
     view.layout(0,0,(int)(523*density),(int)(420*density));c.scale(1/density,1/density);view.draw(c);c.restore();
-    String[] labels=absolute?new String[]{"OK Gelände","Grabensohle","Rohrsohle"}:new String[]{"Oberfläche (Bezug)","Grabensohle"};
-    int[] colors={0xff65717a,0xffa65e19,TEAL};
-    for(int k=0;k<labels.length;k++){pen.setColor(colors[k]);pen.setStrokeWidth(3);c.drawLine(36,550+k*20,60,550+k*20,pen);pen.setColor(INK);c.drawText(labels[k],68,554+k*20,pen);}
+    int legendRow=0;
+    for(int k=0;k<3;k++){if(!view.hasSeries(k))continue;pen.setColor(view.colors[k]);pen.setStrokeWidth(3);c.drawLine(36,550+legendRow*20,60,550+legendRow*20,pen);pen.setColor(INK);c.drawText(view.seriesLabel(k),68,554+legendRow*20,pen);legendRow++;}
    }else c.drawText("Keine darstellbaren Höhen- oder Tiefenmesswerte.",36,125,pen);
    pen.setTextSize(11);if(!shoringReport().isEmpty())c.drawText("Verbau: Stationsbänder L/R, keine Höhenlage.",36,630,pen);
    pen.setTextSize(11);c.drawText("Vertikal überhöht / nicht maßstäblich. Keine Extrapolation.",36,740,pen);
