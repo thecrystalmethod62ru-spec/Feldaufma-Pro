@@ -1703,7 +1703,11 @@ public class MainActivity extends Activity {
    }catch(Exception ex){notice("Sohlenprofil konnte nicht gespeichert werden: "+ex.getMessage());}
    refreshFullProfile.run();
   });
+  Runnable openProfileFill=()->openHeldProfileFill(route,selectedSection[0],refreshFullProfile,updateFloatingCross);
+  profileLayout.fillButton.setEnabled(true);
+  profileLayout.fillButton.setOnClickListener(v->openProfileFill.run());
   fullCross.setProfileHold((pipeIndex,x,y,offset,axisHeight)->{
+   if(pipeIndex==-2){openProfileFill.run();return;}
    int chosen=selectedSection[0];
    double[] range=chosen<0?null:ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
    if(range==null){notice("Bitte zuerst einen vermessenen Abschnitt auswählen.");return;}
@@ -7757,6 +7761,52 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   SteppedTrenchGeometry geometry=view.steppedProfile();
   if(geometry!=null)store.saveSteppedSection(range[0],range[1],geometry,pipes);
   else store.saveSectionWithSlope(range[0],range[1],view.profileWidth(),view.profileDepth(),pipes,view.slopeAngle());
+ }
+ void openHeldProfileFill(RouteSketch route,int chosen,Runnable refresh,Runnable floating){
+  try{
+   double[] range=chosen<0?null:ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
+   if(range==null)throw new IllegalArgumentException("Bitte zuerst einen vermessenen Abschnitt auswählen.");
+   PipeLayoutStore store=new PipeLayoutStore(getPreferences(0));
+   JSONArray rows=store.sections();String snapshot=rows.toString();
+   java.util.Map<String,String> labels=new java.util.LinkedHashMap<>();
+   java.util.Map<String,Integer> indices=new java.util.LinkedHashMap<>();
+   String current=null;
+   for(int k=0;k+1<route.vertices.size();k++){
+    double[] r=ProfileStationRange.resolve(k,i->route.vertices.get(i).metres);
+    if(r==null)continue;
+    String key=Integer.toString(k);labels.put(key,"A"+(k+1));
+    for(int j=0;j<rows.length();j++){
+     JSONObject row=rows.getJSONObject(j);
+     if(Math.abs(row.optDouble("from")-r[0])<.001&&Math.abs(row.optDouble("to")-r[1])<.001){indices.put(key,j);break;}
+    }
+    if(k==chosen)current=key;
+   }
+   if(current==null||!indices.containsKey(current))throw new IllegalArgumentException("Bitte zuerst das Abschnittsprofil speichern.");
+   final String selected=current;
+   JSONObject row=rows.getJSONObject(indices.get(selected));
+   SteppedTrenchGeometry geometry=SteppedProfileCodec.read(row);
+   if(geometry!=null&&geometry.soles.size()>1)throw new IllegalArgumentException("Mehrere Grabensohlen: Schichtaufbau je Sohle noch nicht verfügbar.");
+   double depth=row.getDouble("depth");
+   java.util.List<FillLayerOrder.Layer> initial=FillSectionCodec.read(row);
+   if(initial.isEmpty()){
+    initial=new java.util.ArrayList<>();
+    initial.add(new FillLayerOrder.Layer("bedding","Sandbettung",.10,false));
+    initial.add(new FillLayerOrder.Layer("fill","Verfüllboden",0,true));
+    initial=FillLayerOrder.resolve(initial,depth);
+   }
+   FillEditorDialog.show(this,initial,depth,layers->FillScopeDialog.show(this,selected,labels,(scope,targets)->{
+    try{
+     java.util.Map<Integer,java.util.List<FillLayerOrder.Layer>> batch=new java.util.LinkedHashMap<>();
+     for(String target:targets){
+      Integer index=indices.get(target);
+      if(index==null)throw new IllegalArgumentException(labels.get(target)+": Abschnittsprofil zuerst speichern.");
+      batch.put(index,layers);
+     }
+     store.saveFillLayers(batch,snapshot);
+     refresh.run();floating.run();route.invalidate();refreshMainQuantities();notice("Grabenverfüllung gespeichert.");
+    }catch(org.json.JSONException ex){throw new IllegalStateException("Schichtaufbau konnte nicht gespeichert werden",ex);}
+   }));
+  }catch(Exception ex){notice("Grabenverfüllung: "+ex.getMessage());}
  }
  void openFreeUtilityDrawing(RouteSketch route){
   if(route.hasUnresolvedStationedUtilities()){notice("Vorhandene Leitungen zuerst prüfen.");return;}
