@@ -64,8 +64,14 @@ public final class PipeLayoutView extends View {
     }
     private final Runnable openProfileHold=()->{
         if(profileHold==null||moving||dragScale<=0)return;
-        if(dragged<0){if(touchTrench==null)return;android.graphics.Region region=new android.graphics.Region();region.setPath(touchTrench,new android.graphics.Region(0,0,getWidth(),getHeight()));if(!region.contains((int)startX,(int)startY))return;}
-        holdOpened=true;profileHold.hold(dragged,startX,startY,(startX-dragCx)/dragScale,(dragBottom-startY)/dragScale);
+        int target=dragged;
+        if(target<0){
+            if(touchTrench==null)return;
+            android.graphics.Region region=new android.graphics.Region();
+            region.setPath(touchTrench,new android.graphics.Region(0,0,getWidth(),getHeight()));
+            if(!region.contains((int)startX,(int)startY))target=-2;
+        }
+        holdOpened=true;profileHold.hold(target,startX,startY,(startX-dragCx)/dragScale,(dragBottom-startY)/dragScale);
     };
     @Override protected void onDetachedFromWindow(){removeCallbacks(openProfileHold);super.onDetachedFromWindow();}
     public void setMove(Move move){this.move=move;}
@@ -402,15 +408,6 @@ public final class PipeLayoutView extends View {
         }
         return best;
     }
-    interface ProfileHold {void hold(int pipeIndex,double offset,double height,float x,float y);}
-    ProfileHold profileHold;
-    private boolean profileHeld;
-    private final Runnable profileHoldAction=()->{
-        if(profileHold==null||moving||dragScale<=0)return;
-        profileHeld=true;
-        profileHold.hold(dragged,(startX-dragCx)/dragScale,(dragBottom-startY)/dragScale,startX,startY);
-    };
-    @Override protected void onDetachedFromWindow(){removeCallbacks(profileHoldAction);super.onDetachedFromWindow();}
     @Override public boolean onTouchEvent(MotionEvent event){
 
         int action=event.getActionMasked();
@@ -422,18 +419,14 @@ public final class PipeLayoutView extends View {
                 dragged=hit(event.getX(),event.getY());startX=event.getX();startY=event.getY();dragScale=scale;dragCx=cx;dragBottom=bottom;moving=false;
                 original=dragged>=0?pipes.get(dragged):null;
                 holdOpened=false;removeCallbacks(openProfileHold);if(profileHold!=null){postDelayed(openProfileHold,2000);if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);}
-                profileHeld=false;removeCallbacks(profileHoldAction);if(profileHold!=null)postDelayed(profileHoldAction,2000);
                 if(dragged>=0&&move!=null&&getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);
                 return true;
             case MotionEvent.ACTION_POINTER_DOWN:
-                removeCallbacks(profileHoldAction);
                 if(dragged>=0&&original!=null)pipes.set(dragged,original);
                 dragged=-1;original=null;moving=false;invalidate();
                 if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);
                 return true;
             case MotionEvent.ACTION_MOVE:
-                if(Math.hypot(event.getX()-startX,event.getY()-startY)>android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop())removeCallbacks(profileHoldAction);
-                if(profileHeld){RadialMenu.forwardHold(this,event);return true;}
                 if(original!=null&&!original.fixed&&move!=null&&dragScale>0){
                     float dx=event.getX()-startX,dy=event.getY()-startY;
                     if(Math.hypot(dx,dy)>android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop())moving=true;
@@ -445,15 +438,12 @@ public final class PipeLayoutView extends View {
                 }
                 return true;
             case MotionEvent.ACTION_UP:
-                removeCallbacks(profileHoldAction);
-                if(profileHeld){RadialMenu.forwardHold(this,event);break;}
                 if(dragged>=0&&moving&&move!=null){
                     PipeLayout.Pipe target=pipes.get(dragged);pipes.set(dragged,original);invalidate();
                     move.move(dragged,target.offset,target.bedding);
                 }else if(dragged>=0&&selection!=null){selection.select(dragged);performClick();}
                 break;
             case MotionEvent.ACTION_CANCEL:
-                removeCallbacks(profileHoldAction);if(profileHeld)RadialMenu.forwardHold(this,event);
                 if(dragged>=0&&original!=null){pipes.set(dragged,original);invalidate();}
                 break;
             default:return true;
