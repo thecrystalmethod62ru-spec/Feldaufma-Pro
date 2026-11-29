@@ -233,8 +233,19 @@ public final class PipeLayoutStore {
             JSONObject dst=null;
             for(int i=0;i<next.length();i++){JSONObject row=next.getJSONObject(i);if(Math.abs(row.getDouble("from")-target[0])<1e-6&&Math.abs(row.getDouble("to")-target[1])<1e-6){dst=row;break;}}
             if(dst==null)throw new IllegalArgumentException("Zielprofil nicht gespeichert");
-            if(dst.getJSONArray("pipes").length()>0||dst.has(FillSectionCodec.KEY)||dst.has(FillSectionCodec.SOLE_KEY))throw new IllegalArgumentException("Zielprofil enthält Leitungen oder Verfüllung. Geometrie bitte einzeln bearbeiten.");
-            SteppedProfileCodec.write(dst,SteppedProfileCodec.read(source));
+            SteppedTrenchGeometry incoming=SteppedProfileCodec.read(source),previous=SteppedProfileCodec.read(dst);
+            if(dst.has(FillSectionCodec.KEY)||dst.has(FillSectionCodec.SOLE_KEY))throw new IllegalArgumentException("Zielprofil enthält Verfüllung. Geometrie bitte einzeln bearbeiten.");
+            if(dst.getJSONArray("pipes").length()>0){
+                if(incoming.soles.size()!=1||previous.soles.size()!=1)throw new IllegalArgumentException("Belegte Stufenprofile bitte einzeln bearbeiten.");
+                SteppedTrenchGeometry.Sole old=previous.soles.get(0),fresh=incoming.soles.get(0);
+                if(Math.abs(old.depth-fresh.depth)>1e-8||Math.abs(old.bedding-fresh.bedding)>1e-8)throw new IllegalArgumentException("Grabentiefe oder Bettung würde die Leitungslage ändern.");
+                List<PipeLayout.Pipe> pipes=decode(dst.getJSONArray("pipes").toString());
+                for(PipeLayout.Pipe pipe:pipes)if(pipe.soleId!=null&&!old.id.equals(pipe.soleId))throw new IllegalArgumentException("Unbekannte Grabensohle der Leitung.");
+                List<String> warnings=PipeLayout.warnings(pipes,fresh.width,fresh.depth,0);
+                if(!warnings.isEmpty())throw new IllegalArgumentException(warnings.get(0));
+                incoming=new SteppedTrenchGeometry(java.util.Collections.singletonList(new SteppedTrenchGeometry.Sole(old.id,fresh.width,fresh.depth,fresh.bedding)),incoming.leftAngle,incoming.rightAngle);
+            }
+            SteppedProfileCodec.write(dst,incoming);
         }
         if(!prefs.edit().putString(SECTION_KEY,next.toString()).commit())throw new IllegalStateException("Geometrieübertragung fehlgeschlagen");
     }
