@@ -8055,7 +8055,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
  if(Double.isFinite(topThickness)&&topThickness>0){
  RouteSketch style=new RouteSketch(MainActivity.this,"[]");style.bindDimensionProject(activeProject);
  org.json.JSONObject settings=style.legendSettings();
- int material=style.configuredSurfaceColor(covering,settings);p.setColor(android.graphics.Color.rgb((android.graphics.Color.red(material)+100)/2,(android.graphics.Color.green(material)+110)/2,(android.graphics.Color.blue(material)+115)/2));layerTop=top+(float)(topThickness*scale);c.drawRect(20,top,340,layerTop,p);
+ int material=style.configuredSurfaceColor(covering,settings);p.setColor(android.graphics.Color.rgb((android.graphics.Color.red(material)+100)/2,(android.graphics.Color.green(material)+110)/2,(android.graphics.Color.blue(material)+115)/2));layerTop=Math.min(bottom,top+(float)(topThickness*scale));c.drawRect(20,top,340,layerTop,p);
  int hatch=style.configuredHatch(covering,settings);
  if(hatch>=0&&layerTop>top){c.save();c.clipRect(20,top,340,layerTop);float band=12*getResources().getDisplayMetrics().density;for(float yy=top+band/2;yy<layerTop+band/2;yy+=band){c.save();c.translate(20,yy);style.drawHatchBand(c,320,band/12,hatch);c.restore();}c.restore();}
  }
@@ -8074,6 +8074,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   p.setPathEffect(prior);
  }
  double previewPipe=pipe;try{previewPipe=optional(pipeInput);}catch(Exception ignored){}
+ boolean validMainPipe=Double.isFinite(previewPipe)&&previewPipe>0&&previewPipe/1000<=Math.min(w,d);
  org.json.JSONArray utilities=dragRows==null?extraUtilities():dragRows;
  int conflicts=utilityCollisionCount(utilities,Double.isFinite(l)&&l>0?l:Double.POSITIVE_INFINITY);
  if(conflicts>0){p.setColor(0xffff927d);p.setTextSize(11);c.drawText("Achtung: "+conflicts+" mögliche Leitungskollision(en)",20,40,p);}
@@ -8081,15 +8082,16 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
  for(int i=0;i<utilities.length();i++)if(utilityOutsideProfile(utilities.optJSONObject(i),w,d))outside++;
  if(outside>0){p.setColor(0xffff927d);p.setTextSize(11);c.drawText("Profilgrenzen verletzt: "+outside+" Leitung(en)",20,52,p);}
 
- if(utilities.length()==0){if(Double.isFinite(previewPipe)){float radius=(float)(previewPipe/2000*scale);p.setColor(0xff3686bc);pipeSymbol(c,180,bottom-radius,radius);}}
+ if(utilities.length()==0){if(validMainPipe){float radius=(float)(previewPipe/2000*scale);p.setColor(0xff3686bc);pipeSymbol(c,180,bottom-radius,radius);}}
  else{
-  double sum=Double.isFinite(previewPipe)?previewPipe/1000:0;for(int i=0;i<utilities.length();i++)sum+=utilities.optJSONObject(i).optDouble("diameter",0)/1000;
-  int count=utilities.length()+(Double.isFinite(previewPipe)?1:0);
+  double sum=validMainPipe?previewPipe/1000:0;int validExtra=0;
+  for(int i=0;i<utilities.length();i++){org.json.JSONObject row=utilities.optJSONObject(i);double diameter=row==null?0:row.optDouble("diameter",0)/1000;if(Double.isFinite(diameter)&&diameter>0&&diameter<=Math.min(w,d)){sum+=diameter;validExtra++;}}
+  int count=validExtra+(validMainPipe?1:0);
   float gap=(float)((w-sum)*scale/(count+1)),cursor=x+gap;
   if(gap<0){gap=0;cursor=x;label(c,"Leitungsanordnung prüfen",20,224);}
   {
-   if(Double.isFinite(previewPipe)){float radius=(float)(previewPipe/2000*scale);p.setColor(0xff3686bc);pipeSymbol(c,cursor+radius,bottom-radius,radius);cursor+=2*radius+gap;}
-   for(int i=0;i<utilities.length();i++){org.json.JSONObject o=utilities.optJSONObject(i);float radius=(float)(o.optDouble("diameter",0)/2000*scale);String type=o.optString("type");p.setColor(type.equals("Gas")?0xffe9b63c:type.equals("Trinkwasser")?0xff3686bc:0xffc66d56);if(radius*2<=bottom-top&&radius*2<=z-x){float cx=(float)(x+o.optDouble("offset",(cursor+radius-x)/scale)*scale),cy=(float)(top+o.optDouble("axisDepth",(bottom-radius-top)/scale)*scale);cx=Math.max(x+radius,Math.min(z-radius,cx));cy=Math.max(top+radius,Math.min(bottom-radius,cy));pipeSymbol(c,cx,cy,radius);utilityHits.add(new android.graphics.RectF(cx-radius,cy-radius,cx+radius,cy+radius));}else{utilityHits.add(null);label(c,"Leitungstiefe prüfen",20,224);}cursor+=2*radius+gap;}
+   if(validMainPipe){float radius=(float)(previewPipe/2000*scale);p.setColor(0xff3686bc);pipeSymbol(c,Math.max(x+radius,Math.min(z-radius,cursor+radius)),bottom-radius,radius);cursor+=2*radius+gap;}
+   for(int i=0;i<utilities.length();i++){org.json.JSONObject o=utilities.optJSONObject(i);if(o==null){utilityHits.add(null);continue;}double diameter=o.optDouble("diameter",0)/1000;if(!Double.isFinite(diameter)||diameter<=0||diameter>Math.min(w,d)){utilityHits.add(null);continue;}float radius=(float)(diameter/2*scale);String type=o.optString("type");p.setColor(type.equals("Gas")?0xffe9b63c:type.equals("Trinkwasser")?0xff3686bc:0xffc66d56);if(radius*2<=bottom-top&&radius*2<=z-x){float cx=(float)(x+o.optDouble("offset",(cursor+radius-x)/scale)*scale),cy=(float)(top+o.optDouble("axisDepth",(bottom-radius-top)/scale)*scale);cx=Math.max(x+radius,Math.min(z-radius,cx));cy=Math.max(top+radius,Math.min(bottom-radius,cy));pipeSymbol(c,cx,cy,radius);utilityHits.add(new android.graphics.RectF(cx-radius,cy-radius,cx+radius,cy+radius));}else{utilityHits.add(null);label(c,"Leitungstiefe prüfen",20,224);}cursor+=2*radius+gap;}
   }
  }
 
@@ -8101,7 +8103,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
  else if(!Double.isFinite(left)||!Double.isFinite(right))label(c,"Nachschnitt: nicht vollständig erfasst",20,27);
  if(Double.isFinite(topThickness)&&topThickness>0)label(c,"Oberfläche: "+covering,20,238);
  if(Double.isFinite(topThickness)&&topThickness>0)label(c,"Belagsstärke: "+m(topThickness),20,252);
- int visiblePipes=Double.isFinite(previewPipe)&&previewPipe>0?1:0;
+ int visiblePipes=validMainPipe?1:0;
  for(android.graphics.RectF hit:utilityHits)if(hit!=null)visiblePipes++;
  if(visiblePipes>0)label(c,"Leitungen: "+visiblePipes+" (Lage symbolisch)",20,266);
  double station=Math.max(0,Math.min(l,profileShoringStation));double[] shoring=shoringAtStation(station);
