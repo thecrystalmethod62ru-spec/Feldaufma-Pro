@@ -143,9 +143,16 @@ final class ProfilePageLayout {
   if(savedProfiles!=null)savedProfiles.setVisibility(View.GONE);
   sectionList.removeAllViews();
   if(labels.isEmpty()){sectionList.addView(sheetText("Keine Abschnitte vorhanden",11,false));}
+  double station=0;boolean known=true;
   for(int i=0;i<labels.size();i++){
-   final int index=i;Button row=new Button(context);row.setText(labels.get(i));sectionSelectionRow(row,i==selected);
-   sectionList.addView(row,catalogParams(36));row.setOnClickListener(v->choose.accept(index));
+   final int index=i;String label=labels.get(i);String[] parts=label.split(" · ",2);String name=parts[0],length=parts.length>1?parts[1]:"Maß fehlt";
+   String range="Station offen";
+   try{
+    double metres=Double.parseDouble(length.replace(" m","").replace(",","."));
+    if(known&&Double.isFinite(metres)&&metres>0){range=String.format(java.util.Locale.GERMANY,"%.2f – %.2f m",station,station+metres);station+=metres;}else known=false;
+   }catch(NumberFormatException ex){if(known)range=String.format(java.util.Locale.GERMANY,"ab %.2f m",station);known=false;}
+   Button row=new Button(context);row.setText(label);sectionSelectionRow(row,i==selected,range,length,name);
+   sectionList.addView(row,new LinearLayout.LayoutParams(-1,dp(47)));row.setOnClickListener(v->choose.accept(index));
   }
   catalogShortcut.setOnClickListener(v->{
    android.widget.PopupMenu menu=new android.widget.PopupMenu(context,catalogShortcut);
@@ -198,40 +205,45 @@ final class ProfilePageLayout {
   };
   indicator.setBounds(0,0,dp(14),dp(14));button.setCompoundDrawables(indicator,null,null,null);button.setCompoundDrawablePadding(dp(4));
  }
- private void sectionSelectionRow(Button b,boolean selected){
-  configureAction(b);b.setTextSize(12);b.setIncludeFontPadding(false);b.setSingleLine(true);b.setEllipsize(android.text.TextUtils.TruncateAt.END);
-  b.setGravity(android.view.Gravity.CENTER_VERTICAL|android.view.Gravity.START);b.setPadding(dp(8),0,dp(8),0);
+ private void sectionSelectionRow(Button b,boolean selected,String station,String length,String name){
+  configureAction(b);b.setTextSize(12);b.setIncludeFontPadding(false);b.setGravity(android.view.Gravity.CENTER_VERTICAL|android.view.Gravity.START);
+  b.setTextColor(Color.TRANSPARENT);b.setPadding(0,0,0,0);b.setSingleLine(true);b.setSelected(selected);
+  b.setContentDescription(name+", "+station+", "+length);
   android.graphics.drawable.Drawable background=new android.graphics.drawable.Drawable(){
    final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
    @Override public void draw(android.graphics.Canvas canvas){
-    if(!selected)return;
-    android.graphics.Rect r=getBounds();p.setStyle(android.graphics.Paint.Style.FILL);p.setColor(0xff0b1c1c);canvas.drawRect(r,p);
-    p.setColor(0xff28d5c7);p.setStrokeWidth(Math.max(1f,context.getResources().getDisplayMetrics().density*.8f));
-    float inset=p.getStrokeWidth()/2f;
-    canvas.drawLine(r.left,r.top+inset,r.right,r.top+inset,p);
-    canvas.drawLine(r.left,r.bottom-inset,r.right,r.bottom-inset,p);
-   }
-   @Override public void setAlpha(int alpha){p.setAlpha(alpha);}
-   @Override public void setColorFilter(android.graphics.ColorFilter filter){p.setColorFilter(filter);}
-   @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
-  };
-  b.setBackgroundTintList(null);
-  b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3328d5c7),background,new android.graphics.drawable.ColorDrawable(Color.WHITE)));
-  b.setTextColor(selected?0xff28d5c7:0xffe6efee);b.setSelected(selected);
-  android.graphics.drawable.Drawable mark=new android.graphics.drawable.Drawable(){
-   final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-   @Override public void draw(android.graphics.Canvas canvas){
-    canvas.save();canvas.translate(getBounds().left,getBounds().top);canvas.scale(getBounds().width()/16f,getBounds().height()/16f);
+    android.graphics.Rect r=getBounds();float density=context.getResources().getDisplayMetrics().density;
+    float w=r.width()/density,h=r.height()/density,cy=h/2f;
+    if(w<=0||h<=0)return;
+    canvas.save();canvas.translate(r.left,r.top);canvas.scale(density,density);
+    p.setStyle(android.graphics.Paint.Style.FILL);
+    if(selected){
+     canvas.save();canvas.translate(24,0);canvas.scale(Math.max(1,w-24),h);
+     p.setShader(new android.graphics.RadialGradient(.5f,.5f,.5f,new int[]{0x3b28d5c7,0x1828d5c7,0x0028d5c7},new float[]{0,.55f,1},android.graphics.Shader.TileMode.CLAMP));
+     canvas.drawRect(0,0,1,1,p);p.setShader(null);canvas.restore();
+    }
+    p.setColor(selected?0xff28d5c7:0xff3f6667);p.setStrokeWidth(selected?2.8f:1.2f);canvas.drawLine(13,0,13,h,p);
+    p.setColor(selected?0xff28d5c7:Color.BLACK);canvas.drawCircle(13,cy,5.5f,p);
+    p.setStyle(android.graphics.Paint.Style.STROKE);p.setColor(0xff28d5c7);p.setStrokeWidth(1.1f);canvas.drawCircle(13,cy,5.5f,p);
+    p.setStyle(android.graphics.Paint.Style.FILL);p.setColor(selected?Color.BLACK:0xff28d5c7);canvas.drawCircle(13,cy,1.8f,p);
+    p.setTypeface(android.graphics.Typeface.create("sans-serif-medium",0));p.setTextSize(12);p.setColor(selected?0xff28d5c7:0xffe6efee);
+    canvas.drawText(name,27,cy-3,p);
+    p.setTypeface(android.graphics.Typeface.DEFAULT);p.setTextSize(10);p.setColor(0xff8b9e9c);
+    // Keep station ranges legible even in the narrow landscape sidebar.
+    float stationWidth=p.measureText(station);if(stationWidth>w-33)p.setTextSize(Math.max(8,10*(w-33)/stationWidth));
+    canvas.drawText(station,27,cy+12,p);
+    p.setTextSize(11);p.setColor(length.equals("Maß fehlt")?0xffefb763:selected?0xff28d5c7:0xffe6efee);
+    p.setTextAlign(android.graphics.Paint.Align.RIGHT);canvas.drawText(length,w-19,cy-3,p);p.setTextAlign(android.graphics.Paint.Align.LEFT);
     p.setColor(selected?0xff28d5c7:0xff526564);p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(1.4f);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
-    android.graphics.Path path=new android.graphics.Path();
-    if(selected){path.moveTo(2,8);path.lineTo(6,12);path.lineTo(14,4);}else{path.moveTo(6,4);path.lineTo(10,8);path.lineTo(6,12);}
-    canvas.drawPath(path,p);canvas.restore();
+    android.graphics.Path mark=new android.graphics.Path();float x=w-10,y=cy-6;
+    if(selected){mark.moveTo(x-4,y);mark.lineTo(x-1,y+3);mark.lineTo(x+5,y-3);}else{mark.moveTo(x-2,y-3);mark.lineTo(x+2,y);mark.lineTo(x-2,y+3);}
+    canvas.drawPath(mark,p);canvas.restore();
    }
    @Override public void setAlpha(int alpha){p.setAlpha(alpha);}
    @Override public void setColorFilter(android.graphics.ColorFilter filter){p.setColorFilter(filter);}
    @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
   };
-  mark.setBounds(0,0,dp(14),dp(14));b.setCompoundDrawables(null,null,mark,null);b.setCompoundDrawablePadding(dp(6));
+  b.setBackgroundTintList(null);b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x1828d5c7),background,new android.graphics.drawable.ColorDrawable(Color.WHITE)));
  }
  private void catalogRow(Button b,boolean selected){
   configureAction(b);b.setTextSize(10);b.setIncludeFontPadding(false);b.setSingleLine(false);b.setMaxLines(2);b.setEllipsize(android.text.TextUtils.TruncateAt.END);
