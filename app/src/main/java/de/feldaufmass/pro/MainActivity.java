@@ -1894,7 +1894,10 @@ public class MainActivity extends Activity {
   canvasFrame.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(restoreTools.getVisibility()==View.VISIBLE){restoreTools.setX(Math.max(0,Math.min(canvasFrame.getWidth()-restoreTools.getWidth(),restoreTools.getX())));restoreTools.setY(Math.max(0,Math.min(canvasFrame.getHeight()-restoreTools.getHeight(),restoreTools.getY())));}});
   restoreTools.setOnClickListener(v->{immersive[0]=immersiveInitially;if(!immersive[0]&&full.getWindow()!=null)androidx.core.view.WindowCompat.getInsetsController(full.getWindow(),root).show(androidx.core.view.WindowInsetsCompat.Type.systemBars());for(View bar:new View[]{headerBlock,viewTabs,sectionStrip})bar.setVisibility(View.VISIBLE);save.setVisibility(landscapeSections[0]?View.VISIBLE:View.GONE);tools.setVisibility(profilePage.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);if(profilePage.getVisibility()!=View.VISIBLE){layerPanel.setVisibility(View.VISIBLE);portraitPanels.setVisibility(View.VISIBLE);}else{sectionStrip.setVisibility(View.GONE);portraitPanels.setVisibility(View.GONE);}rotateScreen.bringToFront();restoreTools.setVisibility(View.GONE);floatingSave.setVisibility(View.GONE);});
   full.setContentView(root);
+  final java.util.function.Consumer<Runnable> priorPointAction=route.savedPointAction;
+  route.savedPointAction=destination->new android.app.AlertDialog.Builder(this).setTitle("Zeichnung speichern").setMessage("Für Foto oder GPS wird die aktuelle Zeichnung zuerst gespeichert.").setNegativeButton("Abbrechen",null).setPositiveButton("Speichern und öffnen",(dialog,which)->{if(!editor.isShowing())return;editor.getButton(-1).performClick();if(!editor.isShowing()){full.dismiss();new android.os.Handler(android.os.Looper.getMainLooper()).post(destination);}}).show();
   full.setOnDismissListener(d->{
+   route.savedPointAction=priorPointAction;
    int maxX=Math.max(0,canvasFrame.getWidth()-floatingProfile.getWidth()),maxY=Math.max(0,canvasFrame.getHeight()-floatingProfile.getHeight());
    floatingPrefs.edit().putInt("width",floatingProfile.getLayoutParams().width).putFloat("x",maxX>0?floatingProfile.getX()/maxX:0f).putFloat("y",maxY>0?floatingProfile.getY()/maxY:0f).apply();
    pendingEditorSpeech=null;route.darkEditor=false;route.selectionOnly=false;route.inspectorSelection=null;route.changed=originalRouteChanged;
@@ -2067,7 +2070,9 @@ public class MainActivity extends Activity {
      EditText name=new EditText(this);name.setSingleLine(true);name.setText(p.name);
      new android.app.AlertDialog.Builder(this).setTitle("Punkt umbenennen").setView(name).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",(dialog,which)->{if(!route.vertices.contains(p))return;p.name=name.getText().toString().trim();if(route.changed!=null)route.changed.run();route.invalidate();}).show();
     }),
-    new RadialMenu.Action("×","Löschen",i>0&&i<route.vertices.size()-1?()->confirmDeleteRoutePoint(route,i):null));
+    new RadialMenu.Action("×","Löschen",i>0&&i<route.vertices.size()-1?()->confirmDeleteRoutePoint(route,i):null),
+    new RadialMenu.Action("▣","Foto",()->route.savedPointAction.accept(()->{selectedPoint=p.id;capturePhoto();})),
+    new RadialMenu.Action("⌖","GPS",()->route.savedPointAction.accept(()->{selectedPoint=p.id;assignGps(p.id);})));
   };
   Runnable refreshEditor=()->{
    undo.setEnabled(!history.undo.isEmpty());redo.setEnabled(!history.redo.isEmpty());
@@ -2112,6 +2117,7 @@ public class MainActivity extends Activity {
     refreshRoute();editor.dismiss();notice(route.vertices.isEmpty()&&!route.singleObjects.isEmpty()?"Einzelobjekte gespeichert.":"Trasse gespeichert.");
    }
   });
+  route.savedPointAction=destination->new android.app.AlertDialog.Builder(this).setTitle("Zeichnung speichern").setMessage("Für Foto oder GPS wird die aktuelle Zeichnung zuerst gespeichert.").setNegativeButton("Abbrechen",null).setPositiveButton("Speichern und öffnen",(dialog,which)->{if(!editor.isShowing())return;editor.getButton(-1).performClick();if(!editor.isShowing())route.post(destination);}).show();
   fullscreen.setOnClickListener(v->showFullscreenRoute(editor,form,route,mode,angles,historyBar,openObjects,underlayControls[0],true));
   if(!measure)showFullscreenRoute(editor,form,route,mode,angles,historyBar,openObjects,underlayControls[0],startFullscreen);
  }
