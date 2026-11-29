@@ -22,11 +22,18 @@ final class StationedUtility {
   }
  }
  final String id,name,group;
+ enum Status { NEUVERLEGUNG, BESTAND, RUECKBAU, AUSSER_BETRIEB }
  final boolean cable;
+ final Status status;
+ final UtilityProtection protection;
  final List<Span> spans;
  final List<Connection> connections;
  StationedUtility(String id,String name,boolean cable,String group,List<Span> spans,List<Connection> connections){
+  this(id,name,cable,group,spans,connections,Status.NEUVERLEGUNG,UtilityProtection.defaults(cable,group,true));
+ }
+ StationedUtility(String id,String name,boolean cable,String group,List<Span> spans,List<Connection> connections,Status status,UtilityProtection protection){
   this.id=required(id);this.name=required(name);this.cable=cable;this.group=required(group);
+  this.status=Objects.requireNonNull(status);this.protection=Objects.requireNonNull(protection);
   List<Span> ordered=new ArrayList<>(spans);
   ordered.sort(Comparator.comparingDouble(s->s.from));
   if(ordered.isEmpty())throw new IllegalArgumentException("Leitung ohne Stationsbereich");
@@ -45,7 +52,7 @@ final class StationedUtility {
  double length(){double total=0;for(Span s:spans)total+=s.to-s.from;return total;}
  StationedUtility withConnection(Connection c){
   List<Connection> next=new ArrayList<>(connections);next.add(c);
-  return new StationedUtility(id,name,cable,group,spans,next);
+  return new StationedUtility(id,name,cable,group,spans,next,status,protection);
  }
  StationedUtility interrupt(double from,double to){
   Span gap=new Span(from,to);
@@ -58,8 +65,15 @@ final class StationedUtility {
   }
   if(!changed)throw new IllegalArgumentException("Unterbrechung außerhalb der Leitung");
   // Existing joints in the gap must be explicitly removed or moved first.
-  return new StationedUtility(id,name,cable,group,next,connections);
+  return new StationedUtility(id,name,cable,group,next,connections,status,protection);
  }
+ StationedUtility withStatus(Status next){
+  return new StationedUtility(id,name,cable,group,spans,connections,next,UtilityProtection.defaults(cable,group,next==Status.NEUVERLEGUNG));
+ }
+ StationedUtility withProtection(UtilityProtection next){
+  return new StationedUtility(id,name,cable,group,spans,connections,status,next);
+ }
+ double newInstallationLength(){return status==Status.NEUVERLEGUNG?length():0;}
  static final class ProfileInterval {
   final double from,to;
   final List<String> utilityIds;
