@@ -53,6 +53,10 @@ final class StationedUtility {
   parts.sort(Comparator.comparingDouble(c->c.station));
   this.connections=Collections.unmodifiableList(parts);
  }
+ /** Create a longitudinal counterpart for a new object placed in a measured profile. */
+ static StationedUtility forProfile(String id,String name,boolean cable,String group,double from,double to){
+  return new StationedUtility(id,name,cable,group,Collections.singletonList(new Span(from,to)),Collections.emptyList());
+ }
  private static String required(String value){if(value==null||value.trim().isEmpty())throw new IllegalArgumentException("Bezeichnung fehlt");return value.trim();}
  boolean contains(double station){if(freeGeometry!=null)return Double.isFinite(freeGeometry.length())&&station>=0&&station<=freeGeometry.length();for(Span s:spans)if(station>=s.from&&station<=s.to)return true;return false;}
  double length(){if(freeGeometry!=null)return freeGeometry.length();double total=0;for(Span s:spans)total+=s.to-s.from;return total;}
