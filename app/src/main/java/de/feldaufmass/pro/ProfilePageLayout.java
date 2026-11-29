@@ -208,7 +208,7 @@ final class ProfilePageLayout {
  profilePage=new LinearLayout(context);profilePage.setOrientation(1);profilePage.setBackgroundColor(Color.BLACK);profilePage.setVisibility(View.GONE);
   profilePageTitle=sheetText("Regelprofil",16,true);profilePageTitle.setTextColor(Color.WHITE);profilePageTitle.setPadding(dp(6),dp(3),dp(4),dp(3));LinearLayout titleRow=new LinearLayout(context);titleRow.setGravity(android.view.Gravity.CENTER_VERTICAL);titleRow.addView(profilePageTitle,new LinearLayout.LayoutParams(0,-2,1));profilePage.addView(titleRow);
   profileWork=new LinearLayout(context);profileWork.setOrientation(0);profilePage.addView(profileWork,new LinearLayout.LayoutParams(-1,0,1));profileWork.setPadding(dp(6),dp(4),dp(6),dp(4));
-  profileCatalog=new LinearLayout(context);profileCatalog.setOrientation(LinearLayout.VERTICAL);profileCatalog.setPadding(dp(4),dp(3),dp(4),dp(3));profileCatalog.setBackground(WorkspaceStyle.panelGlow(context));profileCatalog.setVisibility(View.GONE);profileWork.addView(profileCatalog,new LinearLayout.LayoutParams(dp(140),-1));
+  profileCatalog=new LinearLayout(context);profileCatalog.setOrientation(LinearLayout.VERTICAL);profileCatalog.setPadding(dp(4),dp(3),dp(4),dp(3));profileCatalog.setBackgroundColor(Color.TRANSPARENT);profileCatalog.setVisibility(View.GONE);profileWork.addView(profileCatalog,new LinearLayout.LayoutParams(dp(140),-1));
   profileCenter=new LinearLayout(context);profileCenter.setOrientation(LinearLayout.VERTICAL);profileWork.addView(profileCenter,new LinearLayout.LayoutParams(-1,0,3));
   fullCross=new PipeLayoutView(context);
   crossFrame=new android.widget.FrameLayout(context);
@@ -289,8 +289,8 @@ final class ProfilePageLayout {
   crossFrame.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->restoreOverview.run());
   overviewPanel.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->placeOverview.run());
   profileWork.setOrientation(LinearLayout.VERTICAL);
-  profileInfo=new LinearLayout(context);profileInfo.setOrientation(1);profileInfo.setPadding(dp(4),dp(3),dp(4),dp(3));profileInfo.setBackground(WorkspaceStyle.panelGlow(context));
-  profileInfoScroll=new ScrollView(context);profileInfoScroll.addView(profileInfo);profileInfoScroll.setFillViewport(true);WorkspaceStyle.configurePanelScrollbar(profileInfoScroll);profileWork.addView(profileInfoScroll,new LinearLayout.LayoutParams(-1,0,2));
+  profileInfo=new LinearLayout(context);profileInfo.setOrientation(1);profileInfo.setPadding(dp(4),dp(3),dp(4),dp(3));profileInfo.setBackgroundColor(Color.TRANSPARENT);
+  profileInfoScroll=new ScrollView(context);profileInfoScroll.setBackground(WorkspaceStyle.roundedPanelGlow(context));profileInfoScroll.setPadding(dp(2),dp(2),dp(2),dp(2));profileInfoScroll.setClipToPadding(true);profileInfoScroll.addView(profileInfo);profileInfoScroll.setFillViewport(true);WorkspaceStyle.configurePanelScrollbar(profileInfoScroll);profileWork.addView(profileInfoScroll,new LinearLayout.LayoutParams(-1,0,2));
   profileDimensions=sheetText("",11,false);profileDimensions.setTextColor(0xff28d5c7);TextView parameterTitle=panelHeading("Grabenparameter",true);profileInfo.addView(parameterTitle);profileInfo.addView(profileDimensions);profileDimensions.setPadding(dp(4),dp(3),dp(4),dp(3));android.graphics.drawable.GradientDrawable dimensionFrame=editorShape(Color.BLACK,4);dimensionFrame.setStroke(dp(1),0xff008b93);profileDimensions.setBackground(dimensionFrame);profileDimensions.setVisibility(View.GONE);
   profileMaterial=sheetText("",11,false);profileMaterial.setTextColor(0xffcbd6d5);profileInfo.addView(profileMaterial);profileMaterial.setPadding(dp(4),dp(3),dp(4),dp(3));
   LinearLayout parameterRows=new LinearLayout(context);parameterRows.setOrientation(LinearLayout.VERTICAL);
@@ -351,7 +351,7 @@ final class ProfilePageLayout {
   // Calculated values are read-only; editing uses explicit controls and the profile radial menu.
   final LinearLayout portraitPanels=new LinearLayout(context);
   portraitPanels.setOrientation(LinearLayout.HORIZONTAL);portraitPanelHost=portraitPanels;
-  final ScrollView catalogScroll=new ScrollView(context);
+  final ScrollView catalogScroll=new ScrollView(context);catalogScroll.setBackground(WorkspaceStyle.roundedPanelGlow(context));catalogScroll.setPadding(dp(2),dp(2),dp(2),dp(2));catalogScroll.setClipToPadding(true);
   catalogScroll.setFillViewport(true);WorkspaceStyle.configurePanelScrollbar(catalogScroll);
   panelToggle=new Button(context);configureAction(panelToggle);panelToggle.setTextColor(0xff28d5c7);panelToggle.setTextSize(20);panelToggle.setBackgroundColor(Color.TRANSPARENT);
   profilePage.addView(panelToggle,new LinearLayout.LayoutParams(-1,dp(28)));
@@ -393,7 +393,7 @@ final class ProfilePageLayout {
    }else{
     profileWork.addView(profileCenter,new LinearLayout.LayoutParams(-1,0,1));
     profileWork.addView(portraitPanels,new LinearLayout.LayoutParams(-1,panelHeight));
-    LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,-1,1);left.setMargins(0,0,dp(3),0);
+    LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,-1,1);left.setMargins(0,0,dp(5),0);
     portraitPanels.addView(profileInfoScroll,left);
     portraitPanels.addView(catalogScroll,new LinearLayout.LayoutParams(0,-1,1));
    }
