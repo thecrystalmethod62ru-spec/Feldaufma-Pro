@@ -106,6 +106,7 @@ public final class PipeLayoutView extends View {
         UtilityProtection protection=utilityProtectionById.get(pipe.utilityId);
         if(protection==null)return;
         Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        boolean conflict=false;
         c.save();c.clipPath(trench);
         for(int type=0;type<2;type++){
             int count=type==0?protection.bands:protection.plateRows;
@@ -116,12 +117,24 @@ public final class PipeLayoutView extends View {
             for(int i=0;i<count;i++){
                 float center=x+(float)((offset+(i-(count-1)/2.0)*width)*scale);
                 float half=(float)(width*scale/2);
+                float height=type==0?Math.max(1,density):(float)(protection.plateThickness*scale);
+                android.graphics.Path footprint=new android.graphics.Path();
+                footprint.addRect(center-half,y-height,center+half,y,android.graphics.Path.Direction.CW);
+                android.graphics.Path outside=new android.graphics.Path(footprint);
+                outside.op(trench,android.graphics.Path.Op.DIFFERENCE);
+                boolean invalid=!outside.isEmpty();
+                for(PipeLayout.Pipe other:pipes){
+                    if(other==pipe)continue;
+                    float ox=cx+(float)(other.offset*scale),oy=bottom-(float)(other.centerHeight()*scale),radius=(float)(other.diameter*scale/2);
+                    float nearestX=Math.max(center-half,Math.min(center+half,ox)),nearestY=Math.max(y-height,Math.min(y,oy));
+                    if(Math.hypot(ox-nearestX,oy-nearestY)<radius)invalid=true;
+                }
+                conflict|=invalid;
                 if(type==0){
-                    paint.setColor(0xffeab83c);paint.setStrokeWidth(Math.max(1,density));paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{4*density,2*density},0));
+                    paint.setColor(invalid?0xffff5252:0xffeab83c);paint.setStrokeWidth(Math.max(1,density));paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{4*density,2*density},0));
                     c.drawLine(center-half,y,center+half,y,paint);
                 }else{
-                    paint.setPathEffect(null);paint.setStyle(Paint.Style.FILL);paint.setColor(0xffbc6555);
-                    float height=(float)(protection.plateThickness*scale);
+                    paint.setPathEffect(null);paint.setStyle(Paint.Style.FILL);paint.setColor(invalid?0xffff5252:0xffbc6555);
                     c.drawRect(center-half,y-height,center+half,y,paint);
                     paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(.7f,density*.5f));paint.setColor(0xffe9b9ae);
                     c.drawRect(center-half,y-height,center+half,y,paint);
@@ -129,6 +142,7 @@ public final class PipeLayoutView extends View {
             }
         }
         c.restore();
+        if(conflict)annotations.drawLabel(c,"Leitungsschutz: Konflikt",x,crown-4*density,0xffff5252);
     }
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);
