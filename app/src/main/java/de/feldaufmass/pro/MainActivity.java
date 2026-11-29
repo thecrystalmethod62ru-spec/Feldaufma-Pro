@@ -2319,7 +2319,8 @@ public class MainActivity extends Activity {
   route.changed=()->{if(!restoringHistory[0])history.record(route.encode());refreshEditor.run();};
   java.util.function.Consumer<Boolean> restore=forward->{
    if((forward?history.redo:history.undo).isEmpty())return;
-   String snapshot=history.step(forward);RouteSketch parsed=new RouteSketch(this,snapshot);
+   String snapshot=(forward?history.redo:history.undo).peek();RouteSketch parsed=new RouteSketch(this,snapshot);
+   history.step(forward);
    route.vertices.clear();route.vertices.addAll(parsed.vertices);route.singleObjects.clear();route.singleObjects.addAll(parsed.singleObjects);route.restoreStationedUtilities(parsed);route.highlight=-1;route.dragged=-1;refreshObjects.run();restoringHistory[0]=true;try{if(route.changed!=null)route.changed.run();else refreshEditor.run();}finally{restoringHistory[0]=false;}
   };
   undo.setOnClickListener(v->restore.accept(false));redo.setOnClickListener(v->restore.accept(true));
