@@ -32,6 +32,7 @@ final class ProfilePageLayout {
  private Button addSole;
  private SteppedTrenchGeometry steppedDraft;
  private String expandedSoleId;
+ void selectSoleParameters(String id){if(steppedDraft==null)return;for(SteppedTrenchGeometry.Sole sole:steppedDraft.soles)if(sole.id.equals(id)){expandedSoleId=id;rebuildSoleControls();return;}}
  private java.util.function.Consumer<SteppedTrenchGeometry> steppedCommit;
  void bindSteppedProfile(SteppedTrenchGeometry geometry,java.util.function.Consumer<SteppedTrenchGeometry> commit){
   steppedDraft=geometry;steppedCommit=commit;rebuildSoleControls();syncDimensionSliders();syncSlopeSlider();
