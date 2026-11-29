@@ -121,19 +121,9 @@ public final class PipeLayoutView extends View {
                 float height=type==0?Math.max(1,density):(float)(protection.plateThickness*scale);
                 float y=nominalY;
                 if(type==0&&Float.isFinite(highestPlate))y=Math.min(y,highestPlate-(float)(.01*scale));
-                // Only raise the protection, never relocate a utility. Iterate to clear stacked obstructions.
-                for(int pass=0;pass<=pipes.size();pass++){
-                    float nextY=y;
-                    for(PipeLayout.Pipe other:pipes){
-                        if(other==pipe)continue;
-                        float ox=cx+(float)(other.offset*scale),oy=bottom-(float)(other.centerHeight()*scale),radius=(float)(other.diameter*scale/2);
-                        float nearestX=Math.max(center-half,Math.min(center+half,ox)),nearestY=Math.max(y-height,Math.min(y,oy));
-                        if(Math.hypot(ox-nearestX,oy-nearestY)<radius)
-                            nextY=Math.min(nextY,oy-radius-(float)(clearance*scale));
-                    }
-                    if(nextY>=y)break;
-                    y=nextY;
-                }
+                double underside=(bottom-y)/scale;
+                double resolved=ProtectionElevation.raise((center-cx)/scale,width,underside,type==0?0:protection.plateThickness,clearance,pipes,pipe);
+                y=bottom-(float)(resolved*scale);
                 raised|=y<nominalY-.01f;
                 if(type==1)highestPlate=Math.min(highestPlate,y-height);
                 android.graphics.Path footprint=new android.graphics.Path();
