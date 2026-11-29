@@ -1732,25 +1732,48 @@ public class MainActivity extends Activity {
    }
    java.util.function.Consumer<Boolean> openCatalog=cable->{
     UtilityCatalogDialog catalog=new UtilityCatalogDialog(this,(type,name,material,mm)->{
+     LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);
+     fields.addView(sheetText(name,14,true));
+     LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);fields.addView(row);
+     LinearLayout left=new LinearLayout(this),right=new LinearLayout(this);left.setOrientation(1);right.setOrientation(1);
+     row.addView(left,new LinearLayout.LayoutParams(0,-2,1));row.addView(right,new LinearLayout.LayoutParams(0,-2,1));
+     EditText diameterInput=projectFormField(left,"Außen-Ø (mm)");
+     EditText depthInput=projectFormField(right,"Achstiefe (m)");
+     EditText offsetInput=projectFormField(fields,"Position ab Mitte (m)");
+     diameterInput.setInputType(8194);depthInput.setInputType(8194);offsetInput.setInputType(12290);
+     diameterInput.setText(String.format(java.util.Locale.GERMANY,"%.1f",mm));diameterInput.setEnabled(cable);
+     depthInput.setText(String.format(java.util.Locale.GERMANY,"%.3f",fullCross.profileDepth()-axisHeight));
+     offsetInput.setText(String.format(java.util.Locale.GERMANY,"%.3f",offset));
+     java.util.function.ToDoubleFunction<EditText> number=f->Double.parseDouble(f.getText().toString().trim().replace(',','.'));
+     fields.addView(sheetText("Lage im Graben",13,false));
+     LinearLayout positions=new LinearLayout(this);fields.addView(positions);
+     for(int pos=-1;pos<=1;pos++){
+      final int side=pos;Button button=new Button(this);button.setAllCaps(false);button.setText(pos<0?"Links":pos>0?"Rechts":"Mitte");
+      button.setTextColor(0xff28d5c7);button.setBackground(WorkspaceStyle.panelGlow(this));positions.addView(button,new LinearLayout.LayoutParams(0,-2,1));
+      button.setOnClickListener(v->{try{
+       if(fullCross.steppedProfile()!=null&&fullCross.steppedProfile().soles.size()>1&&side!=0)throw new IllegalArgumentException("Bei Stufenprofilen Position direkt eingeben.");
+       double radius=number.applyAsDouble(diameterInput)/2000.0;
+       double available=fullCross.profileWidth()/2-radius;
+       if(!Double.isFinite(radius)||radius<=0||available<0)throw new IllegalArgumentException("Leitung passt nicht in die Grabensohle.");
+       offsetInput.setText(String.format(java.util.Locale.GERMANY,"%.6f",side*available));
+      }catch(IllegalArgumentException ex){notice(ex.getMessage());}});
+     }
      Runnable commit=()->{try{
       double[] current=ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
       if(chosen!=selectedSection[0]||current==null||!java.util.Arrays.equals(range,current))throw new IllegalStateException("Abschnitt erneut auswählen.");
-      double diameter=mm/1000.0,wall=0;
+      double diameter=number.applyAsDouble(diameterInput)/1000.0,wall=0;
+      double position=number.applyAsDouble(offsetInput),height=fullCross.profileDepth()-number.applyAsDouble(depthInput);
+      if(!Double.isFinite(position)||!Double.isFinite(height))throw new IllegalArgumentException("Ungültige Leitungslage.");
       if(!cable)for(PipeCatalog.Entry entry:PipeCatalog.entries())if(entry.label().equals(name)){wall=entry.wallMetres();break;}
       if(!Double.isFinite(diameter)||diameter<=0)throw new IllegalArgumentException("Ungültiger Durchmesser.");
-      double bedding=axisHeight-diameter/2;
-      if(bedding<0||axisHeight+diameter/2>fullCross.profileDepth())throw new IllegalArgumentException("Leitung außerhalb des Profils.");
-      if(!fullCross.containsProfileCircle(offset,axisHeight,diameter/2))throw new IllegalArgumentException("Leitung passt nicht an diese Stelle.");
+      double bedding=height-diameter/2;
+      if(bedding<0||height+diameter/2>fullCross.profileDepth())throw new IllegalArgumentException("Leitung außerhalb des Profils.");
+      if(!fullCross.containsProfileCircle(position,height,diameter/2))throw new IllegalArgumentException("Leitung passt nicht an diese Stelle.");
       java.util.List<PipeLayout.Pipe> next=fullCross.profilePipes();
-      for(PipeLayout.Pipe p:next)if(Math.hypot(p.offset-offset,p.centerHeight()-axisHeight)<(p.diameter+diameter)/2-1e-9)throw new IllegalArgumentException("Leitung überschneidet eine vorhandene Leitung.");
-      next.add(new PipeLayout.Pipe(name,offset,diameter,wall,bedding));
+      for(PipeLayout.Pipe p:next)if(Math.hypot(p.offset-position,p.centerHeight()-height)<(p.diameter+diameter)/2-1e-9)throw new IllegalArgumentException("Leitung überschneidet eine vorhandene Leitung.");
+      next.add(new PipeLayout.Pipe(name,position,diameter,wall,bedding));
       saveHeldProfile(fullCross,range,next);refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();
      }catch(Exception ex){throw new IllegalStateException("Leitung: "+ex.getMessage(),ex);}};
-     LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);
-     fields.addView(sheetText(name,14,true));
-     fields.addView(sheetText(String.format(java.util.Locale.GERMANY,"Außendurchmesser: %.1f mm",mm),13,false));
-     fields.addView(sheetText(String.format(java.util.Locale.GERMANY,"Achstiefe: %.3f m",fullCross.profileDepth()-axisHeight),13,false));
-     fields.addView(sheetText(String.format(java.util.Locale.GERMANY,"Position ab Mitte: %.3f m",offset),13,false));
      if(!profileLayout.showContextEditor(cable?"Kabel hinzufügen":"Rohrleitung hinzufügen",fields,commit,()->{})){
       new android.app.AlertDialog.Builder(this).setTitle(cable?"Kabel hinzufügen":"Rohrleitung hinzufügen").setView(fields).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,i)->{try{commit.run();}catch(IllegalStateException ex){notice(ex.getMessage());}}).show();
      }
