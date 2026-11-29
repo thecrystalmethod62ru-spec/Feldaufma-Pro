@@ -955,6 +955,39 @@ final class RouteSketch extends View {
   switch(u.status){case BESTAND:return "Bestand · "+type;case RUECKBAU:return "Rückbau · "+type;case AUSSER_BETRIEB:return "Außer Betrieb · "+type;default:return type;}
  }
  private boolean drawableSpan(StationedUtility.Span span){return stationPoint(span.from)!=null&&stationPoint(span.to)!=null;}
+ private static final int WARNBAND_COLOR=0xffeab83c, COVER_PLATE_COLOR=0xffbc6555;
+ private void drawUtilityProtectionSegment(Canvas canvas,PointF a,PointF b,float offset,float density,UtilityProtection protection,double metres){
+  float dx=b.x-a.x,dy=b.y-a.y,len=(float)Math.hypot(dx,dy);if(len<.1f)return;
+  float nx=-dy/len,ny=dx/len;
+  // Measured segments use their local drawing scale; unmeasured segments show schematic spacing.
+  float ppm=Double.isFinite(metres)&&metres>0?(float)(len/metres):24*density;
+  Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setStyle(Paint.Style.STROKE);
+  for(int type=0;type<2;type++){
+   int count=type==0?protection.bands:protection.plateRows;
+   double width=type==0?protection.bandWidth:protection.plateWidth;
+   double shift=type==0?protection.bandOffset:protection.plateOffset;
+   float gap=Math.max(2*density,(float)(width*ppm));
+   p.setColor(type==0?WARNBAND_COLOR:COVER_PLATE_COLOR);
+   p.setStrokeWidth(type==0?Math.max(density,Math.min(3*density,gap*.18f)):Math.max(density,Math.min(3*density,gap*.12f)));
+   p.setPathEffect(type==0?new android.graphics.DashPathEffect(new float[]{4*density,3*density},0):null);
+   for(int row=0;row<count;row++){
+    float center=offset+(float)(shift*ppm)+(row-(count-1)/2f)*gap;
+    if(type==0){
+     canvas.drawLine(a.x+nx*center,a.y+ny*center,b.x+nx*center,b.y+ny*center,p);
+    }else{
+     float half=gap*.45f,l=center-half,h=center+half;
+     canvas.drawLine(a.x+nx*l,a.y+ny*l,b.x+nx*l,b.y+ny*l,p);
+     canvas.drawLine(a.x+nx*h,a.y+ny*h,b.x+nx*h,b.y+ny*h,p);
+     float step=Math.max(5*density,(float)(protection.plateLength*ppm));
+     int divisions=Math.min(500,Math.max(1,(int)Math.ceil(len/step)));
+     for(int j=0;j<=divisions;j++){
+      float f=Math.min(1,j*step/len);if(j==divisions)f=1;
+      float x=a.x+f*dx,y=a.y+f*dy;canvas.drawLine(x+nx*l,y+ny*l,x+nx*h,y+ny*h,p);
+     }
+    }
+   }
+  }
+ }
  private void drawStationedUtilities(Canvas canvas,float density){
   if(!layerVisible(LAYER_OBJECTS)||stationedUtilities.isEmpty())return;
   Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);
@@ -969,6 +1002,10 @@ final class RouteSketch extends View {
     for(FreeUtilityGeometry.Point point:u.freeGeometry.points){
      PointF xy=screenPoint(new PointF((float)point.x,(float)point.y));
      if(first){path.moveTo(xy.x,xy.y);first=false;}else path.lineTo(xy.x,xy.y);
+    }
+    for(int i=1;i<u.freeGeometry.points.size();i++){
+     FreeUtilityGeometry.Point a=u.freeGeometry.points.get(i-1),b=u.freeGeometry.points.get(i);
+     drawUtilityProtectionSegment(canvas,screenPoint(new PointF((float)a.x,(float)a.y)),screenPoint(new PointF((float)b.x,(float)b.y)),0,density,u.protection,u.freeGeometry.metres.get(i-1));
     }
     if(u.id.equals(selectedUtilityId)){p.setStrokeWidth(3.5f*density);}
     canvas.drawPath(path,p);p.setPathEffect(null);
@@ -990,6 +1027,7 @@ final class RouteSketch extends View {
       float dx=b.x-a.x,dy=b.y-a.y,len=(float)Math.hypot(dx,dy);
       if(len>0){
        float nx=-dy/len,ny=dx/len;
+       drawUtilityProtectionSegment(canvas,a,b,offset,density,u.protection,hi-lo);
        canvas.drawLine(a.x+nx*offset,a.y+ny*offset,b.x+nx*offset,b.y+ny*offset,p);
       }
      }
@@ -1042,6 +1080,8 @@ final class RouteSketch extends View {
   if(layerVisible(LAYER_OBJECTS))for(StationedUtility u:stationedUtilities){
    boolean drawn=u.freeGeometry!=null;for(StationedUtility.Span span:u.spans)if(drawableSpan(span)){drawn=true;break;}
    if(drawn)entries.put(utilityLegend(u),utilityColor(u));
+   if(drawn&&u.protection.bands>0)entries.put("Trassenwarnband",WARNBAND_COLOR);
+   if(drawn&&u.protection.plateRows>0)entries.put("Kabelabdeckplatten",COVER_PLATE_COLOR);
    for(StationedUtility.Connection joint:u.connections)if(stationPoint(joint.station)!=null)entries.put(joint.name,utilityColor(u));
   }
   if(layerVisible(LAYER_GPS_TRACK)&&hasDrawableGps(independentGpsTrack,false))entries.put("GPS-Aufzeichnung",0xff35b9ff);
