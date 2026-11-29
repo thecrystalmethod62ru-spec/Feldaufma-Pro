@@ -142,6 +142,53 @@ final class ProfilePageLayout {
   topWidthValue.setText(String.format(java.util.Locale.GERMANY,"%.2f m",(fullCross.steppedProfile()==null?TrenchGeometry.topWidth(fullCross.profileWidth(),fullCross.profileDepth(),fullCross.slopeAngle()):fullCross.steppedProfile().topWidth())));
   excavationValue.setText(String.format(java.util.Locale.GERMANY,"%.3f m³",fullCross.excavationArea()));
  }
+ private LinearLayout contextEditor;
+ private ScrollView contextScroll;
+ private LinearLayout portraitPanelHost;
+ private Runnable contextCancel;
+ private int normalToggleVisibility;
+ boolean hasContextEditor(){return contextEditor!=null;}
+ boolean showContextEditor(String title,View fields,Runnable apply,Runnable cancel){
+  if(getResourcesLandscape()||portraitPanelHost==null||portraitPanelHost.getParent()==null)return false;
+  if(contextEditor!=null)closeContextEditor();
+  contextCancel=cancel;
+  normalToggleVisibility=panelToggle.getVisibility();
+  contextEditor=new LinearLayout(context);contextEditor.setOrientation(LinearLayout.VERTICAL);
+  contextEditor.setPadding(dp(12),dp(5),dp(12),dp(8));
+  GradientDrawable frame=editorShape(0xff081112,14);frame.setStroke(dp(1),0xff254c4b);contextEditor.setBackground(frame);
+  View grip=new View(context);grip.setBackground(editorShape(0xff9cc9c6,3));
+  LinearLayout.LayoutParams gripParams=new LinearLayout.LayoutParams(dp(42),dp(4));gripParams.gravity=android.view.Gravity.CENTER_HORIZONTAL;gripParams.bottomMargin=dp(8);contextEditor.addView(grip,gripParams);
+  LinearLayout header=new LinearLayout(context);header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+  TextView heading=sheetText(title,16,true);heading.setTextColor(0xff28d5c7);
+  header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+  Button close=new Button(context);configureAction(close);close.setText("×");close.setTextColor(Color.WHITE);close.setBackgroundColor(Color.TRANSPARENT);close.setContentDescription("Abbrechen");
+  close.setOnClickListener(v->closeContextEditor());header.addView(close,new LinearLayout.LayoutParams(dp(40),dp(32)));contextEditor.addView(header);
+  contextScroll=new ScrollView(context);contextScroll.setFillViewport(false);WorkspaceStyle.configurePanelScrollbar(contextScroll);
+  detach(fields);contextScroll.addView(fields,new ScrollView.LayoutParams(-1,-2));contextEditor.addView(contextScroll,new LinearLayout.LayoutParams(-1,0,1));
+  LinearLayout actions=new LinearLayout(context);
+  Button back=new Button(context),ok=new Button(context);
+  configureAction(back);configureAction(ok);back.setText("Abbrechen");ok.setText("Übernehmen");
+  GradientDrawable outline=editorShape(0xff081112,5);outline.setStroke(dp(1),0xff28d5c7);back.setBackground(outline);back.setTextColor(0xff28d5c7);
+  ok.setBackground(editorShape(0xff28d5c7,5));ok.setTextColor(Color.BLACK);
+  LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,dp(38),1);left.rightMargin=dp(8);
+  actions.addView(back,left);actions.addView(ok,new LinearLayout.LayoutParams(0,dp(38),1));contextEditor.addView(actions);
+  back.setOnClickListener(v->closeContextEditor());
+  ok.setOnClickListener(v->{try{apply.run();contextCancel=null;closeContextEditor();}catch(IllegalArgumentException|IllegalStateException ex){android.widget.Toast.makeText(context,ex.getMessage(),android.widget.Toast.LENGTH_LONG).show();}});
+  portraitPanelHost.setVisibility(View.INVISIBLE);
+  int index=profileWork.indexOfChild(portraitPanelHost);
+  profileWork.addView(contextEditor,index+1,new LinearLayout.LayoutParams(-1,portraitPanelHost.getLayoutParams().height));
+  portraitPanelHost.setVisibility(View.GONE);
+  panelToggle.setVisibility(View.INVISIBLE);
+  return true;
+ }
+ void closeContextEditor(){
+  if(contextEditor==null)return;
+  Runnable cancel=contextCancel;contextCancel=null;
+  detach(contextEditor);contextEditor=null;contextScroll=null;
+  portraitPanelHost.setVisibility(!getResourcesLandscape()&&!panelsCollapsed?View.VISIBLE:View.GONE);
+  panelToggle.setVisibility(normalToggleVisibility);
+  if(cancel!=null)cancel.run();
+ }
  private boolean panelsCollapsed;
  private Button panelToggle;
  private double draftWidth,draftDepth;
@@ -293,7 +340,7 @@ final class ProfilePageLayout {
   parameterRows.setContentDescription("Grabenbreite und Grabentiefe bearbeiten");
   for(int i=4;i<parameterRows.getChildCount();i+=2)if(parameterRows.getChildAt(i)!=fillButton&&parameterRows.getChildAt(i)!=addSole)parameterRows.getChildAt(i).setOnClickListener(v->{if(profileEdit!=null)profileEdit.performClick();});
   final LinearLayout portraitPanels=new LinearLayout(context);
-  portraitPanels.setOrientation(LinearLayout.HORIZONTAL);
+  portraitPanels.setOrientation(LinearLayout.HORIZONTAL);portraitPanelHost=portraitPanels;
   final ScrollView catalogScroll=new ScrollView(context);
   catalogScroll.setFillViewport(true);WorkspaceStyle.configurePanelScrollbar(catalogScroll);
   panelToggle=new Button(context);configureAction(panelToggle);panelToggle.setTextColor(0xff28d5c7);panelToggle.setTextSize(20);panelToggle.setBackgroundColor(Color.TRANSPARENT);
@@ -302,7 +349,7 @@ final class ProfilePageLayout {
   panelsCollapsed=layoutPrefs.getBoolean("panelsCollapsed",false);
   Runnable applyPanelVisibility=()->{
    boolean wide=getResourcesLandscape();
-   portraitPanels.setVisibility(!wide&&!panelsCollapsed?View.VISIBLE:View.GONE);
+   portraitPanels.setVisibility(!wide&&!panelsCollapsed&&contextEditor==null?View.VISIBLE:View.GONE);
    catalogScroll.setVisibility(panelsCollapsed?View.GONE:View.VISIBLE);
    profileInfoScroll.setVisibility(panelsCollapsed?View.GONE:View.VISIBLE);
    panelToggle.setText(panelsCollapsed?"⌃":"⌄");
@@ -320,8 +367,10 @@ final class ProfilePageLayout {
    int panelHeight=Math.min(dp(236),Math.min(Math.round(height*.49f),Math.max(dp(216),Math.round(height*.40f))));
    if(initialized[0]&&lastWide[0]==wide){
     if(!wide&&portraitPanels.getLayoutParams().height!=panelHeight)portraitPanels.setLayoutParams(new LinearLayout.LayoutParams(-1,panelHeight));
+    if(!wide&&contextEditor!=null&&contextEditor.getLayoutParams().height!=panelHeight)contextEditor.setLayoutParams(new LinearLayout.LayoutParams(-1,panelHeight));
     return;
    }
+   if(wide&&contextEditor!=null)closeContextEditor();
    initialized[0]=true;lastWide[0]=wide;
    detach(profileCenter);detach(profileInfoScroll);detach(profileCatalog);detach(catalogScroll);detach(portraitPanels);
    profileWork.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
