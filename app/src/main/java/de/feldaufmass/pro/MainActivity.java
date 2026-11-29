@@ -6300,7 +6300,7 @@ public class MainActivity extends Activity {
    }
    double bedding=after.maxDepth()-axis-pipe.diameter/2;
    if(bedding< -1e-8||axis<pipe.diameter/2-1e-8)throw new IllegalArgumentException("Leitungslage außerhalb des neuen Profils: "+pipe.name);
-   result.add(new PipeLayout.Pipe(pipe.name,offset,pipe.diameter,pipe.wall,Math.max(0,bedding),pipe.minGap,pipe.minCover,pipe.fixed,pipe.soleId));
+   result.add(pipe.withPosition(offset,Math.max(0,bedding)));
   }
   return result;
  }
@@ -6316,6 +6316,16 @@ public class MainActivity extends Activity {
   RouteSketch route=new RouteSketch(this,routeData());double measured=route.measuredLength();
   String overlap=mainOverlapNotice(route);
   try{if(l>0&&w>0&&d>0)basic+=steppedQuantityReport(l,w,d,projectSlopeAngle(),new PipeLayoutStore(getPreferences(0)).sections());}catch(Exception ex){basic+="\nSohlendetailmengen nicht verfügbar.";}
+  try{
+   UtilityProtectionQuantities protection=UtilityProtectionQuantities.calculate(route.stationedUtilities());
+   if(protection.bandMetres>0||protection.platePieces>0||protection.unresolvedUtilities>0||route.hasUnresolvedStationedUtilities()){
+    basic+="\n\nLeitungsschutz · Einzelmengen";
+    if(protection.bandMetres>0)basic+=String.format(java.util.Locale.GERMANY,"\nTrassenwarnband: %.2f m",protection.bandMetres);
+    if(protection.platePieces>0)basic+=String.format(java.util.Locale.GERMANY,"\nAbdeckplatten: %d Stk.\nAbdeckplattenlänge: %.2f m",protection.platePieces,protection.plateMetres);
+    if(protection.unresolvedUtilities>0)basic+="\nMaße fehlen bei "+protection.unresolvedUtilities+" Leitung(en) – Teilmenge";
+    if(route.hasUnresolvedStationedUtilities())basic+="\nLeitungsstationierung prüfen – Mengen unvollständig";
+   }
+  }catch(Exception ex){basic+="\nLeitungsschutzmengen nicht verfügbar.";}
   result.setText(basic+routeLengthWarning(measured)+(overlap.isEmpty()?"":"\n"+overlap));
   if(shoringQuantities!=null)shoringQuantities.setText(shoringReport());
  }
