@@ -39,6 +39,33 @@ final class SteppedTrenchGeometry {
         if(!Double.isFinite(length)||length<0||!Double.isFinite(length*area()))throw new IllegalArgumentException("Ungültige Länge oder Menge");
         return length*area();
     }
+    static final class SoleQuantity {
+        final int index;
+        final double depth,width,length,soleArea,coreVolume,outerSlopeVolume,totalVolume;
+        SoleQuantity(int index,Sole sole,double length,double slopeArea){
+            this.index=index;this.depth=sole.depth;this.width=sole.width;this.length=length;
+            soleArea=length*width;coreVolume=soleArea*depth;outerSlopeVolume=length*slopeArea;
+            totalVolume=coreVolume+outerSlopeVolume;
+        }
+    }
+    /** Each outer slope is assigned only to its adjacent sole; internal transitions are vertical. */
+    List<SoleQuantity> quantities(double length){
+        volume(length);
+        List<SoleQuantity> result=new ArrayList<>();
+        for(int i=0;i<soles.size();i++){
+            Sole sole=soles.get(i);double slopeArea=0;
+            if(i==0)slopeArea+=leftRun()*sole.depth/2;
+            if(i==soles.size()-1)slopeArea+=rightRun()*sole.depth/2;
+            result.add(new SoleQuantity(i,sole,length,slopeArea));
+        }
+        return Collections.unmodifiableList(result);
+    }
+    /** Group gross excavation by exact stored depth, preserving ordered individual soles separately. */
+    java.util.SortedMap<Double,Double> volumeByDepth(double length){
+        java.util.SortedMap<Double,Double> result=new java.util.TreeMap<>();
+        for(SoleQuantity q:quantities(length))result.merge(q.depth,q.totalVolume,Double::sum);
+        return Collections.unmodifiableSortedMap(result);
+    }
     /** Polygon in metres: x from left bottom edge, y positive downward. */
     List<double[]> outline(){
         List<double[]> points=new ArrayList<>();
