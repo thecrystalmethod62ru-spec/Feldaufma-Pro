@@ -26,7 +26,7 @@ final class RouteOverviewView extends View {
  private int selected=-1;
  private IntConsumer selection;
  RouteOverviewView(Context context){
-  super(context);density=getResources().getDisplayMetrics().density;setBackgroundColor(android.graphics.Color.BLACK);setContentDescription("Trassenübersicht");
+  super(context);density=getResources().getDisplayMetrics().density;setBackgroundColor(android.graphics.Color.TRANSPARENT);setContentDescription("Trassenübersicht");
   pinch=new android.view.ScaleGestureDetector(context,new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener(){
    @Override public boolean onScale(android.view.ScaleGestureDetector detector){
     float next=Math.max(1f,Math.min(6f,zoom*detector.getScaleFactor())),ratio=next/zoom;
