@@ -48,6 +48,7 @@ final class ProfilePageLayout {
    soleSlider(index,"Breite",sole.width,600,true);
    soleSlider(index,"Tiefe",sole.depth,800,false);
    soleBeddingSlider(index,sole);
+   if(i+1<steppedDraft.soles.size())transitionSlider(i);
   }
   TextView totals=parameterRow(soleControls,"Aushub je Meter gesamt");
   totals.setText(String.format(java.util.Locale.GERMANY,"%.3f m³",steppedDraft.area()));
@@ -72,9 +73,34 @@ final class ProfilePageLayout {
    }
   });
  }
+ private void transitionSlider(int index){
+  TextView value=parameterRow(soleControls,"Übergang S"+(index+1)+" → S"+(index+2));
+  value.setText(String.format(java.util.Locale.GERMANY,"%.0f°",steppedDraft.transitionAngles.get(index)));
+  android.widget.SeekBar bar=new android.widget.SeekBar(context);
+  bar.setMax(45);bar.setProgress((int)Math.round(steppedDraft.transitionAngles.get(index))-45);
+  bar.setContentDescription("Böschungswinkel Übergang "+(index+1));
+  bar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff28d5c7));
+  bar.setThumbTintList(android.content.res.ColorStateList.valueOf(0xff28d5c7));
+  soleControls.addView(bar,new LinearLayout.LayoutParams(-1,dp(32)));
+  bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
+   public void onStartTrackingTouch(android.widget.SeekBar seek){}
+   public void onProgressChanged(android.widget.SeekBar seek,int progress,boolean user){if(user)value.setText((progress+45)+"°");}
+   public void onStopTrackingTouch(android.widget.SeekBar seek){
+    if(steppedDraft==null||steppedCommit==null||index>=steppedDraft.transitionAngles.size())return;
+    java.util.List<Double> angles=new java.util.ArrayList<>(steppedDraft.transitionAngles);angles.set(index,(double)(seek.getProgress()+45));
+    steppedCommit.accept(new SteppedTrenchGeometry(steppedDraft.soles,steppedDraft.leftAngle,steppedDraft.rightAngle,angles));
+   }
+  });
+ }
  private void commitSoles(java.util.List<SteppedTrenchGeometry.Sole> rows){
   if(steppedCommit==null||rows.isEmpty())return;
-  steppedCommit.accept(new SteppedTrenchGeometry(rows,steppedDraft.leftAngle,steppedDraft.rightAngle));
+  java.util.List<Double> angles=new java.util.ArrayList<>();
+  for(int i=0;i+1<rows.size();i++){
+   double angle=90;
+   for(int j=0;j+1<steppedDraft.soles.size();j++)if(rows.get(i).id.equals(steppedDraft.soles.get(j).id)&&rows.get(i+1).id.equals(steppedDraft.soles.get(j+1).id)){angle=steppedDraft.transitionAngles.get(j);break;}
+   angles.add(angle);
+  }
+  steppedCommit.accept(new SteppedTrenchGeometry(rows,steppedDraft.leftAngle,steppedDraft.rightAngle,angles));
  }
  private void soleSlider(int index,String label,double initial,int maximum,boolean width){
   TextView value=parameterRow(soleControls,label);
