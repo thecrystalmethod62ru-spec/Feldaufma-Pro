@@ -1739,7 +1739,7 @@ public class MainActivity extends Activity {
      if(selected>0&&currentGeometry!=null){
       SteppedTrenchGeometry.Sole sole=currentGeometry.soles.get(selected-1);
       double start=-currentGeometry.bottomWidth()/2;
-      for(int j=0;j<selected-1;j++)start+=currentGeometry.soles.get(j).width;
+      start+=currentGeometry.soleStart(selected-1);
       if(offset-old.diameter/2<start-1e-8||offset+old.diameter/2>start+sole.width+1e-8)
        throw new IllegalArgumentException("Leitung muss innerhalb der zugeordneten Sohlbreite liegen.");
       if(axis+old.diameter/2>sole.depth+1e-8)throw new IllegalArgumentException("Leitung liegt unter der zugeordneten Sohle.");
@@ -6223,8 +6223,8 @@ public class MainActivity extends Activity {
     if(before==null)throw new IllegalArgumentException("Sohlenzuordnung nicht verfügbar.");
     SteppedTrenchGeometry.Sole oldSole=null,newSole=null;
     double oldLeft=-before.bottomWidth()/2,newLeft=-after.bottomWidth()/2;
-    for(SteppedTrenchGeometry.Sole sole:before.soles){if(sole.id.equals(pipe.soleId)){oldSole=sole;break;}oldLeft+=sole.width;}
-    for(SteppedTrenchGeometry.Sole sole:after.soles){if(sole.id.equals(pipe.soleId)){newSole=sole;break;}newLeft+=sole.width;}
+    for(int j=0;j<before.soles.size();j++){SteppedTrenchGeometry.Sole sole=before.soles.get(j);if(sole.id.equals(pipe.soleId)){oldSole=sole;oldLeft+=before.soleStart(j);break;}}
+    for(int j=0;j<after.soles.size();j++){SteppedTrenchGeometry.Sole sole=after.soles.get(j);if(sole.id.equals(pipe.soleId)){newSole=sole;newLeft+=after.soleStart(j);break;}}
     if(oldSole==null||newSole==null)throw new IllegalArgumentException("Zugeordnete Sohle zuerst von Leitungen lösen: "+pipe.name);
     axis+=newSole.depth-oldSole.depth;offset+=newLeft-oldLeft;
     if(offset-pipe.diameter/2<newLeft-1e-8||offset+pipe.diameter/2>newLeft+newSole.width+1e-8)
