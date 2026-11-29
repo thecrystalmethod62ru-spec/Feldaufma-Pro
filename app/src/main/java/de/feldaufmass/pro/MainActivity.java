@@ -1655,7 +1655,7 @@ public class MainActivity extends Activity {
     if(!Double.isFinite(ww)||!Double.isFinite(dd)||ww<=0||dd<=0){floatingCross.setVisibility(View.GONE);profilePlaceholder.setText("Profilmaße fehlen");profilePlaceholder.setVisibility(View.VISIBLE);return;}
     floatingCross.setLayoutData(PipeLayoutStore.decode(match.getJSONArray("pipes").toString()),ww,dd);floatingCross.setSlopeAngle(PipeLayoutStore.slope(match,90));SteppedTrenchGeometry floatingGeometry=SteppedProfileCodec.read(match);
     floatingCross.setSteppedProfile(floatingGeometry);
-    if(floatingGeometry.soles.size()==1)floatingCross.setFillLayers(FillSectionCodec.readSole(match,floatingGeometry.soles.get(0).id));
+    if(floatingGeometry.soles.size()==1)floatingCross.setFillLayers(match.has(SteppedProfileCodec.KEY)?FillSectionCodec.readSole(match,floatingGeometry.soles.get(0).id):FillSectionCodec.read(match));
     else{java.util.Map<String,java.util.List<FillLayerOrder.Layer>> stacks=new java.util.LinkedHashMap<>();for(SteppedTrenchGeometry.Sole sole:floatingGeometry.soles)stacks.put(sole.id,FillSectionCodec.readSole(match,sole.id));floatingCross.setSoleFillLayers(stacks);}
     org.json.JSONObject seg=findSurfaceSection(match);
     String type=seg==null?covering:seg.optString("surface",covering);
