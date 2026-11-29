@@ -1715,7 +1715,8 @@ public class MainActivity extends Activity {
      new RadialMenu.Action("▤","Graben\nverfüllung",openProfileFill),
      new RadialMenu.Action("→","Grabensohle rechts",addRight),
      new RadialMenu.Action("×","Abbrechen",()->{}),
-     new RadialMenu.Action("←","Grabensohle links",addLeft));
+     new RadialMenu.Action("←","Grabensohle links",addLeft),
+     new RadialMenu.Action("↔","Grabenmaße",()->profileLayout.profileEdit.performClick()));
     return;
    }
    int chosen=selectedSection[0];
