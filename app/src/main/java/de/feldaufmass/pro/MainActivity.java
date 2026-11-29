@@ -5393,7 +5393,7 @@ public class MainActivity extends Activity {
   ui.fullCross.setSlopeAngle(PipeLayoutStore.slope(null,getPreferences(0).getFloat("baseSlopeAngle",90f)));
   ui.fullCross.setAsphaltProfile("Asphalt".equals(type));
   ui.fullCross.setCivilProfile(profileInput(leftInput,0),profileInput(rightInput,0),deck,foundation,0xff777777);
-  ui.profileDimensions.setText(ui.fullCross.dimensionSummary());ui.profileMaterial.setText("Oberfläche: "+type+"\\n"+String.format(java.util.Locale.GERMANY,"Aushub je Meter: %.2f m³",ui.fullCross.excavationArea()));
+  ui.profileDimensions.setText(ui.fullCross.dimensionSummary());ui.profileMaterial.setText(ui.fullCross.materialLegend(type)+"\\n"+String.format(java.util.Locale.GERMANY,"Aushub je Meter: %.2f m³",ui.fullCross.excavationArea()));
   ui.fullCross.setSelection(index->{if(index>=0&&index<indices.size()){int source=indices.get(index);if(source>=0)utilityMenu(source);else showPage(measurePage);}});
   ui.fullCross.setMove((index,offset,bed)->{if(index<0||index>=indices.size()||indices.get(index)<0)return;org.json.JSONArray current=extraUtilities();org.json.JSONObject row=current.optJSONObject(indices.get(index));if(row==null)return;try{double diameter=row.optDouble("diameter")/1000;row.put("offset",offset+bw/2).put("axisDepth",bd-bed-diameter/2);saveUtilities(current);}catch(Exception ex){notice("Leitungslage konnte nicht gespeichert werden.");}});
  }
