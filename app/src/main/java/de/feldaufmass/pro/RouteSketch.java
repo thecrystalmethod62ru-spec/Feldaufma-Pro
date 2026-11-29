@@ -963,6 +963,15 @@ final class RouteSketch extends View {
    float offset=(lane++-(stationedUtilities.size()-1)/2f)*7*density;
    p.setColor(utilityColor(u));p.setStrokeWidth(2*density);
    p.setPathEffect(u.status==StationedUtility.Status.NEUVERLEGUNG?null:new android.graphics.DashPathEffect(new float[]{5*density,4*density},0));
+   if(u.freeGeometry!=null){
+    android.graphics.Path path=new android.graphics.Path();
+    boolean first=true;
+    for(FreeUtilityGeometry.Point point:u.freeGeometry.points){
+     PointF xy=screenPoint(new PointF((float)point.x,(float)point.y));
+     if(first){path.moveTo(xy.x,xy.y);first=false;}else path.lineTo(xy.x,xy.y);
+    }
+    canvas.drawPath(path,p);p.setPathEffect(null);continue;
+   }
    for(StationedUtility.Span span:u.spans){
     if(!drawableSpan(span))continue;
     double start=0;
@@ -1023,7 +1032,7 @@ final class RouteSketch extends View {
   }
   if(layerVisible(LAYER_OBJECTS))for(SingleObject o:singleObjects)entries.put(o.type,darkPalette()?0xffffb267:0xff884208);
   if(layerVisible(LAYER_OBJECTS))for(StationedUtility u:stationedUtilities){
-   boolean drawn=false;for(StationedUtility.Span span:u.spans)if(drawableSpan(span)){drawn=true;break;}
+   boolean drawn=u.freeGeometry!=null;for(StationedUtility.Span span:u.spans)if(drawableSpan(span)){drawn=true;break;}
    if(drawn)entries.put(utilityLegend(u),utilityColor(u));
    for(StationedUtility.Connection joint:u.connections)if(stationPoint(joint.station)!=null)entries.put(joint.name,utilityColor(u));
   }
@@ -1288,6 +1297,12 @@ final class RouteSketch extends View {
   drawSurfaceDimensions(c,density);
   drawPlanReference(c,density);
   drawStationedUtilities(c,density);
+  if(utilityDrawing!=null&&utilityStroke.size()>1){
+   Paint draft=new Paint(Paint.ANTI_ALIAS_FLAG);draft.setColor(0xff28d5c7);draft.setStrokeWidth(2*density);draft.setStyle(Paint.Style.STROKE);draft.setStrokeJoin(Paint.Join.ROUND);
+   android.graphics.Path path=new android.graphics.Path();PointF first=screenPoint(utilityStroke.get(0));path.moveTo(first.x,first.y);
+   for(int i=1;i<utilityStroke.size();i++){PointF p=screenPoint(utilityStroke.get(i));path.lineTo(p.x,p.y);}
+   c.drawPath(path,draft);
+  }
   drawStationObjects(c,density);
   if(layerVisible(LAYER_OBJECTS))for(SingleObject o:singleObjects){
    float x=left()+scale()*o.point.x,y=top()+scale()*o.point.y;
@@ -1384,7 +1399,38 @@ final class RouteSketch extends View {
   if(RadialMenu.isOpen()){radialHold=true;stroke.clear();dragged=-1;tappedPoint=-1;invalidate();}
  };
  @Override protected void onDetachedFromWindow(){removeCallbacks(openRadialHold);radialHold=false;super.onDetachedFromWindow();}
+ private final java.util.ArrayList<PointF> utilityStroke=new java.util.ArrayList<>();
+ private java.util.function.Consumer<FreeUtilityGeometry> utilityDrawing;
+ void beginUtilityDrawing(java.util.function.Consumer<FreeUtilityGeometry> complete){
+  utilityStroke.clear();utilityDrawing=java.util.Objects.requireNonNull(complete);invalidate();
+ }
+ void cancelUtilityDrawing(){utilityDrawing=null;utilityStroke.clear();invalidate();}
+ private boolean utilityTouch(MotionEvent event){
+  int action=event.getActionMasked();
+  if(action==MotionEvent.ACTION_CANCEL||event.getPointerCount()>1){
+   utilityStroke.clear();if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);invalidate();return true;
+  }
+  if(action==MotionEvent.ACTION_DOWN){
+   utilityStroke.clear();if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);
+  }
+  if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_MOVE||action==MotionEvent.ACTION_UP){
+   PointF p=new PointF((event.getX()-left())/scale(),(event.getY()-top())/scale());
+   float min=3*getResources().getDisplayMetrics().density/scale();
+   if(utilityStroke.isEmpty()||distance(utilityStroke.get(utilityStroke.size()-1),p)>=min)utilityStroke.add(p);
+   invalidate();
+  }
+  if(action==MotionEvent.ACTION_UP){
+   if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);
+   if(utilityStroke.size()<2){utilityStroke.clear();invalidate();return true;}
+   java.util.List<FreeUtilityGeometry.Point> points=new java.util.ArrayList<>();
+   for(PointF p:utilityStroke)points.add(new FreeUtilityGeometry.Point(p.x,p.y));
+   java.util.function.Consumer<FreeUtilityGeometry> complete=utilityDrawing;
+   cancelUtilityDrawing();complete.accept(FreeUtilityGeometry.unmeasured(points));
+  }
+  return true;
+ }
  @Override public boolean onTouchEvent(MotionEvent event){
+  if(utilityDrawing!=null)return utilityTouch(event);
   if(!editable && pointSelected==null)return false;
   int action=event.getActionMasked();
   if(radialHold){
