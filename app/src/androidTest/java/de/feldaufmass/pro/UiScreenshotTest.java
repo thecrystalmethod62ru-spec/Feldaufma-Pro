@@ -65,6 +65,31 @@ public class UiScreenshotTest {
    });
    android.os.SystemClock.sleep(1000);
    scenario.onActivity(a->a.editRoute(false,full));
+   if(full){
+    InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+    scenario.onActivity(a->{
+     boolean checked=false;
+     for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews()){
+      if(!root.hasWindowFocus())continue;
+      String[] labels={"Auswählen","Zeichnen","Bearbeiten","Maße"};
+      int baseline=Integer.MIN_VALUE;
+      boolean found=true;
+      for(String label:labels){
+       android.widget.Button button=visibleButton(root,label);
+       if(button==null){found=false;break;}
+       android.graphics.drawable.Drawable icon=button.getCompoundDrawables()[1];
+       assertNotNull("Missing toolbar icon: "+label,icon);
+       int[] location=new int[2];button.getLocationOnScreen(location);
+       int top=location[1]+button.getPaddingTop();
+       if(baseline==Integer.MIN_VALUE)baseline=top;
+       assertTrue("Toolbar icons must share one top baseline: "+label,Math.abs(top-baseline)<=1);
+       assertEquals(android.view.Gravity.TOP,button.getGravity()&android.view.Gravity.VERTICAL_GRAVITY_MASK);
+      }
+      if(found){checked=true;break;}
+     }
+     assertTrue("Drawing mode toolbar not visible",checked);
+    });
+   }
    capture(name);
   }
  }
