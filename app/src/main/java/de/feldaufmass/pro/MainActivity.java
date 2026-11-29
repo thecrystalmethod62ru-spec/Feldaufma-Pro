@@ -1301,8 +1301,24 @@ public class MainActivity extends Activity {
  /** Shared borderless toolbar style; leaves icon bounds, text size and layout intact. */
  void styleFramelessTool(Button b,boolean active){
   b.setBackgroundTintList(null);
-  android.graphics.drawable.GradientDrawable surface=editorShape(active?0xff103638:Color.BLACK,0);
-  b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3328d5c7),surface,null));
+  // Keep the tool surface black; highlight only the icon with a soft radial glow.
+  android.graphics.drawable.Drawable surface=new android.graphics.drawable.Drawable(){
+   private final Paint glow=new Paint(Paint.ANTI_ALIAS_FLAG);
+   @Override public void draw(Canvas canvas){
+    if(!active)return;
+    float x=getBounds().exactCenterX();
+    android.graphics.drawable.Drawable icon=b.getCompoundDrawables()[1];
+    float iconHeight=icon==null?dp(20):icon.getBounds().height();
+    float y=getBounds().top+b.getPaddingTop()+iconHeight/2f;
+    float radius=dp(23);
+    glow.setShader(new android.graphics.RadialGradient(x,y,radius,new int[]{0x5128d5c7,0x2028d5c7,0x0028d5c7},new float[]{0f,.48f,1f},android.graphics.Shader.TileMode.CLAMP));
+    canvas.drawCircle(x,y,radius,glow);
+   }
+   @Override public void setAlpha(int alpha){glow.setAlpha(alpha);}
+   @Override public void setColorFilter(android.graphics.ColorFilter filter){glow.setColorFilter(filter);}
+   @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+  };
+  b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2228d5c7),surface,new android.graphics.drawable.ColorDrawable(Color.WHITE)));
   int color=active?0xff28d5c7:0xffe6efee;
   b.setTextColor(color);b.setSelected(active);
   for(android.graphics.drawable.Drawable icon:b.getCompoundDrawables())if(icon!=null)icon.setTint(color);
@@ -1316,12 +1332,12 @@ public class MainActivity extends Activity {
    final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
    @Override public void draw(Canvas c){
     c.save();c.translate(getBounds().left,getBounds().top);c.scale(getBounds().width()/24f,getBounds().height()/24f);
-    p.setColor(Color.WHITE);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.4f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+    p.setColor(button.getCurrentTextColor());p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.4f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
     switch(kind){
      case "undo":case "redo":{boolean reverse=kind.equals("redo");c.save();if(reverse)c.scale(-1,1,12,12);c.drawLine(4,9,10,3,p);c.drawLine(4,9,10,15,p);c.drawLine(4,9,15,9,p);c.drawArc(9,9,21,21,-90,180,false,p);c.restore();break;}
      case "cursor":{android.graphics.Path cursor=new android.graphics.Path();cursor.moveTo(5,3);cursor.lineTo(20,14);cursor.lineTo(13,15);cursor.lineTo(10,21);cursor.close();c.drawPath(cursor,p);break;}
      case "pencil":c.drawLine(4,20,7,13,p);c.drawLine(7,13,17,3,p);c.drawLine(17,3,21,7,p);c.drawLine(21,7,11,17,p);c.drawLine(11,17,4,20,p);c.drawLine(14,6,18,10,p);break;
-     case "nodes":c.drawLine(4,19,12,8,p);c.drawLine(12,8,20,13,p);for(float[] pt:new float[][]{{4,19},{12,8},{20,13}}){p.setStyle(Paint.Style.FILL);p.setColor(0xff000000);c.drawRect(pt[0]-2,pt[1]-2,pt[0]+2,pt[1]+2,p);p.setColor(Color.WHITE);p.setStyle(Paint.Style.STROKE);c.drawRect(pt[0]-2,pt[1]-2,pt[0]+2,pt[1]+2,p);}break;
+     case "nodes":c.drawLine(4,19,12,8,p);c.drawLine(12,8,20,13,p);for(float[] pt:new float[][]{{4,19},{12,8},{20,13}}){p.setStyle(Paint.Style.FILL);p.setColor(0xff000000);c.drawRect(pt[0]-2,pt[1]-2,pt[0]+2,pt[1]+2,p);p.setColor(button.getCurrentTextColor());p.setStyle(Paint.Style.STROKE);c.drawRect(pt[0]-2,pt[1]-2,pt[0]+2,pt[1]+2,p);}break;
      case "measure":c.drawLine(3,12,21,12,p);c.drawLine(3,5,3,19,p);c.drawLine(21,5,21,19,p);c.drawLine(3,12,8,8,p);c.drawLine(3,12,8,16,p);c.drawLine(21,12,16,8,p);c.drawLine(21,12,16,16,p);break;
      case "folder":c.drawRoundRect(3,7,21,20,2,2,p);c.drawLine(3,7,3,4,p);c.drawLine(3,4,10,4,p);c.drawLine(10,4,13,7,p);break;
      case "document":c.drawRoundRect(5,3,19,21,2,2,p);for(int yy=8;yy<=16;yy+=4)c.drawLine(8,yy,16,yy,p);break;
