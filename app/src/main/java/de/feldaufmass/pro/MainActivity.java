@@ -7650,12 +7650,35 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   if(u==null||u.freeGeometry==null)return;
   RadialMenu.show(route,new android.graphics.PointF(x,y),
    new RadialMenu.Action("↔","Bemaßen",()->measureFreeUtility(route,id,segment)),
+   new RadialMenu.Action("▤","Leitungs\nschutz",()->editUtilityProtection(route,id)),
    new RadialMenu.Action("✎","Status",()->new android.app.AlertDialog.Builder(this).setTitle("Leitungsstatus").setItems(new String[]{"Neuverlegung","Bestand","Rückbau","Außer Betrieb"},(d,i)->{
     try{StationedUtility current=findStationedUtility(route,id);if(current!=null&&current.status!=StationedUtility.Status.values()[i])replaceStationedUtility(route,current,current.withStatus(StationedUtility.Status.values()[i]));}catch(Exception ex){notice(ex.getMessage());}
    }).show()),
    new RadialMenu.Action("×","Löschen",()->new android.app.AlertDialog.Builder(this).setTitle("Leitung löschen?").setMessage(u.name).setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(d,i)->{
     try{replaceStationedUtility(route,u,null);}catch(Exception ex){notice(ex.getMessage());}
    }).show()));
+ }
+ void editUtilityProtection(RouteSketch route,String id){
+  StationedUtility u=findStationedUtility(route,id);if(u==null)return;
+  UtilityProtection p=u.protection;
+  LinearLayout fields=new LinearLayout(this);fields.setOrientation(1);fields.setPadding(dp(16),dp(8),dp(16),dp(8));fields.setBackgroundColor(Color.BLACK);
+  String[] labels={"Warnbänder (Anzahl)","Abdeckplatten (Reihen)","Bandbreite (cm)","Plattenbreite (cm)","Plattenlänge (cm)","Plattendicke (cm)","Warnband über Scheitel (cm)","Platten über Scheitel (cm)","Warnband Versatz (cm)","Platten Versatz (cm)"};
+  double[] values={p.bands,p.plateRows,p.bandWidth*100,p.plateWidth*100,p.plateLength*100,p.plateThickness*100,p.bandClearance*100,p.plateClearance*100,p.bandOffset*100,p.plateOffset*100};
+  EditText[] inputs=new EditText[labels.length];
+  for(int i=0;i<labels.length;i++){
+   TextView label=new TextView(this);label.setText(labels[i]);label.setTextColor(0xff28d5c7);fields.addView(label);
+   EditText input=new EditText(this);input.setSingleLine(true);input.setTextColor(Color.WHITE);input.setInputType(i<2?2:8194|(i>=8?4096:0));input.setText(i<2?Integer.toString((int)values[i]):String.format(java.util.Locale.GERMANY,"%.2f",values[i]));fields.addView(input);inputs[i]=input;
+  }
+  ScrollView scroll=new ScrollView(this);scroll.addView(fields);
+  android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Leitungsschutz").setView(scroll).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+  dialog.show();dialog.getButton(-1).setOnClickListener(v->{
+   try{
+    int bands=Integer.parseInt(inputs[0].getText().toString().trim()),plates=Integer.parseInt(inputs[1].getText().toString().trim());
+    double[] m=new double[8];for(int i=0;i<m.length;i++)m[i]=Double.parseDouble(inputs[i+2].getText().toString().trim().replace(',','.'))/100;
+    UtilityProtection next=new UtilityProtection(bands,plates,m[0],m[1],m[2],m[3],m[4],m[5],m[6],m[7]);
+    replaceStationedUtility(route,u,u.withProtection(next));dialog.dismiss();
+   }catch(Exception ex){notice("Leitungsschutz: "+ex.getMessage());}
+  });
  }
  void measureFreeUtility(RouteSketch route,String id,int segment){
   StationedUtility u=findStationedUtility(route,id);
