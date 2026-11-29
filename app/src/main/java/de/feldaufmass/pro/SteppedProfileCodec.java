@@ -1,0 +1,37 @@
+package de.feldaufmass.pro;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.json.JSONException;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Shared serialization for section profiles, templates and quantity calculations. */
+final class SteppedProfileCodec {
+    static final String KEY="soles";
+    private SteppedProfileCodec(){}
+    static SteppedTrenchGeometry read(JSONObject row) throws JSONException {
+        double angle=PipeLayoutStore.slope(row,90);
+        List<SteppedTrenchGeometry.Sole> soles=new ArrayList<>();
+        if(row.has(KEY)){
+            JSONArray items=row.getJSONArray(KEY);
+            for(int i=0;i<items.length();i++){
+                JSONObject item=items.getJSONObject(i);
+                soles.add(new SteppedTrenchGeometry.Sole(item.getDouble("width"),item.getDouble("depth")));
+            }
+        }else{
+            soles.add(new SteppedTrenchGeometry.Sole(row.getDouble("width"),row.getDouble("depth")));
+        }
+        return new SteppedTrenchGeometry(soles,row.optDouble("leftSlopeAngle",angle),row.optDouble("rightSlopeAngle",angle));
+    }
+    static JSONObject write(JSONObject row,SteppedTrenchGeometry geometry) throws JSONException {
+        JSONArray items=new JSONArray();
+        for(SteppedTrenchGeometry.Sole sole:geometry.soles){
+            items.put(new JSONObject().put("width",sole.width).put("depth",sole.depth));
+        }
+        return row.put(KEY,items)
+            .put("width",geometry.bottomWidth()).put("depth",geometry.maxDepth())
+            .put("slopeAngle",geometry.leftAngle)
+            .put("leftSlopeAngle",geometry.leftAngle).put("rightSlopeAngle",geometry.rightAngle);
+    }
+}
