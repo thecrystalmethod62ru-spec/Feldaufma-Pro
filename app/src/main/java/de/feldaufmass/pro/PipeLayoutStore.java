@@ -71,7 +71,7 @@ public final class PipeLayoutStore {
             SteppedTrenchGeometry previous=SteppedProfileCodec.read(existing);
             if(Math.abs(width-previous.bottomWidth())>1e-8||Math.abs(depth-previous.maxDepth())>1e-8)
                 throw new IllegalArgumentException("Bitte die einzelnen Sohlenmaße bearbeiten.");
-            SteppedProfileCodec.write(row,new SteppedTrenchGeometry(previous.soles,angle==null?previous.leftAngle:angle,angle==null?previous.rightAngle:angle));
+            SteppedProfileCodec.write(row,new SteppedTrenchGeometry(previous.soles,angle==null?previous.leftAngle:angle,angle==null?previous.rightAngle:angle,previous.transitionAngles));
         }
         next.put(row);
         SharedPreferences.Editor editor=prefs.edit().putString(SECTION_KEY,next.toString());
