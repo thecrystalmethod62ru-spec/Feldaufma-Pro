@@ -1542,13 +1542,13 @@ public class MainActivity extends Activity {
   java.util.function.IntConsumer highlightTool=active->{for(int k=0;k<modeTools.length;k++){
    styleFramelessTool(modeTools[k],k==active);
   }};
-  for(int k=0;k<modeTools.length;k++){final int index=k;Button tool=modeTools[k];styleEditorButton(tool,false);compactToolIcon(tool,modeLabels[k],modeIcons[k]);tools.addView(tool,new LinearLayout.LayoutParams(0,dp(54),1));tool.setOnClickListener(v->{route.selectionOnly=index==0;mode.setSelection(modeValues[index]);highlightTool.accept(index);if(index==3)showFullscreenMeasures(route);});}
+  for(int k=0;k<modeTools.length;k++){final int index=k;Button tool=modeTools[k];styleEditorButton(tool,false);compactToolIcon(tool,modeLabels[k],modeIcons[k]);tools.addView(tool,new LinearLayout.LayoutParams(0,dp(54),1));tool.setOnClickListener(v->{route.cancelUtilityDrawing();route.selectionOnly=index==0;mode.setSelection(modeValues[index]);highlightTool.accept(index);if(index==3)showFullscreenMeasures(route);});}
   highlightTool.accept(mode.getSelectedItemPosition()==0?1:mode.getSelectedItemPosition()==1?3:2);
   for(Button tool:new Button[]{buildTool,docsTool,assistantTool})styleFramelessTool(tool,false);
   compactToolIcon(buildTool,"Leitungsbau ▾","pipe");compactToolIcon(docsTool,"Unterlagen ▾","map");compactToolIcon(assistantTool,"Assistent","mic");
   for(Button tool:new Button[]{buildTool,docsTool,assistantTool})styleFramelessTool(tool,false);
   styleFramelessTool(save,false);
-  buildTool.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Leitungsbau").setItems(new String[]{"Leitungen / Formstücke / Objekte","Objekt platzieren","Objekt bearbeiten","Einzelobjekt ohne Trasse"},(d,i)->{if(i==0)openObjects.run();else{route.selectionOnly=false;mode.setSelection(i+2);}}).show());
+  buildTool.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Leitungsbau").setItems(new String[]{"Leitungen / Formstücke / Objekte","Objekt platzieren","Objekt bearbeiten","Einzelobjekt ohne Trasse","Leitung frei zeichnen"},(d,i)->{route.cancelUtilityDrawing();if(i==0)openObjects.run();else if(i==4)openFreeUtilityDrawing(route);else{route.selectionOnly=false;mode.setSelection(i+2);}}).show());
   docsTool.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Unterlagen").setItems(new String[]{"Schachtscheine","Ausführungsplan / Foto / Skizze","Legende","Zentrieren","Cloud"},(d,i)->{if(i==0)showUtilitySheets();else if(i==1){if(templateAction!=null)templateAction.performClick();else notice("Keine Zeichenvorlage verfügbar.");}else if(i==2)route.editLegend();else if(i==3)resetZoom.performClick();else openCloud();}).show());
   assistantTool.setOnClickListener(v->mic.performClick());
   for(Button tool:new Button[]{buildTool,docsTool,assistantTool})tools.addView(tool,new LinearLayout.LayoutParams(0,dp(54),tool==assistantTool?1:1.6f));
@@ -7630,6 +7630,30 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
  double optional(EditText e)throws Exception{if(e.length()==0)return Double.NaN;double v=number(e);if(!Double.isFinite(v)||v<0)throw new Exception();return v;}
  org.json.JSONArray extraUtilities(){
   try{return new org.json.JSONArray(getPreferences(0).getString("extraUtilities","[]"));}catch(Exception e){return new org.json.JSONArray();}
+ }
+ void openFreeUtilityDrawing(RouteSketch route){
+  if(route.hasUnresolvedStationedUtilities()){notice("Vorhandene Leitungen zuerst prüfen.");return;}
+  new UtilityCatalogDialog(this,(type,name,material,mm)->{
+   String[] statusLabels={"Neuverlegung","Bestand","Rückbau","Außer Betrieb"};
+   new android.app.AlertDialog.Builder(this).setTitle("Leitungsstatus").setItems(statusLabels,(dialog,index)->{
+    boolean cable=!"Rohr".equalsIgnoreCase(type)&&("Stromkabel".equals(type)||"Glasfaser".equals(type)||"Telekommunikation".equals(type)||"Mikrorohr".equals(type));
+    String group="Rohr";
+    if(cable){
+     group="1 kV";
+     for(CableCatalog.Entry entry:CableCatalog.entries())if(entry.medium.equals(type)&&entry.designation.equals(name)){group=entry.group;break;}
+    }
+    final String selectedGroup=group;
+    StationedUtility.Status status=StationedUtility.Status.values()[index];
+    route.beginUtilityDrawing(geometry->{
+     try{
+      java.util.List<StationedUtility> next=new java.util.ArrayList<>(route.stationedUtilities());
+      next.add(new StationedUtility(java.util.UUID.randomUUID().toString(),name,cable,selectedGroup,java.util.Collections.emptyList(),java.util.Collections.emptyList(),status,UtilityProtection.defaults(cable,selectedGroup,status==StationedUtility.Status.NEUVERLEGUNG),geometry));
+      route.setStationedUtilities(next);notice("Leitung gezeichnet · Maße ergänzen.");
+     }catch(Exception ex){notice("Leitung: "+ex.getMessage());}
+    });
+    notice("Leitung mit dem Finger zeichnen. Zum Abbrechen Werkzeug wechseln.");
+   }).setNegativeButton("Abbrechen",null).show();
+  }).open();
  }
  void editUtilities(){
   org.json.JSONArray rows=extraUtilities();
