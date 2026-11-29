@@ -261,7 +261,13 @@ public final class PipeLayoutView extends View {
             PipeLayout.Pipe pipe=pipes.get(i);float px=cx+(float)(pipe.offset*scale),py=bottomY-(float)(pipe.centerHeight()*scale),radius=(float)(pipe.diameter*scale/2);
             android.graphics.Path circle=new android.graphics.Path();circle.addCircle(px,py,radius,android.graphics.Path.Direction.CW);
             android.graphics.Path outside=new android.graphics.Path(circle);outside.op(outline,android.graphics.Path.Op.DIFFERENCE);
-            boolean conflict=!outside.isEmpty();
+            boolean conflict=!outside.isEmpty()||g.maxDepth()-pipe.bedding-pipe.diameter+1e-9<Math.max(minCover,pipe.minCover);
+            for(int j=0;j<pipes.size();j++){
+                if(i==j)continue;
+                PipeLayout.Pipe other=pipes.get(j);
+                double gap=Math.hypot(pipe.offset-other.offset,pipe.centerHeight()-other.centerHeight())-(pipe.diameter+other.diameter)/2;
+                if(gap+1e-9<Math.max(minGap,Math.max(pipe.minGap,other.minGap)))conflict=true;
+            }
             p.setColor(conflict?0xffd32f2f:0xff28d5c7);c.drawCircle(px,py,radius,p);p.setColor(0xff080c0d);c.drawCircle(px,py,Math.max(0,radius-(float)(pipe.wall*scale)),p);
             annotations.drawLabel(c,pipe.name,px-p.measureText(pipe.name)/2,py-radius-3*density,conflict?0xffff8a80:0xffeeeeee);
         }
@@ -277,7 +283,7 @@ public final class PipeLayoutView extends View {
         return best;
     }
     @Override public boolean onTouchEvent(MotionEvent event){
-        if(steppedProfile!=null&&steppedProfile.soles.size()>1)return false;
+
         switch(event.getActionMasked()){
             case MotionEvent.ACTION_DOWN:
                 dragged=hit(event.getX(),event.getY());startX=event.getX();startY=event.getY();dragScale=scale;dragCx=cx;dragBottom=bottom;moving=false;
