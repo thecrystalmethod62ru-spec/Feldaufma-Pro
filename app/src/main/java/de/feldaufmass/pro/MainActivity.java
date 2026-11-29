@@ -1710,6 +1710,7 @@ public class MainActivity extends Activity {
    try{
     PipeLayoutStore store=new PipeLayoutStore(getPreferences(0));
     String snapshot=store.sections().toString();
+    String surfaceSnapshot=segments.toString();
     java.util.List<String> labels=new java.util.ArrayList<>();
     java.util.List<double[]> ranges=new java.util.ArrayList<>();
     for(int k=0;k+1<route.vertices.size();k++){
@@ -1725,18 +1726,29 @@ public class MainActivity extends Activity {
       java.util.List<double[]> targets=new java.util.ArrayList<>();
       for(int k=0;k<checked.length;k++)if(checked[k])targets.add(ranges.get(k));
       if(targets.isEmpty()){notice("Keine Zielabschnitte ausgewählt.");return;}
-      String[] modes={"Gesamtes Grabenprofil","Leitungen und Kabel","Grabenverfüllung","Leitungen und Grabenverfüllung"};
+      String[] modes={"Gesamtes Grabenprofil","Leitungen und Kabel","Grabenverfüllung","Leitungen und Grabenverfüllung","Oberbau"};
       int[] mode={0};
       new android.app.AlertDialog.Builder(this).setTitle("Profilbestandteile auswählen")
        .setSingleChoiceItems(modes,0,(dialog,index)->mode[0]=index)
        .setNegativeButton("Abbrechen",null).setPositiveButton("Weiter",(choice,unused)->{
         int selectedMode=mode[0];
         new android.app.AlertDialog.Builder(this).setTitle("Zielprofile ersetzen?")
-         .setMessage(modes[selectedMode]+" für "+targets.size()+" Abschnitte übertragen? Oberbau bleibt unverändert. Bei Leitungsübertragung werden Leitungszuordnungen nicht kopiert. Teilübertragung erfordert übereinstimmende Grabengeometrie.")
+         .setMessage(modes[selectedMode]+" für "+targets.size()+" Abschnitte übertragen? "+(selectedMode==4?"Nur Oberbau wird ersetzt. Gleiche Grabenbreite erforderlich.":"Oberbau bleibt unverändert. Leitungszuordnungen werden nicht kopiert. Teilübertragung erfordert übereinstimmende Grabengeometrie."))
          .setNegativeButton("Abbrechen",null).setPositiveButton("Übertragen",(confirm,which)->{
           try{if(source!=selectedSection[0])throw new IllegalStateException("Quellabschnitt erneut auswählen.");
            if(selectedMode==0)store.copySectionProfile(origin[0],origin[1],targets,snapshot);
-           else store.copySectionComponents(origin[0],origin[1],targets,snapshot,selectedMode==1||selectedMode==3,selectedMode==2||selectedMode==3);
+           else if(selectedMode==4){
+            if(!surfaceSnapshot.equals(segments.toString())||!snapshot.equals(store.sections().toString()))throw new IllegalStateException("Abschnitte wurden geändert. Bitte erneut öffnen.");
+            org.json.JSONObject src=findSurfaceSection(new org.json.JSONObject().put("from",origin[0]).put("to",origin[1]));
+            if(src==null||!Double.isFinite(src.optDouble("width")))throw new IllegalArgumentException("Quelloberbau nicht gespeichert.");
+            org.json.JSONArray updated=new org.json.JSONArray(surfaceSnapshot);
+            for(double[] target:targets){int found=-1;for(int j=0;j<updated.length();j++){org.json.JSONObject row=updated.getJSONObject(j);if(Math.abs(row.optDouble("from")-target[0])<1e-6&&Math.abs(row.optDouble("to")-target[1])<1e-6){found=j;break;}}
+             if(found<0||!Double.isFinite(updated.getJSONObject(found).optDouble("width"))||Math.abs(updated.getJSONObject(found).optDouble("width")-src.optDouble("width"))>1e-6)throw new IllegalArgumentException("Zieloberbau fehlt oder Grabenbreite weicht ab.");
+             updated.put(found,new org.json.JSONObject(src.toString()).put("from",target[0]).put("to",target[1]));
+            }
+            if(!getPreferences(0).edit().putString("segments",updated.toString()).commit())throw new IllegalStateException("Oberbau konnte nicht gespeichert werden.");
+            segments=updated;showSegments();refreshStationLayers();
+           }else store.copySectionComponents(origin[0],origin[1],targets,snapshot,selectedMode==1||selectedMode==3,selectedMode==2||selectedMode==3);
            refreshMainQuantities();refreshFullProfile.run();updateFloatingCross.run();route.invalidate();notice("Profile übertragen.");
           }catch(Exception ex){notice("Profilübertragung: "+ex.getMessage());}
          }).show();
