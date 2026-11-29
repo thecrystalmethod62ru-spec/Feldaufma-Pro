@@ -22,6 +22,8 @@ public final class PipeLayoutView extends View {
     private int surfaceColor=0xff777777;
     private boolean civilProfile;
     private SteppedTrenchGeometry steppedProfile;
+    private String selectedSoleId;
+    void selectSole(String id){selectedSoleId=id;invalidate();}
     void setSteppedProfile(SteppedTrenchGeometry geometry){
         steppedProfile=geometry;
         if(geometry!=null){width=geometry.bottomWidth();depth=geometry.maxDepth();slopeAngle=geometry.leftAngle;}
@@ -473,6 +475,7 @@ public final class PipeLayoutView extends View {
         for(int i=0;i<g.soles.size();i++){
             SteppedTrenchGeometry.Sole sole=g.soles.get(i);
             float a=origin+(float)(g.soleStart(i)*scale),b=a+(float)(sole.width*scale),y=top+(float)(sole.depth*scale);
+            if(sole.id.equals(selectedSoleId)){p.setColor(0xff28d5c7);p.setStrokeWidth(3*density);c.drawLine(a,y,b,y,p);p.setStrokeWidth(density);}
             annotations.dimension(c,a,y+10*density,b,y+10*density,sole.width);
             String label=String.format(java.util.Locale.GERMANY,"S%d · %.2f m",i+1,sole.depth);
             annotations.drawLabel(c,label,(a+b-p.measureText(label))/2,Math.max(top+12*density,y-7*density),0xffeeeeee);
