@@ -7098,6 +7098,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
      c.save();c.translate(40,752);c.scale(legendScale,legendScale);legendLayout.draw(c);c.restore();
     }
     c.drawText("Geometrische Darstellung · kein festgelegter Druckmaßstab · Maße in m",40,786,pen);
+    if(g.soles.size()>1)c.drawText("Aushub je Sohle: Übergangsvolumen der tieferen Nachbarsohle zugeordnet.",40,808,pen);
     c.drawText("Seite "+pageNo,1090,808,pen);
    }finally{pdf.finishPage(page);}
   }
