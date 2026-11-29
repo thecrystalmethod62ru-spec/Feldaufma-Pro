@@ -970,7 +970,15 @@ final class RouteSketch extends View {
      PointF xy=screenPoint(new PointF((float)point.x,(float)point.y));
      if(first){path.moveTo(xy.x,xy.y);first=false;}else path.lineTo(xy.x,xy.y);
     }
-    canvas.drawPath(path,p);p.setPathEffect(null);continue;
+    if(u.id.equals(selectedUtilityId)){p.setStrokeWidth(3.5f*density);}
+    canvas.drawPath(path,p);p.setPathEffect(null);
+    if(u.id.equals(selectedUtilityId)){
+     p.setStrokeWidth(density);p.setStyle(Paint.Style.FILL);p.setColor(darkPalette()?Color.BLACK:Color.WHITE);
+     for(FreeUtilityGeometry.Point point:u.freeGeometry.points){PointF xy=screenPoint(new PointF((float)point.x,(float)point.y));canvas.drawCircle(xy.x,xy.y,3*density,p);}
+     p.setStyle(Paint.Style.STROKE);p.setColor(utilityColor(u));
+     for(FreeUtilityGeometry.Point point:u.freeGeometry.points){PointF xy=screenPoint(new PointF((float)point.x,(float)point.y));canvas.drawCircle(xy.x,xy.y,3*density,p);}
+    }
+    continue;
    }
    for(StationedUtility.Span span:u.spans){
     if(!drawableSpan(span))continue;
@@ -1398,7 +1406,59 @@ final class RouteSketch extends View {
   else if(segmentContext!=null)selectSegment(point(touchStartX,touchStartY));
   if(RadialMenu.isOpen()){radialHold=true;stroke.clear();dragged=-1;tappedPoint=-1;invalidate();}
  };
- @Override protected void onDetachedFromWindow(){removeCallbacks(openRadialHold);radialHold=false;super.onDetachedFromWindow();}
+ @Override protected void onDetachedFromWindow(){removeCallbacks(holdUtility);pressedUtility=null;removeCallbacks(openRadialHold);radialHold=false;super.onDetachedFromWindow();}
+ interface UtilitySelection {void select(String id,int segment,double fraction,float x,float y,boolean held);}
+ UtilitySelection utilitySelection;
+ private String selectedUtilityId;
+ private UtilityHit pressedUtility;
+ private float utilityDownX,utilityDownY;
+ private boolean utilityMoved,utilityHeld;
+ private static final class UtilityHit {
+  final String id;final int segment;final double fraction,distance;
+  UtilityHit(String id,int segment,double fraction,double distance){this.id=id;this.segment=segment;this.fraction=fraction;this.distance=distance;}
+ }
+ private UtilityHit hitFreeUtility(float x,float y){
+  if(!layerVisible(LAYER_OBJECTS))return null;
+  double limit=12*getResources().getDisplayMetrics().density;
+  UtilityHit best=null;
+  for(StationedUtility u:stationedUtilities){
+   if(u.freeGeometry==null)continue;
+   for(int i=1;i<u.freeGeometry.points.size();i++){
+    FreeUtilityGeometry.Point p=u.freeGeometry.points.get(i-1),q=u.freeGeometry.points.get(i);
+    PointF a=screenPoint(new PointF((float)p.x,(float)p.y)),b=screenPoint(new PointF((float)q.x,(float)q.y));
+    double dx=b.x-a.x,dy=b.y-a.y,n=dx*dx+dy*dy;if(n<1e-10)continue;
+    double f=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/n));
+    double distance=Math.hypot(x-a.x-f*dx,y-a.y-f*dy);
+    if(distance<=limit&&(best==null||distance<best.distance))best=new UtilityHit(u.id,i-1,f,distance);
+   }
+  }
+  return best;
+ }
+ private final Runnable holdUtility=()->{
+  if(pressedUtility==null||utilityMoved||utilitySelection==null)return;
+  utilityHeld=true;selectedUtilityId=pressedUtility.id;invalidate();
+  utilitySelection.select(pressedUtility.id,pressedUtility.segment,pressedUtility.fraction,utilityDownX,utilityDownY,true);
+ };
+ private boolean handleUtilitySelection(MotionEvent e){
+  int action=e.getActionMasked();
+  if(action==MotionEvent.ACTION_DOWN){
+   if(!editable||!(selectionOnly||moving)||placingObject||editingObjects||placingSingle||utilitySelection==null)return false;
+   pressedUtility=hitFreeUtility(e.getX(),e.getY());
+   if(pressedUtility==null)return false;
+   utilityDownX=e.getX();utilityDownY=e.getY();utilityMoved=false;utilityHeld=false;
+   postDelayed(holdUtility,2000);
+   if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);
+   return true;
+  }
+  if(pressedUtility==null)return false;
+  if(action==MotionEvent.ACTION_MOVE&&Math.hypot(e.getX()-utilityDownX,e.getY()-utilityDownY)>android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()){utilityMoved=true;removeCallbacks(holdUtility);}
+  if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){
+   removeCallbacks(holdUtility);UtilityHit hit=pressedUtility;pressedUtility=null;
+   if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);
+   if(action==MotionEvent.ACTION_UP&&!utilityMoved&&!utilityHeld){selectedUtilityId=hit.id;invalidate();if(utilitySelection!=null)utilitySelection.select(hit.id,hit.segment,hit.fraction,e.getX(),e.getY(),false);}
+  }
+  return true;
+ }
  private final java.util.ArrayList<PointF> utilityStroke=new java.util.ArrayList<>();
  private java.util.function.Consumer<FreeUtilityGeometry> utilityDrawing;
  void beginUtilityDrawing(java.util.function.Consumer<FreeUtilityGeometry> complete){
@@ -1446,6 +1506,7 @@ final class RouteSketch extends View {
  }
  @Override public boolean onTouchEvent(MotionEvent event){
   if(utilityDrawing!=null)return utilityTouch(event);
+  if(handleUtilitySelection(event))return true;
   if(!editable && pointSelected==null)return false;
   int action=event.getActionMasked();
   if(radialHold){
