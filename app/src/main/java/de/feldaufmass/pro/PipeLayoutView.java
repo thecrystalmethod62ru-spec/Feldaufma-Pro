@@ -293,7 +293,8 @@ public final class PipeLayoutView extends View {
         touchTrench=new android.graphics.Path(trench);
         // Clip the fill and all layers to the same trapezoid.
         c.save();c.clipPath(trench);
-        texture(c,topLeft,top,topRight,bottom,ProfileMaterialRenderer.Pattern.BACKFILL);
+        if(fillLayers.isEmpty())texture(c,topLeft,top,topRight,bottom,ProfileMaterialRenderer.Pattern.BACKFILL);
+        else {p.setStyle(Paint.Style.FILL);p.setColor(0xff000000);c.drawRect(topLeft,top,topRight,bottom,p);}
         if(civilProfile){float dt=top+(float)(Math.min(depth,deck)*scale),bt=top+(float)(Math.min(depth,deck+base)*scale);texture(c,topLeft,top,topRight,dt,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);texture(c,topLeft,dt,topRight,bt,ProfileMaterialRenderer.Pattern.GRAVEL);p.setColor(0xffeeeeee);if(deck>0)c.drawLine(left,dt,right,dt,p);if(base>0)c.drawLine(left,bt,right,bt,p);}
         // Bedding is the stored distance from trench bottom to pipe underside.
         // Do not assume a material thickness or cover that is not in the project.
@@ -467,6 +468,12 @@ public final class PipeLayoutView extends View {
                 else if(sole.depth>=g.soles.get(i+1).depth)b+=(float)(g.transitionRun(i)*scale);
                 float y=top+(float)(sole.depth*scale);
                 c.save();c.clipRect(a,top,b,y);
+                // Keep the existing surface and bedding visible; clear only the
+                // default backfill in the explicitly configured sole's middle zone.
+                float clearTop=Math.min(y,baseY);
+                float clearBottom=Math.max(clearTop,y-(float)(sole.bedding*scale));
+                p.setStyle(Paint.Style.FILL);p.setColor(0xff000000);
+                c.drawRect(a,clearTop,b,clearBottom,p);
                 drawLayerStack(c,a,b,y,density,layers,sole.depth);
                 c.restore();
             }
