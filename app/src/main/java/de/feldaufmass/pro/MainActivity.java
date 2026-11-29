@@ -7068,7 +7068,10 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
     // Render the dark editor profile as a high-resolution monochrome print plate.
     // Keep the screen palette untouched; invert luminance rather than individual hues.
     // Four pixels per PDF point: 288 DPI at the intended A3 print size.
-    int printWidth=4444,printHeight=2520;
+    // Bound the temporary plate on low-memory devices while retaining A3 proportions.
+    android.app.ActivityManager memoryManager=(android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
+    boolean lowMemory=memoryManager!=null&&(memoryManager.isLowRamDevice()||memoryManager.getMemoryClass()<128);
+    int printWidth=lowMemory?2222:4444,printHeight=lowMemory?1260:2520;
     // The print plate is opaque; RGB_565 halves its pixel allocation (~21.4 MiB).
     android.graphics.Bitmap plate=android.graphics.Bitmap.createBitmap(printWidth,printHeight,android.graphics.Bitmap.Config.RGB_565);
     try{
