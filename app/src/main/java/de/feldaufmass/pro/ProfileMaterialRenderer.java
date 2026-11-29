@@ -7,6 +7,27 @@ import android.graphics.Paint;
 final class ProfileMaterialRenderer {
     enum Pattern { ASPHALT, GRAVEL, BACKFILL, NATIVE_SOIL, SAND }
     private ProfileMaterialRenderer(){}
+    /** Quiet contextual texture outside the excavation; not an inferred soil classification. */
+    static void drawGroundContext(Canvas c,Paint p,int viewWidth,int viewHeight,float d,float l,float t,float r,float b){
+        l=Math.max(0,l);t=Math.max(0,t);r=Math.min(viewWidth,r);b=Math.min(viewHeight,b);
+        if(r<=l||b<=t)return;
+        c.save();c.clipRect(l,t,r,b);
+        p.setStyle(Paint.Style.FILL);p.setColor(0xff080c0d);c.drawRect(l,t,r,b,p);
+        float step=12*d;
+        for(int row=(int)Math.floor(t/step);row*step<b;row++)for(int col=(int)Math.floor(l/step);col*step<r;col++){
+            int hash=(row*73856093)^(col*19349663);
+            float x=(col+.15f+((hash>>>4)&7)*.09f)*step;
+            float y=(row+.15f+((hash>>>8)&7)*.09f)*step;
+            p.setStyle(Paint.Style.FILL);p.setColor(0xff424a4b);c.drawCircle(x,y,Math.max(.5f,.38f*d),p);
+            if((hash&15)==0){
+                p.setStyle(Paint.Style.STROKE);p.setColor(0xff657071);p.setStrokeWidth(Math.max(.6f,.55f*d));
+                android.graphics.Path stone=new android.graphics.Path();
+                stone.moveTo(x-3*d,y);stone.lineTo(x-1*d,y-2*d);stone.lineTo(x+3*d,y-2.5f*d);stone.lineTo(x+4*d,y);stone.lineTo(x+1*d,y+2*d);stone.close();c.drawPath(stone,p);
+            }
+        }
+        p.setStyle(Paint.Style.FILL);c.restore();
+    }
+
     static void draw(Canvas c,Paint p,int viewWidth,int viewHeight,float d,float l,float t,float r,float b,Pattern pattern){
         l=Math.max(0,l);t=Math.max(0,t);r=Math.min(viewWidth,r);b=Math.min(viewHeight,b);
         if(r<=l||b<=t)return;
