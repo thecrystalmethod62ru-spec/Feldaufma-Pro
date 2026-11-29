@@ -7069,7 +7069,8 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
     // Keep the screen palette untouched; invert luminance rather than individual hues.
     // Four pixels per PDF point: 288 DPI at the intended A3 print size.
     int printWidth=4444,printHeight=2520;
-    android.graphics.Bitmap plate=android.graphics.Bitmap.createBitmap(printWidth,printHeight,android.graphics.Bitmap.Config.ARGB_8888);
+    // The print plate is opaque; RGB_565 halves its pixel allocation (~21.4 MiB).
+    android.graphics.Bitmap plate=android.graphics.Bitmap.createBitmap(printWidth,printHeight,android.graphics.Bitmap.Config.RGB_565);
     try{
      plate.eraseColor(Color.BLACK);
      Canvas plateCanvas=new Canvas(plate);
