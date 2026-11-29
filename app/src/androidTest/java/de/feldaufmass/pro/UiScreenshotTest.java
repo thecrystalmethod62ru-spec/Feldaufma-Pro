@@ -105,4 +105,27 @@ public class UiScreenshotTest {
    assertTrue("Regelprofil content not visible after switching tabs",visible[0]);
   }
  }
+ @Test public void mainProfileRotationInsideDrawing() throws Exception {
+  try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+   scenario.onActivity(a->{a.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);a.enterProject();a.showPage(a.profilePage);});
+   InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+   scenario.onActivity(a->{
+    ProfilePageLayout ui=a.mainProfileLayout;
+    assertNotNull(ui);
+    assertTrue(ui.fullCross.getParent() instanceof android.widget.FrameLayout);
+    android.widget.FrameLayout frame=(android.widget.FrameLayout)ui.fullCross.getParent();
+    android.widget.Button rotate=visibleButton(frame,"↻");
+    assertNotNull("Rotation must be visible inside profile drawing",rotate);
+    android.graphics.Rect canvas=new android.graphics.Rect(),button=new android.graphics.Rect();
+    assertTrue(frame.getGlobalVisibleRect(canvas));
+    assertTrue(rotate.getGlobalVisibleRect(button));
+    assertTrue("Rotation must remain within drawing bounds",canvas.contains(button));
+    assertTrue(rotate.performClick());
+    assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,a.getRequestedOrientation());
+   });
+   InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+   capture("07-regelprofil-rotation");
+  }
+ }
+
 }
