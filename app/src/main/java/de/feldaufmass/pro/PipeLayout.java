@@ -8,6 +8,7 @@ public final class PipeLayout {
     private static final double EPS = 1e-9;
     public static final class Pipe {
         public final String name;
+        public final String soleId;
         public final boolean fixed;
         public final double offset, diameter, wall, bedding, minGap, minCover;
         public Pipe(String name,double offset,double diameter,double wall,double bedding){
@@ -17,6 +18,10 @@ public final class PipeLayout {
             this(name,offset,diameter,wall,bedding,minGap,minCover,false);
         }
         public Pipe(String name,double offset,double diameter,double wall,double bedding,double minGap,double minCover,boolean fixed){
+            this(name,offset,diameter,wall,bedding,minGap,minCover,fixed,null);
+        }
+        public Pipe(String name,double offset,double diameter,double wall,double bedding,double minGap,double minCover,boolean fixed,String soleId){
+            this.soleId=soleId==null||soleId.trim().isEmpty()?null:soleId;
             this.fixed=fixed;
             if(!Double.isFinite(minGap)||minGap<0||!Double.isFinite(minCover)||minCover<0)throw new IllegalArgumentException("Ungültige Rohrgrenzwerte");
             this.minGap=minGap;this.minCover=minCover;
