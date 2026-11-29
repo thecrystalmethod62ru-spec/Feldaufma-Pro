@@ -1693,6 +1693,24 @@ public class MainActivity extends Activity {
    }catch(Exception ex){notice("Sohlenprofil konnte nicht gespeichert werden: "+ex.getMessage());}
    refreshFullProfile.run();
   });
+  fullCross.setMove((pipeIndex,offset,bedding)->{
+   int index=selectedSection[0];
+   double[] range=index<0?null:ProfileStationRange.resolve(index,k->route.vertices.get(k).metres);
+   if(range==null){notice("Bitte zuerst einen vermessenen Abschnitt auswählen.");return;}
+   try{
+    java.util.List<PipeLayout.Pipe> pipes=fullCross.profilePipes();
+    if(pipeIndex<0||pipeIndex>=pipes.size())return;
+    PipeLayout.Pipe old=pipes.get(pipeIndex);
+    if(old.fixed)return;
+    pipes.set(pipeIndex,new PipeLayout.Pipe(old.name,offset,old.diameter,old.wall,bedding,old.minGap,old.minCover,old.fixed));
+    PipeLayoutStore store=new PipeLayoutStore(getPreferences(0));
+    SteppedTrenchGeometry geometry=fullCross.steppedProfile();
+    if(geometry!=null)store.saveSteppedSection(range[0],range[1],geometry,pipes);
+    else store.saveSectionWithSlope(range[0],range[1],fullCross.profileWidth(),fullCross.profileDepth(),pipes,fullCross.slopeAngle());
+    updateFloatingCross.run();route.invalidate();
+   }catch(Exception ex){notice("Leitungslage konnte nicht gespeichert werden: "+ex.getMessage());}
+   refreshFullProfile.run();
+  });
   profileLayout.bindDimensionSliders((w,d)->{
    int index=selectedSection[0];
    double[] range=index<0?null:ProfileStationRange.resolve(index,k->route.vertices.get(k).metres);
