@@ -168,12 +168,62 @@ final class ProfilePageLayout {
   android.widget.FrameLayout.LayoutParams overviewParams=new android.widget.FrameLayout.LayoutParams(dp(144),-2,android.view.Gravity.TOP|android.view.Gravity.RIGHT);
   overviewParams.topMargin=dp(4);overviewParams.rightMargin=dp(4);crossFrame.addView(overviewPanel,overviewParams);
   overviewPanel.setVisibility(View.GONE);
-  collapseOverview.setOnClickListener(v->{boolean open=routeOverview.getVisibility()==View.VISIBLE;routeOverview.setVisibility(open?View.GONE:View.VISIBLE);collapseOverview.setText(open?"+":"−");collapseOverview.setContentDescription(open?"Trassenübersicht ausklappen":"Trassenübersicht einklappen");});
+  android.content.SharedPreferences overviewPrefs=context.getSharedPreferences("routeOverviewUi",Context.MODE_PRIVATE);
+  TextView resizeOverview=sheetText("↗",15,true);resizeOverview.setGravity(android.view.Gravity.CENTER);resizeOverview.setContentDescription("Trassenübersicht Größe ändern");
+  overviewHeader.addView(resizeOverview,1,new LinearLayout.LayoutParams(dp(26),dp(26)));
+  final String[] orientationKey={""};
+  final float[] position={1f,0f};
+  final int[] preferredWidth={144};
+  final boolean[] collapsed={false};
+  Runnable saveOverview=()->{
+   if(orientationKey[0].isEmpty())return;
+   overviewPrefs.edit().putInt(orientationKey[0]+"width",preferredWidth[0]).putFloat(orientationKey[0]+"x",position[0]).putFloat(orientationKey[0]+"y",position[1]).putBoolean(orientationKey[0]+"collapsed",collapsed[0]).apply();
+  };
+  Runnable placeOverview=()->{
+   if(crossFrame.getWidth()<=0||crossFrame.getHeight()<=0)return;
+   int maxW=Math.max(1,crossFrame.getWidth()-dp(8));
+   int maxH=Math.max(1,crossFrame.getHeight()-dp(34));
+   int width=Math.min(dp(preferredWidth[0]),maxW);
+   int height=Math.min(Math.max(dp(60),width-dp(40)),maxH);
+   android.view.ViewGroup.LayoutParams panel=overviewPanel.getLayoutParams(),map=routeOverview.getLayoutParams();
+   if(panel.width!=width){panel.width=width;overviewPanel.setLayoutParams(panel);}
+   if(map.height!=height){map.height=height;routeOverview.setLayoutParams(map);}
+   int panelHeight=dp(26)+(collapsed[0]?0:height);
+   overviewPanel.setX(position[0]*Math.max(0,crossFrame.getWidth()-width-dp(4)));
+   overviewPanel.setY(position[1]*Math.max(0,crossFrame.getHeight()-panelHeight-dp(4)));
+  };
+  Runnable restoreOverview=()->{
+   String key=getResourcesLandscape()?"landscape_":"portrait_";
+   if(!key.equals(orientationKey[0])){
+    orientationKey[0]=key;preferredWidth[0]=Math.max(112,Math.min(320,overviewPrefs.getInt(key+"width",144)));
+    position[0]=Math.max(0,Math.min(1,overviewPrefs.getFloat(key+"x",1f)));
+    position[1]=Math.max(0,Math.min(1,overviewPrefs.getFloat(key+"y",0f)));
+    collapsed[0]=overviewPrefs.getBoolean(key+"collapsed",false);
+    routeOverview.setVisibility(collapsed[0]?View.GONE:View.VISIBLE);
+    collapseOverview.setText(collapsed[0]?"+":"−");
+    collapseOverview.setContentDescription(collapsed[0]?"Trassenübersicht ausklappen":"Trassenübersicht einklappen");
+   }
+   placeOverview.run();
+  };
+  collapseOverview.setOnClickListener(v->{collapsed[0]=!collapsed[0];routeOverview.setVisibility(collapsed[0]?View.GONE:View.VISIBLE);collapseOverview.setText(collapsed[0]?"+":"−");collapseOverview.setContentDescription(collapsed[0]?"Trassenübersicht ausklappen":"Trassenübersicht einklappen");placeOverview.run();saveOverview.run();});
   overviewTitle.setOnTouchListener(new View.OnTouchListener(){float x,y,bx,by;public boolean onTouch(View v,android.view.MotionEvent e){switch(e.getActionMasked()){
    case android.view.MotionEvent.ACTION_DOWN:x=e.getRawX();y=e.getRawY();bx=overviewPanel.getX();by=overviewPanel.getY();return true;
-   case android.view.MotionEvent.ACTION_MOVE:overviewPanel.setX(Math.max(0,Math.min(crossFrame.getWidth()-overviewPanel.getWidth(),bx+e.getRawX()-x)));overviewPanel.setY(Math.max(0,Math.min(crossFrame.getHeight()-overviewPanel.getHeight(),by+e.getRawY()-y)));return true;
+   case android.view.MotionEvent.ACTION_MOVE:
+    int mx=Math.max(0,crossFrame.getWidth()-overviewPanel.getWidth()-dp(4)),my=Math.max(0,crossFrame.getHeight()-overviewPanel.getHeight()-dp(4));
+    if(mx>0)position[0]=Math.max(0,Math.min(1,(bx+e.getRawX()-x)/mx));
+    if(my>0)position[1]=Math.max(0,Math.min(1,(by+e.getRawY()-y)/my));
+    placeOverview.run();return true;
+   case android.view.MotionEvent.ACTION_UP:case android.view.MotionEvent.ACTION_CANCEL:saveOverview.run();return true;
    default:return true;}}});
-  crossFrame.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{overviewPanel.setX(Math.max(0,Math.min(r-l-overviewPanel.getWidth(),overviewPanel.getX())));overviewPanel.setY(Math.max(0,Math.min(b-t-overviewPanel.getHeight(),overviewPanel.getY())));});
+  resizeOverview.setOnTouchListener(new View.OnTouchListener(){float x,y;int initial;public boolean onTouch(View v,android.view.MotionEvent e){switch(e.getActionMasked()){
+   case android.view.MotionEvent.ACTION_DOWN:x=e.getRawX();y=e.getRawY();initial=preferredWidth[0];return true;
+   case android.view.MotionEvent.ACTION_MOVE:
+    float delta=(e.getRawX()-x+e.getRawY()-y)/2f;
+    preferredWidth[0]=Math.max(112,Math.min(320,initial+Math.round(delta/context.getResources().getDisplayMetrics().density)));placeOverview.run();return true;
+   case android.view.MotionEvent.ACTION_UP:case android.view.MotionEvent.ACTION_CANCEL:saveOverview.run();return true;
+   default:return true;}}});
+  crossFrame.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->restoreOverview.run());
+  overviewPanel.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->placeOverview.run());
   profileWork.setOrientation(LinearLayout.VERTICAL);
   profileInfo=new LinearLayout(context);profileInfo.setOrientation(1);profileInfo.setPadding(dp(4),dp(3),dp(4),dp(3));profileInfo.setBackground(WorkspaceStyle.panelGlow(context));
   profileInfoScroll=new ScrollView(context);profileInfoScroll.addView(profileInfo);profileInfoScroll.setFillViewport(true);WorkspaceStyle.configurePanelScrollbar(profileInfoScroll);profileWork.addView(profileInfoScroll,new LinearLayout.LayoutParams(-1,0,2));
