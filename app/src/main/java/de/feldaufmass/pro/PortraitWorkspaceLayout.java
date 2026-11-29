@@ -20,10 +20,11 @@ final class PortraitWorkspaceLayout {
  private static void detach(View v){if(v.getParent() instanceof ViewGroup)((ViewGroup)v.getParent()).removeView(v);}
  void configureHeader(boolean landscape,LinearLayout block,LinearLayout identity,LinearLayout shortcuts,Button back,LinearLayout heading,Button project,Button rotate,FrameLayout canvas,FrameLayout.LayoutParams oldRotate){
   detach(rotate);
+  canvas.addView(rotate,oldRotate);
+  rotate.bringToFront();
   if(landscape){
    shortcuts.setVisibility(View.VISIBLE);
    project.setOnLongClickListener(null);
-   identity.addView(rotate,new LinearLayout.LayoutParams(dp(36),dp(40)));
    back.setLayoutParams(new LinearLayout.LayoutParams(dp(44),dp(44)));
    project.setLayoutParams(new LinearLayout.LayoutParams(0,dp(40),1));
    project.setTextSize(12);
@@ -41,7 +42,6 @@ final class PortraitWorkspaceLayout {
   project.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
   project.setBackgroundColor(Color.TRANSPARENT);
   for(int i=0;i<heading.getChildCount();i++){View child=heading.getChildAt(i);if(child instanceof TextView){TextView label=(TextView)child;label.setTextSize(i==0?14:9);label.setSingleLine(true);label.setEllipsize(android.text.TextUtils.TruncateAt.END);}}
-  identity.addView(rotate,new LinearLayout.LayoutParams(dp(32),dp(36)));
   shortcuts.setGravity(Gravity.CENTER_VERTICAL);
   shortcuts.setVisibility(View.GONE);
   project.setOnLongClickListener(v->{shortcuts.setVisibility(shortcuts.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);return true;});
