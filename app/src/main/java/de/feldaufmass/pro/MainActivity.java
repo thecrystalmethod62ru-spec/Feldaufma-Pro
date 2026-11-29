@@ -1764,7 +1764,7 @@ public class MainActivity extends Activity {
     PipeLayout.Pipe old=pipes.get(pipeIndex);
     if(old.fixed)return;
     if(old.soleId!=null){notice("Zugeordnete Leitung über Leitungslage bearbeiten oder Zuordnung lösen.");refreshFullProfile.run();return;}
-    pipes.set(pipeIndex,new PipeLayout.Pipe(old.name,offset,old.diameter,old.wall,bedding,old.minGap,old.minCover,old.fixed));
+    pipes.set(pipeIndex,new PipeLayout.Pipe(old.name,offset,old.diameter,old.wall,bedding,old.minGap,old.minCover,old.fixed,old.soleId));
     PipeLayoutStore store=new PipeLayoutStore(getPreferences(0));
     SteppedTrenchGeometry geometry=fullCross.steppedProfile();
     if(geometry!=null)store.saveSteppedSection(range[0],range[1],geometry,pipes);
@@ -3832,7 +3832,7 @@ public class MainActivity extends Activity {
        if(activePipePanel[0]!=null&&activePipePanel[0].isShowing()){if(draftMove[0]!=null)draftMove[0].move(index,offset,bedding);return;}
        PipeLayout.Pipe pipe=pipes.get(index);
        java.util.List<PipeLayout.Pipe> next=new java.util.ArrayList<>(pipes);
-       next.set(index,new PipeLayout.Pipe(pipe.name,offset,pipe.diameter,pipe.wall,bedding,pipe.minGap,pipe.minCover,pipe.fixed));
+       next.set(index,new PipeLayout.Pipe(pipe.name,offset,pipe.diameter,pipe.wall,bedding,pipe.minGap,pipe.minCover,pipe.fixed,pipe.soleId));
        multiPipeStore.save(next);pipes.clear();pipes.addAll(next);refresh.run();
       }catch(Exception ex){refresh.run();warnings.setText("Speichern fehlgeschlagen: "+ex.getMessage());}
      });
@@ -3843,7 +3843,7 @@ public class MainActivity extends Activity {
        if(action==3){
         try{
          java.util.List<PipeLayout.Pipe> next=new java.util.ArrayList<>(pipes);
-         next.set(index,new PipeLayout.Pipe(pipe.name,pipe.offset,pipe.diameter,pipe.wall,pipe.bedding,pipe.minGap,pipe.minCover,!pipe.fixed));
+         next.set(index,new PipeLayout.Pipe(pipe.name,pipe.offset,pipe.diameter,pipe.wall,pipe.bedding,pipe.minGap,pipe.minCover,!pipe.fixed,pipe.soleId));
          multiPipeStore.save(next);pipes.clear();pipes.addAll(next);refresh.run();
         }catch(Exception ex){warnings.setText(ex.getMessage());}
         return;
@@ -3875,7 +3875,7 @@ public class MainActivity extends Activity {
          double o=number(offset),b=number(bedding),g=number(gapInput),c=number(coverInput);
          if(!Double.isFinite(o+b+g+c)||b<0||g<0||c<0)throw new IllegalArgumentException("Ungültige Maße");
          java.util.List<PipeLayout.Pipe> draft=new java.util.ArrayList<>(pipes);
-         draft.set(index,new PipeLayout.Pipe(pipe.name,o,number(diameterInput),number(wallInput),b,g,c,pipe.fixed));
+         draft.set(index,new PipeLayout.Pipe(pipe.name,o,number(diameterInput),number(wallInput),b,g,c,pipe.fixed,pipe.soleId));
          cross.setLayoutData(draft,bw,bd);cross.setSelectedPipe(index);livePreview.setLayoutData(draft,bw,bd);livePreview.setSelectedPipe(index);livePreview.setRequirements(requirements[0],requirements[1]);
          String issues=android.text.TextUtils.join("\n",PipeLayout.warnings(draft,bw,bd,requirements[0],requirements[1]));liveWarnings.setText(issues.isEmpty()?"Keine Konflikte":issues);warnings.setText(android.text.TextUtils.join("\n",PipeLayout.dimensions(draft,bw,bd))+"\n"+issues);
         }catch(Exception ex){liveWarnings.setText("Maße prüfen");}};
@@ -3896,7 +3896,7 @@ public class MainActivity extends Activity {
           double o=Double.parseDouble(offset.getText().toString().trim().replace(',','.'));
           double b=Double.parseDouble(bedding.getText().toString().trim().replace(',','.'));
           java.util.List<PipeLayout.Pipe> next=new java.util.ArrayList<>(pipes);
-          next.set(index,new PipeLayout.Pipe(pipe.name,o,number(diameterInput),number(wallInput),b,Double.parseDouble(gapInput.getText().toString().trim().replace(',','.')),Double.parseDouble(coverInput.getText().toString().trim().replace(',','.')),pipe.fixed));
+          next.set(index,new PipeLayout.Pipe(pipe.name,o,number(diameterInput),number(wallInput),b,Double.parseDouble(gapInput.getText().toString().trim().replace(',','.')),Double.parseDouble(coverInput.getText().toString().trim().replace(',','.')),pipe.fixed,pipe.soleId));
           multiPipeStore.save(next);pipes.clear();pipes.addAll(next);refresh.run();edit.dismiss();
          }catch(Exception ex){bedding.setError("Ungültige Lage oder Speicherfehler: "+ex.getMessage());}
         });android.graphics.Rect visible=new android.graphics.Rect();cross.getWindowVisibleDisplayFrame(visible);
@@ -3933,7 +3933,7 @@ public class MainActivity extends Activity {
        }
        Runnable change=()->{
         java.util.List<PipeLayout.Pipe> next=new java.util.ArrayList<>(pipes);
-        if(action==1)next.add(new PipeLayout.Pipe(pipe.name+" (Kopie)",pipe.offset,pipe.diameter,pipe.wall,pipe.bedding,pipe.minGap,pipe.minCover));else next.remove(index);
+        if(action==1)next.add(new PipeLayout.Pipe(pipe.name+" (Kopie)",pipe.offset,pipe.diameter,pipe.wall,pipe.bedding,pipe.minGap,pipe.minCover,false,pipe.soleId));else next.remove(index);
         try{multiPipeStore.save(next);pipes.clear();pipes.addAll(next);refresh.run();multiPipeButton.setText("Mehrfachbelegung ("+pipes.size()+") bearbeiten");}
         catch(Exception ex){warnings.setText(ex.getMessage());}
        };
