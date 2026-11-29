@@ -1726,14 +1726,14 @@ public class MainActivity extends Activity {
       java.util.List<double[]> targets=new java.util.ArrayList<>();
       for(int k=0;k<checked.length;k++)if(checked[k])targets.add(ranges.get(k));
       if(targets.isEmpty()){notice("Keine Zielabschnitte ausgewählt.");return;}
-      String[] modes={"Gesamtes Grabenprofil","Leitungen und Kabel","Grabenverfüllung","Leitungen und Grabenverfüllung","Oberbau"};
+      String[] modes={"Gesamtes Grabenprofil","Leitungen und Kabel","Grabenverfüllung","Leitungen und Grabenverfüllung","Oberbau","Grabengeometrie"};
       int[] mode={0};
       new android.app.AlertDialog.Builder(this).setTitle("Profilbestandteile auswählen")
        .setSingleChoiceItems(modes,0,(dialog,index)->mode[0]=index)
        .setNegativeButton("Abbrechen",null).setPositiveButton("Weiter",(choice,unused)->{
         int selectedMode=mode[0];
         new android.app.AlertDialog.Builder(this).setTitle("Zielprofile ersetzen?")
-         .setMessage(modes[selectedMode]+" für "+targets.size()+" Abschnitte übertragen? "+(selectedMode==4?"Nur Oberbau wird ersetzt. Gleiche Grabenbreite erforderlich.":"Oberbau bleibt unverändert. Leitungszuordnungen werden nicht kopiert. Teilübertragung erfordert übereinstimmende Grabengeometrie."))
+         .setMessage(modes[selectedMode]+" für "+targets.size()+" Abschnitte übertragen? "+(selectedMode==5?"Nur Grabengeometrie wird ersetzt. Zielprofile müssen frei von Leitungen und Verfüllung sein.":selectedMode==4?"Nur Oberbau wird ersetzt. Gleiche Grabenbreite erforderlich.":"Oberbau bleibt unverändert. Leitungszuordnungen werden nicht kopiert. Teilübertragung erfordert übereinstimmende Grabengeometrie."))
          .setNegativeButton("Abbrechen",null).setPositiveButton("Übertragen",(confirm,which)->{
           try{if(source!=selectedSection[0])throw new IllegalStateException("Quellabschnitt erneut auswählen.");
            if(selectedMode==0)store.copySectionProfile(origin[0],origin[1],targets,snapshot);
@@ -1749,7 +1749,8 @@ public class MainActivity extends Activity {
             }
             if(!getPreferences(0).edit().putString("segments",updated.toString()).commit())throw new IllegalStateException("Oberbau konnte nicht gespeichert werden.");
             segments=updated;showSegments();refreshStationLayers();
-           }else store.copySectionComponents(origin[0],origin[1],targets,snapshot,selectedMode==1||selectedMode==3,selectedMode==2||selectedMode==3);
+           }else if(selectedMode==5)store.copySectionGeometry(origin[0],origin[1],targets,snapshot);
+           else store.copySectionComponents(origin[0],origin[1],targets,snapshot,selectedMode==1||selectedMode==3,selectedMode==2||selectedMode==3);
            refreshMainQuantities();refreshFullProfile.run();updateFloatingCross.run();route.invalidate();notice("Profile übertragen.");
           }catch(Exception ex){notice("Profilübertragung: "+ex.getMessage());}
          }).show();
