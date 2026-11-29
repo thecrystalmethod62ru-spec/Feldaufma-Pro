@@ -1,6 +1,19 @@
 name: Fast Screenshots
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'app/src/main/java/de/feldaufmass/pro/MainActivity.java'
+      - 'app/src/main/java/de/feldaufmass/pro/**/*View.java'
+      - 'app/src/main/java/de/feldaufmass/pro/**/*Layout.java'
+      - 'app/src/main/java/de/feldaufmass/pro/**/*Style.java'
+      - 'app/src/main/java/de/feldaufmass/pro/**/*Renderer.java'
+      - 'app/src/main/java/de/feldaufmass/pro/**/*Legend.java'
+      - 'app/src/main/res/**'
+      - 'app/src/androidTest/**'
+      - '.github/scripts/fast-screenshots.sh'
+      - '.github/workflows/fast-screenshots.yml'
 permissions:
   contents: read
 concurrency:
