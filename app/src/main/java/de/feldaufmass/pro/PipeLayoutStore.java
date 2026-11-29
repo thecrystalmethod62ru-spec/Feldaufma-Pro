@@ -204,7 +204,7 @@ public final class PipeLayoutStore {
             for(int i=0;i<next.length();i++){JSONObject row=next.getJSONObject(i);if(Math.abs(row.getDouble("from")-target[0])<1e-6&&Math.abs(row.getDouble("to")-target[1])<1e-6){dst=row;break;}}
             if(dst==null)throw new IllegalArgumentException("Zielprofil nicht gespeichert");
             if(dst.getJSONArray("pipes").length()>0||dst.has(FillSectionCodec.KEY)||dst.has(FillSectionCodec.SOLE_KEY))throw new IllegalArgumentException("Zielprofil enthält Leitungen oder Verfüllung. Geometrie bitte einzeln bearbeiten.");
-            for(String key:new String[]{"width","depth","slopeAngle",SteppedProfileCodec.KEY}){if(source.has(key))dst.put(key,source.get(key));else dst.remove(key);}
+            SteppedProfileCodec.write(dst,SteppedProfileCodec.read(source));
         }
         if(!prefs.edit().putString(SECTION_KEY,next.toString()).commit())throw new IllegalStateException("Geometrieübertragung fehlgeschlagen");
     }
