@@ -31,6 +31,7 @@ final class ProfilePageLayout {
  private LinearLayout dynamicLegend;
  private Button addSole;
  private SteppedTrenchGeometry steppedDraft;
+ private String expandedSoleId;
  private java.util.function.Consumer<SteppedTrenchGeometry> steppedCommit;
  void bindSteppedProfile(SteppedTrenchGeometry geometry,java.util.function.Consumer<SteppedTrenchGeometry> commit){
   steppedDraft=geometry;steppedCommit=commit;rebuildSoleControls();syncDimensionSliders();syncSlopeSlider();
@@ -49,10 +50,16 @@ final class ProfilePageLayout {
    Button remove=new Button(context);configureAction(remove);remove.setText("−");remove.setContentDescription("Sohle "+(i+1)+" löschen");
    remove.setOnClickListener(v->{String soleId=sole.id;new android.app.AlertDialog.Builder(context).setTitle("Grabensohle entfernen?").setMessage("Grabensohle "+(index+1)+" wird aus dem Profil entfernt.").setNegativeButton("Abbrechen",null).setPositiveButton("Entfernen",(dialog,which)->{if(steppedDraft==null||steppedDraft.soles.size()<2||index>=steppedDraft.soles.size()||!soleId.equals(steppedDraft.soles.get(index).id))return;java.util.List<SteppedTrenchGeometry.Sole> rows=new java.util.ArrayList<>(steppedDraft.soles);rows.remove(index);commitSoles(rows);}).show();});
    header.addView(remove,new LinearLayout.LayoutParams(dp(36),dp(32)));soleControls.addView(header);
-   soleSlider(index,"Sohlenbreite",sole.width,600,true);
-   soleSlider(index,"Grabentiefe",sole.depth,800,false);
-   soleBeddingSlider(index,sole);
-   if(i+1<steppedDraft.soles.size())transitionSlider(i);
+   if(expandedSoleId==null)expandedSoleId=steppedDraft.soles.get(0).id;
+   boolean expanded=sole.id.equals(expandedSoleId);
+   name.setText("Grabensohle "+(i+1)+(expanded?" ▴":" ▾"));
+   name.setOnClickListener(v->{expandedSoleId=expanded?"":sole.id;rebuildSoleControls();});
+   if(expanded){
+    soleSlider(index,"Sohlenbreite",sole.width,600,true);
+    soleSlider(index,"Grabentiefe",sole.depth,800,false);
+    soleBeddingSlider(index,sole);
+    if(i+1<steppedDraft.soles.size())transitionSlider(i);
+   }
   }
   TextView totals=parameterRow(soleControls,"Aushub pro lfd. m gesamt");
   totals.setText(String.format(java.util.Locale.GERMANY,"%.3f m³",steppedDraft.area()));
