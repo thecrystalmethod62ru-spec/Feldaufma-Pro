@@ -5139,9 +5139,10 @@ public class MainActivity extends Activity {
      double bw=p.getDouble("width"),bd=p.getDouble("depth");
      java.util.List<PipeLayout.Pipe> pipes=PipeLayoutStore.decode(p.getJSONArray("pipes").toString());
      LinearLayout body=new LinearLayout(this);body.setOrientation(1);
-     PipeLayoutView view=new PipeLayoutView(this);view.setLayoutData(pipes,bw,bd);
+     SteppedTrenchGeometry storedGeometry=SteppedProfileCodec.read(p);
+     PipeLayoutView view=new PipeLayoutView(this);view.setLayoutData(pipes,bw,bd);view.setCivilProfile(0,0,0,0,0xff777777);view.setSteppedProfile(storedGeometry);
      body.addView(view,new LinearLayout.LayoutParams(-1,dp(300)));
-     TextView dimensionsText=new TextView(this);dimensionsText.setText(android.text.TextUtils.join("\n",PipeLayout.dimensions(pipes,bw,bd)));body.addView(dimensionsText);
+     TextView dimensionsText=new TextView(this);dimensionsText.setText(view.dimensionSummary()+"\n"+String.format(java.util.Locale.GERMANY,"Aushub (brutto): %.3f m³",storedGeometry.volume(p.getDouble("to")-p.getDouble("from"))));body.addView(dimensionsText);
      ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(body);
      new android.app.AlertDialog.Builder(this).setTitle(labels[index]).setView(scroll).setPositiveButton("Schließen",null).setNeutralButton("Löschen",(preview,which)->{
       new android.app.AlertDialog.Builder(this).setTitle("Abschnittsprofil löschen?").setMessage(labels[index]).setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(confirm,choice)->{
@@ -5149,6 +5150,7 @@ public class MainActivity extends Activity {
        catch(Exception ex){notice(ex.getMessage());}
       }).show();
      }).setNegativeButton("Maße bearbeiten",(preview,which)->{
+      if(storedGeometry.soles.size()>1){notice("Mehrstufiges Profil: Einzelsohlen im Grabenprofil bearbeiten.");return;}
       LinearLayout fields=new LinearLayout(this);fields.setOrientation(1);
       EditText newWidth=new EditText(this),newDepth=new EditText(this);
       newWidth.setHint("Grabenbreite (m)");newDepth.setHint("Grabentiefe (m)");
@@ -5157,12 +5159,12 @@ public class MainActivity extends Activity {
       utilitySlider(fields,newDepth,"Grabentiefe (m)",0.1,Math.max(8,bd),0.01,true);
       PipeLayoutView draftView=new PipeLayoutView(this);draftView.setLayoutData(pipes,bw,bd);fields.addView(draftView,new LinearLayout.LayoutParams(-1,dp(180)));
       TextView volumePreview=new TextView(this);fields.addView(volumePreview);
-      Runnable updateDraft=()->{try{double ww=number(newWidth),dd=number(newDepth);if(!Double.isFinite(ww)||!Double.isFinite(dd)||ww<=0||dd<=0)return;draftView.setLayoutData(pipes,ww,dd);draftView.setSlopeAngle(PipeLayoutStore.slope(p,90));volumePreview.setText(String.format(java.util.Locale.GERMANY,"Aushub (brutto): %.3f m³",(p.has(SteppedProfileCodec.KEY)?SteppedProfileCodec.read(p).volume(p.optDouble("to")-p.optDouble("from")):TrenchGeometry.volume(p.optDouble("to")-p.optDouble("from"),ww,dd,PipeLayoutStore.slope(p,90)))));}catch(Exception ignored){}};
+      Runnable updateDraft=()->{try{double ww=number(newWidth),dd=number(newDepth);if(!Double.isFinite(ww)||!Double.isFinite(dd)||ww<=0||dd<=0)return;SteppedTrenchGeometry.Sole old=storedGeometry.soles.get(0);SteppedTrenchGeometry draft=new SteppedTrenchGeometry(java.util.Collections.singletonList(new SteppedTrenchGeometry.Sole(old.id,ww,dd,old.bedding)),storedGeometry.leftAngle,storedGeometry.rightAngle);draftView.setLayoutData(pipes,ww,dd);draftView.setCivilProfile(0,0,0,0,0xff777777);draftView.setSteppedProfile(draft);volumePreview.setText(String.format(java.util.Locale.GERMANY,"Aushub (brutto): %.3f m³",draft.volume(p.optDouble("to")-p.optDouble("from"))));}catch(Exception ignored){}};
       android.text.TextWatcher draftWatcher=new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){updateDraft.run();}public void afterTextChanged(android.text.Editable e){}};
       newWidth.addTextChangedListener(draftWatcher);newDepth.addTextChangedListener(draftWatcher);updateDraft.run();
       android.app.AlertDialog editor=new android.app.AlertDialog.Builder(this).setTitle(labels[index]).setView(fields).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",null).create();
       editor.setOnShowListener(open->editor.getButton(-1).setOnClickListener(saveButton->{
-       try{new PipeLayoutStore(getPreferences(0)).saveSection(p.getDouble("from"),p.getDouble("to"),number(newWidth),number(newDepth),pipes);refreshMainQuantities();if(sketch!=null)sketch.invalidate();editor.dismiss();notice("Abschnittsprofil aktualisiert.");}
+       try{SteppedTrenchGeometry.Sole old=storedGeometry.soles.get(0);SteppedTrenchGeometry edited=new SteppedTrenchGeometry(java.util.Collections.singletonList(new SteppedTrenchGeometry.Sole(old.id,number(newWidth),number(newDepth),old.bedding)),storedGeometry.leftAngle,storedGeometry.rightAngle);new PipeLayoutStore(getPreferences(0)).saveSteppedSection(p.getDouble("from"),p.getDouble("to"),edited,pipes);refreshMainQuantities();if(sketch!=null)sketch.invalidate();editor.dismiss();notice("Abschnittsprofil aktualisiert.");}
        catch(Exception ex){newDepth.setError(ex.getMessage());}
       }));editor.show();
      }).show();
