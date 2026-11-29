@@ -147,7 +147,7 @@ public final class PipeLayoutView extends View {
             }
         }
         else if(fillLayers.isEmpty()){if(fill)rows.add("Verfüllung");if(bed)rows.add("Bettung");}
-        else for(FillLayerOrder.Layer layer:fillLayers)if(layer.thickness>0)rows.add(layer.material);
+        else try{for(FillLayerOrder.Layer layer:FillLayerOrder.resolve(fillLayers,depth))if(layer.thickness>0)rows.add(layer.material);}catch(IllegalArgumentException ex){rows.add("Schichtaufbau prüfen");}
         if(!stepped&&civilProfile&&asphaltProfile&&top>0){
             rows.add("Asphaltschnitt");
             if(cutLeft>0||cutRight>0)rows.add("Rückschnitt");
