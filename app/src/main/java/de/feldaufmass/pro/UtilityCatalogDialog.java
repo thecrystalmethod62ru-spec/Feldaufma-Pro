@@ -101,9 +101,18 @@ final class UtilityCatalogDialog {
   @Override protected void onDraw(Canvas c){
    super.onDraw(c);float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(x,y)*.72f;
    p.setColor(ACCENT);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.5f,r*.10f));
-   c.drawCircle(x,y,r,p);
-   if(cable){for(int i=0;i<4;i++){double a=Math.PI/4+i*Math.PI/2;c.drawCircle(x+(float)Math.cos(a)*r*.43f,y+(float)Math.sin(a)*r*.43f,r*.24f,p);}}
-   else c.drawCircle(x,y,r*.76f,p);
+   if(cable){
+    // Side elevation of a stripped cable: sheath and three exposed conductors.
+    c.save();c.translate(x-r,y-r);c.scale(2*r/100f,2*r/100f);
+    p.setStrokeWidth(3.2f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+    c.drawRect(5,32,49,68,p);c.drawLine(13,32,13,68,p);
+    android.graphics.Path cores=new android.graphics.Path();
+    cores.moveTo(49,38);cores.lineTo(63,38);cores.lineTo(83,18);cores.lineTo(96,18);
+    cores.moveTo(49,50);cores.lineTo(96,50);
+    cores.moveTo(49,62);cores.lineTo(63,62);cores.lineTo(83,82);cores.lineTo(96,82);
+    c.drawPath(cores,p);p.setStrokeWidth(5);c.drawLine(85,18,96,18,p);c.drawLine(85,50,96,50,p);c.drawLine(85,82,96,82,p);
+    c.restore();
+   }else{c.drawCircle(x,y,r,p);c.drawCircle(x,y,r*.76f,p);}
   }
  }
 }
