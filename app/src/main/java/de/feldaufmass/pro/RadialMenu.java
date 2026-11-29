@@ -21,6 +21,7 @@ final class RadialMenu extends View {
  private final PopupWindow popup;
  private float cx,cy,r,inner,anchorX,anchorY;
  private int selected=-1;
+ private String centerSymbol="";
  private static RadialMenu active;
  static boolean isOpen(){return active!=null;}
  static boolean forwardHold(View source,MotionEvent event){
@@ -38,12 +39,16 @@ final class RadialMenu extends View {
   setContentDescription("Radialmenü: "+android.text.TextUtils.join(", ",java.util.Arrays.stream(actions).map(a->a.label.replace('\n',' ')).toArray(String[]::new)));
  }
  static void show(View anchor,PointF local,Action... actions){
+  showWithSymbol(anchor,local,"",actions);
+ }
+ static void showWithSymbol(View anchor,PointF local,String symbol,Action... actions){
   if(actions.length==0||!anchor.isAttachedToWindow())return;
   if(active!=null)active.popup.dismiss();
   View root=anchor.getRootView();
   int[] a=new int[2],b=new int[2];anchor.getLocationInWindow(a);root.getLocationInWindow(b);
   PopupWindow popup=new PopupWindow(root.getWidth(),root.getHeight());
   RadialMenu wheel=new RadialMenu(anchor,actions,popup);
+  wheel.centerSymbol=symbol==null?"":symbol;
   wheel.anchorX=a[0]-b[0]+local.x;wheel.anchorY=a[1]-b[1]+local.y;
   popup.setContentView(wheel);popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
   active=wheel;popup.setOnDismissListener(()->{if(active==wheel)active=null;});
@@ -60,7 +65,7 @@ final class RadialMenu extends View {
   float sweep=360f/actions.length;
   RectF outer=new RectF(cx-r,cy-r,cx+r,cy+r),in=new RectF(cx-inner,cy-inner,cx+inner,cy+inner);
   for(int i=0;i<actions.length;i++){
-   float start=-90-sweep/2+i*sweep+1,arc=sweep-2;
+   float start=-90-sweep/2+i*sweep,arc=sweep;
    Path sector=new Path();sector.arcTo(outer,start,arc,true);sector.arcTo(in,start+arc,-arc,false);sector.close();
    p.setStyle(Paint.Style.FILL);p.setColor(actions[i].run==null?0xff15191b:i==selected?0xff164b47:0xff101d20);c.drawPath(sector,p);
    p.setStyle(Paint.Style.STROKE);p.setColor(0xff269f96);p.setStrokeWidth(d);c.drawPath(sector,p);
@@ -70,8 +75,11 @@ final class RadialMenu extends View {
    p.setColor(actions[i].run==null?0xff697777:0xffd4e5e3);p.setTextSize(11*d);
    String[] lines=actions[i].label.split("\n");for(int j=0;j<lines.length;j++)c.drawText(lines[j],x,y+11*d+j*12*d,p);
   }
-  p.setStyle(Paint.Style.FILL);p.setColor(0xff080c0e);c.drawCircle(cx,cy,inner-1*d,p);
-  p.setColor(0xff29d5c7);c.drawCircle(cx,cy,5*d,p);
+  p.setStyle(Paint.Style.FILL);p.setColor(0xff080c0e);c.drawCircle(cx,cy,inner,p);
+  p.setColor(0xff269f96);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d);c.drawCircle(cx,cy,inner,p);
+  p.setColor(0xff29d5c7);p.setStrokeWidth(3*d);
+  if(centerSymbol.isEmpty()||"○".equals(centerSymbol))c.drawCircle(cx,cy,inner*.40f,p);
+  else{p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(inner*.95f);c.drawText(centerSymbol,cx,cy-(p.ascent()+p.descent())/2,p);}
  }
  private int sector(float x,float y){
   double dx=x-cx,dy=y-cy,dist=Math.hypot(dx,dy);if(dist<inner||dist>r)return -1;
