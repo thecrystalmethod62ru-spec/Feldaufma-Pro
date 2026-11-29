@@ -96,7 +96,7 @@ public class UiScreenshotTest {
     InstrumentationRegistry.getInstrumentation().waitForIdleSync();
     scenario.onActivity(a->{
      for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews()){
-      if(root.hasWindowFocus()&&visibleProfile(root)&&visibleButton(root,"Katalog")!=null){visible[0]=true;break;}
+      if(root.hasWindowFocus()&&visibleProfile(root)&&visibleButton(root,"Abschnitte")!=null){visible[0]=true;break;}
      }
     });
     if(!visible[0])android.os.SystemClock.sleep(250);
