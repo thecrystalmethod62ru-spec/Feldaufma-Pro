@@ -55,7 +55,7 @@ final class PortraitWorkspaceLayout {
   for(int i=0;i<toolbar.getChildCount();i++){
    View v=toolbar.getChildAt(i);if(!(v instanceof Button))continue;Button b=(Button)v;
    b.setMinHeight(0);b.setMinimumHeight(0);b.setMinWidth(0);b.setMinimumWidth(0);
-   b.setPadding(dp(1),0,dp(1),0);b.setIncludeFontPadding(false);b.setTextSize(9);b.setSingleLine(false);b.setMaxLines(2);b.setCompoundDrawablePadding(0);
+   b.setPadding(dp(1),dp(4),dp(1),0);b.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);b.setIncludeFontPadding(false);b.setTextSize(9);b.setSingleLine(false);b.setMaxLines(2);b.setCompoundDrawablePadding(0);
    android.graphics.drawable.Drawable icon=b.getCompoundDrawables()[1];if(icon!=null)icon.setBounds(0,0,dp(19),dp(19));b.setCompoundDrawables(null,icon,null,null);
    LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(52),b==build||b==docs?1.25f:1f);p.setMargins(dp(1),0,dp(1),0);b.setLayoutParams(p);
   }
