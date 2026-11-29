@@ -221,7 +221,32 @@ public final class PipeLayoutView extends View {
         ghost.setPathEffect(new android.graphics.DashPathEffect(new float[]{5*density,3*density},0));c.drawCircle(x,y,r,ghost);
         ghost.setPathEffect(null);ghost.setStyle(Paint.Style.FILL);ghost.setTextSize(11*density);c.drawText(valid?"Vorschau":"Position prüfen",x+r+4*density,y,ghost);
     }
+    private SteppedTrenchGeometry solePreview;
+    private List<PipeLayout.Pipe> solePreviewPipes;
+    void setSolePreview(SteppedTrenchGeometry geometry,List<PipeLayout.Pipe> proposed){
+        solePreview=geometry;solePreviewPipes=new ArrayList<>(proposed);invalidate();
+    }
+    void clearSolePreview(){solePreview=null;solePreviewPipes=null;invalidate();}
     @Override protected void onDraw(Canvas c){
+        if(solePreview==null){drawProfile(c);return;}
+        SteppedTrenchGeometry savedGeometry=steppedProfile;
+        List<PipeLayout.Pipe> savedPipes=pipes;
+        double savedWidth=width,savedDepth=depth;
+        float savedScale=scale,savedCx=cx,savedBottom=bottom;
+        android.graphics.Path savedTrench=touchTrench;
+        try{
+            steppedProfile=solePreview;pipes=solePreviewPipes;
+            width=solePreview.bottomWidth();depth=solePreview.maxDepth();
+            drawProfile(c);
+            Paint label=new Paint(Paint.ANTI_ALIAS_FLAG);label.setColor(0xff28d5c7);
+            label.setTextSize(12*getResources().getDisplayMetrics().density);
+            c.drawText("Vorschau · nicht gespeichert",8*getResources().getDisplayMetrics().density,getHeight()-8*getResources().getDisplayMetrics().density,label);
+        }finally{
+            steppedProfile=savedGeometry;pipes=savedPipes;width=savedWidth;depth=savedDepth;
+            scale=savedScale;cx=savedCx;bottom=savedBottom;touchTrench=savedTrench;
+        }
+    }
+    private void drawProfile(Canvas c){
         super.onDraw(c);
         annotations.begin(getWidth(),getHeight(),getResources().getDisplayMetrics().density);
         float density=getResources().getDisplayMetrics().density;
@@ -453,6 +478,7 @@ public final class PipeLayoutView extends View {
     }
     @Override public boolean onTouchEvent(MotionEvent event){
 
+        if(solePreview!=null)return true;
         int action=event.getActionMasked();
         if(holdOpened&&action!=MotionEvent.ACTION_DOWN){RadialMenu.forwardHold(this,event);if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){holdOpened=false;dragged=-1;original=null;moving=false;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);}return true;}
         if(action==MotionEvent.ACTION_MOVE&&Math.hypot(event.getX()-startX,event.getY()-startY)>android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop())removeCallbacks(openProfileHold);
