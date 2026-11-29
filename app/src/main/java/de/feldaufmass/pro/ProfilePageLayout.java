@@ -20,6 +20,11 @@ final class ProfilePageLayout {
  private Button catalogShortcut;
  private LinearLayout savedProfiles;
  private final Context context;
+ private android.widget.SeekBar widthSlider,depthSlider;
+ private TextView sliderWidthValue,sliderDepthValue;
+ private java.util.function.BiConsumer<Double,Double> dimensionCommit;
+ private boolean syncingSliders;
+ private double draftWidth,draftDepth;
  ProfilePageLayout(Context context){
  this.context=context;
  profilePage=new LinearLayout(context);profilePage.setOrientation(1);profilePage.setBackgroundColor(Color.BLACK);profilePage.setVisibility(View.GONE);
@@ -34,11 +39,15 @@ final class ProfilePageLayout {
   profileMaterial=sheetText("",11,false);profileMaterial.setTextColor(0xffcbd6d5);profileInfo.addView(profileMaterial);profileMaterial.setPadding(dp(4),dp(3),dp(4),dp(3));
   LinearLayout parameterRows=new LinearLayout(context);parameterRows.setOrientation(LinearLayout.VERTICAL);
   profileInfo.addView(parameterRows,1,new LinearLayout.LayoutParams(-1,-2));
-  TextView widthValue=parameterRow(parameterRows,"Grabenbreite"),depthValue=parameterRow(parameterRows,"Grabentiefe");
+  sliderWidthValue=sheetText("—",11,true);sliderDepthValue=sheetText("—",11,true);
+  widthSlider=dimensionSlider(parameterRows,"Breite",sliderWidthValue,600);
+  depthSlider=dimensionSlider(parameterRows,"Tiefe",sliderDepthValue,800);
+  TextView widthValue=sliderWidthValue,depthValue=sliderDepthValue;
   TextView pipeValue=parameterRow(parameterRows,"Rohrdimension"),bedValue=parameterRow(parameterRows,"Bettung"),surfaceValue=parameterRow(parameterRows,"Oberbau");
   Runnable refreshValues=()->{
    widthValue.setText(String.format(java.util.Locale.GERMANY,"%.2f m",fullCross.profileWidth()));
    depthValue.setText(String.format(java.util.Locale.GERMANY,"%.2f m",fullCross.profileDepth()));
+   syncDimensionSliders();
    java.util.List<PipeLayout.Pipe> pipes=fullCross.profilePipes();
    java.util.LinkedHashSet<String> names=new java.util.LinkedHashSet<>();
    double min=Double.POSITIVE_INFINITY,max=0;
@@ -61,7 +70,7 @@ final class ProfilePageLayout {
   profileMaterial.setVisibility(View.GONE);
   parameterRows.setOnClickListener(v->{if(profileEdit!=null)profileEdit.performClick();});
   parameterRows.setContentDescription("Grabenbreite und Grabentiefe bearbeiten");
-  for(int i=0;i<parameterRows.getChildCount();i+=2)parameterRows.getChildAt(i).setOnClickListener(v->{if(profileEdit!=null)profileEdit.performClick();});
+  for(int i=4;i<parameterRows.getChildCount();i+=2)parameterRows.getChildAt(i).setOnClickListener(v->{if(profileEdit!=null)profileEdit.performClick();});
   final LinearLayout portraitPanels=new LinearLayout(context);
   portraitPanels.setOrientation(LinearLayout.HORIZONTAL);
   final ScrollView catalogScroll=new ScrollView(context);
@@ -73,7 +82,7 @@ final class ProfilePageLayout {
    if(width<=0||height<=0)return;
    boolean wide=getResourcesLandscape();
    // Fit the full five parameter rows and default catalog actions when space permits.
-   int panelHeight=Math.min(dp(192),Math.min(Math.round(height*.43f),Math.max(dp(174),Math.round(height*.34f))));
+   int panelHeight=Math.min(dp(236),Math.min(Math.round(height*.49f),Math.max(dp(216),Math.round(height*.40f))));
    if(initialized[0]&&lastWide[0]==wide){
     if(!wide&&portraitPanels.getLayoutParams().height!=panelHeight)portraitPanels.setLayoutParams(new LinearLayout.LayoutParams(-1,panelHeight));
     return;
@@ -214,6 +223,43 @@ final class ProfilePageLayout {
  private GradientDrawable panelFrame(){GradientDrawable d=editorShape(Color.BLACK,2);d.setStroke(dp(1),0xff008b93);return d;}
  private void configureAction(Button b){b.setAllCaps(false);b.setMinHeight(0);b.setMinimumHeight(0);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(4),0,dp(4),0);b.setTextSize(12);}
  private int dp(int value){return Math.round(value*context.getResources().getDisplayMetrics().density);}
+ void bindDimensionSliders(java.util.function.BiConsumer<Double,Double> commit){
+  dimensionCommit=commit;syncDimensionSliders();
+ }
+ void syncDimensionSliders(){
+  if(widthSlider==null||depthSlider==null)return;
+  syncingSliders=true;
+  draftWidth=fullCross.profileWidth();draftDepth=fullCross.profileDepth();
+  widthSlider.setMax(Math.max(590,(int)Math.ceil(draftWidth*100)-10));
+  depthSlider.setMax(Math.max(790,(int)Math.ceil(draftDepth*100)-10));
+  widthSlider.setProgress(Math.max(0,(int)Math.round(draftWidth*100)-10));
+  depthSlider.setProgress(Math.max(0,(int)Math.round(draftDepth*100)-10));
+  widthSlider.setEnabled(dimensionCommit!=null);depthSlider.setEnabled(dimensionCommit!=null);
+  syncingSliders=false;
+ }
+ private android.widget.SeekBar dimensionSlider(LinearLayout parent,String name,TextView value,int maximum){
+  LinearLayout row=new LinearLayout(context);row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+  TextView key=sheetText(name,11,false);key.setTextColor(0xffd0d5d5);row.addView(key,new LinearLayout.LayoutParams(0,-2,1));
+  value.setTextColor(0xff28d5c7);value.setGravity(android.view.Gravity.END);row.addView(value,new LinearLayout.LayoutParams(-2,-2));
+  parent.addView(row,new LinearLayout.LayoutParams(-1,dp(22)));
+  android.widget.SeekBar bar=new android.widget.SeekBar(context);bar.setMax(maximum-10);bar.setPadding(dp(6),0,dp(6),0);bar.setContentDescription(name+" in Metern");
+  bar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff28d5c7));
+  bar.setThumbTintList(android.content.res.ColorStateList.valueOf(0xff28d5c7));
+  bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff344849));
+  parent.addView(bar,new LinearLayout.LayoutParams(-1,dp(32)));bar.setEnabled(false);
+  bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
+   public void onStartTrackingTouch(android.widget.SeekBar seek){}
+   public void onProgressChanged(android.widget.SeekBar seek,int progress,boolean user){
+    if(!user||syncingSliders||dimensionCommit==null)return;
+    double next=(progress+10)/100.0;
+    if(bar==widthSlider)draftWidth=next;else draftDepth=next;
+    value.setText(String.format(java.util.Locale.GERMANY,"%.2f m",next));
+    fullCross.setLayoutData(fullCross.profilePipes(),draftWidth,draftDepth);
+   }
+   public void onStopTrackingTouch(android.widget.SeekBar seek){if(dimensionCommit!=null&&!syncingSliders)dimensionCommit.accept(draftWidth,draftDepth);}
+  });
+  return bar;
+ }
  private TextView panelHeading(String label,boolean parameters){
   TextView title=sheetText(label,12,true);title.setTextColor(0xffe6efee);
   title.setPadding(dp(4),dp(4),dp(4),dp(4));title.setGravity(android.view.Gravity.CENTER_VERTICAL);
