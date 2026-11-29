@@ -28,6 +28,7 @@ final class ProfilePageLayout {
  private java.util.function.BiConsumer<Double,Double> dimensionCommit;
  private boolean syncingSliders;
  private LinearLayout soleControls;
+ private LinearLayout dynamicLegend;
  private Button addSole;
  private SteppedTrenchGeometry steppedDraft;
  private java.util.function.Consumer<SteppedTrenchGeometry> steppedCommit;
@@ -323,7 +324,8 @@ final class ProfilePageLayout {
    pipeValue.setText(pipes.isEmpty()?"—":android.text.TextUtils.join(", ",names));
    bedValue.setText(pipes.isEmpty()?"—":Math.abs(max-min)<1e-8?String.format(java.util.Locale.GERMANY,"%.2f m",min):String.format(java.util.Locale.GERMANY,"%.2f–%.2f m",min,max));
    String material=profileMaterial.getText().toString();
-   String surface=material.startsWith("Oberfläche: ")?material.substring(12):material;
+   String surface=material.startsWith("Oberfläche: ")?material.substring(12):"—";
+   if(dynamicLegend!=null)updateDynamicLegend(material);
    double deck=fullCross.profileDeck(),base=fullCross.profileBase();
    if(deck>0||base>0)surface+="\n"+String.format(java.util.Locale.GERMANY,"%.2f / %.2f m",deck,base);
    surfaceValue.setText(surface);
@@ -390,8 +392,23 @@ final class ProfilePageLayout {
    applyPanelVisibility.run();
   });
  }
+ private void updateDynamicLegend(String material){
+  dynamicLegend.removeAllViews();
+  if(!material.startsWith("Legende: "))return;
+  String entries=material.substring(9).split("\\n|\\\\n",2)[0];
+  for(String entry:entries.split(" · ")){
+   if(entry.trim().isEmpty())continue;
+   LinearLayout cell=new LinearLayout(context);cell.setOrientation(1);cell.setGravity(android.view.Gravity.CENTER);cell.setPadding(dp(6),dp(2),dp(6),dp(2));
+   String key=entry.toLowerCase(java.util.Locale.ROOT);
+   boolean pipe=false;for(PipeLayout.Pipe p:fullCross.profilePipes())if(p.name.equals(entry)){pipe=true;break;}
+   if(pipe||key.contains("schnitt")||key.equals("schichtaufbau prüfen")){TextView symbol=sheetText(pipe?"○":"—",12,true);cell.addView(symbol);}
+   else{int pattern=key.equals("anstehender boden")?3:key.contains("sand")||key.equals("bettung")?4:key.contains("asphalt")||key.equals("deckschicht")?0:key.contains("schotter")||key.contains("kies")||key.contains("frostschutz")||key.contains("tragschicht")?1:2;cell.addView(new ProfileHatchView(context,pattern),new LinearLayout.LayoutParams(dp(26),dp(10)));}
+   TextView label=sheetText(entry,9,false);label.setGravity(android.view.Gravity.CENTER);label.setTextColor(0xffeeeeee);cell.addView(label);dynamicLegend.addView(cell,new LinearLayout.LayoutParams(-2,-2));
+  }
+ }
  void buildActions(java.util.function.BiConsumer<Button,Boolean> style, java.util.function.BiConsumer<Button,String> settingsIcon){
-  profileCenter.addView(ProfileLegend.createCompact(context),new LinearLayout.LayoutParams(-1,-2));
+  android.widget.HorizontalScrollView legendScroll=new android.widget.HorizontalScrollView(context);legendScroll.setHorizontalScrollBarEnabled(false);legendScroll.setFillViewport(true);
+  dynamicLegend=new LinearLayout(context);dynamicLegend.setGravity(android.view.Gravity.CENTER);legendScroll.addView(dynamicLegend,new android.widget.FrameLayout.LayoutParams(-2,-2));profileCenter.addView(legendScroll,new LinearLayout.LayoutParams(-1,-2));updateDynamicLegend(profileMaterial.getText().toString());
   profileEdit=new Button(context);profileEdit.setText("Maße bearbeiten");style.accept(profileEdit,false);configureAction(profileEdit);
   profileDimensions.setOnClickListener(v->profileEdit.performClick());profileDimensions.setContentDescription("Grabenbreite und Grabentiefe bearbeiten");
   editSectionProfile=new Button(context);style.accept(editSectionProfile,false);settingsIcon.accept(editSectionProfile,"Abschnitt bearbeiten");
