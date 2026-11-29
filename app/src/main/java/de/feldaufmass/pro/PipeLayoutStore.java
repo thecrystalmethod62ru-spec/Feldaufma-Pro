@@ -185,7 +185,8 @@ public final class PipeLayoutStore {
             JSONObject destination=null;
             for(int i=0;i<next.length();i++){JSONObject row=next.getJSONObject(i);if(Math.abs(row.getDouble("from")-target[0])<1e-6&&Math.abs(row.getDouble("to")-target[1])<1e-6){destination=row;break;}}
             if(destination==null)throw new IllegalArgumentException("Zielprofil nicht gespeichert");
-            if(Math.abs(destination.getDouble("width")-source.getDouble("width"))>1e-8||Math.abs(destination.getDouble("depth")-source.getDouble("depth"))>1e-8||Math.abs(slope(destination,90)-slope(source,90))>1e-8||!destination.optString(SteppedProfileCodec.KEY,"").equals(source.optString(SteppedProfileCodec.KEY,"")))throw new IllegalArgumentException("Grabengeometrie der Zielabschnitte stimmt nicht überein");
+            SteppedTrenchGeometry sg=SteppedProfileCodec.read(source),dg=SteppedProfileCodec.read(destination);
+            if(Math.abs(sg.leftAngle-dg.leftAngle)>1e-8||Math.abs(sg.rightAngle-dg.rightAngle)>1e-8||!sg.transitionAngles.equals(dg.transitionAngles)||sg.soles.size()!=dg.soles.size()||!destination.optString(SteppedProfileCodec.KEY,"").equals(source.optString(SteppedProfileCodec.KEY,""))||Math.abs(sg.bottomWidth()-dg.bottomWidth())>1e-8||Math.abs(sg.maxDepth()-dg.maxDepth())>1e-8)throw new IllegalArgumentException("Grabengeometrie der Zielabschnitte stimmt nicht überein");
             if(utilities){JSONArray pipes=new JSONArray(source.getJSONArray("pipes").toString());for(int i=0;i<pipes.length();i++)pipes.getJSONObject(i).remove("utilityId");destination.put("pipes",pipes);}
             if(fill)for(String key:new String[]{FillSectionCodec.KEY,FillSectionCodec.SOLE_KEY}){if(source.has(key))destination.put(key,source.get(key));else destination.remove(key);}
         }
