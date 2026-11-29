@@ -15,10 +15,39 @@ final class RouteOverviewView extends View {
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
  private final ArrayList<PointF> points=new ArrayList<>(),screen=new ArrayList<>();
  private final float density;
+ private float zoom=1f,panX=0f,panY=0f;
+ private boolean multiTouch,dragging;
+ private float lastX,lastY;
+ private final android.view.ScaleGestureDetector pinch;
+ private final android.view.GestureDetector taps;
  private int selected=-1;
  private IntConsumer selection;
- RouteOverviewView(Context context){super(context);density=getResources().getDisplayMetrics().density;setBackgroundColor(0xff080c0e);setContentDescription("Trassenübersicht");}
+ RouteOverviewView(Context context){
+  super(context);density=getResources().getDisplayMetrics().density;setBackgroundColor(android.graphics.Color.BLACK);setContentDescription("Trassenübersicht");
+  pinch=new android.view.ScaleGestureDetector(context,new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener(){
+   @Override public boolean onScale(android.view.ScaleGestureDetector detector){
+    float next=Math.max(1f,Math.min(6f,zoom*detector.getScaleFactor())),ratio=next/zoom;
+    panX=detector.getFocusX()-getWidth()/2f-(detector.getFocusX()-getWidth()/2f-panX)*ratio;
+    panY=detector.getFocusY()-getHeight()/2f-(detector.getFocusY()-getHeight()/2f-panY)*ratio;
+    zoom=next;clampPan();invalidate();return true;
+   }
+  });
+  taps=new android.view.GestureDetector(context,new android.view.GestureDetector.SimpleOnGestureListener(){
+   @Override public boolean onDown(MotionEvent e){return true;}
+   @Override public boolean onDoubleTap(MotionEvent e){zoom=1;panX=panY=0;invalidate();return true;}
+   @Override public boolean onSingleTapConfirmed(MotionEvent e){selectAt(e.getX(),e.getY());return true;}
+  });
+ }
+ private void clampPan(){
+  float maxX=getWidth()*(zoom-1)/2f,maxY=getHeight()*(zoom-1)/2f;
+  panX=Math.max(-maxX,Math.min(maxX,panX));panY=Math.max(-maxY,Math.min(maxY,panY));
+ }
+ @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){super.onSizeChanged(w,h,oldw,oldh);clampPan();}
+
  void bind(List<RouteSketch.Vertex> vertices,int selected,IntConsumer selection){
+  boolean geometryChanged=points.size()!=vertices.size();
+  if(!geometryChanged)for(int i=0;i<points.size();i++){PointF a=points.get(i),b=vertices.get(i).point;if(a.x!=b.x||a.y!=b.y){geometryChanged=true;break;}}
+  if(geometryChanged){zoom=1;panX=panY=0;}
   points.clear();for(RouteSketch.Vertex v:vertices)points.add(new PointF(v.point.x,v.point.y));
   this.selected=selected;this.selection=selection;
   setContentDescription(selected<0?"Trassenübersicht":"Trassenübersicht, Abschnitt A"+(selected+1));invalidate();
@@ -32,7 +61,8 @@ final class RouteOverviewView extends View {
   for(PointF q:points){minX=Math.min(minX,q.x);maxX=Math.max(maxX,q.x);minY=Math.min(minY,q.y);maxY=Math.max(maxY,q.y);}
   float dx=maxX-minX,dy=maxY-minY;
   float scale=Math.min(Math.max(1,w-2*pad)/Math.max(dx,0.00001f),Math.max(1,h-2*pad)/Math.max(dy,0.00001f));
-  for(PointF q:points)screen.add(new PointF(w/2+(q.x-(minX+maxX)/2)*scale,h/2+(q.y-(minY+maxY)/2)*scale));
+  scale*=zoom;
+  for(PointF q:points)screen.add(new PointF(w/2+panX+(q.x-(minX+maxX)/2)*scale,h/2+panY+(q.y-(minY+maxY)/2)*scale));
   p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(1.7f*density);p.setColor(0xff607b79);
   for(int i=1;i<screen.size();i++){PointF a=screen.get(i-1),b=screen.get(i);c.drawLine(a.x,a.y,b.x,b.y,p);}
   if(selected>=0&&selected+1<screen.size()){PointF a=screen.get(selected),b=screen.get(selected+1);p.setStrokeWidth(3.2f*density);p.setColor(0xff28d5c7);c.drawLine(a.x,a.y,b.x,b.y,p);}
@@ -41,14 +71,29 @@ final class RouteOverviewView extends View {
  }
  private float downX,downY;
  @Override public boolean onTouchEvent(MotionEvent e){
-  if(e.getActionMasked()==MotionEvent.ACTION_DOWN){downX=e.getX();downY=e.getY();return true;}
-  if(e.getActionMasked()==MotionEvent.ACTION_UP){
-   if(Math.hypot(e.getX()-downX,e.getY()-downY)>android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop())return true;
-   int best=-1;double distance=18*density;
-   for(int i=1;i<screen.size();i++){PointF a=screen.get(i-1),b=screen.get(i);double dx=b.x-a.x,dy=b.y-a.y,n=dx*dx+dy*dy;if(n==0)continue;double t=Math.max(0,Math.min(1,((e.getX()-a.x)*dx+(e.getY()-a.y)*dy)/n));double d=Math.hypot(e.getX()-a.x-t*dx,e.getY()-a.y-t*dy);if(d<distance){distance=d;best=i-1;}}
-   if(best>=0&&selection!=null){performClick();selection.accept(best);}return true;
+  int action=e.getActionMasked();
+  if(action==MotionEvent.ACTION_DOWN){
+   multiTouch=false;dragging=false;downX=lastX=e.getX();downY=lastY=e.getY();
+   if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);
+  }
+  if(action==MotionEvent.ACTION_POINTER_DOWN){multiTouch=true;MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);taps.onTouchEvent(cancel);cancel.recycle();}
+  pinch.onTouchEvent(e);
+  if(!multiTouch)taps.onTouchEvent(e);
+  if(action==MotionEvent.ACTION_MOVE&&!multiTouch&&!pinch.isInProgress()){
+   if(Math.hypot(e.getX()-downX,e.getY()-downY)>android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop())dragging=true;
+   if(dragging&&zoom>1){panX+=e.getX()-lastX;panY+=e.getY()-lastY;clampPan();invalidate();}
+   lastX=e.getX();lastY=e.getY();
+  }
+  if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
+   if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);
   }
   return true;
+ }
+ private void selectAt(float x,float y){
+  if(multiTouch||dragging)return;
+  int best=-1;double distance=18*density;
+  for(int i=1;i<screen.size();i++){PointF a=screen.get(i-1),b=screen.get(i);double dx=b.x-a.x,dy=b.y-a.y,n=dx*dx+dy*dy;if(n==0)continue;double t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/n));double d=Math.hypot(x-a.x-t*dx,y-a.y-t*dy);if(d<distance){distance=d;best=i-1;}}
+  if(best>=0&&selection!=null){performClick();selection.accept(best);}
  }
  @Override public boolean performClick(){super.performClick();return true;}
 }
