@@ -40,6 +40,7 @@ public class UiScreenshotTest {
    android.os.SystemClock.sleep(1000);
    scenario.onActivity(a->a.editRoute(false,full));
    capture(name);
+   scenario.onActivity(a->{if(android.os.Build.VERSION.SDK_INT>=29){boolean found=false;for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews()){if(root.hasWindowFocus()&&visibleButton(root,"Zeichnungsebene")!=null){assertNavigationIcons(root,landscape);found=true;break;}}assertTrue("Focused editor navigation not visible",found);}});
   }
  }
  @Test public void normalPortrait() throws Exception {editor(false,false,"02-normal-portrait");}
@@ -59,6 +60,36 @@ public class UiScreenshotTest {
    }
   }
   return null;
+ }
+ private android.widget.Button visibleAction(android.view.View view,String description){
+  if(view instanceof android.widget.Button){
+   android.widget.Button b=(android.widget.Button)view;
+   android.graphics.Rect bounds=new android.graphics.Rect();
+   if(description.contentEquals(b.getContentDescription()==null?"":b.getContentDescription())&&b.isShown()&&b.isEnabled()&&b.isClickable()&&b.getGlobalVisibleRect(bounds)&&!bounds.isEmpty())return b;
+  }
+  if(view instanceof android.view.ViewGroup){
+   android.view.ViewGroup g=(android.view.ViewGroup)view;
+   for(int i=0;i<g.getChildCount();i++){android.widget.Button b=visibleAction(g.getChildAt(i),description);if(b!=null)return b;}
+  }
+  return null;
+ }
+ private boolean visibleHeading(android.view.View view,String label){
+  if(view instanceof android.widget.TextView&&!(view instanceof android.widget.Button)){
+   android.graphics.Rect bounds=new android.graphics.Rect();
+   if(label.contentEquals(((android.widget.TextView)view).getText())&&view.isShown()&&view.getGlobalVisibleRect(bounds)&&!bounds.isEmpty())return true;
+  }
+  if(view instanceof android.view.ViewGroup){
+   android.view.ViewGroup g=(android.view.ViewGroup)view;
+   for(int i=0;i<g.getChildCount();i++)if(visibleHeading(g.getChildAt(i),label))return true;
+  }
+  return false;
+ }
+ private void assertNavigationIcons(android.view.View root,boolean landscape){
+  for(String name:new String[]{"Zeichnungsebene","Regelprofil","Längsschnitt","Projektakte"}){
+   android.widget.Button tab=visibleButton(root,name);
+   assertNotNull("Missing navigation tab: "+name,tab);
+   assertNotNull("Missing navigation icon: "+name,tab.getCompoundDrawables()[landscape?0:1]);
+  }
  }
  private boolean visibleProfile(android.view.View view){
   if(view instanceof PipeLayoutView){
@@ -97,7 +128,7 @@ public class UiScreenshotTest {
     InstrumentationRegistry.getInstrumentation().waitForIdleSync();
     scenario.onActivity(a->{
      for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews()){
-      if(root.hasWindowFocus()&&visibleProfile(root)&&visibleButton(root,"Abschnitte")!=null){visible[0]=true;break;}
+      if(root.hasWindowFocus()&&visibleProfile(root)&&visibleHeading(root,"Abschnitte")){assertNull("Redundant Abschnitte header button",visibleButton(root,"Abschnitte"));assertNavigationIcons(root,false);assertNotNull("Profile rotation icon not visible",visibleAction(root,"Bildschirm drehen"));visible[0]=true;break;}
      }
     });
     if(!visible[0])android.os.SystemClock.sleep(250);
@@ -115,8 +146,9 @@ public class UiScreenshotTest {
     assertNotNull(ui);
     assertTrue(ui.fullCross.getParent() instanceof android.widget.FrameLayout);
     android.widget.FrameLayout frame=(android.widget.FrameLayout)ui.fullCross.getParent();
-    android.widget.Button rotate=visibleButton(frame,"↻");
+    android.widget.Button rotate=visibleAction(frame,"Bildschirm drehen");
     assertNotNull("Rotation must be visible inside profile drawing",rotate);
+    assertNotNull("Rotation must use a graphic icon",rotate.getCompoundDrawables()[1]);
     android.graphics.Rect canvas=new android.graphics.Rect(),button=new android.graphics.Rect();
     assertTrue(frame.getGlobalVisibleRect(canvas));
     assertTrue(rotate.getGlobalVisibleRect(button));
