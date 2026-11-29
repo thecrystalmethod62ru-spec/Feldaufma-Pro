@@ -49,8 +49,8 @@ final class ProfilePageLayout {
    Button remove=new Button(context);configureAction(remove);remove.setText("−");remove.setContentDescription("Sohle "+(i+1)+" löschen");
    remove.setOnClickListener(v->{java.util.List<SteppedTrenchGeometry.Sole> rows=new java.util.ArrayList<>(steppedDraft.soles);rows.remove(index);commitSoles(rows);});
    header.addView(remove,new LinearLayout.LayoutParams(dp(36),dp(32)));soleControls.addView(header);
-   soleSlider(index,"Breite",sole.width,600,true);
-   soleSlider(index,"Tiefe",sole.depth,800,false);
+   soleSlider(index,"Sohlenbreite",sole.width,600,true);
+   soleSlider(index,"Grabentiefe",sole.depth,800,false);
    soleBeddingSlider(index,sole);
    if(i+1<steppedDraft.soles.size())transitionSlider(i);
   }
@@ -286,8 +286,8 @@ final class ProfilePageLayout {
   LinearLayout parameterRows=new LinearLayout(context);parameterRows.setOrientation(LinearLayout.VERTICAL);
   profileInfo.addView(parameterRows,1,new LinearLayout.LayoutParams(-1,-2));
   sliderWidthValue=sheetText("—",11,true);sliderDepthValue=sheetText("—",11,true);
-  widthSlider=dimensionSlider(parameterRows,"Breite",sliderWidthValue,600);
-  depthSlider=dimensionSlider(parameterRows,"Tiefe",sliderDepthValue,800);
+  widthSlider=dimensionSlider(parameterRows,"Sohlenbreite",sliderWidthValue,600);
+  depthSlider=dimensionSlider(parameterRows,"Grabentiefe",sliderDepthValue,800);
   slopeValue=parameterRow(parameterRows,"Böschungswinkel");
   slopeSlider=new android.widget.SeekBar(context);slopeSlider.setMax(45);slopeSlider.setProgress(45);
   slopeSlider.setPadding(dp(6),0,dp(6),0);slopeSlider.setContentDescription("Böschungswinkel in Grad");
@@ -295,8 +295,8 @@ final class ProfilePageLayout {
   slopeSlider.setThumbTintList(android.content.res.ColorStateList.valueOf(0xff28d5c7));
   slopeSlider.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff344849));
   slopeSlider.setEnabled(false);parameterRows.addView(slopeSlider,new LinearLayout.LayoutParams(-1,dp(32)));
-  topWidthValue=parameterRow(parameterRows,"Breite oben");
-  excavationValue=parameterRow(parameterRows,"Aushub je Meter");
+  topWidthValue=parameterRow(parameterRows,"Obere Grabenbreite");
+  excavationValue=parameterRow(parameterRows,"Aushub pro lfd. m");
   slopeSlider.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
    public void onStartTrackingTouch(android.widget.SeekBar seek){}
    public void onProgressChanged(android.widget.SeekBar seek,int progress,boolean user){
@@ -312,7 +312,7 @@ final class ProfilePageLayout {
   soleControls=new LinearLayout(context);soleControls.setOrientation(LinearLayout.VERTICAL);parameterRows.addView(soleControls,new LinearLayout.LayoutParams(-1,-2));
   addSole.setOnClickListener(v->{if(steppedDraft==null)return;java.util.List<SteppedTrenchGeometry.Sole> rows=new java.util.ArrayList<>(steppedDraft.soles);SteppedTrenchGeometry.Sole last=rows.get(rows.size()-1);rows.add(new SteppedTrenchGeometry.Sole(last.width,last.depth));commitSoles(rows);});
   TextView widthValue=sliderWidthValue,depthValue=sliderDepthValue;
-  TextView pipeValue=parameterRow(parameterRows,"Rohrdimension"),bedValue=parameterRow(parameterRows,"Bettung"),surfaceValue=parameterRow(parameterRows,"Oberbau");
+  TextView pipeValue=parameterRow(parameterRows,"Leitungsdimensionen"),bedValue=parameterRow(parameterRows,"Bettung"),surfaceValue=parameterRow(parameterRows,"Oberbau");
   Runnable refreshValues=()->{
    widthValue.setText(String.format(java.util.Locale.GERMANY,"%.2f m",fullCross.profileWidth()));
    depthValue.setText(String.format(java.util.Locale.GERMANY,"%.2f m",fullCross.profileDepth()));
@@ -410,13 +410,13 @@ final class ProfilePageLayout {
  }
  void buildActions(java.util.function.BiConsumer<Button,Boolean> style, java.util.function.BiConsumer<Button,String> settingsIcon){
   dynamicLegend=new LinearLayout(context);dynamicLegend.setOrientation(LinearLayout.VERTICAL);dynamicLegend.setGravity(android.view.Gravity.CENTER);profileCenter.addView(dynamicLegend,new LinearLayout.LayoutParams(-1,-2));dynamicLegend.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{if(r-l!=orr-ol)updateDynamicLegend(profileMaterial.getText().toString());});updateDynamicLegend(profileMaterial.getText().toString());
-  profileEdit=new Button(context);profileEdit.setText("Maße bearbeiten");style.accept(profileEdit,false);configureAction(profileEdit);
+  profileEdit=new Button(context);profileEdit.setText("Grabenmaße bearbeiten");style.accept(profileEdit,false);configureAction(profileEdit);
   profileDimensions.setOnClickListener(v->profileEdit.performClick());profileDimensions.setContentDescription("Grabenbreite und Grabentiefe bearbeiten");
   editSectionProfile=new Button(context);style.accept(editSectionProfile,false);settingsIcon.accept(editSectionProfile,"Abschnitt bearbeiten");
   baseSettings=new Button(context);style.accept(baseSettings,false);settingsIcon.accept(baseSettings,"Standard-Profil verwalten");
   applyProfile=new Button(context);style.accept(applyProfile,true);applyProfile.setText("Übernehmen");configureAction(applyProfile);
   LinearLayout fullTabs=new LinearLayout(context);fullTabs.setPadding(dp(4),0,dp(4),dp(4));profileCenter.addView(fullTabs,0,new LinearLayout.LayoutParams(-1,dp(44)));profilePage.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{boolean wide=getResourcesLandscape();int next=wide?dp(30):0;fullTabs.setVisibility(wide?View.VISIBLE:View.GONE);if(fullTabs.getLayoutParams().height!=next){fullTabs.getLayoutParams().height=next;fullTabs.requestLayout();}});
-  String[] names={"Aufbau","Leitungen","Material","Berechnung"};fullButtons=new Button[names.length];
+  String[] names={"Aufbau","Leitungen","Material","Mengenermittlung"};fullButtons=new Button[names.length];
   for(int i=0;i<names.length;i++){Button b=new Button(context);fullButtons[i]=b;style.accept(b,i==0);b.setText(names[i]);b.setAllCaps(false);b.setTextSize(11);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(0,0,0,0);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);lp.setMargins(dp(2),0,dp(2),0);fullTabs.addView(b,lp);}
   LinearLayout profileActions=new LinearLayout(context);profilePage.addView(profileActions,new LinearLayout.LayoutParams(-1,dp(40)));
   for(Button b:new Button[]{editSectionProfile,baseSettings}){android.graphics.drawable.Drawable icon=b.getCompoundDrawables()[1];b.setCompoundDrawables(icon,null,null,null);b.setMinHeight(0);b.setMinimumHeight(0);b.setTextSize(12);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(6),0,dp(6),0);}
@@ -468,7 +468,7 @@ final class ProfilePageLayout {
    profileIndicator(row,false);row.setText("R"+(profileNumber++)+" · "+template.label());row.setSingleLine(false);row.setMaxLines(2);row.setEllipsize(android.text.TextUtils.TruncateAt.END);
    savedProfiles.addView(row,catalogParams(36));row.setOnClickListener(v->choose.accept(template));
   }
-  Button addButton=new Button(context);configureAction(addButton);addButton.setText("+ Profil speichern");catalogRow(addButton,false);addButton.setTextColor(0xff28d5c7);
+  Button addButton=new Button(context);configureAction(addButton);addButton.setText("Profil speichern");catalogRow(addButton,false);addButton.setTextColor(0xff28d5c7);
   savedProfiles.addView(addButton,catalogParams(30));addButton.setOnClickListener(v->add.run());
   templateMenu=()->{
    android.widget.PopupMenu menu=new android.widget.PopupMenu(context,moreActions);
