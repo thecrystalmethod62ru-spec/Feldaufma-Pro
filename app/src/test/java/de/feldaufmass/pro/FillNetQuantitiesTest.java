@@ -68,4 +68,20 @@ public class FillNetQuantitiesTest {
   assertEquals(6,gross.unassignedVolume,1e-9);
   assertEquals(g.volume(10),gross.total.get("Sand")+gross.unassignedVolume,1e-9);
  }
+
+ @Test public void threeSolesWithSharedMaterialPreserveIndividualAndTotalVolumes(){
+  SteppedTrenchGeometry.Sole a=new SteppedTrenchGeometry.Sole(.4,1);
+  SteppedTrenchGeometry.Sole b=new SteppedTrenchGeometry.Sole(.5,1.2);
+  SteppedTrenchGeometry.Sole c=new SteppedTrenchGeometry.Sole(.6,1.5);
+  SteppedTrenchGeometry g=new SteppedTrenchGeometry(Arrays.asList(a,b,c),90,90);
+  Map<String,List<FillLayerOrder.Layer>> stacks=new LinkedHashMap<>();
+  for(SteppedTrenchGeometry.Sole s:g.soles)
+   stacks.put(s.id,Collections.singletonList(new FillLayerOrder.Layer("rest","Boden",0,true)));
+  FillMaterialQuantities.Result q=FillMaterialQuantities.calculate(g,stacks,10);
+  assertEquals(4,q.bySole.get(a.id).get("Boden"),1e-9);
+  assertEquals(6,q.bySole.get(b.id).get("Boden"),1e-9);
+  assertEquals(9,q.bySole.get(c.id).get("Boden"),1e-9);
+  assertEquals(19,q.total.get("Boden"),1e-9);
+  assertEquals(0,q.unassignedVolume,1e-9);
+ }
 }
