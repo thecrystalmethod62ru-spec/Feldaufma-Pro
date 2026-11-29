@@ -1758,6 +1758,18 @@ public class MainActivity extends Activity {
        offsetInput.setText(String.format(java.util.Locale.GERMANY,"%.6f",side*available));
       }catch(IllegalArgumentException ex){notice(ex.getMessage());}});
      }
+     Runnable preview=()->{
+      try{
+       if(chosen!=selectedSection[0]){fullCross.clearUtilityPreview();return;}
+       fullCross.setUtilityPreview(number.applyAsDouble(offsetInput),fullCross.profileDepth()-number.applyAsDouble(depthInput),number.applyAsDouble(diameterInput)/1000.0);
+      }catch(IllegalArgumentException ex){fullCross.clearUtilityPreview();}
+     };
+     android.text.TextWatcher previewWatcher=new android.text.TextWatcher(){
+      public void beforeTextChanged(CharSequence value,int start,int count,int after){}
+      public void onTextChanged(CharSequence value,int start,int before,int count){preview.run();}
+      public void afterTextChanged(android.text.Editable value){}
+     };
+     for(EditText field:new EditText[]{diameterInput,depthInput,offsetInput})field.addTextChangedListener(previewWatcher);
      Runnable commit=()->{try{
       double[] current=ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
       if(chosen!=selectedSection[0]||current==null||!java.util.Arrays.equals(range,current))throw new IllegalStateException("Abschnitt erneut auswählen.");
@@ -1772,10 +1784,15 @@ public class MainActivity extends Activity {
       java.util.List<PipeLayout.Pipe> next=fullCross.profilePipes();
       for(PipeLayout.Pipe p:next)if(Math.hypot(p.offset-position,p.centerHeight()-height)<(p.diameter+diameter)/2-1e-9)throw new IllegalArgumentException("Leitung überschneidet eine vorhandene Leitung.");
       next.add(new PipeLayout.Pipe(name,position,diameter,wall,bedding));
-      saveHeldProfile(fullCross,range,next);refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();
+      saveHeldProfile(fullCross,range,next);fullCross.clearUtilityPreview();refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();
      }catch(Exception ex){throw new IllegalStateException("Leitung: "+ex.getMessage(),ex);}};
-     if(!profileLayout.showContextEditor(cable?"Kabel hinzufügen":"Rohrleitung hinzufügen",fields,commit,()->{})){
-      new android.app.AlertDialog.Builder(this).setTitle(cable?"Kabel hinzufügen":"Rohrleitung hinzufügen").setView(fields).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,i)->{try{commit.run();}catch(IllegalStateException ex){notice(ex.getMessage());}}).show();
+     if(profileLayout.showContextEditor(cable?"Kabel hinzufügen":"Rohrleitung hinzufügen",fields,commit,fullCross::clearUtilityPreview)){
+      preview.run();
+     }else{
+      android.app.AlertDialog fallback=new android.app.AlertDialog.Builder(this).setTitle(cable?"Kabel hinzufügen":"Rohrleitung hinzufügen").setView(fields).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+      fallback.setOnDismissListener(d->fullCross.clearUtilityPreview());
+      fallback.setOnShowListener(d->fallback.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{commit.run();fallback.dismiss();}catch(IllegalStateException ex){notice(ex.getMessage());}}));
+      fallback.show();preview.run();
      }
     });
     if(cable)catalog.openCables();else catalog.openPipes();
