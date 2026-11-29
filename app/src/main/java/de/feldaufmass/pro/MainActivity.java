@@ -1703,6 +1703,39 @@ public class MainActivity extends Activity {
    }catch(Exception ex){notice("Sohlenprofil konnte nicht gespeichert werden: "+ex.getMessage());}
    refreshFullProfile.run();
   });
+  Runnable transferProfile=()->{
+   int source=selectedSection[0];
+   double[] origin=source<0?null:ProfileStationRange.resolve(source,k->route.vertices.get(k).metres);
+   if(origin==null){notice("Bitte zuerst einen vermessenen Abschnitt auswählen.");return;}
+   try{
+    PipeLayoutStore store=new PipeLayoutStore(getPreferences(0));
+    String snapshot=store.sections().toString();
+    java.util.List<String> labels=new java.util.ArrayList<>();
+    java.util.List<double[]> ranges=new java.util.ArrayList<>();
+    for(int k=0;k+1<route.vertices.size();k++){
+     if(k==source)continue;
+     double[] target=ProfileStationRange.resolve(k,j->route.vertices.get(j).metres);
+     if(target!=null){labels.add("A"+(k+1));ranges.add(target);}
+    }
+    if(ranges.isEmpty()){notice("Keine weiteren vermessenen Abschnitte.");return;}
+    boolean[] checked=new boolean[ranges.size()];
+    new android.app.AlertDialog.Builder(this).setTitle("Profil übertragen · A"+(source+1))
+     .setMultiChoiceItems(labels.toArray(new String[0]),checked,(d,i,on)->checked[i]=on)
+     .setNegativeButton("Abbrechen",null).setPositiveButton("Weiter",(d,i)->{
+      java.util.List<double[]> targets=new java.util.ArrayList<>();
+      for(int k=0;k<checked.length;k++)if(checked[k])targets.add(ranges.get(k));
+      if(targets.isEmpty()){notice("Keine Zielabschnitte ausgewählt.");return;}
+      new android.app.AlertDialog.Builder(this).setTitle("Zielprofile ersetzen?")
+       .setMessage("Geometrie, Leitungsquerschnitte und Grabenverfüllung werden für "+targets.size()+" Abschnitte ersetzt. Oberbau bleibt unverändert. Leitungszuordnungen werden nicht kopiert.")
+       .setNegativeButton("Abbrechen",null).setPositiveButton("Übertragen",(confirm,which)->{
+        try{if(source!=selectedSection[0])throw new IllegalStateException("Quellabschnitt erneut auswählen.");
+         store.copySectionProfile(origin[0],origin[1],targets,snapshot);
+         refreshMainQuantities();refreshFullProfile.run();updateFloatingCross.run();route.invalidate();notice("Profile übertragen.");
+        }catch(Exception ex){notice("Profilübertragung: "+ex.getMessage());}
+       }).show();
+     }).show();
+   }catch(Exception ex){notice("Profilübertragung: "+ex.getMessage());}
+  };
   Runnable openProfileFill=()->openHeldProfileFill(route,selectedSection[0],refreshFullProfile,updateFloatingCross);
   profileLayout.fillButton.setEnabled(true);
   profileLayout.fillButton.setOnClickListener(v->openProfileFill.run());
@@ -1717,7 +1750,8 @@ public class MainActivity extends Activity {
      new RadialMenu.Action("×","Abbrechen",()->{}),
      new RadialMenu.Action("←","Grabensohle links",addLeft),
      new RadialMenu.Action("↔","Grabenmaße",()->profileLayout.profileEdit.performClick()),
-     new RadialMenu.Action("▱","Oberbau",()->profileLayout.fullButtons[2].performClick()));
+     new RadialMenu.Action("▱","Oberbau",()->profileLayout.fullButtons[2].performClick()),
+     new RadialMenu.Action("⇥","Profil übertragen",transferProfile));
     return;
    }
    int chosen=selectedSection[0];
