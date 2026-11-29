@@ -94,7 +94,12 @@ public final class PipeLayoutView extends View {
             float soilLeft=technicalSheet?Math.min(a,6*density):Math.max(0,Math.min(a,left-shoulder));
             float soilRight=technicalSheet?Math.max(b,getWidth()-6*density):Math.min(getWidth(),Math.max(b,right+shoulder));
             soilLeft=Math.max(0,soilLeft);soilRight=Math.min(getWidth(),soilRight);
-            texture(c,soilLeft,top,left,bottom,ProfileMaterialRenderer.Pattern.NATIVE_SOIL);texture(c,right,top,soilRight,bottom,ProfileMaterialRenderer.Pattern.NATIVE_SOIL);
+            if(technicalSheet){
+                ProfileMaterialRenderer.drawGroundContext(c,p,getWidth(),getHeight(),density,soilLeft,top,left,bottom);
+                ProfileMaterialRenderer.drawGroundContext(c,p,getWidth(),getHeight(),density,right,top,soilRight,bottom);
+            }else{
+                texture(c,soilLeft,top,left,bottom,ProfileMaterialRenderer.Pattern.NATIVE_SOIL);texture(c,right,top,soilRight,bottom,ProfileMaterialRenderer.Pattern.NATIVE_SOIL);
+            }
             float deckBottom=top+(float)(Math.min(depth,deck)*scale),baseBottom=top+(float)(Math.min(depth,deck+base)*scale);
             texture(c,soilLeft,top,a,deckBottom,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);texture(c,b,top,soilRight,deckBottom,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);
             texture(c,soilLeft,deckBottom,left,baseBottom,ProfileMaterialRenderer.Pattern.GRAVEL);texture(c,right,deckBottom,soilRight,baseBottom,ProfileMaterialRenderer.Pattern.GRAVEL);
