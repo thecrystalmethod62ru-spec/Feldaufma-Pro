@@ -6654,6 +6654,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
      appendMontageDrawing(pdf,next++,route,fittings,l);
     }
     if(route.vertices.size()>1||l>0)next=appendLongitudinalPdf(pdf,next,route);
+    next=appendSectionProfilesPdf(pdf,next,route);
    }
    if(scope!=PdfScope.DRAWINGS){
     next=appendProjectInformation(pdf,next,route);
@@ -6670,6 +6671,44 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    }
    notice("PDF gespeichert.");
   }catch(Exception e){notice("PDF konnte nicht gespeichert werden.");}finally{pdf.close();}
+ }
+ int appendSectionProfilesPdf(android.graphics.pdf.PdfDocument pdf,int next,RouteSketch route)throws Exception{
+  org.json.JSONArray profiles=new PipeLayoutStore(getPreferences(0)).sections();
+  java.util.List<org.json.JSONObject> rows=new java.util.ArrayList<>();
+  for(int j=0;j<profiles.length();j++)rows.add(profiles.getJSONObject(j));
+  rows.sort((a,b)->Double.compare(a.optDouble("from"),b.optDouble("from")));
+  for(org.json.JSONObject row:rows){
+   SteppedTrenchGeometry g=SteppedProfileCodec.read(row);
+   double from=row.getDouble("from"),to=row.getDouble("to");
+   java.util.List<PipeLayout.Pipe> pipes=PipeLayoutStore.decode(row.getJSONArray("pipes").toString());
+   PipeLayoutView view=new PipeLayoutView(this);
+   view.setLayoutData(pipes,g.bottomWidth(),g.maxDepth());
+   view.setSlopeAngle(g.leftAngle);
+   if(row.has(SteppedProfileCodec.KEY))view.setSteppedProfile(g);
+   org.json.JSONObject seg=findSurfaceSection(row);
+   String type=seg==null?covering:seg.optString("surface",covering);
+   view.setAsphaltProfile("Asphalt".equals(type));
+   view.setCivilProfile(seg==null?0:seg.optDouble("left",0),seg==null?0:seg.optDouble("right",0),seg==null?0:seg.optDouble("topThickness",0),seg==null?0:seg.optDouble("baseThickness",0),route.configuredSurfaceColor(type,route.legendSettings()));
+   int pageNo=next++;
+   android.graphics.pdf.PdfDocument.Page page=pdf.startPage(new android.graphics.pdf.PdfDocument.PageInfo.Builder(1191,842,pageNo).create());
+   try{
+    Canvas c=page.getCanvas();Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);pen.setColor(INK);pen.setTextSize(24);
+    c.drawText("Regelprofil – Querschnitt",40,48,pen);pen.setTextSize(14);
+    c.drawText(String.format(java.util.Locale.GERMANY,"Station %.2f – %.2f m  |  Oberfläche: %s",from,to,type),40,76,pen);
+    c.drawText(String.format(java.util.Locale.GERMANY,"Breite %.3f m  |  Tiefe %.3f m  |  Aushub %.3f m³",g.topWidth(),g.maxDepth(),g.volume(to-from)),40,99,pen);
+    float density=getResources().getDisplayMetrics().density;
+    int vw=Math.round(1111*density),vh=Math.round(630*density);
+    view.measure(View.MeasureSpec.makeMeasureSpec(vw,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(vh,View.MeasureSpec.EXACTLY));
+    view.layout(0,0,vw,vh);
+    c.save();c.translate(40,120);c.scale(1/density,1/density);
+    Paint background=new Paint();background.setColor(android.graphics.Color.BLACK);c.drawRect(0,0,vw,vh,background);
+    view.draw(c);c.restore();
+    pen.setTextSize(12);pen.setColor(INK);
+    c.drawText("Geometrische Darstellung · kein festgelegter Druckmaßstab · Maße in m",40,786,pen);
+    c.drawText("Seite "+pageNo,1090,808,pen);
+   }finally{pdf.finishPage(page);}
+  }
+  return next;
  }
  int appendProjectInformation(android.graphics.pdf.PdfDocument pdf,int next,RouteSketch route)throws Exception{
   String report=(route.vertices.size()>1?"Trassenskizze – Abschnittsmaße\n"+route.measurements()+"\n\n":"")+"Oberflächenaufbau\n"+surfaceLayers.getText()+"\n\n"+result.getText()+"\n"+legend.getText()+"\n"+
