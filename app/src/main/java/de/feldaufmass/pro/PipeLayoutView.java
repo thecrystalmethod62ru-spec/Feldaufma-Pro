@@ -336,7 +336,6 @@ public final class PipeLayoutView extends View {
             else texture(c,right,top,soilRight,bottom,ProfileMaterialRenderer.Pattern.NATIVE_SOIL);
             texture(c,right,top,soilRight,deckBottom,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);
             texture(c,right,deckBottom,soilRight,baseBottom,ProfileMaterialRenderer.Pattern.GRAVEL);c.restore();
-            ProfileMaterialRenderer.drawExcavationEdge(c,p,trench,density,top,bottom,getWidth(),getHeight());
             p.setColor(0xff28d5c7);p.setStrokeWidth(Math.max(1f,1.35f*density));c.drawLine(topLeft,top,left,bottom,p);c.drawLine(topRight,top,right,bottom,p);c.drawLine(left,bottom,right,bottom,p);
             p.setTextSize(11*getResources().getDisplayMetrics().scaledDensity);
 
@@ -469,7 +468,6 @@ public final class PipeLayoutView extends View {
         c.restore();
         p.setColor(0xffcbd6d5);p.setStrokeWidth(Math.max(.7f,density*.7f));
         c.drawLine(4*density,top,getWidth()-4*density,top,p);
-        ProfileMaterialRenderer.drawExcavationEdge(c,p,outline,density,top,bottomY,getWidth(),getHeight());
         p.setColor(0xff28d5c7);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1f,density));c.drawPath(outline,p);p.setStyle(Paint.Style.FILL);
         p.setTextSize(10*getResources().getDisplayMetrics().scaledDensity);
         annotations.dimension(c,left,top-pad*.4f,right,top-pad*.4f,g.topWidth());
