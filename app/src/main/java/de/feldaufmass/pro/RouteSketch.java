@@ -1422,8 +1422,23 @@ final class RouteSketch extends View {
   if(action==MotionEvent.ACTION_UP){
    if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);
    if(utilityStroke.size()<2){utilityStroke.clear();invalidate();return true;}
+   double tolerance=Math.max(.001,Math.min(.035,8*getResources().getDisplayMetrics().density/scale()));
+   ArrayList<PointF> simplified=smartDrawingMode==0?new ArrayList<>(utilityStroke):simplifiedStroke(new ArrayList<>(utilityStroke),tolerance);
    java.util.List<FreeUtilityGeometry.Point> points=new java.util.ArrayList<>();
-   for(PointF p:utilityStroke)points.add(new FreeUtilityGeometry.Point(p.x,p.y));
+   for(PointF p:simplified){
+    double x=p.x,y=p.y;
+    if(!points.isEmpty()){
+     FreeUtilityGeometry.Point previous=points.get(points.size()-1);
+     if(smartDrawingMode==2){
+      double dx=x-previous.x,dy=y-previous.y,step=Math.toRadians(15);
+      double angle=Math.round(Math.atan2(dy,dx)/step)*step,len=Math.hypot(dx,dy);
+      x=previous.x+Math.cos(angle)*len;y=previous.y+Math.sin(angle)*len;
+     }
+     if(Math.hypot(x-previous.x,y-previous.y)<1e-8)continue;
+    }
+    points.add(new FreeUtilityGeometry.Point(x,y));
+   }
+   if(points.size()<2){utilityStroke.clear();invalidate();return true;}
    java.util.function.Consumer<FreeUtilityGeometry> complete=utilityDrawing;
    cancelUtilityDrawing();complete.accept(FreeUtilityGeometry.unmeasured(points));
   }
