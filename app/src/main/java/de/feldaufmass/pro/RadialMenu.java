@@ -90,7 +90,7 @@ final class RadialMenu extends View {
   switch(e.getActionMasked()){
    case MotionEvent.ACTION_DOWN:case MotionEvent.ACTION_MOVE:selected=sector(e.getX(),e.getY());invalidate();return true;
    case MotionEvent.ACTION_UP:int i=sector(e.getX(),e.getY());popup.dismiss();if(i>=0&&actions[i].run!=null){performClick();actions[i].run.run();}return true;
-   case MotionEvent.ACTION_CANCEL:popup.dismiss();return true;
+   case MotionEvent.ACTION_CANCEL:selected=-1;invalidate();return true;
    default:return true;
   }
  }
