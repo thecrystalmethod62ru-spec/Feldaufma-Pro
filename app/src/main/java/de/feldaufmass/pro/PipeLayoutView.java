@@ -232,7 +232,9 @@ public final class PipeLayoutView extends View {
         texture(c,left,top,right,deckY,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);
         texture(c,left,deckY,right,baseY,ProfileMaterialRenderer.Pattern.GRAVEL);
         double beddingCursor=0;
-        for(SteppedTrenchGeometry.Sole sole:g.soles){
+        for(int i=0;i<g.soles.size();i++){
+            SteppedTrenchGeometry.Sole sole=g.soles.get(i);
+            beddingCursor=g.soleStart(i);
             if(sole.bedding>0){
                 float a=origin+(float)(beddingCursor*scale),b=a+(float)(sole.width*scale);
                 float y=top+(float)(sole.depth*scale),bedY=y-(float)(sole.bedding*scale);
@@ -249,7 +251,7 @@ public final class PipeLayoutView extends View {
         double x=0;
         for(int i=0;i<g.soles.size();i++){
             SteppedTrenchGeometry.Sole sole=g.soles.get(i);
-            float a=origin+(float)(x*scale),b=a+(float)(sole.width*scale),y=top+(float)(sole.depth*scale);
+            float a=origin+(float)(g.soleStart(i)*scale),b=a+(float)(sole.width*scale),y=top+(float)(sole.depth*scale);
             annotations.dimension(c,a,y+10*density,b,y+10*density,sole.width);
             String label=String.format(java.util.Locale.GERMANY,"S%d · %.2f m",i+1,sole.depth);
             annotations.drawLabel(c,label,(a+b-p.measureText(label))/2,Math.max(top+12*density,y-7*density),0xffeeeeee);
