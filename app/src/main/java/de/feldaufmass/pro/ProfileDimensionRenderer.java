@@ -8,6 +8,7 @@ import java.util.List;
 /** Dimension lines and collision-aware annotation placement. */
 final class ProfileDimensionRenderer {
  private final Paint p;
+ private static final android.graphics.Typeface CAD_FONT=android.graphics.Typeface.create("monospace",android.graphics.Typeface.NORMAL);
  private final List<RectF> dimensionLabels=new ArrayList<>();
  private float density;
  private int width,height;
@@ -16,6 +17,9 @@ final class ProfileDimensionRenderer {
   this.width=width;this.height=height;this.density=density;dimensionLabels.clear();
  }
     void dimension(Canvas c,float x1,float y1,float x2,float y2,double metres){
+        android.graphics.Typeface previousFont=p.getTypeface();float previousSize=p.getTextSize();
+        p.setTypeface(CAD_FONT);p.setTextSize(Math.max(previousSize,11*density));
+        try{
         int color=metres<0?0xffff8a80:0xffeeeeee;
         float d=density;
         // A dark underlay keeps dimensions readable over dense material hatches.
@@ -27,16 +31,14 @@ final class ProfileDimensionRenderer {
         c.drawLine(x1,y1,x2,y2,p);
         double length=Math.hypot(x2-x1,y2-y1);
         if(length>0){
-            float tick=(float)Math.min(2*d,length/8);
+            float tick=(float)Math.min(2.6*d,length/8);
             float nx=(float)(-(y2-y1)/length*tick),ny=(float)((x2-x1)/length*tick);
-            c.drawLine(x1-nx,y1-ny,x1+nx,y1+ny,p);
-            c.drawLine(x2-nx,y2-ny,x2+nx,y2+ny,p);
-            float arrow=(float)Math.min(7*d,length/3);
+            float arrow=(float)Math.min(8*d,length/3);
             float ux=(float)((x2-x1)/length*arrow),uy=(float)((y2-y1)/length*arrow);
             c.drawLine(x1,y1,x1+ux+nx,y1+uy+ny,p);c.drawLine(x1,y1,x1+ux-nx,y1+uy-ny,p);
             c.drawLine(x2,y2,x2-ux+nx,y2-uy+ny,p);c.drawLine(x2,y2,x2-ux-nx,y2-uy-ny,p);
         }
-        String label=String.format(java.util.Locale.GERMANY,Math.abs(metres*100-Math.rint(metres*100))<1e-7?"%.2f m":"%.3f m",metres);
+        String label=String.format(java.util.Locale.GERMANY,"%.3f m",metres);
         float textWidth=p.measureText(label), textHeight=p.getTextSize();
         float originalX=(x1+x2-textWidth)/2,originalY=(y1+y2)/2-5*d;
         RectF slot=findLabelSlot(originalX,originalY,textWidth,textHeight);
@@ -49,6 +51,7 @@ final class ProfileDimensionRenderer {
         }
         p.setStyle(Paint.Style.FILL);p.setColor(0xff000000);c.drawRect(x-2*d,y-p.getTextSize(),x+p.measureText(label)+2*d,y+2*d,p);
         p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawText(label,x,y,p);
+        }finally{p.setTypeface(previousFont);p.setTextSize(previousSize);}
     }
     void drawLabel(Canvas c,String label,float x,float y,int color){
         drawLabelInternal(c,label,x,y,color,Float.NaN,Float.NaN);
@@ -78,6 +81,9 @@ final class ProfileDimensionRenderer {
         return null;
     }
     private void drawLabelInternal(Canvas c,String label,float x,float y,int color,float anchorX,float anchorY){
+        android.graphics.Typeface previousFont=p.getTypeface();float previousSize=p.getTextSize();
+        p.setTypeface(CAD_FONT);p.setTextSize(Math.max(previousSize,10*density));
+        try{
         float d=density,w=p.measureText(label),h=p.getTextSize();
         RectF bounds=findLabelSlot(x,y,w,h);
         if(bounds==null)return;
@@ -96,5 +102,6 @@ final class ProfileDimensionRenderer {
         p.setStyle(Paint.Style.FILL);p.setColor(0xff000000);c.drawRect(x-2*d,y-h,x+w+2*d,y+2*d,p);
         p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawText(label,x,y,p);
         p.setStyle(previous);p.setStrokeWidth(stroke);
+        }finally{p.setTypeface(previousFont);p.setTextSize(previousSize);}
     }
 }
