@@ -208,5 +208,29 @@ public final class PipeLayoutStore {
         }
         if(!prefs.edit().putString(SECTION_KEY,next.toString()).commit())throw new IllegalStateException("Geometrieübertragung fehlgeschlagen");
     }
+    synchronized void copySectionBedding(double from,double to,List<double[]> targets,String expectedSections) throws JSONException {
+        JSONArray current=sections();
+        if(!current.toString().equals(expectedSections))throw new IllegalStateException("Abschnitte wurden geändert. Bitte erneut öffnen.");
+        JSONObject source=null;
+        for(int i=0;i<current.length();i++){JSONObject row=current.getJSONObject(i);if(Math.abs(row.getDouble("from")-from)<1e-6&&Math.abs(row.getDouble("to")-to)<1e-6){source=row;break;}}
+        if(source==null)throw new IllegalArgumentException("Quellprofil nicht gespeichert.");
+        SteppedTrenchGeometry origin=SteppedProfileCodec.read(source);
+        JSONArray next=new JSONArray(current.toString());
+        for(double[] target:targets){
+            JSONObject dst=null;
+            for(int i=0;i<next.length();i++){JSONObject row=next.getJSONObject(i);if(Math.abs(row.getDouble("from")-target[0])<1e-6&&Math.abs(row.getDouble("to")-target[1])<1e-6){dst=row;break;}}
+            if(dst==null)throw new IllegalArgumentException("Zielprofil nicht gespeichert.");
+            SteppedTrenchGeometry geometry=SteppedProfileCodec.read(dst);
+            if(geometry.soles.size()!=origin.soles.size())throw new IllegalArgumentException("Anzahl der Grabensohlen stimmt nicht überein.");
+            if(dst.getJSONArray("pipes").length()>0||dst.has(FillSectionCodec.KEY)||dst.has(FillSectionCodec.SOLE_KEY))throw new IllegalArgumentException("Bettung bei belegtem Zielprofil bitte einzeln bearbeiten.");
+            List<SteppedTrenchGeometry.Sole> rows=new java.util.ArrayList<>();
+            for(int i=0;i<geometry.soles.size();i++){
+                SteppedTrenchGeometry.Sole old=geometry.soles.get(i);
+                rows.add(new SteppedTrenchGeometry.Sole(old.id,old.width,old.depth,origin.soles.get(i).bedding));
+            }
+            SteppedProfileCodec.write(dst,new SteppedTrenchGeometry(rows,geometry.leftAngle,geometry.rightAngle,geometry.transitionAngles));
+        }
+        if(!prefs.edit().putString(SECTION_KEY,next.toString()).commit())throw new IllegalStateException("Bettungsübertragung fehlgeschlagen.");
+    }
     public JSONArray sections() throws JSONException {return new JSONArray(prefs.getString(SECTION_KEY,"[]"));}
 }
