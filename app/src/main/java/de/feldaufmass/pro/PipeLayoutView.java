@@ -202,6 +202,25 @@ public final class PipeLayoutView extends View {
         if(conflict)annotations.drawLabel(c,"Leitungsschutz: Konflikt",x,crown-4*density,0xffff5252);
         else if(raised)annotations.drawLabel(c,"Leitungsschutz angehoben",x,crown-4*density,0xffeab83c);
     }
+    private double previewOffset,previewHeight,previewDiameter;
+    private boolean previewVisible;
+    void setUtilityPreview(double offset,double height,double diameter){
+        previewOffset=offset;previewHeight=height;previewDiameter=diameter;
+        previewVisible=Double.isFinite(offset)&&Double.isFinite(height)&&Double.isFinite(diameter)&&diameter>0;
+        invalidate();
+    }
+    void clearUtilityPreview(){previewVisible=false;invalidate();}
+    private void drawUtilityPreview(Canvas c,float density){
+        if(!previewVisible||!Float.isFinite(scale)||scale<=0)return;
+        boolean valid=containsProfileCircle(previewOffset,previewHeight,previewDiameter/2);
+        for(PipeLayout.Pipe pipe:pipes)if(Math.hypot(pipe.offset-previewOffset,pipe.centerHeight()-previewHeight)<(pipe.diameter+previewDiameter)/2-1e-9)valid=false;
+        float x=cx+(float)(previewOffset*scale),y=bottom-(float)(previewHeight*scale),r=(float)(previewDiameter*scale/2);
+        if(!Float.isFinite(x)||!Float.isFinite(y)||!Float.isFinite(r))return;
+        Paint ghost=new Paint(Paint.ANTI_ALIAS_FLAG);ghost.setColor(valid?0x4428d5c7:0x44ff6666);
+        c.drawCircle(x,y,r,ghost);ghost.setColor(valid?0xff28d5c7:0xffff6666);ghost.setStyle(Paint.Style.STROKE);ghost.setStrokeWidth(2*density);
+        ghost.setPathEffect(new android.graphics.DashPathEffect(new float[]{5*density,3*density},0));c.drawCircle(x,y,r,ghost);
+        ghost.setPathEffect(null);ghost.setStyle(Paint.Style.FILL);ghost.setTextSize(11*density);c.drawText(valid?"Vorschau":"Position prüfen",x+r+4*density,y,ghost);
+    }
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);
         annotations.begin(getWidth(),getHeight(),getResources().getDisplayMetrics().density);
@@ -209,7 +228,7 @@ public final class PipeLayoutView extends View {
         float pad=Math.min(32*density,Math.min(getWidth(),getHeight())*.14f);
         boolean technicalSheet=civilProfile&&getWidth()/density>=280&&getHeight()/density>=200;
         if(getWidth()<=0||getHeight()<=0)return;
-        if(steppedProfile!=null&&steppedProfile.soles.size()>1){drawSteppedProfile(c,density,pad,technicalSheet);return;}
+        if(steppedProfile!=null&&steppedProfile.soles.size()>1){drawSteppedProfile(c,density,pad,technicalSheet);drawUtilityPreview(c,density);return;}
         double leftAngle=steppedProfile==null?slopeAngle:steppedProfile.leftAngle;
         double rightAngle=steppedProfile==null?slopeAngle:steppedProfile.rightAngle;
         double leftRun=civilProfile?TrenchGeometry.sideRun(depth,leftAngle):0;
@@ -355,6 +374,7 @@ public final class PipeLayoutView extends View {
                 annotations.dimension(c,x+ux*r,y+uy*r,bx-ux*br,by-uy*br,d-(a.diameter+b.diameter)/2);
             }
         }
+        drawUtilityPreview(c,density);
     }
     private void drawSteppedProfile(Canvas c,float density,float pad,boolean technicalSheet){
         SteppedTrenchGeometry g=steppedProfile;
