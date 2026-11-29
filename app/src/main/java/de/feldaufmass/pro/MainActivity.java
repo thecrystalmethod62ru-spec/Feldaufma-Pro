@@ -5305,6 +5305,7 @@ public class MainActivity extends Activity {
     }
    }
    try{if(l>0)report.append(steppedQuantityReport(l,number(width),number(depth),projectSlopeAngle(),new PipeLayoutStore(getPreferences(0)).sections()));}catch(Exception ex){report.append("\nSohlendetailmengen nicht verfügbar.");}
+   try{report.append(fillMaterialReport(rows,new RouteSketch(this,routeData()).stationedUtilities()));}catch(Exception ex){report.append("\nGrabenverfüllung: Schichtaufbau oder Abschnittsmaße prüfen.");}
    report.append("\n\nBrutto mit gespeicherten Böschungswinkeln; keine Überschneidungsabzüge. Abschnittsbezogene Sondermaße außerhalb dieser Profile sind nicht berücksichtigt. Nicht zusätzlich zum allgemeinen Aushub addieren.");
    TextView resultText=new TextView(this);resultText.setPadding(dp(16),dp(12),dp(16),dp(12));resultText.setText(report.toString());ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(resultText);
    new android.app.AlertDialog.Builder(this).setTitle("Mengenermittlung – Abschnittsprofile").setView(scroll).setPositiveButton("Schließen",null).show();
@@ -7002,6 +7003,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   return next;
  }
  int appendProjectInformation(android.graphics.pdf.PdfDocument pdf,int next,RouteSketch route)throws Exception{
+  refreshMainQuantities(); // Export the same current quantity report as the Mengen screen.
   String report=(route.vertices.size()>1?"Trassenskizze – Abschnittsmaße\n"+route.measurements()+"\n\n":"")+"Oberflächenaufbau\n"+surfaceLayers.getText()+"\n\n"+result.getText()+"\n"+legend.getText()+"\n"+
     ((left==0&&right==0)?"":"Nachschnitt links: "+reportMeasure(left)+" | rechts: "+reportMeasure(right)+"\n")+
     "Asphaltstärke: "+reportMeasure(asphalt)+"\nTragschicht: "+reportMeasure(base)+"\n\n"+
