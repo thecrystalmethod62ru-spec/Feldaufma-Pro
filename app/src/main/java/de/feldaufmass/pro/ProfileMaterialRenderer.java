@@ -49,7 +49,7 @@ final class ProfileMaterialRenderer {
         }
         p.setStyle(Paint.Style.FILL);c.restore();
     }
-    /** Narrow cross-hatched band outside the actual excavation outline. */
+    /** Narrow herringbone-pattern band outside the actual excavation outline. */
     static void drawExcavationEdge(Canvas c,Paint p,android.graphics.Path outline,float d,float top,float bottom,int width,int height){
         Paint bandPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
         bandPaint.setStyle(Paint.Style.STROKE);bandPaint.setStrokeWidth(16*d);
@@ -58,9 +58,23 @@ final class ProfileMaterialRenderer {
         band.op(outline,android.graphics.Path.Op.DIFFERENCE);
         c.save();c.clipRect(0,top,width,Math.min(height,bottom+8*d));c.clipPath(band);
         bandPaint.setStyle(Paint.Style.STROKE);bandPaint.setStrokeWidth(Math.max(.5f,.55f*d));bandPaint.setColor(0xff777777);
-        float step=6*d;
-        for(float k=0;k<width+height;k+=step)c.drawLine(k-height,height,k,0,bandPaint);
-        for(float k=-height;k<width;k+=step)c.drawLine(k,0,k+height,height,bandPaint);
+        // Two 2:1 rectangles tile the plane on the (2,2), (1,-1) lattice.
+        // Clip the paving-style texture to the exterior band only.
+        bandPaint.setStyle(Paint.Style.FILL);bandPaint.setColor(0xff000000);
+        c.drawRect(0,top,width,Math.min(height,bottom+8*d),bandPaint);
+        bandPaint.setStyle(Paint.Style.STROKE);bandPaint.setColor(0xff999999);
+        float unit=5*d;
+        c.rotate(45);
+        android.graphics.Rect bounds=c.getClipBounds();
+        int iMin=(int)Math.floor((bounds.left+bounds.top)/(4*unit))-2;
+        int iMax=(int)Math.ceil((bounds.right+bounds.bottom)/(4*unit))+2;
+        int jMin=(int)Math.floor((bounds.left-bounds.bottom)/(2*unit))-2;
+        int jMax=(int)Math.ceil((bounds.right-bounds.top)/(2*unit))+2;
+        for(int i=iMin;i<=iMax;i++)for(int j=jMin;j<=jMax;j++){
+            float x=(2*i+j)*unit,y=(2*i-j)*unit;
+            c.drawRect(x,y,x+2*unit,y+unit,bandPaint);
+            c.drawRect(x+2*unit,y,x+3*unit,y+2*unit,bandPaint);
+        }
         c.restore();
     }
 }
