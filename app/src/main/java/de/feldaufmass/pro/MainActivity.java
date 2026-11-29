@@ -304,7 +304,7 @@ public class MainActivity extends Activity {
   Button create=(Button)content.getChildAt(content.getChildCount()-1);
   create.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33ffffff),proButtonShape(true),null));
   LinearLayout shortcuts=new LinearLayout(this);shortcuts.setGravity(Gravity.CENTER);content.addView(shortcuts,new LinearLayout.LayoutParams(-1,-2));
-  String[] shortcutNames={"Zeichnung","Regelprofil","Mengen","PDF"},shortcutIcons={"ruler","layers","sections","document"};
+  String[] shortcutNames={"Zeichnung","Regelprofil","Längsschnitt","Projektakte"},shortcutIcons={"ruler","layers","sections","document"};
   for(int j=0;j<shortcutNames.length;j++){
    Button shortcut=new Button(this);styleEditorButton(shortcut,false);compactToolIcon(shortcut,shortcutNames[j],shortcutIcons[j]);
    LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,dp(64),1);sp.setMargins(dp(2),dp(4),dp(2),dp(4));shortcuts.addView(shortcut,sp);
@@ -2049,7 +2049,7 @@ public class MainActivity extends Activity {
  TextView[] overviewValues=new TextView[4];
  LinearLayout stationRows;
  final java.util.LinkedHashMap<LinearLayout,Button> sheetTabs=new java.util.LinkedHashMap<>();
- Button toolsMenu;
+ LinearLayout projectFilePage, longitudinalPage;
 
  TextView sheetText(String text,int size,boolean bold) {
   TextView label=new TextView(this);
@@ -2122,7 +2122,7 @@ public class MainActivity extends Activity {
  void addSheetTab(LinearLayout bar,String name,LinearLayout sheet){
   Button tab=new Button(this);
   styleEditorButton(tab,false);tab.setTextSize(14);
-  tab.setSingleLine(true);
+  tab.setSingleLine(false);tab.setMaxLines(2);tab.setTextSize(12);tab.setPadding(dp(2),dp(4),dp(2),dp(4));
   tab.setText(name);
   bar.addView(tab,new LinearLayout.LayoutParams(0,-2,1));
   sheetTabs.put(sheet,tab);
@@ -2145,7 +2145,7 @@ public class MainActivity extends Activity {
  }
  boolean saveElevationPoints(org.json.JSONArray points){
   if(!getPreferences(0).edit().putString("elevationPoints",points.toString()).commit()){notice("Höhenpunkte konnten nicht gespeichert werden.");return false;}
-  recordProjectEvent("Höhenpunkte geändert");return true;
+  recordProjectEvent("Höhenpunkte geändert");if(longitudinalPage!=null&&sheetTabs.get(longitudinalPage).isSelected())showLongitudinalProfile();return true;
  }
  void editElevationPoints(){
   org.json.JSONArray points=elevationPoints();String[] labels=new String[points.length()];
@@ -2259,7 +2259,7 @@ public class MainActivity extends Activity {
   }
  }
  void showLongitudinalProfile(){
-  LinearLayout form=page();ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(form);
+  LinearLayout form=longitudinalPage;form.removeAllViews();
   RouteSketch route=new RouteSketch(this,routeData());
   double measured=route.measuredLength();
   boolean complete=Double.isFinite(measured)&&measured>0;
@@ -2314,7 +2314,7 @@ public class MainActivity extends Activity {
    for(int k=0;k<objects.length();k++){org.json.JSONObject o=objects.optJSONObject(k);if(o==null)continue;double st=o.optDouble("station");entries.append(String.format(java.util.Locale.GERMANY,"%d · %.2f m – %s%s\n",k+1,st,o.optString("type"),Double.isFinite(st)&&st>=0&&st<=total?"":" (außerhalb Profil)"));}
    form.addView(sheetText(entries.toString(),14,false));
   }
-  new android.app.AlertDialog.Builder(this).setTitle("Längsschnitt").setView(scroll).setPositiveButton("Schließen",null).show();
+  showPage(longitudinalPage);
  }
  org.json.JSONArray lvPositions(){
   try{return new org.json.JSONArray(getPreferences(0).getString("lvPositions","[]"));}catch(Exception e){return new org.json.JSONArray();}
@@ -4636,40 +4636,47 @@ public class MainActivity extends Activity {
   ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(panel);
   new android.app.AlertDialog.Builder(this).setTitle("Tiefbau – Maßstäbliche Vorschau").setView(scroll).setPositiveButton("Schließen",null).show();
  }
- void showTools(){
-  String[] names={"Maße","Beläge","Objekte","Unterlagen / PDF","Sprachassistent"};
-  LinearLayout[] pages={measurePage,segmentPage,objectPage,documentsPage,voicePage};
-  PopupMenu menu=new PopupMenu(this,toolsMenu);
-  for(int i=0;i<names.length;i++)menu.getMenu().add(0,i,Menu.NONE,names[i]);
-  menu.getMenu().add(0,100,Menu.NONE,"Projekte");
-  menu.getMenu().add(0,101,Menu.NONE,"Projekt sichern");
-  menu.getMenu().add(0,102,Menu.NONE,"Projekt wiederherstellen");
-  menu.getMenu().add(0,103,Menu.NONE,"Projektverlauf");
-  menu.getMenu().add(0,104,Menu.NONE,"Sicherungsversionen");
-  menu.getMenu().add(0,105,Menu.NONE,"Längsschnitt");
-  menu.getMenu().add(0,106,Menu.NONE,"DXF exportieren");
-  menu.getMenu().add(0,107,Menu.NONE,"Mengen als CSV exportieren");
-  menu.getMenu().add(0,108,Menu.NONE,"Leistungsverzeichnis");
-  menu.getMenu().add(0,109,Menu.NONE,"DA11 exportieren (Test)");
-  menu.getMenu().add(0,110,Menu.NONE,"GAEB X31 exportieren (Test)");
-  menu.getMenu().add(0,111,Menu.NONE,"Fotobericht als PDF");
-  menu.getMenu().add(0,112,Menu.NONE,"Bautagesbericht");
-  menu.getMenu().add(0,113,Menu.NONE,"Nachtragsmanagement");
-  menu.getMenu().add(0,114,Menu.NONE,"PDF-Unterlagen analysieren");
-  menu.getMenu().add(0,115,Menu.NONE,"Foto / Handskizze analysieren");
-  menu.getMenu().add(0,116,Menu.NONE,"Zeichnungsunterlage – PDF / Foto");
-  menu.getMenu().add(0,117,Menu.NONE,"Bluetooth-Messgerät (Test)");
-  menu.getMenu().add(0,118,Menu.NONE,"Rohrleitungsbau – Montage");
-  menu.getMenu().add(0,119,Menu.NONE,"Tiefbau – Maßstäbliche Vorschau");
-  menu.getMenu().add(0,120,Menu.NONE,"Schachtscheine");
-  menu.setOnMenuItemClickListener(item->{if(item.getItemId()==120)showUtilitySheets();else if(item.getItemId()==119)showMetricRoute();else if(item.getItemId()==118)showMontage();else if(item.getItemId()==117)testBleMeasure();else if(item.getItemId()==116)chooseRouteUnderlay();else if(item.getItemId()==115)chooseImageAnalysis();else if(item.getItemId()==114)choosePdfAnalysis();else if(item.getItemId()==113)showNachtraege();else if(item.getItemId()==112)showDailyReports();else if(item.getItemId()==111)exportPhotoReport();else if(item.getItemId()==110)exportX31();else if(item.getItemId()==109)exportReb();else if(item.getItemId()==108)showLv();else if(item.getItemId()==107)exportCsv();else if(item.getItemId()==106)exportDxf();else if(item.getItemId()==105)showLongitudinalProfile();else if(item.getItemId()==104)showAutomaticBackups();else if(item.getItemId()==103)showProjectHistory();else if(item.getItemId()==102)requestProjectRestore();else if(item.getItemId()==101)requestProjectBackup();else if(item.getItemId()==100)showProjects();else showPage(pages[item.getItemId()]);return true;});
-  menu.show();
+ void buildProjectFile(){
+  sheetHeading(projectFilePage,"Aufmaß & Abrechnung");
+  overviewAction(projectFilePage,"Mengen","sections",()->showPage(quantityPage));
+  overviewAction(projectFilePage,"Leistungsverzeichnis","document",()->showLv());
+  overviewAction(projectFilePage,"Nachträge","document",()->showNachtraege());
+  sheetHeading(projectFilePage,"Projektunterlagen");
+  overviewAction(projectFilePage,"Ausführungsunterlagen","document",()->showPage(documentsPage));
+  overviewAction(projectFilePage,"Schachtscheine","map",()->showUtilitySheets());
+  overviewAction(projectFilePage,"Fotobericht als PDF","image",()->exportPhotoReport());
+  overviewAction(projectFilePage,"Bautagesberichte","document",()->showDailyReports());
+  overviewAction(projectFilePage,"Rohrleitungsbau – Montage","layers",()->showMontage());
+  overviewAction(projectFilePage,"PDF-Unterlagen analysieren","document",()->choosePdfAnalysis());
+  overviewAction(projectFilePage,"Foto / Handskizze analysieren","image",()->chooseImageAnalysis());
+  sheetHeading(projectFilePage,"Export & Ablage");
+  overviewAction(projectFilePage,"PDF","document",()->exportPdf());
+  overviewAction(projectFilePage,"DXF exportieren","document",()->exportDxf());
+  overviewAction(projectFilePage,"Mengen als CSV exportieren","document",()->exportCsv());
+  overviewAction(projectFilePage,"DA11 exportieren (Test)","document",()->exportReb());
+  overviewAction(projectFilePage,"GAEB X31 exportieren (Test)","document",()->exportX31());
+  overviewAction(projectFilePage,"Cloud","cloud",()->openCloud());
+  sheetHeading(projectFilePage,"Projektorganisation");
+  overviewAction(projectFilePage,"Projekte","layers",()->showProjects());
+  overviewAction(projectFilePage,"Projekt sichern","save",()->requestProjectBackup());
+  overviewAction(projectFilePage,"Projekt wiederherstellen","document",()->requestProjectRestore());
+  overviewAction(projectFilePage,"Projektverlauf","document",()->showProjectHistory());
+  overviewAction(projectFilePage,"Sicherungsversionen","document",()->showAutomaticBackups());
+ }
+ void addDrawingTools(){
+  LinearLayout tools=fold(planPage,"Weitere Zeichenwerkzeuge",false);
+  overviewAction(tools,"Maße","ruler",()->showPage(measurePage));
+  overviewAction(tools,"Beläge","layers",()->showPage(segmentPage));
+  overviewAction(tools,"Objekte","objects",()->showPage(objectPage));
+  overviewAction(tools,"Sprachassistent","document",()->showPage(voicePage));
+  overviewAction(tools,"Bluetooth-Messgerät (Test)","ruler",()->testBleMeasure());
+  overviewAction(tools,"Tiefbau – Maßstäbliche Vorschau","ruler",()->showMetricRoute());
  }
  LinearLayout page(){LinearLayout p=new LinearLayout(this);p.setOrientation(1);p.setBackgroundColor(Color.BLACK);p.setPadding(dp(12),dp(8),dp(12),dp(8));return p;}
  int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
  void showPage(LinearLayout p){
   for(java.util.Map.Entry<LinearLayout,Button> entry:sheetTabs.entrySet()){
-   boolean selected=entry.getKey()==p;
+   boolean selected=entry.getKey()==p||(entry.getKey()==projectFilePage&&(p==quantityPage||p==documentsPage))||(entry.getKey()==planPage&&(p==measurePage||p==segmentPage||p==objectPage||p==voicePage));
    Button tab=entry.getValue();
    tab.setSelected(selected);
    tab.setBackground(editorShape(selected?0xff28564c:0xff202827,10));
@@ -4713,21 +4720,20 @@ public class MainActivity extends Activity {
  projectHeader.setMaxLines(2);
  projectHeader.setEllipsize(android.text.TextUtils.TruncateAt.END);
  header.addView(projectHeader,new LinearLayout.LayoutParams(0,-2,1));
- toolsMenu=new Button(this);
- toolsMenu.setAllCaps(false);
- toolsMenu.setText("Werkzeuge");styleEditorButton(toolsMenu,false);compactToolIcon(toolsMenu,"Werkzeuge","menu");
- header.addView(toolsMenu);
- toolsMenu.setOnClickListener(v->showTools());
+ projectFilePage=page();longitudinalPage=page();
  LinearLayout tabs=new LinearLayout(this);shell.addView(tabs);
- addSheetTab(tabs,"Trasse",planPage);
+ addSheetTab(tabs,"Zeichnungsebene",planPage);
  addSheetTab(tabs,"Regelprofil",profilePage);
- addSheetTab(tabs,"Mengen",quantityPage);
+ addSheetTab(tabs,"Längsschnitt",longitudinalPage);
+ sheetTabs.get(longitudinalPage).setOnClickListener(v->showLongitudinalProfile());
+ addSheetTab(tabs,"Projektakte",projectFilePage);
+ buildProjectFile();
  body=new LinearLayout(this);shell.addView(body,new LinearLayout.LayoutParams(-1,0,1));
  LinearLayout dock=new LinearLayout(this);dock.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
  dock.setBackgroundColor(Color.BLACK);dock.setPadding(dp(8),dp(4),dp(8),dp(4));shell.addView(dock);
  ImageButton assistant=new ImageButton(this);assistant.setImageResource(android.R.drawable.ic_btn_speak_now);assistant.setBackground(editorShape(0xff202827,12));assistant.setColorFilter(Color.WHITE);
  assistant.setContentDescription("Sprachassistent starten; lange drücken für Assistent");
- header.addView(assistant,header.indexOfChild(toolsMenu),new LinearLayout.LayoutParams(dp(48),dp(48)));
+ header.addView(assistant,new LinearLayout.LayoutParams(dp(48),dp(48)));
  assistant.setOnClickListener(v->startDictation());
  assistant.setOnLongClickListener(v->{showPage(voicePage);return true;});
  Button cloudButton=actionButtonSingle(dock,"Cloud",()->openCloud());compactToolIcon(cloudButton,"Cloud","cloud");android.graphics.drawable.Drawable cloudIcon=cloudButton.getCompoundDrawables()[1];cloudButton.setCompoundDrawables(cloudIcon,null,null,null);cloudButton.setCompoundDrawablePadding(dp(6));cloudButton.setMinHeight(dp(48));LinearLayout.LayoutParams cloudParams=new LinearLayout.LayoutParams(dp(96),dp(48));cloudParams.setMargins(0,0,dp(8),0);cloudButton.setLayoutParams(cloudParams);
@@ -4741,6 +4747,7 @@ public class MainActivity extends Activity {
  overviewAction(planPage,"Trassenvergleich","sections",()->showGpsTrackComparison());
  overviewAction(planPage,"Zeichnungsunterlage – PDF / Foto","image",()->chooseRouteUnderlay());
  overviewAction(planPage,"Schachtscheine","map",()->showUtilitySheets());
+ addDrawingTools();
  routePreviewBox=page();planPage.addView(routePreviewBox);
  routeSummary=sheetText("",15,false);planPage.addView(routeSummary);
  LinearLayout actions=new LinearLayout(this);planPage.addView(actions);
