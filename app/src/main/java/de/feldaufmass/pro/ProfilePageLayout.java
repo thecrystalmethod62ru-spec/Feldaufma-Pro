@@ -54,7 +54,7 @@ final class ProfilePageLayout {
    soleBeddingSlider(index,sole);
    if(i+1<steppedDraft.soles.size())transitionSlider(i);
   }
-  TextView totals=parameterRow(soleControls,"Aushub je Meter gesamt");
+  TextView totals=parameterRow(soleControls,"Aushub pro lfd. m gesamt");
   totals.setText(String.format(java.util.Locale.GERMANY,"%.3f m³",steppedDraft.area()));
  }
  private void soleBeddingSlider(int index,SteppedTrenchGeometry.Sole sole){
@@ -556,7 +556,7 @@ final class ProfilePageLayout {
   TextView key=sheetText(name,11,false);key.setTextColor(0xffd0d5d5);
   TextView value=sheetText("—",11,true);value.setTextColor(Color.WHITE);value.setGravity(android.view.Gravity.END);
   row.addView(key,new LinearLayout.LayoutParams(0,-2,1));value.setMaxLines(2);value.setEllipsize(android.text.TextUtils.TruncateAt.END);row.addView(value,new LinearLayout.LayoutParams(0,-2,1));
-  TextView arrow=sheetText("›",14,true);arrow.setTextColor(0xff28d5c7);arrow.setGravity(android.view.Gravity.CENTER);row.addView(arrow,new LinearLayout.LayoutParams(dp(12),-2));
+  // Parameter rows display values; dedicated sliders and radial actions handle editing.
   parent.addView(row,new LinearLayout.LayoutParams(-1,dp(name.equals("Oberbau")?32:21)));
   View rule=new View(context);rule.setBackgroundColor(0xff263b3d);parent.addView(rule,new LinearLayout.LayoutParams(-1,dp(1)));
   return value;
