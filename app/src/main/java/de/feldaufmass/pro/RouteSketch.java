@@ -66,6 +66,18 @@ final class RouteSketch extends View {
   if(heldSingle!=null){heldSingle.point.set(originalSingle);heldSingle=null;invalidate();}
  }
  final ArrayList<Vertex> vertices=new ArrayList<>();
+ private java.util.List<StationedUtility> stationedUtilities=java.util.Collections.emptyList();
+ private JSONObject pendingUtilityData;
+ java.util.List<StationedUtility> stationedUtilities(){return stationedUtilities;}
+ void setStationedUtilities(java.util.List<StationedUtility> next){
+  StationedUtilityCodec.validate(next,measuredLength());
+  stationedUtilities=java.util.Collections.unmodifiableList(new java.util.ArrayList<>(next));
+  pendingUtilityData=null;
+  if(changed!=null)changed.run();
+  invalidate();
+ }
+ boolean hasUnresolvedStationedUtilities(){return pendingUtilityData!=null;}
+
  private final ArrayList<PointF> stroke=new ArrayList<>();
  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
  boolean editable,dimensioning;
@@ -86,7 +98,11 @@ final class RouteSketch extends View {
   try{
    JSONArray rows=new JSONArray(data);
    for(int i=0;i<rows.length();i++){
-    if(rows.optJSONObject(i)!=null){singleObjects.add(SingleObject.decode(rows.getJSONObject(i)));continue;}
+    JSONObject object=rows.optJSONObject(i);
+    if(object!=null){
+     if(object.has(StationedUtilityCodec.KEY)){pendingUtilityData=object;continue;}
+     singleObjects.add(SingleObject.decode(object));continue;
+    }
     JSONArray row=rows.getJSONArray(i);
     Vertex v=new Vertex(new PointF((float)row.getDouble(0),(float)row.getDouble(1)),row.optDouble(2,Double.NaN));
     v.hasStoredId=row.opt(3) instanceof String && !row.optString(3).trim().isEmpty();
@@ -97,6 +113,10 @@ final class RouteSketch extends View {
     vertices.add(v);
    }
   }catch(JSONException e){vertices.clear();singleObjects.clear();}
+  if(pendingUtilityData!=null){
+   try{stationedUtilities=StationedUtilityCodec.read(pendingUtilityData,measuredLength());pendingUtilityData=null;}
+   catch(JSONException|IllegalArgumentException ex){android.util.Log.w("RouteSketch","Stationierte Leitungen benötigen Prüfung",ex);}
+  }
   setContentDescription("Trassenskizze");
  }
  String encode(){
@@ -111,6 +131,15 @@ final class RouteSketch extends View {
     rows.put(row);
    }
    for(SingleObject o:singleObjects)rows.put(new org.json.JSONObject().put("singleObject",o.type).put("x",(double)o.point.x).put("y",(double)o.point.y));
+   if(pendingUtilityData!=null)rows.put(pendingUtilityData);
+   else if(!stationedUtilities.isEmpty()){
+    JSONObject utilityData=new JSONObject();
+    // Preserve absolute stations even when an edited route temporarily becomes shorter.
+    double bound=0;
+    for(StationedUtility utility:stationedUtilities)for(StationedUtility.Span span:utility.spans)bound=Math.max(bound,span.to);
+    StationedUtilityCodec.write(utilityData,stationedUtilities,Math.max(bound,Double.isFinite(measuredLength())?measuredLength():0));
+    rows.put(utilityData);
+   }
   }catch(JSONException e){throw new IllegalStateException(e);}
   return rows.toString();
  }
