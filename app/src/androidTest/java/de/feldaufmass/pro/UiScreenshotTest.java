@@ -97,6 +97,21 @@ public class UiScreenshotTest {
  @Test public void normalLandscape() throws Exception {editor(false,true,"03-normal-landscape");}
  @Test public void fullPortrait() throws Exception {editor(true,false,"04-full-portrait");}
  @Test public void fullLandscape() throws Exception {editor(true,true,"05-full-landscape");}
+ private android.widget.SeekBar findDimensionSlider(android.view.View view,String label){
+  if(view instanceof android.widget.SeekBar&&label.equals(String.valueOf(view.getContentDescription()))&&view.isShown())return (android.widget.SeekBar)view;
+  if(view instanceof android.view.ViewGroup){
+   android.view.ViewGroup group=(android.view.ViewGroup)view;
+   for(int i=0;i<group.getChildCount();i++){android.widget.SeekBar bar=findDimensionSlider(group.getChildAt(i),label);if(bar!=null)return bar;}
+  }
+  return null;
+ }
+ private org.json.JSONObject storedSection(MainActivity a,double from,double to){
+  try{
+   org.json.JSONArray rows=new PipeLayoutStore(a.getPreferences(0)).sections();
+   for(int i=0;i<rows.length();i++){org.json.JSONObject row=rows.getJSONObject(i);if(Math.abs(row.getDouble("from")-from)<.00001&&Math.abs(row.getDouble("to")-to)<.00001)return row;}
+  }catch(org.json.JSONException e){throw new AssertionError(e);}
+  throw new AssertionError("Section not stored: "+from+"–"+to);
+ }
  private int visibleDimensionSliders(android.view.View view){
   int count=0;
   if(view instanceof android.widget.SeekBar){
@@ -175,6 +190,37 @@ public class UiScreenshotTest {
     assertTrue("Regelprofil must remain foreground during capture",stillVisible);
     int sliders=0;for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews())if(root.hasWindowFocus())sliders+=visibleDimensionSliders(root);
     assertEquals("Both interactive trench dimension sliders must exist",2,sliders);
+   });
+   // Change A2 through its real slider, then check persistent isolation from A1 and A3.
+   final int[] sliderLocation=new int[2];
+   final int[] sliderWidth={0},sliderHeight={0};
+   final String[] otherSections=new String[2];
+   scenario.onActivity(a->{
+    android.widget.Button selected=null;
+    for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews()){
+     if(root.hasWindowFocus()){selected=visibleButton(root,"A2 · 12,60 m");if(selected!=null)break;}
+    }
+    assertNotNull("A2 section must be selectable",selected);assertTrue(selected.performClick());
+    otherSections[0]=storedSection(a,0,18.4).toString();otherSections[1]=storedSection(a,31,52.2).toString();
+   });
+   InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+   scenario.onActivity(a->{
+    android.widget.SeekBar bar=null;
+    for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews())if(root.hasWindowFocus()){bar=findDimensionSlider(root,"Breite in Metern");if(bar!=null)break;}
+    assertNotNull(bar);bar.getLocationOnScreen(sliderLocation);sliderWidth[0]=bar.getWidth();sliderHeight[0]=bar.getHeight();
+   });
+   android.app.Instrumentation inst=InstrumentationRegistry.getInstrumentation();
+   float x=sliderLocation[0]+sliderWidth[0]*.35f,y=sliderLocation[1]+sliderHeight[0]*.5f;
+   long now=android.os.SystemClock.uptimeMillis();
+   android.view.MotionEvent down=android.view.MotionEvent.obtain(now,now,android.view.MotionEvent.ACTION_DOWN,x,y,0);
+   android.view.MotionEvent up=android.view.MotionEvent.obtain(now,now+100,android.view.MotionEvent.ACTION_UP,x,y,0);
+   try{inst.sendPointerSync(down);inst.sendPointerSync(up);}finally{down.recycle();up.recycle();}
+   inst.waitForIdleSync();
+   scenario.onActivity(a->{
+    assertEquals("A1 must remain unchanged",otherSections[0],storedSection(a,0,18.4).toString());
+    assertEquals("A3 must remain unchanged",otherSections[1],storedSection(a,31,52.2).toString());
+    assertTrue("A2 width must be saved",Math.abs(storedSection(a,18.4,31).optDouble("width")-.4)>.01);
+    assertEquals("A2 depth must remain unchanged",1.0,storedSection(a,18.4,31).optDouble("depth"),.00001);
    });
   }
  }
