@@ -137,6 +137,28 @@ public class UiScreenshotTest {
    assertTrue("Regelprofil content not visible after switching tabs",visible[0]);
   }
  }
+ @androidx.test.filters.SdkSuppress(minSdkVersion=29)
+ @Test public void projectProfileOpensSharedToolbar() throws Exception {
+  try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+   scenario.onActivity(a->{a.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);a.enterProject();});
+   InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+   scenario.onActivity(a->{android.widget.Button tab=visibleButton(a.getWindow().getDecorView(),"Regelprofil");assertNotNull(tab);assertTrue(tab.performClick());});
+   boolean[] found={false};
+   for(int attempt=0;attempt<30&&!found[0];attempt++){
+    InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+    scenario.onActivity(a->{
+     for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews()){
+      if(!root.hasWindowFocus()||!visibleProfile(root))continue;
+      if(visibleButton(root,"Auswählen")==null||visibleButton(root,"Zeichnen")==null||visibleButton(root,"Bearbeiten")==null||visibleButton(root,"Maße")==null)continue;
+      found[0]=true;break;
+     }
+    });
+    if(!found[0])android.os.SystemClock.sleep(250);
+   }
+   capture("08-project-profile-toolbar");
+   assertTrue("Project Regelprofil must open with shared drawing toolbar",found[0]);
+  }
+ }
  @Test public void mainProfileRotationInsideDrawing() throws Exception {
   try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
    scenario.onActivity(a->{a.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);a.enterProject();a.showPage(a.profilePage);});
