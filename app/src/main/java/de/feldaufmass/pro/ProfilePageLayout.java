@@ -593,6 +593,8 @@ final class ProfilePageLayout {
   depthSlider.setMax(Math.max(790,(int)Math.ceil(draftDepth*100)-10));
   widthSlider.setProgress(Math.max(0,(int)Math.round(draftWidth*100)-10));
   depthSlider.setProgress(Math.max(0,(int)Math.round(draftDepth*100)-10));
+  sliderWidthValue.setText(String.format(java.util.Locale.GERMANY,"%.2f m",draftWidth));
+  sliderDepthValue.setText(String.format(java.util.Locale.GERMANY,"%.2f m",draftDepth));
   boolean multi=steppedDraft!=null&&steppedDraft.soles.size()>1;
   widthSlider.setEnabled(dimensionCommit!=null&&!multi);depthSlider.setEnabled(dimensionCommit!=null&&!multi);
   syncingSliders=false;
