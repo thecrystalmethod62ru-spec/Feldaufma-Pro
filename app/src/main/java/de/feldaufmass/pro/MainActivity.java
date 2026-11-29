@@ -1732,7 +1732,7 @@ public class MainActivity extends Activity {
    }
    java.util.function.Consumer<Boolean> openCatalog=cable->{
     UtilityCatalogDialog catalog=new UtilityCatalogDialog(this,(type,name,material,mm)->{
-     try{
+     Runnable commit=()->{try{
       double[] current=ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
       if(chosen!=selectedSection[0]||current==null||!java.util.Arrays.equals(range,current))throw new IllegalStateException("Abschnitt erneut auswählen.");
       double diameter=mm/1000.0,wall=0;
@@ -1745,7 +1745,15 @@ public class MainActivity extends Activity {
       for(PipeLayout.Pipe p:next)if(Math.hypot(p.offset-offset,p.centerHeight()-axisHeight)<(p.diameter+diameter)/2-1e-9)throw new IllegalArgumentException("Leitung überschneidet eine vorhandene Leitung.");
       next.add(new PipeLayout.Pipe(name,offset,diameter,wall,bedding));
       saveHeldProfile(fullCross,range,next);refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();
-     }catch(Exception ex){notice("Leitung: "+ex.getMessage());}
+     }catch(Exception ex){throw new IllegalStateException("Leitung: "+ex.getMessage(),ex);}};
+     LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);
+     fields.addView(sheetText(name,14,true));
+     fields.addView(sheetText(String.format(java.util.Locale.GERMANY,"Außendurchmesser: %.1f mm",mm),13,false));
+     fields.addView(sheetText(String.format(java.util.Locale.GERMANY,"Achstiefe: %.3f m",fullCross.profileDepth()-axisHeight),13,false));
+     fields.addView(sheetText(String.format(java.util.Locale.GERMANY,"Position ab Mitte: %.3f m",offset),13,false));
+     if(!profileLayout.showContextEditor(cable?"Kabel hinzufügen":"Rohrleitung hinzufügen",fields,commit,()->{})){
+      new android.app.AlertDialog.Builder(this).setTitle(cable?"Kabel hinzufügen":"Rohrleitung hinzufügen").setView(fields).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,i)->{try{commit.run();}catch(IllegalStateException ex){notice(ex.getMessage());}}).show();
+     }
     });
     if(cable)catalog.openCables();else catalog.openPipes();
    };
