@@ -7059,15 +7059,30 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    try{
     Canvas c=page.getCanvas();Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);pen.setColor(INK);pen.setTextSize(24);
     c.drawText("Regelprofil – Querschnitt",40,48,pen);pen.setTextSize(14);
-    c.drawText(String.format(java.util.Locale.GERMANY,"Station %.2f – %.2f m",from,to),40,76,pen);
+    c.drawText(String.format(java.util.Locale.GERMANY,"Station %.3f – %.3f m",from,to),40,76,pen);
     c.drawText(String.format(java.util.Locale.GERMANY,"Breite %.3f m  |  Tiefe %.3f m  |  Aushub %.3f m³",g.topWidth(),g.maxDepth(),g.volume(to-from)),40,99,pen);
     float density=getResources().getDisplayMetrics().density;
     int vw=Math.round(1111*density),vh=Math.round(630*density);
     view.measure(View.MeasureSpec.makeMeasureSpec(vw,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(vh,View.MeasureSpec.EXACTLY));
     view.layout(0,0,vw,vh);
-    c.save();c.translate(40,120);c.scale(1/density,1/density);
-    Paint background=new Paint();background.setColor(android.graphics.Color.BLACK);c.drawRect(0,0,vw,vh,background);
-    view.draw(c);c.restore();
+    // Render the dark editor profile as a high-resolution monochrome print plate.
+    // Keep the screen palette untouched; invert luminance rather than individual hues.
+    int printWidth=2222,printHeight=1260;
+    android.graphics.Bitmap plate=android.graphics.Bitmap.createBitmap(printWidth,printHeight,android.graphics.Bitmap.Config.ARGB_8888);
+    try{
+     plate.eraseColor(Color.BLACK);
+     Canvas plateCanvas=new Canvas(plate);
+     plateCanvas.scale((float)printWidth/vw,(float)printHeight/vh);
+     view.draw(plateCanvas);
+     Paint printPaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+     printPaint.setColorFilter(new android.graphics.ColorMatrixColorFilter(new float[]{
+      -.2126f,-.7152f,-.0722f,0,255,
+      -.2126f,-.7152f,-.0722f,0,255,
+      -.2126f,-.7152f,-.0722f,0,255,
+      0,0,0,1,0
+     }));
+     c.drawBitmap(plate,null,new android.graphics.RectF(40,120,1151,750),printPaint);
+    }finally{plate.recycle();}
     pen.setTextSize(12);pen.setColor(INK);
     String profileLegend=view.materialLegend(type);
     if(!profileLegend.isEmpty()){
