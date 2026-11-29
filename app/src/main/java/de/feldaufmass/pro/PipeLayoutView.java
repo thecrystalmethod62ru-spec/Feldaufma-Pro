@@ -88,11 +88,12 @@ public final class PipeLayoutView extends View {
         p.setColor(0xffeeeeee);c.drawLine(left,top,left,bottom,p);c.drawLine(right,top,right,bottom,p);c.drawLine(left,bottom,right,bottom,p);
         if(civilProfile){
             float a=left-(float)(cutLeft*scale),b=right+(float)(cutRight*scale);
-            // Keep the side soil within a local cross-section, leaving the annotation gutter black.
+            // Extend surrounding ground across the engineering sheet, without changing excavation geometry.
             // Include the actual saw-cut offsets even when they exceed the display shoulder.
             float shoulder=technicalSheet?Math.min(28*density,Math.max(12*density,(right-left)*.35f)):16*density;
-            float soilLeft=Math.max(0,Math.min(a,left-shoulder));
-            float soilRight=Math.min(getWidth(),Math.max(b,right+shoulder));
+            float soilLeft=technicalSheet?Math.min(a,6*density):Math.max(0,Math.min(a,left-shoulder));
+            float soilRight=technicalSheet?Math.max(b,getWidth()-6*density):Math.min(getWidth(),Math.max(b,right+shoulder));
+            soilLeft=Math.max(0,soilLeft);soilRight=Math.min(getWidth(),soilRight);
             texture(c,soilLeft,top,left,bottom,ProfileMaterialRenderer.Pattern.NATIVE_SOIL);texture(c,right,top,soilRight,bottom,ProfileMaterialRenderer.Pattern.NATIVE_SOIL);
             float deckBottom=top+(float)(Math.min(depth,deck)*scale),baseBottom=top+(float)(Math.min(depth,deck+base)*scale);
             texture(c,soilLeft,top,a,deckBottom,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);texture(c,b,top,soilRight,deckBottom,asphaltProfile?ProfileMaterialRenderer.Pattern.ASPHALT:ProfileMaterialRenderer.Pattern.GRAVEL);
