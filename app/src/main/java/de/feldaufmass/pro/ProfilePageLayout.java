@@ -326,7 +326,7 @@ final class ProfilePageLayout {
   parameterRows.addView(fillButton,new LinearLayout.LayoutParams(-1,dp(40)));
   parameterRows.addView(addSole,new LinearLayout.LayoutParams(-1,dp(36)));
   soleControls=new LinearLayout(context);soleControls.setOrientation(LinearLayout.VERTICAL);parameterRows.addView(soleControls,new LinearLayout.LayoutParams(-1,-2));
-  addSole.setOnClickListener(v->{if(steppedDraft==null)return;java.util.List<SteppedTrenchGeometry.Sole> rows=new java.util.ArrayList<>(steppedDraft.soles);SteppedTrenchGeometry.Sole last=rows.get(rows.size()-1);rows.add(new SteppedTrenchGeometry.Sole(last.width,last.depth));commitSoles(rows);});
+  addSole.setOnClickListener(v->{if(steppedDraft==null)return;java.util.List<SteppedTrenchGeometry.Sole> rows=new java.util.ArrayList<>(steppedDraft.soles);SteppedTrenchGeometry.Sole last=rows.get(rows.size()-1);SteppedTrenchGeometry.Sole added=new SteppedTrenchGeometry.Sole(last.width,last.depth);rows.add(added);expandedSoleId=added.id;commitSoles(rows);});
   TextView widthValue=sliderWidthValue,depthValue=sliderDepthValue;
   TextView pipeValue=parameterRow(parameterRows,"Leitungsdimensionen"),bedValue=parameterRow(parameterRows,"Bettung"),surfaceValue=parameterRow(parameterRows,"Oberbau");
   Runnable refreshValues=()->{
