@@ -124,6 +124,21 @@ public class UiScreenshotTest {
   }
   return count;
  }
+ private android.view.View visibleByDescription(android.view.View view,String description){
+  if(view.isShown()&&description.contentEquals(view.getContentDescription()==null?"":view.getContentDescription()))return view;
+  if(view instanceof android.view.ViewGroup){android.view.ViewGroup group=(android.view.ViewGroup)view;for(int i=0;i<group.getChildCount();i++){android.view.View found=visibleByDescription(group.getChildAt(i),description);if(found!=null)return found;}}
+  return null;
+ }
+ private long profileArea(android.view.View view){
+  long area=0;
+  if(view instanceof PipeLayoutView){android.graphics.Rect rect=new android.graphics.Rect();if(view.isShown()&&view.getGlobalVisibleRect(rect))area=(long)rect.width()*rect.height();}
+  if(view instanceof android.view.ViewGroup){android.view.ViewGroup group=(android.view.ViewGroup)view;for(int i=0;i<group.getChildCount();i++)area=Math.max(area,profileArea(group.getChildAt(i)));}
+  return area;
+ }
+ private android.view.View focusedRoot(){
+  for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews())if(root.hasWindowFocus())return root;
+  throw new AssertionError("Focused window missing");
+ }
  private boolean visibleProfile(android.view.View view){
   if(view instanceof PipeLayoutView){
    android.graphics.Rect bounds=new android.graphics.Rect();
@@ -182,6 +197,31 @@ public class UiScreenshotTest {
    }
    assertTrue("Regelprofil content not visible after switching tabs",visible[0]);
    capture(name);
+   final long[] expandedArea={0};
+   scenario.onActivity(a->{
+    android.view.View root=focusedRoot();
+    expandedArea[0]=profileArea(root);assertTrue("Drawing must be visible",expandedArea[0]>0);
+    android.view.View toggle=visibleByDescription(root,"Grabenparameter und Abschnitte ausblenden");
+    assertNotNull("Common collapse control",toggle);assertTrue(toggle.performClick());
+   });
+   InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+   scenario.onActivity(a->{
+    android.view.View root=focusedRoot();
+    assertEquals("Both dimension sliders hidden",0,visibleDimensionSliders(root));
+    assertNull("Section selection hidden",visibleButton(root,"A2 · 12,60 m"));
+    assertTrue("Drawing must gain actual area",profileArea(root)>expandedArea[0]);
+   });
+   capture(name+"-collapsed");
+   scenario.onActivity(a->{
+    android.view.View toggle=visibleByDescription(focusedRoot(),"Grabenparameter und Abschnitte einblenden");
+    assertNotNull("Common restore control",toggle);assertTrue(toggle.performClick());
+   });
+   InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+   scenario.onActivity(a->{
+    android.view.View root=focusedRoot();
+    assertEquals("Both dimension sliders restored",2,visibleDimensionSliders(root));
+    assertNotNull("Section selection restored",visibleButton(root,"A2 · 12,60 m"));
+   });
    scenario.onActivity(a->{
     boolean stillVisible=false;
     for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews()){
