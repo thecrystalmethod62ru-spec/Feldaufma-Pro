@@ -5801,6 +5801,26 @@ public class MainActivity extends Activity {
   String overlap=mainOverlapNotice(new RouteSketch(this,routeData()));if(!overlap.isEmpty())basis+="; "+overlap;
   csvRow(out,name,"Haupttrasse","Aushub – geometrisch",0,l,l,sectional?n:w,sectional?n:d,trench[1],"m³",basis);
   csvRow(out,name,"Haupttrasse","Grundfläche",0,l,l,sectional?n:w,n,trench[0],"m²",basis+"; Bezugsfläche, nicht addieren");
+  try{
+   org.json.JSONArray profiles=new PipeLayoutStore(getPreferences(0)).sections();
+   mainTrenchQuantities(l,w,d,profiles,projectSlopeAngle());
+   for(int i=0;i<profiles.length();i++){
+    org.json.JSONObject row=profiles.getJSONObject(i);
+    if(!row.has(SteppedProfileCodec.KEY))continue;
+    double from=row.getDouble("from"),to=row.getDouble("to"),len=to-from;
+    SteppedTrenchGeometry g=SteppedProfileCodec.read(row);
+    for(SteppedTrenchGeometry.SoleQuantity q:g.quantities(len)){
+     String label="Sohle "+(q.index+1);
+     csvRow(out,name,"Grabensohle",label+" – Aushub",from,to,len,q.width,q.depth,q.totalVolume,"m³","Teilmenge Haupttrasse; inklusive zugeordneter Böschungen und Übergänge");
+     csvRow(out,name,"Grabensohle",label+" – Sohlfläche",from,to,len,q.width,q.depth,q.soleArea,"m²","Horizontale Sohlfläche; nicht zur Grundfläche addieren");
+     csvRow(out,name,"Bettung",label,from,to,len,q.width,g.soles.get(q.index).bedding,q.beddingVolume,"m³","Rechteckiger Bettungsstreifen ohne Rohrabzüge; nicht zum Aushub addieren");
+     if(q.outerSlopeVolume>0)csvRow(out,name,"Aushubdetail",label+" – Außenböschung",from,to,len,n,n,q.outerSlopeVolume,"m³","Bereits in Sohlenaushub enthalten");
+    }
+    for(int j=0;j<g.transitionAngles.size();j++){
+     csvRow(out,name,"Aushubdetail","Übergang S"+(j+1)+" → S"+(j+2),from,to,len,g.transitionRun(j),n,len*g.transitionArea(j),"m³","Winkel "+csvNumber(g.transitionAngles.get(j))+"°; bereits im Aushub enthalten");
+    }
+   }
+  }catch(Exception ex){csvRow(out,name,"Grabensohle","Detailmengen nicht verfügbar",n,n,n,n,n,n,"","Profilmaße prüfen");}
   double cutArea=currentCutArea();
   csvRow(out,name,"Haupttrasse","Fläche mit Nachschnitt",0,l,l,n,n,cutArea,"m²",Double.isFinite(cutArea)?"Abschnittsbreiten berücksichtigt; alternative Bezugsfläche, nicht zusätzlich zur Grundfläche":"Nachschnittmaße oder Abschnittsgrenzen prüfen");
   for(int j=0;j<segments.length();j++){
@@ -6671,6 +6691,14 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   org.json.JSONArray sheets=utilitySheets();for(int i=0;i<sheets.length();i++)body.append("\nSchachtschein · ").append(sheets.getJSONObject(i).optString("name"));
   for(int i=0;i<documents.length();i++)body.append("\nUnterlage · ").append(documents.getJSONObject(i).optString("name"));
   if(elevationPoints().length()>0)body.append("\n\n").append(elevationReport());
+  org.json.JSONArray profiles=new PipeLayoutStore(getPreferences(0)).sections();
+  for(int i=0;i<profiles.length();i++){
+   org.json.JSONObject row=profiles.getJSONObject(i);
+   if(!row.has(SteppedProfileCodec.KEY))continue;
+   SteppedTrenchGeometry g=SteppedProfileCodec.read(row);
+   body.append(String.format(java.util.Locale.GERMANY,"\n\nRegelprofil – Station %.2f bis %.2f m\nAußenböschung links %.0f° / rechts %.0f°",row.getDouble("from"),row.getDouble("to"),g.leftAngle,g.rightAngle));
+   for(int j=0;j<g.transitionAngles.size();j++)body.append(String.format(java.util.Locale.GERMANY,"\nÜbergang S%d → S%d: %.0f° · Breite %.3f m",j+1,j+2,g.transitionAngles.get(j),g.transitionRun(j)));
+  }
   return dailyTextPdf(pdf,next,"Projektdaten und Mengen",body.toString(),null);
  }
  String reportMeasure(double value){
