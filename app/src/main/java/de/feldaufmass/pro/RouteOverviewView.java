@@ -20,6 +20,8 @@ final class RouteOverviewView extends View {
  private float lastX,lastY;
  private final android.view.ScaleGestureDetector pinch;
  private final android.view.GestureDetector taps;
+ private final ArrayList<List<PointF>> branches=new ArrayList<>();
+ private String branchWarning="";
  private int selected=-1;
  private IntConsumer selection;
  RouteOverviewView(Context context){
@@ -45,12 +47,42 @@ final class RouteOverviewView extends View {
  @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){super.onSizeChanged(w,h,oldw,oldh);clampPan();}
 
  void bind(List<RouteSketch.Vertex> vertices,int selected,IntConsumer selection){
-  boolean geometryChanged=points.size()!=vertices.size();
-  if(!geometryChanged)for(int i=0;i<points.size();i++){PointF a=points.get(i),b=vertices.get(i).point;if(a.x!=b.x||a.y!=b.y){geometryChanged=true;break;}}
+  ArrayList<PointF> next=new ArrayList<>();for(RouteSketch.Vertex v:vertices)next.add(new PointF(v.point.x,v.point.y));
+  if(!points.equals(next)){zoom=1;panX=panY=0;}
+  points.clear();points.addAll(next);branches.clear();branchWarning="";this.selected=selected;this.selection=selection;invalidate();
+ }
+ void bind(RouteSketch route,int selected,IntConsumer selection){
+  ArrayList<PointF> next=new ArrayList<>();
+  ArrayList<List<PointF>> nextBranches=new ArrayList<>();
+  branchWarning="";
+  for(RouteSketch.Vertex v:route.vertices)next.add(new PointF(v.point.x,v.point.y));
+  try{
+   List<RouteBranch> stored=new RouteBranchStore(((android.app.Activity)getContext()).getPreferences(0)).load();
+   if(!stored.isEmpty()){
+    if(!DxfExport.metricAvailable(route))branchWarning="Abzweige: Maße fehlen";
+    else{
+     DxfExport model=new DxfExport(new java.io.StringWriter(),route,true);
+     for(RouteBranch branch:stored){
+      try{
+       ArrayList<PointF> line=new ArrayList<>();
+       for(double[] q:branch.vertices(model.vertices)){
+        if(!Float.isFinite((float)q[0])||!Float.isFinite((float)q[1]))throw new IllegalArgumentException("Koordinaten");
+        line.add(new PointF((float)q[0],(float)-q[1]));
+       }
+       nextBranches.add(line);
+      }catch(IllegalArgumentException ex){branchWarning="Abzweige: Lage prüfen";}
+     }
+     if(!nextBranches.isEmpty()){
+      next.clear();for(double[] q:model.vertices)next.add(new PointF((float)q[0],(float)-q[1]));
+     }
+    }
+   }
+  }catch(Exception ex){branchWarning="Abzweige: Daten prüfen";}
+  boolean geometryChanged=!points.equals(next)||!branches.equals(nextBranches);
   if(geometryChanged){zoom=1;panX=panY=0;}
-  points.clear();for(RouteSketch.Vertex v:vertices)points.add(new PointF(v.point.x,v.point.y));
+  points.clear();points.addAll(next);branches.clear();branches.addAll(nextBranches);
   this.selected=selected;this.selection=selection;
-  setContentDescription(selected<0?"Trassenübersicht":"Trassenübersicht, Abschnitt A"+(selected+1));invalidate();
+  setContentDescription((selected<0?"Trassenübersicht":"Trassenübersicht, Abschnitt A"+(selected+1))+(branchWarning.isEmpty()?"":", "+branchWarning));invalidate();
  }
  @Override protected void onDraw(Canvas c){
   super.onDraw(c);screen.clear();
@@ -59,10 +91,17 @@ final class RouteOverviewView extends View {
   if(points.size()<2){c.drawText("Keine Trasse",w/2,h/2,p);return;}
   float minX=Float.POSITIVE_INFINITY,minY=minX,maxX=Float.NEGATIVE_INFINITY,maxY=maxX;
   for(PointF q:points){minX=Math.min(minX,q.x);maxX=Math.max(maxX,q.x);minY=Math.min(minY,q.y);maxY=Math.max(maxY,q.y);}
+  for(List<PointF> line:branches)for(PointF q:line){minX=Math.min(minX,q.x);maxX=Math.max(maxX,q.x);minY=Math.min(minY,q.y);maxY=Math.max(maxY,q.y);}
   float dx=maxX-minX,dy=maxY-minY;
   float scale=Math.min(Math.max(1,w-2*pad)/Math.max(dx,0.00001f),Math.max(1,h-2*pad)/Math.max(dy,0.00001f));
   scale*=zoom;
   for(PointF q:points)screen.add(new PointF(w/2+panX+(q.x-(minX+maxX)/2)*scale,h/2+panY+(q.y-(minY+maxY)/2)*scale));
+  p.setStrokeWidth(1.7f*density);p.setColor(0xff607b79);
+  for(List<PointF> line:branches)for(int i=1;i<line.size();i++){
+   PointF a=line.get(i-1),b=line.get(i);
+   c.drawLine(w/2+panX+(a.x-(minX+maxX)/2)*scale,h/2+panY+(a.y-(minY+maxY)/2)*scale,w/2+panX+(b.x-(minX+maxX)/2)*scale,h/2+panY+(b.y-(minY+maxY)/2)*scale,p);
+  }
+  if(!branchWarning.isEmpty()){p.setColor(0xffffcf73);p.setTextSize(8*density);c.drawText(branchWarning,w/2,h-2*density,p);}
   p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(1.7f*density);p.setColor(0xff607b79);
   for(int i=1;i<screen.size();i++){PointF a=screen.get(i-1),b=screen.get(i);c.drawLine(a.x,a.y,b.x,b.y,p);}
   if(selected>=0&&selected+1<screen.size()){PointF a=screen.get(selected),b=screen.get(selected+1);p.setStrokeWidth(3.2f*density);p.setColor(0xff28d5c7);c.drawLine(a.x,a.y,b.x,b.y,p);}
