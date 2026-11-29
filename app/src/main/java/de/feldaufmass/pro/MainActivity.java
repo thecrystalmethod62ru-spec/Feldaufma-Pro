@@ -6497,7 +6497,7 @@ public class MainActivity extends Activity {
   }
   return result;
  }
- String fillMaterialReport(JSONArray rows)throws org.json.JSONException{
+ String fillMaterialReport(JSONArray rows,java.util.List<StationedUtility> utilities)throws org.json.JSONException{
   StringBuilder detail=new StringBuilder();
   java.util.Map<String,Double> total=new java.util.LinkedHashMap<>();
   java.util.Map<String,Double> netTotal=new java.util.LinkedHashMap<>();
@@ -6513,7 +6513,7 @@ public class MainActivity extends Activity {
    java.util.Map<String,java.util.List<FillLayerOrder.Layer>> stacks=new java.util.LinkedHashMap<>();
    for(SteppedTrenchGeometry.Sole sole:geometry.soles)stacks.put(sole.id,FillSectionCodec.readSole(row,sole.id));
    FillMaterialQuantities.Result q=FillMaterialQuantities.calculate(geometry,stacks,to-from);
-   FillNetQuantities.Result net=FillNetQuantities.calculate(geometry,stacks,PipeLayoutStore.decode(row.getJSONArray("pipes").toString()),to-from);
+   FillNetQuantities.Result net=FillNetQuantities.calculateStationed(geometry,stacks,PipeLayoutStore.decode(row.getJSONArray("pipes").toString()),from,to,utilities);
    unresolved+=net.unresolved.size();
    for(java.util.Map.Entry<String,Double> e:net.total.entrySet())netTotal.merge(e.getKey(),e.getValue(),Double::sum);
    configured=true;unassigned+=q.unassignedVolume;
@@ -6548,7 +6548,7 @@ public class MainActivity extends Activity {
   RouteSketch route=new RouteSketch(this,routeData());double measured=route.measuredLength();
   String overlap=mainOverlapNotice(route);
   try{if(l>0&&w>0&&d>0)basic+=steppedQuantityReport(l,w,d,projectSlopeAngle(),new PipeLayoutStore(getPreferences(0)).sections());}catch(Exception ex){basic+="\nSohlendetailmengen nicht verfügbar.";}
-  try{basic+=fillMaterialReport(new PipeLayoutStore(getPreferences(0)).sections());}catch(Exception ex){basic+="\nGrabenverfüllung: Schichtaufbau oder Abschnittsmaße prüfen.";}
+  try{basic+=fillMaterialReport(new PipeLayoutStore(getPreferences(0)).sections(),route.stationedUtilities());}catch(Exception ex){basic+="\nGrabenverfüllung: Schichtaufbau oder Abschnittsmaße prüfen.";}
   try{
    UtilityProtectionQuantities protection=UtilityProtectionQuantities.calculate(route.stationedUtilities());
    if(protection.bandMetres>0||protection.platePieces>0||protection.unresolvedUtilities>0||route.hasUnresolvedStationedUtilities()){
