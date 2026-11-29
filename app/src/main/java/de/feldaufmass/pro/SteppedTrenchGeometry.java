@@ -9,9 +9,13 @@ import java.util.List;
  */
 final class SteppedTrenchGeometry {
     static final class Sole {
+        final String id;
         final double width, depth, bedding;
         Sole(double width,double depth){this(width,depth,0);}
-        Sole(double width,double depth,double bedding){
+        Sole(double width,double depth,double bedding){this(java.util.UUID.randomUUID().toString(),width,depth,bedding);}
+        Sole(String id,double width,double depth,double bedding){
+            if(id==null||id.trim().isEmpty())throw new IllegalArgumentException("Ungültige Sohlen-ID");
+            this.id=id;
             if(!Double.isFinite(width)||width<=0||!Double.isFinite(depth)||depth<=0)
                 throw new IllegalArgumentException("Ungültige Sohlenmaße");
             if(!Double.isFinite(bedding)||bedding<0||bedding>depth)throw new IllegalArgumentException("Ungültige Bettungsstärke");
@@ -22,6 +26,8 @@ final class SteppedTrenchGeometry {
     final double leftAngle,rightAngle;
     SteppedTrenchGeometry(List<Sole> soles,double leftAngle,double rightAngle){
         if(soles==null||soles.isEmpty()||soles.contains(null))throw new IllegalArgumentException("Mindestens eine Sohle erforderlich");
+        java.util.HashSet<String> ids=new java.util.HashSet<>();
+        for(Sole sole:soles)if(!ids.add(sole.id))throw new IllegalArgumentException("Doppelte Sohlen-ID");
         this.soles=Collections.unmodifiableList(new ArrayList<>(soles));
         TrenchGeometry.sideRun(0,leftAngle);TrenchGeometry.sideRun(0,rightAngle);
         this.leftAngle=leftAngle;this.rightAngle=rightAngle;
