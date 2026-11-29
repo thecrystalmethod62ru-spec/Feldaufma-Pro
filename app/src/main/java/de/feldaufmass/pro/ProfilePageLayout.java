@@ -17,7 +17,7 @@ final class ProfilePageLayout {
  final android.widget.FrameLayout crossFrame;
  final LinearLayout overviewPanel;
  final ScrollView profileInfoScroll;
- Button profileEdit,editSectionProfile,baseSettings,applyProfile;
+ Button profileEdit,editSectionProfile,baseSettings,applyProfile,fillButton;
  Button[] fullButtons;
  private Button standardCard,sectionCard,moreActions;
  private Runnable templateMenu;
@@ -258,6 +258,8 @@ final class ProfilePageLayout {
    public void onStopTrackingTouch(android.widget.SeekBar seek){if(slopeCommit!=null)slopeCommit.accept(fullCross.slopeAngle());}
   });
   addSole=new Button(context);configureAction(addSole);addSole.setText("+ Sohle hinzufügen");addSole.setTextColor(0xff28d5c7);addSole.setBackground(WorkspaceStyle.panelGlow(context));addSole.setEnabled(false);
+  fillButton=new Button(context);configureAction(fillButton);fillButton.setText("Grabenverfüllung");fillButton.setTextColor(0xff28d5c7);fillButton.setBackground(WorkspaceStyle.panelGlow(context));fillButton.setEnabled(false);
+  parameterRows.addView(fillButton,new LinearLayout.LayoutParams(-1,dp(40)));
   parameterRows.addView(addSole,new LinearLayout.LayoutParams(-1,dp(36)));
   soleControls=new LinearLayout(context);soleControls.setOrientation(LinearLayout.VERTICAL);parameterRows.addView(soleControls,new LinearLayout.LayoutParams(-1,-2));
   addSole.setOnClickListener(v->{if(steppedDraft==null)return;java.util.List<SteppedTrenchGeometry.Sole> rows=new java.util.ArrayList<>(steppedDraft.soles);SteppedTrenchGeometry.Sole last=rows.get(rows.size()-1);rows.add(new SteppedTrenchGeometry.Sole(last.width,last.depth));commitSoles(rows);});
@@ -289,7 +291,7 @@ final class ProfilePageLayout {
   profileMaterial.setVisibility(View.GONE);
   parameterRows.setOnClickListener(v->{if(profileEdit!=null)profileEdit.performClick();});
   parameterRows.setContentDescription("Grabenbreite und Grabentiefe bearbeiten");
-  for(int i=4;i<parameterRows.getChildCount();i+=2)parameterRows.getChildAt(i).setOnClickListener(v->{if(profileEdit!=null)profileEdit.performClick();});
+  for(int i=4;i<parameterRows.getChildCount();i+=2)if(parameterRows.getChildAt(i)!=fillButton&&parameterRows.getChildAt(i)!=addSole)parameterRows.getChildAt(i).setOnClickListener(v->{if(profileEdit!=null)profileEdit.performClick();});
   final LinearLayout portraitPanels=new LinearLayout(context);
   portraitPanels.setOrientation(LinearLayout.HORIZONTAL);
   final ScrollView catalogScroll=new ScrollView(context);
