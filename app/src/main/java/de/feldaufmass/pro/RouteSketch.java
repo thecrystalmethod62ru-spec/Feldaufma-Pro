@@ -414,7 +414,7 @@ final class RouteSketch extends View {
    double metres=vertices.get(i).metres;if(!Double.isFinite(metres)||metres<=0)break;
    cumulative+=metres;if(cumulative>boundaries.first()&&cumulative<boundaries.last())boundaries.add(cumulative);
   }
-  Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setTextSize(10*d);p.setStrokeWidth(d);
+  Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setTypeface(android.graphics.Typeface.MONOSPACE);p.setTextSize(11*d);p.setStrokeWidth(Math.max(.6f,.65f*d));
   java.util.ArrayList<android.graphics.RectF> occupied=new java.util.ArrayList<>();
   for(DimensionHit hit:dimensionHits)occupied.add(new android.graphics.RectF(hit.bounds));
   Double previous=null;
