@@ -33,7 +33,11 @@ final class ProfileMaterialRenderer {
             for(float k=(float)Math.floor((l+t)/step)*step;k<r+b;k+=step)c.drawLine(k-b,b,k-t,t,p);
             if(asphalt)for(float k=(float)Math.floor((l-b)/step)*step;k<r-t;k+=step)c.drawLine(k+b,b,k+t,t,p);
         }else{
-            // Backfill uses stippling only; diagonal soil hatching stays outside the excavation.
+            if(pattern==Pattern.BACKFILL){
+                p.setColor(0xff777777);
+                float hatch=9*d;for(float k=(float)Math.floor((l+t)/hatch)*hatch;k<r+b;k+=hatch)c.drawLine(k-b,b,k-t,t,p);
+                p.setColor(0xffc8c8c8);
+            }
             float step=(gravel?8f:pattern==Pattern.SAND?2.5f:5f)*d;
             for(int row=(int)Math.floor(t/step); row*step<b;row++)for(int col=(int)Math.floor(l/step);col*step<r;col++){
                 int hash=(row*73856093)^(col*19349663);hash^=hash>>>13;hash*=1274126177;
@@ -48,11 +52,11 @@ final class ProfileMaterialRenderer {
     /** Narrow cross-hatched band outside the actual excavation outline. */
     static void drawExcavationEdge(Canvas c,Paint p,android.graphics.Path outline,float d,float top,float bottom,int width,int height){
         Paint bandPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
-        bandPaint.setStyle(Paint.Style.STROKE);bandPaint.setStrokeWidth(12*d);
+        bandPaint.setStyle(Paint.Style.STROKE);bandPaint.setStrokeWidth(16*d);
         android.graphics.Path band=new android.graphics.Path();
         bandPaint.getFillPath(outline,band);
         band.op(outline,android.graphics.Path.Op.DIFFERENCE);
-        c.save();c.clipRect(0,top,width,Math.min(height,bottom+6*d));c.clipPath(band);
+        c.save();c.clipRect(0,top,width,Math.min(height,bottom+8*d));c.clipPath(band);
         bandPaint.setStyle(Paint.Style.STROKE);bandPaint.setStrokeWidth(Math.max(.5f,.55f*d));bandPaint.setColor(0xff777777);
         float step=6*d;
         for(float k=0;k<width+height;k+=step)c.drawLine(k-height,height,k,0,bandPaint);
