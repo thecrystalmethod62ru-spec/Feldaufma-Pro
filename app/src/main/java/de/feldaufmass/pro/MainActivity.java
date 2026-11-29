@@ -1399,7 +1399,7 @@ public class MainActivity extends Activity {
   LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.addView(sheetText(label,11,false),new LinearLayout.LayoutParams(0,-2,1));
   EditText field=new EditText(this);field.setSingleLine(true);field.setTextSize(11);field.setTextColor(Color.WHITE);field.setPadding(dp(4),0,dp(4),0);field.setBackground(proButtonShape(false));if(numeric)field.setInputType(8194);field.setText(value);row.addView(field,new LinearLayout.LayoutParams(dp(82),dp(32)));panel.addView(row);return field;
  }
- void showFullscreenRoute(android.app.AlertDialog editor,LinearLayout form,RouteSketch route,Spinner mode,Spinner angles,LinearLayout historyBar,Runnable openObjects,LinearLayout underlayControls,boolean immersiveInitially){
+ void showFullscreenRoute(android.app.AlertDialog editor,LinearLayout form,RouteSketch route,Spinner mode,Spinner angles,LinearLayout historyBar,Runnable openObjects,LinearLayout underlayControls,boolean immersiveInitially,boolean openProfileInitially){
   final boolean[] immersive={immersiveInitially};
   // Move the existing views, not a second sketch: unsaved data and undo history stay shared.
   View[] views={route,mode,angles,historyBar};
@@ -2035,7 +2035,7 @@ public class MainActivity extends Activity {
    }
   });
   canvasFrame.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(restoreTools.getVisibility()==View.VISIBLE){restoreTools.setX(Math.max(0,Math.min(canvasFrame.getWidth()-restoreTools.getWidth(),restoreTools.getX())));restoreTools.setY(Math.max(0,Math.min(canvasFrame.getHeight()-restoreTools.getHeight(),restoreTools.getY())));}});
-  restoreTools.setOnClickListener(v->{immersive[0]=immersiveInitially;if(!immersive[0]&&full.getWindow()!=null)androidx.core.view.WindowCompat.getInsetsController(full.getWindow(),root).show(androidx.core.view.WindowInsetsCompat.Type.systemBars());for(View bar:new View[]{headerBlock,viewTabs,sectionStrip})bar.setVisibility(View.VISIBLE);save.setVisibility(landscapeSections[0]?View.VISIBLE:View.GONE);tools.setVisibility(profilePage.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);if(profilePage.getVisibility()!=View.VISIBLE){layerPanel.setVisibility(View.VISIBLE);portraitPanels.setVisibility(View.VISIBLE);}else{sectionStrip.setVisibility(View.GONE);portraitPanels.setVisibility(View.GONE);}rotateScreen.bringToFront();restoreTools.setVisibility(View.GONE);floatingSave.setVisibility(View.GONE);});
+  restoreTools.setOnClickListener(v->{immersive[0]=immersiveInitially;if(!immersive[0]&&full.getWindow()!=null)androidx.core.view.WindowCompat.getInsetsController(full.getWindow(),root).show(androidx.core.view.WindowInsetsCompat.Type.systemBars());for(View bar:new View[]{headerBlock,viewTabs,sectionStrip})bar.setVisibility(View.VISIBLE);save.setVisibility(landscapeSections[0]?View.VISIBLE:View.GONE);tools.setVisibility(View.VISIBLE);if(profilePage.getVisibility()!=View.VISIBLE){layerPanel.setVisibility(View.VISIBLE);portraitPanels.setVisibility(View.VISIBLE);}else{sectionStrip.setVisibility(View.GONE);portraitPanels.setVisibility(View.GONE);}rotateScreen.bringToFront();restoreTools.setVisibility(View.GONE);floatingSave.setVisibility(View.GONE);});
   full.setContentView(root);
   final java.util.function.Consumer<Runnable> priorPointAction=route.savedPointAction;
   route.savedPointAction=destination->new android.app.AlertDialog.Builder(this).setTitle("Zeichnung speichern").setMessage("Für Foto oder GPS wird die aktuelle Zeichnung zuerst gespeichert.").setNegativeButton("Abbrechen",null).setPositiveButton("Speichern und öffnen",(dialog,which)->{if(!editor.isShowing())return;editor.getButton(-1).performClick();if(!editor.isShowing()){full.dismiss();new android.os.Handler(android.os.Looper.getMainLooper()).post(destination);}}).show();
@@ -2064,6 +2064,7 @@ public class MainActivity extends Activity {
    });
   }
   full.show();
+  if(openProfileInitially)profileTab.performClick();
   // Preserve the current orientation on entry; the orientation selector controls subsequent changes.
   if(window!=null){window.setLayout(-1,-1);androidx.core.view.WindowInsetsControllerCompat c=androidx.core.view.WindowCompat.getInsetsController(window,root);c.setSystemBarsBehavior(androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);if(immersive[0])c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars());else c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars());androidx.core.view.ViewCompat.requestApplyInsets(root);}
  }
@@ -2087,7 +2088,8 @@ public class MainActivity extends Activity {
    }).show();
  }
  void editRoute(boolean measure){editRoute(measure,false);}
- void editRoute(boolean measure,boolean startFullscreen){
+ void editRoute(boolean measure,boolean startFullscreen){editRoute(measure,startFullscreen,false);}
+ void editRoute(boolean measure,boolean startFullscreen,boolean openProfileInitially){
   LinearLayout form=page();
   ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(form);
   RouteSketch route=new RouteSketch(this,routeData());route.editable=true;route.darkPreview=true;route.bindDimensionProject(activeProject);route.setIndependentGpsTrack(gpsTrack());route.setImportedGpsReference(importedGpsReference());route.setVisibleLayers(drawingLayers());loadUtilitySheets(route);
@@ -2261,8 +2263,8 @@ public class MainActivity extends Activity {
    }
   });
   route.savedPointAction=destination->new android.app.AlertDialog.Builder(this).setTitle("Zeichnung speichern").setMessage("Für Foto oder GPS wird die aktuelle Zeichnung zuerst gespeichert.").setNegativeButton("Abbrechen",null).setPositiveButton("Speichern und öffnen",(dialog,which)->{if(!editor.isShowing())return;editor.getButton(-1).performClick();if(!editor.isShowing())route.post(destination);}).show();
-  fullscreen.setOnClickListener(v->showFullscreenRoute(editor,form,route,mode,angles,historyBar,openObjects,underlayControls[0],true));
-  if(!measure)showFullscreenRoute(editor,form,route,mode,angles,historyBar,openObjects,underlayControls[0],startFullscreen);
+  fullscreen.setOnClickListener(v->showFullscreenRoute(editor,form,route,mode,angles,historyBar,openObjects,underlayControls[0],true,openProfileInitially));
+  if(!measure)showFullscreenRoute(editor,form,route,mode,angles,historyBar,openObjects,underlayControls[0],startFullscreen,openProfileInitially);
  }
 
  static org.json.JSONArray copyEditorObjects(String source){try{return new org.json.JSONArray(source);}catch(Exception e){throw new IllegalStateException(e);}}
@@ -5024,6 +5026,7 @@ public class MainActivity extends Activity {
  LinearLayout tabs=new LinearLayout(this);shell.addView(tabs);
  addSheetTab(tabs,"Zeichnungsebene",planPage);
  addSheetTab(tabs,"Regelprofil",profilePage);
+ sheetTabs.get(profilePage).setOnClickListener(v->editRoute(false,false,true));
  addSheetTab(tabs,"Längsschnitt",longitudinalPage);
  sheetTabs.get(longitudinalPage).setOnClickListener(v->showLongitudinalProfile());
  addSheetTab(tabs,"Projektakte",projectFilePage);
