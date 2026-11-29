@@ -71,8 +71,11 @@ public final class PipeLayoutView extends View {
         boolean technicalSheet=civilProfile&&getWidth()/density>=280&&getHeight()/density>=200;
         if(getWidth()<=0||getHeight()<=0)return;
         if(steppedProfile!=null&&steppedProfile.soles.size()>1){drawSteppedProfile(c,density,pad,technicalSheet);return;}
-        double run=civilProfile?TrenchGeometry.sideRun(depth,slopeAngle):0;
-        double leftExtent=width/2+run+cutLeft,rightExtent=width/2+run+cutRight,above=depth;
+        double leftAngle=steppedProfile==null?slopeAngle:steppedProfile.leftAngle;
+        double rightAngle=steppedProfile==null?slopeAngle:steppedProfile.rightAngle;
+        double leftRun=civilProfile?TrenchGeometry.sideRun(depth,leftAngle):0;
+        double rightRun=civilProfile?TrenchGeometry.sideRun(depth,rightAngle):0;
+        double leftExtent=width/2+leftRun+cutLeft,rightExtent=width/2+rightRun+cutRight,above=depth;
         for(PipeLayout.Pipe pipe:pipes){leftExtent=Math.max(leftExtent,-pipe.offset+pipe.diameter/2);rightExtent=Math.max(rightExtent,pipe.offset+pipe.diameter/2);above=Math.max(above,pipe.bedding+pipe.diameter);}
         float annotationGutter=technicalSheet?Math.min(96*density,getWidth()*.24f):pad;
         scale=(float)Math.min((getWidth()-pad-annotationGutter)/(leftExtent+rightExtent),(getHeight()-2*pad)/above);
@@ -81,7 +84,7 @@ public final class PipeLayoutView extends View {
         else{cx=(pad+getWidth()-annotationGutter)/2f+(float)((leftExtent-rightExtent)*scale/2);bottom=technicalSheet?(getHeight()+(float)(above*scale))/2f:getHeight()-pad;}
         if(!Float.isFinite(scale)||scale<=0)return;
         float left=cx-(float)(width*scale/2),right=cx+(float)(width*scale/2),top=bottom-(float)(depth*scale);
-        float topLeft=left-(float)(run*scale),topRight=right+(float)(run*scale);
+        float topLeft=left-(float)(leftRun*scale),topRight=right+(float)(rightRun*scale);
         android.graphics.Path trench=new android.graphics.Path();
         trench.moveTo(topLeft,top);trench.lineTo(topRight,top);trench.lineTo(right,bottom);trench.lineTo(left,bottom);trench.close();
         // Clip the fill and all layers to the same trapezoid.
@@ -135,7 +138,7 @@ public final class PipeLayoutView extends View {
             c.drawLine(soilLeft,top,soilRight,top,p);
             if(deckBottom>top)c.drawLine(soilLeft,deckBottom,soilRight,deckBottom,p);
             if(baseBottom>deckBottom)c.drawLine(soilLeft,baseBottom,soilRight,baseBottom,p);
-            if(cutLeft+cutRight>0)annotations.dimension(c,a,top-pad*.80f,b,top-pad*.80f,TrenchGeometry.topWidth(width,depth,slopeAngle)+cutLeft+cutRight);
+            if(cutLeft+cutRight>0)annotations.dimension(c,a,top-pad*.80f,b,top-pad*.80f,width+leftRun+rightRun+cutLeft+cutRight);
             // Show actual layer values, not illustrative sample dimensions.
             if(deck>0&&deckBottom>top&&(technicalSheet||deckBottom-top>=10*density))annotations.leader(c,String.format(java.util.Locale.GERMANY,"%s %.2f m",asphaltProfile?"Asphalt":"Deckschicht",Math.min(depth,deck)),right-3*density,(top+deckBottom)/2,right+12*density,top+12*density,0xffeeeeee);
             if(base>0&&baseBottom>deckBottom&&(technicalSheet||baseBottom-deckBottom>=10*density))annotations.leader(c,String.format(java.util.Locale.GERMANY,"Tragschicht %.2f m",Math.min(base,Math.max(0,depth-deck))),right-3*density,(deckBottom+baseBottom)/2,right+12*density,Math.max(deckBottom+12*density,top+32*density),0xffeeeeee);
@@ -159,8 +162,8 @@ public final class PipeLayoutView extends View {
         c.drawLine(topRight,top,topRight,widthY-3*density,p);
         c.drawLine(topLeft,top,depthX-3*density,top,p);
         c.drawLine(left,bottom,depthX-3*density,bottom,p);
-        annotations.dimension(c,topLeft,widthY,topRight,widthY,TrenchGeometry.topWidth(width,depth,civilProfile?slopeAngle:90));
-        if(run>0){annotations.dimension(c,left,bottom+12*density,right,bottom+12*density,width);annotations.drawLabel(c,String.format(java.util.Locale.GERMANY,"%.0f°",slopeAngle),topLeft+5*density,top+18*density,0xffeeeeee);}
+        annotations.dimension(c,topLeft,widthY,topRight,widthY,width+leftRun+rightRun);
+        if(leftRun>0||rightRun>0){annotations.dimension(c,left,bottom+12*density,right,bottom+12*density,width);annotations.drawLabel(c,String.format(java.util.Locale.GERMANY,"%.0f°",leftAngle),topLeft+5*density,top+18*density,0xffeeeeee);if(leftAngle!=rightAngle)annotations.drawLabel(c,String.format(java.util.Locale.GERMANY,"%.0f°",rightAngle),topRight-35*density,top+18*density,0xffeeeeee);}
         annotations.dimension(c,depthX,top,depthX,bottom,depth);
         if(civilProfile&&getWidth()/density>=280&&getHeight()/density>=220){
             float fillTop=top+(float)(Math.min(depth,deck+base)*scale);
