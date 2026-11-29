@@ -236,7 +236,17 @@ public final class PipeLayoutStore {
             SteppedTrenchGeometry incoming=SteppedProfileCodec.read(source),previous=SteppedProfileCodec.read(dst);
             if(dst.has(FillSectionCodec.KEY)||dst.has(FillSectionCodec.SOLE_KEY))throw new IllegalArgumentException("Zielprofil enthält Verfüllung. Geometrie bitte einzeln bearbeiten.");
             if(dst.getJSONArray("pipes").length()>0){
-                if(incoming.soles.size()!=1||previous.soles.size()!=1)throw new IllegalArgumentException("Belegte Stufenprofile bitte einzeln bearbeiten.");
+                if(incoming.soles.size()!=1||previous.soles.size()!=1){
+                    if(incoming.soles.size()!=previous.soles.size()||!incoming.transitionAngles.equals(previous.transitionAngles))throw new IllegalArgumentException("Stufenaufteilung würde die Leitungslage ändern.");
+                    for(int j=0;j<previous.soles.size();j++){
+                        SteppedTrenchGeometry.Sole old=previous.soles.get(j),fresh=incoming.soles.get(j);
+                        if(Math.abs(old.width-fresh.width)>1e-8||Math.abs(old.depth-fresh.depth)>1e-8||Math.abs(old.bedding-fresh.bedding)>1e-8)throw new IllegalArgumentException("Sohlenmaße würden die Leitungslage ändern.");
+                    }
+                    // Preserve existing sole IDs and all utility coordinates. Only outward slopes change.
+                    if(incoming.leftAngle>previous.leftAngle||incoming.rightAngle>previous.rightAngle)throw new IllegalArgumentException("Steilere Böschung bei belegtem Stufenprofil bitte einzeln prüfen.");
+                    SteppedProfileCodec.write(dst,new SteppedTrenchGeometry(previous.soles,incoming.leftAngle,incoming.rightAngle,previous.transitionAngles));
+                    continue;
+                }
                 SteppedTrenchGeometry.Sole old=previous.soles.get(0),fresh=incoming.soles.get(0);
                 if(Math.abs(old.depth-fresh.depth)>1e-8||Math.abs(old.bedding-fresh.bedding)>1e-8)throw new IllegalArgumentException("Grabentiefe oder Bettung würde die Leitungslage ändern.");
                 List<PipeLayout.Pipe> pipes=decode(dst.getJSONArray("pipes").toString());
