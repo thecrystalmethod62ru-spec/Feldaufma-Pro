@@ -24,16 +24,18 @@ final class ProfilePageLayout {
  private TextView sliderWidthValue,sliderDepthValue;
  private java.util.function.BiConsumer<Double,Double> dimensionCommit;
  private boolean syncingSliders;
+ private boolean panelsCollapsed;
+ private Button panelToggle;
  private double draftWidth,draftDepth;
  ProfilePageLayout(Context context){
  this.context=context;
  profilePage=new LinearLayout(context);profilePage.setOrientation(1);profilePage.setBackgroundColor(Color.BLACK);profilePage.setVisibility(View.GONE);
   profilePageTitle=sheetText("Regelprofil",16,true);profilePageTitle.setTextColor(Color.WHITE);profilePageTitle.setPadding(dp(6),dp(3),dp(4),dp(3));LinearLayout titleRow=new LinearLayout(context);titleRow.setGravity(android.view.Gravity.CENTER_VERTICAL);titleRow.addView(profilePageTitle,new LinearLayout.LayoutParams(0,-2,1));catalogShortcut=new Button(context);catalogShortcut.setText("Abschnitte");configureAction(catalogShortcut);catalogShortcut.setTextColor(0xff28d5c7);catalogShortcut.setBackground(panelFrame());titleRow.addView(catalogShortcut,new LinearLayout.LayoutParams(dp(72),dp(32)));profilePage.addView(titleRow);catalogShortcut.setOnClickListener(v->{if(baseSettings!=null)baseSettings.performClick();});
   profileWork=new LinearLayout(context);profileWork.setOrientation(0);profilePage.addView(profileWork,new LinearLayout.LayoutParams(-1,0,1));profileWork.setPadding(dp(6),dp(4),dp(6),dp(4));
-  profileCatalog=new LinearLayout(context);profileCatalog.setOrientation(LinearLayout.VERTICAL);profileCatalog.setPadding(dp(4),dp(3),dp(4),dp(3));profileCatalog.setBackground(panelFrame());profileCatalog.setVisibility(View.GONE);profileWork.addView(profileCatalog,new LinearLayout.LayoutParams(dp(140),-1));
+  profileCatalog=new LinearLayout(context);profileCatalog.setOrientation(LinearLayout.VERTICAL);profileCatalog.setPadding(dp(4),dp(3),dp(4),dp(3));profileCatalog.setBackground(panelGlow());profileCatalog.setVisibility(View.GONE);profileWork.addView(profileCatalog,new LinearLayout.LayoutParams(dp(140),-1));
   profileCenter=new LinearLayout(context);profileCenter.setOrientation(LinearLayout.VERTICAL);profileWork.addView(profileCenter,new LinearLayout.LayoutParams(-1,0,3));
   fullCross=new PipeLayoutView(context);profileCenter.addView(fullCross,new LinearLayout.LayoutParams(-1,0,1));profileWork.setOrientation(LinearLayout.VERTICAL);
-  profileInfo=new LinearLayout(context);profileInfo.setOrientation(1);profileInfo.setPadding(dp(4),dp(3),dp(4),dp(3));android.graphics.drawable.GradientDrawable parameterFrame=editorShape(Color.BLACK,2);parameterFrame.setStroke(dp(1),0xff008b93);profileInfo.setBackground(parameterFrame);
+  profileInfo=new LinearLayout(context);profileInfo.setOrientation(1);profileInfo.setPadding(dp(4),dp(3),dp(4),dp(3));profileInfo.setBackground(panelGlow());
   profileInfoScroll=new ScrollView(context);profileInfoScroll.addView(profileInfo);profileInfoScroll.setFillViewport(true);profileWork.addView(profileInfoScroll,new LinearLayout.LayoutParams(-1,0,2));
   profileDimensions=sheetText("",11,false);profileDimensions.setTextColor(0xff28d5c7);TextView parameterTitle=panelHeading("Grabenparameter",true);profileInfo.addView(parameterTitle);profileInfo.addView(profileDimensions);profileDimensions.setPadding(dp(4),dp(3),dp(4),dp(3));android.graphics.drawable.GradientDrawable dimensionFrame=editorShape(Color.BLACK,4);dimensionFrame.setStroke(dp(1),0xff008b93);profileDimensions.setBackground(dimensionFrame);profileDimensions.setVisibility(View.GONE);
   profileMaterial=sheetText("",11,false);profileMaterial.setTextColor(0xffcbd6d5);profileInfo.addView(profileMaterial);profileMaterial.setPadding(dp(4),dp(3),dp(4),dp(3));
@@ -75,6 +77,20 @@ final class ProfilePageLayout {
   portraitPanels.setOrientation(LinearLayout.HORIZONTAL);
   final ScrollView catalogScroll=new ScrollView(context);
   catalogScroll.setFillViewport(true);
+  panelToggle=new Button(context);configureAction(panelToggle);panelToggle.setTextColor(0xff28d5c7);panelToggle.setTextSize(20);panelToggle.setBackgroundColor(Color.TRANSPARENT);
+  profilePage.addView(panelToggle,new LinearLayout.LayoutParams(-1,dp(28)));
+  android.content.SharedPreferences layoutPrefs=context.getSharedPreferences("profile_ui",Context.MODE_PRIVATE);
+  panelsCollapsed=layoutPrefs.getBoolean("panelsCollapsed",false);
+  Runnable applyPanelVisibility=()->{
+   boolean wide=getResourcesLandscape();
+   portraitPanels.setVisibility(!wide&&!panelsCollapsed?View.VISIBLE:View.GONE);
+   catalogScroll.setVisibility(panelsCollapsed?View.GONE:View.VISIBLE);
+   profileInfoScroll.setVisibility(panelsCollapsed?View.GONE:View.VISIBLE);
+   panelToggle.setText(panelsCollapsed?"⌃":"⌄");
+   panelToggle.setContentDescription(panelsCollapsed?"Grabenparameter und Abschnitte einblenden":"Grabenparameter und Abschnitte ausblenden");
+   profileWork.requestLayout();fullCross.invalidate();
+  };
+  panelToggle.setOnClickListener(v->{panelsCollapsed=!panelsCollapsed;layoutPrefs.edit().putBoolean("panelsCollapsed",panelsCollapsed).apply();applyPanelVisibility.run();});
   final boolean[] lastWide={false}, initialized={false};
   profileWork.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{
    int width=r-l-profileWork.getPaddingLeft()-profileWork.getPaddingRight();
@@ -103,6 +119,7 @@ final class ProfilePageLayout {
     portraitPanels.addView(profileInfoScroll,left);
     portraitPanels.addView(catalogScroll,new LinearLayout.LayoutParams(0,-1,1));
    }
+   applyPanelVisibility.run();
   });
  }
  void buildActions(java.util.function.BiConsumer<Button,Boolean> style, java.util.function.BiConsumer<Button,String> settingsIcon){
@@ -328,5 +345,25 @@ final class ProfilePageLayout {
   icon.setBounds(0,0,dp(17),dp(17));title.setCompoundDrawables(icon,null,null,null);title.setCompoundDrawablePadding(dp(5));return title;
  }
  private TextView sheetText(String text,int size,boolean bold){TextView v=new TextView(context);v.setText(text);v.setTextSize(size);if(bold)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return v;}
+ private android.graphics.drawable.Drawable panelGlow(){
+  return new android.graphics.drawable.Drawable(){
+   final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+   @Override public void draw(android.graphics.Canvas canvas){
+    android.graphics.Rect r=getBounds();if(r.isEmpty())return;
+    float edge=Math.min(dp(12),Math.min(r.width(),r.height())/3f);
+    if(edge<=0)return;
+    p.setColor(Color.BLACK);canvas.drawRect(r,p);
+    int[] colors={0x3028d5c7,0x0928d5c7,0x0028d5c7};
+    float[] stops={0,.42f,1};
+    p.setShader(new android.graphics.LinearGradient(r.left,r.top,r.left+edge,r.top,colors,stops,android.graphics.Shader.TileMode.CLAMP));canvas.drawRect(r.left,r.top,r.left+edge,r.bottom,p);
+    p.setShader(new android.graphics.LinearGradient(r.right,r.top,r.right-edge,r.top,colors,stops,android.graphics.Shader.TileMode.CLAMP));canvas.drawRect(r.right-edge,r.top,r.right,r.bottom,p);
+    p.setShader(new android.graphics.LinearGradient(r.left,r.top,r.left,r.top+edge,colors,stops,android.graphics.Shader.TileMode.CLAMP));canvas.drawRect(r.left,r.top,r.right,r.top+edge,p);
+    p.setShader(new android.graphics.LinearGradient(r.left,r.bottom,r.left,r.bottom-edge,colors,stops,android.graphics.Shader.TileMode.CLAMP));canvas.drawRect(r.left,r.bottom-edge,r.right,r.bottom,p);p.setShader(null);
+   }
+   @Override public void setAlpha(int alpha){p.setAlpha(alpha);}
+   @Override public void setColorFilter(android.graphics.ColorFilter filter){p.setColorFilter(filter);}
+   @Override public int getOpacity(){return android.graphics.PixelFormat.OPAQUE;}
+  };
+ }
  private GradientDrawable editorShape(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
 }
