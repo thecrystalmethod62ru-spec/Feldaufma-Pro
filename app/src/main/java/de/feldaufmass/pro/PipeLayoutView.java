@@ -106,18 +106,36 @@ public final class PipeLayoutView extends View {
         UtilityProtection protection=utilityProtectionById.get(pipe.utilityId);
         if(protection==null)return;
         Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-        boolean conflict=false;
+        boolean conflict=false,raised=false;
+        float highestPlate=Float.POSITIVE_INFINITY;
         c.save();c.clipPath(trench);
-        for(int type=0;type<2;type++){
+        for(int type=1;type>=0;type--){
             int count=type==0?protection.bands:protection.plateRows;
             double width=type==0?protection.bandWidth:protection.plateWidth;
             double clearance=type==0?protection.bandClearance:protection.plateClearance;
             double offset=type==0?protection.bandOffset:protection.plateOffset;
-            float y=crown-(float)(clearance*scale);
+            float nominalY=crown-(float)(clearance*scale);
             for(int i=0;i<count;i++){
                 float center=x+(float)((offset+(i-(count-1)/2.0)*width)*scale);
                 float half=(float)(width*scale/2);
                 float height=type==0?Math.max(1,density):(float)(protection.plateThickness*scale);
+                float y=nominalY;
+                if(type==0&&Float.isFinite(highestPlate))y=Math.min(y,highestPlate-(float)(.01*scale));
+                // Only raise the protection, never relocate a utility. Iterate to clear stacked obstructions.
+                for(int pass=0;pass<=pipes.size();pass++){
+                    float nextY=y;
+                    for(PipeLayout.Pipe other:pipes){
+                        if(other==pipe)continue;
+                        float ox=cx+(float)(other.offset*scale),oy=bottom-(float)(other.centerHeight()*scale),radius=(float)(other.diameter*scale/2);
+                        float nearestX=Math.max(center-half,Math.min(center+half,ox)),nearestY=Math.max(y-height,Math.min(y,oy));
+                        if(Math.hypot(ox-nearestX,oy-nearestY)<radius)
+                            nextY=Math.min(nextY,oy-radius-(float)(clearance*scale));
+                    }
+                    if(nextY>=y)break;
+                    y=nextY;
+                }
+                raised|=y<nominalY-.01f;
+                if(type==1)highestPlate=Math.min(highestPlate,y-height);
                 android.graphics.Path footprint=new android.graphics.Path();
                 footprint.addRect(center-half,y-height,center+half,y,android.graphics.Path.Direction.CW);
                 android.graphics.Path outside=new android.graphics.Path(footprint);
@@ -143,6 +161,7 @@ public final class PipeLayoutView extends View {
         }
         c.restore();
         if(conflict)annotations.drawLabel(c,"Leitungsschutz: Konflikt",x,crown-4*density,0xffff5252);
+        else if(raised)annotations.drawLabel(c,"Leitungsschutz angehoben",x,crown-4*density,0xffeab83c);
     }
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);
