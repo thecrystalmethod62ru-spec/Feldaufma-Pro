@@ -139,7 +139,6 @@ final class ProfilePageLayout {
  }
  private android.widget.SeekBar slopeSlider;
  private TextView slopeValue,topWidthValue,excavationValue;
- private TextView quantityPreview;
  private java.util.function.DoubleConsumer slopeCommit;
  void bindSlopeSlider(java.util.function.DoubleConsumer commit){slopeCommit=commit;syncSlopeSlider();}
  private void syncSlopeSlider(){
@@ -153,7 +152,6 @@ final class ProfilePageLayout {
   slopeValue.setText(String.format(java.util.Locale.GERMANY,"%.0f°",fullCross.slopeAngle()));
   topWidthValue.setText(String.format(java.util.Locale.GERMANY,"%.2f m",(fullCross.steppedProfile()==null?TrenchGeometry.topWidth(fullCross.profileWidth(),fullCross.profileDepth(),fullCross.slopeAngle()):fullCross.steppedProfile().topWidth())));
   excavationValue.setText(String.format(java.util.Locale.GERMANY,"%.3f m³",fullCross.excavationArea()));
-  if(quantityPreview!=null)quantityPreview.setText(String.format(java.util.Locale.GERMANY,"Aushub pro lfd. m: %.3f m³",fullCross.excavationArea()));
  }
  private LinearLayout contextEditor;
  private ScrollView contextScroll;
@@ -215,9 +213,6 @@ final class ProfilePageLayout {
   fullCross=new PipeLayoutView(context);
   crossFrame=new android.widget.FrameLayout(context);
   profileCenter.addView(crossFrame,new LinearLayout.LayoutParams(-1,0,1));
-  Button quantityToggle=new Button(context);configureAction(quantityToggle);quantityToggle.setText("Mengenvorschau ▾");quantityToggle.setTextColor(0xff28d5c7);quantityToggle.setBackground(WorkspaceStyle.panelGlow(context));profileCenter.addView(quantityToggle,new LinearLayout.LayoutParams(-1,dp(28)));
-  quantityPreview=sheetText("",11,false);quantityPreview.setTextColor(0xffcbd6d5);quantityPreview.setPadding(dp(6),dp(3),dp(6),dp(3));quantityPreview.setVisibility(View.GONE);profileCenter.addView(quantityPreview,new LinearLayout.LayoutParams(-1,-2));
-  quantityToggle.setOnClickListener(v->{boolean open=quantityPreview.getVisibility()!=View.VISIBLE;quantityPreview.setVisibility(open?View.VISIBLE:View.GONE);quantityToggle.setText(open?"Mengenvorschau ▴":"Mengenvorschau ▾");refreshSlopeValues();});
   crossFrame.addView(fullCross,new android.widget.FrameLayout.LayoutParams(-1,-1));
   overviewPanel=new LinearLayout(context);overviewPanel.setOrientation(1);overviewPanel.setBackgroundColor(Color.TRANSPARENT);
   LinearLayout overviewHeader=new LinearLayout(context);overviewHeader.setGravity(android.view.Gravity.CENTER_VERTICAL);
