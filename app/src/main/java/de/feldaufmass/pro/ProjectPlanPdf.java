@@ -104,12 +104,7 @@ final class ProjectPlanPdf {
             }finally{pdf.finishPage(page);}
         }
         if(profileAvailable())next=profilePage(pdf,next,"Regelprofil · Haupttrasse",activity.new Profile());
-        for(int i=0;i<profiles.length();i++){
-            JSONObject row=profiles.getJSONObject(i);
-            PipeLayoutView profile=new PipeLayoutView(activity);
-            profile.setLayoutData(PipeLayoutStore.decode(row.getJSONArray("pipes").toString()),row.getDouble("width"),row.getDouble("depth"));
-            next=profilePage(pdf,next,"Regelprofil · "+metres(row.getDouble("from"))+" – "+metres(row.getDouble("to")),profile);
-        }
+        // Detailed section profiles are exported once by MainActivity.appendSectionProfilesPdf.
         return appendLegend(pdf,next,route);
     }
 
@@ -133,7 +128,7 @@ final class ProjectPlanPdf {
                     int y=110+(i-first)*27;pen.setColor(color);c.drawRect(36,y-12,54,y+2,pen);
                     label(c,item==null?key:item.optString("name",key),66,y,12,490,false);
                 }
-                label(c,"Schachtscheine: Symbolik und Farben gemäß Originalunterlage.",36,780,11,523,false);
+
                 label(c,"Blatt "+(next-1),36,800,11,523,false);
             }finally{pdf.finishPage(page);}
         }
