@@ -25,6 +25,7 @@ final class ProfilePageLayout {
  private final Context context;
  private android.widget.SeekBar widthSlider,depthSlider;
  private TextView sliderWidthValue,sliderDepthValue;
+ private LinearLayout singleSoleDimensions;
  private java.util.function.BiConsumer<Double,Double> dimensionCommit;
  private boolean syncingSliders;
  private LinearLayout soleControls;
@@ -302,8 +303,10 @@ final class ProfilePageLayout {
   LinearLayout parameterRows=new LinearLayout(context);parameterRows.setOrientation(LinearLayout.VERTICAL);
   profileInfo.addView(parameterRows,1,new LinearLayout.LayoutParams(-1,-2));
   sliderWidthValue=sheetText("—",11,true);sliderDepthValue=sheetText("—",11,true);
-  widthSlider=dimensionSlider(parameterRows,"Sohlenbreite",sliderWidthValue,600);
-  depthSlider=dimensionSlider(parameterRows,"Grabentiefe",sliderDepthValue,800);
+  singleSoleDimensions=new LinearLayout(context);singleSoleDimensions.setOrientation(LinearLayout.VERTICAL);
+  parameterRows.addView(singleSoleDimensions,new LinearLayout.LayoutParams(-1,-2));
+  widthSlider=dimensionSlider(singleSoleDimensions,"Sohlenbreite",sliderWidthValue,600);
+  depthSlider=dimensionSlider(singleSoleDimensions,"Grabentiefe",sliderDepthValue,800);
   slopeValue=parameterRow(parameterRows,"Böschungswinkel");
   slopeSlider=new android.widget.SeekBar(context);slopeSlider.setMax(45);slopeSlider.setProgress(45);
   slopeSlider.setPadding(dp(6),0,dp(6),0);slopeSlider.setContentDescription("Böschungswinkel in Grad");
@@ -596,6 +599,7 @@ final class ProfilePageLayout {
   sliderWidthValue.setText(String.format(java.util.Locale.GERMANY,"%.2f m",draftWidth));
   sliderDepthValue.setText(String.format(java.util.Locale.GERMANY,"%.2f m",draftDepth));
   boolean multi=steppedDraft!=null&&steppedDraft.soles.size()>1;
+  singleSoleDimensions.setVisibility(multi?View.GONE:View.VISIBLE);
   widthSlider.setEnabled(dimensionCommit!=null&&!multi);depthSlider.setEnabled(dimensionCommit!=null&&!multi);
   syncingSliders=false;
  }
