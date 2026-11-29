@@ -29,7 +29,7 @@ final class ProfilePageLayout {
  private SteppedTrenchGeometry steppedDraft;
  private java.util.function.Consumer<SteppedTrenchGeometry> steppedCommit;
  void bindSteppedProfile(SteppedTrenchGeometry geometry,java.util.function.Consumer<SteppedTrenchGeometry> commit){
-  steppedDraft=geometry;steppedCommit=commit;rebuildSoleControls();
+  steppedDraft=geometry;steppedCommit=commit;rebuildSoleControls();syncDimensionSliders();syncSlopeSlider();
  }
  private void rebuildSoleControls(){
   if(soleControls==null)return;
@@ -88,7 +88,7 @@ final class ProfilePageLayout {
  private void refreshSlopeValues(){
   if(slopeValue==null)return;
   slopeValue.setText(String.format(java.util.Locale.GERMANY,"%.0f°",fullCross.slopeAngle()));
-  topWidthValue.setText(String.format(java.util.Locale.GERMANY,"%.2f m",TrenchGeometry.topWidth(fullCross.profileWidth(),fullCross.profileDepth(),fullCross.slopeAngle())));
+  topWidthValue.setText(String.format(java.util.Locale.GERMANY,"%.2f m",(fullCross.steppedProfile()==null?TrenchGeometry.topWidth(fullCross.profileWidth(),fullCross.profileDepth(),fullCross.slopeAngle()):fullCross.steppedProfile().topWidth())));
   excavationValue.setText(String.format(java.util.Locale.GERMANY,"%.3f m³",fullCross.excavationArea()));
  }
  private boolean panelsCollapsed;
@@ -381,7 +381,8 @@ final class ProfilePageLayout {
   depthSlider.setMax(Math.max(790,(int)Math.ceil(draftDepth*100)-10));
   widthSlider.setProgress(Math.max(0,(int)Math.round(draftWidth*100)-10));
   depthSlider.setProgress(Math.max(0,(int)Math.round(draftDepth*100)-10));
-  widthSlider.setEnabled(dimensionCommit!=null);depthSlider.setEnabled(dimensionCommit!=null);
+  boolean multi=steppedDraft!=null&&steppedDraft.soles.size()>1;
+  widthSlider.setEnabled(dimensionCommit!=null&&!multi);depthSlider.setEnabled(dimensionCommit!=null&&!multi);
   syncingSliders=false;
  }
  private android.widget.SeekBar dimensionSlider(LinearLayout parent,String name,TextView value,int maximum){
