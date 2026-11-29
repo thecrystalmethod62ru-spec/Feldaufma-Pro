@@ -47,7 +47,7 @@ final class ProfilePageLayout {
    TextView name=sheetText("Grabensohle "+(i+1),12,true);name.setTextColor(0xff28d5c7);
    header.addView(name,new LinearLayout.LayoutParams(0,-2,1));
    Button remove=new Button(context);configureAction(remove);remove.setText("−");remove.setContentDescription("Sohle "+(i+1)+" löschen");
-   remove.setOnClickListener(v->{java.util.List<SteppedTrenchGeometry.Sole> rows=new java.util.ArrayList<>(steppedDraft.soles);rows.remove(index);commitSoles(rows);});
+   remove.setOnClickListener(v->{String soleId=sole.id;new android.app.AlertDialog.Builder(context).setTitle("Grabensohle entfernen?").setMessage("Grabensohle "+(index+1)+" wird aus dem Profil entfernt.").setNegativeButton("Abbrechen",null).setPositiveButton("Entfernen",(dialog,which)->{if(steppedDraft==null||steppedDraft.soles.size()<2||index>=steppedDraft.soles.size()||!soleId.equals(steppedDraft.soles.get(index).id))return;java.util.List<SteppedTrenchGeometry.Sole> rows=new java.util.ArrayList<>(steppedDraft.soles);rows.remove(index);commitSoles(rows);}).show();});
    header.addView(remove,new LinearLayout.LayoutParams(dp(36),dp(32)));soleControls.addView(header);
    soleSlider(index,"Sohlenbreite",sole.width,600,true);
    soleSlider(index,"Grabentiefe",sole.depth,800,false);
