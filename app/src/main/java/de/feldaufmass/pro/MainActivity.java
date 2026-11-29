@@ -1654,13 +1654,16 @@ public class MainActivity extends Activity {
     double ww=match.optDouble("width"),dd=match.optDouble("depth");
     if(!Double.isFinite(ww)||!Double.isFinite(dd)||ww<=0||dd<=0){profilePlaceholder.setText("Profilmaße fehlen");return;}
     floatingCross.setLayoutData(PipeLayoutStore.decode(match.getJSONArray("pipes").toString()),ww,dd);floatingCross.setSlopeAngle(PipeLayoutStore.slope(match,90));floatingCross.setSteppedProfile(SteppedProfileCodec.read(match));
+    SteppedTrenchGeometry floatingGeometry=SteppedProfileCodec.read(match);
+    if(floatingGeometry.soles.size()==1)floatingCross.setFillLayers(FillSectionCodec.readSole(match,floatingGeometry.soles.get(0).id));
+    else{java.util.Map<String,java.util.List<FillLayerOrder.Layer>> stacks=new java.util.LinkedHashMap<>();for(SteppedTrenchGeometry.Sole sole:floatingGeometry.soles)stacks.put(sole.id,FillSectionCodec.readSole(match,sole.id));floatingCross.setSoleFillLayers(stacks);}
     org.json.JSONObject seg=findSurfaceSection(match);
     String type=seg==null?covering:seg.optString("surface",covering);
     floatingCross.setAsphaltProfile("Asphalt".equals(type));
     floatingCross.setCivilProfile(seg==null?0:seg.optDouble("left",0),seg==null?0:seg.optDouble("right",0),seg==null?0:seg.optDouble("topThickness",0),seg==null?0:seg.optDouble("baseThickness",0),route.configuredSurfaceColor(type,route.legendSettings()));
 
     profilePlaceholder.setVisibility(View.GONE);floatingCross.setVisibility(View.VISIBLE);
-   }catch(Exception ex){profilePlaceholder.setText("Profil nicht verfügbar");}
+   }catch(Exception ex){floatingCross.setVisibility(View.GONE);profilePlaceholder.setText("Profil nicht verfügbar");profilePlaceholder.setVisibility(View.VISIBLE);}
   };
 
   Button resizeProfile=new Button(this);styleEditorButton(resizeProfile,false);resizeProfile.setText("");resizeProfile.setCompoundDrawablesWithIntrinsicBounds(null,new android.graphics.drawable.Drawable(){final android.graphics.Paint p=new android.graphics.Paint(3);public void draw(android.graphics.Canvas c){c.save();c.translate(getBounds().left,getBounds().top);c.scale(getBounds().width()/24f,getBounds().height()/24f);p.setColor(Color.WHITE);p.setStrokeWidth(1.7f);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);c.drawLine(5,19,19,5,p);c.drawLine(5,19,5,12,p);c.drawLine(5,19,12,19,p);c.drawLine(19,5,12,5,p);c.drawLine(19,5,19,12,p);c.restore();}public int getIntrinsicWidth(){return dp(20);}public int getIntrinsicHeight(){return dp(20);}public void setAlpha(int a){p.setAlpha(a);}public void setColorFilter(android.graphics.ColorFilter f){p.setColorFilter(f);}public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}},null,null);resizeProfile.setPadding(dp(8),dp(10),dp(8),dp(4));resizeProfile.setContentDescription("Regelprofilgröße ändern");LinearLayout.LayoutParams resizeParams=new LinearLayout.LayoutParams(dp(32),dp(32));resizeParams.gravity=Gravity.RIGHT;floatingProfile.addView(resizeProfile,resizeParams);
