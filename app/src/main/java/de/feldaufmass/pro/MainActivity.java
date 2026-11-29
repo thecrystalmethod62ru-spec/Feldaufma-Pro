@@ -1727,11 +1727,11 @@ public class MainActivity extends Activity {
       for(int k=0;k<checked.length;k++)if(checked[k])targets.add(ranges.get(k));
       if(targets.isEmpty()){notice("Keine Zielabschnitte ausgewählt.");return;}
       String[] modes={"Gesamtes Grabenprofil","Leitungen und Kabel","Grabenverfüllung","Leitungen und Grabenverfüllung","Oberbau","Grabengeometrie","Bettung"};
-      int[] mode={0};
+      int[] transferMode={0};
       new android.app.AlertDialog.Builder(this).setTitle("Profilbestandteile auswählen")
-       .setSingleChoiceItems(modes,0,(dialog,index)->mode[0]=index)
+       .setSingleChoiceItems(modes,0,(dialog,index)->transferMode[0]=index)
        .setNegativeButton("Abbrechen",null).setPositiveButton("Weiter",(choice,unused)->{
-        int selectedMode=mode[0];
+        int selectedMode=transferMode[0];
         new android.app.AlertDialog.Builder(this).setTitle("Zielprofile ersetzen?")
          .setMessage(modes[selectedMode]+" für "+targets.size()+" Abschnitte übertragen? "+(selectedMode==6?"Nur Bettung wird ersetzt. Gleiche Anzahl Grabensohlen und unbelegte Zielprofile erforderlich.":selectedMode==5?"Nur Grabengeometrie wird ersetzt. Bei belegten Einzelsohlen sind Breite und Böschung nach Prüfung übertragbar. Bei belegten Stufenprofilen sind flachere Außenböschungen bei unveränderten Sohlen und Übergängen zulässig. Verfüllte Profile sind ausgeschlossen.":selectedMode==4?"Nur Oberbau wird ersetzt. Gleiche Grabenbreite erforderlich.":"Oberbau bleibt unverändert. Leitungszuordnungen werden nicht kopiert. Teilübertragung erfordert übereinstimmende Grabengeometrie."))
          .setNegativeButton("Abbrechen",null).setPositiveButton("Übertragen",(confirm,which)->{
