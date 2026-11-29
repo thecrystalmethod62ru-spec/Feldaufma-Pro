@@ -1437,6 +1437,9 @@ public class MainActivity extends Activity {
   Button settingsTool=new Button(this);styleEditorButton(settingsTool,false);compactToolIcon(settingsTool,"","settings");settingsTool.setContentDescription("Zeichenoptionen");settingsTool.setMinHeight(0);header.addView(settingsTool,new LinearLayout.LayoutParams(dp(40),dp(40)));controls.setVisibility(View.GONE);
   settingsTool.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Zeichenoptionen").setItems(new String[]{"Zeichenmodus / Winkel / Smart","Auto / Quer / Hoch","Legende"},(dialog,which)->{if(which==0){controls.setVisibility(controls.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);}else if(which==1){new android.app.AlertDialog.Builder(this).setTitle("Ausrichtung").setItems(new String[]{"Auto","Quer","Hoch"},(d,k)->{orientation.setSelection(k);setRequestedOrientation(k==1?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:k==2?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);}).show();}else route.editLegend();}).show());
   route.darkEditor=true;route.invalidate();root.addView(route,new LinearLayout.LayoutParams(-1,0,1));
+  route.utilitySelection=(id,segment,fraction,x,y,held)->{
+   if(held)showUtilityRadial(route,id,segment,x,y);
+  };
   LinearLayout sectionStrip=new LinearLayout(this);sectionStrip.setOrientation(1);sectionStrip.setPadding(dp(6),dp(2),dp(6),dp(2));sectionStrip.setBackground(WorkspaceStyle.panelGlow(this));
   TextView sectionTitle=sheetText("Abschnitte",12,true);sectionTitle.setTextColor(0xff28d5c7);sectionStrip.addView(sectionTitle);
   android.widget.HorizontalScrollView sectionScroll=new android.widget.HorizontalScrollView(this);sectionScroll.setHorizontalScrollBarEnabled(false);sectionStrip.addView(sectionScroll);sectionTitle.setText("Abschnitte ▴");final boolean[] sectionsCollapsed={false};sectionScroll.setVisibility(View.VISIBLE);
@@ -7630,6 +7633,41 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
  double optional(EditText e)throws Exception{if(e.length()==0)return Double.NaN;double v=number(e);if(!Double.isFinite(v)||v<0)throw new Exception();return v;}
  org.json.JSONArray extraUtilities(){
   try{return new org.json.JSONArray(getPreferences(0).getString("extraUtilities","[]"));}catch(Exception e){return new org.json.JSONArray();}
+ }
+ StationedUtility findStationedUtility(RouteSketch route,String id){
+  for(StationedUtility utility:route.stationedUtilities())if(utility.id.equals(id))return utility;
+  return null;
+ }
+ void replaceStationedUtility(RouteSketch route,StationedUtility original,StationedUtility replacement){
+  java.util.List<StationedUtility> next=new java.util.ArrayList<>(route.stationedUtilities());
+  int index=next.indexOf(original);
+  if(index<0)throw new IllegalStateException("Leitung wurde geändert. Bitte erneut auswählen.");
+  if(replacement==null)next.remove(index);else next.set(index,replacement);
+  route.setStationedUtilities(next);
+ }
+ void showUtilityRadial(RouteSketch route,String id,int segment,float x,float y){
+  StationedUtility u=findStationedUtility(route,id);
+  if(u==null||u.freeGeometry==null)return;
+  RadialMenu.show(route,new android.graphics.PointF(x,y),
+   new RadialMenu.Action("↔","Bemaßen",()->measureFreeUtility(route,id,segment)),
+   new RadialMenu.Action("✎","Status",()->new android.app.AlertDialog.Builder(this).setTitle("Leitungsstatus").setItems(new String[]{"Neuverlegung","Bestand","Rückbau","Außer Betrieb"},(d,i)->{
+    try{StationedUtility current=findStationedUtility(route,id);if(current!=null&&current.status!=StationedUtility.Status.values()[i])replaceStationedUtility(route,current,current.withStatus(StationedUtility.Status.values()[i]));}catch(Exception ex){notice(ex.getMessage());}
+   }).show()),
+   new RadialMenu.Action("×","Löschen",()->new android.app.AlertDialog.Builder(this).setTitle("Leitung löschen?").setMessage(u.name).setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(d,i)->{
+    try{replaceStationedUtility(route,u,null);}catch(Exception ex){notice(ex.getMessage());}
+   }).show()));
+ }
+ void measureFreeUtility(RouteSketch route,String id,int segment){
+  StationedUtility u=findStationedUtility(route,id);
+  if(u==null||u.freeGeometry==null||segment<0||segment>=u.freeGeometry.metres.size())return;
+  EditText input=new EditText(this);input.setSingleLine(true);input.setInputType(8194);input.setHint("Länge (m)");
+  double old=u.freeGeometry.metres.get(segment);
+  if(Double.isFinite(old))input.setText(String.format(java.util.Locale.GERMANY,"%.3f",old));
+  android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Leitung · Segment "+(segment+1)).setView(input).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+  dialog.show();dialog.getButton(-1).setOnClickListener(v->{
+   try{double metres=Double.parseDouble(input.getText().toString().trim().replace(',','.'));replaceStationedUtility(route,u,u.withFreeGeometry(u.freeGeometry.measure(segment,metres)));dialog.dismiss();}
+   catch(Exception ex){input.setError(ex.getMessage()==null?"Gültiges Maß eingeben":ex.getMessage());}
+  });
  }
  void openFreeUtilityDrawing(RouteSketch route){
   if(route.hasUnresolvedStationedUtilities()){notice("Vorhandene Leitungen zuerst prüfen.");return;}
