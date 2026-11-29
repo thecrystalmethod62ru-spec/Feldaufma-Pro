@@ -1611,7 +1611,7 @@ public class MainActivity extends Activity {
    try{double v=number(depth);if(Double.isFinite(v)&&v>0)d=v;}catch(Exception ignored){}
    java.util.List<PipeLayout.Pipe> pipes=new java.util.ArrayList<>();
    try{pipes=new PipeLayoutStore(getPreferences(0)).load();}catch(Exception ignored){}
-   cross.setLayoutData(pipes,w,d);cross.setAsphaltProfile("Asphalt".equals(covering));
+   cross.setLayoutData(pipes,w,d);cross.setSlopeAngle(PipeLayoutStore.slope(null,baseProfilePrefs.getFloat("baseSlopeAngle",90f)));cross.setAsphaltProfile("Asphalt".equals(covering));
    cross.setCivilProfile(0,0,0,0,route.configuredSurfaceColor(covering,route.legendSettings()));
    cross.setVisibility(View.VISIBLE);
   };
@@ -1627,7 +1627,7 @@ public class MainActivity extends Activity {
     if(match==null)return;
     double ww=match.optDouble("width"),dd=match.optDouble("depth");
     if(!Double.isFinite(ww)||!Double.isFinite(dd)||ww<=0||dd<=0){profilePlaceholder.setText("Profilmaße fehlen");return;}
-    floatingCross.setLayoutData(PipeLayoutStore.decode(match.getJSONArray("pipes").toString()),ww,dd);
+    floatingCross.setLayoutData(PipeLayoutStore.decode(match.getJSONArray("pipes").toString()),ww,dd);floatingCross.setSlopeAngle(PipeLayoutStore.slope(match,90));
     org.json.JSONObject seg=findSurfaceSection(match);
     String type=seg==null?covering:seg.optString("surface",covering);
     floatingCross.setAsphaltProfile("Asphalt".equals(type));
@@ -1681,15 +1681,28 @@ public class MainActivity extends Activity {
   editSectionProfile.setOnClickListener(v->{if(sectionProfilePanel.getParent()!=null)return;openSectionProfilePicker();showProfilePanel("Abschnitte",sectionProfilePanel);});
   for(int i=0;i<profileLayout.fullButtons.length;i++){final int tab=i;profileLayout.fullButtons[i].setOnClickListener(v->{if(tab==0){profileEdit.performClick();return;}if(tab==1){editUtilities();}else if(tab==2){openBelagsDetails();}else{if(length.length()>0)calculate();else notice("Bitte zuerst die Trassenlänge eingeben.");}});}
   canvasFrame.addView(profilePage,new android.widget.FrameLayout.LayoutParams(-1,-1));
-  Runnable refreshFullProfile=()->{java.util.List<String> sectionLabels=new java.util.ArrayList<>();for(int k=1;k<route.vertices.size();k++){double len=route.vertices.get(k).metres;sectionLabels.add("A"+k+" · "+(Double.isFinite(len)&&len>0?String.format(java.util.Locale.GERMANY,"%.2f m",len):"Maß fehlt"));}profileLayout.bindSections(sectionLabels,selectedSection[0],index->{if(index>=0&&index<sectionCards.getChildCount())sectionCards.getChildAt(index).performClick();});profilePageTitle.setText(selectedSection[0]<0?"Regelprofil · Standardprofil":"Regelprofil · "+sectionPosition.getText());showBaseCross.accept(fullCross);profileDimensions.setText(fullCross.dimensionSummary());profileMaterial.setText("Oberfläche: "+covering);profileLayout.updateCatalog(String.format(java.util.Locale.GERMANY,"%.2f × %.2f m",baseProfilePrefs.getFloat("baseProfileWidth",0.4f),baseProfilePrefs.getFloat("baseProfileDepth",1.0f)),selectedSection[0]<0?null:sectionPosition.getText()+"\n"+fullCross.dimensionSummary().replace("\n"," · "),selectedSection[0]>=0);if(selectedSection[0]<0||selectedSection[0]+1>=route.vertices.size())return;double[] stationRange=ProfileStationRange.resolve(selectedSection[0],index->route.vertices.get(index).metres);if(stationRange==null)return;double start=stationRange[0],end=stationRange[1];try{org.json.JSONArray rows=new PipeLayoutStore(getPreferences(0)).sections();for(int j=0;j<rows.length();j++){org.json.JSONObject p=rows.getJSONObject(j);if(!(Math.abs(p.optDouble("from")-start)<0.001&&Math.abs(p.optDouble("to")-end)<0.001))continue;double w=p.optDouble("width"),d=p.optDouble("depth");if(Double.isFinite(w)&&Double.isFinite(d)&&w>0&&d>0){fullCross.setLayoutData(PipeLayoutStore.decode(p.getJSONArray("pipes").toString()),w,d);org.json.JSONObject seg=findSurfaceSection(p);String type=seg==null?covering:seg.optString("surface",covering);fullCross.setAsphaltProfile("Asphalt".equals(type));fullCross.setCivilProfile(seg==null?0:seg.optDouble("left",0),seg==null?0:seg.optDouble("right",0),seg==null?0:seg.optDouble("topThickness",0),seg==null?0:seg.optDouble("baseThickness",0),route.configuredSurfaceColor(type,route.legendSettings()));profileMaterial.setText("Oberfläche: "+type);fullCross.setVisibility(View.VISIBLE);profileDimensions.setText(fullCross.dimensionSummary());profileLayout.updateCatalog(String.format(java.util.Locale.GERMANY,"%.2f × %.2f m",baseProfilePrefs.getFloat("baseProfileWidth",0.4f),baseProfilePrefs.getFloat("baseProfileDepth",1.0f)),sectionPosition.getText()+"\n"+String.format(java.util.Locale.GERMANY,"%.2f × %.2f m",w,d),true);}break;}}catch(Exception ignored){}};
+  Runnable refreshFullProfile=()->{java.util.List<String> sectionLabels=new java.util.ArrayList<>();for(int k=1;k<route.vertices.size();k++){double len=route.vertices.get(k).metres;sectionLabels.add("A"+k+" · "+(Double.isFinite(len)&&len>0?String.format(java.util.Locale.GERMANY,"%.2f m",len):"Maß fehlt"));}profileLayout.bindSections(sectionLabels,selectedSection[0],index->{if(index>=0&&index<sectionCards.getChildCount())sectionCards.getChildAt(index).performClick();});profilePageTitle.setText(selectedSection[0]<0?"Regelprofil · Standardprofil":"Regelprofil · "+sectionPosition.getText());showBaseCross.accept(fullCross);profileDimensions.setText(fullCross.dimensionSummary());profileMaterial.setText("Oberfläche: "+covering);profileLayout.updateCatalog(String.format(java.util.Locale.GERMANY,"%.2f × %.2f m",baseProfilePrefs.getFloat("baseProfileWidth",0.4f),baseProfilePrefs.getFloat("baseProfileDepth",1.0f)),selectedSection[0]<0?null:sectionPosition.getText()+"\n"+fullCross.dimensionSummary().replace("\n"," · "),selectedSection[0]>=0);if(selectedSection[0]<0||selectedSection[0]+1>=route.vertices.size())return;double[] stationRange=ProfileStationRange.resolve(selectedSection[0],index->route.vertices.get(index).metres);if(stationRange==null)return;double start=stationRange[0],end=stationRange[1];try{org.json.JSONArray rows=new PipeLayoutStore(getPreferences(0)).sections();for(int j=0;j<rows.length();j++){org.json.JSONObject p=rows.getJSONObject(j);if(!(Math.abs(p.optDouble("from")-start)<0.001&&Math.abs(p.optDouble("to")-end)<0.001))continue;double w=p.optDouble("width"),d=p.optDouble("depth");if(Double.isFinite(w)&&Double.isFinite(d)&&w>0&&d>0){fullCross.setLayoutData(PipeLayoutStore.decode(p.getJSONArray("pipes").toString()),w,d);fullCross.setSlopeAngle(PipeLayoutStore.slope(p,90));org.json.JSONObject seg=findSurfaceSection(p);String type=seg==null?covering:seg.optString("surface",covering);fullCross.setAsphaltProfile("Asphalt".equals(type));fullCross.setCivilProfile(seg==null?0:seg.optDouble("left",0),seg==null?0:seg.optDouble("right",0),seg==null?0:seg.optDouble("topThickness",0),seg==null?0:seg.optDouble("baseThickness",0),route.configuredSurfaceColor(type,route.legendSettings()));profileMaterial.setText("Oberfläche: "+type);fullCross.setVisibility(View.VISIBLE);profileDimensions.setText(fullCross.dimensionSummary());profileLayout.updateCatalog(String.format(java.util.Locale.GERMANY,"%.2f × %.2f m",baseProfilePrefs.getFloat("baseProfileWidth",0.4f),baseProfilePrefs.getFloat("baseProfileDepth",1.0f)),sectionPosition.getText()+"\n"+String.format(java.util.Locale.GERMANY,"%.2f × %.2f m",w,d),true);}break;}}catch(Exception ignored){}};
   profileLayout.bindDimensionSliders((w,d)->{
    int index=selectedSection[0];
    double[] range=index<0?null:ProfileStationRange.resolve(index,k->route.vertices.get(k).metres);
    if(range==null){notice("Bitte zuerst die Abschnittsmaße eingeben.");refreshFullProfile.run();return;}
    try{
-    new PipeLayoutStore(getPreferences(0)).saveSection(range[0],range[1],w,d,fullCross.profilePipes());
+    new PipeLayoutStore(getPreferences(0)).saveSectionWithSlope(range[0],range[1],w,d,fullCross.profilePipes(),fullCross.slopeAngle());
     refreshMainQuantities();refreshFullProfile.run();updateFloatingCross.run();route.invalidate();
    }catch(Exception ex){notice("Profil konnte nicht gespeichert werden: "+ex.getMessage());refreshFullProfile.run();}
+  });
+  profileLayout.bindSlopeSlider(angle->{
+   int index=selectedSection[0];
+   try{
+    if(index<0){if(!baseProfilePrefs.edit().putFloat("baseSlopeAngle",(float)angle).commit())throw new IllegalStateException("Speichern fehlgeschlagen");}
+    else{
+     double[] range=ProfileStationRange.resolve(index,k->route.vertices.get(k).metres);
+     if(range==null)throw new IllegalArgumentException("Bitte zuerst die Abschnittsmaße eingeben.");
+     new PipeLayoutStore(getPreferences(0)).saveSectionWithSlope(range[0],range[1],fullCross.profileWidth(),fullCross.profileDepth(),fullCross.profilePipes(),angle);
+    }
+    refreshMainQuantities();refreshMainProfileLayout();updateFloatingCross.run();route.invalidate();
+   }catch(Exception ex){notice("Böschungswinkel konnte nicht gespeichert werden: "+ex.getMessage());}
+   refreshFullProfile.run();
   });
   applyProfile.setOnClickListener(v->{refreshFullProfile.run();updateFloatingCross.run();save.performClick();});
   ProfileTemplateStore templateStore=new ProfileTemplateStore(getSharedPreferences("profile_templates",MODE_PRIVATE));
@@ -5206,6 +5219,7 @@ public class MainActivity extends Activity {
   profilePage.addView(ui.profilePage,new LinearLayout.LayoutParams(-1,-1));
   ui.profileEdit.setOnClickListener(v->showProfilePanel("Grabenmaße",sizes));
   ui.bindDimensionSliders((w,d)->{width.setText(String.format(java.util.Locale.GERMANY,"%.2f",w));depth.setText(String.format(java.util.Locale.GERMANY,"%.2f",d));refreshProfileDraft();saveDraft();refreshMainProfileLayout();});
+  ui.bindSlopeSlider(angle->{if(!getPreferences(0).edit().putFloat("baseSlopeAngle",(float)angle).commit())notice("Böschungswinkel konnte nicht gespeichert werden.");refreshMainProfileLayout();refreshMainQuantities();});
   ui.baseSettings.setOnClickListener(v->manageStandardProfile());
   ui.editSectionProfile.setOnClickListener(v->{if(sectionProfilePanel.getParent()!=null)return;openSectionProfilePicker();showProfilePanel("Abschnitte",sectionProfilePanel);});
   ui.applyProfile.setOnClickListener(v->{if(length.length()>0){if(calculate())notice("Regelprofil übernommen.");}else{refreshProfileDraft();if(saveDraft())notice("Profilentwurf gespeichert.");}refreshMainProfileLayout();});
@@ -5246,9 +5260,10 @@ public class MainActivity extends Activity {
    pipes.add(new PipeLayout.Pipe(name,offset,diameter,diameter*.05,bed));indices.add(j);cursor+=diameter+gap;
   }
   ui.fullCross.setLayoutData(pipes,bw,bd);
+  ui.fullCross.setSlopeAngle(PipeLayoutStore.slope(null,getPreferences(0).getFloat("baseSlopeAngle",90f)));
   ui.fullCross.setAsphaltProfile("Asphalt".equals(type));
   ui.fullCross.setCivilProfile(profileInput(leftInput,0),profileInput(rightInput,0),deck,foundation,0xff777777);
-  ui.profileDimensions.setText(ui.fullCross.dimensionSummary());ui.profileMaterial.setText("Oberfläche: "+type+"\\n"+String.format(java.util.Locale.GERMANY,"Aushub je Meter: %.2f m³",bw*bd));
+  ui.profileDimensions.setText(ui.fullCross.dimensionSummary());ui.profileMaterial.setText("Oberfläche: "+type+"\\n"+String.format(java.util.Locale.GERMANY,"Aushub je Meter: %.2f m³",ui.fullCross.excavationArea()));
   ui.fullCross.setSelection(index->{if(index>=0&&index<indices.size()){int source=indices.get(index);if(source>=0)utilityMenu(source);else showPage(measurePage);}});
   ui.fullCross.setMove((index,offset,bed)->{if(index<0||index>=indices.size()||indices.get(index)<0)return;org.json.JSONArray current=extraUtilities();org.json.JSONObject row=current.optJSONObject(indices.get(index));if(row==null)return;try{double diameter=row.optDouble("diameter")/1000;row.put("offset",offset+bw/2).put("axisDepth",bd-bed-diameter/2);saveUtilities(current);}catch(Exception ex){notice("Leitungslage konnte nicht gespeichert werden.");}});
  }
