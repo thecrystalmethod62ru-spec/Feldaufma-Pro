@@ -5041,7 +5041,7 @@ public class MainActivity extends Activity {
      }catch(Exception ex){report.append("\nGesamtaushub nicht ermittelbar: allgemeine Grabenmaße fehlen.");}
     }
    }
-   try{if(l>0)report.append(steppedQuantityReport(l,number(width),number(depth),projectSlopeAngle(),profiles));}catch(Exception ex){report.append("\nSohlendetailmengen nicht verfügbar.");}
+   try{if(l>0)report.append(steppedQuantityReport(l,number(width),number(depth),projectSlopeAngle(),new PipeLayoutStore(getPreferences(0)).sections()));}catch(Exception ex){report.append("\nSohlendetailmengen nicht verfügbar.");}
    report.append("\n\nBrutto mit gespeicherten Böschungswinkeln; keine Überschneidungsabzüge. Abschnittsbezogene Sondermaße außerhalb dieser Profile sind nicht berücksichtigt. Nicht zusätzlich zum allgemeinen Aushub addieren.");
    TextView resultText=new TextView(this);resultText.setPadding(dp(16),dp(12),dp(16),dp(12));resultText.setText(report.toString());ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(resultText);
    new android.app.AlertDialog.Builder(this).setTitle("Mengenermittlung – Abschnittsprofile").setView(scroll).setPositiveButton("Schließen",null).show();
