@@ -41,17 +41,25 @@ public final class PipeLayoutStore {
         saveSectionWithSurfaces(from,to,width,depth,pipes,null);
     }
     void saveSectionWithSurfaces(double from,double to,double width,double depth,List<PipeLayout.Pipe> pipes,JSONArray surfaces) throws JSONException {
+        saveSectionWithSurfaces(from,to,width,depth,pipes,surfaces,null);
+    }
+    void saveSectionWithSlope(double from,double to,double width,double depth,List<PipeLayout.Pipe> pipes,double angle) throws JSONException {
+        TrenchGeometry.sideRun(0,angle);saveSectionWithSurfaces(from,to,width,depth,pipes,null,angle);
+    }
+    static double slope(JSONObject row,double fallback){double angle=row==null?fallback:row.optDouble("slopeAngle",fallback);return Double.isFinite(angle)&&angle>=45&&angle<=90?angle:90;}
+    private void saveSectionWithSurfaces(double from,double to,double width,double depth,List<PipeLayout.Pipe> pipes,JSONArray surfaces,Double angle) throws JSONException {
         if(!Double.isFinite(from)||!Double.isFinite(to)||from<0||to<=from||!Double.isFinite(width)||width<=0||!Double.isFinite(depth)||depth<=0)
             throw new IllegalArgumentException("Ungültige Abschnittsmaße");
         JSONArray old=new JSONArray(prefs.getString(SECTION_KEY,"[]")), next=new JSONArray();
+        double storedAngle=90;
         for(int i=0;i<old.length();i++){
             JSONObject row=old.getJSONObject(i);
             double a=row.getDouble("from"),b=row.getDouble("to");
-            if(Math.abs(a-from)<1e-6&&Math.abs(b-to)<1e-6)continue;
+            if(Math.abs(a-from)<1e-6&&Math.abs(b-to)<1e-6){storedAngle=slope(row,90);continue;}
             if(from<b&&to>a)throw new IllegalArgumentException("Abschnitt überschneidet vorhandenes Rohrprofil");
             next.put(row);
         }
-        JSONObject row=new JSONObject();row.put("from",from);row.put("to",to);row.put("width",width);row.put("depth",depth);row.put("pipes",encode(pipes));next.put(row);
+        JSONObject row=new JSONObject();row.put("from",from);row.put("to",to);row.put("width",width);row.put("depth",depth);row.put("slopeAngle",angle==null?storedAngle:angle);row.put("pipes",encode(pipes));next.put(row);
         SharedPreferences.Editor editor=prefs.edit().putString(SECTION_KEY,next.toString());
         if(surfaces!=null)editor.putString("segments",surfaces.toString());
         if(!editor.commit())throw new IllegalStateException("Abschnitt konnte nicht gespeichert werden");
