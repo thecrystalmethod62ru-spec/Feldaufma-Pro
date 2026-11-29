@@ -156,14 +156,14 @@ final class ProfilePageLayout {
   crossFrame=new android.widget.FrameLayout(context);
   profileCenter.addView(crossFrame,new LinearLayout.LayoutParams(-1,0,1));
   crossFrame.addView(fullCross,new android.widget.FrameLayout.LayoutParams(-1,-1));
-  overviewPanel=new LinearLayout(context);overviewPanel.setOrientation(1);overviewPanel.setBackgroundColor(Color.BLACK);
+  overviewPanel=new LinearLayout(context);overviewPanel.setOrientation(1);overviewPanel.setBackgroundColor(Color.TRANSPARENT);
   LinearLayout overviewHeader=new LinearLayout(context);overviewHeader.setGravity(android.view.Gravity.CENTER_VERTICAL);
   TextView overviewTitle=sheetText("Trassenübersicht",10,true);overviewTitle.setTextColor(Color.WHITE);overviewTitle.setSingleLine(true);overviewTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
   overviewHeader.addView(overviewTitle,new LinearLayout.LayoutParams(0,dp(26),1));
   TextView collapseOverview=sheetText("−",16,true);collapseOverview.setGravity(android.view.Gravity.CENTER);collapseOverview.setContentDescription("Trassenübersicht einklappen");
   overviewHeader.addView(collapseOverview,new LinearLayout.LayoutParams(dp(26),dp(26)));
   overviewPanel.addView(overviewHeader,new LinearLayout.LayoutParams(-1,dp(26)));
-  routeOverview=new RouteOverviewView(context);routeOverview.setBackgroundColor(Color.BLACK);
+  routeOverview=new RouteOverviewView(context);routeOverview.setBackgroundColor(Color.TRANSPARENT);
   overviewPanel.addView(routeOverview,new LinearLayout.LayoutParams(-1,dp(104)));
   android.widget.FrameLayout.LayoutParams overviewParams=new android.widget.FrameLayout.LayoutParams(dp(144),-2,android.view.Gravity.TOP|android.view.Gravity.RIGHT);
   overviewParams.topMargin=dp(4);overviewParams.rightMargin=dp(4);crossFrame.addView(overviewPanel,overviewParams);
