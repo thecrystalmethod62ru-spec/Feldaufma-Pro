@@ -9,10 +9,11 @@ import java.util.List;
 /** Cable designations only; actual outside diameter depends on manufacturer. */
 final class CableCatalog {
  static final class Entry {
-  final String medium, designation;
-  Entry(String medium,String designation){this.medium=medium;this.designation=designation;}
+  final String medium, designation, group;
+  Entry(String medium,String designation){this(medium,designation,"Glasfaser".equals(medium)?"LWL":"1 kV");}
+  Entry(String medium,String designation,String group){this.medium=medium;this.designation=designation;this.group=group;}
   String key(){return medium+"|"+designation;}
-  String label(){return medium+" · "+designation;}
+  String label(){return medium+" · "+group+" · "+designation;}
  }
  private static final List<Entry> ENTRIES=build();
  private static List<Entry> build(){
@@ -23,7 +24,18 @@ final class CableCatalog {
    result.add(new Entry("Stromkabel","NYY-J "+size+" mm²"));
   for(String size:new String[]{"12","24","48","96","144"})
    result.add(new Entry("Glasfaser",size+" Fasern"));
+  for(String voltage:new String[]{"10 kV","20 kV","30 kV","110 kV"})
+   result.add(new Entry("Stromkabel","Benutzerdefinierter Kabeltyp ("+voltage+")",voltage));
+  result.add(new Entry("Telekommunikation","Kupfer-Fernmeldekabel","TK"));
+  result.add(new Entry("Mikrorohr","Mikrorohr / Speedpipe","Speedpipe"));
   return Collections.unmodifiableList(result);
+ }
+ static java.util.List<String> groups(){return java.util.Arrays.asList("1 kV","10 kV","20 kV","30 kV","110 kV","LWL","TK","Speedpipe");}
+ List<Entry> search(String group,String query,boolean favoriteOnly){
+  String q=query==null?"":query.trim().toLowerCase(java.util.Locale.ROOT);
+  List<Entry> out=new ArrayList<>();
+  for(Entry e:ENTRIES)if((group==null||group.equals(e.group))&&e.label().toLowerCase(java.util.Locale.ROOT).contains(q)&&(!favoriteOnly||isFavorite(e)))out.add(e);
+  return Collections.unmodifiableList(out);
  }
  static List<Entry> entries(){return ENTRIES;}
  private final SharedPreferences preferences;
