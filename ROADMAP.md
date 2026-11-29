@@ -68,3 +68,26 @@ Offen für die Abnahme sind unter anderem die Prüfung der Symbole an Normvorlag
 - [ ] Bei Geometrieänderungen abhängige Positionen neu berechnen; Konflikte und verlorene Referenzen zur Prüfung markieren, bestätigte Ist-Maße nicht stillschweigend ändern.
 - [ ] Mehrere Leitungen je Graben unterstützen; getrennte Erdbaumengen und Montagemateriallisten ohne Doppelzählung.
 - [ ] Gemeinsame Projektpersistenz, Sicherung und kombinierter oder separater Planexport.
+
+
+## 5 – Kommerzialisierung und Schutz geistigen Eigentums (geplant)
+
+Priorität bleibt die fachliche Fertigstellung der Android-App einschließlich Build-, Geräte- und Mengenprüfung. Dieser Block ist eine Planung, keine Freigabe zur Einführung kostenpflichtiger Funktionen oder zur Wiederaufnahme der pausierten Zusammenarbeit (Abschnitt 17).
+
+### Produktschutz
+- [ ] Sichtbarkeit des GitHub-Repositorys prüfen und privaten Zugriff sicherstellen; bereits veröffentlichte Kopien und Geheimnisse gesondert bewerten.
+- [ ] Rechte am Quellcode, Drittanbieter-Lizenzen und Herkunft verwendeter Inhalte dokumentieren; arbeitsvertragliche Pflichten und Rechte an der privaten Entwicklung prüfen.
+- [ ] Release-Build mit R8, sicherer Signierung, geschützter Schlüsselverwaltung und Integritätsprüfung vorbereiten; keine geheimen Schlüssel im APK.
+- [ ] Markenrecherche und Schutzfähigkeit von Name, Logo und gegebenenfalls Design prüfen. Keine absolute Kopiersicherheit versprechen.
+
+### Geschäftsmodell und Markteinführung
+- [ ] Zielgruppen und Wettbewerb im deutschen Tiefbau/Leitungsbau untersuchen; Zeitersparnis und Zahlungsbereitschaft mit Pilotanwendern validieren.
+- [ ] Tarife, Testphase, Einzel- und Firmenlizenzen nach Pilotphase festlegen; Preise bleiben bis zur Freigabe unverbindlich.
+- [ ] Offline-taugliche Lizenzprüfung, Wiederherstellung von Käufen und geeigneten Zahlungsweg planen; bestehende Projektdaten auch bei Lizenzablauf sicher zugänglich halten.
+- [ ] Gewerbe, Steuern, Datenschutz, Impressum, AGB und Verträge fachlich prüfen; keine vertraulichen Baustellendaten ohne Berechtigung verarbeiten.
+- [ ] Geschlossene Betatests mit Freigabe der Mengenberechnung, anschließend Google Play Release, Website, deutschsprachige Produktunterlagen und Vertrieb.
+- [ ] Support, Fehlerberichte, Datensicherung, Updateprozess und laufende Kosten einplanen.
+- [ ] Firmenfunktionen und iOS erst nach gesonderter Freigabe; Zusammenarbeit bleibt pausiert.
+
+### Freigabekriterien
+Keine kommerzielle Veröffentlichung ohne geprüfte Release-Signierung, Lizenz- und Datenschutzkonzept, reproduzierbare Builds, Gerätetests und nachvollziehbare ingenieurtechnische Mengenprüfung.
