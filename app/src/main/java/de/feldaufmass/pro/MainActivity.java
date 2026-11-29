@@ -2588,7 +2588,7 @@ public class MainActivity extends Activity {
    for(int k=0;k<3;k++)if(hasSeries(k))entries.add(names[k]+": "+seriesLabel(k));
    return android.text.TextUtils.join(" · ",entries);
   }
-  void label(Canvas c,String s,float x,float y){p.setColor(INK);p.setTextSize(dp(10));c.drawText(s,x,y,p);}
+  void label(Canvas c,String s,float x,float y){p.setColor(INK);p.setTypeface(android.graphics.Typeface.MONOSPACE);p.setTextSize(dp(11));c.drawText(s,x,y,p);}
   protected void onDraw(Canvas c){
    c.drawColor(Color.WHITE);
    float left=dp(64),right=getWidth()-dp(20),top=dp(30),bottom=getHeight()-dp(48);
@@ -2602,9 +2602,9 @@ public class MainActivity extends Activity {
    double span=hi-lo;if(!Double.isFinite(span)||span<=0)return;
    for(int k=0;k<=4;k++){
     float y=top+(bottom-top)*k/4f;p.setColor(0xffd9e3e5);p.setStrokeWidth(dp(1));c.drawLine(left,y,right,y,p);
-    label(c,String.format(java.util.Locale.GERMANY,"%.2f",hi-span*k/4),dp(3),y+dp(3));
+    label(c,String.format(java.util.Locale.GERMANY,"%.3f",hi-span*k/4),dp(3),y+dp(3));
     float x=left+(right-left)*k/4f;p.setColor(0xffd9e3e5);c.drawLine(x,top,x,bottom,p);
-    String station=String.format(java.util.Locale.GERMANY,"%.1f",total*k/4);p.setTextSize(dp(10));label(c,station,Math.min(x,right-p.measureText(station)),bottom+dp(15));
+    String station=String.format(java.util.Locale.GERMANY,"%.3f",total*k/4);p.setTypeface(android.graphics.Typeface.MONOSPACE);p.setTextSize(dp(11));label(c,station,Math.min(x,right-p.measureText(station)),bottom+dp(15));
    }
    label(c,absolute?"Höhe (m)":"Rel. Höhe (m)",left,dp(15));label(c,"Station (m)",left,bottom+dp(32));
    // Station bands show presence only, not vertical installation depth.
@@ -2662,20 +2662,20 @@ public class MainActivity extends Activity {
    form.addView(sheetText("Relatives Standardprofil mit einheitlicher gespeicherter Grabentiefe; keine Geländehöhen.",14,false));
    View drawing=new View(this){
     final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-    void label(Canvas c,String s,float x,float y){p.setColor(INK);p.setTextSize(dp(11));c.drawText(s,x,y,p);}
+    void label(Canvas c,String s,float x,float y){p.setColor(INK);p.setTypeface(android.graphics.Typeface.MONOSPACE);p.setTextSize(dp(11));c.drawText(s,x,y,p);}
     protected void onDraw(Canvas c){
      c.drawColor(Color.WHITE);
-     float left=dp(48),right=getWidth()-dp(18),top=dp(45),bottom=getHeight()-dp(55);
+     float left=dp(64),right=getWidth()-dp(18),top=dp(45),bottom=getHeight()-dp(55);
      if(right<=left||bottom<=top)return;
      p.setStrokeWidth(dp(1));p.setColor(0xffd9e3e5);
-     for(int k=0;k<=4;k++){float y=top+(bottom-top)*k/4f;c.drawLine(left,y,right,y,p);label(c,String.format(java.util.Locale.GERMANY,"%.2f",depth*k/4),dp(3),y+dp(4));p.setColor(0xffd9e3e5);}
+     for(int k=0;k<=4;k++){float y=top+(bottom-top)*k/4f;c.drawLine(left,y,right,y,p);label(c,String.format(java.util.Locale.GERMANY,"%.3f",depth*k/4),dp(3),y+dp(4));p.setColor(0xffd9e3e5);}
      p.setColor(0xffe6d9bf);c.drawRect(left,top,right,bottom,p);
-     p.setColor(0xff526570);p.setStrokeWidth(dp(3));c.drawLine(left,top,right,top,p);
+     p.setColor(0xff526570);p.setStrokeWidth(dp(2));c.drawLine(left,top,right,top,p);
      p.setColor(TEAL);c.drawLine(left,bottom,right,bottom,p);
      label(c,"OK Oberfläche (Bezug 0,00 m)",left,top-dp(10));
      label(c,"Grabensohle",left,bottom-dp(8));
      for(int k=0;k<=4;k++){float x=left+(right-left)*k/4f;p.setColor(0xff87979b);p.setStrokeWidth(dp(1));c.drawLine(x,bottom,x,bottom+dp(6),p);
-      String value=String.format(java.util.Locale.GERMANY,"%.1f",total*k/4);p.setTextSize(dp(11));label(c,value,Math.min(right-p.measureText(value),x),bottom+dp(20));}
+      String value=String.format(java.util.Locale.GERMANY,"%.3f",total*k/4);p.setTypeface(android.graphics.Typeface.MONOSPACE);p.setTextSize(dp(11));label(c,value,Math.min(right-p.measureText(value),x),bottom+dp(20));}
      label(c,"Station (m)",left,bottom+dp(38));
      for(int k=0;k<objects.length();k++){
       org.json.JSONObject o=objects.optJSONObject(k);if(o==null)continue;double st=o.optDouble("station");
