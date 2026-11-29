@@ -84,4 +84,15 @@ public class FillNetQuantitiesTest {
   assertEquals(19,q.total.get("Boden"),1e-9);
   assertEquals(0,q.unassignedVolume,1e-9);
  }
+
+ @Test public void partiallyFilledSlopedTrenchBalancesAssignedAndUnassigned(){
+  SteppedTrenchGeometry.Sole s=new SteppedTrenchGeometry.Sole(1,1);
+  SteppedTrenchGeometry g=new SteppedTrenchGeometry(Collections.singletonList(s),45,45);
+  Map<String,List<FillLayerOrder.Layer>> stacks=Collections.singletonMap(s.id,
+   Collections.singletonList(new FillLayerOrder.Layer("sand","Sand",.5,false)));
+  FillMaterialQuantities.Result q=FillMaterialQuantities.calculate(g,stacks,10);
+  assertEquals(7.5,q.total.get("Sand"),1e-9);
+  assertEquals(12.5,q.unassignedVolume,1e-9);
+  assertEquals(g.volume(10),q.total.get("Sand")+q.unassignedVolume,1e-9);
+ }
 }
