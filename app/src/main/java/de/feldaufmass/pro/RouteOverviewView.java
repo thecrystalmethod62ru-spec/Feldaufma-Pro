@@ -21,6 +21,7 @@ final class RouteOverviewView extends View {
  private final android.view.ScaleGestureDetector pinch;
  private final android.view.GestureDetector taps;
  private final ArrayList<List<PointF>> branches=new ArrayList<>();
+ private final ArrayList<List<PointF>> branchScreen=new ArrayList<>();
  private String branchWarning="";
  private int selected=-1;
  private IntConsumer selection;
@@ -85,7 +86,7 @@ final class RouteOverviewView extends View {
   setContentDescription((selected<0?"Trassenübersicht":"Trassenübersicht, Abschnitt A"+(selected+1))+(branchWarning.isEmpty()?"":", "+branchWarning));invalidate();
  }
  @Override protected void onDraw(Canvas c){
-  super.onDraw(c);screen.clear();
+  super.onDraw(c);screen.clear();branchScreen.clear();
   float pad=12*density,w=getWidth(),h=getHeight();
   p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(11*density);p.setColor(0xff8a9b9a);
   if(points.size()<2){c.drawText("Keine Trasse",w/2,h/2,p);return;}
@@ -97,16 +98,25 @@ final class RouteOverviewView extends View {
   scale*=zoom;
   for(PointF q:points)screen.add(new PointF(w/2+panX+(q.x-(minX+maxX)/2)*scale,h/2+panY+(q.y-(minY+maxY)/2)*scale));
   p.setStrokeWidth(1.7f*density);p.setColor(0xff607b79);
-  for(List<PointF> line:branches)for(int i=1;i<line.size();i++){
-   PointF a=line.get(i-1),b=line.get(i);
-   c.drawLine(w/2+panX+(a.x-(minX+maxX)/2)*scale,h/2+panY+(a.y-(minY+maxY)/2)*scale,w/2+panX+(b.x-(minX+maxX)/2)*scale,h/2+panY+(b.y-(minY+maxY)/2)*scale,p);
+  for(List<PointF> line:branches){
+   ArrayList<PointF> projected=new ArrayList<>();
+   for(PointF q:line)projected.add(new PointF(w/2+panX+(q.x-(minX+maxX)/2)*scale,h/2+panY+(q.y-(minY+maxY)/2)*scale));
+   branchScreen.add(projected);
+   for(int i=1;i<projected.size();i++){PointF a=projected.get(i-1),b=projected.get(i);c.drawLine(a.x,a.y,b.x,b.y,p);}
   }
   if(!branchWarning.isEmpty()){p.setColor(0xffffcf73);p.setTextSize(8*density);c.drawText(branchWarning,w/2,h-2*density,p);}
   p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(1.7f*density);p.setColor(0xff607b79);
   for(int i=1;i<screen.size();i++){PointF a=screen.get(i-1),b=screen.get(i);c.drawLine(a.x,a.y,b.x,b.y,p);}
   if(selected>=0&&selected+1<screen.size()){PointF a=screen.get(selected),b=screen.get(selected+1);p.setStrokeWidth(3.2f*density);p.setColor(0xff28d5c7);c.drawLine(a.x,a.y,b.x,b.y,p);}
   for(int i=0;i<screen.size();i++){PointF q=screen.get(i);p.setColor(selected>=0&&(i==selected||i==selected+1)?0xff28d5c7:0xff819493);c.drawCircle(q.x,q.y,2.4f*density,p);}
-  if(selected>=0&&selected+1<screen.size()){PointF a=screen.get(selected),b=screen.get(selected+1);p.setTextSize(10*density);p.setColor(0xff28d5c7);c.drawText("A"+(selected+1),Math.max(12*density,Math.min(w-12*density,(a.x+b.x)/2)),Math.max(10*density,(a.y+b.y)/2-6*density),p);}
+  if(selected>=0&&selected+1<screen.size()){
+   PointF a=screen.get(selected),b=screen.get(selected+1);
+   float mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+   if(mx>=0&&mx<=w&&my>=0&&my<=h){
+    p.setTextSize(10*density);p.setColor(0xff28d5c7);
+    c.drawText("A"+(selected+1),Math.max(12*density,Math.min(w-12*density,mx)),Math.max(10*density,my-6*density),p);
+   }
+  }
  }
  private float downX,downY;
  @Override public boolean onTouchEvent(MotionEvent e){
@@ -131,8 +141,21 @@ final class RouteOverviewView extends View {
  private void selectAt(float x,float y){
   if(multiTouch||dragging)return;
   int best=-1;double distance=18*density;
-  for(int i=1;i<screen.size();i++){PointF a=screen.get(i-1),b=screen.get(i);double dx=b.x-a.x,dy=b.y-a.y,n=dx*dx+dy*dy;if(n==0)continue;double t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/n));double d=Math.hypot(x-a.x-t*dx,y-a.y-t*dy);if(d<distance){distance=d;best=i-1;}}
+  for(int i=1;i<screen.size();i++){
+   double d=segmentDistance(x,y,screen.get(i-1),screen.get(i));
+   if(d<distance){distance=d;best=i-1;}
+  }
+  // An overview-only branch must not silently select a neighbouring main section.
+  for(List<PointF> line:branchScreen)for(int i=1;i<line.size();i++){
+   if(segmentDistance(x,y,line.get(i-1),line.get(i))+1*density<distance)return;
+  }
   if(best>=0&&selection!=null){performClick();selection.accept(best);}
+ }
+ private static double segmentDistance(float x,float y,PointF a,PointF b){
+  double dx=b.x-a.x,dy=b.y-a.y,n=dx*dx+dy*dy;
+  if(n<=0)return Double.POSITIVE_INFINITY;
+  double t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/n));
+  return Math.hypot(x-a.x-t*dx,y-a.y-t*dy);
  }
  @Override public boolean performClick(){super.performClick();return true;}
 }
