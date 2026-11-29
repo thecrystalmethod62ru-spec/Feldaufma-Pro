@@ -77,6 +77,13 @@ public final class PipeLayoutView extends View {
     public void setMove(Move move){this.move=move;}
     public PipeLayoutView(Context context){super(context);setBackgroundColor(android.graphics.Color.BLACK);setContentDescription("Rohrquerschnitt");}
     private List<FillLayerOrder.Layer> fillLayers=new ArrayList<>();
+    private final java.util.Map<String,List<FillLayerOrder.Layer>> soleFillLayers=new java.util.LinkedHashMap<>();
+    void setSoleFillLayers(java.util.Map<String,List<FillLayerOrder.Layer>> layers){
+        soleFillLayers.clear();
+        for(java.util.Map.Entry<String,List<FillLayerOrder.Layer>> entry:layers.entrySet())
+            soleFillLayers.put(entry.getKey(),new ArrayList<>(entry.getValue()));
+        invalidate();
+    }
     void setFillLayers(List<FillLayerOrder.Layer> layers){
         fillLayers=new ArrayList<>(layers);invalidate();
     }
@@ -88,8 +95,13 @@ public final class PipeLayoutView extends View {
         return ProfileMaterialRenderer.Pattern.BACKFILL;
     }
     private void drawFillLayers(Canvas c,float left,float right,float bottom,float density){
+        drawLayerStack(c,left,right,bottom,density,fillLayers,depth);
+    }
+    private void drawLayerStack(Canvas c,float left,float right,float bottom,float density,List<FillLayerOrder.Layer> layers,double localDepth){
         double cursor=0;
-        for(FillLayerOrder.Layer layer:FillLayerOrder.resolve(fillLayers,depth)){
+        List<FillLayerOrder.Layer> resolved;
+        try{resolved=FillLayerOrder.resolve(layers,localDepth);}catch(IllegalArgumentException ex){return;}
+        for(FillLayerOrder.Layer layer:resolved){
             float yBottom=bottom-(float)(cursor*scale);cursor+=layer.thickness;
             float yTop=bottom-(float)(cursor*scale);
             if(yBottom<=yTop)continue;
@@ -100,7 +112,7 @@ public final class PipeLayoutView extends View {
     }
     public void setLayoutData(List<PipeLayout.Pipe> pipes,double width,double depth){
         if(!Double.isFinite(width)||width<=0||!Double.isFinite(depth)||depth<=0)throw new IllegalArgumentException("Ungültige Grabenmaße");
-        this.pipes=new ArrayList<>(pipes);this.width=width;this.depth=depth;steppedProfile=null;fillLayers.clear();invalidate();
+        this.pipes=new ArrayList<>(pipes);this.width=width;this.depth=depth;steppedProfile=null;fillLayers.clear();soleFillLayers.clear();invalidate();
     }
     /** Material names reflect the layers of this cross-section, not project defaults. */
     String materialLegend(String surface){
@@ -125,7 +137,14 @@ public final class PipeLayoutView extends View {
             }
             bed=bedding>0;fill=depth-top-support-bedding>1e-8;
         }
-        if(fillLayers.isEmpty()){if(fill)rows.add("Verfüllung");if(bed)rows.add("Bettung");}
+        if(stepped&&!soleFillLayers.isEmpty()){
+            for(SteppedTrenchGeometry.Sole sole:steppedProfile.soles){
+                List<FillLayerOrder.Layer> layers=soleFillLayers.get(sole.id);
+                if(layers==null||layers.isEmpty()){if(sole.bedding>0)rows.add("Bettung");if(sole.depth>top+support+sole.bedding)rows.add("Verfüllung");}
+                else try{for(FillLayerOrder.Layer layer:FillLayerOrder.resolve(layers,sole.depth))if(layer.thickness>0)rows.add(layer.material);}catch(IllegalArgumentException ex){rows.add("Schichtaufbau prüfen");}
+            }
+        }
+        else if(fillLayers.isEmpty()){if(fill)rows.add("Verfüllung");if(bed)rows.add("Bettung");}
         else for(FillLayerOrder.Layer layer:fillLayers)if(layer.thickness>0)rows.add(layer.material);
         if(stepped||civilProfile&&depth>top+support)rows.add("Anstehender Boden");
         if(!stepped&&civilProfile&&asphaltProfile&&top>0){
@@ -430,6 +449,14 @@ public final class PipeLayoutView extends View {
                 float a=origin+(float)(beddingCursor*scale),b=a+(float)(sole.width*scale);
                 float y=top+(float)(sole.depth*scale),bedY=y-(float)(sole.bedding*scale);
                 texture(c,a,bedY,b,y,ProfileMaterialRenderer.Pattern.SAND);
+            }
+            List<FillLayerOrder.Layer> layers=soleFillLayers.get(sole.id);
+            if(layers!=null&&!layers.isEmpty()){
+                float a=origin+(float)(g.soleStart(i)*scale),b=a+(float)(sole.width*scale);
+                float y=top+(float)(sole.depth*scale);
+                c.save();c.clipRect(a,top,b,y);
+                drawLayerStack(c,a,b,y,density,layers,sole.depth);
+                c.restore();
             }
             beddingCursor+=sole.width;
         }
