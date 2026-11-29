@@ -5412,7 +5412,7 @@ public class MainActivity extends Activity {
      ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(body);
      new android.app.AlertDialog.Builder(this).setTitle(labels[index]).setView(scroll).setPositiveButton("Schließen",null).setNeutralButton("Löschen",(preview,which)->{
       new android.app.AlertDialog.Builder(this).setTitle("Abschnittsprofil löschen?").setMessage(labels[index]).setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(confirm,choice)->{
-       try{new PipeLayoutStore(getPreferences(0)).deleteSection(p.getDouble("from"),p.getDouble("to"));refreshMainQuantities();if(sketch!=null)sketch.invalidate();notice("Abschnittsprofil gelöscht.");}
+       try{new PipeLayoutStore(getPreferences(0)).deleteSection(p.getDouble("from"),p.getDouble("to"));refreshMainQuantities();refreshDetailQuantities();refreshMainProfileLayout();if(sketch!=null)sketch.invalidate();if(livePreview!=null)livePreview.invalidate();if(profile!=null)profile.invalidate();notice("Abschnittsprofil gelöscht.");}
        catch(Exception ex){notice(ex.getMessage());}
       }).show();
      }).setNegativeButton("Maße bearbeiten",(preview,which)->{
@@ -5430,7 +5430,7 @@ public class MainActivity extends Activity {
       newWidth.addTextChangedListener(draftWatcher);newDepth.addTextChangedListener(draftWatcher);updateDraft.run();
       android.app.AlertDialog editor=new android.app.AlertDialog.Builder(this).setTitle(labels[index]).setView(fields).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",null).create();
       editor.setOnShowListener(open->editor.getButton(-1).setOnClickListener(saveButton->{
-       try{SteppedTrenchGeometry.Sole old=storedGeometry.soles.get(0);SteppedTrenchGeometry edited=new SteppedTrenchGeometry(java.util.Collections.singletonList(new SteppedTrenchGeometry.Sole(old.id,number(newWidth),number(newDepth),old.bedding)),storedGeometry.leftAngle,storedGeometry.rightAngle);new PipeLayoutStore(getPreferences(0)).saveSteppedSection(p.getDouble("from"),p.getDouble("to"),edited,pipes);refreshMainQuantities();if(sketch!=null)sketch.invalidate();editor.dismiss();notice("Abschnittsprofil aktualisiert.");}
+       try{SteppedTrenchGeometry.Sole old=storedGeometry.soles.get(0);SteppedTrenchGeometry edited=new SteppedTrenchGeometry(java.util.Collections.singletonList(new SteppedTrenchGeometry.Sole(old.id,number(newWidth),number(newDepth),old.bedding)),storedGeometry.leftAngle,storedGeometry.rightAngle);new PipeLayoutStore(getPreferences(0)).saveSteppedSection(p.getDouble("from"),p.getDouble("to"),edited,pipes);refreshMainQuantities();refreshDetailQuantities();refreshMainProfileLayout();if(sketch!=null)sketch.invalidate();if(livePreview!=null)livePreview.invalidate();if(profile!=null)profile.invalidate();editor.dismiss();notice("Abschnittsprofil aktualisiert.");}
        catch(Exception ex){newDepth.setError(ex.getMessage());}
       }));editor.show();
      }).show();
