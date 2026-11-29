@@ -21,6 +21,17 @@ final class RadialMenu extends View {
  private final PopupWindow popup;
  private float cx,cy,r,inner,anchorX,anchorY;
  private int selected=-1;
+ private static RadialMenu active;
+ static boolean isOpen(){return active!=null;}
+ static boolean forwardHold(View source,MotionEvent event){
+  RadialMenu wheel=active;if(wheel==null)return false;
+  int action=event.getActionMasked();int[] a=new int[2],b=new int[2];source.getLocationOnScreen(a);wheel.getLocationOnScreen(b);
+  float x=event.getX()+a[0]-b[0],y=event.getY()+a[1]-b[1];
+  if(action==MotionEvent.ACTION_MOVE){wheel.selected=wheel.sector(x,y);wheel.invalidate();}
+  else if(action==MotionEvent.ACTION_UP){int i=wheel.sector(x,y);if(i>=0&&wheel.selected==i){wheel.popup.dismiss();if(wheel.actions[i].run!=null)wheel.actions[i].run.run();}else{wheel.selected=-1;wheel.invalidate();}}
+  else if(action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN)wheel.popup.dismiss();
+  return true;
+ }
  private RadialMenu(View anchor,Action[] actions,PopupWindow popup){
   super(anchor.getContext());this.actions=actions;this.popup=popup;
   d=getResources().getDisplayMetrics().density;
@@ -28,12 +39,14 @@ final class RadialMenu extends View {
  }
  static void show(View anchor,PointF local,Action... actions){
   if(actions.length==0||!anchor.isAttachedToWindow())return;
+  if(active!=null)active.popup.dismiss();
   View root=anchor.getRootView();
   int[] a=new int[2],b=new int[2];anchor.getLocationInWindow(a);root.getLocationInWindow(b);
   PopupWindow popup=new PopupWindow(root.getWidth(),root.getHeight());
   RadialMenu wheel=new RadialMenu(anchor,actions,popup);
   wheel.anchorX=a[0]-b[0]+local.x;wheel.anchorY=a[1]-b[1]+local.y;
   popup.setContentView(wheel);popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+  active=wheel;popup.setOnDismissListener(()->{if(active==wheel)active=null;});
   popup.setFocusable(true);popup.setOutsideTouchable(true);popup.setElevation(0);
   popup.showAtLocation(root,android.view.Gravity.TOP|android.view.Gravity.LEFT,b[0],b[1]);
  }
