@@ -1411,7 +1411,7 @@ public class MainActivity extends Activity {
   full.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
   final int previousOrientation=getRequestedOrientation();
   LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(Color.BLACK);
-  LinearLayout headerBlock=new LinearLayout(this);headerBlock.setOrientation(LinearLayout.VERTICAL);headerBlock.setPadding(dp(8),dp(4),dp(8),dp(4));root.addView(headerBlock);LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);LinearLayout identityRow=new LinearLayout(this);identityRow.setGravity(Gravity.CENTER_VERTICAL);headerBlock.addView(identityRow,new LinearLayout.LayoutParams(-1,-2));headerBlock.addView(header,new LinearLayout.LayoutParams(-1,-2));
+  LinearLayout headerBlock=new LinearLayout(this);headerBlock.setOrientation(LinearLayout.VERTICAL);headerBlock.setPadding(dp(8),0,dp(8),0);root.addView(headerBlock);LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);LinearLayout identityRow=new LinearLayout(this);identityRow.setGravity(Gravity.CENTER_VERTICAL);headerBlock.addView(identityRow,new LinearLayout.LayoutParams(-1,-2));headerBlock.addView(header,new LinearLayout.LayoutParams(-1,-2));
   Button back=new Button(this),save=new Button(this);back.setAllCaps(false);save.setAllCaps(false);back.setText("‹");back.setContentDescription("Vollbild beenden");save.setText("Speichern");
   identityRow.addView(back,new LinearLayout.LayoutParams(dp(44),dp(44)));
   LinearLayout heading=new LinearLayout(this);heading.setOrientation(1);heading.addView(sheetText("Feldaufmaß Pro",16,true));heading.addView(sheetText("Tiefbau · Leitungsbau",10,false));for(int k=0;k<heading.getChildCount();k++)if(heading.getChildAt(k) instanceof TextView)((TextView)heading.getChildAt(k)).setTextColor(0xffe9f2f1);identityRow.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
@@ -1556,7 +1556,7 @@ public class MainActivity extends Activity {
   assistantTool.setOnClickListener(v->mic.performClick());
   for(Button tool:new Button[]{buildTool,docsTool,assistantTool})tools.addView(tool,new LinearLayout.LayoutParams(0,dp(54),tool==assistantTool?1:1.6f));
   tools.addView(save,new LinearLayout.LayoutParams(0,dp(54),1));
-  Button drawingTab=new Button(this),profileTab=new Button(this),longitudinalTab=new Button(this),projectFileTab=new Button(this);styleEditorButton(drawingTab,true);styleEditorButton(profileTab,false);compactToolIcon(drawingTab,"Zeichnungsebene","view");compactToolIcon(profileTab,"Regelprofil","layers");styleEditorButton(longitudinalTab,false);styleEditorButton(projectFileTab,false);longitudinalTab.setText("Längsschnitt");projectFileTab.setText("Projektakte");LinearLayout viewTabs=new LinearLayout(this);viewTabs.setPadding(dp(8),0,dp(8),dp(4));root.addView(viewTabs,1,new LinearLayout.LayoutParams(-1,dp(48)));for(Button tab:new Button[]{drawingTab,profileTab,longitudinalTab,projectFileTab}){android.graphics.drawable.Drawable icon=tab.getCompoundDrawables()[1];tab.setCompoundDrawables(icon,null,null,null);tab.setMinHeight(0);tab.setMinimumHeight(0);tab.setTextSize(12);tab.setPadding(dp(8),0,dp(8),0);}viewTabs.addView(drawingTab,new LinearLayout.LayoutParams(0,dp(28),1));viewTabs.addView(profileTab,new LinearLayout.LayoutParams(0,dp(28),1));viewTabs.addView(longitudinalTab,new LinearLayout.LayoutParams(0,dp(28),1));viewTabs.addView(projectFileTab,new LinearLayout.LayoutParams(0,dp(28),1));
+  Button drawingTab=new Button(this),profileTab=new Button(this),longitudinalTab=new Button(this),projectFileTab=new Button(this);styleEditorButton(drawingTab,true);styleEditorButton(profileTab,false);compactToolIcon(drawingTab,"Zeichnungsebene","view");compactToolIcon(profileTab,"Regelprofil","layers");styleEditorButton(longitudinalTab,false);styleEditorButton(projectFileTab,false);longitudinalTab.setText("Längsschnitt");projectFileTab.setText("Projektakte");LinearLayout viewTabs=new LinearLayout(this);viewTabs.setPadding(dp(2),0,dp(2),dp(2));root.addView(viewTabs,1,new LinearLayout.LayoutParams(-1,dp(48)));for(Button tab:new Button[]{drawingTab,profileTab,longitudinalTab,projectFileTab}){android.graphics.drawable.Drawable icon=tab.getCompoundDrawables()[1];tab.setCompoundDrawables(icon,null,null,null);tab.setMinHeight(0);tab.setMinimumHeight(0);tab.setTextSize(12);tab.setPadding(dp(8),0,dp(8),0);}viewTabs.addView(drawingTab,new LinearLayout.LayoutParams(0,dp(28),1));viewTabs.addView(profileTab,new LinearLayout.LayoutParams(0,dp(28),1));viewTabs.addView(longitudinalTab,new LinearLayout.LayoutParams(0,dp(28),1));viewTabs.addView(projectFileTab,new LinearLayout.LayoutParams(0,dp(28),1));
   Button portraitSave=new Button(this);styleEditorButton(portraitSave,true);compactToolIcon(portraitSave,"","save");portraitSave.setContentDescription("Speichern");header.addView(portraitSave,new LinearLayout.LayoutParams(dp(40),dp(40)));portraitSave.setOnClickListener(v->save.performClick());
   portraitSave.setVisibility(View.GONE);
   Button portraitAssistant=new Button(this);styleEditorButton(portraitAssistant,false);compactToolIcon(portraitAssistant,"","mic");portraitAssistant.setContentDescription("Assistent");header.addView(portraitAssistant,new LinearLayout.LayoutParams(dp(40),dp(40)));portraitAssistant.setOnClickListener(v->assistantTool.performClick());portraitAssistant.setVisibility(View.GONE);
@@ -1594,6 +1594,23 @@ public class MainActivity extends Activity {
   final boolean[] landscapeInitialized={false};
   root.addOnLayoutChangeListener((v,l,t,rr,bb,ol,ot,orr,ob)->{boolean landscape=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;if(rr<=l||bb<=t)return;if(landscapeInitialized[0]&&landscape==landscapeSections[0])return;landscapeInitialized[0]=true;landscapeSections[0]=landscape;headerBlock.setOrientation(landscape?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);identityRow.setLayoutParams(landscape?new LinearLayout.LayoutParams(0,dp(48),1):new LinearLayout.LayoutParams(-1,-2));header.setLayoutParams(landscape?new LinearLayout.LayoutParams(-2,dp(48)):new LinearLayout.LayoutParams(-1,dp(32)));
    portraitUi.configureHeader(landscape,headerBlock,identityRow,header,back,heading,currentProject,rotateScreen,canvasFrame,rotateParams);
+   heading.setVisibility(View.GONE);
+   if(back.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)back.getParent()).removeView(back);
+   if(currentProject.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)currentProject.getParent()).removeView(currentProject);
+   if(landscape){
+    identityRow.setVisibility(View.VISIBLE);
+    identityRow.addView(back,0,new LinearLayout.LayoutParams(dp(44),dp(44)));
+    currentProject.setText("Projekt: "+getPreferences(0).getString("project",""));
+    identityRow.addView(currentProject,new LinearLayout.LayoutParams(0,dp(40),1));
+   }else{
+    identityRow.setVisibility(View.GONE);
+    headerBlock.setPadding(0,0,0,0);
+    back.setMinWidth(0);back.setMinimumWidth(0);back.setPadding(0,0,0,0);
+    viewTabs.addView(back,0,new LinearLayout.LayoutParams(dp(28),-1));
+    currentProject.setText("⋮");currentProject.setTextSize(20);currentProject.setGravity(Gravity.CENTER);
+    currentProject.setMinWidth(0);currentProject.setMinimumWidth(0);currentProject.setPadding(0,0,0,0);
+    viewTabs.addView(currentProject,new LinearLayout.LayoutParams(dp(26),-1));
+   }
    if(tools.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)tools.getParent()).removeView(tools);
    tools.setOrientation(LinearLayout.HORIZONTAL);
    portraitSave.setVisibility(landscape?View.GONE:View.VISIBLE);portraitAssistant.setVisibility(landscape?View.GONE:View.VISIBLE);
