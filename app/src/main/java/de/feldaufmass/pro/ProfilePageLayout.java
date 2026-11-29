@@ -47,9 +47,30 @@ final class ProfilePageLayout {
    header.addView(remove,new LinearLayout.LayoutParams(dp(36),dp(32)));soleControls.addView(header);
    soleSlider(index,"Breite",sole.width,600,true);
    soleSlider(index,"Tiefe",sole.depth,800,false);
+   soleBeddingSlider(index,sole);
   }
   TextView totals=parameterRow(soleControls,"Aushub je Meter gesamt");
   totals.setText(String.format(java.util.Locale.GERMANY,"%.3f m³",steppedDraft.area()));
+ }
+ private void soleBeddingSlider(int index,SteppedTrenchGeometry.Sole sole){
+  TextView value=parameterRow(soleControls,"Bettung");
+  value.setText(String.format(java.util.Locale.GERMANY,"%.2f m",sole.bedding));
+  android.widget.SeekBar bar=new android.widget.SeekBar(context);
+  bar.setMax((int)Math.floor(sole.depth*100+1e-8));bar.setProgress((int)Math.round(sole.bedding*100));
+  bar.setPadding(dp(6),0,dp(6),0);bar.setContentDescription("Sohle "+(index+1)+" Bettung");
+  bar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff28d5c7));
+  bar.setThumbTintList(android.content.res.ColorStateList.valueOf(0xff28d5c7));
+  soleControls.addView(bar,new LinearLayout.LayoutParams(-1,dp(32)));
+  bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
+   public void onStartTrackingTouch(android.widget.SeekBar seek){}
+   public void onProgressChanged(android.widget.SeekBar seek,int progress,boolean user){if(user)value.setText(String.format(java.util.Locale.GERMANY,"%.2f m",progress/100.0));}
+   public void onStopTrackingTouch(android.widget.SeekBar seek){
+    if(steppedDraft==null||index>=steppedDraft.soles.size())return;
+    java.util.List<SteppedTrenchGeometry.Sole> rows=new java.util.ArrayList<>(steppedDraft.soles);
+    SteppedTrenchGeometry.Sole old=rows.get(index);
+    rows.set(index,new SteppedTrenchGeometry.Sole(old.width,old.depth,Math.min(old.depth,seek.getProgress()/100.0)));commitSoles(rows);
+   }
+  });
  }
  private void commitSoles(java.util.List<SteppedTrenchGeometry.Sole> rows){
   if(steppedCommit==null||rows.isEmpty())return;
@@ -71,7 +92,8 @@ final class ProfilePageLayout {
     if(steppedDraft==null||index>=steppedDraft.soles.size())return;
     java.util.List<SteppedTrenchGeometry.Sole> rows=new java.util.ArrayList<>(steppedDraft.soles);
     SteppedTrenchGeometry.Sole old=rows.get(index);double next=(seek.getProgress()+10)/100.0;
-    rows.set(index,new SteppedTrenchGeometry.Sole(width?next:old.width,width?old.depth:next));commitSoles(rows);
+    if(!width&&next<old.bedding){bar.setProgress((int)Math.round(old.depth*100)-10);value.setText(String.format(java.util.Locale.GERMANY,"%.2f m",old.depth));android.widget.Toast.makeText(context,"Tiefe darf nicht kleiner als Bettung sein.",android.widget.Toast.LENGTH_SHORT).show();return;}
+    rows.set(index,new SteppedTrenchGeometry.Sole(width?next:old.width,width?old.depth:next,old.bedding));commitSoles(rows);
    }
   });
  }
