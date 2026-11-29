@@ -459,6 +459,12 @@ public final class PipeLayoutView extends View {
             List<FillLayerOrder.Layer> layers=soleFillLayers.get(sole.id);
             if(layers!=null&&!layers.isEmpty()){
                 float a=origin+(float)(g.soleStart(i)*scale),b=a+(float)(sole.width*scale);
+                // Match FillMaterialQuantities: outer slopes belong to the adjacent sole,
+                // internal transitions belong to the deeper adjacent sole.
+                if(i==0)a-=(float)(g.leftRun()*scale);
+                else if(sole.depth>g.soles.get(i-1).depth)a-=(float)(g.transitionRun(i-1)*scale);
+                if(i==g.soles.size()-1)b+=(float)(g.rightRun()*scale);
+                else if(sole.depth>=g.soles.get(i+1).depth)b+=(float)(g.transitionRun(i)*scale);
                 float y=top+(float)(sole.depth*scale);
                 c.save();c.clipRect(a,top,b,y);
                 drawLayerStack(c,a,b,y,density,layers,sole.depth);
