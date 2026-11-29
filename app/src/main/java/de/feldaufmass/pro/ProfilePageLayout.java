@@ -305,7 +305,7 @@ final class ProfilePageLayout {
    }
    public void onStopTrackingTouch(android.widget.SeekBar seek){if(slopeCommit!=null)slopeCommit.accept(fullCross.slopeAngle());}
   });
-  addSole=new Button(context);configureAction(addSole);addSole.setText("+ Sohle hinzufügen");addSole.setTextColor(0xff28d5c7);addSole.setBackground(WorkspaceStyle.panelGlow(context));addSole.setEnabled(false);
+  addSole=new Button(context);configureAction(addSole);addSole.setText("Grabensohle ergänzen");addSole.setTextColor(0xff28d5c7);addSole.setBackground(WorkspaceStyle.panelGlow(context));addSole.setEnabled(false);
   fillButton=new Button(context);configureAction(fillButton);fillButton.setText("Grabenverfüllung");fillButton.setTextColor(0xff28d5c7);fillButton.setBackground(WorkspaceStyle.panelGlow(context));fillButton.setEnabled(false);
   parameterRows.addView(fillButton,new LinearLayout.LayoutParams(-1,dp(40)));
   parameterRows.addView(addSole,new LinearLayout.LayoutParams(-1,dp(36)));
