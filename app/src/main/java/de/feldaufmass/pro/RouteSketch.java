@@ -1347,6 +1347,9 @@ final class RouteSketch extends View {
     if(editable&&tappedPoint>=0&&!touchMoved&&pointSelected!=null){
      stroke.clear();dragged=-1;highlight=tappedPoint;if(event.getEventTime()-touchStartTime>=POINT_CONTEXT_HOLD_MS)pointSelected.select(tappedPoint);tappedPoint=-1;performClick();invalidate();return true;
     }
+    if(editable&&!touchMoved&&tappedPoint<0&&dragged<0&&segmentContext!=null&&layerVisible(LAYER_ROUTE)&&event.getEventTime()-touchStartTime>=POINT_CONTEXT_HOLD_MS){
+     stroke.clear();selectSegment(p);performClick();invalidate();return true;
+    }
     if(moving || !editable){
      if(dragged>=0){
       if(moving&&touchMoved){movePoint(dragged,p);if(changed!=null)changed.run();}
@@ -1369,6 +1372,11 @@ final class RouteSketch extends View {
      for(int i=1;i<vertices.size();i++){
       double d=distanceToLine(p,vertices.get(i-1).point,vertices.get(i).point);
       if(d<best){best=d;nearest=i;}
+     }
+     if(nearest>=0 && segmentContext!=null){
+      PointF a=vertices.get(nearest-1).point,b=vertices.get(nearest).point;
+      double dx=b.x-a.x,dy=b.y-a.y,n=dx*dx+dy*dy;
+      if(n>0){double fraction=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/n));segmentContext.select(nearest,fraction);return;}
      }
      if(nearest>=0 && selected!=null)selected.select(nearest);
  }
