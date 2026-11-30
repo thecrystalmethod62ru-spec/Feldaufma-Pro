@@ -129,12 +129,34 @@ public final class ArMeasureActivity extends Activity {
                 new android.app.AlertDialog.Builder(this).setTitle("Punkt bearbeiten")
                     .setItems(new String[]{"Als Trassenpunkt festlegen","Als Hilfspunkt festlegen","Als Objektpunkt festlegen","Punkt löschen"},(dialog,which)->{
                         if(!active)return;
+                        if(which==0 && from!=ArMeasure.PointType.TRASSENPUNKT){chooseRoutePosition(from,point);return;}
                         surface.queueEvent(()->{
                             ArMeasure current=controller.measurement();
                             int i=pointList(current,from).indexOf(point);
                             if(i<0)return;
                             if(which==3)current.removePoint(from,i);
                             else {ArMeasure.PointType to=types[which];current.convertPoint(from,i,to,pointList(current,to).size());}
+                        });
+                    }).setNegativeButton("Abbrechen",null).show();
+            });
+        });
+    }
+    private void chooseRoutePosition(ArMeasure.PointType from,ArMeasure.Point point){
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();
+            java.util.List<ArMeasure.Point> route=m.points();
+            String[] labels=new String[route.size()+1];
+            for(int i=0;i<labels.length;i++) labels[i]=route.isEmpty()?"Erster Trassenpunkt":i==0?"Vor P1":i==route.size()?"Nach P"+i:"Zwischen P"+i+" und P"+(i+1);
+            runOnUiThread(()->{
+                if(!active||isFinishing())return;
+                new android.app.AlertDialog.Builder(this).setTitle("Position in der Trasse")
+                    .setItems(labels,(d,pos)->{
+                        if(!active)return;
+                        surface.queueEvent(()->{
+                            ArMeasure current=controller.measurement();
+                            if(!current.points().equals(route))return;
+                            int index=pointList(current,from).indexOf(point);
+                            if(index>=0)current.convertPoint(from,index,ArMeasure.PointType.TRASSENPUNKT,pos);
                         });
                     }).setNegativeButton("Abbrechen",null).show();
             });
