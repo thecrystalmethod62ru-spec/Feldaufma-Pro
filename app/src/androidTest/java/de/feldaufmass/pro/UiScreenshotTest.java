@@ -149,7 +149,12 @@ public class UiScreenshotTest {
     scenario.onActivity(a->{
      for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews()){
       if(!root.hasWindowFocus()||!visibleProfile(root))continue;
-      if(visibleButton(root,"Auswählen")==null||visibleButton(root,"Zeichnen")==null||visibleButton(root,"Favoriten")==null)continue;
+      if(visibleButton(root,"Favoriten")==null||visibleButton(root,"Assistent")==null||visibleButton(root,"Speichern")==null||visibleButton(root,"Leitungsbau")==null||visibleButton(root,"Unterlagen")==null)continue;
+      assertNull("Auswählen must be hidden in Regelprofil",visibleButton(root,"Auswählen"));
+      assertNull("Zeichnen must be hidden in Regelprofil",visibleButton(root,"Zeichnen"));
+      android.widget.Button assistant=visibleButton(root,"Assistent");
+      android.view.View toolbar=(android.view.View)assistant.getParent();
+      assertTrue("Assistent must be centered",Math.abs(assistant.getX()+assistant.getWidth()/2f-toolbar.getWidth()/2f)<=3f);
       assertNull("Bearbeiten must be hidden in Regelprofil",visibleButton(root,"Bearbeiten"));
       assertNull("Maße must be hidden in Regelprofil",visibleButton(root,"Maße"));
       found[0]=true;break;
