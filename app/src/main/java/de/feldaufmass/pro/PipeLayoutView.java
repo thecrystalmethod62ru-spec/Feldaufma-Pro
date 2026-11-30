@@ -51,6 +51,13 @@ public final class PipeLayoutView extends View {
     private boolean moving;
     interface ProfileHold { void hold(int index,float x,float y,double offset,double axisHeight); }
     private ProfileHold profileHold;
+    interface MaterialTap { void select(int sole,String material); }
+    private MaterialTap materialTap;
+    void setMaterialTap(MaterialTap callback){materialTap=callback;}
+    private static final class MaterialHit { final android.graphics.RectF bounds; final int sole; final String material; MaterialHit(float l,float t,float r,float b,int sole,String material){bounds=new android.graphics.RectF(l,t,r,b);this.sole=sole;this.material=material;} }
+    private final List<MaterialHit> materialHits=new ArrayList<>();
+    private int drawingSole=0;
+    private boolean tapMaterial(float x,float y){if(materialTap==null||touchTrench==null)return false;android.graphics.Region region=new android.graphics.Region();region.setPath(touchTrench,new android.graphics.Region(0,0,getWidth(),getHeight()));if(!region.contains((int)x,(int)y))return false;for(int i=materialHits.size()-1;i>=0;i--){MaterialHit h=materialHits.get(i);if(h.bounds.contains(x,y)){materialTap.select(h.sole,h.material);return true;}}return false;}
     private boolean holdOpened;
     private android.graphics.Path touchTrench;
     void setProfileHold(ProfileHold callback){profileHold=callback;}
@@ -108,6 +115,7 @@ public final class PipeLayoutView extends View {
             float yTop=bottom-(float)(cursor*scale);
             if(yBottom<=yTop)continue;
             texture(c,left,yTop,right,yBottom,fillPattern(layer.material));
+            materialHits.add(new MaterialHit(left,yTop,right,yBottom,drawingSole,layer.material));
             p.setStyle(Paint.Style.STROKE);p.setColor(0xff607573);p.setStrokeWidth(Math.max(.6f,density*.5f));c.drawLine(left,yTop,right,yTop,p);
             p.setStyle(Paint.Style.FILL);
         }
@@ -267,6 +275,7 @@ public final class PipeLayoutView extends View {
         }
     }
     private void drawProfile(Canvas c){
+        materialHits.clear();drawingSole=0;
         super.onDraw(c);
         annotations.begin(getWidth(),getHeight(),getResources().getDisplayMetrics().density);
         float density=getResources().getDisplayMetrics().density;
@@ -310,6 +319,7 @@ public final class PipeLayoutView extends View {
                 c.drawLine(left,bedTop,right,bedTop,p);
             }
         }
+        if(fillLayers.isEmpty()){materialHits.add(new MaterialHit(topLeft,top,topRight,bottom,0,"Verfüllboden"));if(beddingTop<bottom)materialHits.add(new MaterialHit(topLeft,beddingTop,topRight,bottom,0,"Sandbettung"));}
         if(!fillLayers.isEmpty())drawFillLayers(c,topLeft,topRight,bottom,density);
         c.restore();
         p.setColor(0xffeeeeee);p.setStrokeWidth(1.5f);c.drawLine(topLeft,top,topRight,top,p);
@@ -466,6 +476,7 @@ public final class PipeLayoutView extends View {
                 texture(c,a,bedY,b,y,ProfileMaterialRenderer.Pattern.SAND);
             }
             List<FillLayerOrder.Layer> layers=soleFillLayers.get(sole.id);
+            if(!configured){float a=origin+(float)(g.soleStart(i)*scale),b=a+(float)(sole.width*scale),y=top+(float)(sole.depth*scale);materialHits.add(new MaterialHit(a,top,b,y,i,"Verfüllboden"));if(sole.bedding>0)materialHits.add(new MaterialHit(a,y-(float)(sole.bedding*scale),b,y,i,"Sandbettung"));}
             if(layers!=null&&!layers.isEmpty()){
                 float a=origin+(float)(g.soleStart(i)*scale),b=a+(float)(sole.width*scale);
                 // Match FillMaterialQuantities: outer slopes belong to the adjacent sole,
@@ -482,7 +493,7 @@ public final class PipeLayoutView extends View {
                 float clearBottom=Math.max(clearTop,y-(float)(sole.bedding*scale));
                 p.setStyle(Paint.Style.FILL);p.setColor(0xff000000);
                 c.drawRect(a,clearTop,b,clearBottom,p);
-                drawLayerStack(c,a,b,y,density,layers,sole.depth);
+                drawingSole=i;drawLayerStack(c,a,b,y,density,layers,sole.depth);
                 c.restore();
             }
             beddingCursor+=sole.width;
@@ -574,6 +585,7 @@ public final class PipeLayoutView extends View {
                     PipeLayout.Pipe target=pipes.get(dragged);pipes.set(dragged,original);invalidate();
                     move.move(dragged,target.offset,target.bedding);
                 }else if(dragged>=0&&selection!=null){selection.select(dragged);performClick();}
+                else if(Math.hypot(event.getX()-startX,event.getY()-startY)<=android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()&&event.getEventTime()-event.getDownTime()<2000){tapMaterial(event.getX(),event.getY());performClick();}
                 break;
             case MotionEvent.ACTION_CANCEL:
                 if(dragged>=0&&original!=null){pipes.set(dragged,original);invalidate();}
