@@ -428,7 +428,7 @@ final class ProfilePageLayout {
   for(String entry:entries){
    LinearLayout row=new LinearLayout(context);row.setGravity(android.view.Gravity.CENTER_VERTICAL);row.setPadding(dp(8),0,dp(8),0);
    String key=entry.toLowerCase(java.util.Locale.ROOT);
-   int pattern=key.contains("sand")||key.equals("bettung")?4:key.contains("asphalt")||key.equals("deckschicht")?0:key.contains("schotter")||key.contains("kies")||key.contains("frostschutz")||key.contains("tragschicht")?1:2;
+   int pattern=ProfileMaterialRenderer.patternForMaterial(entry).ordinal();
    row.addView(new ProfileHatchView(context,pattern),new LinearLayout.LayoutParams(dp(26),dp(10)));
    TextView label=sheetText(entry,11,false);label.setTextColor(0xffeeeeee);label.setPadding(dp(8),0,0,0);row.addView(label,new LinearLayout.LayoutParams(0,-2,1));list.addView(row,new LinearLayout.LayoutParams(-1,dp(24)));
   }
