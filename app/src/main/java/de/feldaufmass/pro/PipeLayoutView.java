@@ -138,7 +138,9 @@ public final class PipeLayoutView extends View {
         this.pipes=new ArrayList<>(pipes);this.width=width;this.depth=depth;steppedProfile=null;fillLayers.clear();soleFillLayers.clear();invalidate();
     }
     /** Material names reflect the layers of this cross-section, not project defaults. */
-    String materialLegend(String surface){return materialLegend(surface,true);}
+    private String legendSurface="";
+    String materialLegend(String surface){legendSurface=surface;return materialLegend(surface,true);}
+    String materialOnlyLegend(){return materialLegend(legendSurface,false);}
     String materialLegend(String surface,boolean includePipes){
         java.util.LinkedHashSet<String> rows=new java.util.LinkedHashSet<>();
         boolean stepped=steppedProfile!=null&&steppedProfile.soles.size()>1;
