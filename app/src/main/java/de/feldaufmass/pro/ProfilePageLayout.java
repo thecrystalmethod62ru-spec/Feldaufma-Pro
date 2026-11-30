@@ -161,6 +161,8 @@ final class ProfilePageLayout {
   excavationValue.setText(String.format(java.util.Locale.GERMANY,"%.3f m³",fullCross.excavationArea()));
  }
  private LinearLayout fillEditorPanel;
+ private String fillEditorScope;
+ void setFillEditorScope(String key){if(!java.util.Objects.equals(fillEditorScope,key)&&fillEditorPanel!=null)closeContextEditor();fillEditorScope=key;}
  private LinearLayout contextEditor;
  private ScrollView contextScroll;
  private LinearLayout portraitPanelHost;
@@ -175,7 +177,7 @@ final class ProfilePageLayout {
   TextView title=sheetText("Grabenverfüllung",14,true);title.setTextColor(Color.WHITE);header.addView(title,new LinearLayout.LayoutParams(0,dp(34),1));title.setGravity(android.view.Gravity.CENTER_VERTICAL);
   Button close=new Button(context);CadPanels.frameless(close);close.setText("×");close.setGravity(android.view.Gravity.CENTER);close.setContentDescription("Abbrechen");header.addView(close,new LinearLayout.LayoutParams(dp(36),dp(34)));close.setOnClickListener(v->closeContextEditor());fillEditorPanel.addView(header);
   ScrollView scroll=WorkspaceStyle.scroll(context);detach(fields);scroll.addView(fields,new ScrollView.LayoutParams(-1,-2));
-  int available=profileCenter.getHeight();int height=Math.min(dp(200),Math.max(dp(80),available/3));fillEditorPanel.addView(scroll,new LinearLayout.LayoutParams(-1,height));
+  int available=profileCenter.getHeight();int height=Math.min(dp(200),Math.max(dp(48),available/3-dp(40)));fillEditorPanel.addView(scroll,new LinearLayout.LayoutParams(-1,height));
   LinearLayout actions=new LinearLayout(context);Button back=new Button(context),ok=new Button(context);CadPanels.frameless(back);CadPanels.frameless(ok);back.setText("Abbrechen");ok.setText("Weiter");ok.setTextColor(0xff28d5c7);actions.addView(back,new LinearLayout.LayoutParams(0,dp(36),1));actions.addView(ok,new LinearLayout.LayoutParams(0,dp(36),1));fillEditorPanel.addView(actions);
   back.setOnClickListener(v->closeContextEditor());ok.setOnClickListener(v->{try{apply.run();closeContextEditor();}catch(IllegalArgumentException|IllegalStateException ex){android.widget.Toast.makeText(context,ex.getMessage(),android.widget.Toast.LENGTH_LONG).show();}});
   profileCenter.addView(fillEditorPanel,new LinearLayout.LayoutParams(-1,-2));return true;
@@ -404,7 +406,7 @@ final class ProfilePageLayout {
     if(!wide&&contextEditor!=null&&contextEditor.getLayoutParams().height!=panelHeight)contextEditor.setLayoutParams(new LinearLayout.LayoutParams(-1,panelHeight));
     return;
    }
-   if(wide&&contextEditor!=null)closeContextEditor();
+   if(wide&&hasContextEditor())closeContextEditor();
    initialized[0]=true;lastWide[0]=wide;
    detach(profileCenter);detach(profileInfoScroll);detach(profileCatalog);detach(catalogScroll);detach(portraitPanels);
    profileWork.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
