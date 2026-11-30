@@ -16,7 +16,8 @@ public final class ArMeasureActivity extends Activity {
     private final ArSessionController controller = new ArSessionController();
     private GLSurfaceView surface;
     private TextView status;
-    private boolean installRequested, active;
+    private boolean installRequested;
+    private volatile boolean active;
     private volatile boolean capture, undo, reset, accept;
     private volatile int rotation;
     private final int teal=0xff32d8ca;
@@ -30,7 +31,22 @@ public final class ArMeasureActivity extends Activity {
         surface=new GLSurfaceView(this); surface.setEGLContextClientVersion(2);
         surface.setPreserveEGLContextOnPause(true);
         surface.setRenderer(new Renderer());
-        root.addView(surface,new LinearLayout.LayoutParams(-1,0,1));
+        FrameLayout preview=new FrameLayout(this);
+        preview.addView(surface,new FrameLayout.LayoutParams(-1,-1));
+        View reticle=new View(this) {
+            private final android.graphics.Paint paint=new android.graphics.Paint(3);
+            @Override protected void onDraw(android.graphics.Canvas c) {
+                float x=getWidth()/2f,y=getHeight()/2f,r=18*getResources().getDisplayMetrics().density;
+                paint.setColor(teal);paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(2*getResources().getDisplayMetrics().density);
+                c.drawCircle(x,y,r,paint);
+                c.drawLine(x-r*1.5f,y,x+r*1.5f,y,paint);
+                c.drawLine(x,y-r*1.5f,x,y+r*1.5f,paint);
+            }
+        };
+        reticle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        preview.addView(reticle,new FrameLayout.LayoutParams(-1,-1));
+        root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout bar=new LinearLayout(this);
         addButton(bar,"Rückgängig",()->undo=true);
         addButton(bar,"Punkt setzen",()->capture=true);
@@ -74,8 +90,13 @@ public final class ArMeasureActivity extends Activity {
         else if(code==7) status.setText("Kamerazugriff erforderlich");
     }
     @Override protected void onPause() {
-        if(active) { surface.onPause(); controller.pause(); active=false; }
+        if(active) { active=false; surface.onPause(); controller.pause(); }
+        capture=undo=reset=accept=false;
         super.onPause();
+    }
+    @Override public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        rotation=getWindowManager().getDefaultDisplay().getRotation();
     }
     @Override protected void onDestroy() {
         controller.close(); super.onDestroy();
@@ -83,6 +104,7 @@ public final class ArMeasureActivity extends Activity {
     private final class Renderer implements GLSurfaceView.Renderer {
         private final ArCameraBackground background=new ArCameraBackground();
         private int texture,width,height;
+        private long hitWarningUntil;
         private String previous="";
         public void onSurfaceCreated(GL10 gl,EGLConfig config) { texture=background.create(); }
         public void onSurfaceChanged(GL10 gl,int w,int h) { width=w;height=h;GLES20.glViewport(0,0,w,h); }
@@ -96,7 +118,8 @@ public final class ArMeasureActivity extends Activity {
                 if(reset){reset=false;m.reset();}
                 if(undo){undo=false;m.undo();}
                 boolean hitFailed=false;
-                if(capture){capture=false;hitFailed=!controller.capture(frame,width/2f,height/2f);}
+                if(capture){capture=false;hitFailed=!controller.capture(frame,width/2f,height/2f);if(hitFailed)hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;else hitWarningUntil=0;}
+                hitFailed=android.os.SystemClock.elapsedRealtime()<hitWarningUntil;
                 String message=String.format(Locale.GERMANY,"AR-Aufmaß (Beta) | %d Punkte | %.2f m | %s",m.points().size(),m.horizontalLength(),m.isInterrupted()?"Tracking verloren – Neu":hitFailed?"Keine Fläche erkannt":frame.getCamera().getTrackingState()==TrackingState.TRACKING?"Tracking aktiv":"Tracking wartet");
                 if(!message.equals(previous)){previous=message;runOnUiThread(()->status.setText(message));}
                 if(accept){
