@@ -19,6 +19,9 @@ final class RadialMenu extends View {
  private final Paint p=new Paint(3);
  private final float d;
  private final PopupWindow popup;
+ private android.view.ViewGroup overlayHost;
+ private void dismiss(){if(overlayHost!=null){overlayHost.removeView(this);overlayHost=null;}if(popup!=null)popup.dismiss();if(active==this)active=null;}
+ @Override protected void onDetachedFromWindow(){if(active==this)active=null;super.onDetachedFromWindow();}
  private float cx,cy,r,inner,anchorX,anchorY;
  private int selected=-1;
  private boolean touchStarted;
@@ -30,9 +33,9 @@ final class RadialMenu extends View {
   int action=event.getActionMasked();int[] a=new int[2],b=new int[2];source.getLocationOnScreen(a);wheel.getLocationOnScreen(b);
   float x=event.getX()+a[0]-b[0],y=event.getY()+a[1]-b[1];
   if(action==MotionEvent.ACTION_MOVE){wheel.selected=wheel.directionSector(x,y);wheel.invalidate();}
-  else if(action==MotionEvent.ACTION_UP){int i=wheel.directionSector(x,y);if(i>=0&&wheel.selected==i){wheel.popup.dismiss();if(wheel.actions[i].run!=null)wheel.actions[i].run.run();}else{wheel.selected=-1;wheel.invalidate();}}
+  else if(action==MotionEvent.ACTION_UP){int i=wheel.directionSector(x,y);if(i>=0&&wheel.selected==i){wheel.dismiss();if(wheel.actions[i].run!=null)wheel.actions[i].run.run();}else{wheel.selected=-1;wheel.invalidate();}}
   else if(action==MotionEvent.ACTION_CANCEL){wheel.selected=-1;wheel.invalidate();}
-  else if(action==MotionEvent.ACTION_POINTER_DOWN)wheel.popup.dismiss();
+  else if(action==MotionEvent.ACTION_POINTER_DOWN)wheel.dismiss();
   return true;
  }
  private RadialMenu(View anchor,Action[] actions,PopupWindow popup){
@@ -45,22 +48,22 @@ final class RadialMenu extends View {
  }
  static void showWithSymbol(View anchor,PointF local,String symbol,Action... actions){
   if(actions.length==0||!anchor.isAttachedToWindow())return;
-  if(active!=null)active.popup.dismiss();
+  if(active!=null)active.dismiss();
   View root=anchor.getRootView();
   int[] a=new int[2],b=new int[2];anchor.getLocationOnScreen(a);root.getLocationOnScreen(b);
-  PopupWindow popup=new PopupWindow(root.getWidth(),root.getHeight());
-  RadialMenu wheel=new RadialMenu(anchor,actions,popup);
+  // Attach to the dialog's own content hierarchy, not a second Android window.
+  View content=root.findViewById(android.R.id.content);
+  android.view.ViewGroup host=content instanceof android.widget.FrameLayout?(android.view.ViewGroup)content:root instanceof android.widget.FrameLayout?(android.view.ViewGroup)root:null;
+  if(host==null){android.widget.Toast.makeText(anchor.getContext(),"Radialmenü: Fenster nicht verfügbar.",android.widget.Toast.LENGTH_SHORT).show();return;}
+  RadialMenu wheel=new RadialMenu(anchor,actions,null);
   wheel.centerSymbol=symbol==null?"":symbol;
-  wheel.anchorX=a[0]-b[0]+local.x;wheel.anchorY=a[1]-b[1]+local.y;
-  popup.setContentView(wheel);popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-  active=wheel;popup.setOnDismissListener(()->{if(active==wheel)active=null;});
-  popup.setFocusable(false);popup.setTouchable(true);popup.setOutsideTouchable(false);popup.setElevation(0);popup.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
-  try{
-   popup.showAtLocation(root,android.view.Gravity.TOP|android.view.Gravity.LEFT,0,0);
-   final float screenX=a[0]+local.x,screenY=a[1]+local.y;
-   wheel.post(()->{if(active!=wheel)return;int[] location=new int[2];wheel.getLocationOnScreen(location);wheel.anchorX=screenX-location[0];wheel.anchorY=screenY-location[1];wheel.positionWheel(wheel.getWidth(),wheel.getHeight());wheel.invalidate();});
-  }catch(RuntimeException ex){if(active==wheel)active=null;android.widget.Toast.makeText(anchor.getContext(),"Radialmenü konnte nicht geöffnet werden.",android.widget.Toast.LENGTH_SHORT).show();}
+  int[] location=new int[2];host.getLocationOnScreen(location);
+  wheel.anchorX=a[0]+local.x-location[0];wheel.anchorY=a[1]+local.y-location[1];
+  wheel.overlayHost=host;active=wheel;
+  host.addView(wheel,new android.widget.FrameLayout.LayoutParams(-1,-1));
+  wheel.bringToFront();
  }
+
  @Override protected void onSizeChanged(int w,int h,int ow,int oh){positionWheel(w,h);}
  private void positionWheel(int w,int h){
   r=Math.min(132*d,Math.min(w,h)/2f-4*d);inner=r*.32f;
@@ -102,7 +105,7 @@ final class RadialMenu extends View {
   switch(e.getActionMasked()){
    case MotionEvent.ACTION_DOWN:touchStarted=true;selected=sector(e.getX(),e.getY());invalidate();return true;
    case MotionEvent.ACTION_MOVE:if(touchStarted){selected=directionSector(e.getX(),e.getY());invalidate();}return true;
-   case MotionEvent.ACTION_UP:if(!touchStarted)return true;touchStarted=false;int i=selected>=0?directionSector(e.getX(),e.getY()):sector(e.getX(),e.getY());popup.dismiss();if(i>=0&&actions[i].run!=null){performClick();actions[i].run.run();}return true;
+   case MotionEvent.ACTION_UP:if(!touchStarted)return true;touchStarted=false;int i=selected>=0?directionSector(e.getX(),e.getY()):sector(e.getX(),e.getY());dismiss();if(i>=0&&actions[i].run!=null){performClick();actions[i].run.run();}return true;
    case MotionEvent.ACTION_CANCEL:touchStarted=false;selected=-1;invalidate();return true;
    default:return true;
   }
