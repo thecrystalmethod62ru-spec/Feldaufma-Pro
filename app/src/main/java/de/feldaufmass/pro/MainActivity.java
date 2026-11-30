@@ -1782,6 +1782,7 @@ public class MainActivity extends Activity {
   Runnable openProfileFill=()->openHeldProfileFill(route,selectedSection[0],refreshFullProfile,updateFloatingCross);
   profileLayout.fillButton.setEnabled(true);
   profileLayout.fillButton.setOnClickListener(v->openProfileFill.run());
+  fullCross.setMaterialTap((sole,material)->openHeldProfileFill(route,selectedSection[0],refreshFullProfile,updateFloatingCross,sole,material));
   fullCross.setProfileHold((pipeIndex,x,y,offset,axisHeight)->{
    if(pipeIndex==-2){
     int section=selectedSection[0];
@@ -8050,7 +8051,8 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   if(geometry!=null)store.saveSteppedSection(range[0],range[1],geometry,pipes);
   else store.saveSectionWithSlope(range[0],range[1],view.profileWidth(),view.profileDepth(),pipes,view.slopeAngle());
  }
- void openHeldProfileFill(RouteSketch route,int chosen,Runnable refresh,Runnable floating){
+ void openHeldProfileFill(RouteSketch route,int chosen,Runnable refresh,Runnable floating){openHeldProfileFill(route,chosen,refresh,floating,-1,null);}
+ void openHeldProfileFill(RouteSketch route,int chosen,Runnable refresh,Runnable floating,int preferredSole,String preferredMaterial){
   try{
    double[] range=chosen<0?null:ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
    if(range==null)throw new IllegalArgumentException("Bitte zuerst einen vermessenen Abschnitt auswählen.");
@@ -8109,7 +8111,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
       initial.add(new FillLayerOrder.Layer("fill","Verfüllboden",0,true));
       initial=FillLayerOrder.resolve(initial,sole.depth);
      }
-     FillEditorDialog.show(this,initial,sole.depth,layers->FillScopeDialog.show(this,selected,labels,(scope,targets)->{
+     FillEditorDialog.show(this,initial,sole.depth,preferredMaterial,layers->FillScopeDialog.show(this,selected,labels,(scope,targets)->{
       try{
        java.util.Map<Integer,java.util.Map<String,java.util.List<FillLayerOrder.Layer>>> batch=new java.util.LinkedHashMap<>();
        for(String target:targets){
@@ -8126,7 +8128,8 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
      }));
     }catch(Exception ex){notice("Grabenverfüllung: "+ex.getMessage());}
    };
-   if(geometry.soles.size()==1){editSole.accept(0);}
+   if(preferredSole>=0&&preferredSole<geometry.soles.size()){editSole.accept(preferredSole);}
+   else if(geometry.soles.size()==1){editSole.accept(0);}
    else{
     String[] choices=new String[geometry.soles.size()];
     for(int j=0;j<choices.length;j++){
