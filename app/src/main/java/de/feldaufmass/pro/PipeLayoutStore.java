@@ -56,13 +56,13 @@ public final class PipeLayoutStore {
     private void saveSectionInternal(double from,double to,double width,double depth,List<PipeLayout.Pipe> pipes,JSONArray surfaces,Double angle,SteppedTrenchGeometry geometry) throws JSONException {
         if(!Double.isFinite(from)||!Double.isFinite(to)||from<0||to<=from||!Double.isFinite(width)||width<=0||!Double.isFinite(depth)||depth<=0)
             throw new IllegalArgumentException("Ungültige Abschnittsmaße");
-        JSONArray old=new JSONArray(prefs.getString(SECTION_KEY,"[]")), next=new JSONArray();
+        JSONArray old=splitAtStations(new JSONArray(prefs.getString(SECTION_KEY,"[]")),new double[]{from,to}), next=new JSONArray();
         double storedAngle=90;JSONObject existing=null;
         for(int i=0;i<old.length();i++){
             JSONObject row=old.getJSONObject(i);
             double a=row.getDouble("from"),b=row.getDouble("to");
             if(Math.abs(a-from)<1e-6&&Math.abs(b-to)<1e-6){storedAngle=slope(row,90);existing=row;continue;}
-            if(from<b&&to>a)throw new IllegalArgumentException("Abschnitt überschneidet vorhandenes Rohrprofil");
+            if(from<b-1e-6&&to>a+1e-6)throw new IllegalArgumentException("Abschnitt enthält unterschiedliche gespeicherte Profile. Profilgrenzen zuerst prüfen.");
             next.put(row);
         }
         JSONObject row=new JSONObject();row.put("from",from);row.put("to",to);row.put("width",width);row.put("depth",depth);row.put("slopeAngle",angle==null?storedAngle:angle);row.put("pipes",encode(pipes));
@@ -86,6 +86,13 @@ public final class PipeLayoutStore {
         for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);if(Math.abs(row.getDouble("from")-from)<1e-6&&Math.abs(row.getDouble("to")-to)<1e-6){found=true;continue;}next.put(row);}
         if(!found)throw new IllegalArgumentException("Abschnitt nicht gefunden");
         if(!prefs.edit().putString(SECTION_KEY,next.toString()).commit())throw new IllegalStateException("Löschen fehlgeschlagen");
+    }
+    /** Align existing profiles to measured vertices without dropping any profile data. */
+    synchronized void alignMeasuredBoundaries(double[] stations) throws JSONException {
+        JSONArray before=sections();
+        JSONArray after=splitAtStations(before,stations);
+        if(!before.toString().equals(after.toString())&&!restoreSectionSnapshot(before.toString(),after.toString()))
+            throw new IllegalStateException("Abschnitte wurden geändert. Bitte erneut öffnen.");
     }
     /** Remap station ranges without changing profile attributes. Reject ambiguous overlaps. */
     static JSONArray remapSections(JSONArray rows, double[] oldStations, double[] newStations) throws JSONException {
