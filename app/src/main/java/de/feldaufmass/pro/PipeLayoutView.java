@@ -47,7 +47,7 @@ public final class PipeLayoutView extends View {
     private int dragged=-1, selectedPipe=-1;
     private boolean compactLabels;
     private Runnable legendSelectionChanged;
-    void setCompactLabels(boolean value){compactLabels=value;invalidate();}
+    void setCompactLabels(boolean value){compactLabels=value;annotations.setInteractive(value);invalidate();}
     void setLegendSelectionChanged(Runnable callback){legendSelectionChanged=callback;}
     int legendSelectedPipe(){return selectedPipe;}
     void toggleLegendPipe(int index){setSelectedPipe(selectedPipe==index?-1:index);}
@@ -73,6 +73,47 @@ public final class PipeLayoutView extends View {
     private final List<MaterialHit> materialHits=new ArrayList<>();
     private int drawingSole=0;
     private boolean tapMaterial(float x,float y){if(materialTap==null||touchTrench==null)return false;android.graphics.Region region=new android.graphics.Region();region.setPath(touchTrench,new android.graphics.Region(0,0,getWidth(),getHeight()));if(!region.contains((int)x,(int)y))return false;for(int i=materialHits.size()-1;i>=0;i--){MaterialHit h=materialHits.get(i);if(h.bounds.contains(x,y)){materialTap.select(h.sole,h.material);return true;}}return false;}
+    private int dimensionCandidate=-1;
+    private boolean dimensionMoving;
+    private float dimensionStartX,dimensionStartY;
+    private String dimensionSection="";
+    void setDimensionSection(String key){
+        if(key.equals(dimensionSection))return;
+        dimensionSection=key;
+        annotations.restorePositions(getContext().getSharedPreferences("profile_dimension_positions",Context.MODE_PRIVATE).getString(key,"{}"));invalidate();
+    }
+    private final Runnable openDimensionHold=()->{
+        if(dimensionCandidate<0)return;
+        dimensionMoving=true;annotations.startDrag(dimensionCandidate);
+        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);invalidate();
+    };
+    private boolean handleDimensionTouch(MotionEvent event){
+        int action=event.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){
+            dimensionCandidate=annotations.hit(event.getX(),event.getY());dimensionMoving=false;
+            if(dimensionCandidate<0)return false;
+            dimensionStartX=event.getX();dimensionStartY=event.getY();
+            removeCallbacks(openProfileHold);postDelayed(openDimensionHold,RadialMenu.HOLD_MS);
+            if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);
+            return true;
+        }
+        if(dimensionCandidate<0)return false;
+        float dx=event.getX()-dimensionStartX,dy=event.getY()-dimensionStartY;
+        if(action==MotionEvent.ACTION_MOVE){
+            if(dimensionMoving){annotations.drag(dx,dy);invalidate();}
+            else if(Math.hypot(dx,dy)>18*getResources().getDisplayMetrics().density)removeCallbacks(openDimensionHold);
+        }
+        if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){
+            removeCallbacks(openDimensionHold);
+            if(dimensionMoving){
+                annotations.finishDrag(action!=MotionEvent.ACTION_UP);
+                if(action==MotionEvent.ACTION_UP&&!dimensionSection.isEmpty())getContext().getSharedPreferences("profile_dimension_positions",Context.MODE_PRIVATE).edit().putString(dimensionSection,annotations.positions()).apply();
+            }
+            dimensionCandidate=-1;dimensionMoving=false;invalidate();
+            if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);
+        }
+        return true;
+    }
     private boolean holdOpened;
     private android.graphics.Path touchTrench;
     void setProfileHold(ProfileHold callback){profileHold=callback;}
@@ -98,7 +139,7 @@ public final class PipeLayoutView extends View {
         profileHold.hold(target,startX,startY,(startX-dragCx)/dragScale,(dragBottom-startY)/dragScale);
         holdOpened=RadialMenu.isOpen();
     };
-    @Override protected void onDetachedFromWindow(){removeCallbacks(openProfileHold);super.onDetachedFromWindow();}
+    @Override protected void onDetachedFromWindow(){removeCallbacks(openProfileHold);removeCallbacks(openDimensionHold);annotations.finishDrag(true);dimensionCandidate=-1;dimensionMoving=false;super.onDetachedFromWindow();}
     public void setMove(Move move){this.move=move;}
     public PipeLayoutView(Context context){super(context);setBackgroundColor(android.graphics.Color.BLACK);setContentDescription("Rohrquerschnitt");}
     private List<FillLayerOrder.Layer> fillLayers=new ArrayList<>();
@@ -600,6 +641,7 @@ public final class PipeLayoutView extends View {
     @Override public boolean onTouchEvent(MotionEvent event){
 
         if(solePreview!=null)return true;
+        if(compactLabels&&handleDimensionTouch(event))return true;
         int action=event.getActionMasked();
         if(holdOpened&&action!=MotionEvent.ACTION_DOWN){RadialMenu.forwardHold(this,event);if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){holdOpened=false;dragged=-1;original=null;moving=false;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);}return true;}
         if(action==MotionEvent.ACTION_MOVE){
