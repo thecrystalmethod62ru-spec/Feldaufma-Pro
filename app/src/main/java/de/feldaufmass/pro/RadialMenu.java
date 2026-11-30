@@ -29,8 +29,8 @@ final class RadialMenu extends View {
   RadialMenu wheel=active;if(wheel==null)return false;
   int action=event.getActionMasked();int[] a=new int[2],b=new int[2];source.getLocationOnScreen(a);wheel.getLocationOnScreen(b);
   float x=event.getX()+a[0]-b[0],y=event.getY()+a[1]-b[1];
-  if(action==MotionEvent.ACTION_MOVE){wheel.selected=wheel.sector(x,y);wheel.invalidate();}
-  else if(action==MotionEvent.ACTION_UP){int i=wheel.sector(x,y);if(i>=0&&wheel.selected==i){wheel.popup.dismiss();if(wheel.actions[i].run!=null)wheel.actions[i].run.run();}else{wheel.selected=-1;wheel.invalidate();}}
+  if(action==MotionEvent.ACTION_MOVE){wheel.selected=wheel.directionSector(x,y);wheel.invalidate();}
+  else if(action==MotionEvent.ACTION_UP){int i=wheel.directionSector(x,y);if(i>=0&&wheel.selected==i){wheel.popup.dismiss();if(wheel.actions[i].run!=null)wheel.actions[i].run.run();}else{wheel.selected=-1;wheel.invalidate();}}
   else if(action==MotionEvent.ACTION_CANCEL){wheel.selected=-1;wheel.invalidate();}
   else if(action==MotionEvent.ACTION_POINTER_DOWN)wheel.popup.dismiss();
   return true;
@@ -84,15 +84,20 @@ final class RadialMenu extends View {
   else{p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(inner*.95f);c.drawText(centerSymbol,cx,cy-(p.ascent()+p.descent())/2,p);}
  }
  private int sector(float x,float y){
-  double dx=x-cx,dy=y-cy,dist=Math.hypot(dx,dy);if(dist<inner||dist>r)return -1;
+  if(Math.hypot(x-cx,y-cy)>r)return -1;
+  return directionSector(x,y);
+ }
+ // Directional drag selection extends beyond the visible wheel; the center is a neutral zone.
+ private int directionSector(float x,float y){
+  double dx=x-cx,dy=y-cy,dist=Math.hypot(dx,dy);if(r<=0||dist<inner)return -1;
   double sweep=360.0/actions.length,angle=(Math.toDegrees(Math.atan2(dy,dx))+90+sweep/2+360)%360;
   return (int)(angle/sweep);
  }
  @Override public boolean onTouchEvent(MotionEvent e){
   switch(e.getActionMasked()){
    case MotionEvent.ACTION_DOWN:touchStarted=true;selected=sector(e.getX(),e.getY());invalidate();return true;
-   case MotionEvent.ACTION_MOVE:if(touchStarted){selected=sector(e.getX(),e.getY());invalidate();}return true;
-   case MotionEvent.ACTION_UP:if(!touchStarted)return true;touchStarted=false;int i=sector(e.getX(),e.getY());popup.dismiss();if(i>=0&&actions[i].run!=null){performClick();actions[i].run.run();}return true;
+   case MotionEvent.ACTION_MOVE:if(touchStarted){selected=directionSector(e.getX(),e.getY());invalidate();}return true;
+   case MotionEvent.ACTION_UP:if(!touchStarted)return true;touchStarted=false;int i=selected>=0?directionSector(e.getX(),e.getY()):sector(e.getX(),e.getY());popup.dismiss();if(i>=0&&actions[i].run!=null){performClick();actions[i].run.run();}return true;
    case MotionEvent.ACTION_CANCEL:touchStarted=false;selected=-1;invalidate();return true;
    default:return true;
   }
