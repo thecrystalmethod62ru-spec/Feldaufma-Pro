@@ -101,10 +101,10 @@ final class RadialMenu extends View {
   for(int i=0;i<actions.length;i++){
    float start=-90-sweep/2+i*sweep;
    Path sector=new Path();sector.arcTo(outer,start,sweep,true);sector.arcTo(in,start+sweep,-sweep,false);sector.close();
-   p.setStyle(Paint.Style.FILL);p.setColor(actions[i].run==null?0xff111415:0xff0b1113);c.drawPath(sector,p);
+   p.setStyle(Paint.Style.FILL);p.setColor(actions[i].run==null?0x88111415:0x660b1113);c.drawPath(sector,p);
    if(hasDirection&&selected>=0&&actions[i].run!=null){
     float dx=fingerX-cx,dy=fingerY-cy;float dist=(float)Math.hypot(dx,dy);float k=dist>r?r/dist:1;
-    p.setShader(new RadialGradient(cx+dx*k,cy+dy*k,Math.max(1,r*.58f),new int[]{0x9940e0d0,0x331db6ac,0x001db6ac},new float[]{0,.48f,1},Shader.TileMode.CLAMP));c.drawPath(sector,p);p.setShader(null);
+    p.setShader(new RadialGradient(cx+dx*k,cy+dy*k,Math.max(1,r*.58f),new int[]{0x6640e0d0,0x221db6ac,0x001db6ac},new float[]{0,.48f,1},Shader.TileMode.CLAMP));c.drawPath(sector,p);p.setShader(null);
    }
    p.setStyle(Paint.Style.STROKE);p.setColor(0xff26736e);p.setStrokeWidth(.65f*d);c.drawPath(sector,p);
    double angle=Math.toRadians(-90+i*sweep);
@@ -115,7 +115,7 @@ final class RadialMenu extends View {
    for(String line:lines){float width=p.measureText(line);if(width>maxWidth)p.setTextSize(p.getTextSize()*maxWidth/width);}
    for(int j=0;j<lines.length;j++)c.drawText(lines[j],x,y+9*d+j*10*d,p);
   }
-  p.setStyle(Paint.Style.FILL);p.setColor(0xff080c0e);c.drawCircle(cx,cy,inner,p);
+  p.setStyle(Paint.Style.FILL);p.setColor(0x88080c0e);c.drawCircle(cx,cy,inner,p);
   p.setColor(0xff26736e);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.65f*d);c.drawCircle(cx,cy,inner,p);
   p.setColor(0xffb5c5c5);p.setStrokeWidth(1.5f*d);
   if(centerSymbol.isEmpty()||"○".equals(centerSymbol))c.drawCircle(cx,cy,inner*.40f,p);
