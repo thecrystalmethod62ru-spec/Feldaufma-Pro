@@ -1,0 +1,53 @@
+package de.feldaufmass.pro;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/** Local AR coordinates in metres, Y up. Measurements are provisional. */
+final class ArMeasure {
+    static final class Point {
+        final double x, y, z;
+        Point(double x, double y, double z) {
+            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z))
+                throw new IllegalArgumentException("Ungültiger AR-Punkt");
+            this.x=x; this.y=y; this.z=z;
+        }
+        double horizontalTo(Point p) { return Math.hypot(p.x-x,p.z-z); }
+        double spatialTo(Point p) { return Math.hypot(horizontalTo(p),p.y-y); }
+        double elevationTo(Point p) { return p.y-y; }
+    }
+    private final List<Point> points = new ArrayList<>();
+    private boolean interrupted;
+    void add(Point point, boolean tracking) {
+        if (!tracking || interrupted) throw new IllegalStateException("AR-Tracking unterbrochen");
+        if (point == null) throw new IllegalArgumentException("Punkt fehlt");
+        points.add(point);
+    }
+    void trackingLost() { interrupted=true; }
+    boolean isInterrupted() { return interrupted; }
+    void reset() { points.clear(); interrupted=false; }
+    boolean undo() {
+        if (points.isEmpty()) return false;
+        points.remove(points.size()-1); return true;
+    }
+    List<Point> points() { return Collections.unmodifiableList(new ArrayList<>(points)); }
+    double horizontalLength() {
+        double sum=0;
+        for(int i=1;i<points.size();i++) sum+=points.get(i-1).horizontalTo(points.get(i));
+        return sum;
+    }
+    double spatialLength() {
+        double sum=0;
+        for(int i=1;i<points.size();i++) sum+=points.get(i-1).spatialTo(points.get(i));
+        return sum;
+    }
+    /** Horizontal scale only; never silently correct elevation or raw observations. */
+    static double controlScale(double measured, double reference) {
+        if (!Double.isFinite(measured) || !Double.isFinite(reference) || measured<=0 || reference<=0)
+            throw new IllegalArgumentException("Ungültiges Kontrollmaß");
+        double scale=reference/measured;
+        if (!Double.isFinite(scale) || scale<=0) throw new IllegalArgumentException("Ungültiger Maßstab");
+        return scale;
+    }
+}
