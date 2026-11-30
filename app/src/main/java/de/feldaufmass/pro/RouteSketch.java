@@ -1443,7 +1443,7 @@ final class RouteSketch extends View {
  }
  private boolean radialHold;
  private final Runnable openRadialHold=()->{
-  if(!editable||touchMoved||gesture||selectionOnly||placingObject||editingObjects||placingSingle||heldSingle!=null||draggedObject>=0||activeDimension!=null||!layerVisible(LAYER_ROUTE))return;
+  if(!editable||touchMoved||gesture||placingObject||editingObjects||placingSingle||heldSingle!=null||draggedObject>=0||activeDimension!=null||!layerVisible(LAYER_ROUTE))return;
   if(tappedPoint>=0&&pointSelected!=null){highlight=tappedPoint;pointSelected.select(tappedPoint);}
   else if(segmentContext!=null)selectSegment(point(touchStartX,touchStartY));
   if(RadialMenu.isOpen()){radialHold=true;stroke.clear();dragged=-1;tappedPoint=-1;invalidate();}
@@ -1559,7 +1559,7 @@ final class RouteSketch extends View {
    }
    radialHold=false;
   }
-  if(action==MotionEvent.ACTION_DOWN){removeCallbacks(openRadialHold);if(editable&&!selectionOnly&&segmentContext!=null)postDelayed(openRadialHold,POINT_CONTEXT_HOLD_MS);}
+  if(action==MotionEvent.ACTION_DOWN){removeCallbacks(openRadialHold);if(editable&&segmentContext!=null)postDelayed(openRadialHold,POINT_CONTEXT_HOLD_MS);}
   else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||event.getPointerCount()>1||(action==MotionEvent.ACTION_MOVE&&Math.hypot(event.getX()-touchStartX,event.getY()-touchStartY)>android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()))removeCallbacks(openRadialHold);
   if(event.getPointerCount()>=2&&activeDimension!=null){restoreDimensionDrag();activeDimension=null;}
   if(editable&&!placingObject&&!editingObjects&&!placingSingle&&layerVisible(LAYER_DIMENSIONS)&&action==MotionEvent.ACTION_DOWN){
@@ -1607,7 +1607,7 @@ final class RouteSketch extends View {
   if(selectionOnly){
    if(action==MotionEvent.ACTION_DOWN){getParent().requestDisallowInterceptTouchEvent(true);stroke.clear();return true;}
    if(action==MotionEvent.ACTION_MOVE){if(Math.hypot(event.getX()-touchStartX,event.getY()-touchStartY)>android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop())touchMoved=true;if(touchMoved){centerX=clamp(centerX-(event.getX()-lastTouchX)/scale());centerY=clamp(centerY-(event.getY()-lastTouchY)/scale());lastTouchX=event.getX();lastTouchY=event.getY();invalidate();}return true;}
-   if(action==MotionEvent.ACTION_UP){getParent().requestDisallowInterceptTouchEvent(false);if(!touchMoved&&layerVisible(LAYER_ROUTE)){int nearest=-1;double best=24*getResources().getDisplayMetrics().density/scale();for(int i=1;i<vertices.size();i++){double dist=distanceToLine(p,vertices.get(i-1).point,vertices.get(i).point);if(dist<best){best=dist;nearest=i;}}if(nearest>0){highlight=nearest;if(inspectorSelection!=null)inspectorSelection.accept(nearest-1);}}performClick();invalidate();return true;}
+   if(action==MotionEvent.ACTION_UP){getParent().requestDisallowInterceptTouchEvent(false);if(!touchMoved&&layerVisible(LAYER_ROUTE)){int nearest=-1;double best=24*getResources().getDisplayMetrics().density/scale();for(int i=1;i<vertices.size();i++){double dist=distanceToLine(p,vertices.get(i-1).point,vertices.get(i).point);if(dist<best){best=dist;nearest=i;}}if(nearest>0){highlight=nearest;if(inspectorSelection!=null)inspectorSelection.accept(nearest-1);if(event.getEventTime()-touchStartTime>=POINT_CONTEXT_HOLD_MS)selectSegment(p);}}performClick();invalidate();return true;}
    if(action==MotionEvent.ACTION_CANCEL)getParent().requestDisallowInterceptTouchEvent(false);return true;
   }
   switch(event.getActionMasked()){
@@ -1675,12 +1675,13 @@ final class RouteSketch extends View {
   }
  }
  private void selectSegment(PointF p){
-     int nearest=-1;double best=.085/zoom;
+     int nearest=-1;double best=Math.max(.085/zoom,24*getResources().getDisplayMetrics().density/Math.max(1,scale()));
      for(int i=1;i<vertices.size();i++){
       double d=distanceToLine(p,vertices.get(i-1).point,vertices.get(i).point);
       if(d<best){best=d;nearest=i;}
      }
      if(nearest>=0 && segmentContext!=null){
+      highlight=nearest;if(inspectorSelection!=null)inspectorSelection.accept(nearest-1);
       PointF a=vertices.get(nearest-1).point,b=vertices.get(nearest).point;
       double dx=b.x-a.x,dy=b.y-a.y,n=dx*dx+dy*dy;
       if(n>0){double fraction=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/n));segmentContext.select(nearest,fraction);return;}
