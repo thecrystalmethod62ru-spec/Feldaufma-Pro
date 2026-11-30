@@ -22,3 +22,6 @@ dependencies {
 }
 
 dependencies { testImplementation 'junit:junit:4.13.2'; testImplementation 'org.json:json:20240303' }
+
+// Optional on-device AR measurement.
+dependencies { implementation 'com.google.ar:core:1.48.0' }
