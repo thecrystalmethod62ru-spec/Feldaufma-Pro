@@ -7,6 +7,14 @@ import android.graphics.Paint;
 final class ProfileMaterialRenderer {
     enum Pattern { ASPHALT, GRAVEL, BACKFILL, NATIVE_SOIL, SAND }
     private ProfileMaterialRenderer(){}
+    static Pattern patternForMaterial(String material){
+        String name=material.toLowerCase(java.util.Locale.ROOT);
+        if(name.contains("asphalt")||name.equals("deckschicht"))return Pattern.ASPHALT;
+        if(name.contains("sand")||name.equals("bettung"))return Pattern.SAND;
+        if(name.contains("schotter")||name.contains("kies")||name.contains("frostschutz")||name.contains("tragschicht")||name.contains("recycling"))return Pattern.GRAVEL;
+        if(name.equals("anstehender boden")||name.equals("bestandsboden"))return Pattern.NATIVE_SOIL;
+        return Pattern.BACKFILL;
+    }
     /** Quiet contextual texture outside the excavation; not an inferred soil classification. */
     static void drawGroundContext(Canvas c,Paint p,int viewWidth,int viewHeight,float d,float l,float t,float r,float b){
         l=Math.max(0,l);t=Math.max(0,t);r=Math.min(viewWidth,r);b=Math.min(viewHeight,b);
