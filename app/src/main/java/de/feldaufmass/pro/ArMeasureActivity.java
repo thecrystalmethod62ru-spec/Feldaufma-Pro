@@ -20,6 +20,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile float[] projected = new float[0];
     private volatile float[] helperProjected = new float[0], objectProjected = new float[0];
     private volatile boolean helperCapture;
+    private volatile String[] routeNames=new String[0],helperNames=new String[0],objectNames=new String[0];
     private volatile boolean showHelpers=true;
     private boolean installRequested;
     private volatile boolean active;
@@ -53,7 +54,7 @@ public final class ArMeasureActivity extends Activity {
                     }
                     paint.setStyle(android.graphics.Paint.Style.FILL);
                     c.drawCircle(px,py,5*getResources().getDisplayMetrics().density,paint);
-                    c.drawText("P"+(i/2+1),px+8,py-8,paint);
+                    String[] labels=routeNames;c.drawText(i/2<labels.length?labels[i/2]:"P"+(i/2+1),px+8,py-8,paint);
                 }
                 drawExtra(c,helperProjected,0xffeeb64e,"H",showHelpers);
                 drawExtra(c,objectProjected,0xffa99aff,"O",true);
@@ -72,7 +73,7 @@ public final class ArMeasureActivity extends Activity {
                     float x=pts[i]*getWidth(),y=pts[i+1]*getHeight();
                     c.drawCircle(x,y,7*getResources().getDisplayMetrics().density,paint);
                     paint.setStyle(android.graphics.Paint.Style.FILL);
-                    c.drawText(prefix+(i/2+1),x+8,y-8,paint);
+                    String[] labels=prefix.equals("H")?helperNames:objectNames;c.drawText(i/2<labels.length?labels[i/2]:prefix+(i/2+1),x+8,y-8,paint);
                     paint.setStyle(android.graphics.Paint.Style.STROKE);
                 }
             }
@@ -127,8 +128,20 @@ public final class ArMeasureActivity extends Activity {
             runOnUiThread(()->{
                 if(!active||isFinishing())return;
                 new android.app.AlertDialog.Builder(this).setTitle("Punkt bearbeiten")
-                    .setItems(new String[]{"Als Trassenpunkt festlegen","Als Hilfspunkt festlegen","Als Objektpunkt festlegen","Punkt löschen"},(dialog,which)->{
+                    .setItems(new String[]{"Als Trassenpunkt festlegen","Als Hilfspunkt festlegen","Als Objektpunkt festlegen","Punkt löschen","Umbenennen"},(dialog,which)->{
                         if(!active)return;
+                        if(which==4){
+                            EditText input=new EditText(this);
+                            input.setSingleLine(true);input.setHint("Punktname");
+                            new android.app.AlertDialog.Builder(this).setTitle("Punkt umbenennen").setView(input)
+                                .setPositiveButton("Speichern",(d,w)->{
+                                    String name=input.getText().toString();
+                                    if(active)surface.queueEvent(()->{
+                                        ArMeasure current=controller.measurement();
+                                        current.rename(from,pointList(current,from).indexOf(point),name);
+                                    });
+                                }).setNegativeButton("Abbrechen",null).show();return;
+                        }
                         if(which==0 && from!=ArMeasure.PointType.TRASSENPUNKT){chooseRoutePosition(from,point);return;}
                         surface.queueEvent(()->{
                             ArMeasure current=controller.measurement();
@@ -216,6 +229,11 @@ public final class ArMeasureActivity extends Activity {
         private String previous="";
         public void onSurfaceCreated(GL10 gl,EGLConfig config) { texture=background.create(); }
         public void onSurfaceChanged(GL10 gl,int w,int h) { width=w;height=h;GLES20.glViewport(0,0,w,h); }
+        private String[] labels(ArMeasure m,java.util.List<ArMeasure.Point> points,String prefix){
+            String[] out=new String[points.size()];
+            for(int i=0;i<out.length;i++)out[i]=m.name(points.get(i),prefix+(i+1));
+            return out;
+        }
         private float[] project(Frame frame,ArMeasure m,java.util.List<ArMeasure.Point> points) {
             float[] out=new float[points.size()*2];
             java.util.Arrays.fill(out,Float.NaN);
@@ -248,6 +266,7 @@ public final class ArMeasureActivity extends Activity {
                 if(capture){capture=false;hitFailed=!controller.capture(frame,width/2f,height/2f);if(hitFailed)hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;else hitWarningUntil=0;}
                 hitFailed=android.os.SystemClock.elapsedRealtime()<hitWarningUntil;
                 if(helperCapture){helperCapture=false;if(!controller.capture(frame,width/2f,height/2f,true))hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}
+                routeNames=labels(m,m.points(),"P");helperNames=labels(m,m.helpers(),"H");objectNames=labels(m,m.objects(),"O");
                 projected=project(frame,m,m.points());
                 helperProjected=project(frame,m,m.helpers());
                 objectProjected=project(frame,m,m.objects());
