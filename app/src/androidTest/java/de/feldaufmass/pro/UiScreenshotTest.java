@@ -149,14 +149,16 @@ public class UiScreenshotTest {
     scenario.onActivity(a->{
      for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews()){
       if(!root.hasWindowFocus()||!visibleProfile(root))continue;
-      if(visibleButton(root,"Auswählen")==null||visibleButton(root,"Zeichnen")==null||visibleButton(root,"Bearbeiten")==null||visibleButton(root,"Maße")==null)continue;
+      if(visibleButton(root,"Auswählen")==null||visibleButton(root,"Zeichnen")==null||visibleButton(root,"Favoriten")==null)continue;
+      assertNull("Bearbeiten must be hidden in Regelprofil",visibleButton(root,"Bearbeiten"));
+      assertNull("Maße must be hidden in Regelprofil",visibleButton(root,"Maße"));
       found[0]=true;break;
      }
     });
     if(!found[0])android.os.SystemClock.sleep(250);
    }
    capture("08-project-profile-toolbar");
-   assertTrue("Project Regelprofil must open with shared drawing toolbar",found[0]);
+   assertTrue("Project Regelprofil must open with updated favorites toolbar",found[0]);
   }
  }
  @Test public void mainProfileRotationInsideDrawing() throws Exception {
