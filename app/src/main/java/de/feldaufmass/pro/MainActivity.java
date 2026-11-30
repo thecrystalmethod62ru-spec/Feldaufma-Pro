@@ -8111,7 +8111,15 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    double[] range=chosen<0?null:ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
    if(range==null)throw new IllegalArgumentException("Bitte zuerst einen vermessenen Abschnitt auswählen.");
    PipeLayoutStore store=new PipeLayoutStore(getPreferences(0));
-   // Materialize missing measured section profiles before building the fill scope.
+   // Align legacy profiles at measured section boundaries before creating missing profiles.
+   java.util.ArrayList<Double> measuredCuts=new java.util.ArrayList<>();
+   for(int k=0;k+1<route.vertices.size();k++){
+    double[] measured=ProfileStationRange.resolve(k,i->route.vertices.get(i).metres);
+    if(measured==null)break;
+    measuredCuts.add(measured[1]);
+   }
+   double[] cuts=new double[measuredCuts.size()];for(int k=0;k<cuts.length;k++)cuts[k]=measuredCuts.get(k);
+   store.alignMeasuredBoundaries(cuts);
    // Preserve existing geometry, pipes and fill stacks.
    JSONArray existing=store.sections();
    double defaultWidth=getPreferences(0).getFloat("baseProfileWidth",0.4f),defaultDepth=getPreferences(0).getFloat("baseProfileDepth",1.0f);
