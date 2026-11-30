@@ -45,7 +45,22 @@ public final class PipeLayoutView extends View {
     public interface Move { void move(int index,double offset,double bedding); }
     private Move move;
     private int dragged=-1, selectedPipe=-1;
-    public void setSelectedPipe(int index){selectedPipe=index;invalidate();}
+    private boolean compactLabels;
+    private Runnable legendSelectionChanged;
+    void setCompactLabels(boolean value){compactLabels=value;invalidate();}
+    void setLegendSelectionChanged(Runnable callback){legendSelectionChanged=callback;}
+    int legendSelectedPipe(){return selectedPipe;}
+    void toggleLegendPipe(int index){setSelectedPipe(selectedPipe==index?-1:index);}
+    String utilityNumber(int index){
+        boolean cable=isCable(pipes.get(index));int count=0;
+        for(int i=0;i<=index;i++)if(isCable(pipes.get(i))==cable)count++;
+        return (cable?"K":"R")+count;
+    }
+    private static boolean isCable(PipeLayout.Pipe pipe){
+        String n=pipe.name.toLowerCase(java.util.Locale.ROOT);
+        return n.contains("kabel")||n.contains("glasfaser")||n.contains("telekommunikation")||n.contains("nayy")||n.contains("nyy");
+    }
+    public void setSelectedPipe(int index){selectedPipe=index;invalidate();if(legendSelectionChanged!=null)legendSelectionChanged.run();}
     private float startX,startY,dragScale,dragCx,dragBottom;
     private PipeLayout.Pipe original;
     private boolean moving;
@@ -126,7 +141,8 @@ public final class PipeLayoutView extends View {
         this.pipes=new ArrayList<>(pipes);this.width=width;this.depth=depth;steppedProfile=null;fillLayers.clear();soleFillLayers.clear();invalidate();
     }
     /** Material names reflect the layers of this cross-section, not project defaults. */
-    String materialLegend(String surface){
+    String materialLegend(String surface){return materialLegend(surface,true);}
+    String materialLegend(String surface,boolean includePipes){
         java.util.LinkedHashSet<String> rows=new java.util.LinkedHashSet<>();
         boolean stepped=steppedProfile!=null&&steppedProfile.soles.size()>1;
         double top=civilProfile||stepped?Math.min(depth,deck):0;
@@ -161,7 +177,7 @@ public final class PipeLayoutView extends View {
             rows.add("Asphaltschnitt");
             if(cutLeft>0||cutRight>0)rows.add("Rückschnitt");
         }
-        for(PipeLayout.Pipe pipe:pipes)if(pipe.diameter>0)rows.add(pipe.name);
+        if(includePipes)for(PipeLayout.Pipe pipe:pipes)if(pipe.diameter>0)rows.add(pipe.name);
         return rows.isEmpty()?"":"Legende: "+android.text.TextUtils.join(" · ",rows);
     }
     double profileWidth(){return width;}
@@ -413,12 +429,12 @@ public final class PipeLayoutView extends View {
             p.setStyle(Paint.Style.FILL);
             if(technicalSheet){p.setColor(0xff949d9d);p.setStrokeWidth(Math.max(.7f,density*.5f));float axis=Math.min(r*.55f,5*density);c.drawLine(x-axis,y,x+axis,y,p);c.drawLine(x,y-axis,x,y+axis,p);}
             drawUtilityProtection(c,pipe,x,y-r,density,trench);
-            String label=pipe.name+(pipe.fixed?" [fix]":"");
+            String label=compactLabels&&!technicalSheet?utilityNumber(i):pipe.name+(pipe.fixed?" [fix]":"");
             if(technicalSheet)annotations.leader(c,label,x+r,y,right+12*density,y-r-4*density,conflict?0xffff8a80:0xffeeeeee);
-            else annotations.drawLabel(c,label,x-p.measureText(label)/2,y-r-4,conflict?0xffff8a80:0xffeeeeee);
+            else annotations.drawLabel(c,label,x-p.measureText(label)/2,y-r-4,conflict?0xffff8a80:compactLabels?0xff28d5c7:0xffeeeeee);
         }
         // Dimension the selected pipe while dragging, or the only pipe in the section.
-        int selected=dragged>=0?dragged:(selectedPipe>=0?selectedPipe:(pipes.size()==1?0:-1));
+        int selected=dragged>=0?dragged:(selectedPipe>=0?selectedPipe:(!compactLabels&&pipes.size()==1?0:-1));
         if(selected>=0&&selected<pipes.size()){
             PipeLayout.Pipe a=pipes.get(selected);
             float x=cx+(float)(a.offset*scale),y=bottom-(float)(a.centerHeight()*scale),r=(float)(a.diameter*scale/2);
@@ -538,7 +554,12 @@ public final class PipeLayoutView extends View {
             float axis=radius*.8f;c.drawLine(px-axis,py,px+axis,py,p);c.drawLine(px,py-axis,px,py+axis,p);
             p.setStyle(Paint.Style.FILL);
             drawUtilityProtection(c,pipe,px,py-radius,density,outline);
-            annotations.drawLabel(c,pipe.name,px-p.measureText(pipe.name)/2,py-radius-3*density,conflict?0xffff8a80:0xffeeeeee);
+            String label=compactLabels&&!technicalSheet?utilityNumber(i):pipe.name;
+            annotations.drawLabel(c,label,px-p.measureText(label)/2,py-radius-3*density,conflict?0xffff8a80:compactLabels?0xff28d5c7:0xffeeeeee);
+            if(compactLabels&&(i==selectedPipe||i==dragged)){
+                p.setStyle(Paint.Style.STROKE);p.setColor(0xff28d5c7);c.drawCircle(px,py,radius+4*density,p);p.setStyle(Paint.Style.FILL);
+                annotations.dimension(c,px,top,px,py-radius,g.maxDepth()-pipe.bedding-pipe.diameter);
+            }
         }
     }
     private int hit(float x,float y){
@@ -590,8 +611,9 @@ public final class PipeLayoutView extends View {
                 if(dragged>=0&&moving&&move!=null){
                     PipeLayout.Pipe target=pipes.get(dragged);pipes.set(dragged,original);invalidate();
                     move.move(dragged,target.offset,target.bedding);
-                }else if(dragged>=0&&selection!=null){selection.select(dragged);performClick();}
-                else if(Math.hypot(event.getX()-startX,event.getY()-startY)<=android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()&&event.getEventTime()-event.getDownTime()<RadialMenu.HOLD_MS){tapMaterial(event.getX(),event.getY());performClick();}
+                }else if(dragged>=0&&compactLabels){toggleLegendPipe(dragged);performClick();}
+                else if(dragged>=0&&selection!=null){selection.select(dragged);performClick();}
+                else if(Math.hypot(event.getX()-startX,event.getY()-startY)<=android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()&&event.getEventTime()-event.getDownTime()<RadialMenu.HOLD_MS){if(compactLabels&&selectedPipe>=0)setSelectedPipe(-1);else tapMaterial(event.getX(),event.getY());performClick();}
                 break;
             case MotionEvent.ACTION_CANCEL:
                 if(dragged>=0&&original!=null){pipes.set(dragged,original);invalidate();}
