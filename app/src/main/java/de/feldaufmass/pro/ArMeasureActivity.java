@@ -349,7 +349,8 @@ public final class ArMeasureActivity extends Activity {
                     if(!m.isInterrupted() && m.points().size()>=2 && m.horizontalLength()>0){
                         double[] xyz=new double[m.points().size()*3]; int i=0;
                         for(ArMeasure.Point p:m.points()){xyz[i++]=p.x;xyz[i++]=p.y;xyz[i++]=p.z;}
-                        runOnUiThread(()->{setResult(RESULT_OK,new Intent().putExtra("ar_points",xyz));finish();});
+                        double scale=m.scale();
+                        runOnUiThread(()->{setResult(RESULT_OK,new Intent().putExtra("ar_points",xyz).putExtra("ar_scale",scale));finish();});
                     }
                 }
             } catch(Exception e) {
