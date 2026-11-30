@@ -58,30 +58,105 @@ final class FillEditorDialog {
 
  static void show(Context context,List<FillLayerOrder.Layer> initial,double depth,Save save){show(context,initial,depth,null,save);}
  static void show(Context context,List<FillLayerOrder.Layer> initial,double depth,String preferredMaterial,Save save){
-  List<FillLayerOrder.Layer> rows=new ArrayList<>(initial);
-  LinearLayout body=new LinearLayout(context);body.setOrientation(1);body.setBackgroundColor(Color.BLACK);
-  int pad=(int)(16*context.getResources().getDisplayMetrics().density);body.setPadding(pad,pad,pad,pad);
-  List<EditText> inputs=new ArrayList<>();
-  EditText preferredInput=null;TextView preferredLabel=null;
-  for(int i=rows.size()-1;i>=0;i--){
-   FillLayerOrder.Layer layer=rows.get(i);
-   TextView label=new TextView(context);label.setTextColor(0xff28d5c7);label.setText(layer.material+(layer.automatic?" (automatisch)":" · cm"));body.addView(label);
-   EditText input=new EditText(context);input.setTextColor(Color.WHITE);input.setInputType(8194);input.setSingleLine(true);
-   input.setText(String.format(Locale.GERMANY,"%.2f",layer.thickness*100));input.setEnabled(!layer.automatic);body.addView(input);inputs.add(0,input);
-   if(preferredMaterial!=null&&preferredMaterial.equals(layer.material)){preferredInput=input;preferredLabel=label;label.setTextColor(0xff00e5ee);label.setText("▸ "+label.getText());}
+  new StackEditor(context,initial,depth,preferredMaterial,save).show();
+ }
+ private static final class StackEditor {
+  final Context context;final double depth;final Save save;final String preferred;
+  final List<FillLayerOrder.Layer> rows=new ArrayList<>();
+  final Map<String,EditText> inputs=new LinkedHashMap<>();
+  final Map<String,TextView> autoValues=new LinkedHashMap<>();
+  final LinearLayout body,list;final TextView summary;final ScrollView scroll;
+  AlertDialog dialog;
+  StackEditor(Context c,List<FillLayerOrder.Layer> initial,double d,String preferred,Save save){
+   context=c;depth=d;this.save=save;this.preferred=preferred;rows.addAll(initial);
+   body=new LinearLayout(c);body.setOrientation(1);body.setBackgroundColor(Color.BLACK);body.setPadding(dp(16),dp(10),dp(16),dp(10));
+   summary=text("",13,0xff28d5c7);body.addView(summary);
+   list=new LinearLayout(c);list.setOrientation(1);body.addView(list);
+   Button add=new Button(c);add.setAllCaps(false);add.setText("+ Schicht hinzufügen");add.setTextColor(0xff28d5c7);add.setOnClickListener(v->addMaterial());body.addView(add);
+   scroll=new ScrollView(c);scroll.addView(body);
   }
-  ScrollView scroll=new ScrollView(context);scroll.addView(body);
-  final EditText focusInput=preferredInput;final TextView focusLabel=preferredLabel;
-  AlertDialog dialog=new AlertDialog.Builder(context).setTitle(preferredMaterial==null?"Grabenverfüllung":preferredMaterial+" · Schicht einstellen").setView(scroll).setNegativeButton("Abbrechen",null).setPositiveButton("Weiter",null).create();
-  dialog.setOnShowListener(v->dialog.getButton(-1).setOnClickListener(button->{
+  int dp(int n){return Math.round(n*context.getResources().getDisplayMetrics().density);}
+  TextView text(String value,int size,int color){TextView t=new TextView(context);t.setText(value);t.setTextSize(size);t.setTextColor(color);return t;}
+  String cm(double m){return String.format(Locale.GERMANY,"%.2f",m*100);}
+  List<FillLayerOrder.Layer> read(){
+   List<FillLayerOrder.Layer> next=new ArrayList<>();
+   for(FillLayerOrder.Layer l:rows){
+    EditText input=inputs.get(l.id);
+    double h=l.automatic?0:input==null?l.thickness:Double.parseDouble(input.getText().toString().trim().replace(',','.'))/100;
+    next.add(new FillLayerOrder.Layer(l.id,l.material,h,l.automatic));
+   }
+   return next;
+  }
+  boolean capture(){
+   try{List<FillLayerOrder.Layer> next=read();rows.clear();rows.addAll(next);return true;}
+   catch(IllegalArgumentException ex){summary.setText("Bitte gültige Schichtdicken eingeben.");return false;}
+  }
+  void preview(){
    try{
-    List<FillLayerOrder.Layer> next=new ArrayList<>();
-    for(int i=0;i<rows.size();i++){FillLayerOrder.Layer layer=rows.get(i);double h=layer.automatic?0:Double.parseDouble(inputs.get(i).getText().toString().trim().replace(',','.'))/100;
-     next.add(new FillLayerOrder.Layer(layer.id,layer.material,h,layer.automatic));}
-    save.save(FillLayerOrder.resolve(next,depth));dialog.dismiss();
-   }catch(IllegalArgumentException|IllegalStateException ex){new AlertDialog.Builder(context).setTitle("Schichtaufbau prüfen").setMessage(ex.getMessage()).setPositiveButton("OK",null).show();}
-  }));
-  dialog.show();
-  if(focusLabel!=null)scroll.post(()->{scroll.smoothScrollTo(0,focusLabel.getTop());if(focusInput.isEnabled()){focusInput.requestFocus();focusInput.selectAll();}});
+    List<FillLayerOrder.Layer> resolved=FillLayerOrder.resolve(read(),depth);double used=0;
+    for(FillLayerOrder.Layer l:resolved){used+=l.thickness;TextView v=autoValues.get(l.id);if(v!=null)v.setText(cm(l.thickness)+" cm");}
+    summary.setTextColor(0xff28d5c7);summary.setText("Grabentiefe: "+cm(depth)+" cm  ·  Rest: "+cm(Math.max(0,depth-used))+" cm");
+   }catch(IllegalArgumentException ex){summary.setTextColor(0xffff8a80);summary.setText("Schichtdicken prüfen · Grabentiefe "+cm(depth)+" cm");}
+  }
+  void rebuild(){
+   list.removeAllViews();inputs.clear();autoValues.clear();
+   for(int i=rows.size()-1;i>=0;i--){
+    final int index=i;FillLayerOrder.Layer layer=rows.get(i);
+    LinearLayout row=new LinearLayout(context);row.setGravity(android.view.Gravity.CENTER_VERTICAL);row.setPadding(0,dp(5),0,dp(5));
+    LinearLayout labels=new LinearLayout(context);labels.setOrientation(1);
+    TextView title=text(layer.material,13,0xff28d5c7);labels.addView(title);
+    labels.addView(text(layer.automatic?"Automatisch":"Schichtdicke · cm",11,0xffaebfbe));row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+    if(layer.automatic){TextView value=text(cm(layer.thickness)+" cm",13,Color.WHITE);autoValues.put(layer.id,value);row.addView(value,new LinearLayout.LayoutParams(dp(82),-2));}
+    else{
+     EditText input=new EditText(context);input.setSingleLine(true);input.setTextSize(13);input.setTextColor(Color.WHITE);input.setInputType(8194);input.setText(cm(layer.thickness));input.setSelectAllOnFocus(true);
+     row.addView(input,new LinearLayout.LayoutParams(dp(82),-2));inputs.put(layer.id,input);
+     input.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){preview();}public void afterTextChanged(android.text.Editable e){}});
+    }
+    Button more=new Button(context);more.setText("⋮");more.setTextColor(0xff28d5c7);more.setContentDescription(layer.material+" bearbeiten");more.setMinWidth(0);more.setMinimumWidth(0);more.setPadding(0,0,0,0);more.setOnClickListener(v->options(index));row.addView(more,new LinearLayout.LayoutParams(dp(40),dp(40)));
+    list.addView(row);ViewRule(list);
+   }
+   preview();
+  }
+  void ViewRule(LinearLayout parent){android.view.View rule=new android.view.View(context);rule.setBackgroundColor(0xff263b3d);parent.addView(rule,new LinearLayout.LayoutParams(-1,dp(1)));}
+  void options(int index){
+   if(!capture())return;
+   FillLayerOrder.Layer l=rows.get(index);List<String> labels=new ArrayList<>();List<Runnable> actions=new ArrayList<>();
+   if(index+1<rows.size()){labels.add("Nach oben verschieben");actions.add(()->move(index,index+1));}
+   if(index>0){labels.add("Nach unten verschieben");actions.add(()->move(index,index-1));}
+   labels.add("Material ändern");actions.add(()->chooseMaterial(name->{rows.set(index,new FillLayerOrder.Layer(l.id,name,l.thickness,l.automatic));rebuild();}));
+   if(l.automatic){labels.add("Feste Schichtdicke");actions.add(()->{try{double h=FillLayerOrder.resolve(rows,depth).get(index).thickness;rows.set(index,new FillLayerOrder.Layer(l.id,l.material,h,false));rebuild();}catch(IllegalArgumentException ex){preview();}});}
+   else if(rows.stream().noneMatch(x->x.automatic)){labels.add("Resthöhe automatisch");actions.add(()->{rows.set(index,new FillLayerOrder.Layer(l.id,l.material,0,true));rebuild();});}
+   labels.add("Schicht entfernen");actions.add(()->{rows.remove(index);rebuild();});
+   new AlertDialog.Builder(context).setTitle(l.material).setItems(labels.toArray(new String[0]),(d,n)->actions.get(n).run()).setNegativeButton("Abbrechen",null).show();
+  }
+  void move(int from,int to){List<FillLayerOrder.Layer> next=FillLayerOrder.move(rows,from,to);rows.clear();rows.addAll(next);rebuild();}
+  void chooseMaterial(java.util.function.Consumer<String> accept){
+   String[] names={"Sand","Sandbettung","Sandabdeckung","Kies","Schotter","Verfüllboden","Flüssigboden","Recyclingmaterial","Frostschutzmaterial","Eigenes Material"};
+   new AlertDialog.Builder(context).setTitle("Material auswählen").setItems(names,(d,i)->{
+    if(i<names.length-1){accept.accept(names[i]);return;}
+    EditText field=new EditText(context);field.setSingleLine(true);field.setHint("Materialbezeichnung");
+    AlertDialog custom=new AlertDialog.Builder(context).setTitle("Eigenes Material").setView(field).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+    custom.show();custom.getButton(-1).setOnClickListener(v->{String name=field.getText().toString().trim();if(name.isEmpty()){field.setError("Material eingeben");return;}accept.accept(name);custom.dismiss();});
+   }).setNegativeButton("Abbrechen",null).show();
+  }
+  void addMaterial(){
+   if(!capture())return;
+   chooseMaterial(name->{
+    EditText field=new EditText(context);field.setSingleLine(true);field.setInputType(8194);field.setText("10");
+    AlertDialog add=new AlertDialog.Builder(context).setTitle(name+" · Schichtdicke (cm)").setView(field).setNegativeButton("Abbrechen",null).setPositiveButton("Hinzufügen",null).create();
+    add.show();add.getButton(-1).setOnClickListener(v->{try{
+     double h=Double.parseDouble(field.getText().toString().trim().replace(',','.'))/100;
+     if(!Double.isFinite(h)||h<=0)throw new IllegalArgumentException();
+     FillLayerOrder.Layer layer=new FillLayerOrder.Layer(java.util.UUID.randomUUID().toString(),name,h,false);
+     int at=rows.size();for(int i=rows.size()-1;i>=0;i--)if(rows.get(i).automatic){at=i;break;}
+     rows.add(at,layer);rebuild();add.dismiss();
+    }catch(IllegalArgumentException ex){field.setError("Gültige Schichtdicke eingeben");}});
+   });
+  }
+  void show(){
+   rebuild();dialog=new AlertDialog.Builder(context).setTitle("Grabenverfüllung").setView(scroll).setNegativeButton("Abbrechen",null).setPositiveButton("Weiter",null).create();
+   dialog.show();dialog.getButton(-1).setOnClickListener(v->{try{save.save(FillLayerOrder.resolve(read(),depth));dialog.dismiss();}catch(IllegalArgumentException|IllegalStateException ex){new AlertDialog.Builder(context).setTitle("Schichtaufbau prüfen").setMessage(ex.getMessage()).setPositiveButton("OK",null).show();}});
+   if(preferred!=null)for(FillLayerOrder.Layer l:rows)if(preferred.equals(l.material)&&inputs.containsKey(l.id)){EditText field=inputs.get(l.id);field.requestFocus();field.selectAll();break;}
+  }
  }
 }
