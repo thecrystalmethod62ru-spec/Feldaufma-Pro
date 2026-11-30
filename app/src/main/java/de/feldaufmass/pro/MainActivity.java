@@ -8055,6 +8055,32 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    double[] range=chosen<0?null:ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
    if(range==null)throw new IllegalArgumentException("Bitte zuerst einen vermessenen Abschnitt auswählen.");
    PipeLayoutStore store=new PipeLayoutStore(getPreferences(0));
+   // Materialize missing measured section profiles before building the fill scope.
+   // Preserve existing geometry, pipes and fill stacks.
+   JSONArray existing=store.sections();
+   double defaultWidth=getPreferences(0).getFloat("baseProfileWidth",0.4f),defaultDepth=getPreferences(0).getFloat("baseProfileDepth",1.0f);
+   if(!Double.isFinite(defaultWidth)||defaultWidth<=0)defaultWidth=0.4;
+   if(!Double.isFinite(defaultDepth)||defaultDepth<=0)defaultDepth=1.0;
+   try{double v=number(width);if(Double.isFinite(v)&&v>0)defaultWidth=v;}catch(Exception ignored){}
+   try{double v=number(depth);if(Double.isFinite(v)&&v>0)defaultDepth=v;}catch(Exception ignored){}
+   double defaultSlope=PipeLayoutStore.slope(null,getPreferences(0).getFloat("baseSlopeAngle",90f));
+   for(int k=0;k+1<route.vertices.size();k++){
+    double[] target=ProfileStationRange.resolve(k,i->route.vertices.get(i).metres);
+    if(target==null)continue;
+    boolean found=false,overlap=false;
+    for(int j=0;j<existing.length();j++){
+     JSONObject p=existing.getJSONObject(j);double from=p.getDouble("from"),to=p.getDouble("to");
+     if(Math.abs(from-target[0])<.001&&Math.abs(to-target[1])<.001){found=true;break;}
+     if(target[0]<to-1e-6&&target[1]>from+1e-6)overlap=true;
+    }
+    if(found)continue;
+    if(overlap){if(k==chosen)throw new IllegalArgumentException("Vorhandene Profilgrenzen stimmen nicht mit dem Abschnitt überein.");continue;}
+    double w=defaultWidth;
+    JSONObject surface=findSurfaceSection(new JSONObject().put("from",target[0]).put("to",target[1]));
+    if(surface!=null&&Double.isFinite(surface.optDouble("width"))&&surface.optDouble("width")>0)w=surface.optDouble("width");
+    store.saveSectionWithSlope(target[0],target[1],w,defaultDepth,store.load(),defaultSlope);
+    existing=store.sections();
+   }
    JSONArray rows=store.sections();String snapshot=rows.toString();
    java.util.Map<String,String> labels=new java.util.LinkedHashMap<>();
    java.util.Map<String,Integer> indices=new java.util.LinkedHashMap<>();
@@ -8069,7 +8095,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
     }
     if(k==chosen)current=key;
    }
-   if(current==null||!indices.containsKey(current))throw new IllegalArgumentException("Bitte zuerst das Abschnittsprofil speichern.");
+   if(current==null||!indices.containsKey(current))throw new IllegalArgumentException("Abschnittsprofil konnte nicht automatisch erstellt werden.");
    final String selected=current;
    JSONObject row=rows.getJSONObject(indices.get(selected));
    SteppedTrenchGeometry geometry=SteppedProfileCodec.read(row);
@@ -8088,7 +8114,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        java.util.Map<Integer,java.util.Map<String,java.util.List<FillLayerOrder.Layer>>> batch=new java.util.LinkedHashMap<>();
        for(String target:targets){
         Integer index=indices.get(target);
-        if(index==null)throw new IllegalArgumentException(labels.get(target)+": Abschnittsprofil zuerst speichern.");
+        if(index==null)throw new IllegalArgumentException(labels.get(target)+": Profilgrenzen prüfen.");
         SteppedTrenchGeometry targetGeometry=SteppedProfileCodec.read(rows.getJSONObject(index));
         if(targetGeometry.soles.size()!=geometry.soles.size())throw new IllegalArgumentException(labels.get(target)+": Abweichende Sohlenanzahl. Bitte einzeln bearbeiten.");
         SteppedTrenchGeometry.Sole targetSole=targetGeometry.soles.get(soleIndex);
