@@ -51,6 +51,14 @@ public final class PipeLayoutView extends View {
     void setLegendSelectionChanged(Runnable callback){legendSelectionChanged=callback;}
     int legendSelectedPipe(){return selectedPipe;}
     void toggleLegendPipe(int index){setSelectedPipe(selectedPipe==index?-1:index);}
+    private String pipeDimensionKey(int index){
+        PipeLayout.Pipe pipe=pipes.get(index);
+        if(pipe.utilityId!=null&&!pipe.utilityId.isEmpty())return "utility:"+pipe.utilityId;
+        // Legacy local pipes may lack a persistent utility ID; distinguish equal names by occurrence.
+        int occurrence=0;
+        for(int i=0;i<index;i++)if(pipes.get(i).name.equals(pipe.name)&&java.util.Objects.equals(pipes.get(i).soleId,pipe.soleId))occurrence++;
+        return "local:"+String.valueOf(pipe.soleId)+":"+pipe.name+":"+occurrence;
+    }
     String utilityNumber(int index){
         boolean cable=isCable(pipes.get(index));int count=0;
         for(int i=0;i<=index;i++)if(isCable(pipes.get(i))==cable)count++;
@@ -73,7 +81,7 @@ public final class PipeLayoutView extends View {
     private final List<MaterialHit> materialHits=new ArrayList<>();
     private int drawingSole=0;
     private boolean tapMaterial(float x,float y){if(materialTap==null||touchTrench==null)return false;android.graphics.Region region=new android.graphics.Region();region.setPath(touchTrench,new android.graphics.Region(0,0,getWidth(),getHeight()));if(!region.contains((int)x,(int)y))return false;for(int i=materialHits.size()-1;i>=0;i--){MaterialHit h=materialHits.get(i);if(h.bounds.contains(x,y)){materialTap.select(h.sole,h.material);return true;}}return false;}
-    private int dimensionCandidate=-1;
+    private String dimensionCandidate;
     private boolean dimensionMoving;
     private float dimensionStartX,dimensionStartY;
     private String dimensionSection="";
@@ -83,7 +91,7 @@ public final class PipeLayoutView extends View {
         annotations.restorePositions(getContext().getSharedPreferences("profile_dimension_positions",Context.MODE_PRIVATE).getString(key,"{}"));invalidate();
     }
     private final Runnable openDimensionHold=()->{
-        if(dimensionCandidate<0)return;
+        if(dimensionCandidate==null)return;
         dimensionMoving=true;annotations.startDrag(dimensionCandidate);
         performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);invalidate();
     };
@@ -91,13 +99,13 @@ public final class PipeLayoutView extends View {
         int action=event.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
             dimensionCandidate=annotations.hit(event.getX(),event.getY());dimensionMoving=false;
-            if(dimensionCandidate<0)return false;
+            if(dimensionCandidate==null)return false;
             dimensionStartX=event.getX();dimensionStartY=event.getY();
             removeCallbacks(openProfileHold);postDelayed(openDimensionHold,RadialMenu.HOLD_MS);
             if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);
             return true;
         }
-        if(dimensionCandidate<0)return false;
+        if(dimensionCandidate==null)return false;
         float dx=event.getX()-dimensionStartX,dy=event.getY()-dimensionStartY;
         if(action==MotionEvent.ACTION_MOVE){
             if(dimensionMoving){annotations.drag(dx,dy);invalidate();}
@@ -109,7 +117,7 @@ public final class PipeLayoutView extends View {
                 annotations.finishDrag(action!=MotionEvent.ACTION_UP);
                 if(action==MotionEvent.ACTION_UP&&!dimensionSection.isEmpty())getContext().getSharedPreferences("profile_dimension_positions",Context.MODE_PRIVATE).edit().putString(dimensionSection,annotations.positions()).apply();
             }
-            dimensionCandidate=-1;dimensionMoving=false;invalidate();
+            dimensionCandidate=null;dimensionMoving=false;invalidate();
             if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);
         }
         return true;
@@ -139,7 +147,7 @@ public final class PipeLayoutView extends View {
         profileHold.hold(target,startX,startY,(startX-dragCx)/dragScale,(dragBottom-startY)/dragScale);
         holdOpened=RadialMenu.isOpen();
     };
-    @Override protected void onDetachedFromWindow(){removeCallbacks(openProfileHold);removeCallbacks(openDimensionHold);annotations.finishDrag(true);dimensionCandidate=-1;dimensionMoving=false;super.onDetachedFromWindow();}
+    @Override protected void onDetachedFromWindow(){removeCallbacks(openProfileHold);removeCallbacks(openDimensionHold);annotations.finishDrag(true);dimensionCandidate=null;dimensionMoving=false;super.onDetachedFromWindow();}
     public void setMove(Move move){this.move=move;}
     public PipeLayoutView(Context context){super(context);setBackgroundColor(android.graphics.Color.BLACK);setContentDescription("Rohrquerschnitt");}
     private List<FillLayerOrder.Layer> fillLayers=new ArrayList<>();
@@ -156,7 +164,7 @@ public final class PipeLayoutView extends View {
     private ProfileMaterialRenderer.Pattern fillPattern(String material){
         return ProfileMaterialRenderer.patternForMaterial(material);
     }
-    private void drawFillDimensions(Canvas c,float edge,float localBottom,float density,List<FillLayerOrder.Layer> layers,double localDepth){
+    private void drawFillDimensions(Canvas c,String soleKey,float edge,float localBottom,float density,List<FillLayerOrder.Layer> layers,double localDepth){
         List<FillLayerOrder.Layer> resolved;
         try{resolved=FillLayerOrder.resolve(layers,localDepth);}catch(IllegalArgumentException ex){return;}
         float column=Math.min(getWidth()-65*density,edge+18*density);
@@ -169,7 +177,7 @@ public final class PipeLayoutView extends View {
             p.setStyle(Paint.Style.FILL);p.setColor(0xffcbd6d5);p.setStrokeWidth(Math.max(.6f,.55f*density));
             c.drawLine(edge,upper,column+4*density,upper,p);
             c.drawLine(edge,lower,column+4*density,lower,p);
-            annotations.dimension(c,column,upper,column,lower,layer.thickness);
+            annotations.dimension(c,"fill:"+soleKey+":"+layer.id,column,upper,column,lower,layer.thickness);
         }
     }
     private void drawFillLayers(Canvas c,float left,float right,float bottom,float density){
@@ -428,7 +436,7 @@ public final class PipeLayoutView extends View {
             c.drawLine(soilLeft,top,soilRight,top,p);
             if(deckBottom>top)c.drawLine(soilLeft,deckBottom,soilRight,deckBottom,p);
             if(baseBottom>deckBottom)c.drawLine(soilLeft,baseBottom,soilRight,baseBottom,p);
-            if(cutLeft+cutRight>0)annotations.dimension(c,a,top-pad*.80f,b,top-pad*.80f,width+leftRun+rightRun+cutLeft+cutRight);
+            if(cutLeft+cutRight>0)annotations.dimension(c,"surface:cut-width",a,top-pad*.80f,b,top-pad*.80f,width+leftRun+rightRun+cutLeft+cutRight);
             // Show actual layer values, not illustrative sample dimensions.
             if((!compactLabels||fillLayers.isEmpty())&&deck>0&&deckBottom>top&&(technicalSheet||deckBottom-top>=10*density))annotations.leader(c,String.format(java.util.Locale.GERMANY,"%s %.2f m",asphaltProfile?"Asphalt":"Deckschicht",Math.min(depth,deck)),right-3*density,(top+deckBottom)/2,right+12*density,top+12*density,0xffeeeeee);
             if((!compactLabels||fillLayers.isEmpty())&&base>0&&baseBottom>deckBottom&&(technicalSheet||baseBottom-deckBottom>=10*density))annotations.leader(c,String.format(java.util.Locale.GERMANY,"Tragschicht %.2f m",Math.min(base,Math.max(0,depth-deck))),right-3*density,(deckBottom+baseBottom)/2,right+12*density,Math.max(deckBottom+12*density,top+32*density),0xffeeeeee);
@@ -452,10 +460,10 @@ public final class PipeLayoutView extends View {
         c.drawLine(topRight,top,topRight,widthY-3*density,p);
         c.drawLine(topLeft,top,depthX-3*density,top,p);
         c.drawLine(left,bottom,depthX-3*density,bottom,p);
-        annotations.dimension(c,topLeft,widthY,topRight,widthY,width+leftRun+rightRun);
-        if(leftRun>0||rightRun>0){annotations.dimension(c,left,bottom+12*density,right,bottom+12*density,width);annotations.drawLabel(c,String.format(java.util.Locale.GERMANY,"%.0f°",leftAngle),topLeft+5*density,top+18*density,0xffeeeeee);if(leftAngle!=rightAngle)annotations.drawLabel(c,String.format(java.util.Locale.GERMANY,"%.0f°",rightAngle),topRight-35*density,top+18*density,0xffeeeeee);}
-        annotations.dimension(c,depthX,top,depthX,bottom,depth);
-        if(compactLabels&&!fillLayers.isEmpty())drawFillDimensions(c,topRight,bottom,density,fillLayers,depth);
+        annotations.dimension(c,"trench:top-width",topLeft,widthY,topRight,widthY,width+leftRun+rightRun);
+        if(leftRun>0||rightRun>0){annotations.dimension(c,"trench:bottom-width",left,bottom+12*density,right,bottom+12*density,width);annotations.drawLabel(c,String.format(java.util.Locale.GERMANY,"%.0f°",leftAngle),topLeft+5*density,top+18*density,0xffeeeeee);if(leftAngle!=rightAngle)annotations.drawLabel(c,String.format(java.util.Locale.GERMANY,"%.0f°",rightAngle),topRight-35*density,top+18*density,0xffeeeeee);}
+        annotations.dimension(c,"trench:depth",depthX,top,depthX,bottom,depth);
+        if(compactLabels&&!fillLayers.isEmpty())drawFillDimensions(c,steppedProfile==null?"single":steppedProfile.soles.get(0).id,topRight,bottom,density,fillLayers,depth);
         else if(civilProfile&&getWidth()/density>=280&&getHeight()/density>=220){
             float fillTop=top+(float)(Math.min(depth,deck+base)*scale);
             if(beddingTop-fillTop>18*density){
@@ -497,9 +505,9 @@ public final class PipeLayoutView extends View {
             PipeLayout.Pipe a=pipes.get(selected);
             float x=cx+(float)(a.offset*scale),y=bottom-(float)(a.centerHeight()*scale),r=(float)(a.diameter*scale/2);
             if(dragged>=0||selectedPipe>=0){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0xff55c7b5);c.drawCircle(x,y,r+4,p);p.setStyle(Paint.Style.FILL);}
-            annotations.dimension(c,left,y,x-r,y,width/2+a.offset-a.diameter/2);
-            annotations.dimension(c,x+r,y,right,y,width/2-a.offset-a.diameter/2);
-            annotations.dimension(c,x,top,x,y-r,depth-a.bedding-a.diameter);
+            annotations.dimension(c,pipeDimensionKey(selected)+":left",left,y,x-r,y,width/2+a.offset-a.diameter/2);
+            annotations.dimension(c,pipeDimensionKey(selected)+":right",x+r,y,right,y,width/2-a.offset-a.diameter/2);
+            annotations.dimension(c,pipeDimensionKey(selected)+":cover",x,top,x,y-r,depth-a.bedding-a.diameter);
             for(int j=0;j<pipes.size();j++){
                 if(j==selected)continue;
                 PipeLayout.Pipe b=pipes.get(j);
@@ -507,7 +515,7 @@ public final class PipeLayoutView extends View {
                 if(d==0)continue;
                 float ux=(float)(dx/d),uy=(float)(-dy/d);
                 float bx=cx+(float)(b.offset*scale),by=bottom-(float)(b.centerHeight()*scale),br=(float)(b.diameter*scale/2);
-                annotations.dimension(c,x+ux*r,y+uy*r,bx-ux*br,by-uy*br,d-(a.diameter+b.diameter)/2);
+                annotations.dimension(c,"gap:"+pipeDimensionKey(Math.min(selected,j))+":"+pipeDimensionKey(Math.max(selected,j)),x+ux*r,y+uy*r,bx-ux*br,by-uy*br,d-(a.diameter+b.diameter)/2);
             }
         }
         drawUtilityPreview(c,density);
@@ -580,13 +588,13 @@ public final class PipeLayoutView extends View {
         ProfileMaterialRenderer.drawExcavationEdge(c,p,outline,density,top,bottomY,getWidth(),getHeight());
         p.setColor(0xff28d5c7);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1f,density));c.drawPath(outline,p);p.setStyle(Paint.Style.FILL);
         p.setTextSize(10*getResources().getDisplayMetrics().scaledDensity);
-        annotations.dimension(c,left,top-pad*.4f,right,top-pad*.4f,g.topWidth());
+        annotations.dimension(c,"trench:top-width",left,top-pad*.4f,right,top-pad*.4f,g.topWidth());
         double x=0;
         for(int i=0;i<g.soles.size();i++){
             SteppedTrenchGeometry.Sole sole=g.soles.get(i);
             float a=origin+(float)(g.soleStart(i)*scale),b=a+(float)(sole.width*scale),y=top+(float)(sole.depth*scale);
             if(sole.id.equals(selectedSoleId)){p.setColor(0xff28d5c7);p.setStrokeWidth(3*density);c.drawLine(a,y,b,y,p);p.setStrokeWidth(density);}
-            annotations.dimension(c,a,y+10*density,b,y+10*density,sole.width);
+            annotations.dimension(c,"sole:"+sole.id+":width",a,y+10*density,b,y+10*density,sole.width);
             String label=String.format(java.util.Locale.GERMANY,"S%d · %.2f m",i+1,sole.depth);
             annotations.drawLabel(c,label,(a+b-p.measureText(label))/2,Math.max(top+12*density,y-7*density),0xffeeeeee);
             x+=sole.width;
@@ -595,7 +603,7 @@ public final class PipeLayoutView extends View {
             SteppedTrenchGeometry.Sole activeSole=g.soles.get(g.soles.size()-1);
             for(SteppedTrenchGeometry.Sole sole:g.soles)if(sole.id.equals(selectedSoleId)){activeSole=sole;break;}
             List<FillLayerOrder.Layer> layers=soleFillLayers.get(activeSole.id);
-            if(layers!=null&&!layers.isEmpty())drawFillDimensions(c,right,top+(float)(activeSole.depth*scale),density,layers,activeSole.depth);
+            if(layers!=null&&!layers.isEmpty())drawFillDimensions(c,activeSole.id,right,top+(float)(activeSole.depth*scale),density,layers,activeSole.depth);
         }
         // Existing pipes retain their absolute height above the deepest datum.
         // Mark pipes outside the excavation rather than silently relocating them.
@@ -624,7 +632,7 @@ public final class PipeLayoutView extends View {
             else annotations.drawLabel(c,label,px-p.measureText(label)/2,py-radius-3*density,conflict?0xffff8a80:0xffeeeeee);
             if(compactLabels&&(i==selectedPipe||i==dragged)){
                 p.setStyle(Paint.Style.STROKE);p.setColor(0xff28d5c7);c.drawCircle(px,py,radius+4*density,p);p.setStyle(Paint.Style.FILL);
-                annotations.dimension(c,px,top,px,py-radius,g.maxDepth()-pipe.bedding-pipe.diameter);
+                annotations.dimension(c,pipeDimensionKey(i)+":cover",px,top,px,py-radius,g.maxDepth()-pipe.bedding-pipe.diameter);
             }
         }
     }
