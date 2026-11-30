@@ -350,7 +350,13 @@ public final class ArMeasureActivity extends Activity {
                         double[] xyz=new double[m.points().size()*3]; int i=0;
                         for(ArMeasure.Point p:m.points()){xyz[i++]=p.x;xyz[i++]=p.y;xyz[i++]=p.z;}
                         double scale=m.scale();
-                        runOnUiThread(()->{setResult(RESULT_OK,new Intent().putExtra("ar_points",xyz).putExtra("ar_scale",scale));finish();});
+                        String[] routeLabels=new String[m.points().size()];
+                        for(int j=0;j<routeLabels.length;j++)routeLabels[j]=m.name(m.points().get(j),"");
+                        double[] objectXyz=new double[m.objects().size()*3];
+                        String[] objectLabels=new String[m.objects().size()];
+                        int k=0;
+                        for(ArMeasure.Point p:m.objects()){objectLabels[k/3]=m.name(p,"Objektpunkt "+(k/3+1));objectXyz[k++]=p.x;objectXyz[k++]=p.y;objectXyz[k++]=p.z;}
+                        runOnUiThread(()->{setResult(RESULT_OK,new Intent().putExtra("ar_points",xyz).putExtra("ar_scale",scale).putExtra("ar_names",routeLabels).putExtra("ar_objects",objectXyz).putExtra("ar_object_names",objectLabels));finish();});
                     }
                 }
             } catch(Exception e) {
