@@ -1785,44 +1785,8 @@ public class MainActivity extends Activity {
   profileLayout.fillButton.setEnabled(true);
   profileLayout.fillButton.setOnClickListener(v->openProfileFill.run());
   fullCross.setMaterialTap((sole,material)->openHeldProfileFill(route,selectedSection[0],refreshFullProfile,updateFloatingCross,sole,material));
-  fullCross.setProfileHold((pipeIndex,x,y,offset,axisHeight)->{
-   if(pipeIndex==-2){
-    int section=selectedSection[0];
-    Runnable addLeft=()->{if(section!=selectedSection[0]){notice("Abschnitt erneut auswählen.");return;}openProfileSoleEditor(profileLayout,fullCross,route,section,()->selectedSection[0],refreshFullProfile,updateFloatingCross,true);};
-    Runnable addRight=()->{if(section!=selectedSection[0]){notice("Abschnitt erneut auswählen.");return;}openProfileSoleEditor(profileLayout,fullCross,route,section,()->selectedSection[0],refreshFullProfile,updateFloatingCross,false);};
-    RadialMenu.showWithSymbol(fullCross,new android.graphics.PointF(x,y),"▤",
-     new RadialMenu.Action("▤","Graben\nverfüllung",openProfileFill),
-     new RadialMenu.Action("→","Grabensohle rechts",addRight),
-     new RadialMenu.Action("×","Abbrechen",()->{}),
-     new RadialMenu.Action("←","Grabensohle links",addLeft),
-     new RadialMenu.Action("↔","Grabenmaße",()->profileLayout.profileEdit.performClick()),
-     new RadialMenu.Action("▱","Oberbau",()->profileLayout.fullButtons[2].performClick()),
-     new RadialMenu.Action("⇥","Profil übertragen",transferProfile));
-    return;
-   }
-   int chosen=selectedSection[0];
-   double[] range=chosen<0?null:ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
-   if(range==null){notice("Bitte zuerst einen vermessenen Abschnitt auswählen.");return;}
-   android.graphics.PointF point=new android.graphics.PointF(x,y);
-   java.util.List<PipeLayout.Pipe> existing=fullCross.profilePipes();
-   if(pipeIndex>=0&&pipeIndex<existing.size()){
-    PipeLayout.Pipe original=existing.get(pipeIndex);
-    RadialMenu.showWithSymbol(fullCross,point,"○",
-     new RadialMenu.Action("✎","Bearbeiten",()->fullCross.selectProfilePipe(pipeIndex)),
-     new RadialMenu.Action("↔","Verschieben",()->notice("Leitung mit dem Finger verschieben.")),
-     new RadialMenu.Action("×","Löschen",()->new android.app.AlertDialog.Builder(this).setTitle("Leitung entfernen?").setMessage(original.name).setNegativeButton("Abbrechen",null).setPositiveButton("Entfernen",(dialog,i)->{
-      try{
-       if(chosen!=selectedSection[0]||!fullCross.profilePipes().equals(existing))throw new IllegalStateException("Profil erneut auswählen.");
-       java.util.List<PipeLayout.Pipe> next=new java.util.ArrayList<>(existing);next.remove(pipeIndex);
-       saveHeldProfile(fullCross,range,next);refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();
-      }catch(Exception ex){notice(ex.getMessage());}
-     }).show()),
-     new RadialMenu.Action("▤","Leitungs\nschutz",original.utilityId==null?null:()->editUtilityProtection(route,original.utilityId)),
-     new RadialMenu.Action("⇥","Kabel\neinziehen",null),
-     new RadialMenu.Action("◎","Belegung",null));
-    return;
-   }
-   java.util.function.Consumer<Boolean> openCatalog=cable->{
+  class ProfileUtilityPicker {
+   void open(boolean cable,boolean favorites,int chosen,double[] range,double offset,double axisHeight){
     UtilityCatalogDialog catalog=new UtilityCatalogDialog(this,(type,name,material,mm)->{
      LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);
      fields.addView(sheetText(name,14,true));
@@ -1915,11 +1879,50 @@ public class MainActivity extends Activity {
       fallback.show();preview.run();
      }
     });
-    if(cable)catalog.openCables();else catalog.openPipes();
-   };
+    if(favorites){if(cable)catalog.openFavoriteCables();else catalog.openFavoritePipes();}else if(cable)catalog.openCables();else catalog.openPipes();
+   }
+  }
+  ProfileUtilityPicker profileUtilityPicker=new ProfileUtilityPicker();
+  fullCross.setProfileHold((pipeIndex,x,y,offset,axisHeight)->{
+   if(pipeIndex==-2){
+    int section=selectedSection[0];
+    Runnable addLeft=()->{if(section!=selectedSection[0]){notice("Abschnitt erneut auswählen.");return;}openProfileSoleEditor(profileLayout,fullCross,route,section,()->selectedSection[0],refreshFullProfile,updateFloatingCross,true);};
+    Runnable addRight=()->{if(section!=selectedSection[0]){notice("Abschnitt erneut auswählen.");return;}openProfileSoleEditor(profileLayout,fullCross,route,section,()->selectedSection[0],refreshFullProfile,updateFloatingCross,false);};
+    RadialMenu.showWithSymbol(fullCross,new android.graphics.PointF(x,y),"▤",
+     new RadialMenu.Action("▤","Graben\nverfüllung",openProfileFill),
+     new RadialMenu.Action("→","Grabensohle rechts",addRight),
+     new RadialMenu.Action("×","Abbrechen",()->{}),
+     new RadialMenu.Action("←","Grabensohle links",addLeft),
+     new RadialMenu.Action("↔","Grabenmaße",()->profileLayout.profileEdit.performClick()),
+     new RadialMenu.Action("▱","Oberbau",()->profileLayout.fullButtons[2].performClick()),
+     new RadialMenu.Action("⇥","Profil übertragen",transferProfile));
+    return;
+   }
+   int chosen=selectedSection[0];
+   double[] range=chosen<0?null:ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
+   if(range==null){notice("Bitte zuerst einen vermessenen Abschnitt auswählen.");return;}
+   android.graphics.PointF point=new android.graphics.PointF(x,y);
+   java.util.List<PipeLayout.Pipe> existing=fullCross.profilePipes();
+   if(pipeIndex>=0&&pipeIndex<existing.size()){
+    PipeLayout.Pipe original=existing.get(pipeIndex);
+    RadialMenu.showWithSymbol(fullCross,point,"○",
+     new RadialMenu.Action("✎","Bearbeiten",()->fullCross.selectProfilePipe(pipeIndex)),
+     new RadialMenu.Action("↔","Verschieben",()->notice("Leitung mit dem Finger verschieben.")),
+     new RadialMenu.Action("×","Löschen",()->new android.app.AlertDialog.Builder(this).setTitle("Leitung entfernen?").setMessage(original.name).setNegativeButton("Abbrechen",null).setPositiveButton("Entfernen",(dialog,i)->{
+      try{
+       if(chosen!=selectedSection[0]||!fullCross.profilePipes().equals(existing))throw new IllegalStateException("Profil erneut auswählen.");
+       java.util.List<PipeLayout.Pipe> next=new java.util.ArrayList<>(existing);next.remove(pipeIndex);
+       saveHeldProfile(fullCross,range,next);refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();
+      }catch(Exception ex){notice(ex.getMessage());}
+     }).show()),
+     new RadialMenu.Action("▤","Leitungs\nschutz",original.utilityId==null?null:()->editUtilityProtection(route,original.utilityId)),
+     new RadialMenu.Action("⇥","Kabel\neinziehen",null),
+     new RadialMenu.Action("◎","Belegung",null));
+    return;
+   }
    RadialMenu.showWithSymbol(fullCross,point,"○",
-    new RadialMenu.Action("○","Rohrleitung",()->openCatalog.accept(false)),
-    new RadialMenu.Action("≋","Kabel",()->openCatalog.accept(true)),
+    new RadialMenu.Action("○","Rohrleitung",()->profileUtilityPicker.open(false,false,chosen,range,offset,axisHeight)),
+    new RadialMenu.Action("≋","Kabel",()->profileUtilityPicker.open(true,false,chosen,range,offset,axisHeight)),
     new RadialMenu.Action("◎","Schutzrohr",null),
     new RadialMenu.Action("▦","Grabensohle bearbeiten",()->{SteppedTrenchGeometry g=fullCross.steppedProfile();if(g==null||g.soles.size()<2){profileLayout.profileEdit.performClick();return;}double local=offset+g.bottomWidth()/2;for(int j=0;j<g.soles.size();j++){SteppedTrenchGeometry.Sole sole=g.soles.get(j);if(local>=g.soleStart(j)&&local<=g.soleStart(j)+sole.width){profileLayout.selectSoleParameters(sole.id);return;}}notice("Bitte eine Grabensohle auswählen.");}),
     new RadialMenu.Action("▤","Leitungs\nschutz",null),
@@ -2093,7 +2096,17 @@ public class MainActivity extends Activity {
   java.util.function.Consumer<Runnable> navigateSaved=destination->new android.app.AlertDialog.Builder(this).setTitle("Zeichnung speichern").setMessage("Zum Wechsel wird die aktuelle Zeichnung gespeichert.").setNegativeButton("Abbrechen",null).setPositiveButton("Speichern und öffnen",(dialog,which)->{if(!editor.isShowing())return;editor.getButton(-1).performClick();if(!editor.isShowing()){full.dismiss();new android.os.Handler(android.os.Looper.getMainLooper()).post(destination);}}).show();
   longitudinalTab.setOnClickListener(v->navigateSaved.accept(()->showLongitudinalProfile()));
   projectFileTab.setOnClickListener(v->navigateSaved.accept(()->showPage(projectFilePage)));
-  favoriteTool.setOnClickListener(v->showFillFavorites(route,selectedSection[0],refreshFullProfile,updateFloatingCross,openProfileFill));
+  favoriteTool.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Favoriten").setItems(new String[]{"Verfüllung","Rohre","Kabel","Regelprofile"},(dialog,index)->{
+   if(index==0){showFillFavorites(route,selectedSection[0],refreshFullProfile,updateFloatingCross,openProfileFill);return;}
+   if(index==3){try{
+    java.util.List<ProfileTemplateStore.Template> templates=templateStore.load();
+    String[] names=new String[templates.size()+1];for(int j=0;j<templates.size();j++)names[j]=templates.get(j).label();names[templates.size()]="+ Aktuelles Profil speichern";
+    new android.app.AlertDialog.Builder(this).setTitle("Regelprofile · Favoriten").setItems(names,(d,j)->{if(j==templates.size())addTemplate.run();else chooseTemplate.accept(templates.get(j));}).setNegativeButton("Schließen",null).show();
+   }catch(Exception ex){notice(ex.getMessage());}return;}
+   int chosen=selectedSection[0];double[] range=chosen<0?null:ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
+   if(range==null){notice("Bitte zuerst einen vermessenen Abschnitt auswählen.");return;}
+   profileUtilityPicker.open(index==2,true,chosen,range,0,Math.min(fullCross.profileDepth()/2,.20));
+  }).setNegativeButton("Schließen",null).show());
   drawingTab.setOnClickListener(v->{editTool.setVisibility(View.VISIBLE);measureList.setVisibility(View.VISIBLE);favoriteTool.setVisibility(View.GONE);canvasFrame.setForeground(drawingBorder);profilePage.setVisibility(View.GONE);route.setVisibility(View.VISIBLE);sectionStrip.setVisibility(View.VISIBLE);floatingProfile.setVisibility(View.GONE);layerPanel.setVisibility(View.VISIBLE);portraitPanels.setVisibility(View.VISIBLE);rotateScreen.setVisibility(View.VISIBLE);rotateScreen.bringToFront();controls.setVisibility(View.GONE);historyBar.setVisibility(View.GONE);tools.setVisibility(View.VISIBLE);styleEditorButton(drawingTab,true);styleEditorButton(profileTab,false);normalizeViewTabs.run();});
   profileTab.setOnClickListener(v->{editTool.setVisibility(View.GONE);measureList.setVisibility(View.GONE);favoriteTool.setVisibility(View.VISIBLE);canvasFrame.setForeground(null);portraitPanels.setVisibility(View.GONE);layerPanel.setVisibility(View.GONE);sectionStrip.setVisibility(View.GONE);route.setVisibility(View.GONE);floatingProfile.setVisibility(View.GONE);controls.setVisibility(View.GONE);historyBar.setVisibility(View.GONE);tools.setVisibility(View.VISIBLE);profilePage.setVisibility(View.VISIBLE);profileInfoScroll.scrollTo(0,0);profilePage.bringToFront();rotateScreen.setVisibility(View.GONE);profilePage.requestLayout();canvasFrame.requestLayout();styleEditorButton(drawingTab,false);styleEditorButton(profileTab,true);normalizeViewTabs.run();refreshFullProfile.run();});
   sectionPosition.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){if(profilePage.getVisibility()==View.VISIBLE)refreshFullProfile.run();}public void afterTextChanged(android.text.Editable e){}});
