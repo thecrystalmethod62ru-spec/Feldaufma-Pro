@@ -18,24 +18,14 @@ final class FillSectionCodec {
   if(geometry.soles.size()==1)return resolveForSole(row,geometry,sole,read(row));
   return Collections.emptyList();
  }
- /** Standard sand cover follows the highest pipe crown; manual layers retain their thickness. */
+ /** Resolve the residual fill without changing manually specified layer thicknesses.
+  * Standard sand cover is a fixed layer above bedding, independent of pipe elevation.
+  */
  static List<FillLayerOrder.Layer> resolveForSole(JSONObject row,SteppedTrenchGeometry geometry,SteppedTrenchGeometry.Sole sole,List<FillLayerOrder.Layer> source)throws JSONException{
-  int index=geometry.soles.indexOf(sole);
-  double left=-geometry.bottomWidth()/2+geometry.soleStart(index),right=left+sole.width;
-  double crown=0;
-  for(PipeLayout.Pipe pipe:PipeLayoutStore.decode(row.getJSONArray("pipes").toString())){
-   boolean belongs=pipe.soleId!=null?sole.id.equals(pipe.soleId):pipe.offset>=left&&(index==geometry.soles.size()-1?pipe.offset<=right:pipe.offset<right);
-   if(belongs)crown=Math.max(crown,sole.depth-geometry.maxDepth()+pipe.bedding+pipe.diameter);
-  }
   List<FillLayerOrder.Layer> updated=new ArrayList<>();
-  double below=0;
   for(FillLayerOrder.Layer layer:source){
-   if("sandCoverAuto".equals(layer.id)){
-    double h=crown>0?Math.max(0,crown+.30-below):0;
-    layer=new FillLayerOrder.Layer(layer.id,layer.material,h,false);
-   }
+   if("sandCoverAuto".equals(layer.id))layer=new FillLayerOrder.Layer("sandCover",layer.material,.30,false);
    updated.add(layer);
-   if(!layer.automatic)below+=layer.thickness;
   }
   return FillLayerOrder.resolve(updated,sole.depth);
  }
