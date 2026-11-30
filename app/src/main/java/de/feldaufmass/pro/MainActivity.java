@@ -1900,8 +1900,16 @@ public class MainActivity extends Activity {
    }
    int chosen=selectedSection[0];
    double[] range=chosen<0?null:ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
-   if(range==null){notice("Bitte zuerst einen vermessenen Abschnitt auswählen.");return;}
    android.graphics.PointF point=new android.graphics.PointF(x,y);
+   if(range==null){
+    RadialMenu.showWithSymbol(fullCross,point,"○",
+     new RadialMenu.Action("↔","Grabenmaße",()->profileLayout.profileEdit.performClick()),
+     new RadialMenu.Action("○","Rohrleitung",()->notice("Bitte zuerst einen vermessenen Abschnitt auswählen.")),
+     new RadialMenu.Action("≋","Kabel",()->notice("Bitte zuerst einen vermessenen Abschnitt auswählen.")),
+     new RadialMenu.Action("▤","Grabenverfüllung",openProfileFill),
+     new RadialMenu.Action("×","Abbrechen",()->{}));
+    return;
+   }
    java.util.List<PipeLayout.Pipe> existing=fullCross.profilePipes();
    if(pipeIndex>=0&&pipeIndex<existing.size()){
     PipeLayout.Pipe original=existing.get(pipeIndex);
@@ -5593,6 +5601,12 @@ public class MainActivity extends Activity {
   ui.profilePage.setVisibility(View.VISIBLE);
   profilePage.addView(ui.profilePage,new LinearLayout.LayoutParams(-1,-1));
   ui.profileEdit.setOnClickListener(v->showProfilePanel("Grabenmaße",sizes));
+  ui.fullCross.setProfileHold((index,x,y,offset,axisHeight)->RadialMenu.showWithSymbol(ui.fullCross,new android.graphics.PointF(x,y),index==-2?"▤":"○",
+   new RadialMenu.Action("↔","Grabenmaße",()->ui.profileEdit.performClick()),
+   new RadialMenu.Action("○","Leitungen / Kabel",()->editUtilities()),
+   new RadialMenu.Action("▱","Oberbau",()->openBelagsDetails()),
+   new RadialMenu.Action("▤","Abschnittsprofil",()->editRoute(false,false,true)),
+   new RadialMenu.Action("×","Abbrechen",()->{})));
   ui.bindDimensionSliders((w,d)->{width.setText(String.format(java.util.Locale.GERMANY,"%.2f",w));depth.setText(String.format(java.util.Locale.GERMANY,"%.2f",d));refreshProfileDraft();saveDraft();refreshMainProfileLayout();});
   ui.bindSlopeSlider(angle->{if(!getPreferences(0).edit().putFloat("baseSlopeAngle",(float)angle).commit())notice("Böschungswinkel konnte nicht gespeichert werden.");refreshMainProfileLayout();refreshMainQuantities();});
   ui.baseSettings.setOnClickListener(v->manageStandardProfile());
