@@ -19,6 +19,11 @@ final class ArMeasure {
     }
     private final List<Point> points = new ArrayList<>();
     private boolean interrupted;
+    private double scale=1, controlMeasured=0, controlReference=0;
+    double scale(){return scale;}
+    double correctedHorizontalLength(){return horizontalLength()*scale;}
+    void setControl(double measured,double reference){double next=controlScale(measured,reference);checkpoint();scale=next;controlMeasured=measured;controlReference=reference;}
+    void clearControl(){if(controlMeasured>0){checkpoint();scale=1;controlMeasured=controlReference=0;}}
     private final List<Point> helpers = new ArrayList<>();
     private final List<Point> objects = new ArrayList<>();
     private final java.util.ArrayDeque<Snapshot> past=new java.util.ArrayDeque<>(), future=new java.util.ArrayDeque<>();
@@ -30,9 +35,10 @@ final class ArMeasure {
         checkpoint();names.put(list.get(index),name.trim());return true;
     }
     private final class Snapshot {
+        final double savedScale=scale,savedMeasured=controlMeasured,savedReference=controlReference;
         final java.util.IdentityHashMap<Point,String> n=new java.util.IdentityHashMap<>(names);
         final List<Point> p=new ArrayList<>(points), h=new ArrayList<>(helpers), o=new ArrayList<>(objects);
-        void restore(){points.clear();points.addAll(p);helpers.clear();helpers.addAll(h);objects.clear();objects.addAll(o);names.clear();names.putAll(n);}
+        void restore(){scale=savedScale;controlMeasured=savedMeasured;controlReference=savedReference;points.clear();points.addAll(p);helpers.clear();helpers.addAll(h);objects.clear();objects.addAll(o);names.clear();names.putAll(n);}
     }
     private void checkpoint(){past.push(new Snapshot());if(past.size()>100)past.removeLast();future.clear();}
     boolean redo(){if(future.isEmpty())return false;past.push(new Snapshot());future.pop().restore();return true;}
@@ -81,7 +87,7 @@ final class ArMeasure {
     }
     void trackingLost() { interrupted=true; }
     boolean isInterrupted() { return interrupted; }
-    void reset() { points.clear(); helpers.clear(); objects.clear(); past.clear(); future.clear(); names.clear(); interrupted=false; }
+    void reset() { points.clear(); helpers.clear(); objects.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
     boolean undo() {
         if (past.isEmpty()) return false;
         future.push(new Snapshot()); past.pop().restore(); return true;
