@@ -38,6 +38,11 @@ final class ArMeasure {
         target.add(targetIndex,source.remove(index));
         return true;
     }
+    boolean removePoint(PointType type,int index) {
+        List<Point> list=listFor(type);
+        if(index<0||index>=list.size())return false;
+        list.remove(index);return true;
+    }
     boolean removeObject(int index) {
         if(index<0 || index>=objects.size()) return false;
         objects.remove(index); return true;
