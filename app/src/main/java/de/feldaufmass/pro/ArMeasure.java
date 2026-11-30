@@ -20,6 +20,28 @@ final class ArMeasure {
     private final List<Point> points = new ArrayList<>();
     private boolean interrupted;
     private final List<Point> helpers = new ArrayList<>();
+    private final List<Point> objects = new ArrayList<>();
+    enum PointType { TRASSENPUNKT, HILFSPUNKT, OBJEKTPUNKT }
+    private List<Point> listFor(PointType type) {
+        switch(type) {
+            case TRASSENPUNKT: return points;
+            case HILFSPUNKT: return helpers;
+            case OBJEKTPUNKT: return objects;
+            default: throw new IllegalArgumentException("Unbekannter Punkttyp");
+        }
+    }
+    List<Point> objects() { return Collections.unmodifiableList(new ArrayList<>(objects)); }
+    boolean convertPoint(PointType from, int index, PointType to, int targetIndex) {
+        if(from==null || to==null || from==to || interrupted) return false;
+        List<Point> source=listFor(from), target=listFor(to);
+        if(index<0 || index>=source.size() || targetIndex<0 || targetIndex>target.size()) return false;
+        target.add(targetIndex,source.remove(index));
+        return true;
+    }
+    boolean removeObject(int index) {
+        if(index<0 || index>=objects.size()) return false;
+        objects.remove(index); return true;
+    }
     void addHelper(Point point, boolean tracking) {
         if (!tracking || interrupted) throw new IllegalStateException("AR-Tracking unterbrochen");
         if (point == null) throw new IllegalArgumentException("Punkt fehlt");
@@ -31,7 +53,7 @@ final class ArMeasure {
         helpers.remove(index); return true;
     }
     void clearHelpers() { helpers.clear(); }
-    boolean hasObservations() { return !points.isEmpty() || !helpers.isEmpty(); }
+    boolean hasObservations() { return !points.isEmpty() || !helpers.isEmpty() || !objects.isEmpty(); }
     void add(Point point, boolean tracking) {
         if (!tracking || interrupted) throw new IllegalStateException("AR-Tracking unterbrochen");
         if (point == null) throw new IllegalArgumentException("Punkt fehlt");
@@ -39,7 +61,7 @@ final class ArMeasure {
     }
     void trackingLost() { interrupted=true; }
     boolean isInterrupted() { return interrupted; }
-    void reset() { points.clear(); helpers.clear(); interrupted=false; }
+    void reset() { points.clear(); helpers.clear(); objects.clear(); interrupted=false; }
     boolean undo() {
         if (points.isEmpty()) return false;
         points.remove(points.size()-1); return true;
