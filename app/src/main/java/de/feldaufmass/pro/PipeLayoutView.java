@@ -115,6 +115,22 @@ public final class PipeLayoutView extends View {
     private ProfileMaterialRenderer.Pattern fillPattern(String material){
         return ProfileMaterialRenderer.patternForMaterial(material);
     }
+    private void drawFillDimensions(Canvas c,float edge,float localBottom,float density,List<FillLayerOrder.Layer> layers,double localDepth){
+        List<FillLayerOrder.Layer> resolved;
+        try{resolved=FillLayerOrder.resolve(layers,localDepth);}catch(IllegalArgumentException ex){return;}
+        float column=Math.min(getWidth()-65*density,edge+18*density);
+        if(column<edge+4*density)return;
+        double cursor=0;
+        for(FillLayerOrder.Layer layer:resolved){
+            float lower=localBottom-(float)(cursor*scale);cursor+=layer.thickness;
+            float upper=localBottom-(float)(cursor*scale);
+            if(layer.thickness<=1e-8)continue;
+            p.setStyle(Paint.Style.FILL);p.setColor(0xffcbd6d5);p.setStrokeWidth(Math.max(.6f,.55f*density));
+            c.drawLine(edge,upper,column+4*density,upper,p);
+            c.drawLine(edge,lower,column+4*density,lower,p);
+            annotations.dimension(c,column,upper,column,lower,layer.thickness);
+        }
+    }
     private void drawFillLayers(Canvas c,float left,float right,float bottom,float density){
         drawLayerStack(c,left,right,bottom,density,fillLayers,depth);
     }
@@ -305,7 +321,7 @@ public final class PipeLayoutView extends View {
         double rightRun=civilProfile?TrenchGeometry.sideRun(depth,rightAngle):0;
         double leftExtent=width/2+leftRun+cutLeft,rightExtent=width/2+rightRun+cutRight,above=depth;
         for(PipeLayout.Pipe pipe:pipes){leftExtent=Math.max(leftExtent,-pipe.offset+pipe.diameter/2);rightExtent=Math.max(rightExtent,pipe.offset+pipe.diameter/2);above=Math.max(above,pipe.bedding+pipe.diameter);}
-        float annotationGutter=technicalSheet?Math.min(96*density,getWidth()*.24f):pad;
+        float annotationGutter=(technicalSheet||compactLabels&&!fillLayers.isEmpty())?Math.min(104*density,getWidth()*.30f):pad;
         scale=(float)Math.min((getWidth()-pad-annotationGutter)/(leftExtent+rightExtent),(getHeight()-2*pad)/above);
         if(technicalSheet)scale=Math.min(scale,(float)(getHeight()*.72/above));
         if(dragged>=0&&dragScale>0){scale=dragScale;cx=dragCx;bottom=dragBottom;}
@@ -373,8 +389,8 @@ public final class PipeLayoutView extends View {
             if(baseBottom>deckBottom)c.drawLine(soilLeft,baseBottom,soilRight,baseBottom,p);
             if(cutLeft+cutRight>0)annotations.dimension(c,a,top-pad*.80f,b,top-pad*.80f,width+leftRun+rightRun+cutLeft+cutRight);
             // Show actual layer values, not illustrative sample dimensions.
-            if(deck>0&&deckBottom>top&&(technicalSheet||deckBottom-top>=10*density))annotations.leader(c,String.format(java.util.Locale.GERMANY,"%s %.2f m",asphaltProfile?"Asphalt":"Deckschicht",Math.min(depth,deck)),right-3*density,(top+deckBottom)/2,right+12*density,top+12*density,0xffeeeeee);
-            if(base>0&&baseBottom>deckBottom&&(technicalSheet||baseBottom-deckBottom>=10*density))annotations.leader(c,String.format(java.util.Locale.GERMANY,"Tragschicht %.2f m",Math.min(base,Math.max(0,depth-deck))),right-3*density,(deckBottom+baseBottom)/2,right+12*density,Math.max(deckBottom+12*density,top+32*density),0xffeeeeee);
+            if((!compactLabels||fillLayers.isEmpty())&&deck>0&&deckBottom>top&&(technicalSheet||deckBottom-top>=10*density))annotations.leader(c,String.format(java.util.Locale.GERMANY,"%s %.2f m",asphaltProfile?"Asphalt":"Deckschicht",Math.min(depth,deck)),right-3*density,(top+deckBottom)/2,right+12*density,top+12*density,0xffeeeeee);
+            if((!compactLabels||fillLayers.isEmpty())&&base>0&&baseBottom>deckBottom&&(technicalSheet||baseBottom-deckBottom>=10*density))annotations.leader(c,String.format(java.util.Locale.GERMANY,"Tragschicht %.2f m",Math.min(base,Math.max(0,depth-deck))),right-3*density,(deckBottom+baseBottom)/2,right+12*density,Math.max(deckBottom+12*density,top+32*density),0xffeeeeee);
             if(asphaltProfile&&deck>0){
                 float cutBottom=deckBottom;
                 p.setColor(0xffd5d9dc);p.setStrokeWidth(1.5f);
@@ -398,7 +414,8 @@ public final class PipeLayoutView extends View {
         annotations.dimension(c,topLeft,widthY,topRight,widthY,width+leftRun+rightRun);
         if(leftRun>0||rightRun>0){annotations.dimension(c,left,bottom+12*density,right,bottom+12*density,width);annotations.drawLabel(c,String.format(java.util.Locale.GERMANY,"%.0f°",leftAngle),topLeft+5*density,top+18*density,0xffeeeeee);if(leftAngle!=rightAngle)annotations.drawLabel(c,String.format(java.util.Locale.GERMANY,"%.0f°",rightAngle),topRight-35*density,top+18*density,0xffeeeeee);}
         annotations.dimension(c,depthX,top,depthX,bottom,depth);
-        if(civilProfile&&getWidth()/density>=280&&getHeight()/density>=220){
+        if(compactLabels&&!fillLayers.isEmpty())drawFillDimensions(c,topRight,bottom,density,fillLayers,depth);
+        else if(civilProfile&&getWidth()/density>=280&&getHeight()/density>=220){
             float fillTop=top+(float)(Math.min(depth,deck+base)*scale);
             if(beddingTop-fillTop>18*density){
                 float fillY=(fillTop+beddingTop)/2;
@@ -460,9 +477,10 @@ public final class PipeLayoutView extends View {
     }
     private void drawSteppedProfile(Canvas c,float density,float pad,boolean technicalSheet){
         SteppedTrenchGeometry g=steppedProfile;
-        scale=(float)Math.min((getWidth()-2*pad)/g.topWidth(),(getHeight()-3*pad)/g.maxDepth());
+        float fillGutter=compactLabels&&hasConfiguredSoleFill()?Math.min(88*density,getWidth()*.24f):0;
+        scale=(float)Math.min((getWidth()-2*pad-fillGutter)/g.topWidth(),(getHeight()-3*pad)/g.maxDepth());
         if(!Float.isFinite(scale)||scale<=0)return;
-        float origin=(getWidth()-(float)(g.topWidth()*scale))/2+(float)(g.leftRun()*scale);
+        float origin=(getWidth()-fillGutter-(float)(g.topWidth()*scale))/2+(float)(g.leftRun()*scale);
         float top=pad,bottomY=top+(float)(g.maxDepth()*scale);
         cx=origin+(float)(g.bottomWidth()*scale/2);bottom=bottomY;
         android.graphics.Path outline=new android.graphics.Path();boolean first=true;
@@ -531,6 +549,12 @@ public final class PipeLayoutView extends View {
             String label=String.format(java.util.Locale.GERMANY,"S%d · %.2f m",i+1,sole.depth);
             annotations.drawLabel(c,label,(a+b-p.measureText(label))/2,Math.max(top+12*density,y-7*density),0xffeeeeee);
             x+=sole.width;
+        }
+        if(compactLabels&&configured){
+            SteppedTrenchGeometry.Sole activeSole=g.soles.get(g.soles.size()-1);
+            for(SteppedTrenchGeometry.Sole sole:g.soles)if(sole.id.equals(selectedSoleId)){activeSole=sole;break;}
+            List<FillLayerOrder.Layer> layers=soleFillLayers.get(activeSole.id);
+            if(layers!=null&&!layers.isEmpty())drawFillDimensions(c,right,top+(float)(activeSole.depth*scale),density,layers,activeSole.depth);
         }
         // Existing pipes retain their absolute height above the deepest datum.
         // Mark pipes outside the excavation rather than silently relocating them.
