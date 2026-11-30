@@ -21,6 +21,13 @@ final class ArMeasure {
     private boolean interrupted;
     private final List<Point> helpers = new ArrayList<>();
     private final List<Point> objects = new ArrayList<>();
+    private final java.util.ArrayDeque<Snapshot> past=new java.util.ArrayDeque<>(), future=new java.util.ArrayDeque<>();
+    private final class Snapshot {
+        final List<Point> p=new ArrayList<>(points), h=new ArrayList<>(helpers), o=new ArrayList<>(objects);
+        void restore(){points.clear();points.addAll(p);helpers.clear();helpers.addAll(h);objects.clear();objects.addAll(o);}
+    }
+    private void checkpoint(){past.push(new Snapshot());if(past.size()>100)past.removeLast();future.clear();}
+    boolean redo(){if(future.isEmpty())return false;past.push(new Snapshot());future.pop().restore();return true;}
     enum PointType { TRASSENPUNKT, HILFSPUNKT, OBJEKTPUNKT }
     private List<Point> listFor(PointType type) {
         switch(type) {
@@ -35,41 +42,41 @@ final class ArMeasure {
         if(from==null || to==null || from==to || interrupted) return false;
         List<Point> source=listFor(from), target=listFor(to);
         if(index<0 || index>=source.size() || targetIndex<0 || targetIndex>target.size()) return false;
-        target.add(targetIndex,source.remove(index));
+        checkpoint(); target.add(targetIndex,source.remove(index));
         return true;
     }
     boolean removePoint(PointType type,int index) {
         List<Point> list=listFor(type);
         if(index<0||index>=list.size())return false;
-        list.remove(index);return true;
+        checkpoint(); list.remove(index);return true;
     }
     boolean removeObject(int index) {
         if(index<0 || index>=objects.size()) return false;
-        objects.remove(index); return true;
+        checkpoint(); objects.remove(index); return true;
     }
     void addHelper(Point point, boolean tracking) {
         if (!tracking || interrupted) throw new IllegalStateException("AR-Tracking unterbrochen");
         if (point == null) throw new IllegalArgumentException("Punkt fehlt");
-        helpers.add(point);
+        checkpoint(); helpers.add(point);
     }
     List<Point> helpers() { return Collections.unmodifiableList(new ArrayList<>(helpers)); }
     boolean removeHelper(int index) {
         if(index<0 || index>=helpers.size()) return false;
-        helpers.remove(index); return true;
+        checkpoint(); helpers.remove(index); return true;
     }
-    void clearHelpers() { helpers.clear(); }
+    void clearHelpers() { if(!helpers.isEmpty()){checkpoint();helpers.clear();} }
     boolean hasObservations() { return !points.isEmpty() || !helpers.isEmpty() || !objects.isEmpty(); }
     void add(Point point, boolean tracking) {
         if (!tracking || interrupted) throw new IllegalStateException("AR-Tracking unterbrochen");
         if (point == null) throw new IllegalArgumentException("Punkt fehlt");
-        points.add(point);
+        checkpoint(); points.add(point);
     }
     void trackingLost() { interrupted=true; }
     boolean isInterrupted() { return interrupted; }
-    void reset() { points.clear(); helpers.clear(); objects.clear(); interrupted=false; }
+    void reset() { points.clear(); helpers.clear(); objects.clear(); past.clear(); future.clear(); interrupted=false; }
     boolean undo() {
-        if (points.isEmpty()) return false;
-        points.remove(points.size()-1); return true;
+        if (past.isEmpty()) return false;
+        future.push(new Snapshot()); past.pop().restore(); return true;
     }
     List<Point> points() { return Collections.unmodifiableList(new ArrayList<>(points)); }
     double horizontalLength() {
