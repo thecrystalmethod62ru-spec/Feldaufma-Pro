@@ -1781,10 +1781,10 @@ public class MainActivity extends Activity {
      }).show();
    }catch(Exception ex){notice("Profilübertragung: "+ex.getMessage());}
   };
-  Runnable openProfileFill=()->openHeldProfileFill(route,selectedSection[0],refreshFullProfile,updateFloatingCross);
+  Runnable openProfileFill=()->openHeldProfileFill(route,selectedSection[0],refreshFullProfile,updateFloatingCross,-1,null,profileLayout);
   profileLayout.fillButton.setEnabled(true);
   profileLayout.fillButton.setOnClickListener(v->openProfileFill.run());
-  fullCross.setMaterialTap((sole,material)->openHeldProfileFill(route,selectedSection[0],refreshFullProfile,updateFloatingCross,sole,material));
+  fullCross.setMaterialTap((sole,material)->openHeldProfileFill(route,selectedSection[0],refreshFullProfile,updateFloatingCross,sole,material,profileLayout));
   class ProfileUtilityPicker {
    void open(boolean cable,boolean favorites,int chosen,double[] range,double offset,double axisHeight){
     UtilityCatalogDialog catalog=new UtilityCatalogDialog(MainActivity.this,(type,name,material,mm)->{
@@ -8105,7 +8105,8 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   FillFavoritesDialog.show(this,getSharedPreferences("fill_favorites",MODE_PRIVATE),route,range,()->{refresh.run();floating.run();route.invalidate();refreshMainQuantities();},edit,new PipeLayoutStore(getPreferences(0)));
  }
  void openHeldProfileFill(RouteSketch route,int chosen,Runnable refresh,Runnable floating){openHeldProfileFill(route,chosen,refresh,floating,-1,null);}
- void openHeldProfileFill(RouteSketch route,int chosen,Runnable refresh,Runnable floating,int preferredSole,String preferredMaterial){
+ void openHeldProfileFill(RouteSketch route,int chosen,Runnable refresh,Runnable floating,int preferredSole,String preferredMaterial){openHeldProfileFill(route,chosen,refresh,floating,preferredSole,preferredMaterial,null);}
+ void openHeldProfileFill(RouteSketch route,int chosen,Runnable refresh,Runnable floating,int preferredSole,String preferredMaterial,ProfilePageLayout layout){
   try{
    double[] range=chosen<0?null:ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
    if(range==null)throw new IllegalArgumentException("Bitte zuerst einen vermessenen Abschnitt auswählen.");
@@ -8177,6 +8178,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
       }catch(org.json.JSONException ex){throw new IllegalStateException("Schichtaufbau konnte nicht gespeichert werden",ex);}
      });
      if(preferredMaterial!=null)FillEditorDialog.showMaterial(this,initial,geometry,soleIndex,range[1]-range[0],preferredMaterial,saveLayers);
+     else if(layout!=null)FillEditorDialog.showEmbedded(this,layout,initial,sole.depth,saveLayers);
      else FillEditorDialog.show(this,initial,sole.depth,saveLayers);
     }catch(Exception ex){notice("Grabenverfüllung: "+ex.getMessage());}
    };
