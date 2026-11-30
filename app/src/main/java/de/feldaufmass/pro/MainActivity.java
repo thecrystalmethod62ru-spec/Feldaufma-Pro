@@ -2104,7 +2104,7 @@ public class MainActivity extends Activity {
   java.util.function.Consumer<Runnable> navigateSaved=destination->new android.app.AlertDialog.Builder(this).setTitle("Zeichnung speichern").setMessage("Zum Wechsel wird die aktuelle Zeichnung gespeichert.").setNegativeButton("Abbrechen",null).setPositiveButton("Speichern und öffnen",(dialog,which)->{if(!editor.isShowing())return;editor.getButton(-1).performClick();if(!editor.isShowing()){full.dismiss();new android.os.Handler(android.os.Looper.getMainLooper()).post(destination);}}).show();
   longitudinalTab.setOnClickListener(v->navigateSaved.accept(()->showLongitudinalProfile()));
   projectFileTab.setOnClickListener(v->navigateSaved.accept(()->showPage(projectFilePage)));
-  favoriteTool.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Favoriten").setItems(new String[]{"Verfüllung","Rohre","Kabel","Regelprofile"},(dialog,index)->{
+  favoriteTool.setOnClickListener(v->CadPanels.choose(favoriteTool,"Favoriten",new String[]{"Verfüllung","Rohre","Kabel","Regelprofile"},true,false,index->{
    if(index==0){showFillFavorites(route,selectedSection[0],refreshFullProfile,updateFloatingCross,openProfileFill);return;}
    if(index==3){try{
     java.util.List<ProfileTemplateStore.Template> templates=templateStore.load();
@@ -2114,7 +2114,7 @@ public class MainActivity extends Activity {
    int chosen=selectedSection[0];double[] range=chosen<0?null:ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
    if(range==null){notice("Bitte zuerst einen vermessenen Abschnitt auswählen.");return;}
    profileUtilityPicker.open(index==2,true,chosen,range,0,Math.min(fullCross.profileDepth()/2,.20));
-  }).setNegativeButton("Schließen",null).show());
+  }));
   drawingTab.setOnClickListener(v->{editTool.setVisibility(View.VISIBLE);measureList.setVisibility(View.VISIBLE);favoriteTool.setVisibility(View.GONE);canvasFrame.setForeground(drawingBorder);profilePage.setVisibility(View.GONE);route.setVisibility(View.VISIBLE);sectionStrip.setVisibility(View.VISIBLE);floatingProfile.setVisibility(View.GONE);layerPanel.setVisibility(View.VISIBLE);portraitPanels.setVisibility(View.VISIBLE);rotateScreen.setVisibility(View.VISIBLE);rotateScreen.bringToFront();controls.setVisibility(View.GONE);historyBar.setVisibility(View.GONE);tools.setVisibility(View.VISIBLE);styleEditorButton(drawingTab,true);styleEditorButton(profileTab,false);normalizeViewTabs.run();});
   profileTab.setOnClickListener(v->{editTool.setVisibility(View.GONE);measureList.setVisibility(View.GONE);favoriteTool.setVisibility(View.VISIBLE);canvasFrame.setForeground(null);portraitPanels.setVisibility(View.GONE);layerPanel.setVisibility(View.GONE);sectionStrip.setVisibility(View.GONE);route.setVisibility(View.GONE);floatingProfile.setVisibility(View.GONE);controls.setVisibility(View.GONE);historyBar.setVisibility(View.GONE);tools.setVisibility(View.VISIBLE);profilePage.setVisibility(View.VISIBLE);profileInfoScroll.scrollTo(0,0);profilePage.bringToFront();rotateScreen.setVisibility(View.GONE);profilePage.requestLayout();canvasFrame.requestLayout();styleEditorButton(drawingTab,false);styleEditorButton(profileTab,true);normalizeViewTabs.run();refreshFullProfile.run();});
   sectionPosition.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){if(profilePage.getVisibility()==View.VISIBLE)refreshFullProfile.run();}public void afterTextChanged(android.text.Editable e){}});
