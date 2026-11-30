@@ -47,7 +47,7 @@ final class RadialMenu extends View {
   if(actions.length==0||!anchor.isAttachedToWindow())return;
   if(active!=null)active.popup.dismiss();
   View root=anchor.getRootView();
-  int[] a=new int[2],b=new int[2];anchor.getLocationInWindow(a);root.getLocationInWindow(b);
+  int[] a=new int[2],b=new int[2];anchor.getLocationOnScreen(a);root.getLocationOnScreen(b);
   PopupWindow popup=new PopupWindow(root.getWidth(),root.getHeight());
   RadialMenu wheel=new RadialMenu(anchor,actions,popup);
   wheel.centerSymbol=symbol==null?"":symbol;
@@ -55,9 +55,14 @@ final class RadialMenu extends View {
   popup.setContentView(wheel);popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
   active=wheel;popup.setOnDismissListener(()->{if(active==wheel)active=null;});
   popup.setFocusable(false);popup.setTouchable(true);popup.setOutsideTouchable(false);popup.setElevation(0);popup.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
-  try{popup.showAtLocation(root,android.view.Gravity.TOP|android.view.Gravity.LEFT,0,0);}catch(RuntimeException ex){if(active==wheel)active=null;android.widget.Toast.makeText(anchor.getContext(),"Radialmenü konnte nicht geöffnet werden.",android.widget.Toast.LENGTH_SHORT).show();}
+  try{
+   popup.showAtLocation(root,android.view.Gravity.TOP|android.view.Gravity.LEFT,0,0);
+   final float screenX=a[0]+local.x,screenY=a[1]+local.y;
+   wheel.post(()->{if(active!=wheel)return;int[] location=new int[2];wheel.getLocationOnScreen(location);wheel.anchorX=screenX-location[0];wheel.anchorY=screenY-location[1];wheel.positionWheel(wheel.getWidth(),wheel.getHeight());wheel.invalidate();});
+  }catch(RuntimeException ex){if(active==wheel)active=null;android.widget.Toast.makeText(anchor.getContext(),"Radialmenü konnte nicht geöffnet werden.",android.widget.Toast.LENGTH_SHORT).show();}
  }
- @Override protected void onSizeChanged(int w,int h,int ow,int oh){
+ @Override protected void onSizeChanged(int w,int h,int ow,int oh){positionWheel(w,h);}
+ private void positionWheel(int w,int h){
   r=Math.min(132*d,Math.min(w,h)/2f-4*d);inner=r*.32f;
   cx=Math.max(r+4*d,Math.min(w-r-4*d,anchorX));cy=Math.max(r+4*d,Math.min(h-r-4*d,anchorY));
  }
