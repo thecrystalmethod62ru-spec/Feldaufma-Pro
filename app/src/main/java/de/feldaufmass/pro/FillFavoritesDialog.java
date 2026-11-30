@@ -16,11 +16,11 @@ final class FillFavoritesDialog {
    if(found<0){new AlertDialog.Builder(c).setTitle("Favoriten").setMessage("Zuerst Grabenverfüllung einstellen.").setPositiveButton("Grabenverfüllung",(d,w)->edit.run()).setNegativeButton("Abbrechen",null).show();return;}
    final int index=found;JSONObject row=rows.getJSONObject(index);SteppedTrenchGeometry g=SteppedProfileCodec.read(row);
    String[] names=new String[g.soles.size()];for(int i=0;i<names.length;i++)names[i]="Grabensohle "+(i+1);
-   if(names.length==1)groups(c,prefs,route,range,refresh,edit,store,0);
-   else new AlertDialog.Builder(c).setTitle("Favoriten · Grabensohle").setItems(names,(d,w)->groups(c,prefs,route,range,refresh,edit,store,w)).show();
+   if(names.length==1)groups(c,prefs,route,range,refresh,edit,store,0,g.soles.get(0).id);
+   else new AlertDialog.Builder(c).setTitle("Favoriten · Grabensohle").setItems(names,(d,w)->groups(c,prefs,route,range,refresh,edit,store,w,g.soles.get(w).id)).show();
   }catch(Exception e){Toast.makeText(c,e.getMessage(),Toast.LENGTH_LONG).show();}
  }
- private static void groups(Context c,SharedPreferences p,RouteSketch route,double[] range,Runnable refresh,Runnable edit,PipeLayoutStore store,int sole){
+ private static void groups(Context c,SharedPreferences p,RouteSketch route,double[] range,Runnable refresh,Runnable edit,PipeLayoutStore store,int sole,String soleId){
   LinearLayout body=new LinearLayout(c);body.setOrientation(1);body.setBackgroundColor(0xff000000);
   int pad=Math.round(12*c.getResources().getDisplayMetrics().density);body.setPadding(pad,pad,pad,pad);
   ScrollView scroll=new ScrollView(c);scroll.addView(body);
@@ -44,7 +44,7 @@ final class FillFavoritesDialog {
       Button item=button(c,"☆  "+f.getString("name"));line.addView(item,new LinearLayout.LayoutParams(0,-2,1));
       Button menu=button(c,"⋮");menu.setContentDescription("Favorit verwalten");line.addView(menu,new LinearLayout.LayoutParams(pad*4,-2));body.addView(line);
       item.setOnClickListener(v->new AlertDialog.Builder(c).setTitle(item.getText()).setMessage("Schichtaufbau für die ausgewählte Grabensohle übernehmen?").setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->{
-       try{JSONArray rows=store.sections();int i=locate(rows,range);SteppedTrenchGeometry g=SteppedProfileCodec.read(rows.getJSONObject(i));List<FillLayerOrder.Layer> adjusted=new ArrayList<>();for(FillLayerOrder.Layer l:FillSectionCodec.read(f))adjusted.add(new FillLayerOrder.Layer(l.id,l.material,l.thickness,"fill".equals(l.id)||l.automatic));store.saveSoleFillLayers(Collections.singletonMap(i,Collections.singletonMap(g.soles.get(sole).id,adjusted)),rows.toString());refresh.run();dialog.dismiss();}catch(Exception e){error(c,e);}
+       try{JSONArray rows=store.sections();int i=locate(rows,range);List<FillLayerOrder.Layer> adjusted=new ArrayList<>();for(FillLayerOrder.Layer l:FillSectionCodec.read(f))adjusted.add(new FillLayerOrder.Layer(l.id,l.material,l.thickness,"fill".equals(l.id)||l.automatic));store.saveSoleFillLayers(Collections.singletonMap(i,Collections.singletonMap(soleId,adjusted)),rows.toString());refresh.run();dialog.dismiss();}catch(Exception e){error(c,e);}
       }).show());
       menu.setOnClickListener(v->new AlertDialog.Builder(c).setTitle(item.getText()).setItems(new String[]{"Umbenennen","Kopieren","Nach oben","Nach unten","Löschen"},(d,w)->{
        try{
@@ -56,7 +56,7 @@ final class FillFavoritesDialog {
      }
      Button add=button(c,"+  Aktuellen Aufbau speichern");add.setPadding(pad*3,0,pad,0);body.addView(add);
      add.setOnClickListener(v->{EditText name=new EditText(c);name.setSingleLine(true);name.setHint("Name");new AlertDialog.Builder(c).setTitle(group+" · Favorit speichern").setView(name).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",(d,w)->{
-      try{JSONArray rows=store.sections();JSONObject row=rows.getJSONObject(locate(rows,range));SteppedTrenchGeometry g=SteppedProfileCodec.read(row);List<FillLayerOrder.Layer> layers=FillSectionCodec.readSole(row,g.soles.get(sole).id);if(layers.isEmpty())throw new IllegalArgumentException("Grabenverfüllung zuerst einstellen.");String n=name.getText().toString().trim();if(n.isEmpty())throw new IllegalArgumentException("Name fehlt");all.put(new JSONObject().put("name",n).put("group",group).put(FillSectionCodec.KEY,FillSectionCodec.encode(layers)));persist(p,all);render[0].run();}catch(Exception e){error(c,e);}
+      try{JSONArray rows=store.sections();JSONObject row=rows.getJSONObject(locate(rows,range));List<FillLayerOrder.Layer> layers=FillSectionCodec.readSole(row,soleId);if(layers.isEmpty())throw new IllegalArgumentException("Grabenverfüllung zuerst einstellen.");String n=name.getText().toString().trim();if(n.isEmpty())throw new IllegalArgumentException("Name fehlt");all.put(new JSONObject().put("name",n).put("group",group).put(FillSectionCodec.KEY,FillSectionCodec.encode(layers)));persist(p,all);render[0].run();}catch(Exception e){error(c,e);}
      }).show();});
     }
    }catch(Exception e){error(c,e);}
