@@ -40,6 +40,27 @@ final class FillSectionCodec {
   }
   return next;
  }
+ /** Re-resolve saved stacks against the new geometry before committing it.
+  * Fixed layer thicknesses are never silently reduced.
+  */
+ static void reconcileGeometry(JSONObject row)throws JSONException{
+  SteppedTrenchGeometry geometry=SteppedProfileCodec.read(row);
+  JSONObject stored=row.optJSONObject(SOLE_KEY);
+  if(stored!=null){
+   JSONObject next=new JSONObject();
+   for(SteppedTrenchGeometry.Sole sole:geometry.soles){
+    if(!stored.has(sole.id))continue;
+    List<FillLayerOrder.Layer> layers=readSole(row,sole.id);
+    next.put(sole.id,encode(layers));
+   }
+   row.put(SOLE_KEY,next);
+   if(geometry.soles.size()==1&&next.has(geometry.soles.get(0).id))row.put(KEY,next.getJSONArray(geometry.soles.get(0).id));
+   else row.remove(KEY);
+  }else if(row.has(KEY)){
+   if(geometry.soles.size()!=1)throw new IllegalArgumentException("Schichtaufbau vor Änderung der Sohlenanzahl zuordnen.");
+   row.put(KEY,encode(FillLayerOrder.resolve(read(row),geometry.soles.get(0).depth)));
+  }
+ }
  static JSONArray encode(List<FillLayerOrder.Layer> layers)throws JSONException{
   JSONArray out=new JSONArray();
   for(FillLayerOrder.Layer l:layers)out.put(new JSONObject().put("id",l.id).put("material",l.material).put("thickness",l.thickness).put("automatic",l.automatic));
