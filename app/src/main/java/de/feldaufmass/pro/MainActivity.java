@@ -7934,18 +7934,33 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    minX=Math.min(minX,xyz[i]);maxX=Math.max(maxX,xyz[i]);minZ=Math.min(minZ,xyz[i+2]);maxZ=Math.max(maxZ,xyz[i+2]);
    if(i>0){double d=Math.hypot(xyz[i]-xyz[i-3],xyz[i+2]-xyz[i-1])*scale;if(!Double.isFinite(d)||d<=0){notice("AR-Strecke enthält ungültige Abschnitte.");return;}total+=d;}
   }
+  double[] arObjects=data.getDoubleArrayExtra("ar_objects");
+  String[] arNames=data.getStringArrayExtra("ar_names"),arObjectNames=data.getStringArrayExtra("ar_object_names");
+  if(arObjects==null)arObjects=new double[0];
+  if(arObjects.length%3!=0)return;
+  for(int i=0;i<arObjects.length;i+=3){
+   if(!Double.isFinite(arObjects[i])||!Double.isFinite(arObjects[i+1])||!Double.isFinite(arObjects[i+2]))return;
+   minX=Math.min(minX,arObjects[i]);maxX=Math.max(maxX,arObjects[i]);minZ=Math.min(minZ,arObjects[i+2]);maxZ=Math.max(maxZ,arObjects[i+2]);
+  }
   double span=Math.max(maxX-minX,maxZ-minZ);
   if(!Double.isFinite(total)||!Double.isFinite(span)||span<=0)return;
   RouteSketch route=new RouteSketch(this,routeData());
-  if(!route.vertices.isEmpty()){notice("AR-Import vorerst nur in eine leere Trasse möglich. Bestehende Daten bleiben unverändert.");return;}
+  if(!route.vertices.isEmpty()||!route.singleObjects.isEmpty()){notice("AR-Import vorerst nur in eine leere Trasse möglich. Bestehende Daten bleiben unverändert.");return;}
   String original=route.encode();
   for(int i=0;i<xyz.length;i+=3){
    float x=(float)(.5+(xyz[i]-(minX+maxX)/2)*.8/span),y=(float)(.5+(xyz[i+2]-(minZ+maxZ)/2)*.8/span);
    double metres=i==0?Double.NaN:Math.hypot(xyz[i]-xyz[i-3],xyz[i+2]-xyz[i-1])*scale;
-   route.vertices.add(new RouteSketch.Vertex(new android.graphics.PointF(x,y),metres));
+   RouteSketch.Vertex vertex=new RouteSketch.Vertex(new android.graphics.PointF(x,y),metres);
+   if(arNames!=null&&i/3<arNames.length&&arNames[i/3]!=null)vertex.name=arNames[i/3];
+   route.vertices.add(vertex);
+  }
+  for(int i=0;i<arObjects.length;i+=3){
+   float x=(float)(.5+(arObjects[i]-(minX+maxX)/2)*.8/span),y=(float)(.5+(arObjects[i+2]-(minZ+maxZ)/2)*.8/span);
+   String name=arObjectNames!=null&&i/3<arObjectNames.length&&arObjectNames[i/3]!=null&&!arObjectNames[i/3].trim().isEmpty()?arObjectNames[i/3]:"Objektpunkt "+(i/3+1);
+   route.singleObjects.add(new RouteSketch.SingleObject(new android.graphics.PointF(x,y),name));
   }
   new android.app.AlertDialog.Builder(this).setTitle("AR-Trasse übernehmen (Beta)")
-   .setMessage(String.format(java.util.Locale.GERMANY,"%d Punkte · %.2f m. Vorläufige AR-Schätzung, keine geografische Ausrichtung. Nur Trassenpunkte werden übernommen.",xyz.length/3,total))
+   .setMessage(String.format(java.util.Locale.GERMANY,"%d Punkte · %.2f m. Vorläufige AR-Schätzung, keine geografische Ausrichtung. Trassen- und Objektpunkte werden übernommen; Hilfspunkte bleiben ausgeschlossen.",xyz.length/3,total))
    .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->{
     if(!original.equals(new RouteSketch(this,routeData()).encode())){notice("Trasse wurde geändert.");return;}
     if(saveRoute(route)){refreshRoute();notice("AR-Trasse übernommen.");}
