@@ -567,7 +567,7 @@ public final class PipeLayoutView extends View {
             case MotionEvent.ACTION_DOWN:
                 dragged=hit(event.getX(),event.getY());startX=event.getX();startY=event.getY();dragScale=scale;dragCx=cx;dragBottom=bottom;moving=false;
                 original=dragged>=0?pipes.get(dragged):null;
-                holdOpened=false;removeCallbacks(openProfileHold);if(profileHold!=null){postDelayed(openProfileHold,2000);if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);}
+                holdOpened=false;removeCallbacks(openProfileHold);if(profileHold!=null){postDelayed(openProfileHold,RadialMenu.HOLD_MS);if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);}
                 if(dragged>=0&&move!=null&&getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);
                 return true;
             case MotionEvent.ACTION_POINTER_DOWN:
@@ -591,7 +591,7 @@ public final class PipeLayoutView extends View {
                     PipeLayout.Pipe target=pipes.get(dragged);pipes.set(dragged,original);invalidate();
                     move.move(dragged,target.offset,target.bedding);
                 }else if(dragged>=0&&selection!=null){selection.select(dragged);performClick();}
-                else if(Math.hypot(event.getX()-startX,event.getY()-startY)<=android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()&&event.getEventTime()-event.getDownTime()<2000){tapMaterial(event.getX(),event.getY());performClick();}
+                else if(Math.hypot(event.getX()-startX,event.getY()-startY)<=android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()&&event.getEventTime()-event.getDownTime()<RadialMenu.HOLD_MS){tapMaterial(event.getX(),event.getY());performClick();}
                 break;
             case MotionEvent.ACTION_CANCEL:
                 if(dragged>=0&&original!=null){pipes.set(dragged,original);invalidate();}
