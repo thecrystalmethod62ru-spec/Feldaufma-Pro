@@ -1350,6 +1350,7 @@ public class MainActivity extends Activity {
     p.setColor(button.getCurrentTextColor());p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.4f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
     switch(kind){
      case "undo":case "redo":{boolean reverse=kind.equals("redo");c.save();if(reverse)c.scale(-1,1,12,12);c.drawLine(4,9,10,3,p);c.drawLine(4,9,10,15,p);c.drawLine(4,9,15,9,p);c.drawArc(9,9,21,21,-90,180,false,p);c.restore();break;}
+     case "star":{android.graphics.Path star=new android.graphics.Path();for(int k=0;k<10;k++){double a=Math.toRadians(-90+k*36);float radius=k%2==0?10:4.5f,x=12+(float)Math.cos(a)*radius,y=12+(float)Math.sin(a)*radius;if(k==0)star.moveTo(x,y);else star.lineTo(x,y);}star.close();c.drawPath(star,p);break;}
      case "cursor":{android.graphics.Path cursor=new android.graphics.Path();cursor.moveTo(5,3);cursor.lineTo(20,14);cursor.lineTo(13,15);cursor.lineTo(10,21);cursor.close();c.drawPath(cursor,p);break;}
      case "pencil":c.drawLine(4,20,7,13,p);c.drawLine(7,13,17,3,p);c.drawLine(17,3,21,7,p);c.drawLine(21,7,11,17,p);c.drawLine(11,17,4,20,p);c.drawLine(14,6,18,10,p);break;
      case "nodes":c.drawLine(4,19,12,8,p);c.drawLine(12,8,20,13,p);for(float[] pt:new float[][]{{4,19},{12,8},{20,13}}){p.setStyle(Paint.Style.FILL);p.setColor(0xff000000);c.drawRect(pt[0]-2,pt[1]-2,pt[0]+2,pt[1]+2,p);p.setColor(button.getCurrentTextColor());p.setStyle(Paint.Style.STROKE);c.drawRect(pt[0]-2,pt[1]-2,pt[0]+2,pt[1]+2,p);}break;
@@ -1546,6 +1547,7 @@ public class MainActivity extends Activity {
    styleFramelessTool(modeTools[k],k==active);
   }};
   for(int k=0;k<modeTools.length;k++){final int index=k;Button tool=modeTools[k];styleEditorButton(tool,false);compactToolIcon(tool,modeLabels[k],modeIcons[k]);tools.addView(tool,new LinearLayout.LayoutParams(0,dp(54),1));tool.setOnClickListener(v->{route.cancelUtilityDrawing();route.selectionOnly=index==0;mode.setSelection(modeValues[index]);highlightTool.accept(index);if(index==3)showFullscreenMeasures(route);});}
+  Button favoriteTool=new Button(this);compactToolIcon(favoriteTool,"Favoriten","star");styleFramelessTool(favoriteTool,false);tools.addView(favoriteTool,4,new LinearLayout.LayoutParams(0,dp(54),1));favoriteTool.setVisibility(View.GONE);
   highlightTool.accept(mode.getSelectedItemPosition()==0?1:mode.getSelectedItemPosition()==1?3:2);
   for(Button tool:new Button[]{buildTool,docsTool,assistantTool})styleFramelessTool(tool,false);
   compactToolIcon(buildTool,"Leitungsbau ▾","pipe");compactToolIcon(docsTool,"Unterlagen ▾","map");compactToolIcon(assistantTool,"Assistent","mic");
@@ -2091,8 +2093,9 @@ public class MainActivity extends Activity {
   java.util.function.Consumer<Runnable> navigateSaved=destination->new android.app.AlertDialog.Builder(this).setTitle("Zeichnung speichern").setMessage("Zum Wechsel wird die aktuelle Zeichnung gespeichert.").setNegativeButton("Abbrechen",null).setPositiveButton("Speichern und öffnen",(dialog,which)->{if(!editor.isShowing())return;editor.getButton(-1).performClick();if(!editor.isShowing()){full.dismiss();new android.os.Handler(android.os.Looper.getMainLooper()).post(destination);}}).show();
   longitudinalTab.setOnClickListener(v->navigateSaved.accept(()->showLongitudinalProfile()));
   projectFileTab.setOnClickListener(v->navigateSaved.accept(()->showPage(projectFilePage)));
-  drawingTab.setOnClickListener(v->{canvasFrame.setForeground(drawingBorder);profilePage.setVisibility(View.GONE);route.setVisibility(View.VISIBLE);sectionStrip.setVisibility(View.VISIBLE);floatingProfile.setVisibility(View.GONE);layerPanel.setVisibility(View.VISIBLE);portraitPanels.setVisibility(View.VISIBLE);rotateScreen.setVisibility(View.VISIBLE);rotateScreen.bringToFront();controls.setVisibility(View.GONE);historyBar.setVisibility(View.GONE);tools.setVisibility(View.VISIBLE);styleEditorButton(drawingTab,true);styleEditorButton(profileTab,false);normalizeViewTabs.run();});
-  profileTab.setOnClickListener(v->{canvasFrame.setForeground(null);portraitPanels.setVisibility(View.GONE);layerPanel.setVisibility(View.GONE);sectionStrip.setVisibility(View.GONE);route.setVisibility(View.GONE);floatingProfile.setVisibility(View.GONE);controls.setVisibility(View.GONE);historyBar.setVisibility(View.GONE);tools.setVisibility(View.VISIBLE);profilePage.setVisibility(View.VISIBLE);profileInfoScroll.scrollTo(0,0);profilePage.bringToFront();rotateScreen.setVisibility(View.GONE);profilePage.requestLayout();canvasFrame.requestLayout();styleEditorButton(drawingTab,false);styleEditorButton(profileTab,true);normalizeViewTabs.run();refreshFullProfile.run();});
+  favoriteTool.setOnClickListener(v->showFillFavorites(route,selectedSection[0],refreshFullProfile,updateFloatingCross,openProfileFill));
+  drawingTab.setOnClickListener(v->{editTool.setVisibility(View.VISIBLE);measureList.setVisibility(View.VISIBLE);favoriteTool.setVisibility(View.GONE);canvasFrame.setForeground(drawingBorder);profilePage.setVisibility(View.GONE);route.setVisibility(View.VISIBLE);sectionStrip.setVisibility(View.VISIBLE);floatingProfile.setVisibility(View.GONE);layerPanel.setVisibility(View.VISIBLE);portraitPanels.setVisibility(View.VISIBLE);rotateScreen.setVisibility(View.VISIBLE);rotateScreen.bringToFront();controls.setVisibility(View.GONE);historyBar.setVisibility(View.GONE);tools.setVisibility(View.VISIBLE);styleEditorButton(drawingTab,true);styleEditorButton(profileTab,false);normalizeViewTabs.run();});
+  profileTab.setOnClickListener(v->{editTool.setVisibility(View.GONE);measureList.setVisibility(View.GONE);favoriteTool.setVisibility(View.VISIBLE);canvasFrame.setForeground(null);portraitPanels.setVisibility(View.GONE);layerPanel.setVisibility(View.GONE);sectionStrip.setVisibility(View.GONE);route.setVisibility(View.GONE);floatingProfile.setVisibility(View.GONE);controls.setVisibility(View.GONE);historyBar.setVisibility(View.GONE);tools.setVisibility(View.VISIBLE);profilePage.setVisibility(View.VISIBLE);profileInfoScroll.scrollTo(0,0);profilePage.bringToFront();rotateScreen.setVisibility(View.GONE);profilePage.requestLayout();canvasFrame.requestLayout();styleEditorButton(drawingTab,false);styleEditorButton(profileTab,true);normalizeViewTabs.run();refreshFullProfile.run();});
   sectionPosition.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){if(profilePage.getVisibility()==View.VISIBLE)refreshFullProfile.run();}public void afterTextChanged(android.text.Editable e){}});
   Button restoreTools=new Button(this);restoreTools.setText("☰");restoreTools.setContentDescription("Werkzeuge anzeigen");styleEditorButton(restoreTools,false);
   android.widget.FrameLayout.LayoutParams floating=new android.widget.FrameLayout.LayoutParams(dp(44),dp(44),Gravity.TOP|Gravity.LEFT);floating.setMargins(dp(4),dp(4),dp(4),dp(4));canvasFrame.addView(restoreTools,floating);restoreTools.setVisibility(View.GONE);
@@ -8056,7 +8059,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   java.util.List<FillLayerOrder.Layer> layers=new java.util.ArrayList<>();
   double bedding=Math.min(sole.depth,sole.bedding>0?sole.bedding:.10);
   layers.add(new FillLayerOrder.Layer("bedding","Sandbettung",bedding,false));
-  layers.add(new FillLayerOrder.Layer("sandCover","Sandabdeckung",.30,false));
+  layers.add(new FillLayerOrder.Layer("sandCoverAuto","Sandabdeckung",.30,false));
   layers.add(new FillLayerOrder.Layer("fill","Verfüllboden",0,true));
   JSONObject surface=findSurfaceSection(row);
   String type=surface==null?covering:surface.optString("surface",covering);
@@ -8067,7 +8070,12 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    if(!Double.isFinite(asphalt)||asphalt<=0){try{asphalt=number(asphaltInput);}catch(Exception ignored){}}
    if(Double.isFinite(asphalt)&&asphalt>0)layers.add(new FillLayerOrder.Layer("asphalt","Asphalt",asphalt,false));
   }
-  return FillLayerOrder.resolve(layers,sole.depth);
+  return FillSectionCodec.resolveForSole(row,geometry,sole,layers);
+ }
+ void showFillFavorites(RouteSketch route,int chosen,Runnable refresh,Runnable floating,Runnable edit){
+  double[] range=chosen<0?null:ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
+  if(range==null){notice("Bitte zuerst einen vermessenen Abschnitt auswählen.");return;}
+  FillFavoritesDialog.show(this,getSharedPreferences("fill_favorites",MODE_PRIVATE),route,range,()->{refresh.run();floating.run();route.invalidate();refreshMainQuantities();},edit,new PipeLayoutStore(getPreferences(0)));
  }
  void openHeldProfileFill(RouteSketch route,int chosen,Runnable refresh,Runnable floating){openHeldProfileFill(route,chosen,refresh,floating,-1,null);}
  void openHeldProfileFill(RouteSketch route,int chosen,Runnable refresh,Runnable floating,int preferredSole,String preferredMaterial){
