@@ -5123,6 +5123,7 @@ public class MainActivity extends Activity {
   overviewAction(tools,"Objekte","objects",()->showPage(objectPage));
   overviewAction(tools,"Sprachassistent","document",()->showPage(voicePage));
   overviewAction(tools,"Bluetooth-Messgerät (Test)","ruler",()->testBleMeasure());
+  overviewAction(tools,"AR-Aufmaß (Beta)","ruler",()->startActivityForResult(new android.content.Intent(this,ArMeasureActivity.class),7419));
   overviewAction(tools,"Tiefbau – Maßstäbliche Vorschau","ruler",()->showMetricRoute());
  }
  LinearLayout page(){LinearLayout p=new LinearLayout(this);p.setOrientation(1);p.setBackgroundColor(Color.BLACK);p.setPadding(dp(12),dp(8),dp(12),dp(8));return p;}
@@ -7925,6 +7926,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
  try{startActivityForResult(i,410);}catch(android.content.ActivityNotFoundException e){Toast.makeText(this,"Keine Spracherkennung verfügbar.",Toast.LENGTH_LONG).show();}
  }
  @Override protected void onActivityResult(int request,int result,android.content.Intent data){super.onActivityResult(request,result,data);
+  if(request==7419){if(result==RESULT_OK&&data!=null){double[] xyz=data.getDoubleArrayExtra("ar_points");if(xyz!=null&&xyz.length>=6&&xyz.length%3==0){double length=0;for(int i=3;i<xyz.length;i+=3)length+=Math.hypot(xyz[i]-xyz[i-3],xyz[i+2]-xyz[i-1]);if(Double.isFinite(length))new android.app.AlertDialog.Builder(this).setTitle("AR-Aufmaß (Beta)").setMessage(String.format(java.util.Locale.GERMANY,"%d Punkte · %.2f m\\nTestmessung – keine Projektdaten geändert.",xyz.length/3,length)).setPositiveButton("OK",null).show();}}return;}
  if(request==454){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importUtilitySheet(data.getData());return;}
  if(request==453){if(result==RESULT_OK&&data!=null&&data.getData()!=null)readGpsImport(data.getData());return;}
  if(request==451||request==452){String snapshot=pendingGpsExport;pendingGpsExport=null;if(result==RESULT_OK&&data!=null&&data.getData()!=null&&snapshot!=null)writeGpsExport(data.getData(),request==451,snapshot);return;}
