@@ -21,7 +21,7 @@ final class FillFavoritesDialog {
   }catch(Exception e){Toast.makeText(c,e.getMessage(),Toast.LENGTH_LONG).show();}
  }
  private static void groups(Context c,SharedPreferences p,RouteSketch route,double[] range,Runnable refresh,Runnable edit,PipeLayoutStore store,int sole,String soleId){
-  LinearLayout body=new LinearLayout(c);body.setOrientation(1);body.setBackgroundColor(0xff000000);
+  LinearLayout body=new LinearLayout(c);body.setOrientation(1);body.setBackgroundColor(android.graphics.Color.TRANSPARENT);
   int pad=Math.round(12*c.getResources().getDisplayMetrics().density);body.setPadding(pad,pad,pad,pad);
   ScrollView scroll=new ScrollView(c);scroll.addView(body);
   Set<String> expanded=new LinkedHashSet<>();boolean[] rootOpen={true};
@@ -35,24 +35,24 @@ final class FillFavoritesDialog {
     if(!rootOpen[0])return;
     for(String group:GROUPS){
      List<Integer> ids=new ArrayList<>();for(int i=0;i<all.length();i++)if(group.equals(all.getJSONObject(i).optString("group")))ids.add(i);
-     Button heading=button(c,(expanded.contains(group)?"⌄  ":"›  ")+group+"  ("+ids.size()+")");heading.setPadding(pad*2,0,pad,0);body.addView(heading);
+     Button heading=button(c,(expanded.contains(group)?"⌄  ":"›  ")+group+"  ("+ids.size()+")");heading.setPadding(pad*2,0,pad,0);body.addView(heading);CadPanels.divider(body);
      heading.setOnClickListener(v->{if(!expanded.add(group))expanded.remove(group);render[0].run();});
      if(!expanded.contains(group))continue;
      for(int id:ids){
       JSONObject f=all.getJSONObject(id);
       LinearLayout line=new LinearLayout(c);line.setGravity(android.view.Gravity.CENTER_VERTICAL);line.setPadding(pad*2,0,0,0);
       Button item=button(c,"☆  "+f.getString("name"));line.addView(item,new LinearLayout.LayoutParams(0,-2,1));
-      Button menu=button(c,"⋮");menu.setContentDescription("Favorit verwalten");line.addView(menu,new LinearLayout.LayoutParams(pad*4,-2));body.addView(line);
+      Button menu=button(c,"⋮");menu.setContentDescription("Favorit verwalten");line.addView(menu,new LinearLayout.LayoutParams(pad*4,-2));body.addView(line);CadPanels.divider(body);
       item.setOnClickListener(v->new AlertDialog.Builder(c).setTitle(item.getText()).setMessage("Schichtaufbau für die ausgewählte Grabensohle übernehmen?").setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->{
        try{JSONArray rows=store.sections();int i=locate(rows,range);List<FillLayerOrder.Layer> adjusted=new ArrayList<>();for(FillLayerOrder.Layer l:FillSectionCodec.read(f))adjusted.add(new FillLayerOrder.Layer(l.id,l.material,l.thickness,"fill".equals(l.id)||l.automatic));store.saveSoleFillLayers(Collections.singletonMap(i,Collections.singletonMap(soleId,adjusted)),rows.toString());refresh.run();dialog.dismiss();}catch(Exception e){error(c,e);}
       }).show());
-      menu.setOnClickListener(v->new AlertDialog.Builder(c).setTitle(item.getText()).setItems(new String[]{"Umbenennen","Kopieren","Nach oben","Nach unten","Löschen"},(d,w)->{
+      menu.setOnClickListener(v->CadPanels.choose(menu,item.getText().toString(),new String[]{"Umbenennen","Kopieren","Nach oben","Nach unten","Löschen"},false,false,w->{
        try{
         if(w==0||w==1){EditText n=new EditText(c);n.setText(f.getString("name")+(w==1?" – Kopie":""));new AlertDialog.Builder(c).setTitle("Name").setView(n).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",(x,y)->{try{String value=n.getText().toString().trim();if(value.isEmpty())return;if(w==1)all.put(new JSONObject(f.toString()).put("name",value));else f.put("name",value);persist(p,all);render[0].run();}catch(Exception e){error(c,e);}}).show();}
         else if(w==4)new AlertDialog.Builder(c).setTitle("Favorit löschen?").setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(x,y)->{try{all.remove(id);persist(p,all);render[0].run();}catch(Exception e){error(c,e);}}).show();
         else {int pos=ids.indexOf(id),target=pos+(w==2?-1:1);if(target>=0&&target<ids.size()){int other=ids.get(target);Object tmp=all.get(other);all.put(other,f);all.put(id,tmp);persist(p,all);render[0].run();}}
        }catch(Exception e){error(c,e);}
-      }).show());
+      }));
      }
      Button add=button(c,"+  Aktuellen Aufbau speichern");add.setPadding(pad*3,0,pad,0);body.addView(add);
      add.setOnClickListener(v->{EditText name=new EditText(c);name.setSingleLine(true);name.setHint("Name");new AlertDialog.Builder(c).setTitle(group+" · Favorit speichern").setView(name).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",(d,w)->{
@@ -61,9 +61,9 @@ final class FillFavoritesDialog {
     }
    }catch(Exception e){error(c,e);}
   };
-  render[0].run();dialog.show();
+  render[0].run();dialog.show();CadPanels.styleAlert(dialog);android.view.Window window=dialog.getWindow();if(window!=null){window.setGravity(android.view.Gravity.RIGHT|android.view.Gravity.CENTER_VERTICAL);window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.setLayout(Math.min(CadPanels.dp(c,320),Math.round(c.getResources().getDisplayMetrics().widthPixels*.68f)),Math.round(c.getResources().getDisplayMetrics().heightPixels*.72f));}
  }
- private static Button button(Context c,String label){Button b=new Button(c);b.setText(label);b.setAllCaps(false);b.setTextColor(0xff28d5c7);b.setBackgroundColor(0xff000000);b.setGravity(android.view.Gravity.CENTER_VERTICAL|android.view.Gravity.LEFT);return b;}
+ private static Button button(Context c,String label){Button b=new Button(c);b.setText(label);CadPanels.frameless(b);b.setTextColor(0xff28d5c7);b.setGravity(android.view.Gravity.CENTER_VERTICAL|android.view.Gravity.LEFT);return b;}
  private static void persist(SharedPreferences p,JSONArray all){if(!p.edit().putString(KEY,all.toString()).commit())throw new IllegalStateException("Speichern fehlgeschlagen");}
  private static void error(Context c,Exception e){Toast.makeText(c,String.valueOf(e.getMessage()),Toast.LENGTH_LONG).show();}
  private static int locate(JSONArray rows,double[] range)throws JSONException{
