@@ -1787,11 +1787,11 @@ public class MainActivity extends Activity {
   fullCross.setMaterialTap((sole,material)->openHeldProfileFill(route,selectedSection[0],refreshFullProfile,updateFloatingCross,sole,material));
   class ProfileUtilityPicker {
    void open(boolean cable,boolean favorites,int chosen,double[] range,double offset,double axisHeight){
-    UtilityCatalogDialog catalog=new UtilityCatalogDialog(this,(type,name,material,mm)->{
-     LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);
+    UtilityCatalogDialog catalog=new UtilityCatalogDialog(MainActivity.this,(type,name,material,mm)->{
+     LinearLayout fields=new LinearLayout(MainActivity.this);fields.setOrientation(LinearLayout.VERTICAL);
      fields.addView(sheetText(name,14,true));
-     LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);fields.addView(row);
-     LinearLayout left=new LinearLayout(this),right=new LinearLayout(this);left.setOrientation(1);right.setOrientation(1);
+     LinearLayout row=new LinearLayout(MainActivity.this);row.setOrientation(LinearLayout.HORIZONTAL);fields.addView(row);
+     LinearLayout left=new LinearLayout(MainActivity.this),right=new LinearLayout(MainActivity.this);left.setOrientation(1);right.setOrientation(1);
      row.addView(left,new LinearLayout.LayoutParams(0,-2,1));row.addView(right,new LinearLayout.LayoutParams(0,-2,1));
      EditText diameterInput=projectFormField(left,"Außen-Ø (mm)");
      EditText depthInput=projectFormField(right,"Achstiefe (m)");
@@ -1802,7 +1802,7 @@ public class MainActivity extends Activity {
      offsetInput.setText(String.format(java.util.Locale.GERMANY,"%.3f",offset));
      java.util.function.ToDoubleFunction<EditText> number=f->Double.parseDouble(f.getText().toString().trim().replace(',','.'));
      final SteppedTrenchGeometry geometry=fullCross.steppedProfile();
-     final android.widget.Spinner soleChoice=new android.widget.Spinner(this);
+     final android.widget.Spinner soleChoice=new android.widget.Spinner(MainActivity.this);
      java.util.List<String> soleLabels=new java.util.ArrayList<>();soleLabels.add("Frei positioniert");
      int initialSole=0;
      if(geometry!=null){
@@ -1813,14 +1813,14 @@ public class MainActivity extends Activity {
        if(local>=geometry.soleStart(j)&&local<=geometry.soleStart(j)+sole.width&&fullCross.profileDepth()-axisHeight<=sole.depth)initialSole=j+1;
       }
      }
-     soleChoice.setAdapter(new android.widget.ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,soleLabels));
+     soleChoice.setAdapter(new android.widget.ArrayAdapter<String>(MainActivity.this,android.R.layout.simple_spinner_dropdown_item,soleLabels));
      soleChoice.setSelection(initialSole);
      if(geometry!=null&&geometry.soles.size()>1){fields.addView(sheetText("Grabensohle",13,true));fields.addView(soleChoice);}
      fields.addView(sheetText("Lage innerhalb der Grabensohle",13,false));
-     LinearLayout solePositionButtons=new LinearLayout(this);fields.addView(solePositionButtons);
+     LinearLayout solePositionButtons=new LinearLayout(MainActivity.this);fields.addView(solePositionButtons);
      for(int pos=-1;pos<=1;pos++){
-      final int side=pos;Button button=new Button(this);button.setAllCaps(false);button.setText(pos<0?"Links":pos>0?"Rechts":"Mitte");
-      button.setTextColor(0xff28d5c7);button.setBackground(WorkspaceStyle.panelGlow(this));solePositionButtons.addView(button,new LinearLayout.LayoutParams(0,-2,1));
+      final int side=pos;Button button=new Button(MainActivity.this);button.setAllCaps(false);button.setText(pos<0?"Links":pos>0?"Rechts":"Mitte");
+      button.setTextColor(0xff28d5c7);button.setBackground(WorkspaceStyle.panelGlow(MainActivity.this));solePositionButtons.addView(button,new LinearLayout.LayoutParams(0,-2,1));
       button.setOnClickListener(v->{try{
        double radius=number.applyAsDouble(diameterInput)/2000.0;
        int index=soleChoice.getSelectedItemPosition()-1;
@@ -1873,7 +1873,7 @@ public class MainActivity extends Activity {
      if(profileLayout.showContextEditor(cable?"Kabel hinzufügen":"Rohrleitung hinzufügen",fields,commit,fullCross::clearUtilityPreview)){
       preview.run();
      }else{
-      android.app.AlertDialog fallback=new android.app.AlertDialog.Builder(this).setTitle(cable?"Kabel hinzufügen":"Rohrleitung hinzufügen").setView(fields).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+      android.app.AlertDialog fallback=new android.app.AlertDialog.Builder(MainActivity.this).setTitle(cable?"Kabel hinzufügen":"Rohrleitung hinzufügen").setView(fields).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
       fallback.setOnDismissListener(d->fullCross.clearUtilityPreview());
       fallback.setOnShowListener(d->fallback.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{commit.run();fallback.dismiss();}catch(IllegalStateException ex){notice(ex.getMessage());}}));
       fallback.show();preview.run();
