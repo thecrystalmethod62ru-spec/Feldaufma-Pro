@@ -13,34 +13,37 @@ final class ProfileDimensionRenderer {
  private float density;
  private int width,height;
  private boolean interactive;
- private int sequence,active=-1;
+ private int sequence;
+ private String active;
  private float initialOffset;
- private final java.util.Map<Integer,Float> offsets=new java.util.HashMap<>();
+ private final java.util.Map<String,Float> offsets=new java.util.HashMap<>();
  private final List<DimensionHit> hits=new ArrayList<>();
  private static final class DimensionHit {
-  final int id; final boolean vertical; final RectF bounds;
-  DimensionHit(int id,boolean vertical,RectF bounds){this.id=id;this.vertical=vertical;this.bounds=bounds;}
+  final String id; final boolean vertical; final RectF bounds;
+  DimensionHit(String id,boolean vertical,RectF bounds){this.id=id;this.vertical=vertical;this.bounds=bounds;}
  }
  void setInteractive(boolean value){interactive=value;}
- int hit(float x,float y){if(!interactive)return -1;for(int i=hits.size()-1;i>=0;i--)if(hits.get(i).bounds.contains(x,y))return hits.get(i).id;return -1;}
- void startDrag(int id){active=id;initialOffset=offsets.getOrDefault(id,0f);}
- void drag(float dx,float dy){for(DimensionHit h:hits)if(h.id==active){offsets.put(active,initialOffset+(h.vertical?dx:dy)/density);return;}}
- void finishDrag(boolean cancel){if(cancel&&active>=0)offsets.put(active,initialOffset);active=-1;}
- String positions(){org.json.JSONObject json=new org.json.JSONObject();for(java.util.Map.Entry<Integer,Float> e:offsets.entrySet())try{json.put(String.valueOf(e.getKey()),e.getValue());}catch(org.json.JSONException ignored){}return json.toString();}
- void restorePositions(String value){offsets.clear();active=-1;try{org.json.JSONObject json=new org.json.JSONObject(value);java.util.Iterator<String> keys=json.keys();while(keys.hasNext()){String k=keys.next();float v=(float)json.getDouble(k);if(Float.isFinite(v))offsets.put(Integer.parseInt(k),v);}}catch(Exception ignored){}}
+ String hit(float x,float y){if(!interactive)return null;for(int i=hits.size()-1;i>=0;i--)if(hits.get(i).bounds.contains(x,y))return hits.get(i).id;return null;}
+ void startDrag(String id){active=id;initialOffset=offsets.getOrDefault(id,0f);}
+ void drag(float dx,float dy){for(DimensionHit h:hits)if(h.id.equals(active)){offsets.put(active,initialOffset+(h.vertical?dx:dy)/density);return;}}
+ void finishDrag(boolean cancel){if(cancel&&active!=null)offsets.put(active,initialOffset);active=null;}
+ String positions(){org.json.JSONObject json=new org.json.JSONObject();for(java.util.Map.Entry<String,Float> e:offsets.entrySet())try{json.put(String.valueOf(e.getKey()),e.getValue());}catch(org.json.JSONException ignored){}return json.toString();}
+ void restorePositions(String value){offsets.clear();active=null;try{org.json.JSONObject json=new org.json.JSONObject(value);java.util.Iterator<String> keys=json.keys();while(keys.hasNext()){String k=keys.next();float v=(float)json.getDouble(k);if(Float.isFinite(v))offsets.put(k,v);}}catch(Exception ignored){}}
 
  ProfileDimensionRenderer(Paint paint){p=paint;}
  void begin(int width,int height,float density){
   this.width=width;this.height=height;this.density=density;dimensionLabels.clear();hits.clear();sequence=0;
  }
     void dimension(Canvas c,float x1,float y1,float x2,float y2,double metres){
+        dimension(c,"legacy:"+(sequence++),x1,y1,x2,y2,metres);
+    }
+    void dimension(Canvas c,String id,float x1,float y1,float x2,float y2,double metres){
         android.graphics.Typeface previousFont=p.getTypeface();float previousSize=p.getTextSize();
         p.setTypeface(CAD_FONT);p.setTextSize(Math.max(previousSize,11*density));
         try{
-        int id=sequence++;
         boolean vertical=Math.abs(x2-x1)<.5f&&Math.abs(y2-y1)>.5f;
         boolean horizontal=Math.abs(y2-y1)<.5f&&Math.abs(x2-x1)>.5f;
-        int color=active==id?0xff28d5c7:metres<0?0xffff8a80:0xffeeeeee;
+        int color=id.equals(active)?0xff28d5c7:metres<0?0xffff8a80:0xffeeeeee;
         float d=density;
         float oldX1=x1,oldY1=y1,oldX2=x2,oldY2=y2;
         if(interactive&&(vertical||horizontal)){
@@ -76,7 +79,7 @@ final class ProfileDimensionRenderer {
             ty=Math.max(textWidth/2+3*d,Math.min(height-textWidth/2-3*d,ty));
             RectF rotated=new RectF(tx-textHeight-2*d,ty-textWidth/2-2*d,tx+2*d,ty+textWidth/2+2*d);
             dimensionLabels.add(rotated);
-            if(interactive&&!hits.isEmpty()&&hits.get(hits.size()-1).id==id)hits.get(hits.size()-1).bounds.union(rotated);
+            if(interactive&&!hits.isEmpty()&&hits.get(hits.size()-1).id.equals(id))hits.get(hits.size()-1).bounds.union(rotated);
             c.save();c.translate(tx,ty);c.rotate(-90);
             p.setStyle(Paint.Style.FILL);p.setColor(0xff000000);c.drawRect(-textWidth/2-2*d,-textHeight,textWidth/2+2*d,2*d,p);
             p.setColor(color);c.drawText(label,-textWidth/2,0,p);c.restore();return;
@@ -86,7 +89,7 @@ final class ProfileDimensionRenderer {
         if(slot==null)return; // Keep dimension geometry rather than paint overlapping text.
         float x=slot.left+3*d,y=slot.top+textHeight;
         dimensionLabels.add(slot);
-        if(interactive&&!hits.isEmpty()&&hits.get(hits.size()-1).id==id)hits.get(hits.size()-1).bounds.union(slot);
+        if(interactive&&!hits.isEmpty()&&hits.get(hits.size()-1).id.equals(id))hits.get(hits.size()-1).bounds.union(slot);
         if(Math.abs(y-originalY)>2*d||Math.abs(x-originalX)>2*d){
             p.setColor(color);p.setStrokeWidth(Math.max(.6f,.65f*d));
             c.drawLine((x1+x2)/2,(y1+y2)/2,x+textWidth/2,y-textHeight/2,p);
