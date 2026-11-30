@@ -75,6 +75,7 @@ public final class PipeLayoutStore {
         }
         if(existing!=null&&existing.has(FillSectionCodec.KEY))row.put(FillSectionCodec.KEY,existing.get(FillSectionCodec.KEY));
         if(existing!=null&&existing.has(FillSectionCodec.SOLE_KEY))row.put(FillSectionCodec.SOLE_KEY,existing.get(FillSectionCodec.SOLE_KEY));
+        FillSectionCodec.reconcileGeometry(row);
         next.put(row);
         SharedPreferences.Editor editor=prefs.edit().putString(SECTION_KEY,next.toString());
         if(surfaces!=null)editor.putString("segments",surfaces.toString());
