@@ -80,7 +80,8 @@ public final class PipeLayoutView extends View {
             region.setPath(touchTrench,new android.graphics.Region(0,0,getWidth(),getHeight()));
             if(!region.contains((int)startX,(int)startY))target=-2;
         }
-        holdOpened=true;profileHold.hold(target,startX,startY,(startX-dragCx)/dragScale,(dragBottom-startY)/dragScale);
+        profileHold.hold(target,startX,startY,(startX-dragCx)/dragScale,(dragBottom-startY)/dragScale);
+        holdOpened=RadialMenu.isOpen();
     };
     @Override protected void onDetachedFromWindow(){removeCallbacks(openProfileHold);super.onDetachedFromWindow();}
     public void setMove(Move move){this.move=move;}
@@ -555,7 +556,12 @@ public final class PipeLayoutView extends View {
         if(solePreview!=null)return true;
         int action=event.getActionMasked();
         if(holdOpened&&action!=MotionEvent.ACTION_DOWN){RadialMenu.forwardHold(this,event);if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){holdOpened=false;dragged=-1;original=null;moving=false;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);}return true;}
-        if(action==MotionEvent.ACTION_MOVE&&Math.hypot(event.getX()-startX,event.getY()-startY)>android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop())removeCallbacks(openProfileHold);
+        if(action==MotionEvent.ACTION_MOVE){
+            float slop=android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+            // Empty profile areas are not draggable: tolerate normal finger drift during the hold.
+            if(dragged<0)slop=Math.max(slop,18*getResources().getDisplayMetrics().density);
+            if(Math.hypot(event.getX()-startX,event.getY()-startY)>slop)removeCallbacks(openProfileHold);
+        }
         if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN)removeCallbacks(openProfileHold);
         switch(action){
             case MotionEvent.ACTION_DOWN:
