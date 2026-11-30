@@ -100,6 +100,7 @@ public final class ArMeasureActivity extends Activity {
         root.addView(helpers);
         LinearLayout bottom=new LinearLayout(this);
         addButton(bottom,"Abbrechen",()->finish());
+        addButton(bottom,"Kontrollmaß",()->controlDialog());
         addButton(bottom,"Aufmaß übernehmen",()->accept=true);
         root.addView(bottom);
         setContentView(root);
@@ -188,6 +189,34 @@ public final class ArMeasureActivity extends Activity {
                             runOnUiThread(()->{if(active&&!isFinishing())new android.app.AlertDialog.Builder(this).setTitle("Abstand messen").setMessage(result).setPositiveButton("OK",null).show();});
                         });
                     }).setNegativeButton("Abbrechen",null).show();
+            });
+        });
+    }
+    private void controlDialog(){
+        if(!active)return;
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();
+            if(m.isInterrupted())return;
+            double measured=m.horizontalLength();
+            if(measured<=0){runOnUiThread(()->new android.app.AlertDialog.Builder(this).setMessage("Zuerst eine Referenzstrecke messen.").setPositiveButton("OK",null).show());return;}
+            runOnUiThread(()->{
+                if(!active||isFinishing())return;
+                EditText input=new EditText(this);
+                input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+                input.setHint("Bekannte Gesamtlänge in m");
+                new android.app.AlertDialog.Builder(this).setTitle("Kontrollmaß")
+                    .setMessage(String.format(Locale.GERMANY,"AR-Rohlänge: %.3f m. Nur für eine bekannte horizontale Referenzstrecke verwenden.",measured))
+                    .setView(input).setPositiveButton("Berechnen",(d,w)->{
+                        try{
+                            double reference=Double.parseDouble(input.getText().toString().replace(',','.'));
+                            double factor=ArMeasure.controlScale(measured,reference);
+                            new android.app.AlertDialog.Builder(this).setTitle("Korrektur bestätigen")
+                                .setMessage(String.format(Locale.GERMANY,"Faktor %.5f (%+.2f %%). Nur horizontale Maße; Höhen bleiben unverändert.",factor,(factor-1)*100))
+                                .setPositiveButton("Übernehmen",(a,b)->{if(active)surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!current.isInterrupted()&&current.horizontalLength()==measured)current.setControl(measured,reference);});})
+                                .setNegativeButton("Abbrechen",null).show();
+                        }catch(IllegalArgumentException ex){new android.app.AlertDialog.Builder(this).setMessage("Ungültiges Kontrollmaß").setPositiveButton("OK",null).show();}
+                    }).setNeutralButton("Korrektur entfernen",(d,w)->{if(active)surface.queueEvent(()->controller.measurement().clearControl());})
+                    .setNegativeButton("Abbrechen",null).show();
             });
         });
     }
@@ -312,7 +341,9 @@ public final class ArMeasureActivity extends Activity {
                 objectProjected=project(frame,m,m.objects());
                 markerOverlay.postInvalidateOnAnimation();
                 String message=String.format(Locale.GERMANY,"AR-Aufmaß (Beta) | %d Punkte | %.2f m | %s",m.points().size(),m.horizontalLength(),m.isInterrupted()?"Tracking verloren – Neu":hitFailed?"Keine Fläche erkannt":frame.getCamera().getTrackingState()==TrackingState.TRACKING?"Tracking aktiv":"Tracking wartet");
-                if(!message.equals(previous)){previous=message;runOnUiThread(()->status.setText(message));}
+                if(m.scale()!=1)message+=String.format(Locale.GERMANY," | Korr.: %.2f m",m.correctedHorizontalLength());
+                final String displayMessage=message;
+                if(!message.equals(previous)){previous=message;runOnUiThread(()->status.setText(displayMessage));}
                 if(accept){
                     accept=false;
                     if(!m.isInterrupted() && m.points().size()>=2 && m.horizontalLength()>0){
