@@ -14,9 +14,30 @@ final class FillSectionCodec {
   for(SteppedTrenchGeometry.Sole candidate:geometry.soles)if(candidate.id.equals(soleId)){sole=candidate;break;}
   if(sole==null)throw new IllegalArgumentException("Grabensohle fehlt");
   JSONObject stored=row.optJSONObject(SOLE_KEY);
-  if(stored!=null&&stored.has(soleId))return FillLayerOrder.resolve(read(new JSONObject().put(KEY,stored.getJSONArray(soleId))),sole.depth);
-  if(geometry.soles.size()==1)return FillLayerOrder.resolve(read(row),sole.depth);
+  if(stored!=null&&stored.has(soleId))return resolveForSole(row,geometry,sole,read(new JSONObject().put(KEY,stored.getJSONArray(soleId))));
+  if(geometry.soles.size()==1)return resolveForSole(row,geometry,sole,read(row));
   return Collections.emptyList();
+ }
+ /** Standard sand cover follows the highest pipe crown; manual layers retain their thickness. */
+ static List<FillLayerOrder.Layer> resolveForSole(JSONObject row,SteppedTrenchGeometry geometry,SteppedTrenchGeometry.Sole sole,List<FillLayerOrder.Layer> source)throws JSONException{
+  int index=geometry.soles.indexOf(sole);
+  double left=-geometry.bottomWidth()/2+geometry.soleStart(index),right=left+sole.width;
+  double crown=0;
+  for(PipeLayout.Pipe pipe:PipeLayoutStore.decode(row.getJSONArray("pipes").toString())){
+   boolean belongs=pipe.soleId!=null?sole.id.equals(pipe.soleId):pipe.offset>=left&&(index==geometry.soles.size()-1?pipe.offset<=right:pipe.offset<right);
+   if(belongs)crown=Math.max(crown,sole.depth-geometry.maxDepth()+pipe.bedding+pipe.diameter);
+  }
+  List<FillLayerOrder.Layer> updated=new ArrayList<>();
+  double below=0;
+  for(FillLayerOrder.Layer layer:source){
+   if("sandCoverAuto".equals(layer.id)){
+    double h=crown>0?Math.max(0,crown+.30-below):0;
+    layer=new FillLayerOrder.Layer(layer.id,layer.material,h,false);
+   }
+   updated.add(layer);
+   if(!layer.automatic)below+=layer.thickness;
+  }
+  return FillLayerOrder.resolve(updated,sole.depth);
  }
  static JSONArray applySoles(JSONArray rows,Map<Integer,Map<String,List<FillLayerOrder.Layer>>> templates)throws JSONException{
   if(templates.isEmpty())throw new IllegalArgumentException("Keine Grabensohlen ausgewählt");
@@ -32,7 +53,7 @@ final class FillSectionCodec {
     SteppedTrenchGeometry.Sole sole=null;
     for(SteppedTrenchGeometry.Sole candidate:geometry.soles)if(candidate.id.equals(entry.getKey())){sole=candidate;break;}
     if(sole==null)throw new IllegalArgumentException("Grabensohle fehlt: "+entry.getKey());
-    List<FillLayerOrder.Layer> resolved=FillLayerOrder.resolve(entry.getValue(),sole.depth);
+    List<FillLayerOrder.Layer> resolved=resolveForSole(row,geometry,sole,entry.getValue());
     stored.put(sole.id,encode(resolved));
     if(geometry.soles.size()==1)row.put(KEY,encode(resolved));
    }
@@ -58,7 +79,7 @@ final class FillSectionCodec {
    else row.remove(KEY);
   }else if(row.has(KEY)){
    if(geometry.soles.size()!=1)throw new IllegalArgumentException("Schichtaufbau vor Änderung der Sohlenanzahl zuordnen.");
-   row.put(KEY,encode(FillLayerOrder.resolve(read(row),geometry.soles.get(0).depth)));
+   row.put(KEY,encode(resolveForSole(row,geometry,geometry.soles.get(0),read(row))));
   }
  }
  static JSONArray encode(List<FillLayerOrder.Layer> layers)throws JSONException{
