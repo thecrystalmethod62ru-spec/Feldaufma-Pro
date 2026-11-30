@@ -19,6 +19,19 @@ final class ArMeasure {
     }
     private final List<Point> points = new ArrayList<>();
     private boolean interrupted;
+    private final List<Point> helpers = new ArrayList<>();
+    void addHelper(Point point, boolean tracking) {
+        if (!tracking || interrupted) throw new IllegalStateException("AR-Tracking unterbrochen");
+        if (point == null) throw new IllegalArgumentException("Punkt fehlt");
+        helpers.add(point);
+    }
+    List<Point> helpers() { return Collections.unmodifiableList(new ArrayList<>(helpers)); }
+    boolean removeHelper(int index) {
+        if(index<0 || index>=helpers.size()) return false;
+        helpers.remove(index); return true;
+    }
+    void clearHelpers() { helpers.clear(); }
+    boolean hasObservations() { return !points.isEmpty() || !helpers.isEmpty(); }
     void add(Point point, boolean tracking) {
         if (!tracking || interrupted) throw new IllegalStateException("AR-Tracking unterbrochen");
         if (point == null) throw new IllegalArgumentException("Punkt fehlt");
@@ -26,7 +39,7 @@ final class ArMeasure {
     }
     void trackingLost() { interrupted=true; }
     boolean isInterrupted() { return interrupted; }
-    void reset() { points.clear(); interrupted=false; }
+    void reset() { points.clear(); helpers.clear(); interrupted=false; }
     boolean undo() {
         if (points.isEmpty()) return false;
         points.remove(points.size()-1); return true;
