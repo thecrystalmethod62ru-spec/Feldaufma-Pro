@@ -138,6 +138,7 @@ public final class PipeLayoutView extends View {
     }
     public void setLayoutData(List<PipeLayout.Pipe> pipes,double width,double depth){
         if(!Double.isFinite(width)||width<=0||!Double.isFinite(depth)||depth<=0)throw new IllegalArgumentException("Ungültige Grabenmaße");
+        if(selectedPipe>=0&&(selectedPipe>=pipes.size()||selectedPipe>=this.pipes.size()||!java.util.Objects.equals(this.pipes.get(selectedPipe).utilityId,pipes.get(selectedPipe).utilityId)||!this.pipes.get(selectedPipe).name.equals(pipes.get(selectedPipe).name)))selectedPipe=-1;
         this.pipes=new ArrayList<>(pipes);this.width=width;this.depth=depth;steppedProfile=null;fillLayers.clear();soleFillLayers.clear();invalidate();
     }
     /** Material names reflect the layers of this cross-section, not project defaults. */
@@ -429,8 +430,9 @@ public final class PipeLayoutView extends View {
             p.setStyle(Paint.Style.FILL);
             if(technicalSheet){p.setColor(0xff949d9d);p.setStrokeWidth(Math.max(.7f,density*.5f));float axis=Math.min(r*.55f,5*density);c.drawLine(x-axis,y,x+axis,y,p);c.drawLine(x,y-axis,x,y+axis,p);}
             drawUtilityProtection(c,pipe,x,y-r,density,trench);
-            String label=compactLabels&&!technicalSheet?utilityNumber(i):pipe.name+(pipe.fixed?" [fix]":"");
-            if(technicalSheet)annotations.leader(c,label,x+r,y,right+12*density,y-r-4*density,conflict?0xffff8a80:0xffeeeeee);
+            String label=compactLabels?utilityNumber(i):pipe.name+(pipe.fixed?" [fix]":"");
+            if(compactLabels)annotations.leader(c,label,x,y-r,x-p.measureText(label)/2,y-r-7*density,conflict?0xffff8a80:0xff28d5c7);
+            else if(technicalSheet)annotations.leader(c,label,x+r,y,right+12*density,y-r-4*density,conflict?0xffff8a80:0xffeeeeee);
             else annotations.drawLabel(c,label,x-p.measureText(label)/2,y-r-4,conflict?0xffff8a80:compactLabels?0xff28d5c7:0xffeeeeee);
         }
         // Dimension the selected pipe while dragging, or the only pipe in the section.
@@ -554,8 +556,9 @@ public final class PipeLayoutView extends View {
             float axis=radius*.8f;c.drawLine(px-axis,py,px+axis,py,p);c.drawLine(px,py-axis,px,py+axis,p);
             p.setStyle(Paint.Style.FILL);
             drawUtilityProtection(c,pipe,px,py-radius,density,outline);
-            String label=compactLabels&&!technicalSheet?utilityNumber(i):pipe.name;
-            annotations.drawLabel(c,label,px-p.measureText(label)/2,py-radius-3*density,conflict?0xffff8a80:compactLabels?0xff28d5c7:0xffeeeeee);
+            String label=compactLabels?utilityNumber(i):pipe.name;
+            if(compactLabels)annotations.leader(c,label,px,py-radius,px-p.measureText(label)/2,py-radius-7*density,conflict?0xffff8a80:0xff28d5c7);
+            else annotations.drawLabel(c,label,px-p.measureText(label)/2,py-radius-3*density,conflict?0xffff8a80:0xffeeeeee);
             if(compactLabels&&(i==selectedPipe||i==dragged)){
                 p.setStyle(Paint.Style.STROKE);p.setColor(0xff28d5c7);c.drawCircle(px,py,radius+4*density,p);p.setStyle(Paint.Style.FILL);
                 annotations.dimension(c,px,top,px,py-radius,g.maxDepth()-pipe.bedding-pipe.diameter);
