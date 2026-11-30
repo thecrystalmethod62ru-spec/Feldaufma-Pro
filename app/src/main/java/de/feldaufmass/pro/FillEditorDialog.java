@@ -14,7 +14,7 @@ final class FillEditorDialog {
   int found=-1;for(int i=rows.size()-1;i>=0;i--)if(rows.get(i).material.equals(material)){found=i;break;}
   if(found<0){show(context,initial,sole.depth,save);return;}
   final int index=found;FillLayerOrder.Layer original=rows.get(index);
-  LinearLayout body=new LinearLayout(context);body.setOrientation(1);body.setBackgroundColor(Color.BLACK);
+  LinearLayout body=new LinearLayout(context);body.setOrientation(1);body.setBackgroundColor(Color.TRANSPARENT);
   float density=context.getResources().getDisplayMetrics().density;int pad=Math.round(16*density);body.setPadding(pad,pad,pad,pad);
   TextView title=new TextView(context);title.setTextColor(0xff28d5c7);title.setText("Grabensohle "+(soleIndex+1)+" · "+original.material);body.addView(title);
   ArrayList<String> catalog=new ArrayList<>(Arrays.asList("Sand","Sandbettung","Kies","Schotter","Verfüllboden","Flüssigboden","Recyclingmaterial","Frostschutzmaterial"));
@@ -51,7 +51,7 @@ final class FillEditorDialog {
   picker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(android.widget.AdapterView<?> a,android.view.View v,int pos,long id){update.run();}public void onNothingSelected(android.widget.AdapterView<?> a){}});
   ScrollView scroll=new ScrollView(context);scroll.addView(body);
   AlertDialog dialog=new AlertDialog.Builder(context).setTitle("Material bearbeiten").setView(scroll).setNegativeButton("Abbrechen",null).setNeutralButton("Zurücksetzen",null).setPositiveButton("Übernehmen",null).create();
-  dialog.show();enabled.run();
+  dialog.show();CadPanels.styleAlert(dialog);enabled.run();
   dialog.getButton(-3).setOnClickListener(v->{picker.setSelection(catalog.indexOf(original.material));input.setText(String.format(Locale.GERMANY,"%.2f",original.thickness*100));automatic.setChecked(original.automatic);enabled.run();});
   dialog.getButton(-1).setOnClickListener(v->{try{save.save(proposed.get());dialog.dismiss();}catch(Exception ex){quantity.setText("Schichtaufbau prüfen: "+ex.getMessage());}});
  }
@@ -72,7 +72,7 @@ final class FillEditorDialog {
    body=new LinearLayout(c);body.setOrientation(1);body.setBackgroundColor(Color.BLACK);body.setPadding(dp(16),dp(10),dp(16),dp(10));
    summary=text("",13,0xff28d5c7);body.addView(summary);
    list=new LinearLayout(c);list.setOrientation(1);body.addView(list);
-   Button add=new Button(c);add.setAllCaps(false);add.setText("+ Schicht hinzufügen");add.setTextColor(0xff28d5c7);add.setOnClickListener(v->addMaterial());body.addView(add);
+   Button add=new Button(c);add.setAllCaps(false);add.setText("+ Schicht hinzufügen");CadPanels.frameless(add);add.setTextColor(0xff28d5c7);add.setOnClickListener(v->addMaterial());body.addView(add);
    scroll=new ScrollView(c);scroll.addView(body);
   }
   int dp(int n){return Math.round(n*context.getResources().getDisplayMetrics().density);}
@@ -103,6 +103,7 @@ final class FillEditorDialog {
    for(int i=rows.size()-1;i>=0;i--){
     final int index=i;FillLayerOrder.Layer layer=rows.get(i);
     LinearLayout row=new LinearLayout(context);row.setGravity(android.view.Gravity.CENTER_VERTICAL);row.setPadding(0,dp(5),0,dp(5));
+    ProfileHatchView hatch=new ProfileHatchView(context,ProfileMaterialRenderer.patternForMaterial(layer.material).ordinal());LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(dp(26),dp(13));hp.rightMargin=dp(8);row.addView(hatch,hp);
     LinearLayout labels=new LinearLayout(context);labels.setOrientation(1);
     TextView title=text(layer.material,13,0xff28d5c7);labels.addView(title);
     labels.addView(text(layer.automatic?"Automatisch":"sandCoverAuto".equals(layer.id)?"Automatisch · min. 30 cm":"Schichtdicke · cm",11,0xffaebfbe));row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
@@ -112,7 +113,7 @@ final class FillEditorDialog {
      row.addView(input,new LinearLayout.LayoutParams(dp(82),-2));inputs.put(layer.id,input);
      input.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){preview();}public void afterTextChanged(android.text.Editable e){}});
     }
-    Button more=new Button(context);more.setText("⋮");more.setTextColor(0xff28d5c7);more.setContentDescription(layer.material+" bearbeiten");more.setMinWidth(0);more.setMinimumWidth(0);more.setPadding(0,0,0,0);more.setOnClickListener(v->options(index));row.addView(more,new LinearLayout.LayoutParams(dp(40),dp(40)));
+    Button more=new Button(context);CadPanels.frameless(more);more.setText("⋮");more.setTextColor(0xff28d5c7);more.setContentDescription(layer.material+" bearbeiten");more.setMinWidth(0);more.setMinimumWidth(0);more.setPadding(0,0,0,0);more.setOnClickListener(v->options(index));row.addView(more,new LinearLayout.LayoutParams(dp(40),dp(40)));
     list.addView(row);ViewRule(list);
    }
    preview();
@@ -132,19 +133,19 @@ final class FillEditorDialog {
   void move(int from,int to){List<FillLayerOrder.Layer> next=FillLayerOrder.move(rows,from,to);rows.clear();rows.addAll(next);rebuild();}
   void chooseMaterial(java.util.function.Consumer<String> accept){
    String[] names={"Sand","Sandbettung","Sandabdeckung","Kies","Schotter","Verfüllboden","Flüssigboden","Recyclingmaterial","Frostschutzmaterial","Eigenes Material"};
-   new AlertDialog.Builder(context).setTitle("Material auswählen").setItems(names,(d,i)->{
+   CadPanels.choose(body,"Material auswählen",names,false,true,i->{
     if(i<names.length-1){accept.accept(names[i]);return;}
     EditText field=new EditText(context);field.setSingleLine(true);field.setHint("Materialbezeichnung");
     AlertDialog custom=new AlertDialog.Builder(context).setTitle("Eigenes Material").setView(field).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
-    custom.show();custom.getButton(-1).setOnClickListener(v->{String name=field.getText().toString().trim();if(name.isEmpty()){field.setError("Material eingeben");return;}accept.accept(name);custom.dismiss();});
-   }).setNegativeButton("Abbrechen",null).show();
+    custom.show();CadPanels.styleAlert(custom);custom.getButton(-1).setOnClickListener(v->{String name=field.getText().toString().trim();if(name.isEmpty()){field.setError("Material eingeben");return;}accept.accept(name);custom.dismiss();});
+   });
   }
   void addMaterial(){
    if(!capture())return;
    chooseMaterial(name->{
     EditText field=new EditText(context);field.setSingleLine(true);field.setInputType(8194);field.setText("10");
     AlertDialog add=new AlertDialog.Builder(context).setTitle(name+" · Schichtdicke (cm)").setView(field).setNegativeButton("Abbrechen",null).setPositiveButton("Hinzufügen",null).create();
-    add.show();add.getButton(-1).setOnClickListener(v->{try{
+    add.show();CadPanels.styleAlert(add);add.getButton(-1).setOnClickListener(v->{try{
      double h=Double.parseDouble(field.getText().toString().trim().replace(',','.'))/100;
      if(!Double.isFinite(h)||h<=0)throw new IllegalArgumentException();
      FillLayerOrder.Layer layer=new FillLayerOrder.Layer(java.util.UUID.randomUUID().toString(),name,h,false);
@@ -155,7 +156,7 @@ final class FillEditorDialog {
   }
   void show(){
    rebuild();dialog=new AlertDialog.Builder(context).setTitle("Grabenverfüllung").setView(scroll).setNegativeButton("Abbrechen",null).setPositiveButton("Weiter",null).create();
-   dialog.show();dialog.getButton(-1).setOnClickListener(v->{try{save.save(FillLayerOrder.resolve(read(),depth));dialog.dismiss();}catch(IllegalArgumentException|IllegalStateException ex){new AlertDialog.Builder(context).setTitle("Schichtaufbau prüfen").setMessage(ex.getMessage()).setPositiveButton("OK",null).show();}});
+   dialog.show();CadPanels.styleAlert(dialog);dialog.getButton(-1).setOnClickListener(v->{try{save.save(FillLayerOrder.resolve(read(),depth));dialog.dismiss();}catch(IllegalArgumentException|IllegalStateException ex){new AlertDialog.Builder(context).setTitle("Schichtaufbau prüfen").setMessage(ex.getMessage()).setPositiveButton("OK",null).show();}});
    if(preferred!=null)for(FillLayerOrder.Layer l:rows)if(preferred.equals(l.material)&&inputs.containsKey(l.id)){EditText field=inputs.get(l.id);field.requestFocus();field.selectAll();break;}
   }
  }
