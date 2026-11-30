@@ -18,6 +18,9 @@ public final class ArMeasureActivity extends Activity {
     private TextView status;
     private View markerOverlay;
     private volatile float[] projected = new float[0];
+    private volatile float[] helperProjected = new float[0], objectProjected = new float[0];
+    private volatile boolean helperCapture;
+    private volatile boolean showHelpers=true;
     private boolean installRequested;
     private volatile boolean active;
     private volatile boolean capture, undo, reset, accept;
@@ -52,12 +55,26 @@ public final class ArMeasureActivity extends Activity {
                     c.drawCircle(px,py,5*getResources().getDisplayMetrics().density,paint);
                     c.drawText("P"+(i/2+1),px+8,py-8,paint);
                 }
+                drawExtra(c,helperProjected,0xffeeb64e,"H",showHelpers);
+                drawExtra(c,objectProjected,0xffa99aff,"O",true);
                 float x=getWidth()/2f,y=getHeight()/2f,r=18*getResources().getDisplayMetrics().density;
                 paint.setColor(teal);paint.setStyle(android.graphics.Paint.Style.STROKE);
                 paint.setStrokeWidth(2*getResources().getDisplayMetrics().density);
                 c.drawCircle(x,y,r,paint);
                 c.drawLine(x-r*1.5f,y,x+r*1.5f,y,paint);
                 c.drawLine(x,y-r*1.5f,x,y+r*1.5f,paint);
+            }
+            private void drawExtra(android.graphics.Canvas c,float[] pts,int color,String prefix,boolean visible){
+                if(!visible)return;
+                paint.setColor(color);paint.setStyle(android.graphics.Paint.Style.STROKE);
+                for(int i=0;i<pts.length;i+=2){
+                    if(!Float.isFinite(pts[i])||!Float.isFinite(pts[i+1]))continue;
+                    float x=pts[i]*getWidth(),y=pts[i+1]*getHeight();
+                    c.drawCircle(x,y,7*getResources().getDisplayMetrics().density,paint);
+                    paint.setStyle(android.graphics.Paint.Style.FILL);
+                    c.drawText(prefix+(i/2+1),x+8,y-8,paint);
+                    paint.setStyle(android.graphics.Paint.Style.STROKE);
+                }
             }
         };
         reticle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -69,6 +86,11 @@ public final class ArMeasureActivity extends Activity {
         addButton(bar,"Punkt setzen",()->capture=true);
         addButton(bar,"Neu",()->reset=true);
         root.addView(bar);
+        LinearLayout helpers=new LinearLayout(this);
+        addButton(helpers,"Hilfspunkt setzen",()->helperCapture=true);
+        addButton(helpers,"Hilfspunkte",()->{showHelpers=!showHelpers;markerOverlay.invalidate();});
+        addButton(helpers,"Alle H löschen",()->{if(active)surface.queueEvent(()->controller.measurement().clearHelpers());});
+        root.addView(helpers);
         LinearLayout bottom=new LinearLayout(this);
         addButton(bottom,"Abbrechen",()->finish());
         addButton(bottom,"Aufmaß übernehmen",()->accept=true);
@@ -108,7 +130,7 @@ public final class ArMeasureActivity extends Activity {
     }
     @Override protected void onPause() {
         if(active) { active=false; surface.onPause(); controller.pause(); }
-        capture=undo=reset=accept=false;
+        capture=undo=reset=accept=helperCapture=false;
         super.onPause();
     }
     @Override public void onConfigurationChanged(android.content.res.Configuration config) {
@@ -126,8 +148,7 @@ public final class ArMeasureActivity extends Activity {
         private String previous="";
         public void onSurfaceCreated(GL10 gl,EGLConfig config) { texture=background.create(); }
         public void onSurfaceChanged(GL10 gl,int w,int h) { width=w;height=h;GLES20.glViewport(0,0,w,h); }
-        private void projectMarkers(Frame frame,ArMeasure m) {
-            java.util.List<ArMeasure.Point> points=m.points();
+        private float[] project(Frame frame,ArMeasure m,java.util.List<ArMeasure.Point> points) {
             float[] out=new float[points.size()*2];
             java.util.Arrays.fill(out,Float.NaN);
             if(!m.isInterrupted()&&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
@@ -144,8 +165,7 @@ public final class ArMeasureActivity extends Activity {
                     }
                 }
             }
-            projected=out;
-            markerOverlay.postInvalidateOnAnimation();
+            return out;
         }
         public void onDrawFrame(GL10 gl) {
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
@@ -159,7 +179,11 @@ public final class ArMeasureActivity extends Activity {
                 boolean hitFailed=false;
                 if(capture){capture=false;hitFailed=!controller.capture(frame,width/2f,height/2f);if(hitFailed)hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;else hitWarningUntil=0;}
                 hitFailed=android.os.SystemClock.elapsedRealtime()<hitWarningUntil;
-                projectMarkers(frame,m);
+                if(helperCapture){helperCapture=false;if(!controller.capture(frame,width/2f,height/2f,true))hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}
+                projected=project(frame,m,m.points());
+                helperProjected=project(frame,m,m.helpers());
+                objectProjected=project(frame,m,m.objects());
+                markerOverlay.postInvalidateOnAnimation();
                 String message=String.format(Locale.GERMANY,"AR-Aufmaß (Beta) | %d Punkte | %.2f m | %s",m.points().size(),m.horizontalLength(),m.isInterrupted()?"Tracking verloren – Neu":hitFailed?"Keine Fläche erkannt":frame.getCamera().getTrackingState()==TrackingState.TRACKING?"Tracking aktiv":"Tracking wartet");
                 if(!message.equals(previous)){previous=message;runOnUiThread(()->status.setText(message));}
                 if(accept){
