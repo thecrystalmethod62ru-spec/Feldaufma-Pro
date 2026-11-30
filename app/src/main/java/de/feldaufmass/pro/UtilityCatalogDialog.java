@@ -37,6 +37,12 @@ final class UtilityCatalogDialog {
   show(d);
  }
  void openPipes(){entries(false,false);}
+ void openFavoritePipes(){entries(false,true);}
+ void openFavoriteCables(){
+  LinearLayout body=panel();body.addView(text("Kabel · Favoriten",20,FG));ScrollView scroll=new ScrollView(context);LinearLayout rows=panel();scroll.addView(rows);body.addView(scroll,new LinearLayout.LayoutParams(-1,dp(340)));AlertDialog d=new AlertDialog.Builder(context).setView(body).setNegativeButton("Schließen",null).create();
+  for(CableCatalog.Entry e:cables.favorites())addRow(rows,e.label(),true,()->{d.dismiss();cableDiameter(e);},()->cables.toggleFavorite(e),true,()->{d.dismiss();openFavoriteCables();});
+  if(cables.favorites().isEmpty())rows.addView(text("Keine Favoriten",15,FG));show(d);
+ }
  void openCables(){cableGroups();}
  private void category(LinearLayout body,String title,boolean cable,Runnable action){
   LinearLayout row=new LinearLayout(context);row.setGravity(android.view.Gravity.CENTER_VERTICAL);
