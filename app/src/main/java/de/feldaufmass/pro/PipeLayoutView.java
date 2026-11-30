@@ -113,11 +113,7 @@ public final class PipeLayoutView extends View {
         fillLayers=new ArrayList<>(layers);invalidate();
     }
     private ProfileMaterialRenderer.Pattern fillPattern(String material){
-        String name=material.toLowerCase(java.util.Locale.ROOT);
-        if(name.contains("asphalt"))return ProfileMaterialRenderer.Pattern.ASPHALT;
-        if(name.contains("sand"))return ProfileMaterialRenderer.Pattern.SAND;
-        if(name.contains("schotter")||name.contains("kies")||name.contains("frostschutz")||name.contains("tragschicht"))return ProfileMaterialRenderer.Pattern.GRAVEL;
-        return ProfileMaterialRenderer.Pattern.BACKFILL;
+        return ProfileMaterialRenderer.patternForMaterial(material);
     }
     private void drawFillLayers(Canvas c,float left,float right,float bottom,float density){
         drawLayerStack(c,left,right,bottom,density,fillLayers,depth);
