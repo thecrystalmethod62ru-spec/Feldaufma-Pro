@@ -60,6 +60,13 @@ final class FillEditorDialog {
  static void show(Context context,List<FillLayerOrder.Layer> initial,double depth,String preferredMaterial,Save save){
   new StackEditor(context,initial,depth,preferredMaterial,save).show();
  }
+ static void showEmbedded(Context context,ProfilePageLayout layout,List<FillLayerOrder.Layer> initial,double depth,Save save){
+  StackEditor editor=new StackEditor(context,initial,depth,null,save);
+  editor.rebuild();
+  if(layout==null||!layout.showFillEditor(editor.body,()->save.save(FillLayerOrder.resolve(editor.read(),depth)))){
+   editor.show();
+  }
+ }
  private static final class StackEditor {
   final Context context;final double depth;final Save save;final String preferred;
   final List<FillLayerOrder.Layer> rows=new ArrayList<>();
@@ -73,7 +80,7 @@ final class FillEditorDialog {
    summary=text("",13,0xff28d5c7);body.addView(summary);
    list=new LinearLayout(c);list.setOrientation(1);body.addView(list);
    Button add=new Button(c);add.setAllCaps(false);add.setText("+ Schicht hinzufügen");CadPanels.frameless(add);add.setTextColor(0xff28d5c7);add.setOnClickListener(v->addMaterial());body.addView(add);
-   scroll=new ScrollView(c);scroll.addView(body);
+   scroll=new ScrollView(c);
   }
   int dp(int n){return Math.round(n*context.getResources().getDisplayMetrics().density);}
   TextView text(String value,int size,int color){TextView t=new TextView(context);t.setText(value);t.setTextSize(size);t.setTextColor(color);return t;}
@@ -128,7 +135,7 @@ final class FillEditorDialog {
    if(l.automatic){labels.add("Feste Schichtdicke");actions.add(()->{try{double h=FillLayerOrder.resolve(rows,depth).get(index).thickness;rows.set(index,new FillLayerOrder.Layer(l.id,l.material,h,false));rebuild();}catch(IllegalArgumentException ex){preview();}});}
    else if(!"sandCoverAuto".equals(l.id)&&rows.stream().noneMatch(x->x.automatic)){labels.add("Resthöhe automatisch");actions.add(()->{rows.set(index,new FillLayerOrder.Layer(l.id,l.material,0,true));rebuild();});}
    labels.add("Schicht entfernen");actions.add(()->{rows.remove(index);rebuild();});
-   new AlertDialog.Builder(context).setTitle(l.material).setItems(labels.toArray(new String[0]),(d,n)->actions.get(n).run()).setNegativeButton("Abbrechen",null).show();
+   CadPanels.choose(body,l.material,labels.toArray(new String[0]),false,false,n->actions.get(n).run());
   }
   void move(int from,int to){List<FillLayerOrder.Layer> next=FillLayerOrder.move(rows,from,to);rows.clear();rows.addAll(next);rebuild();}
   void chooseMaterial(java.util.function.Consumer<String> accept){
@@ -155,7 +162,7 @@ final class FillEditorDialog {
    });
   }
   void show(){
-   rebuild();dialog=new AlertDialog.Builder(context).setTitle("Grabenverfüllung").setView(scroll).setNegativeButton("Abbrechen",null).setPositiveButton("Weiter",null).create();
+   rebuild();if(body.getParent()==null)scroll.addView(body);dialog=new AlertDialog.Builder(context).setTitle("Grabenverfüllung").setView(scroll).setNegativeButton("Abbrechen",null).setPositiveButton("Weiter",null).create();
    dialog.show();CadPanels.styleAlert(dialog);dialog.getButton(-1).setOnClickListener(v->{try{save.save(FillLayerOrder.resolve(read(),depth));dialog.dismiss();}catch(IllegalArgumentException|IllegalStateException ex){new AlertDialog.Builder(context).setTitle("Schichtaufbau prüfen").setMessage(ex.getMessage()).setPositiveButton("OK",null).show();}});
    if(preferred!=null)for(FillLayerOrder.Layer l:rows)if(preferred.equals(l.material)&&inputs.containsKey(l.id)){EditText field=inputs.get(l.id);field.requestFocus();field.selectAll();break;}
   }
