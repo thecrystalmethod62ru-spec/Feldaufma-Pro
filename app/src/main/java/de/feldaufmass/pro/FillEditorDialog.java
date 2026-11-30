@@ -105,8 +105,8 @@ final class FillEditorDialog {
     LinearLayout row=new LinearLayout(context);row.setGravity(android.view.Gravity.CENTER_VERTICAL);row.setPadding(0,dp(5),0,dp(5));
     LinearLayout labels=new LinearLayout(context);labels.setOrientation(1);
     TextView title=text(layer.material,13,0xff28d5c7);labels.addView(title);
-    labels.addView(text(layer.automatic?"Automatisch":"Schichtdicke · cm",11,0xffaebfbe));row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
-    if(layer.automatic){TextView value=text(cm(layer.thickness)+" cm",13,Color.WHITE);autoValues.put(layer.id,value);row.addView(value,new LinearLayout.LayoutParams(dp(82),-2));}
+    labels.addView(text(layer.automatic?"Automatisch":"sandCoverAuto".equals(layer.id)?"Automatisch · min. 30 cm":"Schichtdicke · cm",11,0xffaebfbe));row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+    if(layer.automatic||"sandCoverAuto".equals(layer.id)){TextView value=text(cm(layer.thickness)+" cm",13,Color.WHITE);autoValues.put(layer.id,value);row.addView(value,new LinearLayout.LayoutParams(dp(82),-2));}
     else{
      EditText input=new EditText(context);input.setSingleLine(true);input.setTextSize(13);input.setTextColor(Color.WHITE);input.setInputType(8194);input.setText(cm(layer.thickness));input.setSelectAllOnFocus(true);
      row.addView(input,new LinearLayout.LayoutParams(dp(82),-2));inputs.put(layer.id,input);
@@ -123,9 +123,9 @@ final class FillEditorDialog {
    FillLayerOrder.Layer l=rows.get(index);List<String> labels=new ArrayList<>();List<Runnable> actions=new ArrayList<>();
    if(index+1<rows.size()){labels.add("Nach oben verschieben");actions.add(()->move(index,index+1));}
    if(index>0){labels.add("Nach unten verschieben");actions.add(()->move(index,index-1));}
-   labels.add("Material ändern");actions.add(()->chooseMaterial(name->{rows.set(index,new FillLayerOrder.Layer(l.id,name,l.thickness,l.automatic));rebuild();}));
+   labels.add("Material ändern");actions.add(()->chooseMaterial(name->{rows.set(index,new FillLayerOrder.Layer("sandCoverAuto".equals(l.id)&&!name.equals(l.material)?java.util.UUID.randomUUID().toString():l.id,name,l.thickness,l.automatic));rebuild();}));
    if(l.automatic){labels.add("Feste Schichtdicke");actions.add(()->{try{double h=FillLayerOrder.resolve(rows,depth).get(index).thickness;rows.set(index,new FillLayerOrder.Layer(l.id,l.material,h,false));rebuild();}catch(IllegalArgumentException ex){preview();}});}
-   else if(rows.stream().noneMatch(x->x.automatic)){labels.add("Resthöhe automatisch");actions.add(()->{rows.set(index,new FillLayerOrder.Layer(l.id,l.material,0,true));rebuild();});}
+   else if(!"sandCoverAuto".equals(l.id)&&rows.stream().noneMatch(x->x.automatic)){labels.add("Resthöhe automatisch");actions.add(()->{rows.set(index,new FillLayerOrder.Layer(l.id,l.material,0,true));rebuild();});}
    labels.add("Schicht entfernen");actions.add(()->{rows.remove(index);rebuild();});
    new AlertDialog.Builder(context).setTitle(l.material).setItems(labels.toArray(new String[0]),(d,n)->actions.get(n).run()).setNegativeButton("Abbrechen",null).show();
   }
