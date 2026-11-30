@@ -1314,6 +1314,24 @@ public class MainActivity extends Activity {
   b.setSelected(selected);
  }
  /** Shared borderless toolbar style; leaves icon bounds, text size and layout intact. */
+ void styleProfileAssistant(Button button){
+  styleFramelessTool(button,true);
+  android.graphics.drawable.Drawable surface=new android.graphics.drawable.Drawable(){
+   final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+   @Override public void draw(Canvas canvas){
+    float x=getBounds().exactCenterX(),y=getBounds().top+button.getPaddingTop()+dp(21);
+    float radius=dp(30);
+    paint.setShader(new android.graphics.RadialGradient(x,y,radius,new int[]{0x6628d5c7,0x3828d5c7,0x0028d5c7},new float[]{0f,.6f,1f},android.graphics.Shader.TileMode.CLAMP));
+    canvas.drawCircle(x,y,radius,paint);paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setColor(0xff091e20);canvas.drawCircle(x,y,dp(21),paint);
+    paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1));paint.setColor(0xff28d5c7);canvas.drawCircle(x,y,dp(21),paint);paint.setStyle(Paint.Style.FILL);
+   }
+   @Override public void setAlpha(int alpha){paint.setAlpha(alpha);}
+   @Override public void setColorFilter(android.graphics.ColorFilter filter){paint.setColorFilter(filter);}
+   @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+  };
+  button.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3828d5c7),surface,new android.graphics.drawable.ColorDrawable(Color.WHITE)));
+  android.graphics.drawable.Drawable micIcon=button.getCompoundDrawables()[1];if(micIcon!=null){micIcon.setBounds(0,0,dp(25),dp(42));button.setCompoundDrawables(null,micIcon,null,null);}
+ }
  void styleFramelessTool(Button b,boolean active){
   b.setBackgroundTintList(null);
   // Keep the tool surface black; highlight only the icon with a soft radial glow.
@@ -1562,6 +1580,30 @@ public class MainActivity extends Activity {
   Button portraitSave=new Button(this);styleEditorButton(portraitSave,true);compactToolIcon(portraitSave,"","save");portraitSave.setContentDescription("Speichern");header.addView(portraitSave,new LinearLayout.LayoutParams(dp(40),dp(40)));portraitSave.setOnClickListener(v->save.performClick());
   portraitSave.setVisibility(View.GONE);
   Button portraitAssistant=new Button(this);styleEditorButton(portraitAssistant,false);compactToolIcon(portraitAssistant,"","mic");portraitAssistant.setContentDescription("Assistent");header.addView(portraitAssistant,new LinearLayout.LayoutParams(dp(40),dp(40)));portraitAssistant.setOnClickListener(v->assistantTool.performClick());portraitAssistant.setVisibility(View.GONE);
+  java.util.function.Consumer<Boolean> configureProfileToolbar=profile->{
+   boolean wide=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+   tools.removeView(assistantTool);tools.addView(assistantTool,profile?tools.indexOfChild(docsTool):tools.indexOfChild(save),new LinearLayout.LayoutParams(0,dp(64),1));
+   for(Button b:modeTools)b.setVisibility(profile?View.GONE:View.VISIBLE);
+   favoriteTool.setVisibility(profile?View.VISIBLE:View.GONE);
+   assistantTool.setVisibility(profile||wide?View.VISIBLE:View.GONE);save.setVisibility(profile||wide?View.VISIBLE:View.GONE);
+   portraitAssistant.setVisibility(!profile&&!wide?View.VISIBLE:View.GONE);portraitSave.setVisibility(!profile&&!wide?View.VISIBLE:View.GONE);
+   if(profile){
+    buildTool.setText("Leitungsbau");docsTool.setText("Unterlagen");
+    for(Button b:new Button[]{favoriteTool,buildTool,assistantTool,docsTool,save}){
+     LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(68),1);lp.setMargins(dp(2),dp(1),dp(2),dp(1));b.setLayoutParams(lp);
+     b.setPadding(dp(2),dp(3),dp(2),dp(2));b.setTextSize(10);b.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+     android.graphics.drawable.Drawable icon=b.getCompoundDrawables()[1];if(icon!=null){int size=dp(b==assistantTool?42:25);icon.setBounds(0,0,size,size);b.setCompoundDrawables(null,icon,null,null);}
+    }
+    styleProfileAssistant(assistantTool);
+   }else{
+    buildTool.setText(wide?"Leitungsbau ▾":"Leitungen &\\nFormstücke");docsTool.setText(wide?"Unterlagen ▾":"Schachtscheine\\n& Unterlagen");
+    styleFramelessTool(assistantTool,false);
+    for(Button b:new Button[]{selectTool,drawTool,editTool,measureList,favoriteTool,buildTool,docsTool,assistantTool,save}){
+     LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(wide?54:64),(b==buildTool||b==docsTool)?(wide?1.6f:1.35f):1);lp.setMargins(dp(2),dp(1),dp(2),dp(1));b.setLayoutParams(lp);b.setPadding(dp(4),dp(2),dp(4),dp(2));b.setTextSize(wide?12:10);
+     android.graphics.drawable.Drawable icon=b.getCompoundDrawables()[1];if(icon!=null){icon.setBounds(0,0,dp(20),dp(20));b.setCompoundDrawables(null,icon,null,null);}
+    }
+   }
+  };
   Button canvasToggle=new Button(this);canvasToggle.setText("⛶");canvasToggle.setContentDescription("Zeichenfläche maximieren");styleEditorButton(canvasToggle,false);
   compactToolIcon(canvasToggle,"","view");canvasToggle.setContentDescription("Zeichenfläche maximieren");header.addView(canvasToggle,new LinearLayout.LayoutParams(dp(44),dp(48)));
   android.widget.FrameLayout canvasFrame=new android.widget.FrameLayout(this);
@@ -1622,6 +1664,7 @@ public class MainActivity extends Activity {
    docsTool.setText(landscape?"Unterlagen ▾":"Schachtscheine\n& Unterlagen");
    for(int k=0;k<tools.getChildCount();k++){View tool=tools.getChildAt(k);if(tool instanceof Button){Button button=(Button)tool;button.setMinHeight(dp(52));button.setMinimumHeight(dp(52));button.setPadding(dp(4),dp(2),dp(4),dp(2));button.setSingleLine(false);button.setMaxLines(2);button.setTextSize(landscape?12:10);button.setAllCaps(false);button.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);button.setIncludeFontPadding(false);button.setCompoundDrawablePadding(dp(2));android.graphics.drawable.Drawable toolIcon=button.getCompoundDrawables()[1];if(toolIcon!=null){toolIcon.setBounds(0,0,dp(20),dp(20));button.setCompoundDrawables(null,toolIcon,null,null);}}LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(landscape?54:64),(tool==buildTool||tool==docsTool)?(landscape?1.6f:1.35f):1);lp.setMargins(dp(2),dp(1),dp(2),dp(1));tool.setLayoutParams(lp);}
    if(!landscape)portraitUi.configureToolbar(tools,modeTools,buildTool,docsTool);else tools.setPadding(dp(6),dp(3),dp(6),dp(3));
+   configureProfileToolbar.accept(favoriteTool.getVisibility()==View.VISIBLE);
    root.addView(tools,new LinearLayout.LayoutParams(-1,-2));
    workspace.setPadding(dp(3),dp(3),dp(3),dp(3));workspace.setOrientation(landscape?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);drawingColumn.setLayoutParams(landscape?new LinearLayout.LayoutParams(0,-1,1):new LinearLayout.LayoutParams(-1,0,1));sectionStrip.setLayoutParams(landscape?new LinearLayout.LayoutParams(Math.max(dp(190),(rr-l)*23/100),-1):new LinearLayout.LayoutParams(-1,-2));if(sectionStrip.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)sectionStrip.getParent()).removeView(sectionStrip);workspace.removeView(portraitPanels);if(landscape)workspace.addView(sectionStrip);else{workspace.addView(portraitPanels,new LinearLayout.LayoutParams(-1,portraitUi.panelHeight(bb-t)));portraitPanels.addView(sectionStrip,new LinearLayout.LayoutParams(0,-1,1));}boolean layersWereVisible=layerPanel.getVisibility()==View.VISIBLE;if(layerPanel.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)layerPanel.getParent()).removeView(layerPanel);if(landscape){workspace.addView(layerPanel,0,new LinearLayout.LayoutParams(Math.max(dp(140),(rr-l)*19/100),-1));layerPanel.setVisibility(sectionStrip.getVisibility()==View.VISIBLE?View.VISIBLE:View.GONE);}else{portraitPanels.addView(layerPanel,0,portraitUi.leftPanelParams());layerPanel.setVisibility(sectionStrip.getVisibility());}{sectionScroll.removeView(sectionCards);sectionStrip.removeView(sectionScroll);if(sectionCards.getParent()==verticalSections)verticalSections.removeView(sectionCards);sectionStrip.removeView(verticalSections);sectionCards.setOrientation(LinearLayout.VERTICAL);verticalSections.addView(sectionCards);sectionStrip.addView(verticalSections,2,new LinearLayout.LayoutParams(-1,0,1));}sectionScroll.setVisibility(View.GONE);verticalSections.setVisibility(!sectionsCollapsed[0]?View.VISIBLE:View.GONE);portraitPanels.setVisibility(sectionStrip.getVisibility());rotateScreen.bringToFront();refreshSections.run();});
   LinearLayout floatingProfile=new LinearLayout(this);floatingProfile.setOrientation(1);floatingProfile.setPadding(dp(6),dp(4),dp(6),dp(4));floatingProfile.setBackground(WorkspaceStyle.panelGlow(this));
@@ -2115,15 +2158,15 @@ public class MainActivity extends Activity {
    if(range==null){notice("Bitte zuerst einen vermessenen Abschnitt auswählen.");return;}
    profileUtilityPicker.open(index==2,true,chosen,range,0,Math.min(fullCross.profileDepth()/2,.20));
   }));
-  drawingTab.setOnClickListener(v->{editTool.setVisibility(View.VISIBLE);measureList.setVisibility(View.VISIBLE);favoriteTool.setVisibility(View.GONE);canvasFrame.setForeground(drawingBorder);profilePage.setVisibility(View.GONE);route.setVisibility(View.VISIBLE);sectionStrip.setVisibility(View.VISIBLE);floatingProfile.setVisibility(View.GONE);layerPanel.setVisibility(View.VISIBLE);portraitPanels.setVisibility(View.VISIBLE);rotateScreen.setVisibility(View.VISIBLE);rotateScreen.bringToFront();controls.setVisibility(View.GONE);historyBar.setVisibility(View.GONE);tools.setVisibility(View.VISIBLE);styleEditorButton(drawingTab,true);styleEditorButton(profileTab,false);normalizeViewTabs.run();});
-  profileTab.setOnClickListener(v->{editTool.setVisibility(View.GONE);measureList.setVisibility(View.GONE);favoriteTool.setVisibility(View.VISIBLE);canvasFrame.setForeground(null);portraitPanels.setVisibility(View.GONE);layerPanel.setVisibility(View.GONE);sectionStrip.setVisibility(View.GONE);route.setVisibility(View.GONE);floatingProfile.setVisibility(View.GONE);controls.setVisibility(View.GONE);historyBar.setVisibility(View.GONE);tools.setVisibility(View.VISIBLE);profilePage.setVisibility(View.VISIBLE);profileInfoScroll.scrollTo(0,0);profilePage.bringToFront();rotateScreen.setVisibility(View.GONE);profilePage.requestLayout();canvasFrame.requestLayout();styleEditorButton(drawingTab,false);styleEditorButton(profileTab,true);normalizeViewTabs.run();refreshFullProfile.run();});
+  drawingTab.setOnClickListener(v->{configureProfileToolbar.accept(false);canvasFrame.setForeground(drawingBorder);profilePage.setVisibility(View.GONE);route.setVisibility(View.VISIBLE);sectionStrip.setVisibility(View.VISIBLE);floatingProfile.setVisibility(View.GONE);layerPanel.setVisibility(View.VISIBLE);portraitPanels.setVisibility(View.VISIBLE);rotateScreen.setVisibility(View.VISIBLE);rotateScreen.bringToFront();controls.setVisibility(View.GONE);historyBar.setVisibility(View.GONE);tools.setVisibility(View.VISIBLE);styleEditorButton(drawingTab,true);styleEditorButton(profileTab,false);normalizeViewTabs.run();});
+  profileTab.setOnClickListener(v->{configureProfileToolbar.accept(true);canvasFrame.setForeground(null);portraitPanels.setVisibility(View.GONE);layerPanel.setVisibility(View.GONE);sectionStrip.setVisibility(View.GONE);route.setVisibility(View.GONE);floatingProfile.setVisibility(View.GONE);controls.setVisibility(View.GONE);historyBar.setVisibility(View.GONE);tools.setVisibility(View.VISIBLE);profilePage.setVisibility(View.VISIBLE);profileInfoScroll.scrollTo(0,0);profilePage.bringToFront();rotateScreen.setVisibility(View.GONE);profilePage.requestLayout();canvasFrame.requestLayout();styleEditorButton(drawingTab,false);styleEditorButton(profileTab,true);normalizeViewTabs.run();refreshFullProfile.run();});
   sectionPosition.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){if(profilePage.getVisibility()==View.VISIBLE)refreshFullProfile.run();}public void afterTextChanged(android.text.Editable e){}});
   Button restoreTools=new Button(this);restoreTools.setText("☰");restoreTools.setContentDescription("Werkzeuge anzeigen");styleEditorButton(restoreTools,false);
   android.widget.FrameLayout.LayoutParams floating=new android.widget.FrameLayout.LayoutParams(dp(44),dp(44),Gravity.TOP|Gravity.LEFT);floating.setMargins(dp(4),dp(4),dp(4),dp(4));canvasFrame.addView(restoreTools,floating);restoreTools.setVisibility(View.GONE);
   Button floatingSave=new Button(this);floatingSave.setAllCaps(false);floatingSave.setText("Speichern");styleEditorButton(floatingSave,true);compactToolIcon(floatingSave,"Speichern","save");
   android.widget.FrameLayout.LayoutParams floatingSaveParams=new android.widget.FrameLayout.LayoutParams(dp(88),dp(54),Gravity.BOTTOM|Gravity.RIGHT);floatingSaveParams.setMargins(dp(8),dp(8),dp(8),dp(8));canvasFrame.addView(floatingSave,floatingSaveParams);floatingSave.setVisibility(View.GONE);
   floatingSave.setOnClickListener(v->save.performClick());
-  canvasToggle.setOnClickListener(v->{immersive[0]=true;if(full.getWindow()!=null)androidx.core.view.WindowCompat.getInsetsController(full.getWindow(),root).hide(androidx.core.view.WindowInsetsCompat.Type.systemBars());layerPanel.setVisibility(profilePage.getVisibility()!=View.VISIBLE?View.VISIBLE:View.GONE);portraitPanels.setVisibility(profilePage.getVisibility()!=View.VISIBLE?View.VISIBLE:View.GONE);rotateScreen.bringToFront();for(View bar:new View[]{controls,historyBar})bar.setVisibility(View.GONE);headerBlock.setVisibility(View.VISIBLE);save.setVisibility(landscapeSections[0]?View.VISIBLE:View.GONE);viewTabs.setVisibility(View.VISIBLE);sectionStrip.setVisibility(profilePage.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);tools.setVisibility(profilePage.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);restoreTools.setVisibility(View.VISIBLE);floatingSave.setVisibility(View.GONE);restoreTools.bringToFront();rotateScreen.bringToFront();});
+  canvasToggle.setOnClickListener(v->{immersive[0]=true;if(full.getWindow()!=null)androidx.core.view.WindowCompat.getInsetsController(full.getWindow(),root).hide(androidx.core.view.WindowInsetsCompat.Type.systemBars());layerPanel.setVisibility(profilePage.getVisibility()!=View.VISIBLE?View.VISIBLE:View.GONE);portraitPanels.setVisibility(profilePage.getVisibility()!=View.VISIBLE?View.VISIBLE:View.GONE);rotateScreen.bringToFront();for(View bar:new View[]{controls,historyBar})bar.setVisibility(View.GONE);headerBlock.setVisibility(View.VISIBLE);save.setVisibility(profilePage.getVisibility()==View.VISIBLE||landscapeSections[0]?View.VISIBLE:View.GONE);viewTabs.setVisibility(View.VISIBLE);sectionStrip.setVisibility(profilePage.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);tools.setVisibility(profilePage.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);restoreTools.setVisibility(View.VISIBLE);floatingSave.setVisibility(View.GONE);restoreTools.bringToFront();rotateScreen.bringToFront();});
   restoreTools.setOnTouchListener(new View.OnTouchListener(){
    float startX,startY,baseX,baseY;boolean moved;
    public boolean onTouch(View v,android.view.MotionEvent e){
@@ -2139,7 +2182,7 @@ public class MainActivity extends Activity {
    }
   });
   canvasFrame.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(restoreTools.getVisibility()==View.VISIBLE){restoreTools.setX(Math.max(0,Math.min(canvasFrame.getWidth()-restoreTools.getWidth(),restoreTools.getX())));restoreTools.setY(Math.max(0,Math.min(canvasFrame.getHeight()-restoreTools.getHeight(),restoreTools.getY())));}});
-  restoreTools.setOnClickListener(v->{immersive[0]=immersiveInitially;if(!immersive[0]&&full.getWindow()!=null)androidx.core.view.WindowCompat.getInsetsController(full.getWindow(),root).show(androidx.core.view.WindowInsetsCompat.Type.systemBars());for(View bar:new View[]{headerBlock,viewTabs,sectionStrip})bar.setVisibility(View.VISIBLE);save.setVisibility(landscapeSections[0]?View.VISIBLE:View.GONE);tools.setVisibility(View.VISIBLE);if(profilePage.getVisibility()!=View.VISIBLE){layerPanel.setVisibility(View.VISIBLE);portraitPanels.setVisibility(View.VISIBLE);}else{sectionStrip.setVisibility(View.GONE);portraitPanels.setVisibility(View.GONE);}rotateScreen.bringToFront();restoreTools.setVisibility(View.GONE);floatingSave.setVisibility(View.GONE);});
+  restoreTools.setOnClickListener(v->{immersive[0]=immersiveInitially;if(!immersive[0]&&full.getWindow()!=null)androidx.core.view.WindowCompat.getInsetsController(full.getWindow(),root).show(androidx.core.view.WindowInsetsCompat.Type.systemBars());for(View bar:new View[]{headerBlock,viewTabs,sectionStrip})bar.setVisibility(View.VISIBLE);save.setVisibility(profilePage.getVisibility()==View.VISIBLE||landscapeSections[0]?View.VISIBLE:View.GONE);tools.setVisibility(View.VISIBLE);if(profilePage.getVisibility()!=View.VISIBLE){layerPanel.setVisibility(View.VISIBLE);portraitPanels.setVisibility(View.VISIBLE);}else{sectionStrip.setVisibility(View.GONE);portraitPanels.setVisibility(View.GONE);}rotateScreen.bringToFront();restoreTools.setVisibility(View.GONE);floatingSave.setVisibility(View.GONE);});
   full.setContentView(root);
   final java.util.function.Consumer<Runnable> priorPointAction=route.savedPointAction;
   route.savedPointAction=destination->new android.app.AlertDialog.Builder(this).setTitle("Zeichnung speichern").setMessage("Für Foto oder GPS wird die aktuelle Zeichnung zuerst gespeichert.").setNegativeButton("Abbrechen",null).setPositiveButton("Speichern und öffnen",(dialog,which)->{if(!editor.isShowing())return;editor.getButton(-1).performClick();if(!editor.isShowing()){full.dismiss();new android.os.Handler(android.os.Looper.getMainLooper()).post(destination);}}).show();
