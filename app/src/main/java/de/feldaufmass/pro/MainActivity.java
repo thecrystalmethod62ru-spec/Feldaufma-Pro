@@ -8111,7 +8111,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
       initial.add(new FillLayerOrder.Layer("fill","Verfüllboden",0,true));
       initial=FillLayerOrder.resolve(initial,sole.depth);
      }
-     FillEditorDialog.show(this,initial,sole.depth,preferredMaterial,layers->FillScopeDialog.show(this,selected,labels,(scope,targets)->{
+     FillEditorDialog.Save saveLayers=layers->FillScopeDialog.show(this,selected,labels,(scope,targets)->{
       try{
        java.util.Map<Integer,java.util.Map<String,java.util.List<FillLayerOrder.Layer>>> batch=new java.util.LinkedHashMap<>();
        for(String target:targets){
@@ -8125,7 +8125,9 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        store.saveSoleFillLayers(batch,snapshot);
        refresh.run();floating.run();route.invalidate();refreshMainQuantities();notice("Grabenverfüllung gespeichert.");
       }catch(org.json.JSONException ex){throw new IllegalStateException("Schichtaufbau konnte nicht gespeichert werden",ex);}
-     }));
+     });
+     if(preferredMaterial!=null)FillEditorDialog.showMaterial(this,initial,geometry,soleIndex,range[1]-range[0],preferredMaterial,saveLayers);
+     else FillEditorDialog.show(this,initial,sole.depth,saveLayers);
     }catch(Exception ex){notice("Grabenverfüllung: "+ex.getMessage());}
    };
    if(preferredSole>=0&&preferredSole<geometry.soles.size()){editSole.accept(preferredSole);}
