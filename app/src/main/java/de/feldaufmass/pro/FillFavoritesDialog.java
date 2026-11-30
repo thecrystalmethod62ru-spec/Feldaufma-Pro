@@ -45,7 +45,7 @@ final class FillFavoritesDialog {
       Button menu=button(c,"⋮");menu.setContentDescription("Favorit verwalten");line.addView(menu,new LinearLayout.LayoutParams(pad*4,-2));body.addView(line);CadPanels.divider(body);
       item.setOnClickListener(v->CadPanels.showAlert(new AlertDialog.Builder(c).setTitle(item.getText()).setMessage("Schichtaufbau für die ausgewählte Grabensohle übernehmen?").setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->{
        try{JSONArray rows=store.sections();int i=locate(rows,range);List<FillLayerOrder.Layer> adjusted=new ArrayList<>();for(FillLayerOrder.Layer l:FillSectionCodec.read(f))adjusted.add(new FillLayerOrder.Layer(l.id,l.material,l.thickness,"fill".equals(l.id)||l.automatic));store.saveSoleFillLayers(Collections.singletonMap(i,Collections.singletonMap(soleId,adjusted)),rows.toString());refresh.run();dialog.dismiss();}catch(Exception e){error(c,e);}
-      }));
+      })));
       menu.setOnClickListener(v->CadPanels.choose(menu,item.getText().toString(),new String[]{"Umbenennen","Kopieren","Nach oben","Nach unten","Löschen"},false,false,w->{
        try{
         if(w==0||w==1){EditText n=new EditText(c);n.setText(f.getString("name")+(w==1?" – Kopie":""));CadPanels.showAlert(new AlertDialog.Builder(c).setTitle("Name").setView(n).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",(x,y)->{try{String value=n.getText().toString().trim();if(value.isEmpty())return;if(w==1)all.put(new JSONObject(f.toString()).put("name",value));else f.put("name",value);persist(p,all);render[0].run();}catch(Exception e){error(c,e);}}));}
