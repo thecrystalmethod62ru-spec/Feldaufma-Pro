@@ -21,7 +21,7 @@ final class RouteSketch extends View {
  int visibleLayers=ALL_LAYERS;
  boolean layerVisible(int layer){return (visibleLayers&layer)!=0;}
  void setVisibleLayers(int layers){visibleLayers=layers&ALL_LAYERS;invalidate();}
- static final long POINT_CONTEXT_HOLD_MS=2000L;
+ static final long POINT_CONTEXT_HOLD_MS=RadialMenu.HOLD_MS;
  static final double GPS_MOVE_ACCURACY_METRES=0.5;
  static boolean preciseGps(double accuracy){return Double.isFinite(accuracy)&&accuracy>0&&accuracy<=GPS_MOVE_ACCURACY_METRES;}
  static final class Vertex {
@@ -1488,7 +1488,7 @@ final class RouteSketch extends View {
    pressedUtility=hitFreeUtility(e.getX(),e.getY());
    if(pressedUtility==null)return false;
    utilityDownX=e.getX();utilityDownY=e.getY();utilityMoved=false;utilityHeld=false;
-   postDelayed(holdUtility,2000);
+   postDelayed(holdUtility,RadialMenu.HOLD_MS);
    if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);
    return true;
   }
