@@ -8051,6 +8051,30 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   if(geometry!=null)store.saveSteppedSection(range[0],range[1],geometry,pipes);
   else store.saveSectionWithSlope(range[0],range[1],view.profileWidth(),view.profileDepth(),pipes,view.slopeAngle());
  }
+ java.util.List<FillLayerOrder.Layer> defaultFillStack(JSONObject row,SteppedTrenchGeometry geometry,int soleIndex)throws org.json.JSONException{
+  SteppedTrenchGeometry.Sole sole=geometry.soles.get(soleIndex);
+  java.util.List<FillLayerOrder.Layer> layers=new java.util.ArrayList<>();
+  double bedding=Math.min(sole.depth,sole.bedding>0?sole.bedding:.10);
+  layers.add(new FillLayerOrder.Layer("bedding","Sandbettung",bedding,false));
+  double crown=0;
+  double start=-geometry.bottomWidth()/2+geometry.soleStart(soleIndex),end=start+sole.width;
+  for(PipeLayout.Pipe pipe:PipeLayoutStore.decode(row.getJSONArray("pipes").toString())){
+   boolean belongs=pipe.soleId!=null?sole.id.equals(pipe.soleId):pipe.offset>=start&&pipe.offset<=end;
+   if(belongs) crown=Math.max(crown,sole.depth-geometry.maxDepth()+pipe.bedding+pipe.diameter);
+  }
+  if(crown>0)layers.add(new FillLayerOrder.Layer("sandCover","Sandabdeckung",Math.max(0,crown+.30-bedding),false));
+  layers.add(new FillLayerOrder.Layer("fill","Verfüllboden",0,true));
+  JSONObject surface=findSurfaceSection(row);
+  String type=surface==null?covering:surface.optString("surface",covering);
+  if("Asphalt".equals(type)){
+   layers.add(new FillLayerOrder.Layer("fss","Frostschutzschicht (FSS)",.15,false));
+   layers.add(new FillLayerOrder.Layer("sts","Schottertragschicht (STS)",.15,false));
+   double asphalt=surface==null?Double.NaN:surface.optDouble("topThickness");
+   if(!Double.isFinite(asphalt)||asphalt<=0){try{asphalt=number(asphaltInput);}catch(Exception ignored){}}
+   if(Double.isFinite(asphalt)&&asphalt>0)layers.add(new FillLayerOrder.Layer("asphalt","Asphalt",asphalt,false));
+  }
+  return FillLayerOrder.resolve(layers,sole.depth);
+ }
  void openHeldProfileFill(RouteSketch route,int chosen,Runnable refresh,Runnable floating){openHeldProfileFill(route,chosen,refresh,floating,-1,null);}
  void openHeldProfileFill(RouteSketch route,int chosen,Runnable refresh,Runnable floating,int preferredSole,String preferredMaterial){
   try{
@@ -8106,10 +8130,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
      SteppedTrenchGeometry.Sole sole=geometry.soles.get(soleIndex);
      java.util.List<FillLayerOrder.Layer> initial=FillSectionCodec.readSole(row,sole.id);
      if(initial.isEmpty()){
-      initial=new java.util.ArrayList<>();
-      initial.add(new FillLayerOrder.Layer("bedding","Sandbettung",Math.min(sole.depth,sole.bedding>0?sole.bedding:.10),false));
-      initial.add(new FillLayerOrder.Layer("fill","Verfüllboden",0,true));
-      initial=FillLayerOrder.resolve(initial,sole.depth);
+      initial=defaultFillStack(row,geometry,soleIndex);
      }
      FillEditorDialog.Save saveLayers=layers->FillScopeDialog.show(this,selected,labels,(scope,targets)->{
       try{
