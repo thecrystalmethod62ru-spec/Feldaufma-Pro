@@ -18,16 +18,29 @@ final class FillSectionCodec {
   if(geometry.soles.size()==1)return resolveForSole(row,geometry,sole,read(row));
   return Collections.emptyList();
  }
- /** Resolve the residual fill without changing manually specified layer thicknesses.
-  * Standard sand cover is a fixed layer above bedding, independent of pipe elevation.
+ /** Standard sand cover starts at 30 cm above bedding and grows to retain
+  * at least 15 cm above the highest pipe crown in the corresponding sole.
   */
  static List<FillLayerOrder.Layer> resolveForSole(JSONObject row,SteppedTrenchGeometry geometry,SteppedTrenchGeometry.Sole sole,List<FillLayerOrder.Layer> source)throws JSONException{
-  List<FillLayerOrder.Layer> updated=new ArrayList<>();
-  for(FillLayerOrder.Layer layer:source){
-   if("sandCoverAuto".equals(layer.id))layer=new FillLayerOrder.Layer("sandCover",layer.material,.30,false);
-   updated.add(layer);
+  int index=geometry.soles.indexOf(sole);
+  double left=-geometry.bottomWidth()/2+geometry.soleStart(index),right=left+sole.width;
+  double crown=0;
+  for(PipeLayout.Pipe pipe:PipeLayoutStore.decode(row.getJSONArray("pipes").toString())){
+   boolean belongs=pipe.soleId!=null?sole.id.equals(pipe.soleId):pipe.offset>=left&&(index==geometry.soles.size()-1?pipe.offset<=right:pipe.offset<right);
+   if(belongs)crown=Math.max(crown,sole.depth-geometry.maxDepth()+pipe.bedding+pipe.diameter);
   }
-  return FillLayerOrder.resolve(updated,sole.depth);
+  List<FillLayerOrder.Layer> updated=new ArrayList<>();
+  double below=0;
+  for(FillLayerOrder.Layer layer:source){
+   if("sandCoverAuto".equals(layer.id)){
+    double h=Math.max(.30,crown>0?crown+.15-below:0);
+    layer=new FillLayerOrder.Layer(layer.id,layer.material,h,false);
+   }
+   updated.add(layer);
+   if(!layer.automatic)below+=layer.thickness;
+  }
+  try{return FillLayerOrder.resolve(updated,sole.depth);}
+  catch(IllegalArgumentException ex){throw new IllegalArgumentException("Schichtaufbau passt nicht in die Grabentiefe. Sandabdeckung und übrige Schichten prüfen.",ex);}
  }
  static JSONArray applySoles(JSONArray rows,Map<Integer,Map<String,List<FillLayerOrder.Layer>>> templates)throws JSONException{
   if(templates.isEmpty())throw new IllegalArgumentException("Keine Grabensohlen ausgewählt");
@@ -96,7 +109,8 @@ final class FillSectionCodec {
    JSONObject row=next.getJSONObject(i);
    if(row.has(SteppedProfileCodec.KEY)&&SteppedProfileCodec.read(row).soles.size()>1)
     throw new IllegalArgumentException("Mehrere Grabensohlen: Schichtaufbau je Sohle erforderlich");
-   List<FillLayerOrder.Layer> resolved=FillLayerOrder.resolve(e.getValue(),row.getDouble("depth"));
+   SteppedTrenchGeometry g=SteppedProfileCodec.read(row);
+   List<FillLayerOrder.Layer> resolved=resolveForSole(row,g,g.soles.get(0),e.getValue());
    row.put(KEY,encode(resolved));
   }
   return next;
