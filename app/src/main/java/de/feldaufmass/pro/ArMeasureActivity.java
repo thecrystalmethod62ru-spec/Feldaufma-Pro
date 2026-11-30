@@ -128,8 +128,9 @@ public final class ArMeasureActivity extends Activity {
             runOnUiThread(()->{
                 if(!active||isFinishing())return;
                 new android.app.AlertDialog.Builder(this).setTitle("Punkt bearbeiten")
-                    .setItems(new String[]{"Als Trassenpunkt festlegen","Als Hilfspunkt festlegen","Als Objektpunkt festlegen","Punkt löschen","Umbenennen"},(dialog,which)->{
+                    .setItems(new String[]{"Als Trassenpunkt festlegen","Als Hilfspunkt festlegen","Als Objektpunkt festlegen","Punkt löschen","Umbenennen","Abstand messen"},(dialog,which)->{
                         if(!active)return;
+                        if(which==5){chooseDistanceTarget(point);return;}
                         if(which==4){
                             EditText input=new EditText(this);
                             input.setSingleLine(true);input.setHint("Punktname");
@@ -153,6 +154,45 @@ public final class ArMeasureActivity extends Activity {
                     }).setNegativeButton("Abbrechen",null).show();
             });
         });
+    }
+    private void chooseDistanceTarget(ArMeasure.Point source){
+        if(!active)return;
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();
+            if(m.isInterrupted())return;
+            java.util.ArrayList<ArMeasure.Point> targets=new java.util.ArrayList<>();
+            java.util.ArrayList<String> labels=new java.util.ArrayList<>();
+            String[] prefixes={"P","H","O"};
+            ArMeasure.PointType[] types=ArMeasure.PointType.values();
+            for(int g=0;g<types.length;g++){
+                java.util.List<ArMeasure.Point> list=pointList(m,types[g]);
+                for(int i=0;i<list.size();i++){
+                    ArMeasure.Point p=list.get(i);
+                    if(p==source)continue;
+                    targets.add(p);labels.add(m.name(p,prefixes[g]+(i+1)));
+                }
+            }
+            runOnUiThread(()->{
+                if(!active||isFinishing())return;
+                if(targets.isEmpty()){
+                    new android.app.AlertDialog.Builder(this).setMessage("Mindestens zwei Punkte erforderlich.").setPositiveButton("OK",null).show();return;
+                }
+                new android.app.AlertDialog.Builder(this).setTitle("Zielpunkt auswählen")
+                    .setItems(labels.toArray(new String[0]),(d,index)->{
+                        if(!active)return;
+                        surface.queueEvent(()->{
+                            ArMeasure current=controller.measurement();
+                            ArMeasure.Point target=targets.get(index);
+                            if(current.isInterrupted()||!containsPoint(current,source)||!containsPoint(current,target))return;
+                            String result=String.format(Locale.GERMANY,"Horizontal: %.3f m\nRäumlich: %.3f m\nHöhenunterschied: %+.3f m\n\nAR-Schätzung – nicht geprüft.",source.horizontalTo(target),source.spatialTo(target),source.elevationTo(target));
+                            runOnUiThread(()->{if(active&&!isFinishing())new android.app.AlertDialog.Builder(this).setTitle("Abstand messen").setMessage(result).setPositiveButton("OK",null).show();});
+                        });
+                    }).setNegativeButton("Abbrechen",null).show();
+            });
+        });
+    }
+    private boolean containsPoint(ArMeasure m,ArMeasure.Point p){
+        return m.points().contains(p)||m.helpers().contains(p)||m.objects().contains(p);
     }
     private void chooseRoutePosition(ArMeasure.PointType from,ArMeasure.Point point){
         surface.queueEvent(()->{
