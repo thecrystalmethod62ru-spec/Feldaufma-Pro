@@ -160,15 +160,29 @@ final class ProfilePageLayout {
   topWidthValue.setText(String.format(java.util.Locale.GERMANY,"%.2f m",(fullCross.steppedProfile()==null?TrenchGeometry.topWidth(fullCross.profileWidth(),fullCross.profileDepth(),fullCross.slopeAngle()):fullCross.steppedProfile().topWidth())));
   excavationValue.setText(String.format(java.util.Locale.GERMANY,"%.3f m³",fullCross.excavationArea()));
  }
+ private LinearLayout fillEditorPanel;
  private LinearLayout contextEditor;
  private ScrollView contextScroll;
  private LinearLayout portraitPanelHost;
  private Runnable contextCancel;
  private int normalToggleVisibility;
- boolean hasContextEditor(){return contextEditor!=null;}
+ boolean hasContextEditor(){return contextEditor!=null||fillEditorPanel!=null;}
+ boolean showFillEditor(View fields,Runnable apply){
+  if(profileCenter.getParent()==null)return false;
+  closeContextEditor();
+  fillEditorPanel=new LinearLayout(context);fillEditorPanel.setOrientation(1);fillEditorPanel.setPadding(dp(9),dp(4),dp(9),dp(6));fillEditorPanel.setBackground(CadPanels.background(context,0xe6081415,8,true));
+  LinearLayout header=new LinearLayout(context);header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+  TextView title=sheetText("Grabenverfüllung",14,true);title.setTextColor(Color.WHITE);header.addView(title,new LinearLayout.LayoutParams(0,dp(34),1));title.setGravity(android.view.Gravity.CENTER_VERTICAL);
+  Button close=new Button(context);CadPanels.frameless(close);close.setText("×");close.setGravity(android.view.Gravity.CENTER);close.setContentDescription("Abbrechen");header.addView(close,new LinearLayout.LayoutParams(dp(36),dp(34)));close.setOnClickListener(v->closeContextEditor());fillEditorPanel.addView(header);
+  ScrollView scroll=WorkspaceStyle.scroll(context);detach(fields);scroll.addView(fields,new ScrollView.LayoutParams(-1,-2));
+  int available=profileCenter.getHeight();int height=Math.min(dp(200),Math.max(dp(80),available/3));fillEditorPanel.addView(scroll,new LinearLayout.LayoutParams(-1,height));
+  LinearLayout actions=new LinearLayout(context);Button back=new Button(context),ok=new Button(context);CadPanels.frameless(back);CadPanels.frameless(ok);back.setText("Abbrechen");ok.setText("Weiter");ok.setTextColor(0xff28d5c7);actions.addView(back,new LinearLayout.LayoutParams(0,dp(36),1));actions.addView(ok,new LinearLayout.LayoutParams(0,dp(36),1));fillEditorPanel.addView(actions);
+  back.setOnClickListener(v->closeContextEditor());ok.setOnClickListener(v->{try{apply.run();closeContextEditor();}catch(IllegalArgumentException|IllegalStateException ex){android.widget.Toast.makeText(context,ex.getMessage(),android.widget.Toast.LENGTH_LONG).show();}});
+  profileCenter.addView(fillEditorPanel,new LinearLayout.LayoutParams(-1,-2));return true;
+ }
  boolean showContextEditor(String title,View fields,Runnable apply,Runnable cancel){
   if(getResourcesLandscape()||portraitPanelHost==null||portraitPanelHost.getParent()==null)return false;
-  if(contextEditor!=null)closeContextEditor();
+  if(hasContextEditor())closeContextEditor();
   contextCancel=cancel;
   normalToggleVisibility=panelToggle.getVisibility();
   contextEditor=new LinearLayout(context);contextEditor.setOrientation(LinearLayout.VERTICAL);
@@ -200,6 +214,7 @@ final class ProfilePageLayout {
   return true;
  }
  void closeContextEditor(){
+  if(fillEditorPanel!=null){detach(fillEditorPanel);fillEditorPanel=null;}
   if(contextEditor==null)return;
   Runnable cancel=contextCancel;contextCancel=null;
   detach(contextEditor);contextEditor=null;contextScroll=null;
