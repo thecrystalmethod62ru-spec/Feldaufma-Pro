@@ -21,6 +21,7 @@ final class RadialMenu extends View {
  private final PopupWindow popup;
  private float cx,cy,r,inner,anchorX,anchorY;
  private int selected=-1;
+ private boolean touchStarted;
  private String centerSymbol="";
  private static RadialMenu active;
  static boolean isOpen(){return active!=null;}
@@ -53,8 +54,8 @@ final class RadialMenu extends View {
   wheel.anchorX=a[0]-b[0]+local.x;wheel.anchorY=a[1]-b[1]+local.y;
   popup.setContentView(wheel);popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
   active=wheel;popup.setOnDismissListener(()->{if(active==wheel)active=null;});
-  popup.setFocusable(true);popup.setOutsideTouchable(true);popup.setElevation(0);
-  popup.showAtLocation(root,android.view.Gravity.TOP|android.view.Gravity.LEFT,b[0],b[1]);
+  popup.setFocusable(false);popup.setTouchable(true);popup.setOutsideTouchable(false);popup.setElevation(0);popup.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
+  try{popup.showAtLocation(root,android.view.Gravity.TOP|android.view.Gravity.LEFT,0,0);}catch(RuntimeException ex){if(active==wheel)active=null;android.widget.Toast.makeText(anchor.getContext(),"Radialmenü konnte nicht geöffnet werden.",android.widget.Toast.LENGTH_SHORT).show();}
  }
  @Override protected void onSizeChanged(int w,int h,int ow,int oh){
   r=Math.min(132*d,Math.min(w,h)/2f-4*d);inner=r*.32f;
@@ -89,9 +90,10 @@ final class RadialMenu extends View {
  }
  @Override public boolean onTouchEvent(MotionEvent e){
   switch(e.getActionMasked()){
-   case MotionEvent.ACTION_DOWN:case MotionEvent.ACTION_MOVE:selected=sector(e.getX(),e.getY());invalidate();return true;
-   case MotionEvent.ACTION_UP:int i=sector(e.getX(),e.getY());popup.dismiss();if(i>=0&&actions[i].run!=null){performClick();actions[i].run.run();}return true;
-   case MotionEvent.ACTION_CANCEL:selected=-1;invalidate();return true;
+   case MotionEvent.ACTION_DOWN:touchStarted=true;selected=sector(e.getX(),e.getY());invalidate();return true;
+   case MotionEvent.ACTION_MOVE:if(touchStarted){selected=sector(e.getX(),e.getY());invalidate();}return true;
+   case MotionEvent.ACTION_UP:if(!touchStarted)return true;touchStarted=false;int i=sector(e.getX(),e.getY());popup.dismiss();if(i>=0&&actions[i].run!=null){performClick();actions[i].run.run();}return true;
+   case MotionEvent.ACTION_CANCEL:touchStarted=false;selected=-1;invalidate();return true;
    default:return true;
   }
  }
