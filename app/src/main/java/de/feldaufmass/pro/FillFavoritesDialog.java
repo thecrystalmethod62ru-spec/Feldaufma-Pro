@@ -21,32 +21,51 @@ final class FillFavoritesDialog {
   }catch(Exception e){Toast.makeText(c,e.getMessage(),Toast.LENGTH_LONG).show();}
  }
  private static void groups(Context c,SharedPreferences p,RouteSketch route,double[] range,Runnable refresh,Runnable edit,PipeLayoutStore store,int sole){
-  new AlertDialog.Builder(c).setTitle("Favoriten · Verfüllung").setItems(GROUPS,(d,w)->group(c,p,route,range,refresh,edit,store,sole,GROUPS[w])).setNegativeButton("Schließen",null).show();
+  LinearLayout body=new LinearLayout(c);body.setOrientation(1);body.setBackgroundColor(0xff000000);
+  int pad=Math.round(12*c.getResources().getDisplayMetrics().density);body.setPadding(pad,pad,pad,pad);
+  ScrollView scroll=new ScrollView(c);scroll.addView(body);
+  Set<String> expanded=new LinkedHashSet<>();boolean[] rootOpen={true};
+  AlertDialog dialog=new AlertDialog.Builder(c).setTitle("Favoriten · Grabensohle "+(sole+1)).setView(scroll).setNegativeButton("Schließen",null).create();
+  Runnable[] render=new Runnable[1];
+  render[0]=()->{
+   body.removeAllViews();
+   try{
+    JSONArray all=new JSONArray(p.getString(KEY,"[]"));
+    Button root=button(c,(rootOpen[0]?"⌄  ":"›  ")+"Verfüllung  ("+all.length()+")");body.addView(root);root.setOnClickListener(v->{rootOpen[0]=!rootOpen[0];render[0].run();});
+    if(!rootOpen[0])return;
+    for(String group:GROUPS){
+     List<Integer> ids=new ArrayList<>();for(int i=0;i<all.length();i++)if(group.equals(all.getJSONObject(i).optString("group")))ids.add(i);
+     Button heading=button(c,(expanded.contains(group)?"⌄  ":"›  ")+group+"  ("+ids.size()+")");heading.setPadding(pad*2,0,pad,0);body.addView(heading);
+     heading.setOnClickListener(v->{if(!expanded.add(group))expanded.remove(group);render[0].run();});
+     if(!expanded.contains(group))continue;
+     for(int id:ids){
+      JSONObject f=all.getJSONObject(id);
+      LinearLayout line=new LinearLayout(c);line.setGravity(android.view.Gravity.CENTER_VERTICAL);line.setPadding(pad*2,0,0,0);
+      Button item=button(c,"☆  "+f.getString("name"));line.addView(item,new LinearLayout.LayoutParams(0,-2,1));
+      Button menu=button(c,"⋮");menu.setContentDescription("Favorit verwalten");line.addView(menu,new LinearLayout.LayoutParams(pad*4,-2));body.addView(line);
+      item.setOnClickListener(v->new AlertDialog.Builder(c).setTitle(item.getText()).setMessage("Schichtaufbau für die ausgewählte Grabensohle übernehmen?").setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->{
+       try{JSONArray rows=store.sections();int i=locate(rows,range);SteppedTrenchGeometry g=SteppedProfileCodec.read(rows.getJSONObject(i));List<FillLayerOrder.Layer> adjusted=new ArrayList<>();for(FillLayerOrder.Layer l:FillSectionCodec.read(f))adjusted.add(new FillLayerOrder.Layer(l.id,l.material,l.thickness,"fill".equals(l.id)||l.automatic));store.saveSoleFillLayers(Collections.singletonMap(i,Collections.singletonMap(g.soles.get(sole).id,adjusted)),rows.toString());refresh.run();dialog.dismiss();}catch(Exception e){error(c,e);}
+      }).show());
+      menu.setOnClickListener(v->new AlertDialog.Builder(c).setTitle(item.getText()).setItems(new String[]{"Umbenennen","Kopieren","Nach oben","Nach unten","Löschen"},(d,w)->{
+       try{
+        if(w==0||w==1){EditText n=new EditText(c);n.setText(f.getString("name")+(w==1?" – Kopie":""));new AlertDialog.Builder(c).setTitle("Name").setView(n).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",(x,y)->{try{String value=n.getText().toString().trim();if(value.isEmpty())return;if(w==1)all.put(new JSONObject(f.toString()).put("name",value));else f.put("name",value);persist(p,all);render[0].run();}catch(Exception e){error(c,e);}}).show();}
+        else if(w==4)new AlertDialog.Builder(c).setTitle("Favorit löschen?").setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(x,y)->{try{all.remove(id);persist(p,all);render[0].run();}catch(Exception e){error(c,e);}}).show();
+        else {int pos=ids.indexOf(id),target=pos+(w==2?-1:1);if(target>=0&&target<ids.size()){int other=ids.get(target);Object tmp=all.get(other);all.put(other,f);all.put(id,tmp);persist(p,all);render[0].run();}}
+       }catch(Exception e){error(c,e);}
+      }).show());
+     }
+     Button add=button(c,"+  Aktuellen Aufbau speichern");add.setPadding(pad*3,0,pad,0);body.addView(add);
+     add.setOnClickListener(v->{EditText name=new EditText(c);name.setSingleLine(true);name.setHint("Name");new AlertDialog.Builder(c).setTitle(group+" · Favorit speichern").setView(name).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",(d,w)->{
+      try{JSONArray rows=store.sections();JSONObject row=rows.getJSONObject(locate(rows,range));SteppedTrenchGeometry g=SteppedProfileCodec.read(row);List<FillLayerOrder.Layer> layers=FillSectionCodec.readSole(row,g.soles.get(sole).id);if(layers.isEmpty())throw new IllegalArgumentException("Grabenverfüllung zuerst einstellen.");String n=name.getText().toString().trim();if(n.isEmpty())throw new IllegalArgumentException("Name fehlt");all.put(new JSONObject().put("name",n).put("group",group).put(FillSectionCodec.KEY,FillSectionCodec.encode(layers)));persist(p,all);render[0].run();}catch(Exception e){error(c,e);}
+     }).show();});
+    }
+   }catch(Exception e){error(c,e);}
+  };
+  render[0].run();dialog.show();
  }
- private static void group(Context c,SharedPreferences p,RouteSketch route,double[] range,Runnable refresh,Runnable edit,PipeLayoutStore store,int sole,String group){
-  try{
-   JSONArray all=new JSONArray(p.getString(KEY,"[]"));List<Integer> ids=new ArrayList<>();List<String> labels=new ArrayList<>();
-   for(int i=0;i<all.length();i++){JSONObject f=all.getJSONObject(i);if(group.equals(f.optString("group"))){ids.add(i);labels.add(f.getString("name"));}}
-   labels.add("+ Aktuellen Aufbau speichern");
-   new AlertDialog.Builder(c).setTitle(group+" · Favoriten").setItems(labels.toArray(new String[0]),(d,w)->{
-    if(w==ids.size()){EditText name=new EditText(c);name.setSingleLine(true);name.setHint("Name");
-     new AlertDialog.Builder(c).setTitle("Favorit speichern").setView(name).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",(a,b)->{
-      try{JSONArray rows=store.sections();int i=locate(rows,range);JSONObject row=rows.getJSONObject(i);SteppedTrenchGeometry g=SteppedProfileCodec.read(row);List<FillLayerOrder.Layer> layers=FillSectionCodec.readSole(row,g.soles.get(sole).id);if(layers.isEmpty())throw new IllegalArgumentException("Grabenverfüllung zuerst einstellen.");
-       String n=name.getText().toString().trim();if(n.isEmpty())throw new IllegalArgumentException("Name fehlt");
-       JSONArray next=new JSONArray(p.getString(KEY,"[]"));next.put(new JSONObject().put("name",n).put("group",group).put(FillSectionCodec.KEY,FillSectionCodec.encode(layers)));if(!p.edit().putString(KEY,next.toString()).commit())throw new IllegalStateException("Speichern fehlgeschlagen");group(c,p,route,range,refresh,edit,store,sole,group);
-      }catch(Exception e){Toast.makeText(c,e.getMessage(),Toast.LENGTH_LONG).show();}
-     }).show();return;}
-    int id=ids.get(w);try{JSONObject f=all.getJSONObject(id);
-     new AlertDialog.Builder(c).setTitle(f.getString("name")).setItems(new String[]{"Übernehmen","Umbenennen","Kopieren","Löschen"},(a,b)->{
-      try{if(b==0){JSONArray rows=store.sections();int i=locate(rows,range);JSONObject row=rows.getJSONObject(i);SteppedTrenchGeometry g=SteppedProfileCodec.read(row);List<FillLayerOrder.Layer> layers=FillSectionCodec.read(f);List<FillLayerOrder.Layer> adjusted=new ArrayList<>();for(FillLayerOrder.Layer l:layers)adjusted.add(new FillLayerOrder.Layer(l.id,l.material,l.thickness,"fill".equals(l.id)||l.automatic));store.saveSoleFillLayers(Collections.singletonMap(i,Collections.singletonMap(g.soles.get(sole).id,adjusted)),rows.toString());refresh.run();}
-       else if(b==3){new AlertDialog.Builder(c).setTitle("Favorit löschen?").setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(x,y)->{all.remove(id);p.edit().putString(KEY,all.toString()).apply();group(c,p,route,range,refresh,edit,store,sole,group);}).show();}
-       else {EditText n=new EditText(c);n.setText(f.getString("name")+(b==2?" – Kopie":""));new AlertDialog.Builder(c).setTitle("Name").setView(n).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",(x,y)->{try{String value=n.getText().toString().trim();if(value.isEmpty())return;if(b==2)all.put(new JSONObject(f.toString()).put("name",value));else f.put("name",value);p.edit().putString(KEY,all.toString()).apply();group(c,p,route,range,refresh,edit,store,sole,group);}catch(Exception e){Toast.makeText(c,e.getMessage(),Toast.LENGTH_LONG).show();}}).show();}
-      }catch(Exception e){Toast.makeText(c,e.getMessage(),Toast.LENGTH_LONG).show();}
-     }).show();
-    }catch(Exception e){Toast.makeText(c,e.getMessage(),Toast.LENGTH_LONG).show();}
-   }).setNegativeButton("Zurück",(d,w)->groups(c,p,route,range,refresh,edit,store,sole)).show();
-  }catch(Exception e){Toast.makeText(c,e.getMessage(),Toast.LENGTH_LONG).show();}
- }
+ private static Button button(Context c,String label){Button b=new Button(c);b.setText(label);b.setAllCaps(false);b.setTextColor(0xff28d5c7);b.setBackgroundColor(0xff000000);b.setGravity(android.view.Gravity.CENTER_VERTICAL|android.view.Gravity.LEFT);return b;}
+ private static void persist(SharedPreferences p,JSONArray all){if(!p.edit().putString(KEY,all.toString()).commit())throw new IllegalStateException("Speichern fehlgeschlagen");}
+ private static void error(Context c,Exception e){Toast.makeText(c,String.valueOf(e.getMessage()),Toast.LENGTH_LONG).show();}
  private static int locate(JSONArray rows,double[] range)throws JSONException{
   for(int i=0;i<rows.length();i++){JSONObject r=rows.getJSONObject(i);if(Math.abs(r.getDouble("from")-range[0])<.001&&Math.abs(r.getDouble("to")-range[1])<.001)return i;}throw new IllegalArgumentException("Abschnitt fehlt");
  }
