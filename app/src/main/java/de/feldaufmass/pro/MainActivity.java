@@ -8056,13 +8056,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   java.util.List<FillLayerOrder.Layer> layers=new java.util.ArrayList<>();
   double bedding=Math.min(sole.depth,sole.bedding>0?sole.bedding:.10);
   layers.add(new FillLayerOrder.Layer("bedding","Sandbettung",bedding,false));
-  double crown=0;
-  double start=-geometry.bottomWidth()/2+geometry.soleStart(soleIndex),end=start+sole.width;
-  for(PipeLayout.Pipe pipe:PipeLayoutStore.decode(row.getJSONArray("pipes").toString())){
-   boolean belongs=pipe.soleId!=null?sole.id.equals(pipe.soleId):pipe.offset>=start&&pipe.offset<=end;
-   if(belongs) crown=Math.max(crown,sole.depth-geometry.maxDepth()+pipe.bedding+pipe.diameter);
-  }
-  if(crown>0)layers.add(new FillLayerOrder.Layer("sandCover","Sandabdeckung",Math.max(0,crown+.30-bedding),false));
+  layers.add(new FillLayerOrder.Layer("sandCover","Sandabdeckung",.30,false));
   layers.add(new FillLayerOrder.Layer("fill","Verfüllboden",0,true));
   JSONObject surface=findSurfaceSection(row);
   String type=surface==null?covering:surface.optString("surface",covering);
