@@ -47,7 +47,7 @@ final class ArSessionController implements AutoCloseable {
     void pause() {
         if (session != null && resumed) {
             session.pause(); resumed=false;
-            if (!measure.points().isEmpty()) measure.trackingLost();
+            if (measure.hasObservations()) measure.trackingLost();
         }
     }
     Frame frame(int texture, int rotation, int width, int height)
@@ -57,10 +57,11 @@ final class ArSessionController implements AutoCloseable {
         session.setDisplayGeometry(rotation,width,height);
         Frame frame = session.update();
         if (frame.getCamera().getTrackingState()!=TrackingState.TRACKING
-                && !measure.points().isEmpty()) measure.trackingLost();
+                && measure.hasObservations()) measure.trackingLost();
         return frame;
     }
-    boolean capture(Frame frame,float x,float y) {
+    boolean capture(Frame frame,float x,float y) { return capture(frame,x,y,false); }
+    boolean capture(Frame frame,float x,float y,boolean helper) {
         if (!resumed || measure.isInterrupted()
                 || frame.getCamera().getTrackingState()!=TrackingState.TRACKING) return false;
         for (HitResult hit : frame.hitTest(x,y)) {
@@ -69,7 +70,8 @@ final class ArSessionController implements AutoCloseable {
             if (t instanceof Plane && !((Plane)t).isPoseInPolygon(hit.getHitPose())) continue;
             if (!(t instanceof Plane) && !(t instanceof DepthPoint)) continue;
             Pose p=hit.getHitPose();
-            measure.add(new ArMeasure.Point(p.tx(),p.ty(),p.tz()),true);
+            ArMeasure.Point point=new ArMeasure.Point(p.tx(),p.ty(),p.tz());
+            if(helper) measure.addHelper(point,true); else measure.add(point,true);
             return true;
         }
         return false;
