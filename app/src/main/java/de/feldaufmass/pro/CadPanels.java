@@ -51,6 +51,9 @@ final class CadPanels {
   int availableH=visible.height()>0?visible.height():c.getResources().getDisplayMetrics().heightPixels;
   w.setLayout(side?Math.min(dp(c,300),Math.round(availableW*.58f)):availableW,Math.min(Math.round(availableH*(side?.83f:.65f)),dp(c,70+46*names.length)));
  }
+ static android.app.AlertDialog showAlert(android.app.AlertDialog.Builder builder){
+  android.app.AlertDialog dialog=builder.create();dialog.show();styleAlert(dialog);return dialog;
+ }
  static void styleAlert(android.app.AlertDialog d){
   Window w=d.getWindow();if(w!=null){w.setBackgroundDrawable(background(d.getContext(),0xe6081415,12,true));w.setDimAmount(.12f);}
   for(int id:new int[]{-1,-2,-3}){Button b=d.getButton(id);if(b!=null){frameless(b);b.setTextColor(ACCENT);}}
