@@ -414,8 +414,7 @@ final class ProfilePageLayout {
   if(dynamicLegend==null)return;
   dynamicLegend.removeAllViews();
   java.util.List<PipeLayout.Pipe> pipes=fullCross.profilePipes();
-  String surface=material.startsWith("Oberfläche: ")?material.substring(12):"";
-  String materials=fullCross.materialLegend(surface,false);
+  String materials=fullCross.materialOnlyLegend();
   java.util.List<String> entries=new java.util.ArrayList<>();
   if(materials.startsWith("Legende: "))for(String entry:materials.substring(9).split(" · "))if(!entry.trim().isEmpty())entries.add(entry);
   TextView header=sheetText("Legende   ·   "+entries.size()+" Schichten   ·   "+pipes.size()+" Leitungen   "+(legendExpanded?"▴":"▾"),11,true);
