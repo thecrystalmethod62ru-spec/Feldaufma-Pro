@@ -88,6 +88,7 @@ public final class ArMeasureActivity extends Activity {
         root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout bar=new LinearLayout(this);
         addButton(bar,"Rückgängig",()->undo=true);
+        addButton(bar,"Wiederholen",()->{if(active)surface.queueEvent(()->controller.measurement().redo());});
         addButton(bar,"Punkt setzen",()->capture=true);
         addButton(bar,"Neu",()->reset=true);
         root.addView(bar);
