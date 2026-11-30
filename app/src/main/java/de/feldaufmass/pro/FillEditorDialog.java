@@ -19,19 +19,22 @@ final class FillEditorDialog {
   TextView title=new TextView(context);title.setTextColor(0xff28d5c7);title.setText("Grabensohle "+(soleIndex+1)+" · "+original.material);body.addView(title);
   ArrayList<String> catalog=new ArrayList<>(Arrays.asList("Sand","Sandbettung","Kies","Schotter","Verfüllboden","Flüssigboden","Recyclingmaterial","Frostschutzmaterial"));
   if(!catalog.contains(original.material))catalog.add(0,original.material);
-  Spinner picker=new Spinner(context);picker.setAdapter(new ArrayAdapter<String>(context,android.R.layout.simple_spinner_dropdown_item,catalog));picker.setSelection(catalog.indexOf(original.material));body.addView(picker);
+  final String[] chosenMaterial={original.material};
+  Button picker=new Button(context);CadPanels.frameless(picker);picker.setText(original.material+"  ›");body.addView(picker);
+  final Runnable[] materialChanged={()->{}};
+  picker.setOnClickListener(v->CadPanels.choose(picker,"Material auswählen",catalog.toArray(new String[0]),false,true,i->{chosenMaterial[0]=catalog.get(i);picker.setText(chosenMaterial[0]+"  ›");materialChanged[0].run();}));
   TextView label=new TextView(context);label.setTextColor(Color.WHITE);label.setText("Schichtdicke (cm)");body.addView(label);
   LinearLayout controls=new LinearLayout(context);body.addView(controls);
-  Button minus=new Button(context),plus=new Button(context);minus.setText("−");plus.setText("+");
+  Button minus=new Button(context),plus=new Button(context);CadPanels.frameless(minus);CadPanels.frameless(plus);minus.setText("−");plus.setText("+");
   EditText input=new EditText(context);input.setSingleLine(true);input.setTextColor(Color.WHITE);input.setInputType(8194);input.setText(String.format(Locale.GERMANY,"%.2f",original.thickness*100));
   controls.addView(minus,new LinearLayout.LayoutParams(Math.round(48*density),-2));controls.addView(input,new LinearLayout.LayoutParams(0,-2,1));controls.addView(plus,new LinearLayout.LayoutParams(Math.round(48*density),-2));
-  SeekBar slider=new SeekBar(context);slider.setMax(Math.max(1,(int)Math.ceil(sole.depth*100)));slider.setProgress((int)Math.round(original.thickness*100));body.addView(slider);
-  CheckBox automatic=new CheckBox(context);automatic.setText("Resthöhe automatisch berechnen");automatic.setTextColor(Color.WHITE);automatic.setChecked(original.automatic);body.addView(automatic);
+  SeekBar slider=new SeekBar(context);slider.setProgressTintList(android.content.res.ColorStateList.valueOf(CadPanels.ACCENT));slider.setThumbTintList(android.content.res.ColorStateList.valueOf(CadPanels.ACCENT));slider.setMax(Math.max(1,(int)Math.ceil(sole.depth*100)));slider.setProgress((int)Math.round(original.thickness*100));body.addView(slider);
+  CheckBox automatic=new CheckBox(context);automatic.setText("Resthöhe automatisch berechnen");automatic.setTextColor(Color.WHITE);automatic.setButtonTintList(android.content.res.ColorStateList.valueOf(CadPanels.ACCENT));automatic.setChecked(original.automatic);body.addView(automatic);
   TextView quantity=new TextView(context);quantity.setTextColor(0xff28d5c7);quantity.setTextSize(20);body.addView(quantity);
   java.util.function.Supplier<List<FillLayerOrder.Layer>> proposed=()->{
    List<FillLayerOrder.Layer> next=new ArrayList<>(rows);
    double h=automatic.isChecked()?0:Double.parseDouble(input.getText().toString().trim().replace(',','.'))/100;
-   next.set(index,new FillLayerOrder.Layer(original.id,String.valueOf(picker.getSelectedItem()),h,automatic.isChecked()));
+   next.set(index,new FillLayerOrder.Layer(original.id,chosenMaterial[0],h,automatic.isChecked()));
    return FillLayerOrder.resolve(next,sole.depth);
   };
   Runnable update=()->{try{
@@ -48,11 +51,11 @@ final class FillEditorDialog {
   slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int v,boolean user){if(user)input.setText(Integer.toString(v));}});
   java.util.function.IntConsumer adjust=delta->{try{double h=Double.parseDouble(input.getText().toString().replace(',','.'));input.setText(String.format(Locale.GERMANY,"%.2f",Math.max(0,Math.min(sole.depth*100,h+delta))));}catch(Exception ignored){}};
   minus.setOnClickListener(v->adjust.accept(-1));plus.setOnClickListener(v->adjust.accept(1));
-  picker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(android.widget.AdapterView<?> a,android.view.View v,int pos,long id){update.run();}public void onNothingSelected(android.widget.AdapterView<?> a){}});
+  materialChanged[0]=update;
   ScrollView scroll=new ScrollView(context);scroll.addView(body);
   AlertDialog dialog=new AlertDialog.Builder(context).setTitle("Material bearbeiten").setView(scroll).setNegativeButton("Abbrechen",null).setNeutralButton("Zurücksetzen",null).setPositiveButton("Übernehmen",null).create();
   dialog.show();CadPanels.styleAlert(dialog);enabled.run();
-  dialog.getButton(-3).setOnClickListener(v->{picker.setSelection(catalog.indexOf(original.material));input.setText(String.format(Locale.GERMANY,"%.2f",original.thickness*100));automatic.setChecked(original.automatic);enabled.run();});
+  dialog.getButton(-3).setOnClickListener(v->{chosenMaterial[0]=original.material;picker.setText(original.material+"  ›");input.setText(String.format(Locale.GERMANY,"%.2f",original.thickness*100));automatic.setChecked(original.automatic);enabled.run();});
   dialog.getButton(-1).setOnClickListener(v->{try{save.save(proposed.get());dialog.dismiss();}catch(Exception ex){quantity.setText("Schichtaufbau prüfen: "+ex.getMessage());}});
  }
 
@@ -163,7 +166,7 @@ final class FillEditorDialog {
   }
   void show(){
    rebuild();if(body.getParent()==null)scroll.addView(body);dialog=new AlertDialog.Builder(context).setTitle("Grabenverfüllung").setView(scroll).setNegativeButton("Abbrechen",null).setPositiveButton("Weiter",null).create();
-   dialog.show();CadPanels.styleAlert(dialog);dialog.getButton(-1).setOnClickListener(v->{try{save.save(FillLayerOrder.resolve(read(),depth));dialog.dismiss();}catch(IllegalArgumentException|IllegalStateException ex){new AlertDialog.Builder(context).setTitle("Schichtaufbau prüfen").setMessage(ex.getMessage()).setPositiveButton("OK",null).show();}});
+   dialog.show();CadPanels.styleAlert(dialog);dialog.getButton(-1).setOnClickListener(v->{try{save.save(FillLayerOrder.resolve(read(),depth));dialog.dismiss();}catch(IllegalArgumentException|IllegalStateException ex){CadPanels.showAlert(new AlertDialog.Builder(context).setTitle("Schichtaufbau prüfen").setMessage(ex.getMessage()).setPositiveButton("OK",null));}});
    if(preferred!=null)for(FillLayerOrder.Layer l:rows)if(preferred.equals(l.material)&&inputs.containsKey(l.id)){EditText field=inputs.get(l.id);field.requestFocus();field.selectAll();break;}
   }
  }
