@@ -7925,8 +7925,34 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
  i.putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
  try{startActivityForResult(i,410);}catch(android.content.ActivityNotFoundException e){Toast.makeText(this,"Keine Spracherkennung verfügbar.",Toast.LENGTH_LONG).show();}
  }
+ void offerArRouteImport(android.content.Intent data){
+  double[] xyz=data.getDoubleArrayExtra("ar_points");double scale=data.getDoubleExtra("ar_scale",1);
+  if(xyz==null||xyz.length<6||xyz.length%3!=0||!Double.isFinite(scale)||scale<=0)return;
+  double minX=Double.POSITIVE_INFINITY,maxX=Double.NEGATIVE_INFINITY,minZ=minX,maxZ=maxX,total=0;
+  for(int i=0;i<xyz.length;i+=3){
+   if(!Double.isFinite(xyz[i])||!Double.isFinite(xyz[i+1])||!Double.isFinite(xyz[i+2]))return;
+   minX=Math.min(minX,xyz[i]);maxX=Math.max(maxX,xyz[i]);minZ=Math.min(minZ,xyz[i+2]);maxZ=Math.max(maxZ,xyz[i+2]);
+   if(i>0){double d=Math.hypot(xyz[i]-xyz[i-3],xyz[i+2]-xyz[i-1])*scale;if(!Double.isFinite(d)||d<=0){notice("AR-Strecke enthält ungültige Abschnitte.");return;}total+=d;}
+  }
+  double span=Math.max(maxX-minX,maxZ-minZ);
+  if(!Double.isFinite(total)||!Double.isFinite(span)||span<=0)return;
+  RouteSketch route=new RouteSketch(this,routeData());
+  if(!route.vertices.isEmpty()){notice("AR-Import vorerst nur in eine leere Trasse möglich. Bestehende Daten bleiben unverändert.");return;}
+  String original=route.encode();
+  for(int i=0;i<xyz.length;i+=3){
+   float x=(float)(.5+(xyz[i]-(minX+maxX)/2)*.8/span),y=(float)(.5+(xyz[i+2]-(minZ+maxZ)/2)*.8/span);
+   double metres=i==0?Double.NaN:Math.hypot(xyz[i]-xyz[i-3],xyz[i+2]-xyz[i-1])*scale;
+   route.vertices.add(new RouteSketch.Vertex(new android.graphics.PointF(x,y),metres));
+  }
+  new android.app.AlertDialog.Builder(this).setTitle("AR-Trasse übernehmen (Beta)")
+   .setMessage(String.format(java.util.Locale.GERMANY,"%d Punkte · %.2f m. Vorläufige AR-Schätzung, keine geografische Ausrichtung. Nur Trassenpunkte werden übernommen.",xyz.length/3,total))
+   .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->{
+    if(!original.equals(new RouteSketch(this,routeData()).encode())){notice("Trasse wurde geändert.");return;}
+    if(saveRoute(route)){refreshRoute();notice("AR-Trasse übernommen.");}
+   }).show();
+ }
  @Override protected void onActivityResult(int request,int result,android.content.Intent data){super.onActivityResult(request,result,data);
-  if(request==7419){if(result==RESULT_OK&&data!=null){double[] xyz=data.getDoubleArrayExtra("ar_points");if(xyz!=null&&xyz.length>=6&&xyz.length%3==0){double length=0;for(int i=3;i<xyz.length;i+=3)length+=Math.hypot(xyz[i]-xyz[i-3],xyz[i+2]-xyz[i-1]);if(Double.isFinite(length))new android.app.AlertDialog.Builder(this).setTitle("AR-Aufmaß (Beta)").setMessage(String.format(java.util.Locale.GERMANY,"%d Punkte · %.2f m\\nTestmessung – keine Projektdaten geändert.",xyz.length/3,length)).setPositiveButton("OK",null).show();}}return;}
+  if(request==7419){if(result==RESULT_OK&&data!=null)offerArRouteImport(data);return;}
  if(request==454){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importUtilitySheet(data.getData());return;}
  if(request==453){if(result==RESULT_OK&&data!=null&&data.getData()!=null)readGpsImport(data.getData());return;}
  if(request==451||request==452){String snapshot=pendingGpsExport;pendingGpsExport=null;if(result==RESULT_OK&&data!=null&&data.getData()!=null&&snapshot!=null)writeGpsExport(data.getData(),request==451,snapshot);return;}
