@@ -79,6 +79,11 @@ public final class ArMeasureActivity extends Activity {
         };
         reticle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         markerOverlay=reticle;
+        GestureDetector gestures=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
+            @Override public boolean onDown(android.view.MotionEvent e){return true;}
+            @Override public void onLongPress(android.view.MotionEvent e){selectMarker(e.getX(),e.getY());}
+        });
+        reticle.setOnTouchListener((v,e)->gestures.onTouchEvent(e));
         preview.addView(reticle,new FrameLayout.LayoutParams(-1,-1));
         root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout bar=new LinearLayout(this);
@@ -96,6 +101,46 @@ public final class ArMeasureActivity extends Activity {
         addButton(bottom,"Aufmaß übernehmen",()->accept=true);
         root.addView(bottom);
         setContentView(root);
+    }
+    private void selectMarker(float x,float y){
+        if(!active)return;
+        float[][] arrays={projected,helperProjected,objectProjected};
+        ArMeasure.PointType[] types=ArMeasure.PointType.values();
+        int group=-1,index=-1;
+        double best=32*getResources().getDisplayMetrics().density;
+        for(int g=0;g<arrays.length;g++){
+            if(g==1&&!showHelpers)continue;
+            float[] a=arrays[g];
+            for(int i=0;i<a.length;i+=2){
+                double d=Math.hypot(x-a[i]*markerOverlay.getWidth(),y-a[i+1]*markerOverlay.getHeight());
+                if(d<best){best=d;group=g;index=i/2;}
+            }
+        }
+        if(group<0)return;
+        final ArMeasure.PointType from=types[group];final int selected=index;
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();
+            java.util.List<ArMeasure.Point> list=pointList(m,from);
+            if(selected>=list.size())return;
+            ArMeasure.Point point=list.get(selected);
+            runOnUiThread(()->{
+                if(!active||isFinishing())return;
+                new android.app.AlertDialog.Builder(this).setTitle("Punkt bearbeiten")
+                    .setItems(new String[]{"Als Trassenpunkt festlegen","Als Hilfspunkt festlegen","Als Objektpunkt festlegen","Punkt löschen"},(dialog,which)->{
+                        if(!active)return;
+                        surface.queueEvent(()->{
+                            ArMeasure current=controller.measurement();
+                            int i=pointList(current,from).indexOf(point);
+                            if(i<0)return;
+                            if(which==3)current.removePoint(from,i);
+                            else {ArMeasure.PointType to=types[which];current.convertPoint(from,i,to,pointList(current,to).size());}
+                        });
+                    }).setNegativeButton("Abbrechen",null).show();
+            });
+        });
+    }
+    private java.util.List<ArMeasure.Point> pointList(ArMeasure m,ArMeasure.PointType type){
+        switch(type){case HILFSPUNKT:return m.helpers();case OBJEKTPUNKT:return m.objects();default:return m.points();}
     }
     private void addButton(LinearLayout row,String label,Runnable action) {
         Button b=new Button(this); b.setText(label); b.setTextColor(teal);
