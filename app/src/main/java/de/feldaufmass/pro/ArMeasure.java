@@ -22,9 +22,17 @@ final class ArMeasure {
     private final List<Point> helpers = new ArrayList<>();
     private final List<Point> objects = new ArrayList<>();
     private final java.util.ArrayDeque<Snapshot> past=new java.util.ArrayDeque<>(), future=new java.util.ArrayDeque<>();
+    private final java.util.IdentityHashMap<Point,String> names=new java.util.IdentityHashMap<>();
+    String name(Point p,String fallback){String n=names.get(p);return n==null?fallback:n;}
+    boolean rename(PointType type,int index,String name){
+        List<Point> list=listFor(type);
+        if(index<0||index>=list.size()||name==null||name.trim().isEmpty()||name.trim().length()>60)return false;
+        checkpoint();names.put(list.get(index),name.trim());return true;
+    }
     private final class Snapshot {
+        final java.util.IdentityHashMap<Point,String> n=new java.util.IdentityHashMap<>(names);
         final List<Point> p=new ArrayList<>(points), h=new ArrayList<>(helpers), o=new ArrayList<>(objects);
-        void restore(){points.clear();points.addAll(p);helpers.clear();helpers.addAll(h);objects.clear();objects.addAll(o);}
+        void restore(){points.clear();points.addAll(p);helpers.clear();helpers.addAll(h);objects.clear();objects.addAll(o);names.clear();names.putAll(n);}
     }
     private void checkpoint(){past.push(new Snapshot());if(past.size()>100)past.removeLast();future.clear();}
     boolean redo(){if(future.isEmpty())return false;past.push(new Snapshot());future.pop().restore();return true;}
@@ -73,7 +81,7 @@ final class ArMeasure {
     }
     void trackingLost() { interrupted=true; }
     boolean isInterrupted() { return interrupted; }
-    void reset() { points.clear(); helpers.clear(); objects.clear(); past.clear(); future.clear(); interrupted=false; }
+    void reset() { points.clear(); helpers.clear(); objects.clear(); past.clear(); future.clear(); names.clear(); interrupted=false; }
     boolean undo() {
         if (past.isEmpty()) return false;
         future.push(new Snapshot()); past.pop().restore(); return true;
