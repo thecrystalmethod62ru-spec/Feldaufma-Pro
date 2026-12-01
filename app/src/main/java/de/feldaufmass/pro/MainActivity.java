@@ -2352,7 +2352,40 @@ public class MainActivity extends Activity {
       route.changed.run();route.invalidate();
      }catch(org.json.JSONException ex){notice("Bestätigung konnte nicht gespeichert werden.");}
     });
-    review.show();return;
+    android.app.AlertDialog fittingDialog=review.show();
+    fittingDialog.getButton(-2).setText("Neu zuordnen / Schließen");
+    fittingDialog.getButton(-2).setOnClickListener(v->{
+     new android.app.AlertDialog.Builder(this).setTitle("AR-Verbindung")
+      .setItems(new String[]{"Leitung neu zuordnen","Schließen"},(choice,index)->{
+       fittingDialog.dismiss();if(index!=0)return;
+       java.util.ArrayList<org.json.JSONObject> candidates=new java.util.ArrayList<>();
+       java.util.ArrayList<String> names=new java.util.ArrayList<>();
+       for(int j=0;j<route.arUtilitySketch.length();j++){
+        org.json.JSONObject line=route.arUtilitySketch.optJSONObject(j);
+        if(line==null||line.optString("id").isEmpty())continue;
+        candidates.add(line);names.add(line.optString("kind")+" · "+line.optString("name"));
+       }
+       if(candidates.isEmpty()){notice("Keine AR-Leitung in der Skizze vorhanden.");return;}
+       new android.app.AlertDialog.Builder(this).setTitle("Leitung neu zuordnen")
+        .setItems(names.toArray(new String[0]),(select,k)->{
+         org.json.JSONObject target=candidates.get(k);
+         new android.app.AlertDialog.Builder(this).setTitle("Zuordnung ändern?")
+          .setMessage("Nur Skizzenzuordnung. Position und ursprüngliche Messqualität bleiben unverändert. Kompatibilität der Verbindung prüfen.")
+          .setNegativeButton("Abbrechen",null).setPositiveButton("Zuordnen",(confirm,which)->{
+           if(activeRouteEditor!=route||!route.singleObjects.contains(existing))return;
+           boolean present=false;
+           for(int j=0;j<route.arUtilitySketch.length();j++)if(route.arUtilitySketch.optJSONObject(j)==target){present=true;break;}
+           if(!present)return;
+           try{
+            if(!info.has("originalLineId"))info.put("originalLineId",info.optString("lineId"));
+            info.put("lineId",target.optString("id"));info.put("geometryReviewRequired",true);
+            info.remove("sketchReviewedX");info.remove("sketchReviewedY");
+            route.changed.run();route.invalidate();
+           }catch(org.json.JSONException ex){notice("Zuordnung fehlgeschlagen.");}
+          }).show();
+        }).setNegativeButton("Abbrechen",null).show();
+      }).setNegativeButton("Abbrechen",null).show();
+    });return;
    }
 
    String[] types={"Hausanschluss","Suchschachtung","Hindernis","Startgrube","Zielgrube","KVS","Kernbohrung","Knickpunkt"};
