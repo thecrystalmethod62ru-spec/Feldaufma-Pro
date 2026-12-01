@@ -8025,7 +8025,13 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   if(fittingDraft!=null)for(ArMeasure.UtilityFitting fitting:fittingDraft.fittings()){
    ArMeasure.Point p=fitting.position;
    float x=(float)(.5+(p.x-(minX+maxX)/2)*.8/span),y=(float)(.5+(p.z-(minZ+maxZ)/2)*.8/span);
-   route.singleObjects.add(new RouteSketch.SingleObject(new android.graphics.PointF(x,y),"AR · "+fitting.label+" · "+fitting.quality.name()));
+   RouteSketch.SingleObject object=new RouteSketch.SingleObject(new android.graphics.PointF(x,y),"AR · "+fitting.label+" · "+fitting.quality.name());
+   try{
+    object.arFitting=new org.json.JSONObject().put("id",fitting.id).put("lineId",fitting.lineId)
+     .put("catalogKey",fitting.catalogKey).put("quality",fitting.quality.name()).put("source",fitting.source)
+     .put("rawX",p.x).put("rawY",p.y).put("rawZ",p.z).put("originalSketchX",(double)x).put("originalSketchY",(double)y);
+   }catch(org.json.JSONException ex){notice("AR-Verbindungsimport fehlgeschlagen. Keine Daten übernommen.");return;}
+   route.singleObjects.add(object);
    importedFittings++;
   }
   final String importProject=activeProject;
