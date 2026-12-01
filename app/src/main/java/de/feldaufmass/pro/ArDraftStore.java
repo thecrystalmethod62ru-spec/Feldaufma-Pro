@@ -83,6 +83,41 @@ final class ArDraftStore {
     org.json.JSONArray loadInventory() throws org.json.JSONException {
         return new org.json.JSONArray(preferences.getString(INVENTORY_KEY,"[]"));
     }
+    /** Restore only into an empty draft; the archive remains immutable.
+     * The caller must register reference points before enabling AR tracking.
+     */
+    synchronized boolean restoreInventory(int index) throws org.json.JSONException {
+        if(exists())return false;
+        JSONObject row=loadInventory().getJSONObject(index);
+        JSONObject draft=row.getJSONObject("draft");
+        ArMeasure validation=new ArMeasure();
+        validation.restoreDraft(draft);
+        if(!validation.hasObservations())return false;
+        SharedPreferences.Editor editor=preferences.edit();
+        for(String key:preferences.getAll().keySet()){
+            if(key.startsWith("arReferencePhoto:")||key.startsWith("arSectionCorrection:"))editor.remove(key);
+        }
+        editor.putString(KEY,draft.toString());
+        org.json.JSONArray sections=row.optJSONArray("trenchSections"), controls=row.optJSONArray("controlHistory");
+        editor.putString("arTrenchSectionsV1",sections==null?"[]":sections.toString());
+        editor.putString("arControlHistoryV1",controls==null?"[]":controls.toString());
+        JSONObject corrections=row.optJSONObject("sectionCorrections"),photos=row.optJSONObject("referencePhotos");
+        if(corrections!=null){
+            java.util.Iterator<String> keys=corrections.keys();
+            while(keys.hasNext()){
+                String key=keys.next();
+                editor.putString("arSectionCorrection:"+key,corrections.getJSONObject(key).toString());
+            }
+        }
+        if(photos!=null){
+            java.util.Iterator<String> keys=photos.keys();
+            while(keys.hasNext()){
+                String id=keys.next();
+                editor.putString(photoKey(id),photos.getString(id));
+            }
+        }
+        return editor.commit();
+    }
     boolean clear(){
         SharedPreferences.Editor editor=preferences.edit().remove(KEY).remove("arTrenchSectionsV1").remove("arControlHistoryV1");
         for(String key:preferences.getAll().keySet())if(key.startsWith("arReferencePhoto:")||key.startsWith("arSectionCorrection:"))editor.remove(key);
