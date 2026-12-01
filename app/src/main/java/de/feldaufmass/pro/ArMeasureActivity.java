@@ -1090,7 +1090,7 @@ public final class ArMeasureActivity extends Activity {
             }
             runOnUiThread(()->{
                 if(!active||isFinishing())return;
-                if(points.size()<2){Toast.makeText(this,"Mindestens zwei Messpunkte erforderlich.",Toast.LENGTH_LONG).show();return;}
+                if(points.size()<2){new android.app.AlertDialog.Builder(this).setTitle("Kontrollmessung").setMessage("Mindestens zwei Messpunkte erforderlich.").setNeutralButton("Verlauf",(d,w)->showControlHistory()).setPositiveButton("Schließen",null).show();return;}
                 new android.app.AlertDialog.Builder(this).setTitle("Kontrollmessung – Startpunkt")
                     .setItems(labels.toArray(new String[0]),(d,start)->{
                         String[] targets=labels.toArray(new String[0]);
@@ -1102,10 +1102,22 @@ public final class ArMeasureActivity extends Activity {
                                 if(measured<=0){Toast.makeText(this,"Horizontaler Abstand fehlt.",Toast.LENGTH_SHORT).show();return;}
                                 controlValueDialog(p,q,labels.get(start),labels.get(end),measured);
                             }).setNegativeButton("Abbrechen",null).show();
-                    }).setNeutralButton("Korrektur entfernen",(d,w)->surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!current.isInterrupted()&&!draftBlocked)current.clearControl();}))
+                    }).setNeutralButton("Korrektur entfernen",(d,w)->surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!current.isInterrupted()&&!draftBlocked)current.clearControl();})).setPositiveButton("Verlauf",(d,w)->showControlHistory())
                     .setNegativeButton("Abbrechen",null).show();
             });
         });
+    }
+    private void showControlHistory(){
+        try{
+            org.json.JSONArray rows=draftStore.loadControlHistory();
+            StringBuilder report=new StringBuilder();
+            java.text.DateFormat format=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT,Locale.GERMANY);
+            for(int i=rows.length()-1;i>=0;i--){
+                org.json.JSONObject row=rows.getJSONObject(i);
+                report.append(String.format(Locale.GERMANY,"%s\nAR: %.3f m · Kontrollmaß: %.3f m\nFaktor: %.5f\n\n",format.format(new java.util.Date(row.getLong("time"))),row.getDouble("measured"),row.getDouble("reference"),row.getDouble("factor")));
+            }
+            new android.app.AlertDialog.Builder(this).setTitle("Kontrollmessungen – Verlauf").setMessage(report.length()==0?"Noch keine bestätigten Kontrollmessungen.":report.toString()).setPositiveButton("Schließen",null).show();
+        }catch(Exception e){Toast.makeText(this,"Verlauf nicht lesbar.",Toast.LENGTH_LONG).show();}
     }
     private BleMeasure controlBle;
     private void controlValueDialog(ArMeasure.Point p,ArMeasure.Point q,String start,String end,double measured){
