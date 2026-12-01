@@ -6908,13 +6908,12 @@ public class MainActivity extends Activity {
     ArMeasure.Point[] p=new ArMeasure.Point[4];for(int j=0;j<4;j++){p[j]=points.get(ids.getString(j));if(p[j]==null)return "\nAR-Aushub: Archivquerschnitte unvollständig.";}
     double dx=p[1].x-p[0].x,dz=p[1].z-p[0].z,n=Math.hypot(dx,dz);if(n<.01)return "\nAR-Aushub: Querschnitt prüfen.";
     double a=((p[2].x-p[0].x)*dx+(p[2].z-p[0].z)*dz)/n*scale,b=((p[3].x-p[0].x)*dx+(p[3].z-p[0].z)*dz)/n*scale;
-    double[] x={0,n*scale,b,a},y={p[0].y,p[1].y,p[3].y,p[2].y};double area=0;
-    for(int j=0;j<4;j++){int k=(j+1)%4;area+=x[j]*(y[k]-y[0])-x[k]*(y[j]-y[0]);}area=Math.abs(area)/2;
+    double[] x={0,n*scale,b,a},y={p[0].y,p[1].y,p[3].y,p[2].y};double area=ArTrenchMath.area(x,y);
     org.json.JSONObject c=corrections==null?null:corrections.optJSONObject(p[0].id+"_"+p[1].id+"_"+p[2].id+"_"+p[3].id);
     if(c!=null){double v=c.optDouble("estimatedArea",Double.NaN);if(Double.compare(c.optDouble("scale",Double.NaN),scale)!=0||!Double.isFinite(v)||v<=0||!"MANUELL".equals(c.optString("source"))||!"LEVEL_SOLE_LINEAR_SIDES".equals(c.optString("areaModel")))return "\nAR-Aushub: Manuelle Korrektur erneut prüfen.";area=v;manual++;}else raw++;
     if(!Double.isFinite(area)||area<=0)return "\nAR-Aushub: Querschnitt prüfen.";
     double[] current={(p[0].x+p[1].x)/2,(p[0].z+p[1].z)/2,area};
-    if(previous!=null){double distance=Math.hypot(current[0]-previous[0],current[1]-previous[1])*scale;length+=distance;volume+=distance*(area+previous[2])/2;}previous=current;
+    if(previous!=null){double distance=Math.hypot(current[0]-previous[0],current[1]-previous[1])*scale;length+=distance;volume+=ArTrenchMath.volume(distance,area,previous[2]);}previous=current;
    }
    if(sections.length()<2||!Double.isFinite(volume)||length<=0)return "\nAR-Aushub: Mindestens zwei getrennte Querschnitte erforderlich.";
    return String.format(java.util.Locale.GERMANY,"\n\nAR-Aushub · letztes Archiv (alternative Schätzung)\n%.3f m³ · %.3f m\nQuerschnitte: %d manuell / %d AR\nNicht zur geometrischen Menge addieren. Reihenfolge und Abrechnung prüfen.",volume,length,manual,raw);
