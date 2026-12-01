@@ -49,6 +49,29 @@ final class RouteSketch extends View {
   }
  }
  final ArrayList<SingleObject> singleObjects=new ArrayList<>();
+ final JSONArray arUtilitySketch=new JSONArray();
+ void addArUtilitySketch(JSONObject row){arUtilitySketch.put(row);}
+ private void drawArUtilitySketch(Canvas c,float density){
+  if(!layerVisible(LAYER_OBJECTS))return;
+  Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+  p.setStrokeWidth(2*density);p.setTextSize(11*density);
+  for(int i=0;i<arUtilitySketch.length();i++){
+   JSONObject row=arUtilitySketch.optJSONObject(i);if(row==null)continue;
+   JSONArray points=row.optJSONArray("points");if(points==null)continue;
+   p.setColor("Rohr".equals(row.optString("kind"))?(darkPalette()?0xff65bdde:0xff246780):(darkPalette()?0xffeeb64e:0xff946400));
+   p.setPathEffect(new android.graphics.DashPathEffect(new float[]{6*density,4*density},0));
+   PointF previous=null;boolean labelled=false;
+   for(int j=0;j<points.length();j++){
+    JSONArray pair=points.optJSONArray(j);if(pair==null){previous=null;continue;}
+    double x=pair.optDouble(0,Double.NaN),y=pair.optDouble(1,Double.NaN);
+    if(!Double.isFinite(x)||!Double.isFinite(y)||x<0||x>1||y<0||y>1){previous=null;continue;}
+    PointF current=screenPoint(new PointF((float)x,(float)y));
+    if(previous!=null)c.drawLine(previous.x,previous.y,current.x,current.y,p);
+    if(!labelled){p.setPathEffect(null);c.drawText("AR · "+row.optString("name")+" (vorläufig)",current.x+6*density,current.y-8*density,p);p.setPathEffect(new android.graphics.DashPathEffect(new float[]{6*density,4*density},0));labelled=true;}
+    previous=current;
+   }
+  }
+ }
  java.util.function.BiConsumer<PointF,SingleObject> singleObjectSelected;
  boolean placingSingle;
  SingleObject heldSingle;
@@ -105,6 +128,7 @@ final class RouteSketch extends View {
    for(int i=0;i<rows.length();i++){
     JSONObject object=rows.optJSONObject(i);
     if(object!=null){
+     if(object.has("arUtilitySketch")){JSONArray a=object.optJSONArray("arUtilitySketch");if(a!=null)for(int j=0;j<a.length();j++)if(a.optJSONObject(j)!=null)arUtilitySketch.put(a.optJSONObject(j));continue;}
      if(object.has(StationedUtilityCodec.KEY)){pendingUtilityData=object;continue;}
      singleObjects.add(SingleObject.decode(object));continue;
     }
@@ -136,6 +160,7 @@ final class RouteSketch extends View {
     rows.put(row);
    }
    for(SingleObject o:singleObjects)rows.put(new org.json.JSONObject().put("singleObject",o.type).put("x",(double)o.point.x).put("y",(double)o.point.y));
+   if(arUtilitySketch.length()>0)rows.put(new JSONObject().put("arUtilitySketch",arUtilitySketch));
    if(pendingUtilityData!=null)rows.put(pendingUtilityData);
    else if(!stationedUtilities.isEmpty()){
     JSONObject utilityData=new JSONObject();
@@ -1347,6 +1372,7 @@ final class RouteSketch extends View {
   drawSurfaceDimensions(c,density);
   drawPlanReference(c,density);
   drawStationedUtilities(c,density);
+  drawArUtilitySketch(c,density);
   if(utilityDrawing!=null&&utilityStroke.size()>1){
    Paint draft=new Paint(Paint.ANTI_ALIAS_FLAG);draft.setColor(0xff28d5c7);draft.setStrokeWidth(2*density);draft.setStyle(Paint.Style.STROKE);draft.setStrokeJoin(Paint.Join.ROUND);
    android.graphics.Path path=new android.graphics.Path();PointF first=screenPoint(utilityStroke.get(0));path.moveTo(first.x,first.y);
