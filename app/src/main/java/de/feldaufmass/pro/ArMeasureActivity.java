@@ -845,6 +845,25 @@ public final class ArMeasureActivity extends Activity {
             fields[i]=new EditText(this);fields[i].setInputType(8194);
             fields[i].setText(String.format(Locale.GERMANY,"%.3f",saved==null?raw[i]:saved.optDouble(keys[i],raw[i])));form.addView(fields[i]);
         }
+        TextView calculated=new TextView(this);form.addView(calculated);
+        Runnable recalculate=()->{
+            try{
+                double[] v=new double[5];
+                for(int i=0;i<5;i++){v[i]=Double.parseDouble(fields[i].getText().toString().trim().replace(',','.'));if(!Double.isFinite(v[i])||v[i]<=0||(i>=3&&v[i]>90))throw new IllegalArgumentException();}
+                double runLeft=v[1]/Math.tan(Math.toRadians(v[3])),runRight=v[2]/Math.tan(Math.toRadians(v[4]));
+                double top=v[0]+runLeft+runRight;
+                double area=v[0]*(v[1]+v[2])/2+(runLeft*v[1]+runRight*v[2])/2;
+                if(!Double.isFinite(top)||!Double.isFinite(area))throw new IllegalArgumentException();
+                calculated.setText(String.format(Locale.GERMANY,"Berechnete obere Breite: %.3f m\\nMittlere Tiefe: %.3f m\\nQuerschnitt (vereinfachtes Modell): %.3f m²\\nAnnahme: waagerechte Sohle, gerade Böschungen.",top,(v[1]+v[2])/2,area));
+            }catch(Exception ex){calculated.setText("Berechnung: gültige Maße und Winkel eingeben.");}
+        };
+        android.text.TextWatcher watcher=new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){recalculate.run();}
+            public void afterTextChanged(android.text.Editable e){}
+        };
+        for(EditText field:fields)field.addTextChangedListener(watcher);
+        recalculate.run();
         android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(form);
         android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("AR-Werte manuell korrigieren").setView(scroll)
             .setMessage("Nur Korrekturentwurf. Originalmessung bleibt unverändert.")
@@ -859,6 +878,11 @@ public final class ArMeasureActivity extends Activity {
                         if(!Double.isFinite(value)||value<=0||(i>=3&&value>90)){fields[i].setError("Ungültiger Wert");return;}
                         correction.put(keys[i],value);original.put(keys[i],raw[i]);
                     }
+                    double width=correction.getDouble("width"),dl=correction.getDouble("leftDepth"),dr=correction.getDouble("rightDepth");
+                    double rl=dl/Math.tan(Math.toRadians(correction.getDouble("leftSlope"))),rr=dr/Math.tan(Math.toRadians(correction.getDouble("rightSlope")));
+                    double upper=width+rl+rr,area=width*(dl+dr)/2+(rl*dl+rr*dr)/2;
+                    if(!Double.isFinite(upper)||!Double.isFinite(area))throw new IllegalArgumentException();
+                    correction.put("upperWidth",upper).put("meanDepth",(dl+dr)/2).put("estimatedArea",area).put("areaModel","LEVEL_SOLE_LINEAR_SIDES");
                     correction.put("original",original).put("scale",scale).put("source","MANUELL");
                     if(!draftStore.saveSectionCorrection(key,correction)){Toast.makeText(this,"Speichern fehlgeschlagen.",Toast.LENGTH_LONG).show();return;}
                     dialog.dismiss();Toast.makeText(this,"Korrekturentwurf gespeichert.",Toast.LENGTH_SHORT).show();
