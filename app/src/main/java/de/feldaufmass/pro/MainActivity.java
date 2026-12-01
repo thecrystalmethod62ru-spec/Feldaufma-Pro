@@ -5893,15 +5893,16 @@ public class MainActivity extends Activity {
    for(int j=0;j<extras.length;j++){extras[j].setHint(extraLabels[j]);controls.addView(extras[j]);utilitySlider(controls,extras[j],extraLabels[j],0,j<2?2:1,0.01,true);}
    TextView quantity=sheetText("",14,false);controls.addView(quantity);
    final boolean[] loading={false};
+   final double[] arAngles={Double.NaN,Double.NaN};
    Runnable preview=()->{if(loading[0])return;try{org.json.JSONObject p=rows.get(picker.getSelectedItemPosition()-1);double ww=number(bw),dd=number(bd);if(!Double.isFinite(ww)||!Double.isFinite(dd)||ww<=0||dd<=0)return;view.setLayoutData(PipeLayoutStore.decode(p.getJSONArray("pipes").toString()),ww,dd);
     org.json.JSONObject seg=findSurfaceSection(p);String type=seg==null?covering:seg.optString("surface",covering);
     RouteSketch style=new RouteSketch(MainActivity.this,"[]");style.bindDimensionProject(activeProject);
     view.setAsphaltProfile("Asphalt".equals(type));
     view.setCivilProfile(optional(cutL),optional(cutR),optional(topLayer),optional(baseLayer),style.configuredSurfaceColor(type,style.legendSettings()));
-    quantity.setText(String.format(java.util.Locale.GERMANY,"Aushub (brutto): %.3f m³",(p.has(SteppedProfileCodec.KEY)?SteppedProfileCodec.read(p).volume(p.getDouble("to")-p.getDouble("from")):TrenchGeometry.volume(p.getDouble("to")-p.getDouble("from"),ww,dd,PipeLayoutStore.slope(p,90)))));}catch(Exception ignored){}};
+    quantity.setText(String.format(java.util.Locale.GERMANY,"Aushub (brutto): %.3f m³",(p.has(SteppedProfileCodec.KEY)?SteppedProfileCodec.read(p).volume(p.getDouble("to")-p.getDouble("from")):TrenchGeometry.volume(p.getDouble("to")-p.getDouble("from"),ww,dd,Double.isFinite(arAngles[0])?arAngles[0]:PipeLayoutStore.slope(p,90),Double.isFinite(arAngles[1])?arAngles[1]:PipeLayoutStore.slope(p,90)))));}catch(Exception ignored){}};
    android.text.TextWatcher watcher=new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){preview.run();}public void afterTextChanged(android.text.Editable e){}};
    bw.addTextChangedListener(watcher);bd.addTextChangedListener(watcher);for(EditText field:extras)field.addTextChangedListener(watcher);
-   java.util.function.IntConsumer load=i->{boolean standard=i==0;controls.setVisibility(standard?View.GONE:View.VISIBLE);if(standard)return;org.json.JSONObject p=rows.get(i-1);loading[0]=true;bw.setText(String.valueOf(p.optDouble("width")));bd.setText(p.optDouble("depth")>0?String.valueOf(p.optDouble("depth")):"");org.json.JSONObject seg=findSurfaceSection(p);String[] keys={"left","right","topThickness","baseThickness"};for(int j=0;j<extras.length;j++)extras[j].setText(seg==null?"":seg.optString(keys[j],""));loading[0]=false;preview.run();};
+   java.util.function.IntConsumer load=i->{arAngles[0]=arAngles[1]=Double.NaN;boolean standard=i==0;controls.setVisibility(standard?View.GONE:View.VISIBLE);if(standard)return;org.json.JSONObject p=rows.get(i-1);loading[0]=true;bw.setText(String.valueOf(p.optDouble("width")));bd.setText(p.optDouble("depth")>0?String.valueOf(p.optDouble("depth")):"");org.json.JSONObject seg=findSurfaceSection(p);String[] keys={"left","right","topThickness","baseThickness"};for(int j=0;j<extras.length;j++)extras[j].setText(seg==null?"":seg.optString(keys[j],""));loading[0]=false;preview.run();};
    onChoice(picker,load);load.accept(0);
    actionButtonSingle(controls,"AR-Querschnitt übernehmen",()->{
     final int section=picker.getSelectedItemPosition();
@@ -5950,10 +5951,12 @@ public class MainActivity extends Activity {
      new android.app.AlertDialog.Builder(this).setTitle("AR-Querschnitt auswählen").setItems(labelsAr.toArray(new String[0]),(dialog,index)->{
       double[] v=valuesAr.get(index);
       new android.app.AlertDialog.Builder(this).setTitle("Maße als Vorschlag übernehmen?")
-       .setMessage(String.format(java.util.Locale.GERMANY,"Sohlbreite %.2f m, mittlere Tiefe %.2f m. Obere Breite %.2f m; links %.2f m, rechts %.2f m. Nur Eingabefelder; Böschung, Stufen und Leitungen separat prüfen. Abschnitt erst nach Kontrolle speichern.",v[0],v[1],v[2],v[3],v[4])+"\n"+(Double.isFinite(v[6])&&Double.isFinite(v[7])?String.format(java.util.Locale.GERMANY,"AR-Böschung: links %.1f°, rechts %.1f°. Winkel werden nicht übernommen.",v[6],v[7]):"AR-Böschungswinkel nicht verfügbar.")+(v[5]==1?"\nQuelle: manuell korrigierter AR-Querschnitt.":"\nQuelle: AR-Originalmessung."))
+       .setMessage(String.format(java.util.Locale.GERMANY,"Sohlbreite %.2f m, mittlere Tiefe %.2f m. Obere Breite %.2f m; links %.2f m, rechts %.2f m. Nur Eingabefelder; Böschung, Stufen und Leitungen separat prüfen. Abschnitt erst nach Kontrolle speichern.",v[0],v[1],v[2],v[3],v[4])+"\n"+(Double.isFinite(v[6])&&Double.isFinite(v[7])?String.format(java.util.Locale.GERMANY,"AR-Böschung: links %.1f°, rechts %.1f°. Winkel können separat übernommen werden.",v[6],v[7]):"AR-Böschungswinkel nicht verfügbar.")+(v[5]==1?"\nQuelle: manuell korrigierter AR-Querschnitt.":"\nQuelle: AR-Originalmessung."))
        .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(confirm,which)->{
         if(!java.util.Objects.equals(project,activeProject)||picker.getSelectedItemPosition()!=section)return;
+        arAngles[0]=arAngles[1]=Double.NaN;
         bw.setText(String.format(java.util.Locale.GERMANY,"%.3f",v[0]));bd.setText(String.format(java.util.Locale.GERMANY,"%.3f",v[1]));
+        if(v[6]>=45&&v[6]<=90&&v[7]>=45&&v[7]<=90){new android.app.AlertDialog.Builder(this).setTitle("AR-Böschungswinkel übernehmen?").setMessage(String.format(java.util.Locale.GERMANY,"Links %.1f°, rechts %.1f°. Speicherung erst mit Abschnitt speichern.",v[6],v[7])).setNegativeButton("Nein",null).setPositiveButton("Übernehmen",(a,b)->{if(java.util.Objects.equals(project,activeProject)&&picker.getSelectedItemPosition()==section){arAngles[0]=v[6];arAngles[1]=v[7];preview.run();}}).show();}
        }).show();
      }).setNegativeButton("Abbrechen",null).show();
     }catch(Exception ex){notice("AR-Querschnitt nicht verfügbar: "+ex.getMessage());}
@@ -5976,7 +5979,12 @@ public class MainActivity extends Activity {
     seg.put("width",ww);String[] keys={"left","right","topThickness","baseThickness"};double[] vals={cl,cr,tl,bl};
     for(int j=0;j<keys.length;j++){if(Double.isFinite(vals[j]))seg.put(keys[j],vals[j]);else seg.remove(keys[j]);}
     if(Double.isFinite(cl)&&Double.isFinite(cr))seg.put("cutWidth",ww+cl+cr);else seg.remove("cutWidth");
-    new PipeLayoutStore(getPreferences(0)).saveSectionWithSurfaces(from,to,ww,dd,PipeLayoutStore.decode(p.getJSONArray("pipes").toString()),nextSurfaces);
+    PipeLayoutStore profileStore=new PipeLayoutStore(getPreferences(0));
+    if(Double.isFinite(arAngles[0])&&Double.isFinite(arAngles[1])){
+     SteppedTrenchGeometry geometry=new SteppedTrenchGeometry(java.util.Collections.singletonList(new SteppedTrenchGeometry.Sole("legacy-sole-0",ww,dd,0)),arAngles[0],arAngles[1]);
+     profileStore.saveSectionWithIndependentSlopes(from,to,geometry,PipeLayoutStore.decode(p.getJSONArray("pipes").toString()),nextSurfaces);
+     SteppedProfileCodec.write(p,geometry);arAngles[0]=arAngles[1]=Double.NaN;
+    }else profileStore.saveSectionWithSurfaces(from,to,ww,dd,PipeLayoutStore.decode(p.getJSONArray("pipes").toString()),nextSurfaces);
     segments=nextSurfaces;showSegments();refreshStationLayers();
     p.put("width",ww).put("depth",dd);if(sketch!=null)sketch.invalidate();refreshMainQuantities();refreshDetailQuantities();notice("Abschnittsprofil gespeichert.");
    }catch(Exception ex){notice("Abschnittsprofil: "+ex.getMessage());}});
