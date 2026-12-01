@@ -25,6 +25,11 @@ public final class ArMeasureActivity extends Activity {
     private String pendingPhotoId;
     private volatile boolean draftBlocked;
     private volatile String activeUtilityId;
+    private static final class PendingFitting {
+        final String lineId,key,label;
+        PendingFitting(String lineId,String key,String label){this.lineId=lineId;this.key=key;this.label=label;}
+    }
+    private volatile PendingFitting pendingFitting;
     private static final class UtilityOverlay {
         final String id,label,kind; final float[] points;
         UtilityOverlay(ArMeasure.UtilityLine line,float[] points){this.id=line.id;this.label=line.name;this.kind=line.kind;this.points=points;}
@@ -558,7 +563,7 @@ public final class ArMeasureActivity extends Activity {
                 if(!active||isFinishing()||draftBlocked)return;
                 new android.app.AlertDialog.Builder(this).setTitle("AR-Leitungsaufmaß")
                     .setItems(labels,(d,w)->{if(w==0)chooseUtilityCatalog();else selectUtility(lines.get(w-1));})
-                    .setNeutralButton("Trassenmodus",(d,w)->activeUtilityId=null).setNegativeButton("Schließen",null).show();
+                    .setNeutralButton("Trassenmodus",(d,w)->{pendingFitting=null;activeUtilityId=null;}).setNegativeButton("Schließen",null).show();
             });
         });
     }
@@ -581,13 +586,57 @@ public final class ArMeasureActivity extends Activity {
     }
     private void selectUtility(ArMeasure.UtilityLine line){
         new android.app.AlertDialog.Builder(this).setTitle(line.name)
-            .setItems(new String[]{"Weiter messen","Leitung löschen"},(d,w)->{
-                if(w==0){activeUtilityId=line.id;return;}
+            .setItems(new String[]{"Weiter messen","Formstück / Verbindung setzen","Verbindungen anzeigen","Leitung löschen"},(d,w)->{
+                if(w==1){chooseFitting(line);return;}
+                if(w==2){showUtilityFittings(line);return;}
+                if(w==0){pendingFitting=null;activeUtilityId=line.id;return;}
                 new android.app.AlertDialog.Builder(this).setTitle("Leitung löschen?").setMessage("Die Trasse bleibt unverändert.").setNegativeButton("Abbrechen",null)
                     .setPositiveButton("Löschen",(a,b)->surface.queueEvent(()->{
                         if(!draftBlocked&&controller.measurement().removeUtility(line.id)&&line.id.equals(activeUtilityId))activeUtilityId=null;
                     })).show();
             }).setNegativeButton("Schließen",null).show();
+    }
+    private void chooseFitting(ArMeasure.UtilityLine line){
+        if(!active||draftBlocked)return;
+        java.util.ArrayList<String> keys=new java.util.ArrayList<>(),labels=new java.util.ArrayList<>();
+        if("Rohr".equals(line.kind)){
+            for(MontageCatalog.Fitting f:MontageCatalog.Fitting.values()){keys.add("fitting:"+f.name());labels.add(f.label);}
+            for(String type:new String[]{"Schweißverbindung","Steckverbindung","Flanschverbindung"}){keys.add("connection:"+type);labels.add(type);}
+        }else{
+            try{
+                String group=null;
+                for(CableCatalog.Entry e:CableCatalog.entries())if(e.key().equals(line.catalogKey)){group=e.group;break;}
+                if(group==null){Toast.makeText(this,"Kabelgruppe nicht gefunden.",Toast.LENGTH_SHORT).show();return;}
+                for(CableConnectionCatalog.Entry e:new CableConnectionCatalog(this).search(group,"",false)){keys.add(e.id);labels.add(e.name);}
+            }catch(Exception e){Toast.makeText(this,"Verbindungskatalog nicht lesbar.",Toast.LENGTH_LONG).show();return;}
+        }
+        if(labels.isEmpty()){Toast.makeText(this,"Keine Katalogelemente vorhanden.",Toast.LENGTH_SHORT).show();return;}
+        new android.app.AlertDialog.Builder(this).setTitle("Formstück / Verbindung")
+            .setItems(labels.toArray(new String[0]),(d,w)->{
+                if(!active||draftBlocked)return;
+                activeUtilityId=line.id;pendingFitting=new PendingFitting(line.id,keys.get(w),labels.get(w));
+                Toast.makeText(this,"Sichtbare Verbindung anvisieren und Punkt setzen.",Toast.LENGTH_LONG).show();
+            }).setNegativeButton("Abbrechen",null).show();
+    }
+    private void showUtilityFittings(ArMeasure.UtilityLine line){
+        if(!active||draftBlocked)return;
+        surface.queueEvent(()->{
+            java.util.ArrayList<ArMeasure.UtilityFitting> rows=new java.util.ArrayList<>();
+            java.util.ArrayList<String> labels=new java.util.ArrayList<>();
+            for(ArMeasure.UtilityFitting f:controller.measurement().fittings())if(f.lineId.equals(line.id)){rows.add(f);labels.add(f.label+" · "+f.quality.name());}
+            runOnUiThread(()->{
+                if(!active||isFinishing()||draftBlocked)return;
+                android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(this).setTitle("Verbindungen · "+line.name).setNegativeButton("Schließen",null);
+                if(rows.isEmpty())dialog.setMessage("Noch keine Verbindungen vorhanden.");
+                else dialog.setItems(labels.toArray(new String[0]),(d,w)->{
+                    ArMeasure.UtilityFitting f=rows.get(w);
+                    new android.app.AlertDialog.Builder(this).setTitle(f.label)
+                        .setMessage(f.quality.name()+"\\nQuelle: "+f.source+"\\nAR-Position, Genauigkeit ungeprüft.".replace("\\n","\n"))
+                        .setNegativeButton("Schließen",null).setPositiveButton("Löschen",(a,b)->new android.app.AlertDialog.Builder(this).setTitle("Verbindung löschen?").setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(x,y)->surface.queueEvent(()->{if(!draftBlocked)controller.measurement().removeFitting(f.id);})).show()).show();
+                });
+                dialog.show();
+            });
+        });
     }
     private void trenchDialog(){
         if(!active||draftBlocked)return;
@@ -863,6 +912,7 @@ public final class ArMeasureActivity extends Activity {
         if(active) { active=false; surface.onPause(); controller.pause(); }
         capture=undo=reset=accept=helperCapture=false;
         registrationGeneration++;requestedReference=null;registrationPending=false;
+        pendingFitting=null;
         super.onPause();
     }
     @Override public void onConfigurationChanged(android.content.res.Configuration config) {
@@ -911,10 +961,13 @@ public final class ArMeasureActivity extends Activity {
                 Frame frame=controller.frame(texture,rotation,width,height);
                 background.draw(frame);
                 ArMeasure m=controller.measurement();
-                if(reset&&!pointDecisionPending){reset=false;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
+                if(reset&&!pointDecisionPending){reset=false;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
                 if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked)m.undo();}
                 boolean hitFailed=false;
-                if(capture){capture=false;if(draftBlocked){captureRegistration(frame,width,height);}else if(!pointDecisionPending&&activeUtilityId!=null){
+                if(capture){capture=false;if(draftBlocked){captureRegistration(frame,width,height);}else if(!pointDecisionPending&&pendingFitting!=null){
+                    PendingFitting f=pendingFitting;
+                    if(controller.captureFitting(frame,width/2f,height/2f,f.lineId,f.key,f.label)){pendingFitting=null;runOnUiThread(()->Toast.makeText(this,"Verbindung gemessen.",Toast.LENGTH_SHORT).show());}else hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
+                }else if(!pointDecisionPending&&activeUtilityId!=null){
                     if(!controller.captureUtility(frame,width/2f,height/2f,activeUtilityId))hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
                 }else if(!pointDecisionPending){
                     java.util.List<ArMeasure.Point> route=m.points();
@@ -955,6 +1008,7 @@ public final class ArMeasureActivity extends Activity {
                     ArMeasure.UtilityLine selected=null;for(ArMeasure.UtilityLine line:m.utilities())if(line.id.equals(activeUtilityId)){selected=line;break;}
                     if(selected==null)activeUtilityId=null;else message=String.format(Locale.GERMANY,"Leitung aktiv: %s | %d Punkte | %.2f m | %s",selected.name,selected.vertices.size(),selected.spatialLength(m.scale()),quality);
                 }
+                if(!draftBlocked&&pendingFitting!=null)message="Verbindung setzen: "+pendingFitting.label+" | "+quality;
                 if(draftBlocked)message=registrationMessage.isEmpty()?"Gespeicherter Entwurf geschützt – Fortsetzen oder Neu":registrationMessage;
                 if(draftSaveFailed)message+=" | Speichern fehlgeschlagen";
                 else if(!draftBlocked&&!lastSavedDraft.isEmpty())message+=" | Gespeichert";
