@@ -21,6 +21,8 @@ public final class ArMeasureActivity extends Activity {
     private volatile float[] helperProjected = new float[0], objectProjected = new float[0], referenceProjected = new float[0];
     private volatile boolean helperCapture, pointDecisionPending;
     private ArDraftStore draftStore;
+    private static final int REFERENCE_PHOTO_REQUEST=7421;
+    private String pendingPhotoId;
     private volatile boolean draftBlocked;
     private ArMeasure savedForRegistration;
     private final java.util.ArrayList<ArMeasure.Point> registrationRefs=new java.util.ArrayList<>(), registrationHits=new java.util.ArrayList<>();
@@ -45,6 +47,7 @@ public final class ArMeasureActivity extends Activity {
         String projectId=getIntent().getStringExtra("ar_project_id");
         if(projectId==null||projectId.isEmpty()){Toast.makeText(this,"Projekt fehlt.",Toast.LENGTH_LONG).show();finish();return;}
         draftStore=new ArDraftStore(this,projectId);
+        if(state!=null)pendingPhotoId=state.getString("pendingReferencePhoto");
         draftBlocked=draftStore.exists();
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(0xff080b0c);
@@ -147,7 +150,7 @@ public final class ArMeasureActivity extends Activity {
                         .setNegativeButton("Schließen",null);
                     if(labels.length==0)dialog.setMessage("Noch keine Referenzpunkte. Einen Messpunkt lange drücken und als Referenzpunkt speichern.");
                     else dialog.setItems(labels,(d,w)->{
-                        if(draftBlocked){Toast.makeText(this,"Zuerst Registrierung bestätigen.",Toast.LENGTH_SHORT).show();return;}
+                        if(draftBlocked){showReferencePhoto(refs.get(w),labels[w]);return;}
                         editReference(refs.get(w),labels[w]);
                     });
                     dialog.show();
@@ -156,7 +159,9 @@ public final class ArMeasureActivity extends Activity {
         });
     }
     private void editReference(ArMeasure.Point ref,String name){
-        new android.app.AlertDialog.Builder(this).setTitle(name).setItems(new String[]{"Umbenennen","Referenzpunkt löschen"},(d,w)->{
+        new android.app.AlertDialog.Builder(this).setTitle(name).setItems(new String[]{"Umbenennen","Referenzpunkt löschen","Foto aufnehmen / ersetzen","Foto anzeigen"},(d,w)->{
+            if(w==2){captureReferencePhoto(ref,name);return;}
+            if(w==3){showReferencePhoto(ref,name);return;}
             if(w==0){
                 EditText input=new EditText(this);input.setSingleLine(true);input.setText(name);
                 new android.app.AlertDialog.Builder(this).setTitle("Referenzpunkt umbenennen").setView(input).setNegativeButton("Abbrechen",null)
@@ -166,6 +171,54 @@ public final class ArMeasureActivity extends Activity {
             }else new android.app.AlertDialog.Builder(this).setTitle("Referenzpunkt löschen?").setMessage("Die Trassengeometrie bleibt unverändert.").setNegativeButton("Abbrechen",null)
                 .setPositiveButton("Löschen",(a,b)->surface.queueEvent(()->{ArMeasure m=controller.measurement();if(!draftBlocked&&!m.isInterrupted())m.removePoint(ArMeasure.PointType.REFERENZPUNKT,m.references().indexOf(ref));})).show();
         }).setNegativeButton("Schließen",null).show();
+    }
+    private void captureReferencePhoto(ArMeasure.Point ref,String name){
+        if(!active||draftBlocked||pendingPhotoId!=null)return;
+        new android.app.AlertDialog.Builder(this).setTitle("Fotoreferenz – "+name)
+            .setMessage("Beim Wechsel zur Kamera wird das AR-Tracking unterbrochen. Zum Fortsetzen ist danach eine erneute Registrierung erforderlich.")
+            .setNegativeButton("Abbrechen",null).setPositiveButton("Foto aufnehmen",(d,w)->surface.queueEvent(()->{
+                ArMeasure m=controller.measurement();
+                if(!m.references().contains(ref)||m.isInterrupted())return;
+                saveDraftIfChanged(m);
+                if(draftSaveFailed){runOnUiThread(()->Toast.makeText(this,"Zuerst Entwurf speichern.",Toast.LENGTH_LONG).show());return;}
+                runOnUiThread(()->{
+                    if(!active||isFinishing()||pendingPhotoId!=null)return;
+                    pendingPhotoId=ref.id;
+                    try{startActivityForResult(new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE),REFERENCE_PHOTO_REQUEST);}
+                    catch(Exception e){pendingPhotoId=null;Toast.makeText(this,"Kamera nicht verfügbar.",Toast.LENGTH_LONG).show();}
+                });
+            })).show();
+    }
+    @Override protected void onSaveInstanceState(Bundle out){
+        super.onSaveInstanceState(out);
+        out.putString("pendingReferencePhoto",pendingPhotoId);
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=REFERENCE_PHOTO_REQUEST)return;
+        String id=pendingPhotoId;pendingPhotoId=null;
+        if(result!=RESULT_OK||id==null||data==null||data.getExtras()==null)return;
+        try{
+            ArMeasure saved=draftStore.load();
+            if(saved==null||saved.references().stream().noneMatch(p->p.id.equals(id)))return;
+            Object raw=data.getExtras().get("data");
+            if(!(raw instanceof android.graphics.Bitmap))throw new IllegalStateException("Foto fehlt");
+            android.graphics.Bitmap bitmap=(android.graphics.Bitmap)raw;
+            java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+            if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,90,bytes)||!draftStore.savePhoto(id,bytes.toByteArray()))throw new IllegalStateException("Speichern fehlgeschlagen");
+            Toast.makeText(this,"Fotoreferenz gespeichert.",Toast.LENGTH_SHORT).show();
+        }catch(Exception e){Toast.makeText(this,"Fotoreferenz konnte nicht gespeichert werden.",Toast.LENGTH_LONG).show();}
+    }
+    private void showReferencePhoto(ArMeasure.Point ref,String name){
+        try{
+            byte[] photo=draftStore.loadPhoto(ref.id);
+            if(photo==null){Toast.makeText(this,"Kein Referenzfoto vorhanden.",Toast.LENGTH_SHORT).show();return;}
+            android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeByteArray(photo,0,photo.length);
+            if(bitmap==null)throw new IllegalStateException("Foto nicht lesbar");
+            ImageView image=new ImageView(this);image.setImageBitmap(bitmap);image.setAdjustViewBounds(true);
+            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            new android.app.AlertDialog.Builder(this).setTitle(name+" – Fotoreferenz").setView(image).setPositiveButton("Schließen",null).show();
+        }catch(Exception e){Toast.makeText(this,"Referenzfoto nicht lesbar.",Toast.LENGTH_LONG).show();}
     }
     private void beginRegistration(){
         if(!active)return;
