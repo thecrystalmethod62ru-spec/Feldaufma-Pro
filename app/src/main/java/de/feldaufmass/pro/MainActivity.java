@@ -2366,6 +2366,26 @@ public class MainActivity extends Activity {
         String fittingKey=info.optString("catalogKey","");
         boolean pipeFitting=fittingKey.startsWith("fitting:")||fittingKey.startsWith("connection:");
         if(pipeFitting&&!"Rohr".equals(line.optString("kind")))continue;
+        if(pipeFitting){
+         String originalKey=info.optString("originalUtilityCatalogKey","");
+         if(originalKey.isEmpty()){
+          String originalId=info.optString("originalLineId",info.optString("lineId"));
+          for(int q=0;q<route.arUtilitySketch.length();q++){
+           org.json.JSONObject sourceLine=route.arUtilitySketch.optJSONObject(q);
+           if(sourceLine!=null&&originalId.equals(sourceLine.optString("id"))){originalKey=sourceLine.optString("catalogKey");break;}
+          }
+         }
+         PipeCatalog.Entry originalPipe=null,targetPipe=null;
+         for(PipeCatalog.Entry entry:PipeCatalog.entries()){
+          if(entry.key().equals(originalKey))originalPipe=entry;
+          if(entry.key().equals(line.optString("catalogKey")))targetPipe=entry;
+         }
+         // Generic fittings have no individual manufacturer dimensions.
+         // Conservatively allow reassignment within the original pipe specification.
+         if(originalPipe==null||targetPipe==null||originalPipe.diameter!=targetPipe.diameter||
+          !originalPipe.material.equals(targetPipe.material)||!originalPipe.medium.equals(targetPipe.medium)||
+          !originalPipe.series.equals(targetPipe.series))continue;
+        }
         if(!pipeFitting&&!"Kabel".equals(line.optString("kind")))continue;
         if(!pipeFitting){
          String accessoryGroup=null,cableGroup=null;
@@ -8108,6 +8128,10 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
     object.arFitting=new org.json.JSONObject().put("id",fitting.id).put("lineId",fitting.lineId)
      .put("catalogKey",fitting.catalogKey).put("quality",fitting.quality.name()).put("source",fitting.source)
      .put("rawX",p.x).put("rawY",p.y).put("rawZ",p.z).put("originalSketchX",(double)x).put("originalSketchY",(double)y);
+    for(ArMeasure.UtilityLine sourceLine:fittingDraft.utilities())
+     if(sourceLine.id.equals(fitting.lineId)){
+      object.arFitting.put("originalUtilityCatalogKey",sourceLine.catalogKey);break;
+     }
    }catch(org.json.JSONException ex){notice("AR-Verbindungsimport fehlgeschlagen. Keine Daten übernommen.");return;}
    route.singleObjects.add(object);
    importedFittings++;
