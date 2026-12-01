@@ -52,6 +52,7 @@ final class ArDraftStore {
     boolean removeSectionCorrection(String sectionKey){
         return preferences.edit().remove("arSectionCorrection:"+sectionKey).commit();
     }
+    org.json.JSONArray loadControlHistory() throws org.json.JSONException {return new org.json.JSONArray(preferences.getString("arControlHistoryV1","[]"));}
     synchronized boolean appendControlHistory(double measured,double reference,String startId,String endId){
         try{
             org.json.JSONArray rows=new org.json.JSONArray(preferences.getString("arControlHistoryV1","[]"));
