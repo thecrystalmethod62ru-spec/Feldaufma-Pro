@@ -6729,7 +6729,7 @@ public class MainActivity extends Activity {
   double[] total=mainTrenchQuantities(length,width,depth,profiles,angle);
   java.util.List<org.json.JSONObject> rows=new java.util.ArrayList<>();
   boolean stepped=false;
-  for(int i=0;i<profiles.length();i++){org.json.JSONObject row=profiles.getJSONObject(i);rows.add(row);if(SteppedProfileCodec.read(row).soles.size()>1)stepped=true;}
+  for(int i=0;i<profiles.length();i++){org.json.JSONObject row=profiles.getJSONObject(i);rows.add(row);SteppedTrenchGeometry geometry=SteppedProfileCodec.read(row);if(geometry.soles.size()>1||Math.abs(geometry.leftAngle-geometry.rightAngle)>1e-8)stepped=true;}
   if(!stepped)return "";
   rows.sort((a,b)->Double.compare(a.optDouble("from"),b.optDouble("from")));
   java.util.SortedMap<Double,Double> groups=new java.util.TreeMap<>();
@@ -6740,6 +6740,7 @@ public class MainActivity extends Activity {
    double from=row.getDouble("from"),to=row.getDouble("to"),len=to-from;
    SteppedTrenchGeometry g=SteppedProfileCodec.read(row);covered+=len;double sectionBedding=0,sectionTransition=0;
    report.append(String.format(java.util.Locale.GERMANY,"\n\nStation %.3f – %.3f m",from,to));
+   report.append(String.format(java.util.Locale.GERMANY,"\nBöschung links %.1f° · rechts %.1f°",g.leftAngle,g.rightAngle));
    for(SteppedTrenchGeometry.SoleQuantity q:g.quantities(len)){
     groups.merge(q.depth,q.totalVolume,Double::sum);
     report.append(String.format(java.util.Locale.GERMANY,"\nSohle %d · Tiefe %.3f m · Breite %.3f m\nSohlfläche %.3f m² · Aushub %.3f m³",q.index+1,q.depth,q.width,q.soleArea,q.totalVolume));
