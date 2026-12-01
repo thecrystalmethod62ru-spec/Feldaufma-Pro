@@ -821,7 +821,26 @@ public final class ArMeasureActivity extends Activity {
             runOnUiThread(()->{
                 if(!active||isFinishing()||draftBlocked)return;
                 if(pts.size()<4){Toast.makeText(this,"Vier Punkte im selben Grabenquerschnitt messen.",Toast.LENGTH_LONG).show();return;}
-                chooseTrenchPoint(pts,labels,new java.util.ArrayList<Integer>());
+                new android.app.AlertDialog.Builder(this).setTitle("Grabenquerschnitt erfassen")
+                    .setItems(new String[]{"Vier Punkte auswählen","Letzte vier Hilfspunkte verwenden"},(dialog,which)->{
+                        if(which==0){chooseTrenchPoint(pts,labels,new java.util.ArrayList<Integer>());return;}
+                        surface.queueEvent(()->{
+                            ArMeasure current=controller.measurement();
+                            if(current.isInterrupted()||draftBlocked)return;
+                            java.util.List<ArMeasure.Point> helpers=current.helpers();
+                            if(helpers.size()<4){runOnUiThread(()->Toast.makeText(this,"Mindestens vier Hilfspunkte erforderlich.",Toast.LENGTH_LONG).show());return;}
+                            java.util.ArrayList<Integer> selected=new java.util.ArrayList<>();
+                            for(int i=helpers.size()-4;i<helpers.size();i++){
+                                int index=pts.indexOf(helpers.get(i));if(index<0)return;selected.add(index);
+                            }
+                            runOnUiThread(()->{
+                                if(!active||isFinishing()||draftBlocked)return;
+                                new android.app.AlertDialog.Builder(this).setTitle("Punktreihenfolge bestätigen")
+                                    .setMessage("Geländekante links: "+labels.get(selected.get(0))+"\nGeländekante rechts: "+labels.get(selected.get(1))+"\nGrabensohle links: "+labels.get(selected.get(2))+"\nGrabensohle rechts: "+labels.get(selected.get(3)))
+                                    .setNegativeButton("Abbrechen",null).setPositiveButton("Berechnen",(d,w)->chooseTrenchPoint(pts,labels,selected)).show();
+                            });
+                        });
+                    }).setNegativeButton("Abbrechen",null).show();
             });
         });
     }
