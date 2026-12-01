@@ -57,6 +57,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile String[] routeNames=new String[0],helperNames=new String[0],objectNames=new String[0],referenceNames=new String[0];
     private volatile boolean showReferences=true;
     private volatile boolean showHelpers=true;
+    private volatile boolean showExistingUtilities=true;
     private boolean installRequested;
     private volatile boolean active;
     private volatile boolean capture, undo, reset, accept;
@@ -99,7 +100,7 @@ public final class ArMeasureActivity extends Activity {
                 drawExtra(c,helperProjected,0xffeeb64e,"H",showHelpers);
                 drawExtra(c,objectProjected,0xffa99aff,"O",true);
                 drawExtra(c,referenceProjected,0xff78dca0,"R",showReferences);
-                if(!draftBlocked)for(UtilityOverlay line:utilityOverlays){
+                if(!draftBlocked&&showExistingUtilities)for(UtilityOverlay line:utilityOverlays){
                     boolean selected=line.id.equals(activeUtilityId);
                     paint.setColor("Rohr".equals(line.kind)?0xff65bdde:0xffeeb64e);
                     paint.setStrokeWidth((selected?3:1.5f)*getResources().getDisplayMetrics().density);
@@ -127,7 +128,7 @@ public final class ArMeasureActivity extends Activity {
                     }
                     paint.setPathEffect(null);paint.setStyle(android.graphics.Paint.Style.FILL);
                 }
-                if(!draftBlocked)for(FittingOverlay mark:fittingOverlays){
+                if(!draftBlocked&&showExistingUtilities)for(FittingOverlay mark:fittingOverlays){
                     float[] v=mark.point;if(v.length!=2||!Float.isFinite(v[0])||!Float.isFinite(v[1]))continue;
                     float px=v[0]*getWidth(),py=v[1]*getHeight(),d=getResources().getDisplayMetrics().density;
                     ArMeasure.LocationQuality quality=mark.fitting.quality;
@@ -180,6 +181,7 @@ public final class ArMeasureActivity extends Activity {
         addButton(trenchRow,"Grabenvermessung",()->trenchDialog());
         addButton(trenchRow,"Aushubvolumen",()->trenchVolumeDialog());
         addButton(trenchRow,"Leitungen",()->utilityDialog());
+        addButton(trenchRow,"Bestandsansicht",()->new android.app.AlertDialog.Builder(this).setTitle("AR-Bestandsansicht (Entwurf)").setMessage(draftBlocked?"Zuerst Referenzpunkte registrieren.":"Leitungen und Formstücke des aktuellen AR-Entwurfs anzeigen. Lage nur näherungsweise; nicht zur Freigabe von Erdarbeiten.").setNegativeButton("Schließen",null).setPositiveButton(showExistingUtilities?"Ausblenden":"Einblenden",(d,w)->{if(!draftBlocked){showExistingUtilities=!showExistingUtilities;markerOverlay.invalidate();}}).show());
         addButton(bar,"Neu",()->new android.app.AlertDialog.Builder(this).setTitle("Neues AR-Aufmaß?").setMessage("Der gespeicherte AR-Entwurf wird gelöscht. Die Projektzeichnung bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Neu",(d,w)->{if(draftStore.clear()){draftBlocked=false;lastSavedDraft="";reset=true;}else Toast.makeText(this,"Entwurf konnte nicht gelöscht werden.",Toast.LENGTH_LONG).show();}).show());
         root.addView(bar);
         LinearLayout helpers=new LinearLayout(this);
