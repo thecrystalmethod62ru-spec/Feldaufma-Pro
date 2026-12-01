@@ -16,6 +16,8 @@ public final class ArMeasureActivity extends Activity {
     private final ArSessionController controller = new ArSessionController();
     private GLSurfaceView surface;
     private TextView status;
+    private TextView modeLabel, lengthLabel, segmentLabel;
+    private final java.util.ArrayList<Button> arTabs=new java.util.ArrayList<>();
     private View markerOverlay;
     private volatile float[] projected = new float[0];
     private volatile float[] helperProjected = new float[0], objectProjected = new float[0], referenceProjected = new float[0];
@@ -217,6 +219,11 @@ public final class ArMeasureActivity extends Activity {
         reticle.setOnTouchListener((v,e)->gestures.onTouchEvent(e));
         preview.addView(reticle,new FrameLayout.LayoutParams(-1,-1));
         root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout metrics=new LinearLayout(this);metrics.setPadding(dpAr(12),dpAr(5),dpAr(12),dpAr(2));
+        modeLabel=arMetric(metrics,"Modus","Trasse");
+        lengthLabel=arMetric(metrics,"Gesamtlänge","—");
+        segmentLabel=arMetric(metrics,"Letzter Abschnitt","—");
+        root.addView(metrics);
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER);
         Button undoButton=arButton("↶\nZurück","Rückgängig",()->undo=true,false);
         Button captureButton=arButton("+","Punkt setzen",()->{if(!pointDecisionPending)capture=true;},true);
@@ -242,6 +249,12 @@ public final class ArMeasureActivity extends Activity {
         setContentView(root);
         androidx.core.view.ViewCompat.requestApplyInsets(root);
         if(draftBlocked)new android.app.AlertDialog.Builder(this).setTitle("Gespeichertes AR-Aufmaß").setMessage("Mit Fortsetzen drei bekannte Punkte erneut messen. Der Entwurf bleibt bis zur bestätigten Registrierung geschützt.").setNegativeButton("Schließen",null).setNeutralButton("Neu",(d,w)->newArDraft()).setPositiveButton("Fortsetzen",(d,w)->beginRegistration()).show();
+    }
+    private TextView arMetric(LinearLayout row,String caption,String initial){
+        LinearLayout col=new LinearLayout(this);col.setOrientation(LinearLayout.VERTICAL);col.setGravity(Gravity.CENTER);
+        TextView label=new TextView(this);label.setText(caption);label.setTextColor(0xff9aafb0);label.setTextSize(10);label.setGravity(Gravity.CENTER);
+        TextView value=new TextView(this);value.setText(initial);value.setTextColor(teal);value.setTextSize(15);value.setGravity(Gravity.CENTER);value.setMaxLines(1);value.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        col.addView(label);col.addView(value,new LinearLayout.LayoutParams(-1,-2));row.addView(col,new LinearLayout.LayoutParams(0,-2,1));return value;
     }
     private int dpAr(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private Button arButton(String label,String description,Runnable action,boolean accent){
@@ -1376,7 +1389,26 @@ public final class ArMeasureActivity extends Activity {
     }
     private void addButton(LinearLayout row,String label,Runnable action) {
         Button b=arButton(label,label,action,false);b.setTextSize(11);b.setSingleLine(true);b.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        row.addView(b,new LinearLayout.LayoutParams(0,dpAr(48),1));
+        b.setCompoundDrawables(null,new android.graphics.drawable.Drawable(){
+            final android.graphics.Paint p=new android.graphics.Paint(3);
+            @Override public void draw(android.graphics.Canvas c){
+                c.save();c.translate(getBounds().left,getBounds().top);c.scale(getBounds().width()/24f,getBounds().height()/24f);
+                p.setColor(b.getCurrentTextColor());p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(1.6f);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+                switch(label){
+                    case "Aufmaß":c.drawRect(2,7,22,17,p);for(int x=6;x<22;x+=4)c.drawLine(x,7,x,11,p);break;
+                    case "Leitungen":c.drawRect(3,8,21,16,p);c.drawLine(7,5,7,19,p);c.drawLine(17,5,17,19,p);break;
+                    case "Referenz":c.drawCircle(12,10,5,p);c.drawLine(12,2,12,5,p);c.drawLine(12,15,12,22,p);c.drawLine(4,10,7,10,p);c.drawLine(17,10,20,10,p);break;
+                    case "Bestand":{android.graphics.Path q=new android.graphics.Path();q.moveTo(2,8);q.lineTo(12,3);q.lineTo(22,8);q.lineTo(12,13);q.close();c.drawPath(q,p);for(int y=5;y<=10;y+=5){c.drawLine(2,8+y,12,13+y,p);c.drawLine(12,13+y,22,8+y,p);}break;}
+                    default:p.setStyle(android.graphics.Paint.Style.FILL);for(int x=5;x<=19;x+=7)c.drawCircle(x,12,1.8f,p);
+                }c.restore();
+            }
+            @Override public void setAlpha(int a){p.setAlpha(a);}
+            @Override public void setColorFilter(android.graphics.ColorFilter f){p.setColorFilter(f);}
+            @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+        },null,null);
+        b.getCompoundDrawables()[1].setBounds(0,0,dpAr(23),dpAr(23));b.setCompoundDrawablePadding(dpAr(2));b.setPadding(dpAr(2),dpAr(4),dpAr(2),dpAr(4));
+        arTabs.add(b);
+        row.addView(b,new LinearLayout.LayoutParams(0,dpAr(55),1));
     }
     @Override protected void onResume() {
         super.onResume();
@@ -1567,7 +1599,26 @@ public final class ArMeasureActivity extends Activity {
                 else if(!draftBlocked&&!lastSavedDraft.isEmpty())message+=" | Gespeichert";
                 if(!draftBlocked)message+=stakeHint;
                 final String displayMessage=message;
-                if(!message.equals(previous)){previous=message;runOnUiThread(()->status.setText(displayMessage));}
+                String mode=draftBlocked?"Registrierung":coverTarget!=null?"Überdeckung":pendingFitting!=null?"Formstück":activeUtilityId!=null?"Leitung":stakeTarget!=null?"Absteckung":"Trasse";
+                java.util.List<ArMeasure.Point> metricPoints=m.points();
+                double total=m.correctedHorizontalLength();
+                if(activeUtilityId!=null)for(ArMeasure.UtilityLine line:m.utilities())if(line.id.equals(activeUtilityId)){metricPoints=line.vertices;total=line.spatialLength(m.scale());break;}
+                boolean metricValid=!draftBlocked&&!m.isInterrupted()&&frame.getCamera().getTrackingState()==TrackingState.TRACKING;
+                String totalText=metricValid?String.format(Locale.GERMANY,"%.2f m",total):"—";
+                String lastText="—";
+                if(metricValid&&metricPoints.size()>=2){
+                    ArMeasure.Point a=metricPoints.get(metricPoints.size()-2),b=metricPoints.get(metricPoints.size()-1);
+                    double d=a.horizontalTo(b)*m.scale();
+                    if(activeUtilityId!=null)d=Math.hypot(d,a.y-b.y);
+                    lastText=String.format(Locale.GERMANY,"%.2f m",d);
+                }
+                final String activeMode=mode,activeTotal=totalText,activeLast=lastText;
+                String signature=message+"|"+mode+"|"+totalText+"|"+lastText;
+                if(!signature.equals(previous)){previous=signature;runOnUiThread(()->{
+                    status.setText(displayMessage);modeLabel.setText(activeMode);lengthLabel.setText(activeTotal);segmentLabel.setText(activeLast);
+                    int selected="Registrierung".equals(activeMode)?2:"Leitung".equals(activeMode)||"Formstück".equals(activeMode)?1:"Überdeckung".equals(activeMode)||"Absteckung".equals(activeMode)?3:0;
+                    for(int i=0;i<arTabs.size();i++){Button tab=arTabs.get(i);tab.setTextColor(i==selected?teal:0xffeeeeee);tab.invalidate();}
+                });}
                 if(accept&&!pointDecisionPending&&!draftBlocked){
                     accept=false;
                     if(!m.isInterrupted() && m.points().size()>=2 && m.horizontalLength()>0){
