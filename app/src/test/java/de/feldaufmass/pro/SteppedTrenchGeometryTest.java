@@ -33,6 +33,15 @@ public class SteppedTrenchGeometryTest {
   assertEquals(TrenchGeometry.area(.4,1,60),g.area(),1e-9);
   assertEquals(TrenchGeometry.topWidth(.4,1,60),g.topWidth(),1e-9);
  }
+ @Test public void asymmetricSingleSoleMatchesIndependentGeometry(){
+  SteppedTrenchGeometry g=new SteppedTrenchGeometry(Arrays.asList(new SteppedTrenchGeometry.Sole("test-sole",.6,1,.1)),60,90);
+  assertEquals(TrenchGeometry.topWidth(.6,1,60,90),g.topWidth(),1e-9);
+  assertEquals(TrenchGeometry.volume(10,.6,1,60,90),g.volume(10),1e-9);
+  assertEquals(g.volume(10),g.quantities(10).get(0).totalVolume,1e-9);
+  assertEquals(5/Math.sqrt(3),g.quantities(10).get(0).outerSlopeVolume,1e-9);
+  assertEquals(.6,g.quantities(10).get(0).beddingVolume,1e-9);
+  assertEquals("test-sole",g.soles.get(0).id);
+ }
  @Test public void outlineAreaMatchesQuantity(){
   SteppedTrenchGeometry g=new SteppedTrenchGeometry(Arrays.asList(sole(.4,1.2),sole(.6,.9),sole(.5,1.4)),60,45);
   java.util.List<double[]> p=g.outline();
