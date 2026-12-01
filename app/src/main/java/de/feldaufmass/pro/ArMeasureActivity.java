@@ -18,7 +18,7 @@ public final class ArMeasureActivity extends Activity {
     private TextView status;
     private View markerOverlay;
     private volatile float[] projected = new float[0];
-    private volatile float[] helperProjected = new float[0], objectProjected = new float[0];
+    private volatile float[] helperProjected = new float[0], objectProjected = new float[0], referenceProjected = new float[0];
     private volatile boolean helperCapture, pointDecisionPending;
     private ArDraftStore draftStore;
     private volatile boolean draftBlocked;
@@ -32,7 +32,8 @@ public final class ArMeasureActivity extends Activity {
     private String lastSavedDraft="";
     private volatile boolean draftSaveFailed;
     private volatile double insertionTolerance=0.30;
-    private volatile String[] routeNames=new String[0],helperNames=new String[0],objectNames=new String[0];
+    private volatile String[] routeNames=new String[0],helperNames=new String[0],objectNames=new String[0],referenceNames=new String[0];
+    private volatile boolean showReferences=true;
     private volatile boolean showHelpers=true;
     private boolean installRequested;
     private volatile boolean active;
@@ -74,6 +75,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 drawExtra(c,helperProjected,0xffeeb64e,"H",showHelpers);
                 drawExtra(c,objectProjected,0xffa99aff,"O",true);
+                drawExtra(c,referenceProjected,0xff78dca0,"R",showReferences);
                 float x=getWidth()/2f,y=getHeight()/2f,r=18*getResources().getDisplayMetrics().density;
                 paint.setColor(teal);paint.setStyle(android.graphics.Paint.Style.STROKE);
                 paint.setStrokeWidth(2*getResources().getDisplayMetrics().density);
@@ -89,7 +91,7 @@ public final class ArMeasureActivity extends Activity {
                     float x=pts[i]*getWidth(),y=pts[i+1]*getHeight();
                     c.drawCircle(x,y,7*getResources().getDisplayMetrics().density,paint);
                     paint.setStyle(android.graphics.Paint.Style.FILL);
-                    String[] labels=prefix.equals("H")?helperNames:objectNames;c.drawText(i/2<labels.length?labels[i/2]:prefix+(i/2+1),x+8,y-8,paint);
+                    String[] labels=prefix.equals("H")?helperNames:prefix.equals("R")?referenceNames:objectNames;c.drawText(i/2<labels.length?labels[i/2]:prefix+(i/2+1),x+8,y-8,paint);
                     paint.setStyle(android.graphics.Paint.Style.STROKE);
                 }
             }
@@ -107,7 +109,9 @@ public final class ArMeasureActivity extends Activity {
         addButton(bar,"Rückgängig",()->undo=true);
         addButton(bar,"Wiederholen",()->{if(active&&!pointDecisionPending)surface.queueEvent(()->controller.measurement().redo());});
         addButton(bar,"Punkt setzen",()->{if(!pointDecisionPending)capture=true;});
-        addButton(bottomRegistrationRow(root),"Fortsetzen / Referenzpunkte",()->beginRegistration());
+        LinearLayout registrationRow=bottomRegistrationRow(root);
+        addButton(registrationRow,"Fortsetzen",()->beginRegistration());
+        addButton(registrationRow,"Referenzpunkte",()->showReferenceList());
         addButton(bar,"Neu",()->new android.app.AlertDialog.Builder(this).setTitle("Neues AR-Aufmaß?").setMessage("Der gespeicherte AR-Entwurf wird gelöscht. Die Projektzeichnung bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Neu",(d,w)->{if(draftStore.clear()){draftBlocked=false;lastSavedDraft="";reset=true;}else Toast.makeText(this,"Entwurf konnte nicht gelöscht werden.",Toast.LENGTH_LONG).show();}).show());
         root.addView(bar);
         LinearLayout helpers=new LinearLayout(this);
@@ -126,6 +130,42 @@ public final class ArMeasureActivity extends Activity {
     }
     private LinearLayout bottomRegistrationRow(LinearLayout root){
         LinearLayout row=new LinearLayout(this);root.addView(row);return row;
+    }
+    private void showReferenceList(){
+        if(!active)return;
+        surface.queueEvent(()->{
+            try{
+                ArMeasure m=draftBlocked?draftStore.load():controller.measurement();
+                if(m==null)return;
+                java.util.List<ArMeasure.Point> refs=m.references();
+                String[] labels=new String[refs.size()];
+                for(int i=0;i<refs.size();i++)labels[i]=m.name(refs.get(i),"R"+(i+1));
+                runOnUiThread(()->{
+                    if(!active||isFinishing())return;
+                    android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(this).setTitle("Referenzpunkte")
+                        .setNeutralButton(showReferences?"Ausblenden":"Einblenden",(d,w)->{showReferences=!showReferences;markerOverlay.invalidate();})
+                        .setNegativeButton("Schließen",null);
+                    if(labels.length==0)dialog.setMessage("Noch keine Referenzpunkte. Einen Messpunkt lange drücken und als Referenzpunkt speichern.");
+                    else dialog.setItems(labels,(d,w)->{
+                        if(draftBlocked){Toast.makeText(this,"Zuerst Registrierung bestätigen.",Toast.LENGTH_SHORT).show();return;}
+                        editReference(refs.get(w),labels[w]);
+                    });
+                    dialog.show();
+                });
+            }catch(Exception e){runOnUiThread(()->Toast.makeText(this,"Referenzpunkte nicht lesbar.",Toast.LENGTH_SHORT).show());}
+        });
+    }
+    private void editReference(ArMeasure.Point ref,String name){
+        new android.app.AlertDialog.Builder(this).setTitle(name).setItems(new String[]{"Umbenennen","Referenzpunkt löschen"},(d,w)->{
+            if(w==0){
+                EditText input=new EditText(this);input.setSingleLine(true);input.setText(name);
+                new android.app.AlertDialog.Builder(this).setTitle("Referenzpunkt umbenennen").setView(input).setNegativeButton("Abbrechen",null)
+                    .setPositiveButton("Speichern",(a,b)->{String value=input.getText().toString();surface.queueEvent(()->{
+                        ArMeasure m=controller.measurement();if(!draftBlocked&&!m.isInterrupted())m.rename(ArMeasure.PointType.REFERENZPUNKT,m.references().indexOf(ref),value);
+                    });}).show();
+            }else new android.app.AlertDialog.Builder(this).setTitle("Referenzpunkt löschen?").setMessage("Die Trassengeometrie bleibt unverändert.").setNegativeButton("Abbrechen",null)
+                .setPositiveButton("Löschen",(a,b)->surface.queueEvent(()->{ArMeasure m=controller.measurement();if(!draftBlocked&&!m.isInterrupted())m.removePoint(ArMeasure.PointType.REFERENZPUNKT,m.references().indexOf(ref));})).show();
+        }).setNegativeButton("Schließen",null).show();
     }
     private void beginRegistration(){
         if(!active)return;
@@ -250,16 +290,16 @@ public final class ArMeasureActivity extends Activity {
     }
     private void selectMarker(float x,float y){
         if(!active)return;
-        float[][] arrays={projected,helperProjected,objectProjected};
+        float[][] arrays={projected,helperProjected,objectProjected,referenceProjected};
         ArMeasure.PointType[] types=ArMeasure.PointType.values();
         int group=-1,index=-1;
         double best=32*getResources().getDisplayMetrics().density;
         for(int g=0;g<arrays.length;g++){
-            if(g==1&&!showHelpers)continue;
+            if(g==1&&!showHelpers||g==3&&!showReferences)continue;
             float[] a=arrays[g];
             for(int i=0;i<a.length;i+=2){
                 double d=Math.hypot(x-a[i]*markerOverlay.getWidth(),y-a[i+1]*markerOverlay.getHeight());
-                if(d<best){best=d;group=g;index=i/2;}
+                if(d<best||(g==3&&d<=best)){best=d;group=g;index=i/2;}
             }
         }
         if(group<0)return;
@@ -269,6 +309,7 @@ public final class ArMeasureActivity extends Activity {
             java.util.List<ArMeasure.Point> list=pointList(m,from);
             if(selected>=list.size())return;
             ArMeasure.Point point=list.get(selected);
+            if(from==ArMeasure.PointType.REFERENZPUNKT){String name=m.name(point,"R"+(selected+1));runOnUiThread(()->{if(active&&!draftBlocked&&!isFinishing())editReference(point,name);});return;}
             runOnUiThread(()->{
                 if(!active||isFinishing())return;
                 new android.app.AlertDialog.Builder(this).setTitle("Punkt bearbeiten")
@@ -500,6 +541,8 @@ public final class ArMeasureActivity extends Activity {
                 projected=project(frame,m,m.points());
                 helperProjected=project(frame,m,m.helpers());
                 objectProjected=project(frame,m,m.objects());
+                referenceProjected=project(frame,m,m.references());
+                referenceNames=labels(m,m.references(),"R");
                 markerOverlay.postInvalidateOnAnimation();
                 String message=String.format(Locale.GERMANY,"AR-Aufmaß (Beta) | %d Punkte | %.2f m | %s",m.points().size(),m.horizontalLength(),m.isInterrupted()?"Tracking verloren – Neu":hitFailed?"Keine Fläche erkannt":frame.getCamera().getTrackingState()==TrackingState.TRACKING?"Tracking aktiv":"Tracking wartet");
                 if(m.scale()!=1)message+=String.format(Locale.GERMANY," | Korr.: %.2f m",m.correctedHorizontalLength());
