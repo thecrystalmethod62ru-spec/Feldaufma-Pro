@@ -610,13 +610,25 @@ public final class ArMeasureActivity extends Activity {
                 double b=((p[3].x-p[0].x)*dx+(p[3].z-p[0].z)*dz)/n*scale;
                 double[] x={0,top,b,a},y={p[0].y,p[1].y,p[3].y,p[2].y};
                 double area=0;for(int i=0;i<4;i++){int j=(i+1)%4;area+=x[i]*(y[j]-y[0])-x[j]*(y[i]-y[0]);}
-                sections.add(new double[]{(p[0].x+p[1].x)/2,(p[0].z+p[1].z)/2,Math.abs(area)/2});
+                double selectedArea=Math.abs(area)/2;
+                double source=0;
+                try{
+                    String key=p[0].id+"_"+p[1].id+"_"+p[2].id+"_"+p[3].id;
+                    org.json.JSONObject correction=draftStore.loadSectionCorrection(key);
+                    if(correction!=null){
+                        double corrected=correction.optDouble("estimatedArea",Double.NaN);
+                        if(Double.compare(correction.optDouble("scale",Double.NaN),scale)==0&&Double.isFinite(corrected)&&corrected>0&&"MANUELL".equals(correction.optString("source"))&&"LEVEL_SOLE_LINEAR_SIDES".equals(correction.optString("areaModel"))){
+                            selectedArea=corrected;source=1;
+                        }else source=2;
+                    }
+                }catch(Exception e){source=2;}
+                sections.add(new double[]{(p[0].x+p[1].x)/2,(p[0].z+p[1].z)/2,selectedArea,source});
             }
             StringBuilder report=new StringBuilder("Querschnitte in Erfassungsreihenfolge:\n\n");
             double total=0,length=0;
             for(int i=0;i<sections.size();i++){
                 double[] current=sections.get(i);
-                report.append(String.format(Locale.GERMANY,"Q%d: %.3f m²\n",i+1,current[2]));
+                report.append(String.format(Locale.GERMANY,"Q%d: %.3f m² · %s\n",i+1,current[2],current[3]==1?"Manuell":current[3]==2?"AR – Korrektur erneut prüfen":"AR"));
                 if(i>0){
                     double[] previous=sections.get(i-1);
                     double distance=Math.hypot(current[0]-previous[0],current[1]-previous[1])*m.scale();
