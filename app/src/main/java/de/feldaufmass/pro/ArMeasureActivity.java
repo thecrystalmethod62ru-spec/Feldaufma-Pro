@@ -361,7 +361,7 @@ public final class ArMeasureActivity extends Activity {
                         for(ArMeasure.Point p:m.objects()){objectLabels[k/3]=m.name(p,"Objektpunkt "+(k/3+1));objectXyz[k++]=p.x;objectXyz[k++]=p.y;objectXyz[k++]=p.z;}
                         runOnUiThread(()->{setResult(RESULT_OK,new Intent().putExtra("ar_points",xyz).putExtra("ar_scale",scale).putExtra("ar_names",routeLabels).putExtra("ar_objects",objectXyz).putExtra("ar_object_names",objectLabels));finish();});
                     }else{
-                        runOnUiThread(()->{if(active&&!isFinishing())new android.app.AlertDialog.Builder(this).setTitle("Aufmaß nicht übernehmbar").setMessage(m.isInterrupted()?"Tracking verloren. Bitte eine neue Messung beginnen.":"Mindestens zwei Trassenpunkte mit positivem horizontalen Abstand erforderlich.").setPositiveButton("OK",null).show();});
+                        runOnUiThread(()->{if(active&&!isFinishing())new android.app.AlertDialog.Builder(ArMeasureActivity.this).setTitle("Aufmaß nicht übernehmbar").setMessage(m.isInterrupted()?"Tracking verloren. Bitte eine neue Messung beginnen.":"Mindestens zwei Trassenpunkte mit positivem horizontalen Abstand erforderlich.").setPositiveButton("OK",null).show();});
                     }
                 }
             } catch(Exception e) {
