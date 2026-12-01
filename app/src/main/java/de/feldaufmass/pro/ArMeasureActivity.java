@@ -58,6 +58,8 @@ public final class ArMeasureActivity extends Activity {
     private volatile boolean showReferences=true;
     private volatile boolean showHelpers=true;
     private volatile boolean showExistingUtilities=true;
+    private volatile ArMeasure.Point stakeTarget;
+    private volatile float[] stakeProjected=new float[0];
     private boolean installRequested;
     private volatile boolean active;
     private volatile boolean capture, undo, reset, accept;
@@ -139,6 +141,13 @@ public final class ArMeasureActivity extends Activity {
                     paint.setPathEffect(null);paint.setStyle(android.graphics.Paint.Style.FILL);
                     c.drawText(mark.fitting.label+" · "+quality.name(),px+10*d,py-10*d,paint);
                 }
+                float[] target=stakeProjected;
+                if(!draftBlocked&&target.length==2&&Float.isFinite(target[0])&&Float.isFinite(target[1])){
+                    float tx=target[0]*getWidth(),ty=target[1]*getHeight(),td=getResources().getDisplayMetrics().density;
+                    paint.setColor(0xff32d8ca);paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(3*td);
+                    c.drawCircle(tx,ty,16*td,paint);
+                    paint.setStyle(android.graphics.Paint.Style.FILL);c.drawText("Absteckziel – geschätzt",tx+18*td,ty,paint);
+                }
                 float x=getWidth()/2f,y=getHeight()/2f,r=18*getResources().getDisplayMetrics().density;
                 paint.setColor(teal);paint.setStyle(android.graphics.Paint.Style.STROKE);
                 paint.setStrokeWidth(2*getResources().getDisplayMetrics().density);
@@ -180,6 +189,7 @@ public final class ArMeasureActivity extends Activity {
         LinearLayout trenchRow=bottomRegistrationRow(root);
         addButton(trenchRow,"Grabenvermessung",()->trenchDialog());
         addButton(trenchRow,"Aushubvolumen",()->trenchVolumeDialog());
+        addButton(trenchRow,"Absteckung",()->chooseStakeTarget());
         addButton(trenchRow,"Leitungen",()->utilityDialog());
         addButton(trenchRow,"Bestandsansicht",()->new android.app.AlertDialog.Builder(this).setTitle("AR-Bestandsansicht (Entwurf)").setNeutralButton("Archiv",(d,w)->showInventoryArchive()).setMessage(draftBlocked?"Zuerst Referenzpunkte registrieren.":"Leitungen und Formstücke des aktuellen AR-Entwurfs anzeigen. Lage nur näherungsweise; nicht zur Freigabe von Erdarbeiten.").setNegativeButton("Schließen",null).setPositiveButton(showExistingUtilities?"Ausblenden":"Einblenden",(d,w)->{if(!draftBlocked){showExistingUtilities=!showExistingUtilities;markerOverlay.invalidate();}}).show());
         addButton(bar,"Neu",()->new android.app.AlertDialog.Builder(this).setTitle("Neues AR-Aufmaß?").setMessage("Der gespeicherte AR-Entwurf wird gelöscht. Die Projektzeichnung bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Neu",(d,w)->{if(draftStore.clear()){draftBlocked=false;lastSavedDraft="";reset=true;}else Toast.makeText(this,"Entwurf konnte nicht gelöscht werden.",Toast.LENGTH_LONG).show();}).show());
@@ -286,6 +296,26 @@ public final class ArMeasureActivity extends Activity {
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);
             new android.app.AlertDialog.Builder(this).setTitle(name+" – Fotoreferenz").setView(image).setPositiveButton("Schließen",null).show();
         }catch(Exception e){Toast.makeText(this,"Referenzfoto nicht lesbar.",Toast.LENGTH_LONG).show();}
+    }
+    private void chooseStakeTarget(){
+        if(!active||draftBlocked){Toast.makeText(this,"Zuerst Referenzpunkte registrieren.",Toast.LENGTH_LONG).show();return;}
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();
+            if(m.isInterrupted())return;
+            java.util.ArrayList<ArMeasure.Point> points=new java.util.ArrayList<>();
+            java.util.ArrayList<String> names=new java.util.ArrayList<>();
+            for(ArMeasure.PointType type:ArMeasure.PointType.values()){
+                java.util.List<ArMeasure.Point> group=pointList(m,type);
+                for(int i=0;i<group.size();i++){ArMeasure.Point p=group.get(i);points.add(p);names.add(m.name(p,type.name()+" "+(i+1)));}
+            }
+            runOnUiThread(()->{
+                if(!active||isFinishing()||draftBlocked)return;
+                new android.app.AlertDialog.Builder(this).setTitle("AR-Absteckung (Beta)")
+                    .setItems(names.toArray(new String[0]),(d,w)->stakeTarget=points.get(w))
+                    .setNeutralButton("Ziel entfernen",(d,w)->{stakeTarget=null;stakeProjected=new float[0];})
+                    .setNegativeButton("Schließen",null).show();
+            });
+        });
     }
     private void showInventoryArchive(){
         try{
@@ -1331,7 +1361,7 @@ public final class ArMeasureActivity extends Activity {
                 Frame frame=controller.frame(texture,rotation,width,height);
                 background.draw(frame);
                 ArMeasure m=controller.measurement();
-                if(reset&&!pointDecisionPending){reset=false;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
+                if(reset&&!pointDecisionPending){reset=false;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
                 if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked&&!m.isInterrupted())m.undo();}
                 boolean hitFailed=false;
                 if(capture){capture=false;if(draftBlocked){captureRegistration(frame,width,height);}else if(!pointDecisionPending&&pendingFitting!=null){
@@ -1359,6 +1389,9 @@ public final class ArMeasureActivity extends Activity {
                 helperProjected=project(frame,m,m.helpers());
                 objectProjected=project(frame,m,m.objects());
                 referenceProjected=project(frame,m,m.references());
+                ArMeasure.Point target=stakeTarget;
+                if(draftBlocked||m.isInterrupted()||target==null||!containsPoint(m,target))stakeProjected=new float[0];
+                else stakeProjected=project(frame,m,java.util.Collections.singletonList(target));
                 java.util.ArrayList<UtilityOverlay> lines=new java.util.ArrayList<>();
                 if(!draftBlocked&&!m.isInterrupted())for(ArMeasure.UtilityLine line:m.utilities())lines.add(new UtilityOverlay(line,project(frame,m,line.vertices)));
                 utilityOverlays=java.util.Collections.unmodifiableList(lines);
