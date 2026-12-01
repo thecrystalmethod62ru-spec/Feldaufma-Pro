@@ -155,7 +155,7 @@ public final class ArMeasureActivity extends Activity {
                     float cx=getWidth()/2f,cy=getHeight()/2f;
                     paint.setColor(teal);paint.setStyle(android.graphics.Paint.Style.FILL);
                     paint.setTextSize(15*getResources().getDisplayMetrics().scaledDensity);
-                    String distanceLabel=String.format(Locale.GERMANY,"Absteckziel: ca. %.1f m",guidance[0]);
+                    String distanceLabel=String.format(Locale.GERMANY,"Absteckziel: ca. %.1f m (räumlich)",guidance[0]);
                     c.drawText(distanceLabel,Math.max(8*density,cx-paint.measureText(distanceLabel)/2),Math.max(22*density,cy-65*density),paint);
                     if(target.length!=2||!Float.isFinite(target[0])||!Float.isFinite(target[1])){
                         double bearing=guidance[1];
@@ -1442,7 +1442,12 @@ public final class ArMeasureActivity extends Activity {
                         String direction=Math.abs(bearing)>150?"Umdrehen":bearing>12?"Nach rechts drehen":bearing< -12?"Nach links drehen":"Geradeaus ausrichten";
                         if(Float.isFinite(stakeProjected[0])&&Float.isFinite(stakeProjected[1]))direction="Ziel im Bild";
                         else if(Math.abs(bearing)<=12)direction=local[1]>0?"Kamera nach oben richten":"Kamera nach unten richten";
-                        stakeHint=String.format(Locale.GERMANY," | Absteckziel: ca. %.1f m (räumlich, roh) · %s",distance,direction);
+                        com.google.ar.core.Pose cameraPose=frame.getCamera().getPose();
+                        double horizontal=Math.hypot(live.x-cameraPose.tx(),live.z-cameraPose.tz())*m.scale();
+                        double vertical=live.y-cameraPose.ty();
+                        stakeHint=String.format(Locale.GERMANY," | Absteckziel: ca. %.1f m horizontal · %+.2f m Höhe zur Kamera · %s",horizontal,vertical,direction);
+                        if(m.scale()!=1)stakeHint+=" | Horizontalmaß korrigiert";
+                        stakeHint+=" | Keine bestätigte Überdeckung";
                     }
                 }
                 java.util.ArrayList<UtilityOverlay> lines=new java.util.ArrayList<>();
