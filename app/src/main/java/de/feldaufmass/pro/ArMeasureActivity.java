@@ -584,12 +584,14 @@ public final class ArMeasureActivity extends Activity {
             java.util.HashMap<String,ArMeasure.Point> byId=new java.util.HashMap<>();
             for(ArMeasure.PointType type:ArMeasure.PointType.values())for(ArMeasure.Point p:pointList(m,type))byId.put(p.id,p);
             org.json.JSONArray rows=new org.json.JSONArray(draftStore.loadSections());
+            int skipped=0;
             for(int i=0;i<rows.length();i++){
-                org.json.JSONArray row=rows.getJSONArray(i);if(row.length()!=4)continue;
+                org.json.JSONArray row=rows.optJSONArray(i);if(row==null||row.length()!=4){skipped++;continue;}
                 ArMeasure.Point[] p=new ArMeasure.Point[4];boolean valid=true;
                 for(int j=0;j<4;j++){p[j]=byId.get(row.getString(j));if(p[j]==null)valid=false;}
-                if(valid)trenchSections.add(p);
+                if(valid)trenchSections.add(p);else skipped++;
             }
+            if(skipped>0){final int count=skipped;runOnUiThread(()->Toast.makeText(this,count+" Querschnitte konnten nicht zugeordnet werden. Archiv bleibt erhalten.",Toast.LENGTH_LONG).show());}
         }catch(Exception e){runOnUiThread(()->Toast.makeText(this,"Querschnitte konnten nicht vollständig geladen werden.",Toast.LENGTH_LONG).show());}
     }
     private void trenchVolumeDialog(){
