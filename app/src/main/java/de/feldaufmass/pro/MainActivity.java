@@ -2324,6 +2324,37 @@ public class MainActivity extends Activity {
   Runnable refreshObjects=()->{route.setTrenchWidth(w);route.setStationLayers(draftObjects,segments);route.invalidate();};
   Runnable openObjects=()->showEditorObjects(route,draftObjects,refreshObjects);
   route.singleObjectSelected=(position,existing)->{
+   if(existing!=null&&existing.arFitting!=null){
+    org.json.JSONObject info=existing.arFitting;
+    boolean linked=false;
+    for(int j=0;j<route.arUtilitySketch.length();j++){
+     org.json.JSONObject line=route.arUtilitySketch.optJSONObject(j);
+     if(line!=null&&info.optString("lineId").equals(line.optString("id"))){linked=true;break;}
+    }
+    final boolean hasLine=linked;
+    android.app.AlertDialog.Builder review=new android.app.AlertDialog.Builder(this)
+     .setTitle(existing.type)
+     .setMessage("Quelle: "+info.optString("source")+"\nQualität: "+info.optString("quality")+"\n"+
+      (hasLine?"Leitung zugeordnet":"Leitung fehlt in Skizze")+"\n"+
+      (info.optBoolean("geometryReviewRequired")?"Lage prüfen":"Keine offene Geometrieprüfung")+
+      "\nBestätigung betrifft nur die Skizze, nicht die tatsächliche unterirdische Lage.")
+     .setNegativeButton("Schließen",null)
+     .setNeutralButton("Entfernen",(dialog,index)->new android.app.AlertDialog.Builder(this)
+      .setTitle("Verbindung aus Skizze entfernen?").setMessage("AR-Originaldaten bleiben erhalten.")
+      .setNegativeButton("Abbrechen",null).setPositiveButton("Entfernen",(confirm,which)->{
+       if(route.singleObjects.remove(existing)){route.changed.run();route.invalidate();}
+      }).show());
+    if(hasLine)review.setPositiveButton("Skizzenlage bestätigen",(dialog,index)->{
+     if(!route.singleObjects.contains(existing))return;
+     try{
+      info.put("geometryReviewRequired",false);
+      info.put("sketchReviewedX",(double)existing.point.x);info.put("sketchReviewedY",(double)existing.point.y);
+      route.changed.run();route.invalidate();
+     }catch(org.json.JSONException ex){notice("Bestätigung konnte nicht gespeichert werden.");}
+    });
+    review.show();return;
+   }
+
    String[] types={"Hausanschluss","Suchschachtung","Hindernis","Startgrube","Zielgrube","KVS","Kernbohrung","Knickpunkt"};
    java.util.function.Consumer<String> applyType=type->{
     if(existing==null)route.singleObjects.add(new RouteSketch.SingleObject(position,type));else existing.type=type;
