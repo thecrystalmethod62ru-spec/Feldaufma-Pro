@@ -19,7 +19,8 @@ public final class ArMeasureActivity extends Activity {
     private View markerOverlay;
     private volatile float[] projected = new float[0];
     private volatile float[] helperProjected = new float[0], objectProjected = new float[0];
-    private volatile boolean helperCapture;
+    private volatile boolean helperCapture, pointDecisionPending;
+    private volatile double insertionTolerance=0.30;
     private volatile String[] routeNames=new String[0],helperNames=new String[0],objectNames=new String[0];
     private volatile boolean showHelpers=true;
     private boolean installRequested;
@@ -90,7 +91,7 @@ public final class ArMeasureActivity extends Activity {
         LinearLayout bar=new LinearLayout(this);
         addButton(bar,"Rückgängig",()->undo=true);
         addButton(bar,"Wiederholen",()->{if(active)surface.queueEvent(()->controller.measurement().redo());});
-        addButton(bar,"Punkt setzen",()->capture=true);
+        addButton(bar,"Punkt setzen",()->{if(!pointDecisionPending)capture=true;});
         addButton(bar,"Neu",()->reset=true);
         root.addView(bar);
         LinearLayout helpers=new LinearLayout(this);
@@ -101,9 +102,57 @@ public final class ArMeasureActivity extends Activity {
         LinearLayout bottom=new LinearLayout(this);
         addButton(bottom,"Abbrechen",()->finish());
         addButton(bottom,"Kontrollmaß",()->controlDialog());
+        addButton(helpers,"Toleranz",()->insertionToleranceDialog());
         addButton(bottom,"Aufmaß übernehmen",()->accept=true);
         root.addView(bottom);
         setContentView(root);
+    }
+    private void insertionToleranceDialog(){
+        EditText input=new EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        input.setText(String.format(Locale.GERMANY,"%.2f",insertionTolerance));
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Einfügetoleranz (m)")
+            .setView(input).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
+            try{double value=Double.parseDouble(input.getText().toString().replace(',','.'));
+                if(!Double.isFinite(value)||value<0.05||value>2)throw new NumberFormatException();
+                insertionTolerance=value;dialog.dismiss();
+            }catch(NumberFormatException e){input.setError("0,05 bis 2,00 m eingeben");}
+        }));dialog.show();
+    }
+    private void offerInsertion(ArMeasure m,ArMeasure.Point point,java.util.List<ArMeasure.Point> route){
+        java.util.ArrayList<Integer> positions=new java.util.ArrayList<>();
+        java.util.ArrayList<String> labels=new java.util.ArrayList<>();
+        for(int i=1;i<route.size();i++){
+            ArMeasure.Point a=route.get(i-1),b=route.get(i);
+            double dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
+            if(len<=0)continue;
+            double t=((point.x-a.x)*dx+(point.z-a.z)*dz)/(len*len);
+            if(t<=0||t>=1)continue;
+            double distance=Math.hypot(point.x-a.x-t*dx,point.z-a.z-t*dz)*m.scale();
+            if(distance<=insertionTolerance && point.horizontalTo(a)>0.001 && point.horizontalTo(b)>0.001){
+                positions.add(i);labels.add(String.format(Locale.GERMANY,"Punkt einfügen – P%d / P%d (%.2f m Abstand)",i,i+1,distance));
+            }
+        }
+        if(positions.isEmpty()){m.convertPoint(ArMeasure.PointType.HILFSPUNKT,m.helpers().indexOf(point),ArMeasure.PointType.TRASSENPUNKT,route.size());return;}
+        int count=positions.size();
+        labels.add("Trasse fortsetzen");labels.add("Hilfspunkt");labels.add("Objektpunkt");
+        pointDecisionPending=true;
+        runOnUiThread(()->{
+            if(!active||isFinishing()){pointDecisionPending=false;return;}
+            android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Punkt nahe bestehender Trasse")
+                .setItems(labels.toArray(new String[0]),(d,which)->surface.queueEvent(()->{
+                    ArMeasure current=controller.measurement();
+                    try{
+                        int index=current.helpers().indexOf(point);
+                        if(current.isInterrupted()||index<0||!current.points().equals(route))return;
+                        if(which<count)current.convertPoint(ArMeasure.PointType.HILFSPUNKT,index,ArMeasure.PointType.TRASSENPUNKT,positions.get(which));
+                        else if(which==count)current.convertPoint(ArMeasure.PointType.HILFSPUNKT,index,ArMeasure.PointType.TRASSENPUNKT,route.size());
+                        else if(which==count+2)current.convertPoint(ArMeasure.PointType.HILFSPUNKT,index,ArMeasure.PointType.OBJEKTPUNKT,current.objects().size());
+                    }finally{pointDecisionPending=false;}
+                })).setNegativeButton("Abbrechen",(d,w)->pointDecisionPending=false).create();
+            dialog.setOnCancelListener(d->pointDecisionPending=false);dialog.show();
+        });
     }
     private void selectMarker(float x,float y){
         if(!active)return;
@@ -335,7 +384,12 @@ public final class ArMeasureActivity extends Activity {
                 if(reset){reset=false;m.reset();hitWarningUntil=0;}
                 if(undo){undo=false;m.undo();}
                 boolean hitFailed=false;
-                if(capture){capture=false;hitFailed=!controller.capture(frame,width/2f,height/2f);if(hitFailed)hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;else hitWarningUntil=0;}
+                if(capture){capture=false;if(!pointDecisionPending){
+                    java.util.List<ArMeasure.Point> route=m.points();
+                    hitFailed=!controller.capture(frame,width/2f,height/2f,true);
+                    if(hitFailed)hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
+                    else{hitWarningUntil=0;java.util.List<ArMeasure.Point> helpers=m.helpers();offerInsertion(m,helpers.get(helpers.size()-1),route);}
+                }}
                 hitFailed=android.os.SystemClock.elapsedRealtime()<hitWarningUntil;
                 if(helperCapture){helperCapture=false;if(!controller.capture(frame,width/2f,height/2f,true))hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}
                 routeNames=labels(m,m.points(),"P");helperNames=labels(m,m.helpers(),"H");objectNames=labels(m,m.objects(),"O");
@@ -347,7 +401,7 @@ public final class ArMeasureActivity extends Activity {
                 if(m.scale()!=1)message+=String.format(Locale.GERMANY," | Korr.: %.2f m",m.correctedHorizontalLength());
                 final String displayMessage=message;
                 if(!message.equals(previous)){previous=message;runOnUiThread(()->status.setText(displayMessage));}
-                if(accept){
+                if(accept&&!pointDecisionPending){
                     accept=false;
                     if(!m.isInterrupted() && m.points().size()>=2 && m.horizontalLength()>0){
                         double[] xyz=new double[m.points().size()*3]; int i=0;
