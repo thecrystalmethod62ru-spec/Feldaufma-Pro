@@ -59,6 +59,19 @@ final class ArMeasure {
         checkpoint(); target.add(targetIndex,source.remove(index));
         return true;
     }
+    // A freshly captured helper already has an undo checkpoint. Classification
+    // completes that same action instead of creating a second undo step.
+    boolean resolveCapturedPoint(Point point,PointType type,int targetIndex){
+        int index=helpers.indexOf(point);
+        if(interrupted||index<0||type==PointType.HILFSPUNKT||type==null)return false;
+        List<Point> target=listFor(type);
+        if(targetIndex<0||targetIndex>target.size())return false;
+        helpers.remove(index);target.add(targetIndex,point);return true;
+    }
+    boolean cancelCapturedPoint(Point point){
+        if(helpers.isEmpty()||helpers.get(helpers.size()-1)!=point||past.isEmpty())return false;
+        past.pop().restore();return true;
+    }
     boolean removePoint(PointType type,int index) {
         List<Point> list=listFor(type);
         if(index<0||index>=list.size())return false;
