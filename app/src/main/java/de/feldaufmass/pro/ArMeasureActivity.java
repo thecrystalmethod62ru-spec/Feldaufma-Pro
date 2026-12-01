@@ -806,6 +806,66 @@ public final class ArMeasureActivity extends Activity {
             });
         });
     }
+    private void correctSavedTrenchSections(){
+        if(!active||draftBlocked)return;
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();if(m.isInterrupted())return;
+            java.util.ArrayList<ArMeasure.Point[]> rows=new java.util.ArrayList<>();
+            java.util.ArrayList<String> labels=new java.util.ArrayList<>();
+            for(ArMeasure.Point[] p:trenchSections){
+                boolean valid=true;for(ArMeasure.Point pt:p)if(!containsPoint(m,pt))valid=false;
+                if(!valid)continue;
+                rows.add(p.clone());labels.add("Querschnitt "+(labels.size()+1));
+            }
+            final double scale=m.scale();
+            runOnUiThread(()->{
+                if(!active||draftBlocked||isFinishing())return;
+                if(rows.isEmpty()){Toast.makeText(this,"Zuerst Querschnitt speichern.",Toast.LENGTH_SHORT).show();return;}
+                new android.app.AlertDialog.Builder(this).setTitle("Manuelle Korrektur")
+                    .setItems(labels.toArray(new String[0]),(d,w)->editTrenchCorrection(rows.get(w),scale))
+                    .setNegativeButton("Abbrechen",null).show();
+            });
+        });
+    }
+    private void editTrenchCorrection(ArMeasure.Point[] p,double scale){
+        double dx=p[1].x-p[0].x,dz=p[1].z-p[0].z,n=Math.hypot(dx,dz);
+        if(n<=0)return;
+        double a=((p[2].x-p[0].x)*dx+(p[2].z-p[0].z)*dz)/n*scale;
+        double b=((p[3].x-p[0].x)*dx+(p[3].z-p[0].z)*dz)/n*scale;
+        double left=p[0].y-p[2].y,right=p[1].y-p[3].y;
+        double[] raw={b-a,left,right,Math.toDegrees(Math.atan2(left,a)),Math.toDegrees(Math.atan2(right,n*scale-b))};
+        String key=p[0].id+"_"+p[1].id+"_"+p[2].id+"_"+p[3].id;
+        String[] keys={"width","leftDepth","rightDepth","leftSlope","rightSlope"};
+        String[] names={"Sohlbreite (m)","Tiefe links (m)","Tiefe rechts (m)","Böschungswinkel links (°)","Böschungswinkel rechts (°)"};
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
+        EditText[] fields=new EditText[5];
+        org.json.JSONObject saved=null;try{saved=draftStore.loadSectionCorrection(key);}catch(Exception ex){Toast.makeText(this,"Korrektur nicht lesbar.",Toast.LENGTH_SHORT).show();return;}
+        for(int i=0;i<5;i++){
+            TextView label=new TextView(this);label.setText(names[i]+" · AR: "+String.format(Locale.GERMANY,"%.3f",raw[i]));form.addView(label);
+            fields[i]=new EditText(this);fields[i].setInputType(8194);
+            fields[i].setText(String.format(Locale.GERMANY,"%.3f",saved==null?raw[i]:saved.optDouble(keys[i],raw[i])));form.addView(fields[i]);
+        }
+        android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(form);
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("AR-Werte manuell korrigieren").setView(scroll)
+            .setMessage("Nur Korrekturentwurf. Originalmessung bleibt unverändert.")
+            .setNegativeButton("Abbrechen",null).setNeutralButton("Originalwerte",null).setPositiveButton("Speichern",null).create();
+        dialog.setOnShowListener(v->{
+            dialog.getButton(-3).setOnClickListener(button->{for(int i=0;i<5;i++)fields[i].setText(String.format(Locale.GERMANY,"%.3f",raw[i]));});
+            dialog.getButton(-1).setOnClickListener(button->{
+                try{
+                    org.json.JSONObject correction=new org.json.JSONObject();org.json.JSONObject original=new org.json.JSONObject();
+                    for(int i=0;i<5;i++){
+                        double value=Double.parseDouble(fields[i].getText().toString().trim().replace(',','.'));
+                        if(!Double.isFinite(value)||value<=0||(i>=3&&value>90)){fields[i].setError("Ungültiger Wert");return;}
+                        correction.put(keys[i],value);original.put(keys[i],raw[i]);
+                    }
+                    correction.put("original",original).put("scale",scale).put("source","MANUELL");
+                    if(!draftStore.saveSectionCorrection(key,correction)){Toast.makeText(this,"Speichern fehlgeschlagen.",Toast.LENGTH_LONG).show();return;}
+                    dialog.dismiss();Toast.makeText(this,"Korrekturentwurf gespeichert.",Toast.LENGTH_SHORT).show();
+                }catch(Exception ex){Toast.makeText(this,"Gültige Zahlen eingeben.",Toast.LENGTH_SHORT).show();}
+            });
+        });dialog.show();
+    }
     private void trenchDialog(){
         if(!active||draftBlocked)return;
         surface.queueEvent(()->{
@@ -840,7 +900,7 @@ public final class ArMeasureActivity extends Activity {
                                     .setNegativeButton("Abbrechen",null).setPositiveButton("Berechnen",(d,w)->chooseTrenchPoint(pts,labels,selected)).show();
                             });
                         });
-                    }).setNegativeButton("Abbrechen",null).show();
+                    }).setNeutralButton("Manuelle Korrektur",(d,w)->correctSavedTrenchSections()).setNegativeButton("Abbrechen",null).show();
             });
         });
     }
