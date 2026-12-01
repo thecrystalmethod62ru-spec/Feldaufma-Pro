@@ -132,10 +132,22 @@ final class RouteSketch extends View {
 
  private void editArGeometry(JSONObject row){
   new android.app.AlertDialog.Builder(getContext()).setTitle("AR-Skizzengeometrie")
-   .setItems(new String[]{"Punkt verschieben","Zwischenpunkt ergänzen","Punkt entfernen"},(d,w)->{
+   .setItems(new String[]{"Punkt verschieben","Zwischenpunkt ergänzen","Punkt entfernen","Originalgeometrie wiederherstellen"},(d,w)->{
     if(w==0){
      arEditingLine=row;arDraggingPoint=-1;arDragPreview=null;invalidate();
      android.widget.Toast.makeText(getContext(),"Punkt ziehen; außerhalb tippen zum Abbrechen. Nur Skizze.",android.widget.Toast.LENGTH_LONG).show();
+    }else if(w==3){
+     JSONArray original=row.optJSONArray("originalPoints");
+     if(original==null){android.widget.Toast.makeText(getContext(),"Keine manuelle Geometrieänderung gespeichert.",android.widget.Toast.LENGTH_SHORT).show();return;}
+     new android.app.AlertDialog.Builder(getContext()).setTitle("Originalgeometrie wiederherstellen?")
+      .setMessage("Alle manuellen Punktänderungen dieser Skizzenlinie werden zurückgesetzt.")
+      .setNegativeButton("Abbrechen",null).setPositiveButton("Wiederherstellen",(confirm,index)->{
+       try{
+        row.put("points",new JSONArray(original.toString()));
+        row.remove("manuallyEdited");row.remove("originalPoints");
+        if(changed!=null)changed.run();invalidate();
+       }catch(JSONException ex){android.widget.Toast.makeText(getContext(),"Wiederherstellung fehlgeschlagen",android.widget.Toast.LENGTH_SHORT).show();}
+      }).show();
     }else chooseArGeometryIndex(row,w==1);
    }).setNegativeButton("Abbrechen",null).show();
  }
@@ -233,6 +245,10 @@ final class RouteSketch extends View {
  }
  boolean hasUnresolvedStationedUtilities(){return pendingUtilityData!=null;}
  void restoreStationedUtilities(RouteSketch snapshot){
+  // The editor history restores the complete encoded sketch, including AR lines.
+  arEditingLine=null;arDraggingPoint=-1;arDragPreview=null;
+  while(arUtilitySketch.length()>0)arUtilitySketch.remove(arUtilitySketch.length()-1);
+  for(int i=0;i<snapshot.arUtilitySketch.length();i++)arUtilitySketch.put(snapshot.arUtilitySketch.optJSONObject(i));
   stationedUtilities=snapshot.stationedUtilities;
   pendingUtilityData=snapshot.pendingUtilityData;
   invalidate();
