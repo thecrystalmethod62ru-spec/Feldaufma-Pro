@@ -44,6 +44,18 @@ final class ArMeasure {
             }
             throw new IllegalArgumentException("Station nicht bestimmbar");
         }
+        /** Axis estimate from explicitly confirmed crown observations only.
+         * Diameter is in metres; raw observations remain unchanged.
+         * Not suitable for side observations or steep/vertical pipes.
+         */
+        List<Point> estimatedAxisFromCrown(double outerDiameterMetres){
+            if(!Double.isFinite(outerDiameterMetres)||outerDiameterMetres<=0)
+                throw new IllegalArgumentException("Ungültiger Außendurchmesser");
+            if(vertices.size()<2)throw new IllegalStateException("Leitung unvollständig");
+            List<Point> axis=new ArrayList<>();
+            for(Point p:vertices)axis.add(new Point(p.x,p.y-outerDiameterMetres/2,p.z,p.id));
+            return Collections.unmodifiableList(axis);
+        }
         double horizontalLength(double scale){
             double sum=0;for(int i=1;i<vertices.size();i++)sum+=vertices.get(i-1).horizontalTo(vertices.get(i))*scale;return sum;
         }
