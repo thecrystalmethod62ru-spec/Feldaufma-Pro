@@ -5945,10 +5945,10 @@ public class MainActivity extends Activity {
      new android.app.AlertDialog.Builder(this).setTitle("AR-Querschnitt auswählen").setItems(labelsAr.toArray(new String[0]),(dialog,index)->{
       double[] v=valuesAr.get(index);
       new android.app.AlertDialog.Builder(this).setTitle("Maße als Vorschlag übernehmen?")
-       .setMessage(String.format(java.util.Locale.GERMANY,"Sohlbreite %.2f m, mittlere Tiefe %.2f m. Obere Breite %.2f m; links %.2f m, rechts %.2f m. Nur Eingabefelder; Böschung, Stufen und Leitungen separat prüfen. Abschnitt erst nach Kontrolle speichern.",v[0],v[1],v[2],v[3],v[4])+(v[5]==1?"\\nQuelle: manuell korrigierter AR-Querschnitt.":"\\nQuelle: AR-Originalmessung."))
+       .setMessage(String.format(java.util.Locale.GERMANY,"Sohlbreite %.2f m, mittlere Tiefe %.2f m. Obere Breite %.2f m; links %.2f m, rechts %.2f m. Nur Eingabefelder; Böschung, Stufen und Leitungen separat prüfen. Abschnitt erst nach Kontrolle speichern.",v[0],v[1],v[2],v[3],v[4])+(v[5]==1?"\nQuelle: manuell korrigierter AR-Querschnitt.":"\nQuelle: AR-Originalmessung."))
        .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(confirm,which)->{
         if(!java.util.Objects.equals(project,activeProject)||picker.getSelectedItemPosition()!=section)return;
-        bw.setText(String.format(java.util.Locale.GERMANY,"%.2f",v[0]));bd.setText(String.format(java.util.Locale.GERMANY,"%.2f",v[1]));
+        bw.setText(String.format(java.util.Locale.GERMANY,"%.3f",v[0]));bd.setText(String.format(java.util.Locale.GERMANY,"%.3f",v[1]));
        }).show();
      }).setNegativeButton("Abbrechen",null).show();
     }catch(Exception ex){notice("AR-Querschnitt nicht verfügbar: "+ex.getMessage());}
