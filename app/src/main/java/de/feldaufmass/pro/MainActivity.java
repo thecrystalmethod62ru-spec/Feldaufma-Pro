@@ -5895,6 +5895,10 @@ public class MainActivity extends Activity {
    final boolean[] loading={false};
    final double[] arAngles={Double.NaN,Double.NaN};
    Runnable preview=()->{if(loading[0])return;try{org.json.JSONObject p=rows.get(picker.getSelectedItemPosition()-1);double ww=number(bw),dd=number(bd);if(!Double.isFinite(ww)||!Double.isFinite(dd)||ww<=0||dd<=0)return;view.setLayoutData(PipeLayoutStore.decode(p.getJSONArray("pipes").toString()),ww,dd);
+    if(Double.isFinite(arAngles[0])&&Double.isFinite(arAngles[1])){
+     view.setSteppedProfile(new SteppedTrenchGeometry(java.util.Collections.singletonList(new SteppedTrenchGeometry.Sole(p.has(SteppedProfileCodec.KEY)?SteppedProfileCodec.read(p).soles.get(0).id:"legacy-sole-0",ww,dd,p.has(SteppedProfileCodec.KEY)?SteppedProfileCodec.read(p).soles.get(0).bedding:0)),arAngles[0],arAngles[1]));
+    }else if(p.has(SteppedProfileCodec.KEY))view.setSteppedProfile(SteppedProfileCodec.read(p));
+    else{view.setSteppedProfile(null);view.setSlopeAngle(PipeLayoutStore.slope(p,90));}
     org.json.JSONObject seg=findSurfaceSection(p);String type=seg==null?covering:seg.optString("surface",covering);
     RouteSketch style=new RouteSketch(MainActivity.this,"[]");style.bindDimensionProject(activeProject);
     view.setAsphaltProfile("Asphalt".equals(type));
