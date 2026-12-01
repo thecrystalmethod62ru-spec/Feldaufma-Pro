@@ -97,3 +97,29 @@ Keine kommerzielle Veröffentlichung ohne geprüfte Release-Signierung, Lizenz- 
 - [ ] Referenz: bestätigter Entwurf „Kabel hinzufügen“ mit Griff, türkisfarbener Überschrift, Schließen, zweispaltigen Eingabefeldern, Lageauswahl, Schutzrohr-Schalter sowie Abbrechen und Übernehmen. Achstiefe eindeutig als Tiefe bis Kabelachse bezeichnen.
 - [ ] Position aus Berührung übernehmen; Links/Mitte/Rechts nur bei ausdrücklicher Auswahl. Vorschau ohne Speichern, Abbrechen verwirft Entwurf, Übernehmen validiert und speichert. Danach ursprüngliche Panels wiederherstellen.
 - [ ] Gleiche Gestaltung für Rohrleitung, Schutzrohr und weitere Kontextaktionen. Querformat separat abstimmen. Sechssektoriges Radialmenü und bestehende Grabenverfüllung-Zugänge beibehalten.
+
+## AR-Aufmaß – bestätigte Erweiterung (01.12.2026)
+
+Android / Java, deutsche Oberfläche, Offline-first. Bestehendes schwarz-türkises Design beibehalten. Keine neue Hardware voraussetzen; GNSS-RTK und Sprachassistent bleiben separate, nicht freigegebene Entwicklungsphasen. AR-Messwerte bleiben bis zur Prüfung vorläufig.
+
+### Phase A – Projektpersistenz und Wiederaufnahme (Priorität)
+- [ ] **Referenzpunkte:** dauerhaft identifizierbare, benannte Kontrollpunkte mit lokalen 3D-Koordinaten, optionaler GPS-Referenz und dokumentierter Messqualität; stabile IDs statt Listenindizes.
+- [ ] **AR-Aufmaß fortsetzen:** projektbezogene automatische und manuelle Speicherung von Trassen-, Hilfs-, Objekt- und Referenzpunkten, Namen, Kalibrierung, Messhistorie und Koordinatenbezug; Wiederöffnung nach Tagen, Wiederregistrierung anhand mindestens zweier eindeutig identifizierter, ausreichend weit auseinanderliegender Punkte, vorzugsweise zusätzlicher unabhängiger Kontrollpunkt; Abweichung anzeigen, Bestätigung verlangen, bei unzureichender Qualität keine Vermischung der Sitzungen. Fortsetzen an beiden Enden und Einfügen in bestehende Abschnitte; Abzweigungen explizit unterscheiden.
+- [ ] **Fotoreferenz:** projektbezogene Offline-Fotos der Referenzpunkte mit Beschreibung und eindeutiger Zuordnung; Original erhalten, Export und Sicherung berücksichtigen.
+- [ ] **Qualitätsanzeige:** Trackingstatus, Registrierungsrestfehler, Kontrollpunktgeometrie, Messmethode und Warnungen anzeigen; keine Zentimetergenauigkeit ohne belastbare Prüfung behaupten.
+- [ ] **Kontrollmessung:** bekannte horizontale Referenzstrecke per Maßband oder Bluetooth-Laser erfassen, Roh- und Kontrollmaß vergleichen, Korrekturfaktor und Abweichung dokumentieren; keine stillschweigende Änderung bestätigter Ist-Maße.
+
+### Phase B – Messgeometrie und Tiefbaumengen
+- [ ] **Höhenmessung:** relative Höhenunterschiede, Höhenprofile und Gefälle mit klarer Trennung von lokalen und amtlichen Höhen; Bezugspunkt und Qualitätsstatus dokumentieren.
+- [ ] **Flächenmessung:** geschlossene, editierbare Polygone; horizontale Projektionsfläche eindeutig ausweisen, Selbstüberschneidungen prüfen und Flächen als vorläufige Messwerte übernehmen.
+- [ ] **Automatische Grabenvermessung:** Ober- und Unterkanten sowie Sohlenpunkte erfassen, Breite, Tiefe und Querschnitt vorschlagen; mehrere Abschnitte und Sohlen berücksichtigen, manuelle Korrektur und Bestätigung ermöglichen; Synchronisierung mit Regelprofil und Mengen ohne Doppelzählung.
+
+### Phase C – Wiederfinden und Visualisierung
+- [ ] **AR-Bestandsansicht:** gespeicherte Trassen, Objekte und Referenzpunkte nach erfolgreicher Wiederregistrierung in der Kamera darstellen; bei fehlender oder unsicherer Registrierung keine scheinbar exakte Lage anzeigen.
+- [ ] **AR-Absteckung:** gespeicherte Punkte auswählen, Richtung und Abstand zur Zielposition anzeigen; nur als Orientierungshilfe, keine freigegebene geodätische Absteckung ohne unabhängige Kontrolle.
+
+### Abnahme
+- [ ] Automatisierte Tests für Speicherung/Wiederherstellung, Koordinatentransformation, fehlerhafte Zuordnung, Einfügen/Fortsetzen, Rückgängig/Wiederholen, Kalibrierung, Flächen und Höhen.
+- [ ] Geräte- und Feldtests über mehrere Tage, unterschiedliche Geräte und Entfernungen; Vergleich mit unabhängigen Kontrollmessungen; Fehlergrenzen dokumentieren.
+- [ ] Projektwechsel, Offline-Betrieb, Prozessabbruch, Sicherung und Wiederherstellung ohne Datenverlust prüfen.
+- [ ] Bestätigte Zeichnungsdaten, Regelprofil, Mengen und Export konsistent halten; keine ungeprüfte automatische Abrechnung.
