@@ -115,9 +115,32 @@ final class ArDraftStore {
                 corrections.put(entry.getKey().substring("arSectionCorrection:".length()),new JSONObject((String)entry.getValue()));
             }
         }
-        snapshots.put(new JSONObject().put("time",System.currentTimeMillis()).put("draft",measure.draft()).put("referencePhotos",photos)
-                .put("trenchSections",new org.json.JSONArray(loadSections())).put("sectionCorrections",corrections).put("controlHistory",loadControlHistory()).put("coverObservations",loadCoverObservations()));
+        // Avoid duplicate snapshots when the entire measurement and its attachments are unchanged.
+        JSONObject candidate=new JSONObject().put("draft",measure.draft()).put("referencePhotos",photos)
+                .put("trenchSections",new org.json.JSONArray(loadSections())).put("sectionCorrections",corrections).put("controlHistory",loadControlHistory()).put("coverObservations",loadCoverObservations());
+        if(snapshots.length()>0){
+            JSONObject last=new JSONObject(snapshots.getJSONObject(snapshots.length()-1).toString());
+            last.remove("time");
+            if(sameJson(last,candidate))return true;
+        }
+        snapshots.put(candidate.put("time",System.currentTimeMillis()));
         return preferences.edit().putString(INVENTORY_KEY,snapshots.toString()).commit();
+    }
+    private static boolean sameJson(Object a,Object b) throws org.json.JSONException {
+        if(a instanceof JSONObject&&b instanceof JSONObject){
+            JSONObject x=(JSONObject)a,y=(JSONObject)b;
+            if(x.length()!=y.length())return false;
+            java.util.Iterator<String> keys=x.keys();
+            while(keys.hasNext()){String k=keys.next();if(!y.has(k)||!sameJson(x.get(k),y.get(k)))return false;}
+            return true;
+        }
+        if(a instanceof org.json.JSONArray&&b instanceof org.json.JSONArray){
+            org.json.JSONArray x=(org.json.JSONArray)a,y=(org.json.JSONArray)b;
+            if(x.length()!=y.length())return false;
+            for(int i=0;i<x.length();i++)if(!sameJson(x.get(i),y.get(i)))return false;
+            return true;
+        }
+        return java.util.Objects.equals(a,b);
     }
     org.json.JSONArray loadInventory() throws org.json.JSONException {
         return new org.json.JSONArray(preferences.getString(INVENTORY_KEY,"[]"));
