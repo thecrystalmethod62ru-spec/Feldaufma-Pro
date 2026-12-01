@@ -89,11 +89,14 @@ final class ArSessionController implements AutoCloseable {
         if(registration!=null)point=registration.map(point);
         return measure.appendUtilityPoint(id,point);
     }
-    boolean captureFitting(Frame frame,float x,float y,String lineId,String key,String label){
+    boolean captureFitting(Frame frame,float x,float y,String lineId,String key,String label,double depth){
         if(measure.isInterrupted()||measure.utilities().stream().noneMatch(l->l.id.equals(lineId)))return false;
         ArMeasure.Point point=observe(frame,x,y);if(point==null)return false;
         if(registration!=null)point=registration.map(point);
-        measure.addFitting(lineId,key,label,ArMeasure.LocationQuality.GEMESSEN,point,"AR-Sichtmessung (Oberfläche)");return true;
+        if(Double.isFinite(depth)){
+            if(depth<=0)return false;
+            measure.addFitting(lineId,key,label,ArMeasure.LocationQuality.VERMUTET,new ArMeasure.Point(point.x,point.y-depth,point.z),String.format(java.util.Locale.GERMANY,"AR-Geländeoberfläche; geschätzte Tiefe %.3f m",depth));
+        }else measure.addFitting(lineId,key,label,ArMeasure.LocationQuality.GEMESSEN,point,"AR-Sichtmessung (Oberfläche)");return true;
     }
     ArMeasure.Point cameraPoint(ArMeasure.Point saved){
         return registration==null?saved:registration.inverse(saved);

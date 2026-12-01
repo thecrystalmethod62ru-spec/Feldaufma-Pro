@@ -27,7 +27,9 @@ public final class ArMeasureActivity extends Activity {
     private volatile String activeUtilityId;
     private static final class PendingFitting {
         final String lineId,key,label;
-        PendingFitting(String lineId,String key,String label){this.lineId=lineId;this.key=key;this.label=label;}
+        final double depth;
+        PendingFitting(String lineId,String key,String label){this(lineId,key,label,Double.NaN);}
+        PendingFitting(String lineId,String key,String label,double depth){this.lineId=lineId;this.key=key;this.label=label;this.depth=depth;}
     }
     private volatile PendingFitting pendingFitting;
     private static final class UtilityOverlay {
@@ -619,11 +621,26 @@ public final class ArMeasureActivity extends Activity {
     }
     private void chooseFittingPosition(ArMeasure.UtilityLine line,String key,String label){
         new android.app.AlertDialog.Builder(this).setTitle(label+" – Position")
-            .setItems(new String[]{"Sichtbar – AR messen","Verdeckt – Abstand entlang Leitung"},(d,w)->{
+            .setItems(new String[]{"Sichtbar – AR messen","Verdeckt – Abstand entlang Leitung","Verdeckt – Oberfläche und Tiefe"},(d,w)->{
                 if(!active||draftBlocked)return;
                 if(w==0){activeUtilityId=line.id;pendingFitting=new PendingFitting(line.id,key,label);Toast.makeText(this,"Sichtbare Verbindung anvisieren und Punkt setzen.",Toast.LENGTH_LONG).show();}
-                else stationFittingDialog(line,key,label);
+                else if(w==1)stationFittingDialog(line,key,label);
+                else surfaceFittingDialog(line,key,label);
             }).setNegativeButton("Abbrechen",null).show();
+    }
+    private void surfaceFittingDialog(ArMeasure.UtilityLine line,String key,String label){
+        EditText input=new EditText(this);input.setInputType(8194);input.setHint("Tiefe in m");
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Verdeckte Verbindung – "+label)
+            .setMessage("Geschätzte vertikale Tiefe bis zur Verbindung eingeben. Danach Geländeoberfläche direkt darüber anvisieren. Keine Ortung unter der Erde.")
+            .setView(input).setNegativeButton("Abbrechen",null).setPositiveButton("Weiter",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            double depth;
+            try{depth=Double.parseDouble(input.getText().toString().trim().replace(',','.'));if(!Double.isFinite(depth)||depth<=0)throw new IllegalArgumentException();}
+            catch(IllegalArgumentException ex){input.setError("Positive Tiefe eingeben");return;}
+            if(!active||draftBlocked){dialog.dismiss();return;}
+            activeUtilityId=line.id;pendingFitting=new PendingFitting(line.id,key,label,depth);dialog.dismiss();
+            Toast.makeText(this,"Geländeoberfläche anvisieren und Punkt setzen.",Toast.LENGTH_LONG).show();
+        }));dialog.show();
     }
     private void stationFittingDialog(ArMeasure.UtilityLine line,String key,String label){
         surface.queueEvent(()->{
@@ -1000,7 +1017,7 @@ public final class ArMeasureActivity extends Activity {
                 boolean hitFailed=false;
                 if(capture){capture=false;if(draftBlocked){captureRegistration(frame,width,height);}else if(!pointDecisionPending&&pendingFitting!=null){
                     PendingFitting f=pendingFitting;
-                    if(controller.captureFitting(frame,width/2f,height/2f,f.lineId,f.key,f.label)){pendingFitting=null;runOnUiThread(()->Toast.makeText(this,"Verbindung gemessen.",Toast.LENGTH_SHORT).show());}else hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
+                    if(controller.captureFitting(frame,width/2f,height/2f,f.lineId,f.key,f.label,f.depth)){pendingFitting=null;runOnUiThread(()->Toast.makeText(ArMeasureActivity.this,Double.isFinite(f.depth)?"Vermutete Verbindung gespeichert.":"Verbindung gemessen.",Toast.LENGTH_SHORT).show());}else hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
                 }else if(!pointDecisionPending&&activeUtilityId!=null){
                     if(!controller.captureUtility(frame,width/2f,height/2f,activeUtilityId))hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
                 }else if(!pointDecisionPending){
@@ -1042,7 +1059,7 @@ public final class ArMeasureActivity extends Activity {
                     ArMeasure.UtilityLine selected=null;for(ArMeasure.UtilityLine line:m.utilities())if(line.id.equals(activeUtilityId)){selected=line;break;}
                     if(selected==null)activeUtilityId=null;else message=String.format(Locale.GERMANY,"Leitung aktiv: %s | %d Punkte | %.2f m | %s",selected.name,selected.vertices.size(),selected.spatialLength(m.scale()),quality);
                 }
-                if(!draftBlocked&&pendingFitting!=null)message="Verbindung setzen: "+pendingFitting.label+" | "+quality;
+                if(!draftBlocked&&pendingFitting!=null)message=(Double.isFinite(pendingFitting.depth)?"Gelände anvisieren (vermutet): ":"Verbindung setzen: ")+pendingFitting.label+" | "+quality;
                 if(draftBlocked)message=registrationMessage.isEmpty()?"Gespeicherter Entwurf geschützt – Fortsetzen oder Neu":registrationMessage;
                 if(draftSaveFailed)message+=" | Speichern fehlgeschlagen";
                 else if(!draftBlocked&&!lastSavedDraft.isEmpty())message+=" | Gespeichert";
