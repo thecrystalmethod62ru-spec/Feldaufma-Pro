@@ -301,8 +301,12 @@ public final class ArMeasureActivity extends Activity {
             if(labels.length==0)dialog.setMessage("Noch kein übernommenes AR-Aufmaß.");
             else dialog.setItems(labels,(d,w)->{
                 try{
-                    ArMeasure archived=new ArMeasure();archived.restoreDraft(snapshots.getJSONObject(labels.length-1-w).getJSONObject("draft"));
-                    new android.app.AlertDialog.Builder(this).setTitle(labels[w]).setMessage(String.format(Locale.GERMANY,"Trassenlänge: %.3f m\nReferenzpunkte: %d\nFormstücke: %d\nKameraansicht erfordert erneute Registrierung.",archived.horizontalLength(),archived.references().size(),archived.fittings().size())).setPositiveButton("Schließen",null).show();
+                    org.json.JSONObject row=snapshots.getJSONObject(labels.length-1-w);
+                    ArMeasure archived=new ArMeasure();archived.restoreDraft(row.getJSONObject("draft"));
+                    org.json.JSONArray sections=row.optJSONArray("trenchSections"), controls=row.optJSONArray("controlHistory");
+                    org.json.JSONObject corrections=row.optJSONObject("sectionCorrections"), photos=row.optJSONObject("referencePhotos");
+                    String details=String.format(Locale.GERMANY,"Trassenlänge: %.3f m\nReferenzpunkte: %d\nFormstücke: %d\nGrabenquerschnitte: %s\nManuelle Korrekturen: %s\nKontrollmessungen: %s\nReferenzfotos: %s\n\nKameraansicht erfordert erneute Registrierung.",archived.horizontalLength(),archived.references().size(),archived.fittings().size(),sections==null?"Nicht archiviert":String.valueOf(sections.length()),corrections==null?"Nicht archiviert":String.valueOf(corrections.length()),controls==null?"Nicht archiviert":String.valueOf(controls.length()),photos==null?"Nicht archiviert":String.valueOf(photos.length()));
+                    new android.app.AlertDialog.Builder(this).setTitle(labels[w]).setMessage(details).setPositiveButton("Schließen",null).show();
                 }catch(Exception e){Toast.makeText(this,"Archiv nicht lesbar.",Toast.LENGTH_LONG).show();}
             });
             dialog.show();
