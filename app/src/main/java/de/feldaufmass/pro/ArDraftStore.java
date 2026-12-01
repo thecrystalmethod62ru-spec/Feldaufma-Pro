@@ -52,8 +52,15 @@ final class ArDraftStore {
     boolean removeSectionCorrection(String sectionKey){
         return preferences.edit().remove("arSectionCorrection:"+sectionKey).commit();
     }
+    synchronized boolean appendControlHistory(double measured,double reference,String startId,String endId){
+        try{
+            org.json.JSONArray rows=new org.json.JSONArray(preferences.getString("arControlHistoryV1","[]"));
+            rows.put(new JSONObject().put("time",System.currentTimeMillis()).put("measured",measured).put("reference",reference).put("factor",reference/measured).put("startId",startId).put("endId",endId));
+            return preferences.edit().putString("arControlHistoryV1",rows.toString()).commit();
+        }catch(org.json.JSONException ex){return false;}
+    }
     boolean clear(){
-        SharedPreferences.Editor editor=preferences.edit().remove(KEY).remove("arTrenchSectionsV1");
+        SharedPreferences.Editor editor=preferences.edit().remove(KEY).remove("arTrenchSectionsV1").remove("arControlHistoryV1");
         for(String key:preferences.getAll().keySet())if(key.startsWith("arReferencePhoto:")||key.startsWith("arSectionCorrection:"))editor.remove(key);
         return editor.commit();
     }
