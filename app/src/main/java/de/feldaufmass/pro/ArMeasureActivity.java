@@ -246,14 +246,34 @@ public final class ArMeasureActivity extends Activity {
         String[] prefixes={"P","H","O","R"};
         for(int g=0;g<groups.size();g++)for(int i=0;i<groups.get(g).size();i++){
             ArMeasure.Point p=groups.get(g).get(i);
-            if(!registrationRefs.contains(p)){options.add(p);labels.add(savedForRegistration.name(p,prefixes[g]+(i+1)));}
+            if(!registrationRefs.contains(p)){options.add(p);String label=savedForRegistration.name(p,prefixes[g]+(i+1));
+                try{if(draftStore.loadPhoto(p.id)!=null)label+=" · Foto";}catch(Exception ignored){}
+                labels.add(label);}
         }
         if(options.isEmpty()){registrationMessage="Nicht genügend Referenzpunkte";return;}
         new android.app.AlertDialog.Builder(this).setTitle("Referenzpunkt "+(registrationRefs.size()+1)+" von 3")
             .setItems(labels.toArray(new String[0]),(d,w)->{
                 if(generation!=registrationGeneration||!draftBlocked||!active)return;
-                requestedReference=options.get(w);registrationMessage="Bekannten Punkt anvisieren und Punkt setzen";
+                confirmRegistrationReference(options.get(w),labels.get(w),generation);
             }).setNegativeButton("Abbrechen",(d,w)->registrationMessage="Registrierung abgebrochen – Entwurf geschützt").show();
+    }
+    private void confirmRegistrationReference(ArMeasure.Point ref,String name,int generation){
+        Runnable arm=()->{
+            if(!active||!draftBlocked||generation!=registrationGeneration)return;
+            requestedReference=ref;registrationMessage=name+" anvisieren – Punkt setzen";
+        };
+        android.graphics.Bitmap bitmap=null;
+        try{
+            byte[] photo=draftStore.loadPhoto(ref.id);
+            if(photo!=null)bitmap=android.graphics.BitmapFactory.decodeByteArray(photo,0,photo.length);
+        }catch(Exception ignored){}
+        if(bitmap==null){arm.run();return;}
+        ImageView image=new ImageView(this);image.setImageBitmap(bitmap);image.setAdjustViewBounds(true);
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        new android.app.AlertDialog.Builder(this).setTitle("Fotoreferenz – "+name).setView(image)
+            .setPositiveButton("Punkt anvisieren",(d,w)->arm.run())
+            .setNegativeButton("Andere wählen",(d,w)->{if(generation==registrationGeneration)chooseRegistrationReference();})
+            .setOnCancelListener(d->{if(generation==registrationGeneration)registrationMessage="Referenz auswählen – Fortsetzen";}).show();
     }
     private void captureRegistration(Frame frame,int width,int height){
         ArMeasure.Point reference=requestedReference;
