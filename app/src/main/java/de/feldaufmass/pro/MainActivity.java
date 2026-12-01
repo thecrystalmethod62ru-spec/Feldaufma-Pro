@@ -1700,7 +1700,7 @@ public class MainActivity extends Activity {
    try{double v=number(depth);if(Double.isFinite(v)&&v>0)d=v;}catch(Exception ignored){}
    java.util.List<PipeLayout.Pipe> pipes=new java.util.ArrayList<>();
    try{pipes=new PipeLayoutStore(getPreferences(0)).load();}catch(Exception ignored){}
-   cross.setLayoutData(pipes,w,d);cross.setSlopeAngle(PipeLayoutStore.slope(null,baseProfilePrefs.getFloat("baseSlopeAngle",90f)));cross.setAsphaltProfile("Asphalt".equals(covering));
+   cross.setSteppedProfile(null);cross.setLayoutData(pipes,w,d);cross.setSlopeAngle(PipeLayoutStore.slope(null,baseProfilePrefs.getFloat("baseSlopeAngle",90f)));cross.setAsphaltProfile("Asphalt".equals(covering));
    cross.setCivilProfile(0,0,0,0,route.configuredSurfaceColor(covering,route.legendSettings()));
    cross.setVisibility(View.VISIBLE);
   };
