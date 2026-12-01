@@ -70,7 +70,14 @@ final class ArDraftStore {
             String photo=preferences.getString(photoKey(point.id),null);
             if(photo!=null)photos.put(point.id,photo);
         }
-        snapshots.put(new JSONObject().put("time",System.currentTimeMillis()).put("draft",measure.draft()).put("referencePhotos",photos));
+        JSONObject corrections=new JSONObject();
+        for(java.util.Map.Entry<String,?> entry:preferences.getAll().entrySet()){
+            if(entry.getKey().startsWith("arSectionCorrection:")&&entry.getValue() instanceof String){
+                corrections.put(entry.getKey().substring("arSectionCorrection:".length()),new JSONObject((String)entry.getValue()));
+            }
+        }
+        snapshots.put(new JSONObject().put("time",System.currentTimeMillis()).put("draft",measure.draft()).put("referencePhotos",photos)
+                .put("trenchSections",new org.json.JSONArray(loadSections())).put("sectionCorrections",corrections).put("controlHistory",loadControlHistory()));
         return preferences.edit().putString(INVENTORY_KEY,snapshots.toString()).commit();
     }
     org.json.JSONArray loadInventory() throws org.json.JSONException {
