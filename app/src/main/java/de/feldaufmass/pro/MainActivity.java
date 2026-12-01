@@ -8258,6 +8258,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    float x=(float)(.5+(xyz[i]-(minX+maxX)/2)*.8/span),y=(float)(.5+(xyz[i+2]-(minZ+maxZ)/2)*.8/span);
    double metres=i==0?Double.NaN:Math.hypot(xyz[i]-xyz[i-3],xyz[i+2]-xyz[i-1])*scale;
    RouteSketch.Vertex vertex=new RouteSketch.Vertex(new android.graphics.PointF(x,y),metres);
+   vertex.measurementSource="AR";vertex.originalArMetres=metres;
    if(arNames!=null&&i/3<arNames.length&&arNames[i/3]!=null)vertex.name=arNames[i/3];
    route.vertices.add(vertex);
   }
