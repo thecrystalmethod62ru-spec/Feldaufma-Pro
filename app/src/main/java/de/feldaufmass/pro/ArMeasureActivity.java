@@ -213,6 +213,7 @@ public final class ArMeasureActivity extends Activity {
         addButton(trenchRow,"Grabenvermessung",()->trenchDialog());
         addButton(trenchRow,"Aushubvolumen",()->trenchVolumeDialog());
         addButton(trenchRow,"Absteckung",()->chooseStakeTarget());
+        addButton(registrationRow,"Überdeckung – Verlauf",()->showCoverHistory());
         addButton(trenchRow,"Leitungen",()->utilityDialog());
         addButton(trenchRow,"Bestandsansicht",()->new android.app.AlertDialog.Builder(this).setTitle("AR-Bestandsansicht (Entwurf)").setNeutralButton("Archiv",(d,w)->showInventoryArchive()).setMessage(draftBlocked?"Zuerst Referenzpunkte registrieren.":"Leitungen und Formstücke des aktuellen AR-Entwurfs anzeigen. Lage nur näherungsweise; nicht zur Freigabe von Erdarbeiten.").setNegativeButton("Schließen",null).setPositiveButton(showExistingUtilities?"Ausblenden":"Einblenden",(d,w)->{if(!draftBlocked){showExistingUtilities=!showExistingUtilities;markerOverlay.invalidate();}}).show());
         addButton(bar,"Neu",()->new android.app.AlertDialog.Builder(this).setTitle("Neues AR-Aufmaß?").setMessage("Der gespeicherte AR-Entwurf wird gelöscht. Die Projektzeichnung bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Neu",(d,w)->{if(draftStore.clear()){draftBlocked=false;lastSavedDraft="";reset=true;}else Toast.makeText(this,"Entwurf konnte nicht gelöscht werden.",Toast.LENGTH_LONG).show();}).show());
@@ -355,6 +356,20 @@ public final class ArMeasureActivity extends Activity {
                     .setNegativeButton("Schließen",null).show();
             });
         });
+    }
+    private void showCoverHistory(){
+        try{
+            org.json.JSONArray rows=draftStore.loadCoverObservations();
+            StringBuilder report=new StringBuilder();
+            java.text.DateFormat format=java.text.DateFormat.getDateTimeInstance();
+            for(int i=rows.length()-1;i>=0;i--){
+                org.json.JSONObject row=rows.getJSONObject(i);
+                report.append(String.format(Locale.GERMANY,"%s\nPunkt-ID: %s\nHöhenabstand: %.2f m · Versatz: %.2f m\n\n",format.format(new java.util.Date(row.getLong("time"))),row.getString("targetId"),row.getDouble("verticalSeparation"),row.getDouble("horizontalOffset")));
+            }
+            if(rows.length()==0)report.append("Keine Messungen vorhanden.\n");
+            report.append("Nur AR-Schätzungen, keine bestätigte Überdeckung.");
+            new android.app.AlertDialog.Builder(this).setTitle("Überdeckung – Verlauf").setMessage(report.toString()).setPositiveButton("Schließen",null).show();
+        }catch(Exception e){Toast.makeText(this,"Verlauf nicht lesbar.",Toast.LENGTH_LONG).show();}
     }
     private void showInventoryArchive(){
         try{
@@ -1421,7 +1436,10 @@ public final class ArMeasureActivity extends Activity {
                         ArMeasure.Point live=controller.cameraPoint(selected);
                         double offset=hit.horizontalTo(live)*m.scale(),depth=hit.y-live.y;
                         if(!Double.isFinite(offset)||!Double.isFinite(depth)||offset>0.20||depth<=0)report="Geländepunkt nicht ausreichend senkrecht über dem Ziel oder Ziel liegt nicht darunter. Erneut messen.";
-                        else report=String.format(Locale.GERMANY,"Geschätzter Höhenabstand zum gespeicherten Leitungspunkt: %.2f m\nHorizontaler Versatz: %.2f m\n\nKeine bestätigte Rohrüberdeckung oder Freigabe für Erdarbeiten. Bezugspunkt und Gelände prüfen.",depth,offset);
+                        else{
+                            boolean stored=draftStore.appendCoverObservation(m,selected.id,depth,offset,registrationError);
+                            report=String.format(Locale.GERMANY,"Geschätzter Höhenabstand zum gespeicherten Leitungspunkt: %.2f m\nHorizontaler Versatz: %.2f m\n%s\n\nKeine bestätigte Rohrüberdeckung oder Freigabe für Erdarbeiten. Bezugspunkt und Gelände prüfen.",depth,offset,stored?"Im AR-Entwurf gespeichert.":"Speichern fehlgeschlagen – erneut messen.");
+                        }
                     }
                     final String coverReport=report;
                     runOnUiThread(()->{if(active&&!isFinishing())new android.app.AlertDialog.Builder(ArMeasureActivity.this).setTitle("Überdeckung (Schätzung)").setMessage(coverReport).setPositiveButton("OK",null).show();});
