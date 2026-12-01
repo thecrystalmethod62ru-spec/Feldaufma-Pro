@@ -31,7 +31,32 @@ final class ArDraftStore {
     /** Project-local JPEG, keyed by immutable point ID. Small images only. */
     boolean savePhoto(String id,byte[] jpeg){
         if(jpeg==null||jpeg.length==0||jpeg.length>1024*1024)return false;
-        return preferences.edit().putString(photoKey(id),android.util.Base64.encodeToString(jpeg,android.util.Base64.NO_WRAP)).commit();
+        byte[] stored=jpeg;
+        // Only recompress larger images; keep the original if decoding or compression fails.
+        if(jpeg.length>192*1024){
+            android.graphics.Bitmap bitmap=null,scaled=null;
+            try{
+                bitmap=android.graphics.BitmapFactory.decodeByteArray(jpeg,0,jpeg.length);
+                if(bitmap!=null){
+                    int longest=Math.max(bitmap.getWidth(),bitmap.getHeight());
+                    if(longest>1280){
+                        double factor=1280.0/longest;
+                        scaled=android.graphics.Bitmap.createScaledBitmap(bitmap,Math.max(1,(int)Math.round(bitmap.getWidth()*factor)),Math.max(1,(int)Math.round(bitmap.getHeight()*factor)),true);
+                    }else scaled=bitmap;
+                    java.io.ByteArrayOutputStream output=new java.io.ByteArrayOutputStream();
+                    if(scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG,82,output)){
+                        byte[] candidate=output.toByteArray();
+                        if(candidate.length>0&&candidate.length<jpeg.length)stored=candidate;
+                    }
+                }
+            }catch(RuntimeException ignored){
+                // Retain original reference photo.
+            }finally{
+                if(scaled!=null&&scaled!=bitmap)scaled.recycle();
+                if(bitmap!=null)bitmap.recycle();
+            }
+        }
+        return preferences.edit().putString(photoKey(id),android.util.Base64.encodeToString(stored,android.util.Base64.NO_WRAP)).commit();
     }
     byte[] loadPhoto(String id){
         String value=preferences.getString(photoKey(id),null);
