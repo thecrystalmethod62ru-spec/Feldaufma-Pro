@@ -117,6 +117,8 @@ public final class ArMeasureActivity extends Activity {
         addButton(registrationRow,"Referenzpunkte",()->showReferenceList());
         addButton(registrationRow,"Höhenmessung",()->heightDialog());
         addButton(registrationRow,"Fläche",()->areaDialog());
+        LinearLayout trenchRow=bottomRegistrationRow(root);
+        addButton(trenchRow,"Grabenvermessung",()->trenchDialog());
         addButton(bar,"Neu",()->new android.app.AlertDialog.Builder(this).setTitle("Neues AR-Aufmaß?").setMessage("Der gespeicherte AR-Entwurf wird gelöscht. Die Projektzeichnung bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Neu",(d,w)->{if(draftStore.clear()){draftBlocked=false;lastSavedDraft="";reset=true;}else Toast.makeText(this,"Entwurf konnte nicht gelöscht werden.",Toast.LENGTH_LONG).show();}).show());
         root.addView(bar);
         LinearLayout helpers=new LinearLayout(this);
@@ -454,6 +456,64 @@ public final class ArMeasureActivity extends Activity {
                     }).setNegativeButton("Abbrechen",null).show();
             });
         });
+    }
+    private void trenchDialog(){
+        if(!active||draftBlocked)return;
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();
+            if(m.isInterrupted())return;
+            java.util.ArrayList<ArMeasure.Point> pts=new java.util.ArrayList<>();
+            java.util.ArrayList<String> labels=new java.util.ArrayList<>();
+            String[] prefixes={"P","H","O","R"};
+            for(ArMeasure.PointType type:ArMeasure.PointType.values()){
+                java.util.List<ArMeasure.Point> list=pointList(m,type);
+                for(int i=0;i<list.size();i++){pts.add(list.get(i));labels.add(m.name(list.get(i),prefixes[type.ordinal()]+(i+1)));}
+            }
+            runOnUiThread(()->{
+                if(!active||isFinishing()||draftBlocked)return;
+                if(pts.size()<4){Toast.makeText(this,"Vier Punkte im selben Grabenquerschnitt messen.",Toast.LENGTH_LONG).show();return;}
+                chooseTrenchPoint(pts,labels,new java.util.ArrayList<Integer>());
+            });
+        });
+    }
+    private void chooseTrenchPoint(java.util.List<ArMeasure.Point> pts,java.util.List<String> labels,java.util.ArrayList<Integer> selected){
+        if(!active||draftBlocked||isFinishing())return;
+        String[] steps={"Geländekante links","Geländekante rechts","Grabensohle links","Grabensohle rechts"};
+        if(selected.size()==4){
+            surface.queueEvent(()->{
+                ArMeasure m=controller.measurement();
+                if(m.isInterrupted()||draftBlocked)return;
+                ArMeasure.Point[] p=new ArMeasure.Point[4];
+                for(int i=0;i<4;i++){p[i]=pts.get(selected.get(i));if(!containsPoint(m,p[i]))return;}
+                double top=p[0].horizontalTo(p[1])*m.scale(),bottom=p[2].horizontalTo(p[3])*m.scale();
+                double left=p[2].elevationTo(p[0]),right=p[3].elevationTo(p[1]);
+                double dx=p[1].x-p[0].x,dz=p[1].z-p[0].z,n=Math.hypot(dx,dz);
+                String report;
+                if(top<0.01||bottom<0.01||left<=0||right<=0||n<=0)report="Ungültiger Querschnitt. Kanten und Sohle prüfen.";
+                else{
+                    double a=((p[2].x-p[0].x)*dx+(p[2].z-p[0].z)*dz)/n*m.scale();
+                    double b=((p[3].x-p[0].x)*dx+(p[3].z-p[0].z)*dz)/n*m.scale();
+                    double off1=Math.abs((p[2].x-p[0].x)*dz-(p[2].z-p[0].z)*dx)/n*m.scale();
+                    double off2=Math.abs((p[3].x-p[0].x)*dz-(p[3].z-p[0].z)*dx)/n*m.scale();
+                    if(b<=a||Math.max(off1,off2)>0.15)report="Punkte liegen nicht im gleichen Querschnitt oder Seiten sind vertauscht. Erneut messen.";
+                    else{
+                        double[] x={0,top,b,a},y={p[0].y,p[1].y,p[3].y,p[2].y};
+                        double area=0;for(int i=0;i<4;i++){int j=(i+1)%4;area+=x[i]*(y[j]-y[0])-x[j]*(y[i]-y[0]);}area=Math.abs(area)/2;
+                        report=String.format(Locale.GERMANY,"Breite oben: %.3f m\nSohlbreite: %.3f m\nTiefe links: %.3f m\nTiefe rechts: %.3f m\nQuerschnitt: %.3f m²\n\nAR-Schätzung – Querschnitt vor Ort prüfen. Keine automatische Übernahme in Regelprofil.",top,b-a,left,right,area);
+                    }
+                }
+                final String message=report;
+                runOnUiThread(()->{if(active&&!isFinishing()&&!draftBlocked)new android.app.AlertDialog.Builder(this).setTitle("Grabenvermessung (Beta)").setMessage(message).setPositiveButton("Schließen",null).show();});
+            });return;
+        }
+        java.util.ArrayList<Integer> indices=new java.util.ArrayList<>();
+        java.util.ArrayList<String> options=new java.util.ArrayList<>();
+        for(int i=0;i<pts.size();i++)if(!selected.contains(i)){indices.add(i);options.add(labels.get(i));}
+        android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(this).setTitle(steps[selected.size()])
+            .setItems(options.toArray(new String[0]),(d,w)->{selected.add(indices.get(w));chooseTrenchPoint(pts,labels,selected);})
+            .setNegativeButton("Abbrechen",null);
+        if(!selected.isEmpty())dialog.setNeutralButton("Zurück",(d,w)->{selected.remove(selected.size()-1);chooseTrenchPoint(pts,labels,selected);});
+        dialog.show();
     }
     private void areaDialog(){
         if(!active||draftBlocked)return;
