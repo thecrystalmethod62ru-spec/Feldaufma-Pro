@@ -637,12 +637,79 @@ public final class ArMeasureActivity extends Activity {
     }
     private void chooseFittingPosition(ArMeasure.UtilityLine line,String key,String label){
         new android.app.AlertDialog.Builder(this).setTitle(label+" – Position")
-            .setItems(new String[]{"Sichtbar – AR messen","Verdeckt – Abstand entlang Leitung","Verdeckt – Oberfläche und Tiefe"},(d,w)->{
+            .setItems(new String[]{"Sichtbar – AR messen","Verdeckt – Abstand entlang Leitung","Verdeckt – Oberfläche und Tiefe","Verdeckt – Leitungsskizze","Verdeckt – Bestandsplan (Station)"},(d,w)->{
                 if(!active||draftBlocked)return;
                 if(w==0){activeUtilityId=line.id;pendingFitting=new PendingFitting(line.id,key,label);Toast.makeText(this,"Sichtbare Verbindung anvisieren und Punkt setzen.",Toast.LENGTH_LONG).show();}
                 else if(w==1)stationFittingDialog(line,key,label);
-                else surfaceFittingDialog(line,key,label);
+                else if(w==2)surfaceFittingDialog(line,key,label);
+                else if(w==3)sketchFittingDialog(line,key,label);
+                else planFittingDialog(line,key,label);
             }).setNegativeButton("Abbrechen",null).show();
+    }
+    private void sketchFittingDialog(ArMeasure.UtilityLine line,String key,String label){
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();if(draftBlocked||m.isInterrupted()||!m.utilities().contains(line))return;
+            double scale=m.scale();
+            runOnUiThread(()->{
+                if(!active||isFinishing()||draftBlocked)return;
+                if(line.vertices.size()<2){Toast.makeText(this,"Zuerst Leitung messen.",Toast.LENGTH_SHORT).show();return;}
+                final double[] fraction={Double.NaN};final int[] segment={-1};
+                View sketch=new View(this){
+                    final android.graphics.Paint paint=new android.graphics.Paint(3);
+                    float[] coords(){
+                        double minX=Double.POSITIVE_INFINITY,maxX=Double.NEGATIVE_INFINITY,minZ=minX,maxZ=maxX;
+                        for(ArMeasure.Point p:line.vertices){minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minZ=Math.min(minZ,p.z);maxZ=Math.max(maxZ,p.z);}
+                        double span=Math.max(maxX-minX,maxZ-minZ);
+                        float[] out=new float[line.vertices.size()*2];
+                        double f=Math.max(1,Math.min(getWidth(),getHeight())-60)/Math.max(span,0.001);
+                        for(int i=0;i<line.vertices.size();i++){ArMeasure.Point p=line.vertices.get(i);out[2*i]=(float)(getWidth()/2.0+(p.x-(minX+maxX)/2)*f);out[2*i+1]=(float)(getHeight()/2.0+(p.z-(minZ+maxZ)/2)*f);}
+                        return out;
+                    }
+                    @Override protected void onDraw(android.graphics.Canvas c){
+                        c.drawColor(0xff080b0c);float[] p=coords();paint.setColor(0xff32d8ca);paint.setStrokeWidth(3);
+                        for(int i=2;i<p.length;i+=2)c.drawLine(p[i-2],p[i-1],p[i],p[i+1],paint);
+                        for(int i=0;i<p.length;i+=2)c.drawCircle(p[i],p[i+1],4,paint);
+                        if(segment[0]>=0){int i=segment[0]*2;float x=(float)(p[i]+(p[i+2]-p[i])*fraction[0]),y=(float)(p[i+1]+(p[i+3]-p[i+1])*fraction[0]);paint.setColor(0xff929292);c.drawRect(x-9,y-9,x+9,y+9,paint);}
+                    }
+                    @Override public boolean onTouchEvent(android.view.MotionEvent e){
+                        if(e.getAction()!=android.view.MotionEvent.ACTION_DOWN&&e.getAction()!=android.view.MotionEvent.ACTION_MOVE&&e.getAction()!=android.view.MotionEvent.ACTION_UP)return true;
+                        float[] p=coords();double best=Double.POSITIVE_INFINITY;
+                        for(int i=0;i+3<p.length;i+=2){double dx=p[i+2]-p[i],dy=p[i+3]-p[i+1],n=dx*dx+dy*dy;if(n<1e-8)continue;double f=Math.max(0,Math.min(1,((e.getX()-p[i])*dx+(e.getY()-p[i+1])*dy)/n));double d=Math.hypot(e.getX()-p[i]-f*dx,e.getY()-p[i+1]-f*dy);if(d<best){best=d;segment[0]=i/2;fraction[0]=f;}}
+                        invalidate();return true;
+                    }
+                };
+                LinearLayout form=new LinearLayout(this);form.setOrientation(1);form.addView(sketch,new LinearLayout.LayoutParams(-1,(int)(260*getResources().getDisplayMetrics().density)));
+                new android.app.AlertDialog.Builder(this).setTitle("Leitungsskizze – "+label).setMessage("Position auf der gemessenen Linie antippen. Höhe wird aus der Linie abgeleitet; Lage bleibt vermutet.").setView(form).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->{
+                    if(segment[0]<0)return;
+                    ArMeasure.Point a=line.vertices.get(segment[0]),b=line.vertices.get(segment[0]+1);double f=fraction[0];
+                    saveDerivedFitting(line,key,label,scale,new ArMeasure.Point(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f,a.z+(b.z-a.z)*f),ArMeasure.LocationQuality.VERMUTET,"Manuelle Position in AR-Leitungsskizze");
+                }).show();
+            });
+        });
+    }
+    private void planFittingDialog(ArMeasure.UtilityLine line,String key,String label){
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();if(draftBlocked||m.isInterrupted()||!m.utilities().contains(line))return;double scale=m.scale();
+            runOnUiThread(()->{
+                if(!active||isFinishing()||draftBlocked)return;
+                LinearLayout form=new LinearLayout(this);form.setOrientation(1);
+                EditText station=new EditText(this);station.setInputType(8194);station.setHint("3D-Abstand ab Leitungsanfang (m)");form.addView(station);
+                EditText source=new EditText(this);source.setHint("Planbezeichnung / Blatt / Datum");form.addView(source);
+                android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Bestandsplan – "+label).setMessage("Bekannten Abstand manuell aus dem Plan übertragen. Kein automatischer Planimport.").setView(form).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+                dialog.setOnShowListener(d->dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                    if(source.getText().toString().trim().isEmpty()){source.setError("Quelle erforderlich");return;}
+                    try{double distance=Double.parseDouble(station.getText().toString().replace(',','.'));ArMeasure.Point p=line.atStation(distance,scale);dialog.dismiss();saveDerivedFitting(line,key,label,scale,p,ArMeasure.LocationQuality.ABGELEITET,"Bestandsplan: "+source.getText().toString().trim()+"; 3D-Abstand "+distance+" m");}
+                    catch(IllegalArgumentException ex){station.setError("Gültigen Abstand innerhalb der Leitung eingeben");}
+                }));dialog.show();
+            });
+        });
+    }
+    private void saveDerivedFitting(ArMeasure.UtilityLine line,String key,String label,double scale,ArMeasure.Point p,ArMeasure.LocationQuality quality,String source){
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();if(draftBlocked||m.isInterrupted()||m.scale()!=scale||!m.utilities().contains(line))return;
+            m.addFitting(line.id,key,label,quality,p,source);saveDraftIfChanged(m);
+            runOnUiThread(()->Toast.makeText(this,draftSaveFailed?"Speichern fehlgeschlagen.":"Verbindung gespeichert.",Toast.LENGTH_SHORT).show());
+        });
     }
     private void surfaceFittingDialog(ArMeasure.UtilityLine line,String key,String label){
         EditText input=new EditText(this);input.setInputType(8194);input.setHint("Tiefe in m");
