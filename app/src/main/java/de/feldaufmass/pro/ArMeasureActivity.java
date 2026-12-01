@@ -1305,12 +1305,13 @@ public final class ArMeasureActivity extends Activity {
                 String message=String.format(Locale.GERMANY,"AR-Aufmaß (Beta) | %d Punkte | %.2f m | %s",m.points().size(),m.horizontalLength(),quality);
                 if(m.scale()!=1)message+=String.format(Locale.GERMANY," | Korr.: %.2f m",m.correctedHorizontalLength());
                 if(!draftBlocked&&!m.isInterrupted()&&Double.isFinite(registrationError))
-                    message+=String.format(Locale.GERMANY," | Referenzabweichung: %.2f m (kein Genauigkeitsnachweis)",registrationError);
+                    message+=String.format(Locale.GERMANY," | Referenzabweichung: %.2f m – Kontrollmessung erforderlich",registrationError);
                 if(!draftBlocked&&activeUtilityId!=null){
                     ArMeasure.UtilityLine selected=null;for(ArMeasure.UtilityLine line:m.utilities())if(line.id.equals(activeUtilityId)){selected=line;break;}
                     if(selected==null)activeUtilityId=null;else message=String.format(Locale.GERMANY,"Leitung aktiv: %s | %d Punkte | %.2f m | %s",selected.name,selected.vertices.size(),selected.spatialLength(m.scale()),quality);
                 }
                 if(!draftBlocked&&pendingFitting!=null)message=(Double.isFinite(pendingFitting.depth)?"Gelände anvisieren (vermutet): ":"Verbindung setzen: ")+pendingFitting.label+" | "+quality;
+                if(!draftBlocked&&(activeUtilityId!=null||pendingFitting!=null)&&!m.isInterrupted()&&Double.isFinite(registrationError))message+=String.format(Locale.GERMANY," | Referenzabweichung: %.2f m – Kontrollmessung erforderlich",registrationError);
                 if(draftBlocked)message=registrationMessage.isEmpty()?"Gespeicherter Entwurf geschützt – Fortsetzen oder Neu":registrationMessage;
                 if(draftSaveFailed)message+=" | Speichern fehlgeschlagen";
                 else if(!draftBlocked&&!lastSavedDraft.isEmpty())message+=" | Gespeichert";
