@@ -52,6 +52,14 @@ final class ArMeasure {
             if(!Double.isFinite(outerDiameterMetres)||outerDiameterMetres<=0)
                 throw new IllegalArgumentException("Ungültiger Außendurchmesser");
             if(vertices.size()<2)throw new IllegalStateException("Leitung unvollständig");
+            if(!"Rohr".equals(kind))throw new IllegalStateException("Rohrachse nur für Rohre");
+            // Restrict the vertical crown offset approximation to near-horizontal runs.
+            for(int i=1;i<vertices.size();i++){
+                Point a=vertices.get(i-1),b=vertices.get(i);
+                double horizontal=a.horizontalTo(b);
+                if(horizontal<0.001||Math.abs(a.elevationTo(b))>horizontal*0.1)
+                    throw new IllegalStateException("Rohrachse bei steiler oder senkrechter Leitung nicht bestimmbar");
+            }
             List<Point> axis=new ArrayList<>();
             for(Point p:vertices)axis.add(new Point(p.x,p.y-outerDiameterMetres/2,p.z,p.id));
             return Collections.unmodifiableList(axis);
