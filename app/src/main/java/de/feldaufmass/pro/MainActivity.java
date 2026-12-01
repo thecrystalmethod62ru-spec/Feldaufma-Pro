@@ -2363,9 +2363,13 @@ public class MainActivity extends Activity {
        for(int j=0;j<route.arUtilitySketch.length();j++){
         org.json.JSONObject line=route.arUtilitySketch.optJSONObject(j);
         if(line==null||line.optString("id").isEmpty())continue;
+        String fittingKey=info.optString("catalogKey","");
+        boolean pipeFitting=fittingKey.startsWith("fitting:")||fittingKey.startsWith("connection:");
+        if(pipeFitting&&!"Rohr".equals(line.optString("kind")))continue;
+        if(!pipeFitting&&!"Kabel".equals(line.optString("kind")))continue;
         candidates.add(line);names.add(line.optString("kind")+" · "+line.optString("name"));
        }
-       if(candidates.isEmpty()){notice("Keine AR-Leitung in der Skizze vorhanden.");return;}
+       if(candidates.isEmpty()){notice("Keine typkompatible AR-Leitung in der Skizze vorhanden.");return;}
        new android.app.AlertDialog.Builder(this).setTitle("Leitung neu zuordnen")
         .setItems(names.toArray(new String[0]),(select,k)->{
          org.json.JSONObject target=candidates.get(k);
