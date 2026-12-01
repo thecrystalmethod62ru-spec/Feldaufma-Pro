@@ -867,7 +867,7 @@ public final class ArMeasureActivity extends Activity {
                     else{
                         double[] x={0,top,b,a},y={p[0].y,p[1].y,p[3].y,p[2].y};
                         double area=0;for(int i=0;i<4;i++){int j=(i+1)%4;area+=x[i]*(y[j]-y[0])-x[j]*(y[i]-y[0]);}area=Math.abs(area)/2;
-                        report=String.format(Locale.GERMANY,"Breite oben: %.3f m\nSohlbreite: %.3f m\nTiefe links: %.3f m\nTiefe rechts: %.3f m\nMittlere Tiefe: %.3f m\nSohlhöhenunterschied: %.3f m\nQuerschnitt: %.3f m²\n\nAR-Schätzung – Querschnitt vor Ort prüfen. Keine automatische Übernahme in Regelprofil.",top,b-a,left,right,(left+right)/2,Math.abs(p[2].elevationTo(p[3])),area);
+                        report=String.format(Locale.GERMANY,"Breite oben: %.3f m\nSohlbreite: %.3f m\nTiefe links: %.3f m\nTiefe rechts: %.3f m\nMittlere Tiefe: %.3f m\nSohlhöhenunterschied: %.3f m\nBöschungswinkel links: %.1f°\nBöschungswinkel rechts: %.1f°\nQuerschnitt: %.3f m²\n\nAR-Schätzung – Böschungswinkel zur Horizontalen, keine Standsicherheitsbewertung. Querschnitt vor Ort prüfen. Keine automatische Übernahme in Regelprofil.",top,b-a,left,right,(left+right)/2,Math.abs(p[2].elevationTo(p[3])),Math.toDegrees(Math.atan2(left,a)),Math.toDegrees(Math.atan2(right,top-b)),area);
                     }
                 }
                 final String message=report;
