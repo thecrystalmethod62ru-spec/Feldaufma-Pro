@@ -37,6 +37,11 @@ public final class ArMeasureActivity extends Activity {
         UtilityOverlay(ArMeasure.UtilityLine line,float[] points){this.id=line.id;this.label=line.name;this.kind=line.kind;this.points=points;}
     }
     private volatile java.util.List<UtilityOverlay> utilityOverlays=java.util.Collections.emptyList();
+    private static final class FittingOverlay {
+        final ArMeasure.UtilityFitting fitting; final float[] point;
+        FittingOverlay(ArMeasure.UtilityFitting fitting,float[] point){this.fitting=fitting;this.point=point;}
+    }
+    private volatile java.util.List<FittingOverlay> fittingOverlays=java.util.Collections.emptyList();
     private ArMeasure savedForRegistration;
     private final java.util.ArrayList<ArMeasure.Point> registrationRefs=new java.util.ArrayList<>(), registrationHits=new java.util.ArrayList<>();
     private volatile ArMeasure.Point requestedReference;
@@ -105,6 +110,17 @@ public final class ArMeasureActivity extends Activity {
                         c.drawCircle(px,py,4*getResources().getDisplayMetrics().density,paint);
                         if(!labelled){paint.setStyle(android.graphics.Paint.Style.FILL);c.drawText(line.label,px+8,py-12,paint);labelled=true;}
                     }
+                }
+                if(!draftBlocked)for(FittingOverlay mark:fittingOverlays){
+                    float[] v=mark.point;if(v.length!=2||!Float.isFinite(v[0])||!Float.isFinite(v[1]))continue;
+                    float px=v[0]*getWidth(),py=v[1]*getHeight(),d=getResources().getDisplayMetrics().density;
+                    ArMeasure.LocationQuality quality=mark.fitting.quality;
+                    paint.setColor(quality==ArMeasure.LocationQuality.GEMESSEN?teal:quality==ArMeasure.LocationQuality.ABGELEITET?0xffeeb64e:0xff929292);
+                    paint.setStrokeWidth(2*d);paint.setStyle(android.graphics.Paint.Style.STROKE);
+                    if(quality!=ArMeasure.LocationQuality.GEMESSEN)paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{4*d,3*d},0));
+                    c.drawRect(px-7*d,py-10*d,px+7*d,py+10*d,paint);
+                    paint.setPathEffect(null);paint.setStyle(android.graphics.Paint.Style.FILL);
+                    c.drawText(mark.fitting.label+" · "+quality.name(),px+10*d,py-10*d,paint);
                 }
                 float x=getWidth()/2f,y=getHeight()/2f,r=18*getResources().getDisplayMetrics().density;
                 paint.setColor(teal);paint.setStyle(android.graphics.Paint.Style.STROKE);
@@ -1043,6 +1059,10 @@ public final class ArMeasureActivity extends Activity {
                 java.util.ArrayList<UtilityOverlay> lines=new java.util.ArrayList<>();
                 if(!draftBlocked&&!m.isInterrupted())for(ArMeasure.UtilityLine line:m.utilities())lines.add(new UtilityOverlay(line,project(frame,m,line.vertices)));
                 utilityOverlays=java.util.Collections.unmodifiableList(lines);
+                java.util.ArrayList<FittingOverlay> marks=new java.util.ArrayList<>();
+                if(!draftBlocked&&!m.isInterrupted())for(ArMeasure.UtilityFitting f:m.fittings())
+                    marks.add(new FittingOverlay(f,project(frame,m,java.util.Collections.singletonList(f.position))));
+                fittingOverlays=java.util.Collections.unmodifiableList(marks);
                 referenceNames=labels(m,m.references(),"R");
                 markerOverlay.postInvalidateOnAnimation();
                 String quality;
