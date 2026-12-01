@@ -41,9 +41,20 @@ final class ArDraftStore {
     boolean removePhoto(String id){return preferences.edit().remove(photoKey(id)).commit();}
     boolean saveSections(String json){return preferences.edit().putString("arTrenchSectionsV1",json).commit();}
     String loadSections(){return preferences.getString("arTrenchSectionsV1","[]");}
+    boolean saveSectionCorrection(String sectionKey,JSONObject correction){
+        if(sectionKey==null||sectionKey.isEmpty()||correction==null)return false;
+        return preferences.edit().putString("arSectionCorrection:"+sectionKey,correction.toString()).commit();
+    }
+    JSONObject loadSectionCorrection(String sectionKey)throws org.json.JSONException{
+        String raw=preferences.getString("arSectionCorrection:"+sectionKey,null);
+        return raw==null?null:new JSONObject(raw);
+    }
+    boolean removeSectionCorrection(String sectionKey){
+        return preferences.edit().remove("arSectionCorrection:"+sectionKey).commit();
+    }
     boolean clear(){
         SharedPreferences.Editor editor=preferences.edit().remove(KEY).remove("arTrenchSectionsV1");
-        for(String key:preferences.getAll().keySet())if(key.startsWith("arReferencePhoto:"))editor.remove(key);
+        for(String key:preferences.getAll().keySet())if(key.startsWith("arReferencePhoto:")||key.startsWith("arSectionCorrection:"))editor.remove(key);
         return editor.commit();
     }
 }
