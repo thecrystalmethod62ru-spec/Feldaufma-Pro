@@ -30,6 +30,20 @@ final class ArMeasure {
             this.id=id;this.kind=kind;this.catalogKey=catalogKey;this.name=name;
             this.vertices=Collections.unmodifiableList(new ArrayList<>(vertices));
         }
+        Point atStation(double station,double scale){
+            if(!Double.isFinite(station)||station<0||!Double.isFinite(scale)||scale<=0||vertices.size()<2)throw new IllegalArgumentException("Ungültige Station");
+            double total=spatialLength(scale);
+            if(station>total+1e-8)throw new IllegalArgumentException("Station außerhalb der Leitung");
+            double remaining=Math.min(station,total);
+            for(int i=1;i<vertices.size();i++){
+                Point a=vertices.get(i-1),b=vertices.get(i);
+                double length=Math.hypot(a.horizontalTo(b)*scale,a.elevationTo(b));
+                if(length<=0)continue;
+                if(remaining<=length+1e-8){double f=Math.min(1,remaining/length);return new Point(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f,a.z+(b.z-a.z)*f);}
+                remaining-=length;
+            }
+            throw new IllegalArgumentException("Station nicht bestimmbar");
+        }
         double horizontalLength(double scale){
             double sum=0;for(int i=1;i<vertices.size();i++)sum+=vertices.get(i-1).horizontalTo(vertices.get(i))*scale;return sum;
         }

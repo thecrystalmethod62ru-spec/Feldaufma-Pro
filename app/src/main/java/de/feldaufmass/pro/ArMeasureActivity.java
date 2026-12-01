@@ -614,9 +614,43 @@ public final class ArMeasureActivity extends Activity {
         new android.app.AlertDialog.Builder(this).setTitle("Formstück / Verbindung")
             .setItems(labels.toArray(new String[0]),(d,w)->{
                 if(!active||draftBlocked)return;
-                activeUtilityId=line.id;pendingFitting=new PendingFitting(line.id,keys.get(w),labels.get(w));
-                Toast.makeText(this,"Sichtbare Verbindung anvisieren und Punkt setzen.",Toast.LENGTH_LONG).show();
+                chooseFittingPosition(line,keys.get(w),labels.get(w));
             }).setNegativeButton("Abbrechen",null).show();
+    }
+    private void chooseFittingPosition(ArMeasure.UtilityLine line,String key,String label){
+        new android.app.AlertDialog.Builder(this).setTitle(label+" – Position")
+            .setItems(new String[]{"Sichtbar – AR messen","Verdeckt – Abstand entlang Leitung"},(d,w)->{
+                if(!active||draftBlocked)return;
+                if(w==0){activeUtilityId=line.id;pendingFitting=new PendingFitting(line.id,key,label);Toast.makeText(this,"Sichtbare Verbindung anvisieren und Punkt setzen.",Toast.LENGTH_LONG).show();}
+                else stationFittingDialog(line,key,label);
+            }).setNegativeButton("Abbrechen",null).show();
+    }
+    private void stationFittingDialog(ArMeasure.UtilityLine line,String key,String label){
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();if(draftBlocked||m.isInterrupted()||!m.utilities().contains(line))return;
+            double scale=m.scale(),length=line.spatialLength(scale);
+            runOnUiThread(()->{
+                if(!active||draftBlocked||isFinishing())return;
+                if(length<=0){Toast.makeText(this,"Zuerst mindestens zwei Leitungspunkte messen.",Toast.LENGTH_SHORT).show();return;}
+                EditText input=new EditText(this);input.setInputType(8194);input.setHint("Abstand in m");
+                android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Verdeckte Verbindung – "+label)
+                    .setMessage(String.format(Locale.GERMANY,"Abstand ab erstem Leitungspunkt entlang der gemessenen 3D-Linie: 0 bis %.3f m. Lage wird abgeleitet, nicht unterirdisch gemessen.",length))
+                    .setView(input).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+                dialog.setOnShowListener(d->dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                    double station;ArMeasure.Point position;
+                    try{station=Double.parseDouble(input.getText().toString().trim().replace(',','.'));position=line.atStation(station,scale);}
+                    catch(IllegalArgumentException ex){input.setError("Gültigen Abstand innerhalb der Leitung eingeben");return;}
+                    dialog.dismiss();
+                    surface.queueEvent(()->{
+                        ArMeasure current=controller.measurement();
+                        if(draftBlocked||current.isInterrupted()||current.scale()!=scale||!current.utilities().contains(line)){runOnUiThread(()->Toast.makeText(this,"Leitung geändert – erneut auswählen.",Toast.LENGTH_LONG).show());return;}
+                        current.addFitting(line.id,key,label,ArMeasure.LocationQuality.ABGELEITET,position,String.format(Locale.GERMANY,"Station ab Leitungsanfang: %.3f m (3D)",station));
+                        saveDraftIfChanged(current);
+                        runOnUiThread(()->Toast.makeText(this,draftSaveFailed?"Speichern fehlgeschlagen.":"Verdeckte Verbindung gespeichert.",Toast.LENGTH_SHORT).show());
+                    });
+                }));dialog.show();
+            });
+        });
     }
     private void showUtilityFittings(ArMeasure.UtilityLine line){
         if(!active||draftBlocked)return;
