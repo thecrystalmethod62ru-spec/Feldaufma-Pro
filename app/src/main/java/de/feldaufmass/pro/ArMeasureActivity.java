@@ -90,7 +90,7 @@ public final class ArMeasureActivity extends Activity {
         root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout bar=new LinearLayout(this);
         addButton(bar,"Rückgängig",()->undo=true);
-        addButton(bar,"Wiederholen",()->{if(active)surface.queueEvent(()->controller.measurement().redo());});
+        addButton(bar,"Wiederholen",()->{if(active&&!pointDecisionPending)surface.queueEvent(()->controller.measurement().redo());});
         addButton(bar,"Punkt setzen",()->{if(!pointDecisionPending)capture=true;});
         addButton(bar,"Neu",()->reset=true);
         root.addView(bar);
@@ -134,7 +134,7 @@ public final class ArMeasureActivity extends Activity {
                 positions.add(i);labels.add(String.format(Locale.GERMANY,"Punkt einfügen – P%d / P%d (%.2f m Abstand)",i,i+1,distance));
             }
         }
-        if(positions.isEmpty()){m.convertPoint(ArMeasure.PointType.HILFSPUNKT,m.helpers().indexOf(point),ArMeasure.PointType.TRASSENPUNKT,route.size());return;}
+        if(positions.isEmpty()){m.resolveCapturedPoint(point,ArMeasure.PointType.TRASSENPUNKT,route.size());return;}
         int count=positions.size();
         labels.add("Trasse fortsetzen");labels.add("Hilfspunkt");labels.add("Objektpunkt");
         pointDecisionPending=true;
@@ -146,13 +146,16 @@ public final class ArMeasureActivity extends Activity {
                     try{
                         int index=current.helpers().indexOf(point);
                         if(current.isInterrupted()||index<0||!current.points().equals(route))return;
-                        if(which<count)current.convertPoint(ArMeasure.PointType.HILFSPUNKT,index,ArMeasure.PointType.TRASSENPUNKT,positions.get(which));
-                        else if(which==count)current.convertPoint(ArMeasure.PointType.HILFSPUNKT,index,ArMeasure.PointType.TRASSENPUNKT,route.size());
-                        else if(which==count+2)current.convertPoint(ArMeasure.PointType.HILFSPUNKT,index,ArMeasure.PointType.OBJEKTPUNKT,current.objects().size());
+                        if(which<count)current.resolveCapturedPoint(point,ArMeasure.PointType.TRASSENPUNKT,positions.get(which));
+                        else if(which==count)current.resolveCapturedPoint(point,ArMeasure.PointType.TRASSENPUNKT,route.size());
+                        else if(which==count+2)current.resolveCapturedPoint(point,ArMeasure.PointType.OBJEKTPUNKT,current.objects().size());
                     }finally{pointDecisionPending=false;}
-                })).setNegativeButton("Abbrechen",(d,w)->pointDecisionPending=false).create();
-            dialog.setOnCancelListener(d->pointDecisionPending=false);dialog.show();
+                })).setNegativeButton("Abbrechen",(d,w)->cancelCapturedPoint(point)).create();
+            dialog.setOnCancelListener(d->cancelCapturedPoint(point));dialog.show();
         });
+    }
+    private void cancelCapturedPoint(ArMeasure.Point point){
+        surface.queueEvent(()->{try{controller.measurement().cancelCapturedPoint(point);}finally{pointDecisionPending=false;}});
     }
     private void selectMarker(float x,float y){
         if(!active)return;
@@ -381,8 +384,8 @@ public final class ArMeasureActivity extends Activity {
                 Frame frame=controller.frame(texture,rotation,width,height);
                 background.draw(frame);
                 ArMeasure m=controller.measurement();
-                if(reset){reset=false;m.reset();hitWarningUntil=0;}
-                if(undo){undo=false;m.undo();}
+                if(reset&&!pointDecisionPending){reset=false;m.reset();hitWarningUntil=0;}
+                if(undo&&!pointDecisionPending){undo=false;m.undo();}
                 boolean hitFailed=false;
                 if(capture){capture=false;if(!pointDecisionPending){
                     java.util.List<ArMeasure.Point> route=m.points();
@@ -391,7 +394,7 @@ public final class ArMeasureActivity extends Activity {
                     else{hitWarningUntil=0;java.util.List<ArMeasure.Point> helpers=m.helpers();offerInsertion(m,helpers.get(helpers.size()-1),route);}
                 }}
                 hitFailed=android.os.SystemClock.elapsedRealtime()<hitWarningUntil;
-                if(helperCapture){helperCapture=false;if(!controller.capture(frame,width/2f,height/2f,true))hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}
+                if(helperCapture&&!pointDecisionPending){helperCapture=false;if(!controller.capture(frame,width/2f,height/2f,true))hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}
                 routeNames=labels(m,m.points(),"P");helperNames=labels(m,m.helpers(),"H");objectNames=labels(m,m.objects(),"O");
                 projected=project(frame,m,m.points());
                 helperProjected=project(frame,m,m.helpers());
