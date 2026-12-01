@@ -119,6 +119,7 @@ public final class ArMeasureActivity extends Activity {
         addButton(registrationRow,"Fläche",()->areaDialog());
         LinearLayout trenchRow=bottomRegistrationRow(root);
         addButton(trenchRow,"Grabenvermessung",()->trenchDialog());
+        addButton(trenchRow,"Aushubvolumen",()->trenchVolumeDialog());
         addButton(bar,"Neu",()->new android.app.AlertDialog.Builder(this).setTitle("Neues AR-Aufmaß?").setMessage("Der gespeicherte AR-Entwurf wird gelöscht. Die Projektzeichnung bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Neu",(d,w)->{if(draftStore.clear()){draftBlocked=false;lastSavedDraft="";reset=true;}else Toast.makeText(this,"Entwurf konnte nicht gelöscht werden.",Toast.LENGTH_LONG).show();}).show());
         root.addView(bar);
         LinearLayout helpers=new LinearLayout(this);
@@ -457,6 +458,50 @@ public final class ArMeasureActivity extends Activity {
             });
         });
     }
+    private final java.util.ArrayList<ArMeasure.Point[]> trenchSections=new java.util.ArrayList<>();
+    private void trenchVolumeDialog(){
+        if(!active||draftBlocked)return;
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();
+            if(m.isInterrupted())return;
+            java.util.ArrayList<double[]> sections=new java.util.ArrayList<>();
+            for(ArMeasure.Point[] p:trenchSections){
+                boolean valid=true;for(ArMeasure.Point point:p)if(!containsPoint(m,point)){valid=false;break;}
+                if(!valid)continue;
+                double dx=p[1].x-p[0].x,dz=p[1].z-p[0].z,n=Math.hypot(dx,dz);
+                if(n<0.01)continue;
+                double scale=m.scale(),top=n*scale;
+                double a=((p[2].x-p[0].x)*dx+(p[2].z-p[0].z)*dz)/n*scale;
+                double b=((p[3].x-p[0].x)*dx+(p[3].z-p[0].z)*dz)/n*scale;
+                double[] x={0,top,b,a},y={p[0].y,p[1].y,p[3].y,p[2].y};
+                double area=0;for(int i=0;i<4;i++){int j=(i+1)%4;area+=x[i]*(y[j]-y[0])-x[j]*(y[i]-y[0]);}
+                sections.add(new double[]{(p[0].x+p[1].x)/2,(p[0].z+p[1].z)/2,Math.abs(area)/2});
+            }
+            StringBuilder report=new StringBuilder("Querschnitte in Erfassungsreihenfolge:\n\n");
+            double total=0,length=0;
+            for(int i=0;i<sections.size();i++){
+                double[] current=sections.get(i);
+                report.append(String.format(Locale.GERMANY,"Q%d: %.3f m²\n",i+1,current[2]));
+                if(i>0){
+                    double[] previous=sections.get(i-1);
+                    double distance=Math.hypot(current[0]-previous[0],current[1]-previous[1])*m.scale();
+                    double volume=distance*(current[2]+previous[2])/2;
+                    length+=distance;total+=volume;
+                    report.append(String.format(Locale.GERMANY,"  Q%d–Q%d: %.3f m | %.3f m³\n",i,i+1,distance,volume));
+                }
+            }
+            if(sections.size()<2)report.append("\nMindestens zwei gültige Querschnitte erforderlich.");
+            else report.append(String.format(Locale.GERMANY,"\nLänge: %.3f m\nAushub (Schätzung): %.3f m³",length,total));
+            report.append("\n\nGerade Abstände zwischen Querschnittsmitten; Reihenfolge entlang der Trasse prüfen. Keine Abrechnungsfreigabe. Querschnittsauswahl nur für diese Sitzung.");
+            String message=report.toString();
+            runOnUiThread(()->{
+                if(!active||isFinishing()||draftBlocked)return;
+                new android.app.AlertDialog.Builder(this).setTitle("Aushubvolumen (Beta)").setMessage(message)
+                    .setNeutralButton("Querschnitte leeren",(d,w)->surface.queueEvent(()->trenchSections.clear()))
+                    .setPositiveButton("Schließen",null).show();
+            });
+        });
+    }
     private void trenchDialog(){
         if(!active||draftBlocked)return;
         surface.queueEvent(()->{
@@ -503,7 +548,16 @@ public final class ArMeasureActivity extends Activity {
                     }
                 }
                 final String message=report;
-                runOnUiThread(()->{if(active&&!isFinishing()&&!draftBlocked)new android.app.AlertDialog.Builder(this).setTitle("Grabenvermessung (Beta)").setMessage(message).setPositiveButton("Schließen",null).show();});
+                final boolean valid=report.startsWith("Breite oben:");
+                runOnUiThread(()->{if(active&&!isFinishing()&&!draftBlocked){
+                    android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(this).setTitle("Grabenvermessung (Beta)").setMessage(message).setNegativeButton("Schließen",null);
+                    if(valid)dialog.setPositiveButton("Querschnitt hinzufügen",(d,w)->surface.queueEvent(()->{
+                        ArMeasure current=controller.measurement();if(draftBlocked||current.isInterrupted())return;
+                        for(ArMeasure.Point point:p)if(!containsPoint(current,point))return;
+                        for(ArMeasure.Point[] existing:trenchSections)if(java.util.Arrays.equals(existing,p))return;
+                        trenchSections.add(p.clone());runOnUiThread(()->Toast.makeText(this,"Querschnitt hinzugefügt.",Toast.LENGTH_SHORT).show());
+                    }));dialog.show();
+                }});
             });return;
         }
         java.util.ArrayList<Integer> indices=new java.util.ArrayList<>();
@@ -768,7 +822,7 @@ public final class ArMeasureActivity extends Activity {
                 Frame frame=controller.frame(texture,rotation,width,height);
                 background.draw(frame);
                 ArMeasure m=controller.measurement();
-                if(reset&&!pointDecisionPending){reset=false;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();hitWarningUntil=0;}
+                if(reset&&!pointDecisionPending){reset=false;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();trenchSections.clear();hitWarningUntil=0;}
                 if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked)m.undo();}
                 boolean hitFailed=false;
                 if(capture){capture=false;if(draftBlocked){captureRegistration(frame,width,height);}else if(!pointDecisionPending){
