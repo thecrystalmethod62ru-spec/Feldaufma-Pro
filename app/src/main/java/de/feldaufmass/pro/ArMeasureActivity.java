@@ -115,6 +115,7 @@ public final class ArMeasureActivity extends Activity {
         LinearLayout registrationRow=bottomRegistrationRow(root);
         addButton(registrationRow,"Fortsetzen",()->beginRegistration());
         addButton(registrationRow,"Referenzpunkte",()->showReferenceList());
+        addButton(registrationRow,"Höhenmessung",()->heightDialog());
         addButton(bar,"Neu",()->new android.app.AlertDialog.Builder(this).setTitle("Neues AR-Aufmaß?").setMessage("Der gespeicherte AR-Entwurf wird gelöscht. Die Projektzeichnung bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Neu",(d,w)->{if(draftStore.clear()){draftBlocked=false;lastSavedDraft="";reset=true;}else Toast.makeText(this,"Entwurf konnte nicht gelöscht werden.",Toast.LENGTH_LONG).show();}).show());
         root.addView(bar);
         LinearLayout helpers=new LinearLayout(this);
@@ -450,6 +451,43 @@ public final class ArMeasureActivity extends Activity {
                             runOnUiThread(()->{if(active&&!isFinishing())new android.app.AlertDialog.Builder(this).setTitle("Abstand messen").setMessage(result).setPositiveButton("OK",null).show();});
                         });
                     }).setNegativeButton("Abbrechen",null).show();
+            });
+        });
+    }
+    private void heightDialog(){
+        if(!active||draftBlocked)return;
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();
+            if(m.isInterrupted())return;
+            java.util.ArrayList<ArMeasure.Point> pts=new java.util.ArrayList<>();
+            java.util.ArrayList<String> names=new java.util.ArrayList<>();
+            String[] prefixes={"P","H","O","R"};
+            for(ArMeasure.PointType type:ArMeasure.PointType.values()){
+                java.util.List<ArMeasure.Point> list=pointList(m,type);
+                for(int i=0;i<list.size();i++){pts.add(list.get(i));names.add(m.name(list.get(i),prefixes[type.ordinal()]+(i+1)));}
+            }
+            runOnUiThread(()->{
+                if(!active||isFinishing()||draftBlocked)return;
+                if(pts.size()<2){Toast.makeText(this,"Mindestens zwei Messpunkte erforderlich.",Toast.LENGTH_SHORT).show();return;}
+                new android.app.AlertDialog.Builder(this).setTitle("Höhenbezug auswählen (z. B. Geländeoberkante)")
+                    .setItems(names.toArray(new String[0]),(d,start)->surface.queueEvent(()->{
+                        ArMeasure current=controller.measurement();
+                        ArMeasure.Point base=pts.get(start);
+                        if(current.isInterrupted()||draftBlocked||!containsPoint(current,base))return;
+                        StringBuilder report=new StringBuilder("Bezug: "+names.get(start)+" = 0,000 m\n\n");
+                        for(int i=0;i<pts.size();i++){
+                            ArMeasure.Point p=pts.get(i);
+                            if(i==start||!containsPoint(current,p))continue;
+                            double delta=base.elevationTo(p),horizontal=base.horizontalTo(p)*current.scale();
+                            report.append(String.format(Locale.GERMANY,"%s: %+.3f m\n",names.get(i),delta));
+                            if(delta<0)report.append(String.format(Locale.GERMANY,"Tiefe unter Bezug: %.3f m\n",-delta));
+                            if(horizontal>0.01)report.append(String.format(Locale.GERMANY,"Horizontal: %.3f m | Neigung: %+.2f %%\n",horizontal,100*delta/horizontal));
+                            report.append("\n");
+                        }
+                        report.append("Relative AR-Höhen, keine amtlichen Höhen. Tiefe nur bei passendem Oberflächenbezug; Genauigkeit ungeprüft.");
+                        String result=report.toString();
+                        runOnUiThread(()->{if(active&&!isFinishing()&&!draftBlocked)new android.app.AlertDialog.Builder(this).setTitle("Höhenmessung (Beta)").setMessage(result).setPositiveButton("Schließen",null).show();});
+                    })).setNegativeButton("Abbrechen",null).show();
             });
         });
     }
