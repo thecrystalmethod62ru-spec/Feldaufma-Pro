@@ -76,8 +76,25 @@ public final class ArMeasureActivity extends Activity {
         draftBlocked=draftStore.exists();
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(0xff080b0c);
-        status=new TextView(this); status.setTextColor(teal); status.setPadding(16,16,16,16);
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
+        getWindow().setStatusBarColor(android.graphics.Color.BLACK);
+        getWindow().setNavigationBarColor(android.graphics.Color.BLACK);
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root,(v,insets)->{
+            androidx.core.graphics.Insets safe=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()|androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+            v.setPadding(safe.left,safe.top,safe.right,safe.bottom);return insets;
+        });
+        LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
+        Button back=arButton("‹","Zurück",()->finish(),false);
+        header.addView(back,new LinearLayout.LayoutParams(dpAr(48),dpAr(44)));
+        TextView title=new TextView(this);title.setText("AR-Aufmaß");title.setTextSize(19);title.setTextColor(0xffeeeeee);
+        header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        Button options=arButton("⋮","Einstellungen",()->showArMore(),false);
+        header.addView(options,new LinearLayout.LayoutParams(dpAr(48),dpAr(44)));
+        root.addView(header);
+        status=new TextView(this);status.setTextColor(teal);status.setTextSize(12);status.setPadding(dpAr(12),dpAr(4),dpAr(12),dpAr(6));
         status.setText("AR-Aufmaß (Beta) – Initialisierung");
+        status.setMaxLines(3);status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        status.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("Schließen",null).show());
         root.addView(status);
         surface=new GLSurfaceView(this); surface.setEGLContextClientVersion(2);
         surface.setPreserveEGLContextOnPause(true);
@@ -200,40 +217,62 @@ public final class ArMeasureActivity extends Activity {
         reticle.setOnTouchListener((v,e)->gestures.onTouchEvent(e));
         preview.addView(reticle,new FrameLayout.LayoutParams(-1,-1));
         root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout bar=new LinearLayout(this);
-        addButton(bar,"Rückgängig",()->undo=true);
-        addButton(bar,"Wiederholen",()->{if(active&&!pointDecisionPending&&!draftBlocked)surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!draftBlocked&&!pointDecisionPending&&!current.isInterrupted())current.redo();});});
-        addButton(bar,"Punkt setzen",()->{if(!pointDecisionPending)capture=true;});
-        LinearLayout registrationRow=bottomRegistrationRow(root);
-        addButton(registrationRow,"Fortsetzen",()->beginRegistration());
-        addButton(registrationRow,"Referenzpunkte",()->showReferenceList());
-        addButton(registrationRow,"Höhenmessung",()->heightDialog());
-        addButton(registrationRow,"Fläche",()->areaDialog());
-        LinearLayout trenchRow=bottomRegistrationRow(root);
-        addButton(trenchRow,"Grabenvermessung",()->trenchDialog());
-        addButton(trenchRow,"Aushubvolumen",()->trenchVolumeDialog());
-        addButton(trenchRow,"Absteckung",()->chooseStakeTarget());
-        addButton(registrationRow,"Überdeckung – Verlauf",()->showCoverHistory());
-        addButton(trenchRow,"Leitungen",()->utilityDialog());
-        addButton(trenchRow,"Bestandsansicht",()->new android.app.AlertDialog.Builder(this).setTitle("AR-Bestandsansicht (Entwurf)").setNeutralButton("Archiv",(d,w)->showInventoryArchive()).setMessage(draftBlocked?"Zuerst Referenzpunkte registrieren.":"Leitungen und Formstücke des aktuellen AR-Entwurfs anzeigen. Lage nur näherungsweise; nicht zur Freigabe von Erdarbeiten.").setNegativeButton("Schließen",null).setPositiveButton(showExistingUtilities?"Ausblenden":"Einblenden",(d,w)->{if(!draftBlocked){showExistingUtilities=!showExistingUtilities;markerOverlay.invalidate();}}).show());
-        addButton(bar,"Neu",()->new android.app.AlertDialog.Builder(this).setTitle("Neues AR-Aufmaß?").setMessage("Der gespeicherte AR-Entwurf wird gelöscht. Die Projektzeichnung bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Neu",(d,w)->{if(draftStore.clear()){draftBlocked=false;lastSavedDraft="";reset=true;}else Toast.makeText(this,"Entwurf konnte nicht gelöscht werden.",Toast.LENGTH_LONG).show();}).show());
+        LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER);
+        Button undoButton=arButton("↶\nZurück","Rückgängig",()->undo=true,false);
+        Button captureButton=arButton("+","Punkt setzen",()->{if(!pointDecisionPending)capture=true;},true);
+        captureButton.setTextSize(34);
+        android.graphics.drawable.GradientDrawable round=new android.graphics.drawable.GradientDrawable();round.setShape(android.graphics.drawable.GradientDrawable.OVAL);round.setColor(0xff102326);round.setStroke(dpAr(2),teal);
+        captureButton.setBackground(round);
+        Button redoButton=arButton("↷\nWiederholen","Wiederholen",()->{if(active&&!pointDecisionPending&&!draftBlocked)surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!draftBlocked&&!pointDecisionPending&&!current.isInterrupted())current.redo();});},false);
+        bar.addView(undoButton,new LinearLayout.LayoutParams(0,dpAr(58),1));
+        LinearLayout.LayoutParams captureParams=new LinearLayout.LayoutParams(dpAr(64),dpAr(64));captureParams.setMargins(dpAr(12),dpAr(4),dpAr(12),dpAr(4));bar.addView(captureButton,captureParams);
+        bar.addView(redoButton,new LinearLayout.LayoutParams(0,dpAr(58),1));
         root.addView(bar);
-        LinearLayout helpers=new LinearLayout(this);
-        addButton(helpers,"Hilfspunkt setzen",()->helperCapture=true);
-        addButton(helpers,"Hilfspunkte",()->{showHelpers=!showHelpers;markerOverlay.invalidate();});
-        addButton(helpers,"Alle H löschen",()->{if(active)surface.queueEvent(()->controller.measurement().clearHelpers());});
-        root.addView(helpers);
-        LinearLayout bottom=new LinearLayout(this);
-        addButton(bottom,"Abbrechen",()->finish());
-        addButton(bottom,"Kontrollmaß",()->controlDialog());
-        addButton(helpers,"Toleranz",()->insertionToleranceDialog());
-        addButton(bottom,"Aufmaß übernehmen",()->{if(!draftBlocked)accept=true;else Toast.makeText(this,"Zuerst Registrierung bestätigen.",Toast.LENGTH_SHORT).show();});
-        root.addView(bottom);
+        TextView captureLabel=new TextView(this);captureLabel.setText("Punkt setzen");captureLabel.setGravity(Gravity.CENTER);captureLabel.setTextColor(teal);captureLabel.setTextSize(12);root.addView(captureLabel);
+        LinearLayout tabs=new LinearLayout(this);
+        addButton(tabs,"Aufmaß",()->showArMeasurement());
+        addButton(tabs,"Leitungen",()->utilityDialog());
+        addButton(tabs,"Referenz",()->showArReferences());
+        addButton(tabs,"Bestand",()->showArInventory());
+        addButton(tabs,"Mehr",()->showArMore());
+        root.addView(tabs);
+        LinearLayout bottom=new LinearLayout(this);bottom.setPadding(dpAr(8),dpAr(3),dpAr(8),dpAr(6));
+        Button take=arButton("Aufmaß übernehmen","Aufmaß übernehmen",()->{if(!draftBlocked)accept=true;else Toast.makeText(this,"Zuerst Registrierung bestätigen.",Toast.LENGTH_SHORT).show();},true);
+        bottom.addView(take,new LinearLayout.LayoutParams(-1,dpAr(44)));root.addView(bottom);
         setContentView(root);
-        if(draftBlocked)new android.app.AlertDialog.Builder(this).setTitle("Gespeichertes AR-Aufmaß").setMessage("Mit Fortsetzen drei bekannte Punkte erneut messen. Der Entwurf bleibt bis zur bestätigten Registrierung geschützt.").setPositiveButton("OK",null).show();
+        androidx.core.view.ViewCompat.requestApplyInsets(root);
+        if(draftBlocked)new android.app.AlertDialog.Builder(this).setTitle("Gespeichertes AR-Aufmaß").setMessage("Mit Fortsetzen drei bekannte Punkte erneut messen. Der Entwurf bleibt bis zur bestätigten Registrierung geschützt.").setNegativeButton("Schließen",null).setNeutralButton("Neu",(d,w)->newArDraft()).setPositiveButton("Fortsetzen",(d,w)->beginRegistration()).show();
     }
-    private LinearLayout bottomRegistrationRow(LinearLayout root){
-        LinearLayout row=new LinearLayout(this);root.addView(row);return row;
+    private int dpAr(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private Button arButton(String label,String description,Runnable action,boolean accent){
+        Button b=new Button(this);b.setText(label);b.setContentDescription(description);b.setAllCaps(false);b.setTextSize(12);b.setTextColor(accent?teal:0xffeeeeee);b.setGravity(Gravity.CENTER);b.setPadding(dpAr(2),0,dpAr(2),0);
+        b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(0);b.setMinimumHeight(0);
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(accent?0xff102326:0xff080b0c);bg.setCornerRadius(dpAr(6));if(accent)bg.setStroke(dpAr(1),teal);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x4432d8ca),bg,null));b.setOnClickListener(v->action.run());return b;
+    }
+    private void arMenu(String title,String[] names,Runnable... actions){
+        new android.app.AlertDialog.Builder(this).setTitle(title).setItems(names,(d,w)->actions[w].run()).setNegativeButton("Schließen",null).show();
+    }
+    private void showArMeasurement(){
+        arMenu("Aufmaß",new String[]{"Trassenmodus","Höhenmessung","Flächenmessung","Grabenvermessung","Aushubvolumen","Kontrollmaß"},
+            ()->{pendingFitting=null;activeUtilityId=null;coverTarget=null;Toast.makeText(this,"Trassenmodus aktiv",Toast.LENGTH_SHORT).show();},
+            ()->heightDialog(),()->areaDialog(),()->trenchDialog(),()->trenchVolumeDialog(),()->controlDialog());
+    }
+    private void showArReferences(){
+        arMenu("Referenz",new String[]{"Fortsetzen","Referenzpunkte","Hilfspunkt setzen","Hilfspunkte ein-/ausblenden","Alle Hilfspunkte löschen"},
+            ()->beginRegistration(),()->showReferenceList(),()->helperCapture=true,()->{showHelpers=!showHelpers;markerOverlay.invalidate();},
+            ()->new android.app.AlertDialog.Builder(this).setTitle("Hilfspunkte löschen?").setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(d,w)->{if(active&&!draftBlocked)surface.queueEvent(()->controller.measurement().clearHelpers());}).show());
+    }
+    private void showArInventory(){
+        arMenu("Bestand",new String[]{"Bestandsansicht ein-/ausblenden","Archiv","Absteckung","Überdeckung – Verlauf"},
+            ()->{if(!draftBlocked){showExistingUtilities=!showExistingUtilities;markerOverlay.invalidate();}else Toast.makeText(this,"Zuerst Referenzpunkte registrieren.",Toast.LENGTH_SHORT).show();},()->showInventoryArchive(),()->chooseStakeTarget(),()->showCoverHistory());
+    }
+    private void showArMore(){
+        arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Fortsetzen","Kontrollmaß","Toleranz","Messstatus","Schließen"},
+            ()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->finish());
+    }
+    private void newArDraft(){
+        new android.app.AlertDialog.Builder(this).setTitle("Neues AR-Aufmaß?").setMessage("Der gespeicherte AR-Entwurf wird gelöscht. Die Projektzeichnung bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Neu",(d,w)->{if(draftStore.clear()){draftBlocked=false;lastSavedDraft="";reset=true;}else Toast.makeText(this,"Entwurf konnte nicht gelöscht werden.",Toast.LENGTH_LONG).show();}).show();
     }
     private void showReferenceList(){
         if(!active)return;
@@ -1336,9 +1375,8 @@ public final class ArMeasureActivity extends Activity {
         switch(type){case HILFSPUNKT:return m.helpers();case OBJEKTPUNKT:return m.objects();case REFERENZPUNKT:return m.references();default:return m.points();}
     }
     private void addButton(LinearLayout row,String label,Runnable action) {
-        Button b=new Button(this); b.setText(label); b.setTextColor(teal);
-        b.setOnClickListener(v->action.run());
-        row.addView(b,new LinearLayout.LayoutParams(0,-2,1));
+        Button b=arButton(label,label,action,false);b.setTextSize(11);b.setSingleLine(true);b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        row.addView(b,new LinearLayout.LayoutParams(0,dpAr(48),1));
     }
     @Override protected void onResume() {
         super.onResume();
