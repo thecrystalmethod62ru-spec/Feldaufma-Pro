@@ -10,6 +10,11 @@ final class ArRegistration {
     ArMeasure.Point map(ArMeasure.Point p){
         return new ArMeasure.Point(cos*p.x-sin*p.z+tx,p.y+ty,sin*p.x+cos*p.z+tz);
     }
+    /** Project saved coordinates back into the live camera coordinate frame. */
+    ArMeasure.Point inverse(ArMeasure.Point p){
+        double x=p.x-tx,z=p.z-tz;
+        return new ArMeasure.Point(cos*x+sin*z,p.y-ty,-sin*x+cos*z);
+    }
     boolean within(double tolerance){
         return Double.isFinite(tolerance)&&tolerance>0&&maxError<=tolerance;
     }
