@@ -602,9 +602,9 @@ public final class ArMeasureActivity extends Activity {
             java.util.ArrayList<double[]> sections=new java.util.ArrayList<>();
             for(ArMeasure.Point[] p:trenchSections){
                 boolean valid=true;for(ArMeasure.Point point:p)if(!containsPoint(m,point)){valid=false;break;}
-                if(!valid)continue;
+                if(!valid){sections.clear();break;}
                 double dx=p[1].x-p[0].x,dz=p[1].z-p[0].z,n=Math.hypot(dx,dz);
-                if(n<0.01)continue;
+                if(n<0.01){sections.clear();break;}
                 double scale=m.scale(),top=n*scale;
                 double a=((p[2].x-p[0].x)*dx+(p[2].z-p[0].z)*dz)/n*scale;
                 double b=((p[3].x-p[0].x)*dx+(p[3].z-p[0].z)*dz)/n*scale;
@@ -622,6 +622,7 @@ public final class ArMeasureActivity extends Activity {
                         }else source=2;
                     }
                 }catch(Exception e){source=2;}
+                if(!Double.isFinite(selectedArea)||selectedArea<=0||source==2){sections.clear();break;}
                 sections.add(new double[]{(p[0].x+p[1].x)/2,(p[0].z+p[1].z)/2,selectedArea,source});
             }
             StringBuilder report=new StringBuilder("Querschnitte in Erfassungsreihenfolge:\n\n");
@@ -637,7 +638,8 @@ public final class ArMeasureActivity extends Activity {
                     report.append(String.format(Locale.GERMANY,"  Q%d–Q%d: %.3f m | %.3f m³\n",i,i+1,distance,volume));
                 }
             }
-            if(sections.size()<2)report.append("\nMindestens zwei gültige Querschnitte erforderlich.");
+            if(sections.size()!=trenchSections.size())report.append("\nQuerschnitte oder manuelle Korrekturen prüfen – keine Volumenberechnung.");
+            else if(sections.size()<2||!Double.isFinite(total)||length<=0)report.append("\nMindestens zwei getrennte gültige Querschnitte erforderlich.");
             else report.append(String.format(Locale.GERMANY,"\nLänge: %.3f m\nAushub (Schätzung): %.3f m³",length,total));
             report.append("\n\nGerade Abstände zwischen Querschnittsmitten; Reihenfolge entlang der Trasse prüfen. Keine Abrechnungsfreigabe. Querschnitte werden projektbezogen gespeichert.");
             String message=report.toString();
