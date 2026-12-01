@@ -61,6 +61,20 @@ final class ArDraftStore {
             return preferences.edit().putString(KEY,draft.toString()).putString("arControlHistoryV1",rows.toString()).commit();
         }catch(org.json.JSONException ex){return false;}
     }
+    private static final String COVER_KEY="arCoverObservationsV1";
+    org.json.JSONArray loadCoverObservations() throws org.json.JSONException {
+        return new org.json.JSONArray(preferences.getString(COVER_KEY,"[]"));
+    }
+    synchronized boolean appendCoverObservation(ArMeasure measure,String targetId,double depth,double offset,double registrationError){
+        if(measure.isInterrupted()||targetId==null||!Double.isFinite(depth)||depth<=0||!Double.isFinite(offset)||offset<0||offset>0.20)return false;
+        try{
+            org.json.JSONArray rows=loadCoverObservations();
+            JSONObject row=new JSONObject().put("time",System.currentTimeMillis()).put("targetId",targetId).put("verticalSeparation",depth).put("horizontalOffset",offset).put("scale",measure.scale()).put("source","AR_ESTIMATE");
+            if(Double.isFinite(registrationError))row.put("registrationError",registrationError);
+            rows.put(row);
+            return preferences.edit().putString(KEY,measure.draft().toString()).putString(COVER_KEY,rows.toString()).commit();
+        }catch(org.json.JSONException e){return false;}
+    }
     private static final String INVENTORY_KEY="arInventorySnapshotsV1";
     synchronized boolean archiveInventory(ArMeasure measure) throws org.json.JSONException {
         if(measure.isInterrupted()||!measure.hasObservations())return false;
@@ -77,7 +91,7 @@ final class ArDraftStore {
             }
         }
         snapshots.put(new JSONObject().put("time",System.currentTimeMillis()).put("draft",measure.draft()).put("referencePhotos",photos)
-                .put("trenchSections",new org.json.JSONArray(loadSections())).put("sectionCorrections",corrections).put("controlHistory",loadControlHistory()));
+                .put("trenchSections",new org.json.JSONArray(loadSections())).put("sectionCorrections",corrections).put("controlHistory",loadControlHistory()).put("coverObservations",loadCoverObservations()));
         return preferences.edit().putString(INVENTORY_KEY,snapshots.toString()).commit();
     }
     org.json.JSONArray loadInventory() throws org.json.JSONException {
@@ -101,6 +115,8 @@ final class ArDraftStore {
         org.json.JSONArray sections=row.optJSONArray("trenchSections"), controls=row.optJSONArray("controlHistory");
         editor.putString("arTrenchSectionsV1",sections==null?"[]":sections.toString());
         editor.putString("arControlHistoryV1",controls==null?"[]":controls.toString());
+        org.json.JSONArray cover=row.optJSONArray("coverObservations");
+        editor.putString(COVER_KEY,cover==null?"[]":cover.toString());
         JSONObject corrections=row.optJSONObject("sectionCorrections"),photos=row.optJSONObject("referencePhotos");
         if(corrections!=null){
             java.util.Iterator<String> keys=corrections.keys();
@@ -119,7 +135,7 @@ final class ArDraftStore {
         return editor.commit();
     }
     boolean clear(){
-        SharedPreferences.Editor editor=preferences.edit().remove(KEY).remove("arTrenchSectionsV1").remove("arControlHistoryV1");
+        SharedPreferences.Editor editor=preferences.edit().remove(KEY).remove("arTrenchSectionsV1").remove("arControlHistoryV1").remove(COVER_KEY);
         for(String key:preferences.getAll().keySet())if(key.startsWith("arReferencePhoto:")||key.startsWith("arSectionCorrection:"))editor.remove(key);
         return editor.commit();
     }
