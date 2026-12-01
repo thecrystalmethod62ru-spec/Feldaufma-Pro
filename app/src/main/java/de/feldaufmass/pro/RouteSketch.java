@@ -50,6 +50,45 @@ final class RouteSketch extends View {
  }
  final ArrayList<SingleObject> singleObjects=new ArrayList<>();
  final JSONArray arUtilitySketch=new JSONArray();
+ private JSONObject arEditingLine;
+ private int arDraggingPoint=-1;
+ private PointF arDragPreview;
+ private boolean arEditTouch(MotionEvent event){
+  if(arEditingLine==null)return false;
+  int action=event.getActionMasked();
+  if(!editable||event.getPointerCount()>1||action==MotionEvent.ACTION_CANCEL){
+   arDraggingPoint=-1;arDragPreview=null;arEditingLine=null;invalidate();
+   if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);return true;
+  }
+  JSONArray pts=arEditingLine.optJSONArray("points");
+  if(pts==null){arEditingLine=null;return false;}
+  if(action==MotionEvent.ACTION_DOWN){
+   arDraggingPoint=-1;double best=24*getResources().getDisplayMetrics().density;
+   for(int i=0;i<pts.length();i++){
+    JSONArray pair=pts.optJSONArray(i);if(pair==null)continue;
+    double x=pair.optDouble(0,Double.NaN),y=pair.optDouble(1,Double.NaN);if(!Double.isFinite(x)||!Double.isFinite(y))continue;
+    PointF screen=screenPoint(new PointF((float)x,(float)y));
+    double dist=Math.hypot(screen.x-event.getX(),screen.y-event.getY());
+    if(dist<=best){best=dist;arDraggingPoint=i;}
+   }
+   if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);
+   return true;
+  }
+  if(action==MotionEvent.ACTION_MOVE&&arDraggingPoint>=0){
+   arDragPreview=point(event.getX(),event.getY());invalidate();return true;
+  }
+  if(action==MotionEvent.ACTION_UP){
+   if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);
+   boolean moved=arDraggingPoint>=0&&arDragPreview!=null;
+   if(moved)try{
+    pts.put(arDraggingPoint,new JSONArray().put((double)clamp(arDragPreview.x)).put((double)clamp(arDragPreview.y)));
+    arEditingLine.put("manuallyEdited",true);
+   }catch(JSONException ex){android.widget.Toast.makeText(getContext(),"Änderung fehlgeschlagen",android.widget.Toast.LENGTH_SHORT).show();moved=false;}
+   arDraggingPoint=-1;arDragPreview=null;arEditingLine=null;
+   if(moved&&changed!=null)changed.run();invalidate();return true;
+  }
+  return true;
+ }
  void addArUtilitySketch(JSONObject row){arUtilitySketch.put(row);}
  private boolean openArUtilityAt(PointF tap){
   if(!editable||!layerVisible(LAYER_OBJECTS)||arUtilitySketch.length()==0||scale()<=0)return false;
@@ -85,7 +124,10 @@ final class RouteSketch extends View {
         arUtilitySketch.remove(j);if(changed!=null)changed.run();invalidate();break;
        }
       }).show())
-     .setPositiveButton("Schließen",null).show();
+     .setPositiveButton("Punkt verschieben",(dialog,which)->{
+      arEditingLine=row;arDraggingPoint=-1;arDragPreview=null;invalidate();
+      android.widget.Toast.makeText(getContext(),"Punkt ziehen; außerhalb tippen zum Abbrechen. Nur Skizze.",android.widget.Toast.LENGTH_LONG).show();
+     }).show();
    }).setNegativeButton("Abbrechen",null).show();
   return true;
  }
@@ -120,9 +162,10 @@ final class RouteSketch extends View {
     JSONArray pair=points.optJSONArray(j);if(pair==null){previous=null;continue;}
     double x=pair.optDouble(0,Double.NaN),y=pair.optDouble(1,Double.NaN);
     if(!Double.isFinite(x)||!Double.isFinite(y)||x<0||x>1||y<0||y>1){previous=null;continue;}
-    PointF current=screenPoint(new PointF((float)x,(float)y));
+    PointF current=screenPoint(row==arEditingLine&&j==arDraggingPoint&&arDragPreview!=null?arDragPreview:new PointF((float)x,(float)y));
     if(previous!=null)c.drawLine(previous.x,previous.y,current.x,current.y,p);
     if(!labelled){p.setPathEffect(null);c.drawText("AR · "+row.optString("name")+" (vorläufig)",current.x+6*density,current.y-8*density,p);p.setPathEffect(new android.graphics.DashPathEffect(new float[]{6*density,4*density},0));labelled=true;}
+    if(row==arEditingLine){p.setPathEffect(null);c.drawCircle(current.x,current.y,6*density,p);p.setPathEffect(new android.graphics.DashPathEffect(new float[]{6*density,4*density},0));}
     previous=current;
    }
   }
@@ -1628,6 +1671,7 @@ final class RouteSketch extends View {
   return true;
  }
  @Override public boolean onTouchEvent(MotionEvent event){
+  if(arEditTouch(event))return true;
   if(utilityDrawing!=null)return utilityTouch(event);
   if(handleUtilitySelection(event))return true;
   if(!editable && pointSelected==null)return false;
