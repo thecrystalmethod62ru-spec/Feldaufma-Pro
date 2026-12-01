@@ -125,7 +125,9 @@ final class RouteSketch extends View {
       .setMessage("Der ursprüngliche AR-Entwurf bleibt unverändert.")
       .setNegativeButton("Abbrechen",null).setPositiveButton("Entfernen",(confirm,index)->{
        for(int j=0;j<arUtilitySketch.length();j++)if(arUtilitySketch.optJSONObject(j)==row){
-        arUtilitySketch.remove(j);if(changed!=null)changed.run();invalidate();break;
+        arUtilitySketch.remove(j);
+        try{flagArFittingsForReview(row);}catch(JSONException ex){android.util.Log.w("RouteSketch","AR-Verbindungsprüfung",ex);}
+        if(changed!=null)changed.run();invalidate();break;
        }
       }).show())
      .setPositiveButton("Geometrie",(dialog,which)->editArGeometry(row)).show();
@@ -1553,7 +1555,15 @@ final class RouteSketch extends View {
    paint.setColor(darkPalette()?0xffffb267:0xff884208);paint.setTextSize(13*density);
    c.drawCircle(x,y,5*density,paint);
    boolean review=o.arFitting!=null&&o.arFitting.optBoolean("geometryReviewRequired",false);
-   c.drawText(o.type+(review?" · Lage prüfen":""),x+8*density,y-7*density,paint);
+   boolean missingLine=false;
+   if(o.arFitting!=null){
+    missingLine=true;String id=o.arFitting.optString("lineId","");
+    for(int j=0;j<arUtilitySketch.length();j++){
+     JSONObject row=arUtilitySketch.optJSONObject(j);
+     if(row!=null&&!id.isEmpty()&&id.equals(row.optString("id"))){missingLine=false;break;}
+    }
+   }
+   c.drawText(o.type+(missingLine?" · Leitung fehlt":review?" · Lage prüfen":""),x+8*density,y-7*density,paint);
   }
   drawIndependentGpsTrack(c,density);
   drawImportedGpsReference(c,density);
@@ -1837,7 +1847,13 @@ final class RouteSketch extends View {
     getParent().requestDisallowInterceptTouchEvent(false);
     if(heldSingle!=null){
      SingleObject object=heldSingle;heldSingle=null;
-     if(touchMoved){if(changed!=null)changed.run();}
+     if(touchMoved){
+      if(object.arFitting!=null)try{
+       object.arFitting.put("geometryReviewRequired",true);
+       object.arFitting.remove("sketchReviewedX");object.arFitting.remove("sketchReviewedY");
+      }catch(JSONException ex){android.util.Log.w("RouteSketch","AR-Verbindungsprüfung",ex);}
+      if(changed!=null)changed.run();
+     }
      else if(event.getEventTime()-touchStartTime>=POINT_CONTEXT_HOLD_MS&&singleObjectSelected!=null)singleObjectSelected.accept(object.point,object);
      invalidate();return true;
     }
