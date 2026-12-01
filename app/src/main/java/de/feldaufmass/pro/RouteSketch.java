@@ -76,11 +76,36 @@ final class RouteSketch extends View {
     JSONObject row=hits.get(w);JSONArray raw=row.optJSONArray("raw");
     new android.app.AlertDialog.Builder(getContext()).setTitle(names[w])
      .setMessage("Quelle: "+row.optString("source","AR")+"\nMesspunkte: "+(raw==null?0:raw.length())+"\nVorläufige Skizze, nicht abrechnungswirksam.")
+     .setNeutralButton("Umbenennen",(dialog,which)->renameArUtility(row))
+     .setNegativeButton("Entfernen",(dialog,which)->new android.app.AlertDialog.Builder(getContext())
+      .setTitle("AR-Linie aus Skizze entfernen?")
+      .setMessage("Der ursprüngliche AR-Entwurf bleibt unverändert.")
+      .setNegativeButton("Abbrechen",null).setPositiveButton("Entfernen",(confirm,index)->{
+       for(int j=0;j<arUtilitySketch.length();j++)if(arUtilitySketch.optJSONObject(j)==row){
+        arUtilitySketch.remove(j);if(changed!=null)changed.run();invalidate();break;
+       }
+      }).show())
      .setPositiveButton("Schließen",null).show();
    }).setNegativeButton("Abbrechen",null).show();
   return true;
  }
 
+ private void renameArUtility(JSONObject row){
+  android.widget.EditText input=new android.widget.EditText(getContext());
+  input.setSingleLine(true);input.setText(row.optString("name"));input.selectAll();
+  android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(getContext())
+   .setTitle("AR-Linie umbenennen").setView(input).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",null).create();
+  dialog.setOnShowListener(v->dialog.getButton(-1).setOnClickListener(button->{
+   String name=input.getText().toString().trim();
+   if(name.isEmpty()||name.length()>100){input.setError("1 bis 100 Zeichen erforderlich");return;}
+   try{
+    if(!row.has("originalName"))row.put("originalName",row.optString("name"));
+    row.put("name",name);
+    if(changed!=null)changed.run();invalidate();dialog.dismiss();
+   }catch(JSONException ex){input.setError("Name konnte nicht gespeichert werden");}
+  }));
+  dialog.show();
+ }
  private void drawArUtilitySketch(Canvas c,float density){
   if(!layerVisible(LAYER_OBJECTS))return;
   Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
