@@ -25,6 +25,8 @@ public final class ArMeasureActivity extends Activity {
     private String pendingPhotoId;
     private volatile boolean draftBlocked;
     private volatile String activeUtilityId;
+    private volatile ArMeasure.UtilityLine confirmedAxisLine;
+    private volatile float[] axisProjected=new float[0];
     private static final class PendingFitting {
         final String lineId,key,label;
         final double depth;
@@ -110,6 +112,20 @@ public final class ArMeasureActivity extends Activity {
                         c.drawCircle(px,py,4*getResources().getDisplayMetrics().density,paint);
                         if(!labelled){paint.setStyle(android.graphics.Paint.Style.FILL);c.drawText(line.label,px+8,py-12,paint);labelled=true;}
                     }
+                }
+                if(!draftBlocked&&confirmedAxisLine!=null){
+                    float[] v=axisProjected;float d=getResources().getDisplayMetrics().density;
+                    paint.setColor(0xff32d8ca);paint.setStrokeWidth(2*d);
+                    paint.setStyle(android.graphics.Paint.Style.STROKE);
+                    paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{7*d,5*d},0));
+                    boolean labelled=false;
+                    for(int i=0;i<v.length;i+=2){
+                        if(!Float.isFinite(v[i])||!Float.isFinite(v[i+1]))continue;
+                        float x=v[i]*getWidth(),y=v[i+1]*getHeight();
+                        if(i>=2&&Float.isFinite(v[i-2])&&Float.isFinite(v[i-1]))c.drawLine(v[i-2]*getWidth(),v[i-1]*getHeight(),x,y,paint);
+                        if(!labelled){paint.setStyle(android.graphics.Paint.Style.FILL);c.drawText("Achse – geschätzt",x+8*d,y+16*d,paint);paint.setStyle(android.graphics.Paint.Style.STROKE);labelled=true;}
+                    }
+                    paint.setPathEffect(null);paint.setStyle(android.graphics.Paint.Style.FILL);
                 }
                 if(!draftBlocked)for(FittingOverlay mark:fittingOverlays){
                     float[] v=mark.point;if(v.length!=2||!Float.isFinite(v[0])||!Float.isFinite(v[1]))continue;
@@ -625,9 +641,10 @@ public final class ArMeasureActivity extends Activity {
             .setNegativeButton("Abbrechen",null).setPositiveButton("Scheitel bestätigen",(d,w)->{
                 try{
                     java.util.List<ArMeasure.Point> axis=line.estimatedAxisFromCrown(diameter);
+                    confirmedAxisLine=line;
                     new android.app.AlertDialog.Builder(this).setTitle("Vorläufige Rohrachse")
-                        .setMessage(String.format(Locale.GERMANY,"Außendurchmesser: %.0f mm\\nVertikaler Versatz: %.1f mm\\nAchspunkte: %d\\nNur Vorschau; Messpunkte bleiben unverändert.",diameter*1000,diameter*500,axis.size()))
-                        .setPositiveButton("Schließen",null).show();
+                        .setMessage(String.format(Locale.GERMANY,"Außendurchmesser: %.0f mm\\nVertikaler Versatz: %.1f mm\\nAchspunkte: %d\\nAR-Vorschau aktiv; Messpunkte bleiben unverändert.",diameter*1000,diameter*500,axis.size()))
+                        .setNeutralButton("Achse ausblenden",(a,b)->{confirmedAxisLine=null;axisProjected=new float[0];}).setPositiveButton("Schließen",null).show();
                 }catch(IllegalArgumentException|IllegalStateException ex){Toast.makeText(this,ex.getMessage(),Toast.LENGTH_LONG).show();}
             }).show();
     }
@@ -1143,6 +1160,14 @@ public final class ArMeasureActivity extends Activity {
                 java.util.ArrayList<UtilityOverlay> lines=new java.util.ArrayList<>();
                 if(!draftBlocked&&!m.isInterrupted())for(ArMeasure.UtilityLine line:m.utilities())lines.add(new UtilityOverlay(line,project(frame,m,line.vertices)));
                 utilityOverlays=java.util.Collections.unmodifiableList(lines);
+                axisProjected=new float[0];
+                ArMeasure.UtilityLine axisLine=confirmedAxisLine;
+                if(axisLine!=null){
+                    if(draftBlocked||m.isInterrupted()||!m.utilities().contains(axisLine))confirmedAxisLine=null;
+                    else for(PipeCatalog.Entry entry:PipeCatalog.entries())if(entry.key().equals(axisLine.catalogKey)){
+                        axisProjected=project(frame,m,axisLine.estimatedAxisFromCrown(entry.diameterMetres()));break;
+                    }
+                }
                 java.util.ArrayList<FittingOverlay> marks=new java.util.ArrayList<>();
                 if(!draftBlocked&&!m.isInterrupted())for(ArMeasure.UtilityFitting f:m.fittings())
                     marks.add(new FittingOverlay(f,project(frame,m,java.util.Collections.singletonList(f.position))));
