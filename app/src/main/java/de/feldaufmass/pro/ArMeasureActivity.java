@@ -454,32 +454,66 @@ public final class ArMeasureActivity extends Activity {
         });
     }
     private void controlDialog(){
-        if(!active)return;
+        if(!active||draftBlocked)return;
         surface.queueEvent(()->{
             ArMeasure m=controller.measurement();
             if(m.isInterrupted())return;
-            double measured=m.horizontalLength();
-            if(measured<=0){runOnUiThread(()->new android.app.AlertDialog.Builder(this).setMessage("Zuerst eine Referenzstrecke messen.").setPositiveButton("OK",null).show());return;}
+            java.util.ArrayList<ArMeasure.Point> points=new java.util.ArrayList<>();
+            java.util.ArrayList<String> labels=new java.util.ArrayList<>();
+            String[] prefixes={"P","H","O","R"};
+            for(ArMeasure.PointType type:ArMeasure.PointType.values()){
+                java.util.List<ArMeasure.Point> list=pointList(m,type);
+                for(int i=0;i<list.size();i++){ArMeasure.Point p=list.get(i);points.add(p);labels.add(m.name(p,prefixes[type.ordinal()]+(i+1)));}
+            }
             runOnUiThread(()->{
                 if(!active||isFinishing())return;
-                EditText input=new EditText(this);
-                input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
-                input.setHint("Bekannte Gesamtlänge in m");
-                new android.app.AlertDialog.Builder(this).setTitle("Kontrollmaß")
-                    .setMessage(String.format(Locale.GERMANY,"AR-Rohlänge: %.3f m. Nur für eine bekannte horizontale Referenzstrecke verwenden.",measured))
-                    .setView(input).setPositiveButton("Berechnen",(d,w)->{
-                        try{
-                            double reference=Double.parseDouble(input.getText().toString().replace(',','.'));
-                            double factor=ArMeasure.controlScale(measured,reference);
-                            new android.app.AlertDialog.Builder(this).setTitle("Korrektur bestätigen")
-                                .setMessage(String.format(Locale.GERMANY,"Faktor %.5f (%+.2f %%). Nur horizontale Maße; Höhen bleiben unverändert.",factor,(factor-1)*100))
-                                .setPositiveButton("Übernehmen",(a,b)->{if(active)surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!current.isInterrupted()&&current.horizontalLength()==measured)current.setControl(measured,reference);});})
-                                .setNegativeButton("Abbrechen",null).show();
-                        }catch(IllegalArgumentException ex){new android.app.AlertDialog.Builder(this).setMessage("Ungültiges Kontrollmaß").setPositiveButton("OK",null).show();}
-                    }).setNeutralButton("Korrektur entfernen",(d,w)->{if(active)surface.queueEvent(()->controller.measurement().clearControl());})
+                if(points.size()<2){Toast.makeText(this,"Mindestens zwei Messpunkte erforderlich.",Toast.LENGTH_LONG).show();return;}
+                new android.app.AlertDialog.Builder(this).setTitle("Kontrollmessung – Startpunkt")
+                    .setItems(labels.toArray(new String[0]),(d,start)->{
+                        String[] targets=labels.toArray(new String[0]);
+                        new android.app.AlertDialog.Builder(this).setTitle("Kontrollmessung – Zielpunkt")
+                            .setItems(targets,(a,end)->{
+                                if(start==end){Toast.makeText(this,"Zwei verschiedene Punkte wählen.",Toast.LENGTH_SHORT).show();return;}
+                                ArMeasure.Point p=points.get(start),q=points.get(end);
+                                double measured=p.horizontalTo(q);
+                                if(measured<=0){Toast.makeText(this,"Horizontaler Abstand fehlt.",Toast.LENGTH_SHORT).show();return;}
+                                controlValueDialog(p,q,labels.get(start),labels.get(end),measured);
+                            }).setNegativeButton("Abbrechen",null).show();
+                    }).setNeutralButton("Korrektur entfernen",(d,w)->surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!current.isInterrupted()&&!draftBlocked)current.clearControl();}))
                     .setNegativeButton("Abbrechen",null).show();
             });
         });
+    }
+    private BleMeasure controlBle;
+    private void controlValueDialog(ArMeasure.Point p,ArMeasure.Point q,String start,String end,double measured){
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
+        EditText input=new EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        input.setHint("Horizontales Kontrollmaß in m");form.addView(input);
+        Button laser=new Button(this);laser.setText("Bluetooth-Laser (Test)");form.addView(laser);
+        laser.setOnClickListener(v->{
+            String[] permissions=android.os.Build.VERSION.SDK_INT>=31?new String[]{android.Manifest.permission.BLUETOOTH_SCAN,android.Manifest.permission.BLUETOOTH_CONNECT}:new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION};
+            for(String permission:permissions)if(checkSelfPermission(permission)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+                Toast.makeText(this,"Bluetooth-Berechtigung zuerst in den App-Einstellungen erteilen.",Toast.LENGTH_LONG).show();return;
+            }
+            if(controlBle!=null)controlBle.close();
+            controlBle=new BleMeasure(this,value->input.setText(java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString().replace('.',',')));
+            controlBle.show();
+        });
+        new android.app.AlertDialog.Builder(this).setTitle("Kontrollmaß – "+start+" / "+end)
+            .setMessage(String.format(Locale.GERMANY,"AR-Rohlänge horizontal: %.3f m. Maßband oder Laser nur horizontal verwenden.",measured))
+            .setView(form).setPositiveButton("Vergleichen",(d,w)->{
+                try{
+                    double reference=Double.parseDouble(input.getText().toString().replace(',','.'));
+                    double factor=ArMeasure.controlScale(measured,reference);
+                    new android.app.AlertDialog.Builder(this).setTitle("Kontrollmessung prüfen")
+                        .setMessage(String.format(Locale.GERMANY,"AR: %.3f m\\nKontrollmaß: %.3f m\\nAbweichung: %+.3f m (%+.2f %%)\\nFaktor: %.5f\\nKorrektur betrifft alle horizontalen AR-Maße. Höhen bleiben unverändert.",measured,reference,reference-measured,(factor-1)*100,factor).replace("\\n","\n"))
+                        .setPositiveButton("Korrektur übernehmen",(a,b)->surface.queueEvent(()->{
+                            ArMeasure current=controller.measurement();
+                            if(!draftBlocked&&!current.isInterrupted()&&containsPoint(current,p)&&containsPoint(current,q))current.setControl(measured,reference);
+                        })).setNegativeButton("Schließen",null).show();
+                }catch(IllegalArgumentException ex){Toast.makeText(this,"Ungültiges Kontrollmaß.",Toast.LENGTH_LONG).show();}
+            }).setNegativeButton("Abbrechen",null).show();
     }
     private boolean containsPoint(ArMeasure m,ArMeasure.Point p){
         return m.points().contains(p)||m.helpers().contains(p)||m.objects().contains(p)||m.references().contains(p);
@@ -541,6 +575,7 @@ public final class ArMeasureActivity extends Activity {
         else if(code==7) status.setText("Kamerazugriff erforderlich");
     }
     @Override protected void onPause() {
+        if(controlBle!=null){controlBle.close();controlBle=null;}
         if(active) { active=false; surface.onPause(); controller.pause(); }
         capture=undo=reset=accept=helperCapture=false;
         registrationGeneration++;requestedReference=null;registrationPending=false;
