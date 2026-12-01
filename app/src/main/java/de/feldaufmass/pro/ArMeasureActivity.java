@@ -844,11 +844,11 @@ public final class ArMeasureActivity extends Activity {
                     double b=((p[3].x-p[0].x)*dx+(p[3].z-p[0].z)*dz)/n*m.scale();
                     double off1=Math.abs((p[2].x-p[0].x)*dz-(p[2].z-p[0].z)*dx)/n*m.scale();
                     double off2=Math.abs((p[3].x-p[0].x)*dz-(p[3].z-p[0].z)*dx)/n*m.scale();
-                    if(b<=a||Math.max(off1,off2)>0.15)report="Punkte liegen nicht im gleichen Querschnitt oder Seiten sind vertauscht. Erneut messen.";
+                    if(b<=a||Math.max(off1,off2)>0.15||a<0||b>top||Math.max(p[2].y,p[3].y)>=Math.min(p[0].y,p[1].y))report="Punkte liegen nicht im gleichen Querschnitt oder Seiten sind vertauscht. Erneut messen.";
                     else{
                         double[] x={0,top,b,a},y={p[0].y,p[1].y,p[3].y,p[2].y};
                         double area=0;for(int i=0;i<4;i++){int j=(i+1)%4;area+=x[i]*(y[j]-y[0])-x[j]*(y[i]-y[0]);}area=Math.abs(area)/2;
-                        report=String.format(Locale.GERMANY,"Breite oben: %.3f m\nSohlbreite: %.3f m\nTiefe links: %.3f m\nTiefe rechts: %.3f m\nQuerschnitt: %.3f m²\n\nAR-Schätzung – Querschnitt vor Ort prüfen. Keine automatische Übernahme in Regelprofil.",top,b-a,left,right,area);
+                        report=String.format(Locale.GERMANY,"Breite oben: %.3f m\nSohlbreite: %.3f m\nTiefe links: %.3f m\nTiefe rechts: %.3f m\nMittlere Tiefe: %.3f m\nSohlhöhenunterschied: %.3f m\nQuerschnitt: %.3f m²\n\nAR-Schätzung – Querschnitt vor Ort prüfen. Keine automatische Übernahme in Regelprofil.",top,b-a,left,right,(left+right)/2,Math.abs(p[2].elevationTo(p[3])),area);
                     }
                 }
                 final String message=report;
