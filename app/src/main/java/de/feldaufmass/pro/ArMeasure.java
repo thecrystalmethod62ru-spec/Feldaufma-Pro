@@ -37,6 +37,28 @@ final class ArMeasure {
             double sum=0;for(int i=1;i<vertices.size();i++){Point a=vertices.get(i-1),b=vertices.get(i);sum+=Math.hypot(a.horizontalTo(b)*scale,a.elevationTo(b));}return sum;
         }
     }
+    enum LocationQuality { GEMESSEN, ABGELEITET, VERMUTET }
+    static final class UtilityFitting {
+        final String id,lineId,catalogKey,label,source;
+        final LocationQuality quality;
+        final Point position;
+        UtilityFitting(String id,String lineId,String catalogKey,String label,LocationQuality quality,Point position,String source){
+            if(id==null||id.isEmpty()||lineId==null||lineId.isEmpty()||catalogKey==null||catalogKey.isEmpty()||label==null||label.trim().isEmpty()||quality==null||position==null||source==null||source.trim().isEmpty())throw new IllegalArgumentException("Ungültige Verbindung");
+            this.id=id;this.lineId=lineId;this.catalogKey=catalogKey;this.label=label;this.quality=quality;this.position=position;this.source=source;
+        }
+    }
+    private final List<UtilityFitting> fittings=new ArrayList<>();
+    List<UtilityFitting> fittings(){return Collections.unmodifiableList(new ArrayList<>(fittings));}
+    String addFitting(String lineId,String catalogKey,String label,LocationQuality quality,Point position,String source){
+        if(interrupted||utilities.stream().noneMatch(l->l.id.equals(lineId)))throw new IllegalStateException("Leitung oder AR-Bezug fehlt");
+        UtilityFitting fitting=new UtilityFitting(java.util.UUID.randomUUID().toString(),lineId,catalogKey,label,quality,new Point(position.x,position.y,position.z),source);
+        checkpoint();fittings.add(fitting);return fitting.id;
+    }
+    boolean removeFitting(String id){
+        if(interrupted)return false;
+        for(int i=0;i<fittings.size();i++)if(fittings.get(i).id.equals(id)){checkpoint();fittings.remove(i);return true;}
+        return false;
+    }
     private final List<UtilityLine> utilities=new ArrayList<>();
     List<UtilityLine> utilities(){return Collections.unmodifiableList(new ArrayList<>(utilities));}
     String createUtility(String kind,String catalogKey,String name){
@@ -57,7 +79,7 @@ final class ArMeasure {
     }
     boolean removeUtility(String id){
         if(interrupted)return false;
-        for(int i=0;i<utilities.size();i++)if(utilities.get(i).id.equals(id)){checkpoint();utilities.remove(i);return true;}
+        for(int i=0;i<utilities.size();i++)if(utilities.get(i).id.equals(id)){checkpoint();utilities.remove(i);fittings.removeIf(f->f.lineId.equals(id));return true;}
         return false;
     }
     private final List<Point> points = new ArrayList<>();
@@ -90,7 +112,8 @@ final class ArMeasure {
         final java.util.IdentityHashMap<Point,String> n=new java.util.IdentityHashMap<>(names);
         final List<Point> p=new ArrayList<>(points), h=new ArrayList<>(helpers), o=new ArrayList<>(objects), r=new ArrayList<>(references);
         final List<UtilityLine> u=new ArrayList<>(utilities);
-        void restore(){scale=savedScale;controlMeasured=savedMeasured;controlReference=savedReference;points.clear();points.addAll(p);helpers.clear();helpers.addAll(h);objects.clear();objects.addAll(o);references.clear();references.addAll(r);utilities.clear();utilities.addAll(u);names.clear();names.putAll(n);}
+        final List<UtilityFitting> f=new ArrayList<>(fittings);
+        void restore(){scale=savedScale;controlMeasured=savedMeasured;controlReference=savedReference;points.clear();points.addAll(p);helpers.clear();helpers.addAll(h);objects.clear();objects.addAll(o);references.clear();references.addAll(r);utilities.clear();utilities.addAll(u);fittings.clear();fittings.addAll(f);names.clear();names.putAll(n);}
     }
     private void checkpoint(){past.push(new Snapshot());if(past.size()>100)past.removeLast();future.clear();}
     boolean redo(){if(future.isEmpty())return false;past.push(new Snapshot());future.pop().restore();return true;}
@@ -155,7 +178,7 @@ final class ArMeasure {
     boolean isInterrupted() { return interrupted; }
     /** Only the session controller may call this after validated registration. */
     void registrationConfirmed(){interrupted=false;past.clear();future.clear();}
-    void reset() { points.clear(); helpers.clear(); objects.clear(); references.clear(); utilities.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
+    void reset() { points.clear(); helpers.clear(); objects.clear(); references.clear(); utilities.clear(); fittings.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
     boolean undo() {
         if (past.isEmpty()) return false;
         future.push(new Snapshot()); past.pop().restore(); return true;
@@ -193,6 +216,9 @@ final class ArMeasure {
             row.put("vertices",vertices);lines.put(row);
         }
         out.put("utilities",lines);
+        org.json.JSONArray parts=new org.json.JSONArray();
+        for(UtilityFitting f:fittings)parts.put(new org.json.JSONObject().put("id",f.id).put("lineId",f.lineId).put("catalogKey",f.catalogKey).put("label",f.label).put("quality",f.quality.name()).put("source",f.source).put("pointId",f.position.id).put("x",f.position.x).put("y",f.position.y).put("z",f.position.z));
+        out.put("utilityFittings",parts);
         return out;
     }
     /** Restore only into a disconnected state. New observations require registration. */
@@ -227,7 +253,17 @@ final class ArMeasure {
                 parsed.utilities.add(new UtilityLine(id,row.getString("kind"),row.getString("catalogKey"),row.getString("name"),vertices));
             }
         }
-        reset();utilities.addAll(parsed.utilities);points.addAll(parsed.points);helpers.addAll(parsed.helpers);objects.addAll(parsed.objects);references.addAll(parsed.references);names.putAll(parsed.names);
+        org.json.JSONArray parts=in.optJSONArray("utilityFittings");
+        if(parts!=null){
+            java.util.HashSet<String> ids=new java.util.HashSet<>();
+            for(int i=0;i<parts.length();i++){
+                org.json.JSONObject row=parts.getJSONObject(i);
+                String id=row.getString("id"),lineId=row.getString("lineId");
+                if(!ids.add(id)||parsed.utilities.stream().noneMatch(l->l.id.equals(lineId)))throw new org.json.JSONException("Ungültige Verbindungs-ID");
+                parsed.fittings.add(new UtilityFitting(id,lineId,row.getString("catalogKey"),row.getString("label"),LocationQuality.valueOf(row.getString("quality")),new Point(row.getDouble("x"),row.getDouble("y"),row.getDouble("z"),row.getString("pointId")),row.getString("source")));
+            }
+        }
+        reset();fittings.addAll(parsed.fittings);utilities.addAll(parsed.utilities);points.addAll(parsed.points);helpers.addAll(parsed.helpers);objects.addAll(parsed.objects);references.addAll(parsed.references);names.putAll(parsed.names);
         scale=savedScale;controlMeasured=measured;controlReference=reference;
         interrupted=hasObservations();
     }
