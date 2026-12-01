@@ -269,7 +269,9 @@ public class MainActivity extends Activity {
   if(reportsData instanceof String){org.json.JSONArray reports=new org.json.JSONArray((String)reportsData);for(int j=0;j<reports.length();j++){org.json.JSONArray items=dailyPhotos(reports.getJSONObject(j));for(int k=0;k<items.length();k++){String name=items.getJSONObject(k).getString("file");if(!name.matches("[A-Za-z0-9._-]+")||name.equals(".")||name.equals(".."))throw new java.io.IOException("Ungültiger Fotodateiname");photos.add(name);}}}
   }
   try(java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(new java.io.FileOutputStream(target))){
-   zip.putNextEntry(new java.util.zip.ZipEntry("project.json"));zip.write(manifest.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));zip.closeEntry();
+   byte[] manifestBytes=manifest.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+   if(manifestBytes.length>16L*1024*1024)throw new java.io.IOException("Projektmanifest überschreitet das Wiederherstellungslimit");
+   zip.putNextEntry(new java.util.zip.ZipEntry("project.json"));zip.write(manifestBytes);zip.closeEntry();
    for(String name:photos){
     java.io.File f=new java.io.File(getFilesDir(),"photos/"+name);
     if(!f.isFile())throw new java.io.IOException("Foto fehlt: "+name);
