@@ -330,10 +330,20 @@ public final class ArMeasureActivity extends Activity {
                 java.util.List<ArMeasure.Point> group=pointList(m,type);
                 for(int i=0;i<group.size();i++){ArMeasure.Point p=group.get(i);points.add(p);names.add(m.name(p,type.name()+" "+(i+1)));}
             }
+            for(ArMeasure.UtilityLine line:m.utilities()){
+                for(int i=0;i<line.vertices.size();i++){
+                    points.add(line.vertices.get(i));
+                    names.add(line.name+" · Messpunkt "+(i+1)+" (Oberfläche)");
+                }
+            }
+            for(ArMeasure.UtilityFitting fitting:m.fittings()){
+                points.add(fitting.position);
+                names.add(fitting.label+" · "+fitting.quality.name()+" (Lage geschätzt)");
+            }
             runOnUiThread(()->{
                 if(!active||isFinishing()||draftBlocked)return;
                 new android.app.AlertDialog.Builder(this).setTitle("AR-Absteckung (Beta)")
-                    .setItems(names.toArray(new String[0]),(d,w)->stakeTarget=points.get(w))
+                    .setItems(names.toArray(new String[0]),(d,w)->{stakeTarget=points.get(w);stakeProjected=new float[0];stakeGuidance=new double[0];})
                     .setNeutralButton("Ziel entfernen",(d,w)->{stakeTarget=null;stakeProjected=new float[0];stakeGuidance=new double[0];})
                     .setNegativeButton("Schließen",null).show();
             });
@@ -1270,6 +1280,12 @@ public final class ArMeasureActivity extends Activity {
                 }catch(IllegalArgumentException ex){Toast.makeText(this,"Ungültiges Kontrollmaß.",Toast.LENGTH_LONG).show();}
             }).setNegativeButton("Abbrechen",null).show();
     }
+    private boolean containsStakePoint(ArMeasure m,ArMeasure.Point p){
+        if(containsPoint(m,p))return true;
+        for(ArMeasure.UtilityLine line:m.utilities())if(line.vertices.contains(p))return true;
+        for(ArMeasure.UtilityFitting fitting:m.fittings())if(fitting.position==p)return true;
+        return false;
+    }
     private boolean containsPoint(ArMeasure m,ArMeasure.Point p){
         return m.points().contains(p)||m.helpers().contains(p)||m.objects().contains(p)||m.references().contains(p);
     }
@@ -1414,7 +1430,7 @@ public final class ArMeasureActivity extends Activity {
                 ArMeasure.Point target=stakeTarget;
                 String stakeHint="";
                 stakeGuidance=new double[0];
-                if(draftBlocked||m.isInterrupted()||target==null||!containsPoint(m,target)||frame.getCamera().getTrackingState()!=TrackingState.TRACKING)stakeProjected=new float[0];
+                if(draftBlocked||m.isInterrupted()||target==null||!containsStakePoint(m,target)||frame.getCamera().getTrackingState()!=TrackingState.TRACKING)stakeProjected=new float[0];
                 else{
                     stakeProjected=project(frame,m,java.util.Collections.singletonList(target));
                     ArMeasure.Point live=controller.cameraPoint(target);
