@@ -5935,20 +5935,22 @@ public class MainActivity extends Activity {
       String key=p[0].id+"_"+p[1].id+"_"+p[2].id+"_"+p[3].id;
       org.json.JSONObject correction=store.loadSectionCorrection(key);
       double width=b0-a0;boolean corrected=false;
+      double angleL=Math.toDegrees(Math.atan2(left,a0)),angleR=Math.toDegrees(Math.atan2(right,top-b0));
       if(correction!=null&&correction.optDouble("scale",Double.NaN)==scale){
        double cw=correction.optDouble("width"),cl=correction.optDouble("leftDepth"),cr=correction.optDouble("rightDepth"),ct=correction.optDouble("upperWidth");
        if(Double.isFinite(cw)&&cw>=0.1&&cw<=6&&Double.isFinite(cl)&&cl>0&&Double.isFinite(cr)&&cr>0&&Double.isFinite(ct)&&ct>=cw&&(cl+cr)/2>=0.1&&(cl+cr)/2<=8){
         width=cw;left=cl;right=cr;depth=(cl+cr)/2;top=ct;corrected=true;
+        angleL=correction.optDouble("leftSlope",Double.NaN);angleR=correction.optDouble("rightSlope",Double.NaN);
        }
       }
-      valuesAr.add(new double[]{width,depth,top,left,right,corrected?1:0});
+      valuesAr.add(new double[]{width,depth,top,left,right,corrected?1:0,angleL,angleR});
       labelsAr.add(String.format(java.util.Locale.GERMANY,"Q%d · Sohle %.2f m · Tiefe %.2f m%s",j+1,width,depth,corrected?" · manuell korrigiert":correction!=null?" · Korrektur prüfen":""));
      }
      if(valuesAr.isEmpty()){notice("Keine gültigen AR-Querschnitte vorhanden.");return;}
      new android.app.AlertDialog.Builder(this).setTitle("AR-Querschnitt auswählen").setItems(labelsAr.toArray(new String[0]),(dialog,index)->{
       double[] v=valuesAr.get(index);
       new android.app.AlertDialog.Builder(this).setTitle("Maße als Vorschlag übernehmen?")
-       .setMessage(String.format(java.util.Locale.GERMANY,"Sohlbreite %.2f m, mittlere Tiefe %.2f m. Obere Breite %.2f m; links %.2f m, rechts %.2f m. Nur Eingabefelder; Böschung, Stufen und Leitungen separat prüfen. Abschnitt erst nach Kontrolle speichern.",v[0],v[1],v[2],v[3],v[4])+(v[5]==1?"\nQuelle: manuell korrigierter AR-Querschnitt.":"\nQuelle: AR-Originalmessung."))
+       .setMessage(String.format(java.util.Locale.GERMANY,"Sohlbreite %.2f m, mittlere Tiefe %.2f m. Obere Breite %.2f m; links %.2f m, rechts %.2f m. Nur Eingabefelder; Böschung, Stufen und Leitungen separat prüfen. Abschnitt erst nach Kontrolle speichern.",v[0],v[1],v[2],v[3],v[4])+"\n"+(Double.isFinite(v[6])&&Double.isFinite(v[7])?String.format(java.util.Locale.GERMANY,"AR-Böschung: links %.1f°, rechts %.1f°. Winkel werden nicht übernommen.",v[6],v[7]):"AR-Böschungswinkel nicht verfügbar.")+(v[5]==1?"\nQuelle: manuell korrigierter AR-Querschnitt.":"\nQuelle: AR-Originalmessung."))
        .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(confirm,which)->{
         if(!java.util.Objects.equals(project,activeProject)||picker.getSelectedItemPosition()!=section)return;
         bw.setText(String.format(java.util.Locale.GERMANY,"%.3f",v[0]));bd.setText(String.format(java.util.Locale.GERMANY,"%.3f",v[1]));
