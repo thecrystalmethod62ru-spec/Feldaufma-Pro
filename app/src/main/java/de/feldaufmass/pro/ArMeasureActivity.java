@@ -181,7 +181,7 @@ public final class ArMeasureActivity extends Activity {
         addButton(trenchRow,"Grabenvermessung",()->trenchDialog());
         addButton(trenchRow,"Aushubvolumen",()->trenchVolumeDialog());
         addButton(trenchRow,"Leitungen",()->utilityDialog());
-        addButton(trenchRow,"Bestandsansicht",()->new android.app.AlertDialog.Builder(this).setTitle("AR-Bestandsansicht (Entwurf)").setMessage(draftBlocked?"Zuerst Referenzpunkte registrieren.":"Leitungen und Formstücke des aktuellen AR-Entwurfs anzeigen. Lage nur näherungsweise; nicht zur Freigabe von Erdarbeiten.").setNegativeButton("Schließen",null).setPositiveButton(showExistingUtilities?"Ausblenden":"Einblenden",(d,w)->{if(!draftBlocked){showExistingUtilities=!showExistingUtilities;markerOverlay.invalidate();}}).show());
+        addButton(trenchRow,"Bestandsansicht",()->new android.app.AlertDialog.Builder(this).setTitle("AR-Bestandsansicht (Entwurf)").setNeutralButton("Archiv",(d,w)->showInventoryArchive()).setMessage(draftBlocked?"Zuerst Referenzpunkte registrieren.":"Leitungen und Formstücke des aktuellen AR-Entwurfs anzeigen. Lage nur näherungsweise; nicht zur Freigabe von Erdarbeiten.").setNegativeButton("Schließen",null).setPositiveButton(showExistingUtilities?"Ausblenden":"Einblenden",(d,w)->{if(!draftBlocked){showExistingUtilities=!showExistingUtilities;markerOverlay.invalidate();}}).show());
         addButton(bar,"Neu",()->new android.app.AlertDialog.Builder(this).setTitle("Neues AR-Aufmaß?").setMessage("Der gespeicherte AR-Entwurf wird gelöscht. Die Projektzeichnung bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Neu",(d,w)->{if(draftStore.clear()){draftBlocked=false;lastSavedDraft="";reset=true;}else Toast.makeText(this,"Entwurf konnte nicht gelöscht werden.",Toast.LENGTH_LONG).show();}).show());
         root.addView(bar);
         LinearLayout helpers=new LinearLayout(this);
@@ -286,6 +286,27 @@ public final class ArMeasureActivity extends Activity {
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);
             new android.app.AlertDialog.Builder(this).setTitle(name+" – Fotoreferenz").setView(image).setPositiveButton("Schließen",null).show();
         }catch(Exception e){Toast.makeText(this,"Referenzfoto nicht lesbar.",Toast.LENGTH_LONG).show();}
+    }
+    private void showInventoryArchive(){
+        try{
+            org.json.JSONArray snapshots=draftStore.loadInventory();
+            String[] labels=new String[snapshots.length()];
+            java.text.DateFormat format=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT,Locale.GERMANY);
+            for(int i=0;i<labels.length;i++){
+                org.json.JSONObject row=snapshots.getJSONObject(labels.length-1-i);
+                ArMeasure archived=new ArMeasure();archived.restoreDraft(row.getJSONObject("draft"));
+                labels[i]=format.format(new java.util.Date(row.getLong("time")))+" · "+archived.points().size()+" Punkte · "+archived.utilities().size()+" Leitungen";
+            }
+            android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(this).setTitle("AR-Bestand – Archiv").setPositiveButton("Schließen",null);
+            if(labels.length==0)dialog.setMessage("Noch kein übernommenes AR-Aufmaß.");
+            else dialog.setItems(labels,(d,w)->{
+                try{
+                    ArMeasure archived=new ArMeasure();archived.restoreDraft(snapshots.getJSONObject(labels.length-1-w).getJSONObject("draft"));
+                    new android.app.AlertDialog.Builder(this).setTitle(labels[w]).setMessage(String.format(Locale.GERMANY,"Trassenlänge: %.3f m\nReferenzpunkte: %d\nFormstücke: %d\nKameraansicht erfordert erneute Registrierung.",archived.horizontalLength(),archived.references().size(),archived.fittings().size())).setPositiveButton("Schließen",null).show();
+                }catch(Exception e){Toast.makeText(this,"Archiv nicht lesbar.",Toast.LENGTH_LONG).show();}
+            });
+            dialog.show();
+        }catch(Exception e){Toast.makeText(this,"Archiv nicht lesbar.",Toast.LENGTH_LONG).show();}
     }
     private void beginRegistration(){
         if(!active)return;
