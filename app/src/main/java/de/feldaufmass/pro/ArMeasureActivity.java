@@ -28,6 +28,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile boolean registrationPending;
     private volatile int registrationGeneration;
     private volatile String registrationMessage="";
+    private volatile double registrationError=Double.NaN;
     private String lastSavedDraft="";
     private volatile boolean draftSaveFailed;
     private volatile double insertionTolerance=0.30;
@@ -118,7 +119,7 @@ public final class ArMeasureActivity extends Activity {
         addButton(bottom,"Abbrechen",()->finish());
         addButton(bottom,"Kontrollmaß",()->controlDialog());
         addButton(helpers,"Toleranz",()->insertionToleranceDialog());
-        addButton(bottom,"Aufmaß übernehmen",()->accept=true);
+        addButton(bottom,"Aufmaß übernehmen",()->{if(!draftBlocked)accept=true;else Toast.makeText(this,"Zuerst Registrierung bestätigen.",Toast.LENGTH_SHORT).show();});
         root.addView(bottom);
         setContentView(root);
         if(draftBlocked)new android.app.AlertDialog.Builder(this).setTitle("Gespeichertes AR-Aufmaß").setMessage("Mit Fortsetzen drei bekannte Punkte erneut messen. Der Entwurf bleibt bis zur bestätigten Registrierung geschützt.").setPositiveButton("OK",null).show();
@@ -135,6 +136,7 @@ public final class ArMeasureActivity extends Activity {
             try{
                 draftBlocked=true;registrationGeneration++;
                 requestedReference=null;registrationPending=false;registrationRefs.clear();registrationHits.clear();
+                accept=false;capture=false;helperCapture=false;undo=false;
                 savedForRegistration=draftStore.load();
                 if(savedForRegistration==null)throw new IllegalStateException("Kein Entwurf");
                 registrationMessage="Drei bekannte Punkte auswählen";
@@ -143,7 +145,8 @@ public final class ArMeasureActivity extends Activity {
         });
     }
     private void chooseRegistrationReference(){
-        if(!active||isFinishing()||savedForRegistration==null)return;
+        if(!active||isFinishing()||!draftBlocked||savedForRegistration==null)return;
+        final int generation=registrationGeneration;
         java.util.ArrayList<ArMeasure.Point> options=new java.util.ArrayList<>();
         java.util.ArrayList<String> labels=new java.util.ArrayList<>();
         java.util.List<java.util.List<ArMeasure.Point>> groups=java.util.Arrays.asList(savedForRegistration.points(),savedForRegistration.helpers(),savedForRegistration.objects());
@@ -155,6 +158,7 @@ public final class ArMeasureActivity extends Activity {
         if(options.isEmpty()){registrationMessage="Nicht genügend Referenzpunkte";return;}
         new android.app.AlertDialog.Builder(this).setTitle("Referenzpunkt "+(registrationRefs.size()+1)+" von 3")
             .setItems(labels.toArray(new String[0]),(d,w)->{
+                if(generation!=registrationGeneration||!draftBlocked||!active)return;
                 requestedReference=options.get(w);registrationMessage="Bekannten Punkt anvisieren und Punkt setzen";
             }).setNegativeButton("Abbrechen",(d,w)->registrationMessage="Registrierung abgebrochen – Entwurf geschützt").show();
     }
@@ -164,7 +168,7 @@ public final class ArMeasureActivity extends Activity {
         ArMeasure.Point hit=controller.observe(frame,width/2f,height/2f);
         if(hit==null){registrationMessage="Keine Fläche erkannt – erneut versuchen";return;}
         requestedReference=null;registrationRefs.add(reference);registrationHits.add(hit);
-        if(registrationRefs.size()<3){runOnUiThread(this::chooseRegistrationReference);return;}
+        if(registrationRefs.size()<3){final int generation=registrationGeneration;runOnUiThread(()->{if(generation==registrationGeneration)chooseRegistrationReference();});return;}
         try{
             ArMeasure.Point[] refs=registrationRefs.toArray(new ArMeasure.Point[0]),hits=registrationHits.toArray(new ArMeasure.Point[0]);
             ArRegistration result=ArRegistration.fit(refs,hits);
@@ -178,7 +182,7 @@ public final class ArMeasureActivity extends Activity {
                         try{
                             if(generation!=registrationGeneration||!active)return;
                             if(controller.restoreRegistered(savedForRegistration,refs,hits,.30)){
-                                draftBlocked=false;registrationMessage="";lastSavedDraft="";
+                                draftBlocked=false;registrationMessage="";registrationError=result.maxError;lastSavedDraft="";accept=false;
                             }else registrationMessage="Registrierung abgelehnt – Geometrie oder Abweichung prüfen";
                         }catch(Exception e){registrationMessage="Registrierung fehlgeschlagen";}
                         finally{registrationPending=false;}
@@ -226,7 +230,7 @@ public final class ArMeasureActivity extends Activity {
         labels.add("Trasse fortsetzen");labels.add("Hilfspunkt");labels.add("Objektpunkt");
         pointDecisionPending=true;
         runOnUiThread(()->{
-            if(!active||isFinishing()){pointDecisionPending=false;return;}
+            if(!active||isFinishing()){surface.queueEvent(()->{m.cancelCapturedPoint(point);pointDecisionPending=false;});return;}
             android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Punkt nahe bestehender Trasse")
                 .setItems(labels.toArray(new String[0]),(d,which)->surface.queueEvent(()->{
                     ArMeasure current=controller.measurement();
@@ -473,8 +477,8 @@ public final class ArMeasureActivity extends Activity {
                 Frame frame=controller.frame(texture,rotation,width,height);
                 background.draw(frame);
                 ArMeasure m=controller.measurement();
-                if(reset&&!pointDecisionPending){reset=false;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();hitWarningUntil=0;}
-                if(undo&&!pointDecisionPending){undo=false;m.undo();}
+                if(reset&&!pointDecisionPending){reset=false;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();hitWarningUntil=0;}
+                if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked)m.undo();}
                 boolean hitFailed=false;
                 if(capture){capture=false;if(draftBlocked){captureRegistration(frame,width,height);}else if(!pointDecisionPending){
                     java.util.List<ArMeasure.Point> route=m.points();
@@ -498,6 +502,7 @@ public final class ArMeasureActivity extends Activity {
                 markerOverlay.postInvalidateOnAnimation();
                 String message=String.format(Locale.GERMANY,"AR-Aufmaß (Beta) | %d Punkte | %.2f m | %s",m.points().size(),m.horizontalLength(),m.isInterrupted()?"Tracking verloren – Neu":hitFailed?"Keine Fläche erkannt":frame.getCamera().getTrackingState()==TrackingState.TRACKING?"Tracking aktiv":"Tracking wartet");
                 if(m.scale()!=1)message+=String.format(Locale.GERMANY," | Korr.: %.2f m",m.correctedHorizontalLength());
+                if(!draftBlocked&&!m.isInterrupted()&&Double.isFinite(registrationError))message+=String.format(Locale.GERMANY," | Referenzabweichung: %.2f m",registrationError);
                 if(draftBlocked)message=registrationMessage.isEmpty()?"Gespeicherter Entwurf geschützt – Fortsetzen oder Neu":registrationMessage;
                 else if(draftSaveFailed)message+=" | Speichern fehlgeschlagen";
                 else if(!lastSavedDraft.isEmpty())message+=" | Gespeichert";
