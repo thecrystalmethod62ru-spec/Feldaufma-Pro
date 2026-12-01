@@ -604,7 +604,8 @@ public final class ArMeasureActivity extends Activity {
     }
     private void selectUtility(ArMeasure.UtilityLine line){
         new android.app.AlertDialog.Builder(this).setTitle(line.name)
-            .setItems(new String[]{"Weiter messen","Formstück / Verbindung setzen","Verbindungen anzeigen","Leitung löschen"},(d,w)->{
+            .setItems(new String[]{"Weiter messen","Formstück / Verbindung setzen","Verbindungen anzeigen","Leitung löschen","Rohrachse schätzen"},(d,w)->{
+                if(w==4){showEstimatedPipeAxis(line);return;}
                 if(w==1){chooseFitting(line);return;}
                 if(w==2){showUtilityFittings(line);return;}
                 if(w==0){pendingFitting=null;activeUtilityId=line.id;return;}
@@ -613,6 +614,22 @@ public final class ArMeasureActivity extends Activity {
                         if(!draftBlocked&&controller.measurement().removeUtility(line.id)&&line.id.equals(activeUtilityId))activeUtilityId=null;
                     })).show();
             }).setNegativeButton("Schließen",null).show();
+    }
+    private void showEstimatedPipeAxis(ArMeasure.UtilityLine line){
+        PipeCatalog.Entry pipe=null;
+        if("Rohr".equals(line.kind))for(PipeCatalog.Entry entry:PipeCatalog.entries())if(entry.key().equals(line.catalogKey)){pipe=entry;break;}
+        if(pipe==null){Toast.makeText(this,"Kein passender Rohr-Außendurchmesser vorhanden.",Toast.LENGTH_LONG).show();return;}
+        final double diameter=pipe.diameterMetres();
+        new android.app.AlertDialog.Builder(this).setTitle("Rohrachse schätzen")
+            .setMessage("Nur bestätigen, wenn alle Punkte am oberen Rohrscheitel gemessen wurden. Ergebnis ist eine Näherung, keine bestätigte Achslage.")
+            .setNegativeButton("Abbrechen",null).setPositiveButton("Scheitel bestätigen",(d,w)->{
+                try{
+                    java.util.List<ArMeasure.Point> axis=line.estimatedAxisFromCrown(diameter);
+                    new android.app.AlertDialog.Builder(this).setTitle("Vorläufige Rohrachse")
+                        .setMessage(String.format(Locale.GERMANY,"Außendurchmesser: %.0f mm\\nVertikaler Versatz: %.1f mm\\nAchspunkte: %d\\nNur Vorschau; Messpunkte bleiben unverändert.",diameter*1000,diameter*500,axis.size()))
+                        .setPositiveButton("Schließen",null).show();
+                }catch(IllegalArgumentException|IllegalStateException ex){Toast.makeText(this,ex.getMessage(),Toast.LENGTH_LONG).show();}
+            }).show();
     }
     private void chooseFitting(ArMeasure.UtilityLine line){
         if(!active||draftBlocked)return;
