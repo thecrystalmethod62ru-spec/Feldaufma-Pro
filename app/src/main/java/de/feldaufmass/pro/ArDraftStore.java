@@ -24,5 +24,24 @@ final class ArDraftStore {
         measure.restoreDraft(new JSONObject(raw));
         return measure;
     }
-    boolean clear(){return preferences.edit().remove(KEY).commit();}
+    private static String photoKey(String id){
+        if(id==null||!id.matches("[A-Za-z0-9_-]{1,80}"))throw new IllegalArgumentException("Ungültige Referenz-ID");
+        return "arReferencePhoto:"+id;
+    }
+    /** Project-local JPEG, keyed by immutable point ID. Small images only. */
+    boolean savePhoto(String id,byte[] jpeg){
+        if(jpeg==null||jpeg.length==0||jpeg.length>1024*1024)return false;
+        return preferences.edit().putString(photoKey(id),android.util.Base64.encodeToString(jpeg,android.util.Base64.NO_WRAP)).commit();
+    }
+    byte[] loadPhoto(String id){
+        String value=preferences.getString(photoKey(id),null);
+        if(value==null)return null;
+        return android.util.Base64.decode(value,android.util.Base64.NO_WRAP);
+    }
+    boolean removePhoto(String id){return preferences.edit().remove(photoKey(id)).commit();}
+    boolean clear(){
+        SharedPreferences.Editor editor=preferences.edit().remove(KEY);
+        for(String key:preferences.getAll().keySet())if(key.startsWith("arReferencePhoto:"))editor.remove(key);
+        return editor.commit();
+    }
 }
