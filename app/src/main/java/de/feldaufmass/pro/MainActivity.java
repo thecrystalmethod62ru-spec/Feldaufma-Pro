@@ -7988,9 +7988,17 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    String name=arObjectNames!=null&&i/3<arObjectNames.length&&arObjectNames[i/3]!=null&&!arObjectNames[i/3].trim().isEmpty()?arObjectNames[i/3]:"Objektpunkt "+(i/3+1);
    route.singleObjects.add(new RouteSketch.SingleObject(new android.graphics.PointF(x,y),name));
   }
+  final String importProject=activeProject;
+  String utilityHint="";
+  try{
+   ArMeasure draft=new ArDraftStore(this,importProject).load();
+   if(draft!=null&&(!draft.utilities().isEmpty()||!draft.fittings().isEmpty()))
+    utilityHint=String.format(java.util.Locale.GERMANY,"\n\n%d Leitungen und %d Verbindungen bleiben im AR-Entwurf. Sie werden noch nicht in die Trasse übernommen.",draft.utilities().size(),draft.fittings().size());
+  }catch(Exception ex){utilityHint="\n\nAR-Leitungsentwurf konnte nicht geprüft werden.";}
   new android.app.AlertDialog.Builder(this).setTitle("AR-Trasse übernehmen (Beta)")
-   .setMessage(String.format(java.util.Locale.GERMANY,"%d Punkte · %.2f m. Vorläufige AR-Schätzung, keine geografische Ausrichtung. Trassen- und Objektpunkte werden übernommen; Hilfspunkte bleiben ausgeschlossen.",xyz.length/3,total))
+   .setMessage(String.format(java.util.Locale.GERMANY,"%d Punkte · %.2f m. Vorläufige AR-Schätzung, keine geografische Ausrichtung. Trassen- und Objektpunkte werden übernommen; Hilfspunkte bleiben ausgeschlossen.",xyz.length/3,total)+utilityHint)
    .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->{
+    if(!java.util.Objects.equals(importProject,activeProject)){notice("Projekt wurde gewechselt.");return;}
     if(!original.equals(new RouteSketch(this,routeData()).encode())){notice("Trasse wurde geändert.");return;}
     if(saveRoute(route)){refreshRoute();notice("AR-Trasse übernommen.");}
    }).show();
