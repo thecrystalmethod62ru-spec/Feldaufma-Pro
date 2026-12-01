@@ -59,6 +59,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile boolean showHelpers=true;
     private volatile boolean showExistingUtilities=true;
     private volatile ArMeasure.Point stakeTarget;
+    private volatile ArMeasure.Point coverTarget;
     private volatile float[] stakeProjected=new float[0];
     private volatile double[] stakeGuidance=new double[0];
     private boolean installRequested;
@@ -343,8 +344,14 @@ public final class ArMeasureActivity extends Activity {
             runOnUiThread(()->{
                 if(!active||isFinishing()||draftBlocked)return;
                 new android.app.AlertDialog.Builder(this).setTitle("AR-Absteckung (Beta)")
-                    .setItems(names.toArray(new String[0]),(d,w)->{stakeTarget=points.get(w);stakeProjected=new float[0];stakeGuidance=new double[0];})
-                    .setNeutralButton("Ziel entfernen",(d,w)->{stakeTarget=null;stakeProjected=new float[0];stakeGuidance=new double[0];})
+                    .setItems(names.toArray(new String[0]),(d,w)->{coverTarget=null;stakeTarget=points.get(w);stakeProjected=new float[0];stakeGuidance=new double[0];})
+                    .setNeutralButton("Ziel entfernen",(d,w)->{coverTarget=null;stakeTarget=null;stakeProjected=new float[0];stakeGuidance=new double[0];})
+                    .setPositiveButton("Überdeckung messen",(d,w)->{
+                        ArMeasure.Point selected=stakeTarget;
+                        if(selected==null){Toast.makeText(this,"Zuerst Leitungs- oder Verbindungspunkt auswählen.",Toast.LENGTH_LONG).show();return;}
+                        coverTarget=selected;
+                        Toast.makeText(this,"Gelände direkt über dem Ziel anvisieren, dann Punkt setzen.",Toast.LENGTH_LONG).show();
+                    })
                     .setNegativeButton("Schließen",null).show();
             });
         });
@@ -1399,10 +1406,26 @@ public final class ArMeasureActivity extends Activity {
                 Frame frame=controller.frame(texture,rotation,width,height);
                 background.draw(frame);
                 ArMeasure m=controller.measurement();
-                if(reset&&!pointDecisionPending){reset=false;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
+                if(reset&&!pointDecisionPending){reset=false;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
                 if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked&&!m.isInterrupted())m.undo();}
                 boolean hitFailed=false;
-                if(capture){capture=false;if(draftBlocked){captureRegistration(frame,width,height);}else if(!pointDecisionPending&&pendingFitting!=null){
+                if(capture){capture=false;if(draftBlocked){captureRegistration(frame,width,height);}else if(coverTarget!=null){
+                    ArMeasure.Point selected=coverTarget;coverTarget=null;
+                    boolean utility=false;
+                    for(ArMeasure.UtilityLine line:m.utilities())if(line.vertices.contains(selected))utility=true;
+                    for(ArMeasure.UtilityFitting fitting:m.fittings())if(fitting.position==selected)utility=true;
+                    ArMeasure.Point hit=utility&&selected==stakeTarget&&!m.isInterrupted()?controller.observe(frame,width/2f,height/2f):null;
+                    String report;
+                    if(hit==null)report="Kein gültiger Leitungspunkt oder keine Geländeoberfläche erkannt.";
+                    else{
+                        ArMeasure.Point live=controller.cameraPoint(selected);
+                        double offset=hit.horizontalTo(live)*m.scale(),depth=hit.y-live.y;
+                        if(!Double.isFinite(offset)||!Double.isFinite(depth)||offset>0.20||depth<=0)report="Geländepunkt nicht ausreichend senkrecht über dem Ziel oder Ziel liegt nicht darunter. Erneut messen.";
+                        else report=String.format(Locale.GERMANY,"Geschätzter Höhenabstand zum gespeicherten Leitungspunkt: %.2f m\nHorizontaler Versatz: %.2f m\n\nKeine bestätigte Rohrüberdeckung oder Freigabe für Erdarbeiten. Bezugspunkt und Gelände prüfen.",depth,offset);
+                    }
+                    final String coverReport=report;
+                    runOnUiThread(()->{if(active&&!isFinishing())new android.app.AlertDialog.Builder(ArMeasureActivity.this).setTitle("Überdeckung (Schätzung)").setMessage(coverReport).setPositiveButton("OK",null).show();});
+                }else if(!pointDecisionPending&&pendingFitting!=null){
                     PendingFitting f=pendingFitting;
                     if(controller.captureFitting(frame,width/2f,height/2f,f.lineId,f.key,f.label,f.depth)){pendingFitting=null;runOnUiThread(()->Toast.makeText(ArMeasureActivity.this,Double.isFinite(f.depth)?"Vermutete Verbindung gespeichert.":"Verbindung gemessen.",Toast.LENGTH_SHORT).show());}else hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
                 }else if(!pointDecisionPending&&activeUtilityId!=null){
