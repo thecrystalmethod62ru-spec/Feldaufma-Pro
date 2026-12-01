@@ -5215,6 +5215,40 @@ public class MainActivity extends Activity {
   ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(panel);
   new android.app.AlertDialog.Builder(this).setTitle("Tiefbau – Maßstäbliche Vorschau").setView(scroll).setPositiveButton("Schließen",null).show();
  }
+ void appendArCoverHistory(StringBuilder report,org.json.JSONArray rows,ArMeasure measure)throws org.json.JSONException{
+  java.util.HashMap<String,String> labels=new java.util.HashMap<>();
+  if(measure!=null){
+   for(ArMeasure.UtilityLine line:measure.utilities())for(int i=0;i<line.vertices.size();i++)labels.put(line.vertices.get(i).id,line.name+" · Messpunkt "+(i+1)+" (Oberfläche)");
+   for(ArMeasure.UtilityFitting fitting:measure.fittings())labels.put(fitting.position.id,fitting.label+" · "+fitting.quality.name());
+  }
+  java.text.DateFormat format=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT,java.util.Locale.GERMANY);
+  for(int i=rows.length()-1;i>=0;i--){
+   org.json.JSONObject row=rows.getJSONObject(i);
+   String id=row.getString("targetId"),label=labels.get(id);
+   report.append(String.format(java.util.Locale.GERMANY,"%s\n%s\nHöhenabstand: %.2f m · Versatz: %.2f m\n",format.format(new java.util.Date(row.getLong("time"))),label==null?"Nicht zugeordneter Punkt: "+id:label,row.getDouble("verticalSeparation"),row.getDouble("horizontalOffset")));
+   if(row.has("registrationError"))report.append(String.format(java.util.Locale.GERMANY,"Referenzabweichung: %.2f m\n",row.getDouble("registrationError")));
+   report.append("\n");
+  }
+  if(rows.length()==0)report.append("Keine Messungen vorhanden.\n");
+ }
+ void showArCoverDocumentation(){
+  try{
+   ArDraftStore store=new ArDraftStore(this,activeProject);
+   StringBuilder report=new StringBuilder("Nur AR-Schätzungen – keine bestätigte Überdeckung oder Freigabe für Erdarbeiten. Entwurf und Archiv können dieselben Messungen enthalten.\n\nAktueller Entwurf\n\n");
+   appendArCoverHistory(report,store.loadCoverObservations(),store.load());
+   org.json.JSONArray snapshots=store.loadInventory();
+   java.text.DateFormat format=java.text.DateFormat.getDateTimeInstance();
+   for(int i=snapshots.length()-1;i>=0;i--){
+    org.json.JSONObject row=snapshots.getJSONObject(i);
+    org.json.JSONArray cover=row.optJSONArray("coverObservations");
+    if(cover==null||cover.length()==0)continue;
+    ArMeasure archived=new ArMeasure();archived.restoreDraft(row.getJSONObject("draft"));
+    report.append("\nArchiv: ").append(format.format(new java.util.Date(row.getLong("time")))).append("\n\n");
+    appendArCoverHistory(report,cover,archived);
+   }
+   new android.app.AlertDialog.Builder(this).setTitle("AR – Überdeckungsdokumentation").setMessage(report.toString()).setPositiveButton("Schließen",null).show();
+  }catch(Exception e){notice("AR-Überdeckungsdokumentation nicht vollständig lesbar.");}
+ }
  void buildProjectFile(){
   sheetHeading(projectFilePage,"Aufmaß & Abrechnung");
   overviewAction(projectFilePage,"Mengen","sections",()->showPage(quantityPage));
@@ -5223,6 +5257,7 @@ public class MainActivity extends Activity {
   sheetHeading(projectFilePage,"Projektunterlagen");
   overviewAction(projectFilePage,"Ausführungsunterlagen","document",()->showPage(documentsPage));
   overviewAction(projectFilePage,"Schachtscheine","map",()->showUtilitySheets());
+  overviewAction(projectFilePage,"AR – Überdeckungsdokumentation","document",()->showArCoverDocumentation());
   overviewAction(projectFilePage,"Fotodokumentation als PDF","image",()->exportPhotoReport());
   overviewAction(projectFilePage,"Bautagesberichte","document",()->showDailyReports());
   overviewAction(projectFilePage,"Rohrleitungsbau – Montage","layers",()->showMontage());
