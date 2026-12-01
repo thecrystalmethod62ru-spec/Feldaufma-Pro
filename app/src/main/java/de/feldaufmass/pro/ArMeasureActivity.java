@@ -840,6 +840,10 @@ public final class ArMeasureActivity extends Activity {
         LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
         EditText[] fields=new EditText[5];
         org.json.JSONObject saved=null;try{saved=draftStore.loadSectionCorrection(key);}catch(Exception ex){Toast.makeText(this,"Korrektur nicht lesbar.",Toast.LENGTH_SHORT).show();return;}
+        if(saved!=null&&Double.compare(saved.optDouble("scale",Double.NaN),scale)!=0){
+            saved=null;
+            Toast.makeText(this,"Maßstab geändert. Korrektur erneut prüfen.",Toast.LENGTH_LONG).show();
+        }
         for(int i=0;i<5;i++){
             TextView label=new TextView(this);label.setText(names[i]+" · AR: "+String.format(Locale.GERMANY,"%.3f",raw[i]));form.addView(label);
             fields[i]=new EditText(this);fields[i].setInputType(8194);
@@ -850,6 +854,7 @@ public final class ArMeasureActivity extends Activity {
             try{
                 double[] v=new double[5];
                 for(int i=0;i<5;i++){v[i]=Double.parseDouble(fields[i].getText().toString().trim().replace(',','.'));if(!Double.isFinite(v[i])||v[i]<=0||(i>=3&&v[i]>90))throw new IllegalArgumentException();}
+                if(v[0]<0.1||v[0]>6||(v[1]+v[2])/2<0.1||(v[1]+v[2])/2>8)throw new IllegalArgumentException();
                 double runLeft=v[1]/Math.tan(Math.toRadians(v[3])),runRight=v[2]/Math.tan(Math.toRadians(v[4]));
                 double top=v[0]+runLeft+runRight;
                 double area=v[0]*(v[1]+v[2])/2+(runLeft*v[1]+runRight*v[2])/2;
@@ -879,6 +884,9 @@ public final class ArMeasureActivity extends Activity {
                         correction.put(keys[i],value);original.put(keys[i],raw[i]);
                     }
                     double width=correction.getDouble("width"),dl=correction.getDouble("leftDepth"),dr=correction.getDouble("rightDepth");
+                    if(width<0.1||width>6||(dl+dr)/2<0.1||(dl+dr)/2>8){
+                        Toast.makeText(this,"Sohlbreite 0,10–6 m; mittlere Tiefe 0,10–8 m.",Toast.LENGTH_LONG).show();return;
+                    }
                     double rl=dl/Math.tan(Math.toRadians(correction.getDouble("leftSlope"))),rr=dr/Math.tan(Math.toRadians(correction.getDouble("rightSlope")));
                     double upper=width+rl+rr,area=width*(dl+dr)/2+(rl*dl+rr*dr)/2;
                     if(!Double.isFinite(upper)||!Double.isFinite(area))throw new IllegalArgumentException();
