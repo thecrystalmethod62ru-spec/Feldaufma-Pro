@@ -21,6 +21,45 @@ final class ArMeasure {
         double spatialTo(Point p) { return Math.hypot(horizontalTo(p),p.y-y); }
         double elevationTo(Point p) { return p.y-y; }
     }
+    static final class UtilityLine {
+        final String id,kind,catalogKey,name;
+        final List<Point> vertices;
+        UtilityLine(String id,String kind,String catalogKey,String name,List<Point> vertices){
+            if(id==null||id.isEmpty()||(!"Rohr".equals(kind)&&!"Kabel".equals(kind))||catalogKey==null||catalogKey.trim().isEmpty()||name==null||name.trim().isEmpty())
+                throw new IllegalArgumentException("Ungültige Leitung");
+            this.id=id;this.kind=kind;this.catalogKey=catalogKey;this.name=name;
+            this.vertices=Collections.unmodifiableList(new ArrayList<>(vertices));
+        }
+        double horizontalLength(double scale){
+            double sum=0;for(int i=1;i<vertices.size();i++)sum+=vertices.get(i-1).horizontalTo(vertices.get(i))*scale;return sum;
+        }
+        double spatialLength(double scale){
+            double sum=0;for(int i=1;i<vertices.size();i++){Point a=vertices.get(i-1),b=vertices.get(i);sum+=Math.hypot(a.horizontalTo(b)*scale,a.elevationTo(b));}return sum;
+        }
+    }
+    private final List<UtilityLine> utilities=new ArrayList<>();
+    List<UtilityLine> utilities(){return Collections.unmodifiableList(new ArrayList<>(utilities));}
+    String createUtility(String kind,String catalogKey,String name){
+        if(interrupted)throw new IllegalStateException("AR-Tracking unterbrochen");
+        UtilityLine line=new UtilityLine(java.util.UUID.randomUUID().toString(),kind,catalogKey,name,Collections.emptyList());
+        checkpoint();utilities.add(line);return line.id;
+    }
+    boolean appendUtilityPoint(String id,Point point){
+        if(interrupted||point==null)return false;
+        for(int i=0;i<utilities.size();i++){
+            UtilityLine line=utilities.get(i);if(!line.id.equals(id))continue;
+            List<Point> next=new ArrayList<>(line.vertices);
+            if(!next.isEmpty()&&next.get(next.size()-1).spatialTo(point)<0.001)return false;
+            next.add(new Point(point.x,point.y,point.z));
+            checkpoint();utilities.set(i,new UtilityLine(line.id,line.kind,line.catalogKey,line.name,next));return true;
+        }
+        return false;
+    }
+    boolean removeUtility(String id){
+        if(interrupted)return false;
+        for(int i=0;i<utilities.size();i++)if(utilities.get(i).id.equals(id)){checkpoint();utilities.remove(i);return true;}
+        return false;
+    }
     private final List<Point> points = new ArrayList<>();
     private boolean interrupted;
     private double scale=1, controlMeasured=0, controlReference=0;
@@ -50,7 +89,8 @@ final class ArMeasure {
         final double savedScale=scale,savedMeasured=controlMeasured,savedReference=controlReference;
         final java.util.IdentityHashMap<Point,String> n=new java.util.IdentityHashMap<>(names);
         final List<Point> p=new ArrayList<>(points), h=new ArrayList<>(helpers), o=new ArrayList<>(objects), r=new ArrayList<>(references);
-        void restore(){scale=savedScale;controlMeasured=savedMeasured;controlReference=savedReference;points.clear();points.addAll(p);helpers.clear();helpers.addAll(h);objects.clear();objects.addAll(o);references.clear();references.addAll(r);names.clear();names.putAll(n);}
+        final List<UtilityLine> u=new ArrayList<>(utilities);
+        void restore(){scale=savedScale;controlMeasured=savedMeasured;controlReference=savedReference;points.clear();points.addAll(p);helpers.clear();helpers.addAll(h);objects.clear();objects.addAll(o);references.clear();references.addAll(r);utilities.clear();utilities.addAll(u);names.clear();names.putAll(n);}
     }
     private void checkpoint(){past.push(new Snapshot());if(past.size()>100)past.removeLast();future.clear();}
     boolean redo(){if(future.isEmpty())return false;past.push(new Snapshot());future.pop().restore();return true;}
@@ -105,7 +145,7 @@ final class ArMeasure {
         checkpoint(); helpers.remove(index); return true;
     }
     void clearHelpers() { if(!helpers.isEmpty()){checkpoint();helpers.clear();} }
-    boolean hasObservations() { return !points.isEmpty() || !helpers.isEmpty() || !objects.isEmpty() || !references.isEmpty(); }
+    boolean hasObservations() { return !points.isEmpty() || !helpers.isEmpty() || !objects.isEmpty() || !references.isEmpty() || !utilities.isEmpty(); }
     void add(Point point, boolean tracking) {
         if (!tracking || interrupted) throw new IllegalStateException("AR-Tracking unterbrochen");
         if (point == null) throw new IllegalArgumentException("Punkt fehlt");
@@ -115,7 +155,7 @@ final class ArMeasure {
     boolean isInterrupted() { return interrupted; }
     /** Only the session controller may call this after validated registration. */
     void registrationConfirmed(){interrupted=false;past.clear();future.clear();}
-    void reset() { points.clear(); helpers.clear(); objects.clear(); references.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
+    void reset() { points.clear(); helpers.clear(); objects.clear(); references.clear(); utilities.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
     boolean undo() {
         if (past.isEmpty()) return false;
         future.push(new Snapshot()); past.pop().restore(); return true;
@@ -145,6 +185,14 @@ final class ArMeasure {
             }
             out.put(type.name(),rows);
         }
+        org.json.JSONArray lines=new org.json.JSONArray();
+        for(UtilityLine line:utilities){
+            org.json.JSONObject row=new org.json.JSONObject().put("id",line.id).put("kind",line.kind).put("catalogKey",line.catalogKey).put("name",line.name);
+            org.json.JSONArray vertices=new org.json.JSONArray();
+            for(Point p:line.vertices)vertices.put(new org.json.JSONObject().put("id",p.id).put("x",p.x).put("y",p.y).put("z",p.z));
+            row.put("vertices",vertices);lines.put(row);
+        }
+        out.put("utilities",lines);
         return out;
     }
     /** Restore only into a disconnected state. New observations require registration. */
@@ -167,7 +215,19 @@ final class ArMeasure {
                 if(!name.isEmpty())parsed.names.put(p,name);
             }
         }
-        reset();points.addAll(parsed.points);helpers.addAll(parsed.helpers);objects.addAll(parsed.objects);references.addAll(parsed.references);names.putAll(parsed.names);
+        org.json.JSONArray lines=in.optJSONArray("utilities");
+        if(lines!=null){
+            java.util.HashSet<String> ids=new java.util.HashSet<>();
+            for(int i=0;i<lines.length();i++){
+                org.json.JSONObject row=lines.getJSONObject(i);
+                String id=row.getString("id");if(!ids.add(id))throw new org.json.JSONException("Doppelte Leitungs-ID");
+                List<Point> vertices=new ArrayList<>();
+                org.json.JSONArray v=row.getJSONArray("vertices");
+                for(int j=0;j<v.length();j++){org.json.JSONObject p=v.getJSONObject(j);vertices.add(new Point(p.getDouble("x"),p.getDouble("y"),p.getDouble("z"),p.getString("id")));}
+                parsed.utilities.add(new UtilityLine(id,row.getString("kind"),row.getString("catalogKey"),row.getString("name"),vertices));
+            }
+        }
+        reset();utilities.addAll(parsed.utilities);points.addAll(parsed.points);helpers.addAll(parsed.helpers);objects.addAll(parsed.objects);references.addAll(parsed.references);names.putAll(parsed.names);
         scale=savedScale;controlMeasured=measured;controlReference=reference;
         interrupted=hasObservations();
     }
