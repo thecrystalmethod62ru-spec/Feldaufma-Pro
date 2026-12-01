@@ -300,6 +300,7 @@ public final class ArMeasureActivity extends Activity {
                         try{
                             if(generation!=registrationGeneration||!active)return;
                             if(controller.restoreRegistered(savedForRegistration,refs,hits,.30)){
+                                restoreTrenchSections(controller.measurement());
                                 draftBlocked=false;registrationMessage="";registrationError=result.maxError;lastSavedDraft="";accept=false;
                             }else registrationMessage="Registrierung abgelehnt – Geometrie oder Abweichung prüfen";
                         }catch(Exception e){registrationMessage="Registrierung fehlgeschlagen";}
@@ -459,6 +460,29 @@ public final class ArMeasureActivity extends Activity {
         });
     }
     private final java.util.ArrayList<ArMeasure.Point[]> trenchSections=new java.util.ArrayList<>();
+    private boolean persistTrenchSections(){
+        try{
+            org.json.JSONArray rows=new org.json.JSONArray();
+            for(ArMeasure.Point[] p:trenchSections){
+                org.json.JSONArray row=new org.json.JSONArray();for(ArMeasure.Point point:p)row.put(point.id);rows.put(row);
+            }
+            return draftStore.saveSections(rows.toString());
+        }catch(Exception e){return false;}
+    }
+    private void restoreTrenchSections(ArMeasure m){
+        trenchSections.clear();
+        try{
+            java.util.HashMap<String,ArMeasure.Point> byId=new java.util.HashMap<>();
+            for(ArMeasure.PointType type:ArMeasure.PointType.values())for(ArMeasure.Point p:pointList(m,type))byId.put(p.id,p);
+            org.json.JSONArray rows=new org.json.JSONArray(draftStore.loadSections());
+            for(int i=0;i<rows.length();i++){
+                org.json.JSONArray row=rows.getJSONArray(i);if(row.length()!=4)continue;
+                ArMeasure.Point[] p=new ArMeasure.Point[4];boolean valid=true;
+                for(int j=0;j<4;j++){p[j]=byId.get(row.getString(j));if(p[j]==null)valid=false;}
+                if(valid)trenchSections.add(p);
+            }
+        }catch(Exception e){runOnUiThread(()->Toast.makeText(this,"Querschnitte konnten nicht vollständig geladen werden.",Toast.LENGTH_LONG).show());}
+    }
     private void trenchVolumeDialog(){
         if(!active||draftBlocked)return;
         surface.queueEvent(()->{
@@ -492,12 +516,12 @@ public final class ArMeasureActivity extends Activity {
             }
             if(sections.size()<2)report.append("\nMindestens zwei gültige Querschnitte erforderlich.");
             else report.append(String.format(Locale.GERMANY,"\nLänge: %.3f m\nAushub (Schätzung): %.3f m³",length,total));
-            report.append("\n\nGerade Abstände zwischen Querschnittsmitten; Reihenfolge entlang der Trasse prüfen. Keine Abrechnungsfreigabe. Querschnittsauswahl nur für diese Sitzung.");
+            report.append("\n\nGerade Abstände zwischen Querschnittsmitten; Reihenfolge entlang der Trasse prüfen. Keine Abrechnungsfreigabe. Querschnitte werden projektbezogen gespeichert.");
             String message=report.toString();
             runOnUiThread(()->{
                 if(!active||isFinishing()||draftBlocked)return;
                 new android.app.AlertDialog.Builder(this).setTitle("Aushubvolumen (Beta)").setMessage(message)
-                    .setNeutralButton("Querschnitte leeren",(d,w)->surface.queueEvent(()->trenchSections.clear()))
+                    .setNeutralButton("Querschnitte leeren",(d,w)->surface.queueEvent(()->{if(draftStore.saveSections("[]"))trenchSections.clear();else runOnUiThread(()->Toast.makeText(this,"Speichern fehlgeschlagen.",Toast.LENGTH_LONG).show());}))
                     .setPositiveButton("Schließen",null).show();
             });
         });
@@ -555,7 +579,9 @@ public final class ArMeasureActivity extends Activity {
                         ArMeasure current=controller.measurement();if(draftBlocked||current.isInterrupted())return;
                         for(ArMeasure.Point point:p)if(!containsPoint(current,point))return;
                         for(ArMeasure.Point[] existing:trenchSections)if(java.util.Arrays.equals(existing,p))return;
-                        trenchSections.add(p.clone());runOnUiThread(()->Toast.makeText(this,"Querschnitt hinzugefügt.",Toast.LENGTH_SHORT).show());
+                        saveDraftIfChanged(current);if(draftSaveFailed)return;
+                        trenchSections.add(p.clone());boolean stored=persistTrenchSections();if(!stored)trenchSections.remove(trenchSections.size()-1);
+                        runOnUiThread(()->Toast.makeText(this,stored?"Querschnitt gespeichert.":"Speichern fehlgeschlagen.",Toast.LENGTH_SHORT).show());
                     }));dialog.show();
                 }});
             });return;

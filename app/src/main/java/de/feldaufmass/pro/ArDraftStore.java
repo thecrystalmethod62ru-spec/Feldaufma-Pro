@@ -39,8 +39,10 @@ final class ArDraftStore {
         return android.util.Base64.decode(value,android.util.Base64.NO_WRAP);
     }
     boolean removePhoto(String id){return preferences.edit().remove(photoKey(id)).commit();}
+    boolean saveSections(String json){return preferences.edit().putString("arTrenchSectionsV1",json).commit();}
+    String loadSections(){return preferences.getString("arTrenchSectionsV1","[]");}
     boolean clear(){
-        SharedPreferences.Editor editor=preferences.edit().remove(KEY);
+        SharedPreferences.Editor editor=preferences.edit().remove(KEY).remove("arTrenchSectionsV1");
         for(String key:preferences.getAll().keySet())if(key.startsWith("arReferencePhoto:"))editor.remove(key);
         return editor.commit();
     }
