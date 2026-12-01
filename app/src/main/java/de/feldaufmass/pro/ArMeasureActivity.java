@@ -306,11 +306,32 @@ public final class ArMeasureActivity extends Activity {
                     org.json.JSONArray sections=row.optJSONArray("trenchSections"), controls=row.optJSONArray("controlHistory");
                     org.json.JSONObject corrections=row.optJSONObject("sectionCorrections"), photos=row.optJSONObject("referencePhotos");
                     String details=String.format(Locale.GERMANY,"Trassenlänge: %.3f m\nReferenzpunkte: %d\nFormstücke: %d\nGrabenquerschnitte: %s\nManuelle Korrekturen: %s\nKontrollmessungen: %s\nReferenzfotos: %s\n\nKameraansicht erfordert erneute Registrierung.",archived.horizontalLength(),archived.references().size(),archived.fittings().size(),sections==null?"Nicht archiviert":String.valueOf(sections.length()),corrections==null?"Nicht archiviert":String.valueOf(corrections.length()),controls==null?"Nicht archiviert":String.valueOf(controls.length()),photos==null?"Nicht archiviert":String.valueOf(photos.length()));
-                    new android.app.AlertDialog.Builder(this).setTitle(labels[w]).setMessage(details).setPositiveButton("Schließen",null).show();
+                    new android.app.AlertDialog.Builder(this).setTitle(labels[w]).setMessage(details).setNegativeButton("Schließen",null)
+                            .setPositiveButton("Aufmaß wiederherstellen",(a,b)->confirmArchiveRestore(labels.length-1-w)).show();
                 }catch(Exception e){Toast.makeText(this,"Archiv nicht lesbar.",Toast.LENGTH_LONG).show();}
             });
             dialog.show();
         }catch(Exception e){Toast.makeText(this,"Archiv nicht lesbar.",Toast.LENGTH_LONG).show();}
+    }
+    private void confirmArchiveRestore(int index){
+        if(!active||isFinishing())return;
+        new android.app.AlertDialog.Builder(this).setTitle("Aufmaß wiederherstellen?")
+            .setMessage("Das Archiv bleibt unverändert. Ein vorhandener Entwurf wird nicht überschrieben. Vor der Kameraansicht müssen drei bekannte Punkte erneut registriert werden.")
+            .setNegativeButton("Abbrechen",null).setPositiveButton("Wiederherstellen",(d,w)->{
+                surface.queueEvent(()->{
+                    if(!active)return;
+                    try{
+                        if(draftBlocked||pointDecisionPending||pendingPhotoId!=null||controller.measurement().hasObservations()||draftStore.exists()){
+                            runOnUiThread(()->Toast.makeText(this,"Aktuellen Entwurf zuerst abschließen oder verwerfen.",Toast.LENGTH_LONG).show());return;
+                        }
+                        if(!draftStore.restoreInventory(index))throw new IllegalStateException("Archiv konnte nicht wiederhergestellt werden");
+                        draftBlocked=true;
+                        capture=undo=reset=accept=helperCapture=false;
+                        pendingFitting=null;activeUtilityId=null;lastSavedDraft="";
+                        runOnUiThread(()->{if(active&&!isFinishing())beginRegistration();});
+                    }catch(Exception e){runOnUiThread(()->Toast.makeText(this,"Archiv konnte nicht wiederhergestellt werden.",Toast.LENGTH_LONG).show());}
+                });
+            }).show();
     }
     private void beginRegistration(){
         if(!active)return;
