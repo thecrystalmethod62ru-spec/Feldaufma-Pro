@@ -86,6 +86,26 @@ final class ArSessionController implements AutoCloseable {
     ArMeasure.Point cameraPoint(ArMeasure.Point saved){
         return registration==null?saved:registration.inverse(saved);
     }
+    boolean restoreRegistered(ArMeasure saved,ArMeasure.Point[] reference,ArMeasure.Point[] observed,double tolerance) throws org.json.JSONException {
+        if(!resumed||saved==null||!saved.hasObservations()||!saved.isInterrupted()||reference==null||reference.length<3)return false;
+        java.util.List<ArMeasure.Point> known=new java.util.ArrayList<>(saved.points());
+        known.addAll(saved.helpers());known.addAll(saved.objects());
+        java.util.Set<ArMeasure.Point> used=new java.util.HashSet<>();
+        for(ArMeasure.Point p:reference)if(!known.contains(p)||!used.add(p))return false;
+        // Reject nearly collinear saved controls: a third independent reference is required.
+        double baseline=reference[0].horizontalTo(reference[1]);
+        if(baseline<ArRegistration.MIN_BASELINE)return false;
+        double dx=reference[1].x-reference[0].x,dz=reference[1].z-reference[0].z;
+        double spread=0;
+        for(int i=2;i<reference.length;i++)
+            spread=Math.max(spread,Math.abs(dx*(reference[i].z-reference[0].z)-dz*(reference[i].x-reference[0].x))/baseline);
+        if(spread<0.5)return false;
+        ArRegistration next=ArRegistration.fit(reference,observed);
+        if(!next.within(tolerance))return false;
+        measure.restoreDraft(saved.draft());
+        registration=next;measure.registrationConfirmed();
+        return true;
+    }
     void resetMeasurement(){registration=null;measure.reset();}
     ArMeasure measurement() { return measure; }
     @Override public void close() {
