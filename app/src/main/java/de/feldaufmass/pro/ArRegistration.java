@@ -1,0 +1,49 @@
+package de.feldaufmass.pro;
+
+/** Rigid gravity-aligned registration, mapping a new AR session into saved raw coordinates. */
+final class ArRegistration {
+    static final double MIN_BASELINE=2.0;
+    final double cos,sin,tx,ty,tz,rms,maxError;
+    private ArRegistration(double cos,double sin,double tx,double ty,double tz,double rms,double maxError){
+        this.cos=cos;this.sin=sin;this.tx=tx;this.ty=ty;this.tz=tz;this.rms=rms;this.maxError=maxError;
+    }
+    ArMeasure.Point map(ArMeasure.Point p){
+        return new ArMeasure.Point(cos*p.x-sin*p.z+tx,p.y+ty,sin*p.x+cos*p.z+tz);
+    }
+    boolean within(double tolerance){
+        return Double.isFinite(tolerance)&&tolerance>0&&maxError<=tolerance;
+    }
+    static ArRegistration fit(ArMeasure.Point[] saved,ArMeasure.Point[] observed){
+        if(saved==null||observed==null||saved.length!=observed.length||saved.length<2)
+            throw new IllegalArgumentException("Mindestens zwei Referenzpunkte erforderlich");
+        int n=saved.length;
+        double sx=0,sy=0,sz=0,ox=0,oy=0,oz=0,bs=0,bo=0;
+        for(int i=0;i<n;i++){
+            if(saved[i]==null||observed[i]==null)throw new IllegalArgumentException("Referenzpunkt fehlt");
+            sx+=saved[i].x;sy+=saved[i].y;sz+=saved[i].z;
+            ox+=observed[i].x;oy+=observed[i].y;oz+=observed[i].z;
+            for(int j=0;j<i;j++){
+                bs=Math.max(bs,saved[i].horizontalTo(saved[j]));
+                bo=Math.max(bo,observed[i].horizontalTo(observed[j]));
+            }
+        }
+        if(Math.min(bs,bo)<MIN_BASELINE)throw new IllegalArgumentException("Referenzpunkte zu nah");
+        sx/=n;sy/=n;sz/=n;ox/=n;oy/=n;oz/=n;
+        double dot=0,cross=0;
+        for(int i=0;i<n;i++){
+            double x=observed[i].x-ox,z=observed[i].z-oz,a=saved[i].x-sx,b=saved[i].z-sz;
+            dot+=x*a+z*b;cross+=x*b-z*a;
+        }
+        double norm=Math.hypot(dot,cross);
+        if(!Double.isFinite(norm)||norm<1e-9)throw new IllegalArgumentException("Referenzgeometrie unklar");
+        double c=dot/norm,s=cross/norm,tx=sx-c*ox+s*oz,ty=sy-oy,tz=sz-s*ox-c*oz;
+        ArRegistration transform=new ArRegistration(c,s,tx,ty,tz,0,0);
+        double sum=0,max=0;
+        for(int i=0;i<n;i++){
+            double e=transform.map(observed[i]).spatialTo(saved[i]);
+            sum+=e*e;max=Math.max(max,e);
+        }
+        if(!Double.isFinite(sum))throw new IllegalArgumentException("Ungültige Abweichung");
+        return new ArRegistration(c,s,tx,ty,tz,Math.sqrt(sum/n),max);
+    }
+}
