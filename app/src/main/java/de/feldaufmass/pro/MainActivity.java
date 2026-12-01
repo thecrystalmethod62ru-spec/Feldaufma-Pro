@@ -2367,6 +2367,16 @@ public class MainActivity extends Activity {
         boolean pipeFitting=fittingKey.startsWith("fitting:")||fittingKey.startsWith("connection:");
         if(pipeFitting&&!"Rohr".equals(line.optString("kind")))continue;
         if(!pipeFitting&&!"Kabel".equals(line.optString("kind")))continue;
+        if(!pipeFitting){
+         String accessoryGroup=null,cableGroup=null;
+         try{
+          for(CableConnectionCatalog.Entry entry:new CableConnectionCatalog(this).entries())
+           if(entry.id.equals(fittingKey)){accessoryGroup=entry.group;break;}
+         }catch(org.json.JSONException ex){continue;}
+         for(CableCatalog.Entry entry:CableCatalog.entries())
+          if(entry.key().equals(line.optString("catalogKey"))){cableGroup=entry.group;break;}
+         if(accessoryGroup==null||!accessoryGroup.equals(cableGroup))continue;
+        }
         candidates.add(line);names.add(line.optString("kind")+" · "+line.optString("name"));
        }
        if(candidates.isEmpty()){notice("Keine typkompatible AR-Leitung in der Skizze vorhanden.");return;}
