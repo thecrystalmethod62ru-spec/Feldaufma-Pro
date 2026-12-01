@@ -61,6 +61,16 @@ final class ArDraftStore {
             return preferences.edit().putString(KEY,draft.toString()).putString("arControlHistoryV1",rows.toString()).commit();
         }catch(org.json.JSONException ex){return false;}
     }
+    private static final String INVENTORY_KEY="arInventorySnapshotsV1";
+    synchronized boolean archiveInventory(ArMeasure measure) throws org.json.JSONException {
+        if(measure.isInterrupted()||!measure.hasObservations())return false;
+        org.json.JSONArray snapshots=loadInventory();
+        snapshots.put(new JSONObject().put("time",System.currentTimeMillis()).put("draft",measure.draft()));
+        return preferences.edit().putString(INVENTORY_KEY,snapshots.toString()).commit();
+    }
+    org.json.JSONArray loadInventory() throws org.json.JSONException {
+        return new org.json.JSONArray(preferences.getString(INVENTORY_KEY,"[]"));
+    }
     boolean clear(){
         SharedPreferences.Editor editor=preferences.edit().remove(KEY).remove("arTrenchSectionsV1").remove("arControlHistoryV1");
         for(String key:preferences.getAll().keySet())if(key.startsWith("arReferencePhoto:")||key.startsWith("arSectionCorrection:"))editor.remove(key);
