@@ -617,12 +617,19 @@ public final class ArMeasureActivity extends Activity {
                 referenceProjected=project(frame,m,m.references());
                 referenceNames=labels(m,m.references(),"R");
                 markerOverlay.postInvalidateOnAnimation();
-                String message=String.format(Locale.GERMANY,"AR-Aufmaß (Beta) | %d Punkte | %.2f m | %s",m.points().size(),m.horizontalLength(),m.isInterrupted()?"Tracking verloren – Neu":hitFailed?"Keine Fläche erkannt":frame.getCamera().getTrackingState()==TrackingState.TRACKING?"Tracking aktiv":"Tracking wartet");
+                String quality;
+                if(m.isInterrupted())quality="Tracking verloren – Fortsetzen";
+                else if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)
+                    quality="Tracking wartet – "+frame.getCamera().getTrackingFailureReason().name();
+                else if(hitFailed)quality="Keine Messfläche erkannt";
+                else quality="Tracking aktiv – Genauigkeit ungeprüft";
+                String message=String.format(Locale.GERMANY,"AR-Aufmaß (Beta) | %d Punkte | %.2f m | %s",m.points().size(),m.horizontalLength(),quality);
                 if(m.scale()!=1)message+=String.format(Locale.GERMANY," | Korr.: %.2f m",m.correctedHorizontalLength());
-                if(!draftBlocked&&!m.isInterrupted()&&Double.isFinite(registrationError))message+=String.format(Locale.GERMANY," | Referenzabweichung: %.2f m",registrationError);
+                if(!draftBlocked&&!m.isInterrupted()&&Double.isFinite(registrationError))
+                    message+=String.format(Locale.GERMANY," | Referenzabweichung: %.2f m (kein Genauigkeitsnachweis)",registrationError);
                 if(draftBlocked)message=registrationMessage.isEmpty()?"Gespeicherter Entwurf geschützt – Fortsetzen oder Neu":registrationMessage;
-                else if(draftSaveFailed)message+=" | Speichern fehlgeschlagen";
-                else if(!lastSavedDraft.isEmpty())message+=" | Gespeichert";
+                if(draftSaveFailed)message+=" | Speichern fehlgeschlagen";
+                else if(!draftBlocked&&!lastSavedDraft.isEmpty())message+=" | Gespeichert";
                 final String displayMessage=message;
                 if(!message.equals(previous)){previous=message;runOnUiThread(()->status.setText(displayMessage));}
                 if(accept&&!pointDecisionPending&&!draftBlocked){
