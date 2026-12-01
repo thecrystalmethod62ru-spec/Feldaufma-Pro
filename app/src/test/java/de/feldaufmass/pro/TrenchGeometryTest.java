@@ -21,6 +21,21 @@ public class TrenchGeometryTest {
  @Test public void slopeContributionScalesWithSquaredDepth(){
   assertEquals(4,TrenchGeometry.area(.4,2,45)-.8,1e-12);
  }
+ @Test public void asymmetricWalls(){
+  assertEquals(.6+1/Math.sqrt(3),TrenchGeometry.topWidth(.6,1,60,90),1e-12);
+  assertEquals(.6+.5/Math.sqrt(3),TrenchGeometry.area(.6,1,60,90),1e-12);
+  assertEquals(6+5/Math.sqrt(3),TrenchGeometry.volume(10,.6,1,60,90),1e-12);
+  assertEquals(TrenchGeometry.area(.6,1,60,90),TrenchGeometry.area(.6,1,90,60),1e-12);
+ }
+ @Test public void symmetricApiMatchesIndependentAngles(){
+  for(int a=45;a<=90;a++)assertEquals(TrenchGeometry.volume(12,.6,1.2,a),TrenchGeometry.volume(12,.6,1.2,a,a),1e-12);
+ }
+ @Test public void invalidIndependentAnglesRejected(){
+  for(double a:new double[]{44,91,Double.NaN,Double.POSITIVE_INFINITY}){
+   try{TrenchGeometry.area(.6,1,a,90);fail("Invalid left angle");}catch(IllegalArgumentException expected){}
+   try{TrenchGeometry.area(.6,1,90,a);fail("Invalid right angle");}catch(IllegalArgumentException expected){}
+  }
+ }
  @Test public void zeroLengthHasZeroVolume(){
   assertEquals(0,TrenchGeometry.volume(0,.4,1,60),0);
  }
