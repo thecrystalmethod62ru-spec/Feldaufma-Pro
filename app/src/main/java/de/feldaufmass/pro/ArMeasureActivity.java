@@ -20,6 +20,9 @@ public final class ArMeasureActivity extends Activity {
     private volatile float[] projected = new float[0];
     private volatile float[] helperProjected = new float[0], objectProjected = new float[0];
     private volatile boolean helperCapture, pointDecisionPending;
+    private ArDraftStore draftStore;
+    private volatile boolean draftBlocked;
+    private String lastSavedDraft="";
     private volatile double insertionTolerance=0.30;
     private volatile String[] routeNames=new String[0],helperNames=new String[0],objectNames=new String[0];
     private volatile boolean showHelpers=true;
@@ -30,6 +33,10 @@ public final class ArMeasureActivity extends Activity {
     private final int teal=0xff32d8ca;
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        String projectId=getIntent().getStringExtra("ar_project_id");
+        if(projectId==null||projectId.isEmpty()){finish();return;}
+        draftStore=new ArDraftStore(this,projectId);
+        draftBlocked=draftStore.exists();
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(0xff080b0c);
         status=new TextView(this); status.setTextColor(teal); status.setPadding(16,16,16,16);
@@ -92,7 +99,7 @@ public final class ArMeasureActivity extends Activity {
         addButton(bar,"Rückgängig",()->undo=true);
         addButton(bar,"Wiederholen",()->{if(active&&!pointDecisionPending)surface.queueEvent(()->controller.measurement().redo());});
         addButton(bar,"Punkt setzen",()->{if(!pointDecisionPending)capture=true;});
-        addButton(bar,"Neu",()->reset=true);
+        addButton(bar,"Neu",()->new android.app.AlertDialog.Builder(this).setTitle("Neues AR-Aufmaß?").setMessage("Der gespeicherte AR-Entwurf wird gelöscht. Die Projektzeichnung bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Neu",(d,w)->{if(draftStore.clear()){draftBlocked=false;lastSavedDraft="";reset=true;}else Toast.makeText(this,"Entwurf konnte nicht gelöscht werden.",Toast.LENGTH_LONG).show();}).show());
         root.addView(bar);
         LinearLayout helpers=new LinearLayout(this);
         addButton(helpers,"Hilfspunkt setzen",()->helperCapture=true);
@@ -106,6 +113,15 @@ public final class ArMeasureActivity extends Activity {
         addButton(bottom,"Aufmaß übernehmen",()->accept=true);
         root.addView(bottom);
         setContentView(root);
+        if(draftBlocked)new android.app.AlertDialog.Builder(this).setTitle("Gespeichertes AR-Aufmaß").setMessage("Ein Entwurf ist vorhanden und bleibt geschützt. Die Wiederaufnahme mit Referenzpunkten ist noch nicht verfügbar. Für eine neue Messung bitte ausdrücklich Neu wählen.").setPositiveButton("OK",null).show();
+    }
+    private void saveDraftIfChanged(ArMeasure m){
+        try{
+            String json=m.draft().toString();
+            if(json.equals(lastSavedDraft))return;
+            if(draftStore.save(m))lastSavedDraft=json;
+            else throw new java.io.IOException("Speichern fehlgeschlagen");
+        }catch(Exception e){android.util.Log.w("Feldaufmass","AR-Entwurf konnte nicht gespeichert werden",e);}
     }
     private void insertionToleranceDialog(){
         EditText input=new EditText(this);
@@ -387,14 +403,15 @@ public final class ArMeasureActivity extends Activity {
                 if(reset&&!pointDecisionPending){reset=false;m.reset();hitWarningUntil=0;}
                 if(undo&&!pointDecisionPending){undo=false;m.undo();}
                 boolean hitFailed=false;
-                if(capture){capture=false;if(!pointDecisionPending){
+                if(capture){capture=false;if(!pointDecisionPending&&!draftBlocked){
                     java.util.List<ArMeasure.Point> route=m.points();
                     hitFailed=!controller.capture(frame,width/2f,height/2f,true);
                     if(hitFailed)hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
                     else{hitWarningUntil=0;java.util.List<ArMeasure.Point> helpers=m.helpers();offerInsertion(m,helpers.get(helpers.size()-1),route);}
                 }}
                 hitFailed=android.os.SystemClock.elapsedRealtime()<hitWarningUntil;
-                if(helperCapture&&!pointDecisionPending){helperCapture=false;if(!controller.capture(frame,width/2f,height/2f,true))hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}
+                if(helperCapture&&!pointDecisionPending){helperCapture=false;if(!draftBlocked&&!controller.capture(frame,width/2f,height/2f,true))hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}
+                if(!draftBlocked&&!pointDecisionPending&&m.hasObservations())saveDraftIfChanged(m);
                 routeNames=labels(m,m.points(),"P");helperNames=labels(m,m.helpers(),"H");objectNames=labels(m,m.objects(),"O");
                 projected=project(frame,m,m.points());
                 helperProjected=project(frame,m,m.helpers());
@@ -402,9 +419,10 @@ public final class ArMeasureActivity extends Activity {
                 markerOverlay.postInvalidateOnAnimation();
                 String message=String.format(Locale.GERMANY,"AR-Aufmaß (Beta) | %d Punkte | %.2f m | %s",m.points().size(),m.horizontalLength(),m.isInterrupted()?"Tracking verloren – Neu":hitFailed?"Keine Fläche erkannt":frame.getCamera().getTrackingState()==TrackingState.TRACKING?"Tracking aktiv":"Tracking wartet");
                 if(m.scale()!=1)message+=String.format(Locale.GERMANY," | Korr.: %.2f m",m.correctedHorizontalLength());
+                if(draftBlocked)message="Gespeicherter Entwurf geschützt – Neu oder später fortsetzen";
                 final String displayMessage=message;
                 if(!message.equals(previous)){previous=message;runOnUiThread(()->status.setText(displayMessage));}
-                if(accept&&!pointDecisionPending){
+                if(accept&&!pointDecisionPending&&!draftBlocked){
                     accept=false;
                     if(!m.isInterrupted() && m.points().size()>=2 && m.horizontalLength()>0){
                         double[] xyz=new double[m.points().size()*3]; int i=0;
