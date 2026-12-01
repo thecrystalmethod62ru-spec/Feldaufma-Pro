@@ -874,7 +874,17 @@ public final class ArMeasureActivity extends Activity {
             .setMessage("Nur Korrekturentwurf. Originalmessung bleibt unverändert.")
             .setNegativeButton("Abbrechen",null).setNeutralButton("Originalwerte",null).setPositiveButton("Speichern",null).create();
         dialog.setOnShowListener(v->{
-            dialog.getButton(-3).setOnClickListener(button->{for(int i=0;i<5;i++)fields[i].setText(String.format(Locale.GERMANY,"%.3f",raw[i]));});
+            dialog.getButton(-3).setOnClickListener(button->{
+                new android.app.AlertDialog.Builder(this).setTitle("Originalwerte wiederherstellen?")
+                    .setMessage("Die gespeicherte manuelle Korrektur dieses AR-Querschnitts wird entfernt. Bereits gespeicherte Regelprofile bleiben unverändert.")
+                    .setNegativeButton("Abbrechen",null).setPositiveButton("Wiederherstellen",(confirm,which)->{
+                        if(!draftStore.removeSectionCorrection(key)){
+                            Toast.makeText(this,"Korrektur konnte nicht entfernt werden.",Toast.LENGTH_LONG).show();return;
+                        }
+                        dialog.dismiss();
+                        Toast.makeText(this,"AR-Originalwerte wiederhergestellt.",Toast.LENGTH_SHORT).show();
+                    }).show();
+            });
             dialog.getButton(-1).setOnClickListener(button->{
                 try{
                     org.json.JSONObject correction=new org.json.JSONObject();org.json.JSONObject original=new org.json.JSONObject();
