@@ -1349,6 +1349,12 @@ public final class ArMeasureActivity extends Activity {
                         String[] objectLabels=new String[m.objects().size()];
                         int k=0;
                         for(ArMeasure.Point p:m.objects()){objectLabels[k/3]=m.name(p,"Objektpunkt "+(k/3+1));objectXyz[k++]=p.x;objectXyz[k++]=p.y;objectXyz[k++]=p.z;}
+                        boolean archived;
+                        try{archived=draftStore.archiveInventory(m);}catch(org.json.JSONException ex){archived=false;}
+                        if(!archived){
+                            runOnUiThread(()->Toast.makeText(ArMeasureActivity.this,"AR-Bestand konnte nicht gespeichert werden. Bitte erneut versuchen.",Toast.LENGTH_LONG).show());
+                            return;
+                        }
                         runOnUiThread(()->{setResult(RESULT_OK,new Intent().putExtra("ar_points",xyz).putExtra("ar_scale",scale).putExtra("ar_names",routeLabels).putExtra("ar_objects",objectXyz).putExtra("ar_object_names",objectLabels));finish();});
                     }else{
                         runOnUiThread(()->{if(active&&!isFinishing())new android.app.AlertDialog.Builder(ArMeasureActivity.this).setTitle("Aufmaß nicht übernehmbar").setMessage(m.isInterrupted()?"Tracking verloren. Bitte eine neue Messung beginnen.":"Mindestens zwei Trassenpunkte mit positivem horizontalen Abstand erforderlich.").setPositiveButton("OK",null).show();});
