@@ -5907,6 +5907,9 @@ public class MainActivity extends Activity {
     final int section=picker.getSelectedItemPosition();
     final String project=activeProject;
     if(section<=0)return;
+    if(rows.get(section-1).has(SteppedProfileCodec.KEY)){
+     notice("Mehrere Grabensohlen: AR-Querschnitt nur als Referenz verwenden. Einzelne Sohlen im Regelprofil bearbeiten.");return;
+    }
     try{
      ArDraftStore store=new ArDraftStore(this,project);ArMeasure ar=store.load();
      if(ar==null){notice("Kein AR-Entwurf vorhanden.");return;}
