@@ -65,7 +65,12 @@ final class ArDraftStore {
     synchronized boolean archiveInventory(ArMeasure measure) throws org.json.JSONException {
         if(measure.isInterrupted()||!measure.hasObservations())return false;
         org.json.JSONArray snapshots=loadInventory();
-        snapshots.put(new JSONObject().put("time",System.currentTimeMillis()).put("draft",measure.draft()));
+        JSONObject photos=new JSONObject();
+        for(ArMeasure.Point point:measure.references()){
+            String photo=preferences.getString(photoKey(point.id),null);
+            if(photo!=null)photos.put(point.id,photo);
+        }
+        snapshots.put(new JSONObject().put("time",System.currentTimeMillis()).put("draft",measure.draft()).put("referencePhotos",photos));
         return preferences.edit().putString(INVENTORY_KEY,snapshots.toString()).commit();
     }
     org.json.JSONArray loadInventory() throws org.json.JSONException {
