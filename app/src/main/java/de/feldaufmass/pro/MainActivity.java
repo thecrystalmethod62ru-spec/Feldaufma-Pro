@@ -5903,6 +5903,47 @@ public class MainActivity extends Activity {
    bw.addTextChangedListener(watcher);bd.addTextChangedListener(watcher);for(EditText field:extras)field.addTextChangedListener(watcher);
    java.util.function.IntConsumer load=i->{boolean standard=i==0;controls.setVisibility(standard?View.GONE:View.VISIBLE);if(standard)return;org.json.JSONObject p=rows.get(i-1);loading[0]=true;bw.setText(String.valueOf(p.optDouble("width")));bd.setText(p.optDouble("depth")>0?String.valueOf(p.optDouble("depth")):"");org.json.JSONObject seg=findSurfaceSection(p);String[] keys={"left","right","topThickness","baseThickness"};for(int j=0;j<extras.length;j++)extras[j].setText(seg==null?"":seg.optString(keys[j],""));loading[0]=false;preview.run();};
    onChoice(picker,load);load.accept(0);
+   actionButtonSingle(controls,"AR-Querschnitt übernehmen",()->{
+    final int section=picker.getSelectedItemPosition();
+    final String project=activeProject;
+    if(section<=0)return;
+    try{
+     ArDraftStore store=new ArDraftStore(this,project);ArMeasure ar=store.load();
+     if(ar==null){notice("Kein AR-Entwurf vorhanden.");return;}
+     java.util.HashMap<String,ArMeasure.Point> points=new java.util.HashMap<>();
+     for(ArMeasure.Point p:ar.points())points.put(p.id,p);
+     for(ArMeasure.Point p:ar.helpers())points.put(p.id,p);
+     for(ArMeasure.Point p:ar.objects())points.put(p.id,p);
+     for(ArMeasure.Point p:ar.references())points.put(p.id,p);
+     org.json.JSONArray saved=new org.json.JSONArray(store.loadSections());
+     java.util.ArrayList<String> labelsAr=new java.util.ArrayList<>();
+     java.util.ArrayList<double[]> valuesAr=new java.util.ArrayList<>();
+     for(int j=0;j<saved.length();j++){
+      org.json.JSONArray ids=saved.optJSONArray(j);if(ids==null||ids.length()!=4)continue;
+      ArMeasure.Point[] p=new ArMeasure.Point[4];boolean valid=true;
+      for(int k=0;k<4;k++){p[k]=points.get(ids.optString(k));if(p[k]==null)valid=false;}
+      if(!valid)continue;
+      double dx=p[1].x-p[0].x,dz=p[1].z-p[0].z,n=Math.hypot(dx,dz),scale=ar.scale();
+      if(n<0.01)continue;
+      double top=n*scale,a0=((p[2].x-p[0].x)*dx+(p[2].z-p[0].z)*dz)/n*scale,b0=((p[3].x-p[0].x)*dx+(p[3].z-p[0].z)*dz)/n*scale;
+      double off1=Math.abs((p[2].x-p[0].x)*dz-(p[2].z-p[0].z)*dx)/n*scale,off2=Math.abs((p[3].x-p[0].x)*dz-(p[3].z-p[0].z)*dx)/n*scale;
+      double left=p[0].y-p[2].y,right=p[1].y-p[3].y,depth=(left+right)/2;
+      if(a0<0||b0>top||b0-a0<0.1||b0-a0>6||depth<0.1||depth>8||Math.max(off1,off2)>0.15||Math.max(p[2].y,p[3].y)>=Math.min(p[0].y,p[1].y))continue;
+      valuesAr.add(new double[]{b0-a0,depth,top,left,right});
+      labelsAr.add(String.format(java.util.Locale.GERMANY,"Q%d · Sohle %.2f m · Tiefe %.2f m",j+1,b0-a0,depth));
+     }
+     if(valuesAr.isEmpty()){notice("Keine gültigen AR-Querschnitte vorhanden.");return;}
+     new android.app.AlertDialog.Builder(this).setTitle("AR-Querschnitt auswählen").setItems(labelsAr.toArray(new String[0]),(dialog,index)->{
+      double[] v=valuesAr.get(index);
+      new android.app.AlertDialog.Builder(this).setTitle("Maße als Vorschlag übernehmen?")
+       .setMessage(String.format(java.util.Locale.GERMANY,"Sohlbreite %.2f m, mittlere Tiefe %.2f m. Obere Breite %.2f m; links %.2f m, rechts %.2f m. Nur Eingabefelder; Böschung, Stufen und Leitungen separat prüfen. Abschnitt erst nach Kontrolle speichern.",v[0],v[1],v[2],v[3],v[4]))
+       .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(confirm,which)->{
+        if(!java.util.Objects.equals(project,activeProject)||picker.getSelectedItemPosition()!=section)return;
+        bw.setText(String.format(java.util.Locale.GERMANY,"%.2f",v[0]));bd.setText(String.format(java.util.Locale.GERMANY,"%.2f",v[1]));
+       }).show();
+     }).setNegativeButton("Abbrechen",null).show();
+    }catch(Exception ex){notice("AR-Querschnitt nicht verfügbar: "+ex.getMessage());}
+   });
    actionButtonSingle(controls,"Abschnitt speichern",()->{try{
     int i=picker.getSelectedItemPosition()-1;org.json.JSONObject p=rows.get(i);double ww=number(bw),dd=number(bd);
     double cl=optional(cutL),cr=optional(cutR),tl=optional(topLayer),bl=optional(baseLayer);
