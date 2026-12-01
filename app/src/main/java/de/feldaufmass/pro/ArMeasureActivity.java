@@ -268,8 +268,8 @@ public final class ArMeasureActivity extends Activity {
     }
     private void showArMeasurement(){
         arMenu("Aufmaß",new String[]{"Trassenmodus","Höhenmessung","Flächenmessung","Grabenvermessung","Aushubvolumen","Kontrollmaß"},
-            ()->{pendingFitting=null;activeUtilityId=null;coverTarget=null;Toast.makeText(this,"Trassenmodus aktiv",Toast.LENGTH_SHORT).show();},
-            ()->heightDialog(),()->areaDialog(),()->trenchDialog(),()->trenchVolumeDialog(),()->controlDialog());
+            ()->{cancelGuidedTrench();pendingFitting=null;activeUtilityId=null;coverTarget=null;stakeTarget=null;Toast.makeText(this,"Trassenmodus aktiv",Toast.LENGTH_SHORT).show();},
+            ()->heightDialog(),()->areaDialog(),()->showTrenchModeMenu(),()->trenchVolumeDialog(),()->controlDialog());
     }
     private void showArReferences(){
         arMenu("Referenz",new String[]{"Fortsetzen","Referenzpunkte","Hilfspunkt setzen","Hilfspunkte ein-/ausblenden","Alle Hilfspunkte löschen"},
@@ -705,6 +705,36 @@ public final class ArMeasureActivity extends Activity {
         });
     }
     private final java.util.ArrayList<ArMeasure.Point[]> trenchSections=new java.util.ArrayList<>();
+    private final java.util.ArrayList<ArMeasure.Point> guidedTrenchPoints=new java.util.ArrayList<>();
+    private volatile int guidedTrenchStep=-1;
+    private static final String[] TRENCH_STEPS={"Geländekante links","Geländekante rechts","Grabensohle links","Grabensohle rechts"};
+    private void startGuidedTrench(){
+        if(!active||draftBlocked){Toast.makeText(this,"Zuerst AR starten oder Entwurf registrieren.",Toast.LENGTH_LONG).show();return;}
+        new android.app.AlertDialog.Builder(this).setTitle("Grabenprofil messen")
+            .setMessage("Vier Punkte im selben Querschnitt erfassen: obere Kante links und rechts, dann Sohle links und rechts. Kamera auf den jeweiligen Punkt richten und + drücken.")
+            .setNegativeButton("Abbrechen",null).setPositiveButton("Start",(d,w)->surface.queueEvent(()->{
+                if(draftBlocked||controller.measurement().isInterrupted())return;
+                activeUtilityId=null;pendingFitting=null;coverTarget=null;stakeTarget=null;helperCapture=false;capture=false;
+                guidedTrenchPoints.clear();guidedTrenchStep=0;
+            })).show();
+    }
+    private void cancelGuidedTrench(){
+        surface.queueEvent(()->{guidedTrenchStep=-1;guidedTrenchPoints.clear();capture=false;});
+    }
+    private void captureGuidedTrench(Frame frame,int width,int height,ArMeasure m){
+        if(m.isInterrupted()||guidedTrenchStep<0||guidedTrenchStep>=4)return;
+        if(!controller.capture(frame,width/2f,height/2f,true)){hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;return;}
+        java.util.List<ArMeasure.Point> helpers=m.helpers();
+        if(helpers.isEmpty())return;
+        guidedTrenchPoints.add(helpers.get(helpers.size()-1));
+        guidedTrenchStep++;
+        if(guidedTrenchStep==4){
+            java.util.ArrayList<ArMeasure.Point> measured=new java.util.ArrayList<>(guidedTrenchPoints);
+            guidedTrenchStep=-1;guidedTrenchPoints.clear();
+            runOnUiThread(()->chooseTrenchPoint(measured,java.util.Arrays.asList(TRENCH_STEPS),new java.util.ArrayList<>(java.util.Arrays.asList(0,1,2,3))));
+        }
+    }
+
     private boolean persistTrenchSections(){
         try{
             org.json.JSONArray rows=new org.json.JSONArray();
@@ -1107,6 +1137,9 @@ public final class ArMeasureActivity extends Activity {
             });
         });dialog.show();
     }
+    private void showTrenchModeMenu(){
+        arMenu("Grabenprofil",new String[]{"Geführte Kameramessung","Vorhandene Punkte auswählen","Manuelle Korrektur","Messmodus beenden"},()->startGuidedTrench(),()->trenchDialog(),()->correctSavedTrenchSections(),()->cancelGuidedTrench());
+    }
     private void trenchDialog(){
         if(!active||draftBlocked)return;
         surface.queueEvent(()->{
@@ -1491,10 +1524,10 @@ public final class ArMeasureActivity extends Activity {
                 Frame frame=controller.frame(texture,rotation,width,height);
                 background.draw(frame);
                 ArMeasure m=controller.measurement();
-                if(reset&&!pointDecisionPending){reset=false;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
+                if(reset&&!pointDecisionPending){reset=false;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
                 if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked&&!m.isInterrupted())m.undo();}
                 boolean hitFailed=false;
-                if(capture){capture=false;if(draftBlocked){captureRegistration(frame,width,height);}else if(coverTarget!=null){
+                if(capture){capture=false;if(draftBlocked){captureRegistration(frame,width,height);}else if(guidedTrenchStep>=0){captureGuidedTrench(frame,width,height,m);}else if(coverTarget!=null){
                     ArMeasure.Point selected=coverTarget;coverTarget=null;
                     boolean utility=false;
                     for(ArMeasure.UtilityLine line:m.utilities())if(line.vertices.contains(selected))utility=true;
@@ -1598,8 +1631,9 @@ public final class ArMeasureActivity extends Activity {
                 if(draftSaveFailed)message+=" | Speichern fehlgeschlagen";
                 else if(!draftBlocked&&!lastSavedDraft.isEmpty())message+=" | Gespeichert";
                 if(!draftBlocked)message+=stakeHint;
+                if(!draftBlocked&&guidedTrenchStep>=0&&guidedTrenchStep<4)message="Grabenprofil "+(guidedTrenchStep+1)+"/4: "+TRENCH_STEPS[guidedTrenchStep]+" anvisieren und + drücken | "+quality;
                 final String displayMessage=message;
-                String mode=draftBlocked?"Registrierung":coverTarget!=null?"Überdeckung":pendingFitting!=null?"Formstück":activeUtilityId!=null?"Leitung":stakeTarget!=null?"Absteckung":"Trasse";
+                String mode=draftBlocked?"Registrierung":guidedTrenchStep>=0?"Grabenprofil":coverTarget!=null?"Überdeckung":pendingFitting!=null?"Formstück":activeUtilityId!=null?"Leitung":stakeTarget!=null?"Absteckung":"Trasse";
                 java.util.List<ArMeasure.Point> metricPoints=m.points();
                 double total=m.correctedHorizontalLength();
                 if(activeUtilityId!=null)for(ArMeasure.UtilityLine line:m.utilities())if(line.id.equals(activeUtilityId)){metricPoints=line.vertices;total=line.spatialLength(m.scale());break;}
