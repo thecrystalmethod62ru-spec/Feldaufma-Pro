@@ -51,6 +51,36 @@ final class RouteSketch extends View {
  final ArrayList<SingleObject> singleObjects=new ArrayList<>();
  final JSONArray arUtilitySketch=new JSONArray();
  void addArUtilitySketch(JSONObject row){arUtilitySketch.put(row);}
+ private boolean openArUtilityAt(PointF tap){
+  if(!editable||!layerVisible(LAYER_OBJECTS)||arUtilitySketch.length()==0||scale()<=0)return false;
+  ArrayList<JSONObject> hits=new ArrayList<>();
+  double tolerance=12*getResources().getDisplayMetrics().density/scale();
+  for(int i=0;i<arUtilitySketch.length();i++){
+   JSONObject row=arUtilitySketch.optJSONObject(i);if(row==null)continue;
+   JSONArray pts=row.optJSONArray("points");if(pts==null)continue;
+   PointF prev=null;
+   for(int j=0;j<pts.length();j++){
+    JSONArray pair=pts.optJSONArray(j);if(pair==null){prev=null;continue;}
+    double x=pair.optDouble(0,Double.NaN),y=pair.optDouble(1,Double.NaN);
+    if(!Double.isFinite(x)||!Double.isFinite(y)){prev=null;continue;}
+    PointF cur=new PointF((float)x,(float)y);
+    if(prev!=null&&distanceToLine(tap,prev,cur)<=tolerance){hits.add(row);break;}
+    prev=cur;
+   }
+  }
+  if(hits.isEmpty())return false;
+  String[] names=new String[hits.size()];
+  for(int i=0;i<hits.size();i++)names[i]=hits.get(i).optString("name","AR-Leitung");
+  new android.app.AlertDialog.Builder(getContext()).setTitle("AR-Leitung auswählen")
+   .setItems(names,(d,w)->{
+    JSONObject row=hits.get(w);JSONArray raw=row.optJSONArray("raw");
+    new android.app.AlertDialog.Builder(getContext()).setTitle(names[w])
+     .setMessage("Quelle: "+row.optString("source","AR")+"\nMesspunkte: "+(raw==null?0:raw.length())+"\nVorläufige Skizze, nicht abrechnungswirksam.")
+     .setPositiveButton("Schließen",null).show();
+   }).setNegativeButton("Abbrechen",null).show();
+  return true;
+ }
+
  private void drawArUtilitySketch(Canvas c,float density){
   if(!layerVisible(LAYER_OBJECTS))return;
   Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1679,6 +1709,9 @@ final class RouteSketch extends View {
     if(placingObject){if(!touchMoved&&stationSelected!=null){double tolerance=24*getResources().getDisplayMetrics().density/scale();stationSelected.accept(stationCandidates((event.getX()-left())/scale(),(event.getY()-top())/scale(),tolerance));}performClick();invalidate();return true;}
     if(editable&&tappedPoint>=0&&!touchMoved&&pointSelected!=null){
      stroke.clear();dragged=-1;highlight=tappedPoint;if(event.getEventTime()-touchStartTime>=POINT_CONTEXT_HOLD_MS)pointSelected.select(tappedPoint);tappedPoint=-1;performClick();invalidate();return true;
+    }
+    if(editable&&!touchMoved&&tappedPoint<0&&dragged<0&&event.getEventTime()-touchStartTime>=POINT_CONTEXT_HOLD_MS&&openArUtilityAt(p)){
+     stroke.clear();performClick();invalidate();return true;
     }
     if(editable&&!touchMoved&&tappedPoint<0&&dragged<0&&segmentContext!=null&&layerVisible(LAYER_ROUTE)&&event.getEventTime()-touchStartTime>=POINT_CONTEXT_HOLD_MS){
      stroke.clear();selectSegment(p);performClick();invalidate();return true;
