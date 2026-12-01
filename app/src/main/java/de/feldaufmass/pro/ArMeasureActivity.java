@@ -1136,7 +1136,10 @@ public final class ArMeasureActivity extends Activity {
                         .setMessage(String.format(Locale.GERMANY,"AR: %.3f m\\nKontrollmaß: %.3f m\\nAbweichung: %+.3f m (%+.2f %%)\\nFaktor: %.5f\\nKorrektur betrifft alle horizontalen AR-Maße. Höhen bleiben unverändert.",measured,reference,reference-measured,(factor-1)*100,factor).replace("\\n","\n")+warning)
                         .setPositiveButton("Korrektur übernehmen",(a,b)->surface.queueEvent(()->{
                             ArMeasure current=controller.measurement();
-                            if(!draftBlocked&&!current.isInterrupted()&&containsPoint(current,p)&&containsPoint(current,q))current.setControl(measured,reference);
+                            if(!draftBlocked&&!current.isInterrupted()&&containsPoint(current,p)&&containsPoint(current,q)){
+                                if(draftStore.appendControlHistory(measured,reference,p.id,q.id))current.setControl(measured,reference);
+                                else runOnUiThread(()->Toast.makeText(this,"Kontrollmessung konnte nicht gespeichert werden.",Toast.LENGTH_LONG).show());
+                            }
                         })).setNegativeButton("Schließen",null).show();
                 }catch(IllegalArgumentException ex){Toast.makeText(this,"Ungültiges Kontrollmaß.",Toast.LENGTH_LONG).show();}
             }).setNegativeButton("Abbrechen",null).show();
