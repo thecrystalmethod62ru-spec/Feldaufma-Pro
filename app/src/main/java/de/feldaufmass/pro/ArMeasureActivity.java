@@ -1129,8 +1129,11 @@ public final class ArMeasureActivity extends Activity {
                 try{
                     double reference=Double.parseDouble(input.getText().toString().replace(',','.'));
                     double factor=ArMeasure.controlScale(measured,reference);
+                    if(Math.min(measured,reference)<2.0){Toast.makeText(this,"Kontrollstrecke mindestens 2 m; empfohlen 5–10 m.",Toast.LENGTH_LONG).show();return;}
+                    if(Math.abs(factor-1)>0.100000001){Toast.makeText(this,"Abweichung über 10 % – globale Korrektur gesperrt. Messung wiederholen.",Toast.LENGTH_LONG).show();return;}
+                    final String warning=Math.abs(factor-1)>0.03?"\nWarnung: Abweichung über 3 %. Kontrollmaß erneut prüfen.":"";
                     new android.app.AlertDialog.Builder(this).setTitle("Kontrollmessung prüfen")
-                        .setMessage(String.format(Locale.GERMANY,"AR: %.3f m\\nKontrollmaß: %.3f m\\nAbweichung: %+.3f m (%+.2f %%)\\nFaktor: %.5f\\nKorrektur betrifft alle horizontalen AR-Maße. Höhen bleiben unverändert.",measured,reference,reference-measured,(factor-1)*100,factor).replace("\\n","\n"))
+                        .setMessage(String.format(Locale.GERMANY,"AR: %.3f m\\nKontrollmaß: %.3f m\\nAbweichung: %+.3f m (%+.2f %%)\\nFaktor: %.5f\\nKorrektur betrifft alle horizontalen AR-Maße. Höhen bleiben unverändert.",measured,reference,reference-measured,(factor-1)*100,factor).replace("\\n","\n")+warning)
                         .setPositiveButton("Korrektur übernehmen",(a,b)->surface.queueEvent(()->{
                             ArMeasure current=controller.measurement();
                             if(!draftBlocked&&!current.isInterrupted()&&containsPoint(current,p)&&containsPoint(current,q))current.setControl(measured,reference);
