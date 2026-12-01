@@ -81,6 +81,7 @@ final class RouteSketch extends View {
    if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);
    boolean moved=arDraggingPoint>=0&&arDragPreview!=null;
    if(moved)try{
+    if(!arEditingLine.has("originalPoints"))arEditingLine.put("originalPoints",new JSONArray(pts.toString()));
     pts.put(arDraggingPoint,new JSONArray().put((double)clamp(arDragPreview.x)).put((double)clamp(arDragPreview.y)));
     arEditingLine.put("manuallyEdited",true);
    }catch(JSONException ex){android.widget.Toast.makeText(getContext(),"Änderung fehlgeschlagen",android.widget.Toast.LENGTH_SHORT).show();moved=false;}
@@ -124,14 +125,47 @@ final class RouteSketch extends View {
         arUtilitySketch.remove(j);if(changed!=null)changed.run();invalidate();break;
        }
       }).show())
-     .setPositiveButton("Punkt verschieben",(dialog,which)->{
-      arEditingLine=row;arDraggingPoint=-1;arDragPreview=null;invalidate();
-      android.widget.Toast.makeText(getContext(),"Punkt ziehen; außerhalb tippen zum Abbrechen. Nur Skizze.",android.widget.Toast.LENGTH_LONG).show();
-     }).show();
+     .setPositiveButton("Geometrie",(dialog,which)->editArGeometry(row)).show();
    }).setNegativeButton("Abbrechen",null).show();
   return true;
  }
 
+ private void editArGeometry(JSONObject row){
+  new android.app.AlertDialog.Builder(getContext()).setTitle("AR-Skizzengeometrie")
+   .setItems(new String[]{"Punkt verschieben","Zwischenpunkt ergänzen","Punkt entfernen"},(d,w)->{
+    if(w==0){
+     arEditingLine=row;arDraggingPoint=-1;arDragPreview=null;invalidate();
+     android.widget.Toast.makeText(getContext(),"Punkt ziehen; außerhalb tippen zum Abbrechen. Nur Skizze.",android.widget.Toast.LENGTH_LONG).show();
+    }else chooseArGeometryIndex(row,w==1);
+   }).setNegativeButton("Abbrechen",null).show();
+ }
+ private void chooseArGeometryIndex(JSONObject row,boolean insert){
+  JSONArray pts=row.optJSONArray("points");
+  if(pts==null||pts.length()<2)return;
+  if(!insert&&pts.length()<=2){
+   android.widget.Toast.makeText(getContext(),"Mindestens zwei Skizzenpunkte erforderlich.",android.widget.Toast.LENGTH_SHORT).show();return;
+  }
+  String[] labels=new String[insert?pts.length()-1:pts.length()];
+  for(int i=0;i<labels.length;i++)labels[i]=insert?"Zwischen Punkt "+(i+1)+" und "+(i+2):"Punkt "+(i+1);
+  new android.app.AlertDialog.Builder(getContext()).setTitle(insert?"Abschnitt wählen":"Punkt entfernen")
+   .setItems(labels,(d,index)->{
+    try{
+     if(row.optJSONArray("points")!=pts)return;
+     JSONArray next=new JSONArray();
+     for(int i=0;i<pts.length();i++){
+      if(!insert&&i==index)continue;
+      JSONArray p=pts.getJSONArray(i);next.put(p);
+      if(insert&&i==index){
+       JSONArray q=pts.getJSONArray(i+1);
+       next.put(new JSONArray().put((p.getDouble(0)+q.getDouble(0))/2).put((p.getDouble(1)+q.getDouble(1))/2));
+      }
+     }
+     if(!row.has("originalPoints"))row.put("originalPoints",new JSONArray(pts.toString()));
+     row.put("points",next);row.put("manuallyEdited",true);
+     if(changed!=null)changed.run();invalidate();
+    }catch(JSONException ex){android.widget.Toast.makeText(getContext(),"Änderung fehlgeschlagen",android.widget.Toast.LENGTH_SHORT).show();}
+   }).setNegativeButton("Abbrechen",null).show();
+ }
  private void renameArUtility(JSONObject row){
   android.widget.EditText input=new android.widget.EditText(getContext());
   input.setSingleLine(true);input.setText(row.optString("name"));input.selectAll();
