@@ -113,6 +113,29 @@ public class MainActivity extends Activity {
    }catch(Exception e){deleteSharedPreferences("project_"+id);for(java.io.File f:created)f.delete();runOnUiThread(()->{if(!isDestroyed())notice("Import fehlgeschlagen. Sicherung prüfen.");});}
   },"project-restore").start();
  }
+ static boolean isArBackupKey(String key){
+  return java.util.Arrays.asList("arDraftV1","arTrenchSectionsV1","arControlHistoryV1","arInventorySnapshotsV1","arCoverObservationsV1").contains(key)
+   ||key.matches("arReferencePhoto:[A-Za-z0-9_-]{1,80}")||key.matches("arSectionCorrection:[A-Za-z0-9_-]{1,323}");
+ }
+ static void validateArBackupValue(String key,String value)throws Exception{
+  if(key.equals("arDraftV1")){new ArMeasure().restoreDraft(new org.json.JSONObject(value));return;}
+  if(key.startsWith("arReferencePhoto:")){
+   if(value.length()>1400000)throw new java.io.IOException("AR-Referenzfoto zu groß");
+   byte[] bytes=android.util.Base64.decode(value,android.util.Base64.NO_WRAP);
+   if(bytes.length==0||bytes.length>1024*1024)throw new java.io.IOException("Ungültiges AR-Referenzfoto");
+   return;
+  }
+  if(key.startsWith("arSectionCorrection:")){new org.json.JSONObject(value);return;}
+  org.json.JSONArray rows=new org.json.JSONArray(value);
+  if(key.equals("arInventorySnapshotsV1")){
+   for(int j=0;j<rows.length();j++){
+    org.json.JSONObject row=rows.getJSONObject(j);
+    row.getLong("time");new ArMeasure().restoreDraft(row.getJSONObject("draft"));
+    org.json.JSONObject photos=row.optJSONObject("referencePhotos");
+    if(photos!=null){java.util.Iterator<String> ids=photos.keys();while(ids.hasNext()){String id=ids.next();String photoKey="arReferencePhoto:"+id;if(!isArBackupKey(photoKey))throw new java.io.IOException("Ungültige Referenz-ID");validateArBackupValue(photoKey,photos.getString(id));}}
+   }
+  }
+ }
  String readProjectBackup(java.io.InputStream input,String id,java.util.List<java.io.File> created)throws Exception{
   java.util.Map<String,String> photos=new java.util.HashMap<>();
   org.json.JSONObject manifest=null;
@@ -148,9 +171,11 @@ public class MainActivity extends Activity {
   java.util.Iterator<String> keys=fields.keys();String name="Importiertes Projekt";java.util.Set<String> used=new java.util.HashSet<>();
   while(keys.hasNext()){
    String key=keys.next();org.json.JSONObject field=fields.getJSONObject(key);String type=field.getString("type");Object value=field.get("value");
-   if(strings.contains(key)&&type.equals("String")&&value instanceof String){
+   if((strings.contains(key)||isArBackupKey(key))&&type.equals("String")&&value instanceof String){
     String v=(String)value;
-    if(key.equals("importedGpsReference")){
+    if(isArBackupKey(key)){
+     validateArBackupValue(key,v);
+    }else if(key.equals("importedGpsReference")){
      org.json.JSONArray rows=new org.json.JSONArray(v);if(rows.length()<2||rows.length()>10000)throw new java.io.IOException("Ungültige GPX-Punktanzahl");
      for(int j=0;j<rows.length();j++){org.json.JSONObject row=rows.getJSONObject(j);double lat=row.getDouble("lat"),lon=row.getDouble("lon");if(!Double.isFinite(lat)||!Double.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)throw new java.io.IOException("Ungültige GPX-Referenz");}
     }else if(key.equals("independentGpsTrack")){
