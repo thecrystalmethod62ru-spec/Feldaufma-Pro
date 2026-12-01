@@ -609,8 +609,7 @@ public final class ArMeasureActivity extends Activity {
                 double a=((p[2].x-p[0].x)*dx+(p[2].z-p[0].z)*dz)/n*scale;
                 double b=((p[3].x-p[0].x)*dx+(p[3].z-p[0].z)*dz)/n*scale;
                 double[] x={0,top,b,a},y={p[0].y,p[1].y,p[3].y,p[2].y};
-                double area=0;for(int i=0;i<4;i++){int j=(i+1)%4;area+=x[i]*(y[j]-y[0])-x[j]*(y[i]-y[0]);}
-                double selectedArea=Math.abs(area)/2;
+                double selectedArea=ArTrenchMath.area(x,y);
                 double source=0;
                 try{
                     String key=p[0].id+"_"+p[1].id+"_"+p[2].id+"_"+p[3].id;
@@ -633,7 +632,7 @@ public final class ArMeasureActivity extends Activity {
                 if(i>0){
                     double[] previous=sections.get(i-1);
                     double distance=Math.hypot(current[0]-previous[0],current[1]-previous[1])*m.scale();
-                    double volume=distance*(current[2]+previous[2])/2;
+                    double volume=ArTrenchMath.volume(distance,current[2],previous[2]);
                     length+=distance;total+=volume;
                     report.append(String.format(Locale.GERMANY,"  Q%d–Q%d: %.3f m | %.3f m³\n",i,i+1,distance,volume));
                 }
