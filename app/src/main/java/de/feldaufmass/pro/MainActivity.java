@@ -7988,10 +7988,13 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    ArMeasure.Point p=fitting.position;
    minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minZ=Math.min(minZ,p.z);maxZ=Math.max(maxZ,p.z);
   }
+  if(fittingDraft!=null)for(ArMeasure.UtilityLine line:fittingDraft.utilities())if(line.vertices.size()>=2)for(ArMeasure.Point p:line.vertices){
+   minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minZ=Math.min(minZ,p.z);maxZ=Math.max(maxZ,p.z);
+  }
   double span=Math.max(maxX-minX,maxZ-minZ);
   if(!Double.isFinite(total)||!Double.isFinite(span)||span<=0)return;
   RouteSketch route=new RouteSketch(this,routeData());
-  if(!route.vertices.isEmpty()||!route.singleObjects.isEmpty()){notice("AR-Import vorerst nur in eine leere Trasse möglich. Bestehende Daten bleiben unverändert.");return;}
+  if(!route.vertices.isEmpty()||!route.singleObjects.isEmpty()||route.arUtilitySketch.length()>0){notice("AR-Import vorerst nur in eine leere Trasse möglich. Bestehende Daten bleiben unverändert.");return;}
   String original=route.encode();
   for(int i=0;i<xyz.length;i+=3){
    float x=(float)(.5+(xyz[i]-(minX+maxX)/2)*.8/span),y=(float)(.5+(xyz[i+2]-(minZ+maxZ)/2)*.8/span);
@@ -8005,6 +8008,19 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    String name=arObjectNames!=null&&i/3<arObjectNames.length&&arObjectNames[i/3]!=null&&!arObjectNames[i/3].trim().isEmpty()?arObjectNames[i/3]:"Objektpunkt "+(i/3+1);
    route.singleObjects.add(new RouteSketch.SingleObject(new android.graphics.PointF(x,y),name));
   }
+  int importedLines=0;
+  if(fittingDraft!=null)try{
+   for(ArMeasure.UtilityLine line:fittingDraft.utilities()){
+    if(line.vertices.size()<2)continue;
+    org.json.JSONArray points=new org.json.JSONArray(),raw=new org.json.JSONArray();
+    for(ArMeasure.Point p:line.vertices){
+     points.put(new org.json.JSONArray().put(.5+(p.x-(minX+maxX)/2)*.8/span).put(.5+(p.z-(minZ+maxZ)/2)*.8/span));
+     raw.put(new org.json.JSONObject().put("id",p.id).put("x",p.x).put("y",p.y).put("z",p.z));
+    }
+    route.addArUtilitySketch(new org.json.JSONObject().put("id",line.id).put("kind",line.kind).put("name",line.name).put("catalogKey",line.catalogKey).put("points",points).put("raw",raw).put("scale",scale).put("source","AR-Oberflächenmessung"));
+    importedLines++;
+   }
+  }catch(org.json.JSONException ex){notice("AR-Leitungsimport fehlgeschlagen. Keine Daten übernommen.");return;}
   int importedFittings=0;
   if(fittingDraft!=null)for(ArMeasure.UtilityFitting fitting:fittingDraft.fittings()){
    ArMeasure.Point p=fitting.position;
@@ -8014,10 +8030,11 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   }
   final String importProject=activeProject;
   String utilityHint=importedFittings==0?"":String.format(java.util.Locale.GERMANY,"\n\n%d AR-Verbindungen als vorläufige Skizzenobjekte (ohne Mengenübernahme).",importedFittings);
+  utilityHint+=String.format(java.util.Locale.GERMANY,"\n\n%d AR-Leitungen als vorläufige Skizzenlinien (ohne Mengenübernahme).",importedLines);
   try{
    ArMeasure draft=new ArDraftStore(this,importProject).load();
    if(draft!=null&&(!draft.utilities().isEmpty()||!draft.fittings().isEmpty()))
-    utilityHint+=String.format(java.util.Locale.GERMANY,"\n\n%d Leitungen und %d Verbindungen bleiben mit ihren Originaldaten im AR-Entwurf. Leitungsgeometrie wird noch nicht übernommen.",draft.utilities().size(),draft.fittings().size());
+    utilityHint+=String.format(java.util.Locale.GERMANY,"\n\n%d Leitungen und %d Verbindungen bleiben mit ihren Originaldaten im AR-Entwurf. Unvollständige Leitungen bleiben ausschließlich im Entwurf.",draft.utilities().size(),draft.fittings().size());
   }catch(Exception ex){utilityHint+="\n\nAR-Leitungsentwurf konnte nicht geprüft werden.";}
   new android.app.AlertDialog.Builder(this).setTitle("AR-Trasse übernehmen (Beta)")
    .setMessage(String.format(java.util.Locale.GERMANY,"%d Punkte · %.2f m. Vorläufige AR-Schätzung, keine geografische Ausrichtung. Trassen- und Objektpunkte werden übernommen; Hilfspunkte bleiben ausgeschlossen.",xyz.length/3,total)+utilityHint)
