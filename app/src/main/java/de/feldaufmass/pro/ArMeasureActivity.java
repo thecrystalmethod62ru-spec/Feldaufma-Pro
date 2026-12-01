@@ -1390,8 +1390,21 @@ public final class ArMeasureActivity extends Activity {
                 objectProjected=project(frame,m,m.objects());
                 referenceProjected=project(frame,m,m.references());
                 ArMeasure.Point target=stakeTarget;
-                if(draftBlocked||m.isInterrupted()||target==null||!containsPoint(m,target))stakeProjected=new float[0];
-                else stakeProjected=project(frame,m,java.util.Collections.singletonList(target));
+                String stakeHint="";
+                if(draftBlocked||m.isInterrupted()||target==null||!containsPoint(m,target)||frame.getCamera().getTrackingState()!=TrackingState.TRACKING)stakeProjected=new float[0];
+                else{
+                    stakeProjected=project(frame,m,java.util.Collections.singletonList(target));
+                    ArMeasure.Point live=controller.cameraPoint(target);
+                    float[] local=frame.getCamera().getPose().inverse().transformPoint(new float[]{(float)live.x,(float)live.y,(float)live.z});
+                    double distance=Math.sqrt((double)local[0]*local[0]+(double)local[1]*local[1]+(double)local[2]*local[2]);
+                    double bearing=Math.toDegrees(Math.atan2(local[0],-local[2]));
+                    if(Double.isFinite(distance)&&Double.isFinite(bearing)){
+                        String direction=Math.abs(bearing)>150?"Umdrehen":bearing>12?"Nach rechts drehen":bearing< -12?"Nach links drehen":"Geradeaus ausrichten";
+                        if(Float.isFinite(stakeProjected[0])&&Float.isFinite(stakeProjected[1]))direction="Ziel im Bild";
+                        else if(Math.abs(bearing)<=12)direction=local[1]>0?"Kamera nach oben richten":"Kamera nach unten richten";
+                        stakeHint=String.format(Locale.GERMANY," | Absteckziel: ca. %.1f m (räumlich, roh) · %s",distance,direction);
+                    }
+                }
                 java.util.ArrayList<UtilityOverlay> lines=new java.util.ArrayList<>();
                 if(!draftBlocked&&!m.isInterrupted())for(ArMeasure.UtilityLine line:m.utilities())lines.add(new UtilityOverlay(line,project(frame,m,line.vertices)));
                 utilityOverlays=java.util.Collections.unmodifiableList(lines);
@@ -1428,6 +1441,7 @@ public final class ArMeasureActivity extends Activity {
                 if(draftBlocked)message=registrationMessage.isEmpty()?"Gespeicherter Entwurf geschützt – Fortsetzen oder Neu":registrationMessage;
                 if(draftSaveFailed)message+=" | Speichern fehlgeschlagen";
                 else if(!draftBlocked&&!lastSavedDraft.isEmpty())message+=" | Gespeichert";
+                if(!draftBlocked)message+=stakeHint;
                 final String displayMessage=message;
                 if(!message.equals(previous)){previous=message;runOnUiThread(()->status.setText(displayMessage));}
                 if(accept&&!pointDecisionPending&&!draftBlocked){
