@@ -1559,7 +1559,7 @@ public class MainActivity extends Activity {
   tools.removeAllViews();
   Button selectTool=new Button(this),drawTool=new Button(this),editTool=new Button(this),buildTool=new Button(this),docsTool=new Button(this),assistantTool=new Button(this);
   Button[] modeTools={selectTool,drawTool,editTool,measureList};
-  String[] modeLabels={"Auswählen","Zeichnen","Bearbeiten","Maße"},modeIcons={"cursor","pencil","nodes","measure"};
+  String[] modeLabels={"Auswählen","Zeichnen","Bearbeiten","Aufmaß"},modeIcons={"cursor","pencil","nodes","measure"};
   int[] modeValues={2,0,2,1};
   java.util.function.IntConsumer highlightTool=active->{for(int k=0;k<modeTools.length;k++){
    styleFramelessTool(modeTools[k],k==active);
@@ -2145,6 +2145,16 @@ public class MainActivity extends Activity {
   viewTabs.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{boolean wide=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;if(viewTabs.getLayoutParams().height!=dp(wide?44:54))normalizeViewTabs.run();});
   normalizeViewTabs.run();
   java.util.function.Consumer<Runnable> navigateSaved=destination->new android.app.AlertDialog.Builder(this).setTitle("Zeichnung speichern").setMessage("Zum Wechsel wird die aktuelle Zeichnung gespeichert.").setNegativeButton("Abbrechen",null).setPositiveButton("Speichern und öffnen",(dialog,which)->{if(!editor.isShowing())return;editor.getButton(-1).performClick();if(!editor.isShowing()){full.dismiss();new android.os.Handler(android.os.Looper.getMainLooper()).post(destination);}}).show();
+  measureList.setOnClickListener(v->{
+   android.app.AlertDialog menu=new android.app.AlertDialog.Builder(this).setTitle("Aufmaß")
+    .setItems(new String[]{"AR-Aufmaß (Beta)","Bluetooth-Laser","GPS-Aufmaß","Manuelles Aufmaß"},(d,i)->{
+     if(i==0){navigateSaved.accept(()->startActivityForResult(new android.content.Intent(this,ArMeasureActivity.class),7419));}
+     else if(i==1){showFullscreenMeasures(route);}
+     else if(i==2){showGpsTrackControls();}
+     else{route.cancelUtilityDrawing();route.selectionOnly=false;mode.setSelection(1);highlightTool.accept(3);showFullscreenMeasures(route);}
+    }).setNegativeButton("Schließen",null).create();
+   menu.show();
+  });
   longitudinalTab.setOnClickListener(v->navigateSaved.accept(()->showLongitudinalProfile()));
   projectFileTab.setOnClickListener(v->navigateSaved.accept(()->showPage(projectFilePage)));
   favoriteTool.setOnClickListener(v->CadPanels.choose(favoriteTool,"Favoriten",new String[]{"Verfüllung","Rohre","Kabel","Regelprofile"},true,false,index->{
