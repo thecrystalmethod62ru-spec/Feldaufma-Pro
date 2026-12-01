@@ -123,3 +123,13 @@ Android / Java, deutsche Oberfläche, Offline-first. Bestehendes schwarz-türkis
 - [ ] Geräte- und Feldtests über mehrere Tage, unterschiedliche Geräte und Entfernungen; Vergleich mit unabhängigen Kontrollmessungen; Fehlergrenzen dokumentieren.
 - [ ] Projektwechsel, Offline-Betrieb, Prozessabbruch, Sicherung und Wiederherstellung ohne Datenverlust prüfen.
 - [ ] Bestätigte Zeichnungsdaten, Regelprofil, Mengen und Export konsistent halten; keine ungeprüfte automatische Abrechnung.
+
+### Phase D – AR-Leitungsaufmaß und verdeckte Verbindungen (bestätigt)
+- [ ] Mehrere Rohre und Kabel unabhängig voneinander im AR-Koordinatenraum erfassen; vorhandene Kataloge und stabile Projektleitungs-IDs verwenden. Achse und sichtbare Oberfläche unterscheiden; Durchmesser aus Katalog, keine ungeprüfte automatische Erkennung.
+- [ ] Manuelle Punktaufnahme zuerst; halbautomatische Konturverfolgung und automatische Erkennung erst nach Feldtests.
+- [ ] Formstücke, Abzweige, Muffen, Schweiß-, Steck- und Flanschverbindungen mit stabiler ID, Leitung, Station, Lage, Tiefe, Typ, DN und optionalem Foto dokumentieren. Bestehende Montage- und Verbindungskataloge wiederverwenden.
+- [ ] Verdeckte Verbindung setzen: (1) Station/Abstand entlang bekannter Leitung, (2) AR-Oberflächenpunkt mit manuell angegebener Tiefe, (3) manuelle Zeichnungsposition, (4) Übernahme aus Bestandsplan mit Quellenangabe.
+- [ ] Herkunft und Status getrennt speichern: Gemessen, Abgeleitet, Vermutet. Keine unsichtbare Verbindung als direkt gemessen ausweisen; unbekannte Tiefe bleibt unbekannt. Nachträgliche Korrektur mit Herkunftsnachweis.
+- [ ] Gemessene Position türkis, abgeleitete gestrichelt gelb, vermutete gestrichelt grau; Legende auch in Exporten. AR kann nicht durch Erdreich sehen; keine Freigabe zur Ortung oder zum sicheren Aushub allein aus AR.
+- [ ] Synchronisierung mit Zeichnungsebene, Regelprofil, Längsschnitt, Mengen, Montage und AR-Bestandsansicht ohne Doppelzählung; Stückzahlen erst nach Bestätigung übernehmen.
+- [ ] Offline-Persistenz, Wiederregistrierung, Undo/Redo, Projektbackup und Feldprüfung; keine neuen Geräte voraussetzen.
