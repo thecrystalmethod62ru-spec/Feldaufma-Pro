@@ -53,11 +53,12 @@ final class ArDraftStore {
         return preferences.edit().remove("arSectionCorrection:"+sectionKey).commit();
     }
     org.json.JSONArray loadControlHistory() throws org.json.JSONException {return new org.json.JSONArray(preferences.getString("arControlHistoryV1","[]"));}
-    synchronized boolean appendControlHistory(double measured,double reference,String startId,String endId){
+    synchronized boolean appendControlHistory(ArMeasure measure,double measured,double reference,String startId,String endId){
         try{
             org.json.JSONArray rows=new org.json.JSONArray(preferences.getString("arControlHistoryV1","[]"));
             rows.put(new JSONObject().put("time",System.currentTimeMillis()).put("measured",measured).put("reference",reference).put("factor",reference/measured).put("startId",startId).put("endId",endId));
-            return preferences.edit().putString("arControlHistoryV1",rows.toString()).commit();
+            JSONObject draft=measure.draft().put("scale",ArMeasure.controlScale(measured,reference)).put("controlMeasured",measured).put("controlReference",reference);
+            return preferences.edit().putString(KEY,draft.toString()).putString("arControlHistoryV1",rows.toString()).commit();
         }catch(org.json.JSONException ex){return false;}
     }
     boolean clear(){
