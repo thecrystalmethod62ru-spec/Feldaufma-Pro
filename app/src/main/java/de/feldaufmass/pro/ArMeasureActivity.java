@@ -892,8 +892,7 @@ public final class ArMeasureActivity extends Activity {
         EditText[] fields=new EditText[5];
         org.json.JSONObject saved=null;try{saved=draftStore.loadSectionCorrection(key);}catch(Exception ex){Toast.makeText(this,"Korrektur nicht lesbar.",Toast.LENGTH_SHORT).show();return;}
         if(saved!=null&&Double.compare(saved.optDouble("scale",Double.NaN),scale)!=0){
-            saved=null;
-            Toast.makeText(this,"Maßstab geändert. Korrektur erneut prüfen.",Toast.LENGTH_LONG).show();
+            Toast.makeText(this,"Maßstab geändert. Gespeicherte manuelle Werte bleiben erhalten – vor erneutem Speichern prüfen.",Toast.LENGTH_LONG).show();
         }
         for(int i=0;i<5;i++){
             TextView label=new TextView(this);label.setText(names[i]+" · AR: "+String.format(Locale.GERMANY,"%.3f",raw[i]));form.addView(label);
