@@ -60,6 +60,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile boolean showExistingUtilities=true;
     private volatile ArMeasure.Point stakeTarget;
     private volatile float[] stakeProjected=new float[0];
+    private volatile double[] stakeGuidance=new double[0];
     private boolean installRequested;
     private volatile boolean active;
     private volatile boolean capture, undo, reset, accept;
@@ -147,6 +148,27 @@ public final class ArMeasureActivity extends Activity {
                     paint.setColor(0xff32d8ca);paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(3*td);
                     c.drawCircle(tx,ty,16*td,paint);
                     paint.setStyle(android.graphics.Paint.Style.FILL);c.drawText("Absteckziel – geschätzt",tx+18*td,ty,paint);
+                }
+                double[] guidance=stakeGuidance;
+                if(active&&!draftBlocked&&stakeTarget!=null&&guidance.length==3){
+                    float density=getResources().getDisplayMetrics().density;
+                    float cx=getWidth()/2f,cy=getHeight()/2f;
+                    paint.setColor(teal);paint.setStyle(android.graphics.Paint.Style.FILL);
+                    paint.setTextSize(15*getResources().getDisplayMetrics().scaledDensity);
+                    String distanceLabel=String.format(Locale.GERMANY,"Absteckziel: ca. %.1f m",guidance[0]);
+                    c.drawText(distanceLabel,Math.max(8*density,cx-paint.measureText(distanceLabel)/2),Math.max(22*density,cy-65*density),paint);
+                    if(target.length!=2||!Float.isFinite(target[0])||!Float.isFinite(target[1])){
+                        double bearing=guidance[1];
+                        float angle=Math.abs(bearing)>150?180:bearing>12?90:bearing< -12?-90:guidance[2]>0?0:180;
+                        c.save();c.translate(cx,cy-34*density);c.rotate(angle);
+                        android.graphics.Path arrow=new android.graphics.Path();
+                        arrow.moveTo(0,-14*density);arrow.lineTo(10*density,5*density);arrow.lineTo(3*density,2*density);arrow.lineTo(3*density,14*density);arrow.lineTo(-3*density,14*density);arrow.lineTo(-3*density,2*density);arrow.lineTo(-10*density,5*density);arrow.close();
+                        c.drawPath(arrow,paint);c.restore();
+                    }else if(guidance[0]<=0.5){
+                        String near="Zielnähe – Lage prüfen";
+                        c.drawText(near,Math.max(8*density,cx-paint.measureText(near)/2),cy+55*density,paint);
+                    }
+                    paint.setTextSize(13*getResources().getDisplayMetrics().scaledDensity);
                 }
                 float x=getWidth()/2f,y=getHeight()/2f,r=18*getResources().getDisplayMetrics().density;
                 paint.setColor(teal);paint.setStyle(android.graphics.Paint.Style.STROKE);
@@ -312,7 +334,7 @@ public final class ArMeasureActivity extends Activity {
                 if(!active||isFinishing()||draftBlocked)return;
                 new android.app.AlertDialog.Builder(this).setTitle("AR-Absteckung (Beta)")
                     .setItems(names.toArray(new String[0]),(d,w)->stakeTarget=points.get(w))
-                    .setNeutralButton("Ziel entfernen",(d,w)->{stakeTarget=null;stakeProjected=new float[0];})
+                    .setNeutralButton("Ziel entfernen",(d,w)->{stakeTarget=null;stakeProjected=new float[0];stakeGuidance=new double[0];})
                     .setNegativeButton("Schließen",null).show();
             });
         });
@@ -1391,6 +1413,7 @@ public final class ArMeasureActivity extends Activity {
                 referenceProjected=project(frame,m,m.references());
                 ArMeasure.Point target=stakeTarget;
                 String stakeHint="";
+                stakeGuidance=new double[0];
                 if(draftBlocked||m.isInterrupted()||target==null||!containsPoint(m,target)||frame.getCamera().getTrackingState()!=TrackingState.TRACKING)stakeProjected=new float[0];
                 else{
                     stakeProjected=project(frame,m,java.util.Collections.singletonList(target));
@@ -1399,6 +1422,7 @@ public final class ArMeasureActivity extends Activity {
                     double distance=Math.sqrt((double)local[0]*local[0]+(double)local[1]*local[1]+(double)local[2]*local[2]);
                     double bearing=Math.toDegrees(Math.atan2(local[0],-local[2]));
                     if(Double.isFinite(distance)&&Double.isFinite(bearing)){
+                        stakeGuidance=new double[]{distance,bearing,local[1]};
                         String direction=Math.abs(bearing)>150?"Umdrehen":bearing>12?"Nach rechts drehen":bearing< -12?"Nach links drehen":"Geradeaus ausrichten";
                         if(Float.isFinite(stakeProjected[0])&&Float.isFinite(stakeProjected[1]))direction="Ziel im Bild";
                         else if(Math.abs(bearing)<=12)direction=local[1]>0?"Kamera nach oben richten":"Kamera nach unten richten";
