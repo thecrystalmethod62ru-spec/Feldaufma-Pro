@@ -86,6 +86,7 @@ final class RouteSketch extends View {
     if(!arEditingLine.has("originalPoints"))arEditingLine.put("originalPoints",new JSONArray(pts.toString()));
     pts.put(arDraggingPoint,new JSONArray().put((double)clamp(arDragPreview.x)).put((double)clamp(arDragPreview.y)));
     arEditingLine.put("manuallyEdited",true);
+    flagArFittingsForReview(arEditingLine);
    }catch(JSONException ex){android.widget.Toast.makeText(getContext(),"Änderung fehlgeschlagen",android.widget.Toast.LENGTH_SHORT).show();moved=false;}
    arDraggingPoint=-1;arDragPreview=null;arEditingLine=null;
    if(moved&&changed!=null)changed.run();invalidate();return true;
@@ -132,6 +133,17 @@ final class RouteSketch extends View {
   return true;
  }
 
+ private void flagArFittingsForReview(JSONObject line)throws JSONException{
+  String id=line.optString("id","");
+  if(id.isEmpty())return;
+  for(SingleObject object:singleObjects){
+   JSONObject fitting=object.arFitting;
+   if(fitting!=null&&id.equals(fitting.optString("lineId"))){
+    // Never move a physical observation merely because a schematic line changed.
+    fitting.put("geometryReviewRequired",true);
+   }
+  }
+ }
  private void editArGeometry(JSONObject row){
   new android.app.AlertDialog.Builder(getContext()).setTitle("AR-Skizzengeometrie")
    .setItems(new String[]{"Punkt verschieben","Zwischenpunkt ergänzen","Punkt entfernen","Originalgeometrie wiederherstellen"},(d,w)->{
@@ -147,6 +159,7 @@ final class RouteSketch extends View {
        try{
         row.put("points",new JSONArray(original.toString()));
         row.remove("manuallyEdited");row.remove("originalPoints");
+        flagArFittingsForReview(row);
         if(changed!=null)changed.run();invalidate();
        }catch(JSONException ex){android.widget.Toast.makeText(getContext(),"Wiederherstellung fehlgeschlagen",android.widget.Toast.LENGTH_SHORT).show();}
       }).show();
@@ -176,6 +189,7 @@ final class RouteSketch extends View {
      }
      if(!row.has("originalPoints"))row.put("originalPoints",new JSONArray(pts.toString()));
      row.put("points",next);row.put("manuallyEdited",true);
+     flagArFittingsForReview(row);
      if(changed!=null)changed.run();invalidate();
     }catch(JSONException ex){android.widget.Toast.makeText(getContext(),"Änderung fehlgeschlagen",android.widget.Toast.LENGTH_SHORT).show();}
    }).setNegativeButton("Abbrechen",null).show();
@@ -1537,7 +1551,9 @@ final class RouteSketch extends View {
   if(layerVisible(LAYER_OBJECTS))for(SingleObject o:singleObjects){
    float x=left()+scale()*o.point.x,y=top()+scale()*o.point.y;
    paint.setColor(darkPalette()?0xffffb267:0xff884208);paint.setTextSize(13*density);
-   c.drawCircle(x,y,5*density,paint);c.drawText(o.type,x+8*density,y-7*density,paint);
+   c.drawCircle(x,y,5*density,paint);
+   boolean review=o.arFitting!=null&&o.arFitting.optBoolean("geometryReviewRequired",false);
+   c.drawText(o.type+(review?" · Lage prüfen":""),x+8*density,y-7*density,paint);
   }
   drawIndependentGpsTrack(c,density);
   drawImportedGpsReference(c,density);
