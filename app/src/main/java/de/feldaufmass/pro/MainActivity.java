@@ -6747,6 +6747,7 @@ public class MainActivity extends Activity {
     if(route.hasUnresolvedStationedUtilities())basic+="\nLeitungsstationierung prüfen – Mengen unvollständig";
    }
   }catch(Exception ex){basic+="\nLeitungsschutzmengen nicht verfügbar.";}
+  try{basic+=ArUtilityQuantities.report(new ArDraftStore(this,activeProject).load());}catch(Exception ex){basic+="\nAR-Leitungsmengen nicht verfügbar – Entwurf prüfen.";}
   result.setText(basic+routeLengthWarning(measured)+(overlap.isEmpty()?"":"\n"+overlap));
   if(shoringQuantities!=null)shoringQuantities.setText(shoringReport());
  }
