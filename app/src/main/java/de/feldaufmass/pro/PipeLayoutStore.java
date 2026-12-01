@@ -50,6 +50,11 @@ public final class PipeLayoutStore {
     private void saveSectionWithSurfaces(double from,double to,double width,double depth,List<PipeLayout.Pipe> pipes,JSONArray surfaces,Double angle) throws JSONException {
         saveSectionInternal(from,to,width,depth,pipes,surfaces,angle,null);
     }
+    /** Persist independent outer slopes through the existing geometry codec, including single-sole profiles. */
+    void saveSectionWithIndependentSlopes(double from,double to,SteppedTrenchGeometry geometry,List<PipeLayout.Pipe> pipes,JSONArray surfaces) throws JSONException {
+        if(geometry==null||geometry.soles.size()!=1)throw new IllegalArgumentException("Genau eine Grabensohle erforderlich");
+        saveSectionInternal(from,to,geometry.bottomWidth(),geometry.maxDepth(),pipes,surfaces,null,geometry);
+    }
     void saveSteppedSection(double from,double to,SteppedTrenchGeometry geometry,List<PipeLayout.Pipe> pipes) throws JSONException {
         saveSectionInternal(from,to,geometry.bottomWidth(),geometry.maxDepth(),pipes,null,null,geometry);
     }
