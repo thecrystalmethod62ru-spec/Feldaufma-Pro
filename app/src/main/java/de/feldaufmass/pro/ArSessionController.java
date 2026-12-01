@@ -60,26 +60,37 @@ final class ArSessionController implements AutoCloseable {
                 && measure.hasObservations()) measure.trackingLost();
         return frame;
     }
-    boolean capture(Frame frame,float x,float y) { return capture(frame,x,y,false); }
-    boolean capture(Frame frame,float x,float y,boolean helper) {
-        if (!resumed || measure.isInterrupted()
-                || frame.getCamera().getTrackingState()!=TrackingState.TRACKING) return false;
+    private ArRegistration registration;
+    /** Capture control observations without mutating saved project geometry. */
+    ArMeasure.Point observe(Frame frame,float x,float y) {
+        if (!resumed || frame.getCamera().getTrackingState()!=TrackingState.TRACKING) return null;
         for (HitResult hit : frame.hitTest(x,y)) {
             Trackable t=hit.getTrackable();
             if (t.getTrackingState()!=TrackingState.TRACKING) continue;
             if (t instanceof Plane && !((Plane)t).isPoseInPolygon(hit.getHitPose())) continue;
             if (!(t instanceof Plane) && !(t instanceof DepthPoint)) continue;
             Pose p=hit.getHitPose();
-            ArMeasure.Point point=new ArMeasure.Point(p.tx(),p.ty(),p.tz());
-            if(helper) measure.addHelper(point,true); else measure.add(point,true);
-            return true;
+            return new ArMeasure.Point(p.tx(),p.ty(),p.tz());
         }
-        return false;
+        return null;
     }
+    boolean capture(Frame frame,float x,float y) { return capture(frame,x,y,false); }
+    boolean capture(Frame frame,float x,float y,boolean helper) {
+        if(measure.isInterrupted())return false;
+        ArMeasure.Point point=observe(frame,x,y);
+        if(point==null)return false;
+        if(registration!=null)point=registration.map(point);
+        if(helper)measure.addHelper(point,true);else measure.add(point,true);
+        return true;
+    }
+    ArMeasure.Point cameraPoint(ArMeasure.Point saved){
+        return registration==null?saved:registration.inverse(saved);
+    }
+    void resetMeasurement(){registration=null;measure.reset();}
     ArMeasure measurement() { return measure; }
     @Override public void close() {
         pause();
         if (session!=null) { session.close(); session=null; }
-        measure.reset();
+        resetMeasurement();
     }
 }
