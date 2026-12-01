@@ -116,6 +116,45 @@ final class ArMeasure {
         for(int i=1;i<points.size();i++) sum+=points.get(i-1).spatialTo(points.get(i));
         return sum;
     }
+    /** Versioned draft containing raw coordinates and calibration, independent of ARCore session. */
+    org.json.JSONObject draft() throws org.json.JSONException {
+        org.json.JSONObject out=new org.json.JSONObject();
+        out.put("version",1);out.put("scale",scale);out.put("controlMeasured",controlMeasured);out.put("controlReference",controlReference);
+        for(PointType type:PointType.values()){
+            org.json.JSONArray rows=new org.json.JSONArray();
+            for(Point p:listFor(type)){
+                org.json.JSONObject row=new org.json.JSONObject();
+                row.put("x",p.x);row.put("y",p.y);row.put("z",p.z);
+                if(names.containsKey(p))row.put("name",names.get(p));
+                rows.put(row);
+            }
+            out.put(type.name(),rows);
+        }
+        return out;
+    }
+    /** Restore only into a disconnected state. New observations require registration. */
+    void restoreDraft(org.json.JSONObject in) throws org.json.JSONException {
+        if(in.getInt("version")!=1)throw new org.json.JSONException("Unbekannte AR-Entwurfsversion");
+        double savedScale=in.getDouble("scale"), measured=in.getDouble("controlMeasured"), reference=in.getDouble("controlReference");
+        if(!Double.isFinite(savedScale)||savedScale<=0||!Double.isFinite(measured)||!Double.isFinite(reference)
+                ||measured<0||reference<0||(measured==0)!=(reference==0)
+                ||(measured==0&&savedScale!=1)||(measured>0&&Math.abs(savedScale-controlScale(measured,reference))>1e-9))
+            throw new org.json.JSONException("Ungültiges Kontrollmaß");
+        ArMeasure parsed=new ArMeasure();
+        for(PointType type:PointType.values()){
+            org.json.JSONArray rows=in.getJSONArray(type.name());
+            for(int i=0;i<rows.length();i++){
+                org.json.JSONObject row=rows.getJSONObject(i);
+                Point p=new Point(row.getDouble("x"),row.getDouble("y"),row.getDouble("z"));
+                parsed.listFor(type).add(p);
+                String name=row.optString("name","");
+                if(!name.isEmpty())parsed.names.put(p,name);
+            }
+        }
+        reset();points.addAll(parsed.points);helpers.addAll(parsed.helpers);objects.addAll(parsed.objects);names.putAll(parsed.names);
+        scale=savedScale;controlMeasured=measured;controlReference=reference;
+        interrupted=hasObservations();
+    }
     /** Horizontal scale only; never silently correct elevation or raw observations. */
     static double controlScale(double measured, double reference) {
         if (!Double.isFinite(measured) || !Double.isFinite(reference) || measured<=0 || reference<=0)
