@@ -116,6 +116,7 @@ public final class ArMeasureActivity extends Activity {
         addButton(registrationRow,"Fortsetzen",()->beginRegistration());
         addButton(registrationRow,"Referenzpunkte",()->showReferenceList());
         addButton(registrationRow,"Höhenmessung",()->heightDialog());
+        addButton(registrationRow,"Fläche",()->areaDialog());
         addButton(bar,"Neu",()->new android.app.AlertDialog.Builder(this).setTitle("Neues AR-Aufmaß?").setMessage("Der gespeicherte AR-Entwurf wird gelöscht. Die Projektzeichnung bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Neu",(d,w)->{if(draftStore.clear()){draftBlocked=false;lastSavedDraft="";reset=true;}else Toast.makeText(this,"Entwurf konnte nicht gelöscht werden.",Toast.LENGTH_LONG).show();}).show());
         root.addView(bar);
         LinearLayout helpers=new LinearLayout(this);
@@ -453,6 +454,48 @@ public final class ArMeasureActivity extends Activity {
                     }).setNegativeButton("Abbrechen",null).show();
             });
         });
+    }
+    private void areaDialog(){
+        if(!active||draftBlocked)return;
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();
+            if(m.isInterrupted())return;
+            java.util.ArrayList<ArMeasure.Point> pts=new java.util.ArrayList<>();
+            java.util.ArrayList<String> labels=new java.util.ArrayList<>();
+            String[] prefixes={"P","H","O","R"};
+            for(ArMeasure.PointType type:ArMeasure.PointType.values()){
+                java.util.List<ArMeasure.Point> list=pointList(m,type);
+                for(int i=0;i<list.size();i++){pts.add(list.get(i));labels.add(m.name(list.get(i),prefixes[type.ordinal()]+(i+1)));}
+            }
+            runOnUiThread(()->{
+                if(!active||isFinishing()||draftBlocked)return;
+                if(pts.size()<3){Toast.makeText(this,"Mindestens drei Eckpunkte erforderlich.",Toast.LENGTH_SHORT).show();return;}
+                chooseAreaCorner(pts,labels,new java.util.ArrayList<Integer>());
+            });
+        });
+    }
+    private void chooseAreaCorner(java.util.List<ArMeasure.Point> pts,java.util.List<String> labels,java.util.ArrayList<Integer> selected){
+        if(!active||draftBlocked||isFinishing())return;
+        java.util.ArrayList<Integer> indices=new java.util.ArrayList<>();
+        java.util.ArrayList<String> options=new java.util.ArrayList<>();
+        for(int i=0;i<pts.size();i++)if(!selected.contains(i)){indices.add(i);options.add(labels.get(i));}
+        android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(this)
+            .setTitle("Fläche – Eckpunkt "+(selected.size()+1))
+            .setItems(options.toArray(new String[0]),(d,w)->{selected.add(indices.get(w));chooseAreaCorner(pts,labels,selected);})
+            .setNegativeButton("Abbrechen",null);
+        if(!selected.isEmpty())dialog.setNeutralButton("Letzten zurück",(d,w)->{selected.remove(selected.size()-1);chooseAreaCorner(pts,labels,selected);});
+        if(selected.size()>=3)dialog.setPositiveButton("Fläche schließen",(d,w)->surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();
+            if(m.isInterrupted()||draftBlocked)return;
+            java.util.ArrayList<ArMeasure.Point> polygon=new java.util.ArrayList<>();
+            for(int index:selected){ArMeasure.Point p=pts.get(index);if(!containsPoint(m,p))return;polygon.add(p);}
+            try{
+                double[] result=ArArea.compute(polygon,m.scale());
+                String report=String.format(Locale.GERMANY,"Eckpunkte: %d\nGrundfläche: %.3f m²\nUmfang: %.3f m\n\nHorizontale Projektion, keine geneigte Oberfläche. AR-Schätzung – Genauigkeit ungeprüft.",polygon.size(),result[0],result[1]);
+                runOnUiThread(()->{if(active&&!isFinishing()&&!draftBlocked)new android.app.AlertDialog.Builder(this).setTitle("Flächenmessung (Beta)").setMessage(report).setPositiveButton("Schließen",null).show();});
+            }catch(IllegalArgumentException ex){runOnUiThread(()->{if(active) new android.app.AlertDialog.Builder(this).setMessage(ex.getMessage()).setPositiveButton("Eckpunkte prüfen",(a,b)->chooseAreaCorner(pts,labels,selected)).show();});}
+        }));
+        dialog.show();
     }
     private void heightDialog(){
         if(!active||draftBlocked)return;
