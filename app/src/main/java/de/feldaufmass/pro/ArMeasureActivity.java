@@ -23,6 +23,7 @@ public final class ArMeasureActivity extends Activity {
     private ArDraftStore draftStore;
     private volatile boolean draftBlocked;
     private String lastSavedDraft="";
+    private volatile boolean draftSaveFailed;
     private volatile double insertionTolerance=0.30;
     private volatile String[] routeNames=new String[0],helperNames=new String[0],objectNames=new String[0];
     private volatile boolean showHelpers=true;
@@ -34,7 +35,7 @@ public final class ArMeasureActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         String projectId=getIntent().getStringExtra("ar_project_id");
-        if(projectId==null||projectId.isEmpty()){finish();return;}
+        if(projectId==null||projectId.isEmpty()){Toast.makeText(this,"Projekt fehlt.",Toast.LENGTH_LONG).show();finish();return;}
         draftStore=new ArDraftStore(this,projectId);
         draftBlocked=draftStore.exists();
         LinearLayout root=new LinearLayout(this);
@@ -119,9 +120,9 @@ public final class ArMeasureActivity extends Activity {
         try{
             String json=m.draft().toString();
             if(json.equals(lastSavedDraft))return;
-            if(draftStore.save(m))lastSavedDraft=json;
+            if(draftStore.save(m)){lastSavedDraft=json;draftSaveFailed=false;}
             else throw new java.io.IOException("Speichern fehlgeschlagen");
-        }catch(Exception e){android.util.Log.w("Feldaufmass","AR-Entwurf konnte nicht gespeichert werden",e);}
+        }catch(Exception e){draftSaveFailed=true;android.util.Log.w("Feldaufmass","AR-Entwurf konnte nicht gespeichert werden",e);}
     }
     private void insertionToleranceDialog(){
         EditText input=new EditText(this);
@@ -325,6 +326,7 @@ public final class ArMeasureActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
+        if(isFinishing()||surface==null)return;
         if (!ArSessionController.hasCameraPermission(this)) {
             requestPermissions(new String[]{android.Manifest.permission.CAMERA},7); return;
         }
@@ -411,7 +413,13 @@ public final class ArMeasureActivity extends Activity {
                 }}
                 hitFailed=android.os.SystemClock.elapsedRealtime()<hitWarningUntil;
                 if(helperCapture&&!pointDecisionPending){helperCapture=false;if(!draftBlocked&&!controller.capture(frame,width/2f,height/2f,true))hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}
-                if(!draftBlocked&&!pointDecisionPending&&m.hasObservations())saveDraftIfChanged(m);
+                if(!draftBlocked&&!pointDecisionPending){
+                    if(m.hasObservations())saveDraftIfChanged(m);
+                    else if(!lastSavedDraft.isEmpty()){
+                        if(draftStore.clear()){lastSavedDraft="";draftSaveFailed=false;}
+                        else draftSaveFailed=true;
+                    }
+                }
                 routeNames=labels(m,m.points(),"P");helperNames=labels(m,m.helpers(),"H");objectNames=labels(m,m.objects(),"O");
                 projected=project(frame,m,m.points());
                 helperProjected=project(frame,m,m.helpers());
@@ -420,6 +428,8 @@ public final class ArMeasureActivity extends Activity {
                 String message=String.format(Locale.GERMANY,"AR-Aufmaß (Beta) | %d Punkte | %.2f m | %s",m.points().size(),m.horizontalLength(),m.isInterrupted()?"Tracking verloren – Neu":hitFailed?"Keine Fläche erkannt":frame.getCamera().getTrackingState()==TrackingState.TRACKING?"Tracking aktiv":"Tracking wartet");
                 if(m.scale()!=1)message+=String.format(Locale.GERMANY," | Korr.: %.2f m",m.correctedHorizontalLength());
                 if(draftBlocked)message="Gespeicherter Entwurf geschützt – Neu oder später fortsetzen";
+                else if(draftSaveFailed)message+=" | Speichern fehlgeschlagen";
+                else if(!lastSavedDraft.isEmpty())message+=" | Gespeichert";
                 final String displayMessage=message;
                 if(!message.equals(previous)){previous=message;runOnUiThread(()->status.setText(displayMessage));}
                 if(accept&&!pointDecisionPending&&!draftBlocked){
