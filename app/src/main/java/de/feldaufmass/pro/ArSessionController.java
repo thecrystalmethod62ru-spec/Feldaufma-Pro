@@ -83,6 +83,12 @@ final class ArSessionController implements AutoCloseable {
         if(helper)measure.addHelper(point,true);else measure.add(point,true);
         return true;
     }
+    boolean captureUtility(Frame frame,float x,float y,String id){
+        if(measure.isInterrupted())return false;
+        ArMeasure.Point point=observe(frame,x,y);if(point==null)return false;
+        if(registration!=null)point=registration.map(point);
+        return measure.appendUtilityPoint(id,point);
+    }
     ArMeasure.Point cameraPoint(ArMeasure.Point saved){
         return registration==null?saved:registration.inverse(saved);
     }

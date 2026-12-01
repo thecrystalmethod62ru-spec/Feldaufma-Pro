@@ -24,6 +24,7 @@ public final class ArMeasureActivity extends Activity {
     private static final int REFERENCE_PHOTO_REQUEST=7421;
     private String pendingPhotoId;
     private volatile boolean draftBlocked;
+    private volatile String activeUtilityId;
     private ArMeasure savedForRegistration;
     private final java.util.ArrayList<ArMeasure.Point> registrationRefs=new java.util.ArrayList<>(), registrationHits=new java.util.ArrayList<>();
     private volatile ArMeasure.Point requestedReference;
@@ -120,6 +121,7 @@ public final class ArMeasureActivity extends Activity {
         LinearLayout trenchRow=bottomRegistrationRow(root);
         addButton(trenchRow,"Grabenvermessung",()->trenchDialog());
         addButton(trenchRow,"Aushubvolumen",()->trenchVolumeDialog());
+        addButton(trenchRow,"Leitungen",()->utilityDialog());
         addButton(bar,"Neu",()->new android.app.AlertDialog.Builder(this).setTitle("Neues AR-Aufmaß?").setMessage("Der gespeicherte AR-Entwurf wird gelöscht. Die Projektzeichnung bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Neu",(d,w)->{if(draftStore.clear()){draftBlocked=false;lastSavedDraft="";reset=true;}else Toast.makeText(this,"Entwurf konnte nicht gelöscht werden.",Toast.LENGTH_LONG).show();}).show());
         root.addView(bar);
         LinearLayout helpers=new LinearLayout(this);
@@ -526,6 +528,48 @@ public final class ArMeasureActivity extends Activity {
             });
         });
     }
+    private void utilityDialog(){
+        if(!active||draftBlocked)return;
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();if(m.isInterrupted())return;
+            java.util.List<ArMeasure.UtilityLine> lines=m.utilities();
+            String[] labels=new String[lines.size()+1];labels[0]="Neue Leitung";
+            for(int i=0;i<lines.size();i++){ArMeasure.UtilityLine line=lines.get(i);labels[i+1]=String.format(Locale.GERMANY,"%s · %.2f m · %d Punkte%s",line.name,line.spatialLength(m.scale()),line.vertices.size(),line.id.equals(activeUtilityId)?" · aktiv":"");}
+            runOnUiThread(()->{
+                if(!active||isFinishing()||draftBlocked)return;
+                new android.app.AlertDialog.Builder(this).setTitle("AR-Leitungsaufmaß")
+                    .setItems(labels,(d,w)->{if(w==0)chooseUtilityCatalog();else selectUtility(lines.get(w-1));})
+                    .setNeutralButton("Trassenmodus",(d,w)->activeUtilityId=null).setNegativeButton("Schließen",null).show();
+            });
+        });
+    }
+    private void chooseUtilityCatalog(){
+        new android.app.AlertDialog.Builder(this).setTitle("Leitungstyp").setItems(new String[]{"Rohr","Kabel"},(d,w)->{
+            String kind=w==0?"Rohr":"Kabel";
+            java.util.ArrayList<String> labels=new java.util.ArrayList<>(),keys=new java.util.ArrayList<>();
+            if(w==0)for(PipeCatalog.Entry e:PipeCatalog.entries()){labels.add(e.label());keys.add(e.key());}
+            else for(CableCatalog.Entry e:CableCatalog.entries()){labels.add(e.label());keys.add(e.key());}
+            new android.app.AlertDialog.Builder(this).setTitle(kind+" auswählen").setItems(labels.toArray(new String[0]),(a,index)->{
+                if(!active||draftBlocked)return;
+                surface.queueEvent(()->{
+                    ArMeasure m=controller.measurement();if(m.isInterrupted()||draftBlocked)return;
+                    activeUtilityId=m.createUtility(kind,keys.get(index),labels.get(index));
+                    saveDraftIfChanged(m);
+                    runOnUiThread(()->Toast.makeText(this,"Leitung aktiv – sichtbare Leitungsoberfläche anvisieren und Punkt setzen. Keine bestätigte Achslage.",Toast.LENGTH_LONG).show());
+                });
+            }).setNegativeButton("Abbrechen",null).show();
+        }).setNegativeButton("Abbrechen",null).show();
+    }
+    private void selectUtility(ArMeasure.UtilityLine line){
+        new android.app.AlertDialog.Builder(this).setTitle(line.name)
+            .setItems(new String[]{"Weiter messen","Leitung löschen"},(d,w)->{
+                if(w==0){activeUtilityId=line.id;return;}
+                new android.app.AlertDialog.Builder(this).setTitle("Leitung löschen?").setMessage("Die Trasse bleibt unverändert.").setNegativeButton("Abbrechen",null)
+                    .setPositiveButton("Löschen",(a,b)->surface.queueEvent(()->{
+                        if(!draftBlocked&&controller.measurement().removeUtility(line.id)&&line.id.equals(activeUtilityId))activeUtilityId=null;
+                    })).show();
+            }).setNegativeButton("Schließen",null).show();
+    }
     private void trenchDialog(){
         if(!active||draftBlocked)return;
         surface.queueEvent(()->{
@@ -848,10 +892,12 @@ public final class ArMeasureActivity extends Activity {
                 Frame frame=controller.frame(texture,rotation,width,height);
                 background.draw(frame);
                 ArMeasure m=controller.measurement();
-                if(reset&&!pointDecisionPending){reset=false;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();trenchSections.clear();hitWarningUntil=0;}
+                if(reset&&!pointDecisionPending){reset=false;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
                 if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked)m.undo();}
                 boolean hitFailed=false;
-                if(capture){capture=false;if(draftBlocked){captureRegistration(frame,width,height);}else if(!pointDecisionPending){
+                if(capture){capture=false;if(draftBlocked){captureRegistration(frame,width,height);}else if(!pointDecisionPending&&activeUtilityId!=null){
+                    if(!controller.captureUtility(frame,width/2f,height/2f,activeUtilityId))hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
+                }else if(!pointDecisionPending){
                     java.util.List<ArMeasure.Point> route=m.points();
                     hitFailed=!controller.capture(frame,width/2f,height/2f,true);
                     if(hitFailed)hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
@@ -883,6 +929,10 @@ public final class ArMeasureActivity extends Activity {
                 if(m.scale()!=1)message+=String.format(Locale.GERMANY," | Korr.: %.2f m",m.correctedHorizontalLength());
                 if(!draftBlocked&&!m.isInterrupted()&&Double.isFinite(registrationError))
                     message+=String.format(Locale.GERMANY," | Referenzabweichung: %.2f m (kein Genauigkeitsnachweis)",registrationError);
+                if(!draftBlocked&&activeUtilityId!=null){
+                    ArMeasure.UtilityLine selected=null;for(ArMeasure.UtilityLine line:m.utilities())if(line.id.equals(activeUtilityId)){selected=line;break;}
+                    if(selected==null)activeUtilityId=null;else message=String.format(Locale.GERMANY,"Leitung aktiv: %s | %d Punkte | %.2f m | %s",selected.name,selected.vertices.size(),selected.spatialLength(m.scale()),quality);
+                }
                 if(draftBlocked)message=registrationMessage.isEmpty()?"Gespeicherter Entwurf geschützt – Fortsetzen oder Neu":registrationMessage;
                 if(draftSaveFailed)message+=" | Speichern fehlgeschlagen";
                 else if(!draftBlocked&&!lastSavedDraft.isEmpty())message+=" | Gespeichert";
