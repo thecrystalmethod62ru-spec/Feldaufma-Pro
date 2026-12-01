@@ -350,6 +350,7 @@ public final class ArMeasureActivity extends Activity {
         try{
             ArMeasure.Point[] refs=registrationRefs.toArray(new ArMeasure.Point[0]),hits=registrationHits.toArray(new ArMeasure.Point[0]);
             ArRegistration result=ArRegistration.fit(refs,hits);
+            if(!result.within(.30)){registrationMessage=String.format(Locale.GERMANY,"Referenzabweichung %.2f m – zu groß (max. 0,30 m). Fortsetzen erneut wählen.",result.maxError);return;}
             registrationPending=true;final int generation=registrationGeneration;
             runOnUiThread(()->{
                 if(!active||isFinishing()||generation!=registrationGeneration)return;
