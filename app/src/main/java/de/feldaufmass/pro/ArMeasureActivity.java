@@ -25,6 +25,11 @@ public final class ArMeasureActivity extends Activity {
     private String pendingPhotoId;
     private volatile boolean draftBlocked;
     private volatile String activeUtilityId;
+    private static final class UtilityOverlay {
+        final String id,label,kind; final float[] points;
+        UtilityOverlay(ArMeasure.UtilityLine line,float[] points){this.id=line.id;this.label=line.name;this.kind=line.kind;this.points=points;}
+    }
+    private volatile java.util.List<UtilityOverlay> utilityOverlays=java.util.Collections.emptyList();
     private ArMeasure savedForRegistration;
     private final java.util.ArrayList<ArMeasure.Point> registrationRefs=new java.util.ArrayList<>(), registrationHits=new java.util.ArrayList<>();
     private volatile ArMeasure.Point requestedReference;
@@ -80,6 +85,20 @@ public final class ArMeasureActivity extends Activity {
                 drawExtra(c,helperProjected,0xffeeb64e,"H",showHelpers);
                 drawExtra(c,objectProjected,0xffa99aff,"O",true);
                 drawExtra(c,referenceProjected,0xff78dca0,"R",showReferences);
+                if(!draftBlocked)for(UtilityOverlay line:utilityOverlays){
+                    boolean selected=line.id.equals(activeUtilityId);
+                    paint.setColor("Rohr".equals(line.kind)?0xff65bdde:0xffeeb64e);
+                    paint.setStrokeWidth((selected?3:1.5f)*getResources().getDisplayMetrics().density);
+                    float[] v=line.points;boolean labelled=false;
+                    for(int i=0;i<v.length;i+=2){
+                        if(!Float.isFinite(v[i])||!Float.isFinite(v[i+1]))continue;
+                        float px=v[i]*getWidth(),py=v[i+1]*getHeight();
+                        paint.setStyle(android.graphics.Paint.Style.STROKE);
+                        if(i>=2&&Float.isFinite(v[i-2])&&Float.isFinite(v[i-1]))c.drawLine(v[i-2]*getWidth(),v[i-1]*getHeight(),px,py,paint);
+                        c.drawCircle(px,py,4*getResources().getDisplayMetrics().density,paint);
+                        if(!labelled){paint.setStyle(android.graphics.Paint.Style.FILL);c.drawText(line.label,px+8,py-12,paint);labelled=true;}
+                    }
+                }
                 float x=getWidth()/2f,y=getHeight()/2f,r=18*getResources().getDisplayMetrics().density;
                 paint.setColor(teal);paint.setStyle(android.graphics.Paint.Style.STROKE);
                 paint.setStrokeWidth(2*getResources().getDisplayMetrics().density);
@@ -917,6 +936,9 @@ public final class ArMeasureActivity extends Activity {
                 helperProjected=project(frame,m,m.helpers());
                 objectProjected=project(frame,m,m.objects());
                 referenceProjected=project(frame,m,m.references());
+                java.util.ArrayList<UtilityOverlay> lines=new java.util.ArrayList<>();
+                if(!draftBlocked&&!m.isInterrupted())for(ArMeasure.UtilityLine line:m.utilities())lines.add(new UtilityOverlay(line,project(frame,m,line.vertices)));
+                utilityOverlays=java.util.Collections.unmodifiableList(lines);
                 referenceNames=labels(m,m.references(),"R");
                 markerOverlay.postInvalidateOnAnimation();
                 String quality;
