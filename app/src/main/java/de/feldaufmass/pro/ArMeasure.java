@@ -100,6 +100,8 @@ final class ArMeasure {
     }
     void trackingLost() { interrupted=true; }
     boolean isInterrupted() { return interrupted; }
+    /** Only the session controller may call this after validated registration. */
+    void registrationConfirmed(){interrupted=false;past.clear();future.clear();}
     void reset() { points.clear(); helpers.clear(); objects.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
     boolean undo() {
         if (past.isEmpty()) return false;
