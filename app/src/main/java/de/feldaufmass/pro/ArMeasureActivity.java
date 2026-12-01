@@ -169,7 +169,7 @@ public final class ArMeasureActivity extends Activity {
         root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout bar=new LinearLayout(this);
         addButton(bar,"Rückgängig",()->undo=true);
-        addButton(bar,"Wiederholen",()->{if(active&&!pointDecisionPending)surface.queueEvent(()->controller.measurement().redo());});
+        addButton(bar,"Wiederholen",()->{if(active&&!pointDecisionPending&&!draftBlocked)surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!draftBlocked&&!pointDecisionPending&&!current.isInterrupted())current.redo();});});
         addButton(bar,"Punkt setzen",()->{if(!pointDecisionPending)capture=true;});
         LinearLayout registrationRow=bottomRegistrationRow(root);
         addButton(registrationRow,"Fortsetzen",()->beginRegistration());
@@ -1270,7 +1270,7 @@ public final class ArMeasureActivity extends Activity {
                 background.draw(frame);
                 ArMeasure m=controller.measurement();
                 if(reset&&!pointDecisionPending){reset=false;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
-                if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked)m.undo();}
+                if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked&&!m.isInterrupted())m.undo();}
                 boolean hitFailed=false;
                 if(capture){capture=false;if(draftBlocked){captureRegistration(frame,width,height);}else if(!pointDecisionPending&&pendingFitting!=null){
                     PendingFitting f=pendingFitting;
