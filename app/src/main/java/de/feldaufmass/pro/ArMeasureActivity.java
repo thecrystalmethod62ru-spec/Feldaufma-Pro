@@ -1149,7 +1149,7 @@ public final class ArMeasureActivity extends Activity {
                         .setPositiveButton("Korrektur übernehmen",(a,b)->surface.queueEvent(()->{
                             ArMeasure current=controller.measurement();
                             if(!draftBlocked&&!current.isInterrupted()&&containsPoint(current,p)&&containsPoint(current,q)){
-                                if(draftStore.appendControlHistory(measured,reference,p.id,q.id))current.setControl(measured,reference);
+                                if(draftStore.appendControlHistory(current,measured,reference,p.id,q.id))current.setControl(measured,reference);
                                 else runOnUiThread(()->Toast.makeText(this,"Kontrollmessung konnte nicht gespeichert werden.",Toast.LENGTH_LONG).show());
                             }
                         })).setNegativeButton("Schließen",null).show();
