@@ -185,7 +185,10 @@ public final class ArMeasureActivity extends Activity {
                             ArMeasure current=controller.measurement();
                             ArMeasure.Point target=targets.get(index);
                             if(current.isInterrupted()||!containsPoint(current,source)||!containsPoint(current,target))return;
-                            String result=String.format(Locale.GERMANY,"Horizontal: %.3f m\nRäumlich: %.3f m\nHöhenunterschied: %+.3f m\n\nAR-Schätzung – nicht geprüft.",source.horizontalTo(target),source.spatialTo(target),source.elevationTo(target));
+                            double horizontal=source.horizontalTo(target), height=source.elevationTo(target);
+                            String raw=String.format(Locale.GERMANY,"Horizontal (roh): %.3f m\nRäumlich (roh): %.3f m\nHöhenunterschied: %+.3f m",horizontal,source.spatialTo(target),height);
+                            String correction=current.scale()==1?"":String.format(Locale.GERMANY,"\nHorizontal (korr.): %.3f m\nRäumlich (korr.): %.3f m",horizontal*current.scale(),Math.hypot(horizontal*current.scale(),height));
+                            String result=raw+correction+"\n\nAR-Schätzung – nicht geprüft.";
                             runOnUiThread(()->{if(active&&!isFinishing())new android.app.AlertDialog.Builder(this).setTitle("Abstand messen").setMessage(result).setPositiveButton("OK",null).show();});
                         });
                     }).setNegativeButton("Abbrechen",null).show();
@@ -329,7 +332,7 @@ public final class ArMeasureActivity extends Activity {
                 Frame frame=controller.frame(texture,rotation,width,height);
                 background.draw(frame);
                 ArMeasure m=controller.measurement();
-                if(reset){reset=false;m.reset();}
+                if(reset){reset=false;m.reset();hitWarningUntil=0;}
                 if(undo){undo=false;m.undo();}
                 boolean hitFailed=false;
                 if(capture){capture=false;hitFailed=!controller.capture(frame,width/2f,height/2f);if(hitFailed)hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;else hitWarningUntil=0;}
@@ -357,6 +360,8 @@ public final class ArMeasureActivity extends Activity {
                         int k=0;
                         for(ArMeasure.Point p:m.objects()){objectLabels[k/3]=m.name(p,"Objektpunkt "+(k/3+1));objectXyz[k++]=p.x;objectXyz[k++]=p.y;objectXyz[k++]=p.z;}
                         runOnUiThread(()->{setResult(RESULT_OK,new Intent().putExtra("ar_points",xyz).putExtra("ar_scale",scale).putExtra("ar_names",routeLabels).putExtra("ar_objects",objectXyz).putExtra("ar_object_names",objectLabels));finish();});
+                    }else{
+                        runOnUiThread(()->{if(active&&!isFinishing())new android.app.AlertDialog.Builder(this).setTitle("Aufmaß nicht übernehmbar").setMessage(m.isInterrupted()?"Tracking verloren. Bitte eine neue Messung beginnen.":"Mindestens zwei Trassenpunkte mit positivem horizontalen Abstand erforderlich.").setPositiveButton("OK",null).show();});
                     }
                 }
             } catch(Exception e) {
