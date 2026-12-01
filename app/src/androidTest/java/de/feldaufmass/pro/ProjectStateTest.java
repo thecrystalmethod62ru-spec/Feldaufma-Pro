@@ -714,9 +714,18 @@ public class ProjectStateTest {
     assertEquals("3",activity.overviewValues[3].getText().toString());
     android.widget.Button first=(android.widget.Button)activity.stationRows.getChildAt(0);
     assertTrue(first.getText().toString().startsWith("2,00 m"));
-    activity.sheetTabs.get(activity.quantityPage).performClick();
-    assertTrue(activity.quantityPage.isShown());
-    assertTrue(activity.sheetTabs.get(activity.quantityPage).isSelected());
+    android.widget.Button projectFile=activity.sheetTabs.get(activity.projectFilePage);
+     assertNotNull(projectFile);
+     assertTrue(projectFile.performClick());
+     assertTrue(activity.projectFilePage.isShown());
+     java.util.ArrayList<android.view.View> quantityActions=new java.util.ArrayList<>();
+     activity.projectFilePage.findViewsWithText(quantityActions,"Mengen",android.view.View.FIND_VIEWS_WITH_TEXT);
+     android.widget.Button quantityAction=null;
+     for(android.view.View view:quantityActions){if(view instanceof android.widget.Button&&"Mengen".contentEquals(((android.widget.Button)view).getText())){quantityAction=(android.widget.Button)view;break;}}
+     assertNotNull("Mengen action in Projektakte",quantityAction);
+     assertTrue(quantityAction.performClick());
+     assertTrue(activity.quantityPage.isShown());
+     assertTrue(projectFile.isSelected());
     activity.sheetTabs.get(activity.planPage).performClick();
     assertTrue(activity.planPage.isShown());
     activity.undoObjectsButton.performClick();
