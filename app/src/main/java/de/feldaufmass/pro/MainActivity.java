@@ -1171,6 +1171,24 @@ public class MainActivity extends Activity {
     }).show();
   }catch(Exception e){notice("Sprachmaß nicht erkannt.");}
  }
+ void showBluetoothSegmentMeasures(RouteSketch route){
+  if(route.vertices.size()<2){notice("Zuerst einen Abschnitt zeichnen.");return;}
+  String[] labels=route.measurements().split("\n");
+  new android.app.AlertDialog.Builder(this).setTitle("Bluetooth-Laser – Abschnitt wählen").setItems(labels,(d,w)->{
+   int index=w+1;if(index>=route.vertices.size())return;
+   RouteSketch.Vertex start=route.vertices.get(index-1),end=route.vertices.get(index);
+   openBleMeasure(value->{
+    if(!Double.isFinite(value)||value<=0){notice("Ungültiger Bluetooth-Messwert.");return;}
+    new android.app.AlertDialog.Builder(this).setTitle("Bluetooth-Messwert übernehmen?")
+     .setMessage(String.format(java.util.Locale.GERMANY,"Abschnitt %d: %.3f m",index,value))
+     .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dialog,which)->{
+      if(!route.isAttachedToWindow()||index>=route.vertices.size()||route.vertices.get(index-1)!=start||route.vertices.get(index)!=end){notice("Abschnitt nicht mehr verfügbar.");return;}
+      if(Double.compare(end.metres,value)==0)return;
+      end.metres=value;if(route.changed!=null)route.changed.run();route.invalidate();
+     }).show();
+   });
+  }).setNegativeButton("Schließen",null).show();
+ }
  void showFullscreenMeasures(RouteSketch route){
   if(route.vertices.size()<2){notice("Zuerst einen Abschnitt zeichnen.");return;}
   String[] labels=route.measurements().split("\n");
@@ -2149,7 +2167,7 @@ public class MainActivity extends Activity {
    android.app.AlertDialog menu=new android.app.AlertDialog.Builder(this).setTitle("Aufmaß")
     .setItems(new String[]{"AR-Aufmaß (Beta)","Bluetooth-Laser","GPS-Aufmaß","Manuelles Aufmaß"},(d,i)->{
      if(i==0){navigateSaved.accept(()->startActivityForResult(new android.content.Intent(this,ArMeasureActivity.class),7419));}
-     else if(i==1){showFullscreenMeasures(route);}
+     else if(i==1){showBluetoothSegmentMeasures(route);}
      else if(i==2){showGpsTrackControls();}
      else{route.cancelUtilityDrawing();route.selectionOnly=false;mode.setSelection(1);highlightTool.accept(3);showFullscreenMeasures(route);}
     }).setNegativeButton("Schließen",null).create();
