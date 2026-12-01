@@ -5899,7 +5899,7 @@ public class MainActivity extends Activity {
     RouteSketch style=new RouteSketch(MainActivity.this,"[]");style.bindDimensionProject(activeProject);
     view.setAsphaltProfile("Asphalt".equals(type));
     view.setCivilProfile(optional(cutL),optional(cutR),optional(topLayer),optional(baseLayer),style.configuredSurfaceColor(type,style.legendSettings()));
-    quantity.setText(String.format(java.util.Locale.GERMANY,"Aushub (brutto): %.3f m³",(p.has(SteppedProfileCodec.KEY)?SteppedProfileCodec.read(p).volume(p.getDouble("to")-p.getDouble("from")):TrenchGeometry.volume(p.getDouble("to")-p.getDouble("from"),ww,dd,Double.isFinite(arAngles[0])?arAngles[0]:PipeLayoutStore.slope(p,90),Double.isFinite(arAngles[1])?arAngles[1]:PipeLayoutStore.slope(p,90)))));}catch(Exception ignored){}};
+    quantity.setText(String.format(java.util.Locale.GERMANY,"Aushub (brutto): %.3f m³",(p.has(SteppedProfileCodec.KEY)&&!Double.isFinite(arAngles[0])?SteppedProfileCodec.read(p).volume(p.getDouble("to")-p.getDouble("from")):TrenchGeometry.volume(p.getDouble("to")-p.getDouble("from"),ww,dd,Double.isFinite(arAngles[0])?arAngles[0]:PipeLayoutStore.slope(p,90),Double.isFinite(arAngles[1])?arAngles[1]:PipeLayoutStore.slope(p,90)))));}catch(Exception ignored){}};
    android.text.TextWatcher watcher=new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){preview.run();}public void afterTextChanged(android.text.Editable e){}};
    bw.addTextChangedListener(watcher);bd.addTextChangedListener(watcher);for(EditText field:extras)field.addTextChangedListener(watcher);
    java.util.function.IntConsumer load=i->{arAngles[0]=arAngles[1]=Double.NaN;boolean standard=i==0;controls.setVisibility(standard?View.GONE:View.VISIBLE);if(standard)return;org.json.JSONObject p=rows.get(i-1);loading[0]=true;bw.setText(String.valueOf(p.optDouble("width")));bd.setText(p.optDouble("depth")>0?String.valueOf(p.optDouble("depth")):"");org.json.JSONObject seg=findSurfaceSection(p);String[] keys={"left","right","topThickness","baseThickness"};for(int j=0;j<extras.length;j++)extras[j].setText(seg==null?"":seg.optString(keys[j],""));loading[0]=false;preview.run();};
@@ -5908,7 +5908,7 @@ public class MainActivity extends Activity {
     final int section=picker.getSelectedItemPosition();
     final String project=activeProject;
     if(section<=0)return;
-    if(rows.get(section-1).has(SteppedProfileCodec.KEY)){
+    if(rows.get(section-1).has(SteppedProfileCodec.KEY)&&rows.get(section-1).optJSONArray(SteppedProfileCodec.KEY)!=null&&rows.get(section-1).optJSONArray(SteppedProfileCodec.KEY).length()>1){
      notice("Mehrere Grabensohlen: AR-Querschnitt nur als Referenz verwenden. Einzelne Sohlen im Regelprofil bearbeiten.");return;
     }
     try{
@@ -5981,7 +5981,7 @@ public class MainActivity extends Activity {
     if(Double.isFinite(cl)&&Double.isFinite(cr))seg.put("cutWidth",ww+cl+cr);else seg.remove("cutWidth");
     PipeLayoutStore profileStore=new PipeLayoutStore(getPreferences(0));
     if(Double.isFinite(arAngles[0])&&Double.isFinite(arAngles[1])){
-     SteppedTrenchGeometry geometry=new SteppedTrenchGeometry(java.util.Collections.singletonList(new SteppedTrenchGeometry.Sole("legacy-sole-0",ww,dd,0)),arAngles[0],arAngles[1]);
+     SteppedTrenchGeometry geometry=new SteppedTrenchGeometry(java.util.Collections.singletonList(new SteppedTrenchGeometry.Sole(p.has(SteppedProfileCodec.KEY)?SteppedProfileCodec.read(p).soles.get(0).id:"legacy-sole-0",ww,dd,p.has(SteppedProfileCodec.KEY)?SteppedProfileCodec.read(p).soles.get(0).bedding:0)),arAngles[0],arAngles[1]);
      profileStore.saveSectionWithIndependentSlopes(from,to,geometry,PipeLayoutStore.decode(p.getJSONArray("pipes").toString()),nextSurfaces);
      SteppedProfileCodec.write(p,geometry);arAngles[0]=arAngles[1]=Double.NaN;
     }else profileStore.saveSectionWithSurfaces(from,to,ww,dd,PipeLayoutStore.decode(p.getJSONArray("pipes").toString()),nextSurfaces);
