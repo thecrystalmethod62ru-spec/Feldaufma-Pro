@@ -7971,6 +7971,23 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    if(!Double.isFinite(arObjects[i])||!Double.isFinite(arObjects[i+1])||!Double.isFinite(arObjects[i+2]))return;
    minX=Math.min(minX,arObjects[i]);maxX=Math.max(maxX,arObjects[i]);minZ=Math.min(minZ,arObjects[i+2]);maxZ=Math.max(maxZ,arObjects[i+2]);
   }
+  // Import fitting locations only from the same raw route snapshot.
+  ArMeasure fittingDraft=null;
+  try{
+   ArMeasure candidate=new ArDraftStore(this,activeProject).load();
+   if(candidate!=null&&candidate.points().size()==xyz.length/3&&candidate.scale()==scale){
+    boolean same=true;
+    for(int i=0;i<candidate.points().size();i++){
+     ArMeasure.Point p=candidate.points().get(i);
+     if(p.x!=xyz[3*i]||p.y!=xyz[3*i+1]||p.z!=xyz[3*i+2]){same=false;break;}
+    }
+    if(same)fittingDraft=candidate;
+   }
+  }catch(Exception ignored){}
+  if(fittingDraft!=null)for(ArMeasure.UtilityFitting fitting:fittingDraft.fittings()){
+   ArMeasure.Point p=fitting.position;
+   minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minZ=Math.min(minZ,p.z);maxZ=Math.max(maxZ,p.z);
+  }
   double span=Math.max(maxX-minX,maxZ-minZ);
   if(!Double.isFinite(total)||!Double.isFinite(span)||span<=0)return;
   RouteSketch route=new RouteSketch(this,routeData());
@@ -7988,13 +8005,20 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    String name=arObjectNames!=null&&i/3<arObjectNames.length&&arObjectNames[i/3]!=null&&!arObjectNames[i/3].trim().isEmpty()?arObjectNames[i/3]:"Objektpunkt "+(i/3+1);
    route.singleObjects.add(new RouteSketch.SingleObject(new android.graphics.PointF(x,y),name));
   }
+  int importedFittings=0;
+  if(fittingDraft!=null)for(ArMeasure.UtilityFitting fitting:fittingDraft.fittings()){
+   ArMeasure.Point p=fitting.position;
+   float x=(float)(.5+(p.x-(minX+maxX)/2)*.8/span),y=(float)(.5+(p.z-(minZ+maxZ)/2)*.8/span);
+   route.singleObjects.add(new RouteSketch.SingleObject(new android.graphics.PointF(x,y),"AR · "+fitting.label+" · "+fitting.quality.name()));
+   importedFittings++;
+  }
   final String importProject=activeProject;
-  String utilityHint="";
+  String utilityHint=importedFittings==0?"":String.format(java.util.Locale.GERMANY,"\n\n%d AR-Verbindungen als vorläufige Skizzenobjekte (ohne Mengenübernahme).",importedFittings);
   try{
    ArMeasure draft=new ArDraftStore(this,importProject).load();
    if(draft!=null&&(!draft.utilities().isEmpty()||!draft.fittings().isEmpty()))
-    utilityHint=String.format(java.util.Locale.GERMANY,"\n\n%d Leitungen und %d Verbindungen bleiben im AR-Entwurf. Sie werden noch nicht in die Trasse übernommen.",draft.utilities().size(),draft.fittings().size());
-  }catch(Exception ex){utilityHint="\n\nAR-Leitungsentwurf konnte nicht geprüft werden.";}
+    utilityHint+=String.format(java.util.Locale.GERMANY,"\n\n%d Leitungen und %d Verbindungen bleiben mit ihren Originaldaten im AR-Entwurf. Leitungsgeometrie wird noch nicht übernommen.",draft.utilities().size(),draft.fittings().size());
+  }catch(Exception ex){utilityHint+="\n\nAR-Leitungsentwurf konnte nicht geprüft werden.";}
   new android.app.AlertDialog.Builder(this).setTitle("AR-Trasse übernehmen (Beta)")
    .setMessage(String.format(java.util.Locale.GERMANY,"%d Punkte · %.2f m. Vorläufige AR-Schätzung, keine geografische Ausrichtung. Trassen- und Objektpunkte werden übernommen; Hilfspunkte bleiben ausgeschlossen.",xyz.length/3,total)+utilityHint)
    .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->{
