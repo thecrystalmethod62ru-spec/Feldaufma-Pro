@@ -2166,7 +2166,7 @@ public class MainActivity extends Activity {
   measureList.setOnClickListener(v->{
    android.app.AlertDialog menu=new android.app.AlertDialog.Builder(this).setTitle("Aufmaß")
     .setItems(new String[]{"AR-Aufmaß (Beta)","Bluetooth-Laser","GPS-Aufmaß","Manuelles Aufmaß"},(d,i)->{
-     if(i==0){navigateSaved.accept(()->startActivityForResult(new android.content.Intent(this,ArMeasureActivity.class),7419));}
+     if(i==0){navigateSaved.accept(()->startActivityForResult(new android.content.Intent(this,ArMeasureActivity.class).putExtra("ar_project_id",activeProject),7419));}
      else if(i==1){showBluetoothSegmentMeasures(route);}
      else if(i==2){showGpsTrackControls();}
      else{route.cancelUtilityDrawing();route.selectionOnly=false;mode.setSelection(1);highlightTool.accept(3);showFullscreenMeasures(route);}
@@ -5151,7 +5151,7 @@ public class MainActivity extends Activity {
   overviewAction(tools,"Objekte","objects",()->showPage(objectPage));
   overviewAction(tools,"Sprachassistent","document",()->showPage(voicePage));
   overviewAction(tools,"Bluetooth-Messgerät (Test)","ruler",()->testBleMeasure());
-  overviewAction(tools,"AR-Aufmaß (Beta)","ruler",()->startActivityForResult(new android.content.Intent(this,ArMeasureActivity.class),7419));
+  overviewAction(tools,"AR-Aufmaß (Beta)","ruler",()->startActivityForResult(new android.content.Intent(this,ArMeasureActivity.class).putExtra("ar_project_id",activeProject),7419));
   overviewAction(tools,"Tiefbau – Maßstäbliche Vorschau","ruler",()->showMetricRoute());
  }
  LinearLayout page(){LinearLayout p=new LinearLayout(this);p.setOrientation(1);p.setBackgroundColor(Color.BLACK);p.setPadding(dp(12),dp(8),dp(12),dp(8));return p;}
