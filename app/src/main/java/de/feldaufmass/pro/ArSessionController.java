@@ -89,7 +89,7 @@ final class ArSessionController implements AutoCloseable {
     boolean restoreRegistered(ArMeasure saved,ArMeasure.Point[] reference,ArMeasure.Point[] observed,double tolerance) throws org.json.JSONException {
         if(!resumed||saved==null||!saved.hasObservations()||!saved.isInterrupted()||reference==null||reference.length<3)return false;
         java.util.List<ArMeasure.Point> known=new java.util.ArrayList<>(saved.points());
-        known.addAll(saved.helpers());known.addAll(saved.objects());
+        known.addAll(saved.helpers());known.addAll(saved.objects());known.addAll(saved.references());
         java.util.Set<ArMeasure.Point> used=new java.util.HashSet<>();
         for(ArMeasure.Point p:reference)if(!known.contains(p)||!used.add(p))return false;
         // Reject nearly collinear saved controls: a third independent reference is required.

@@ -149,8 +149,8 @@ public final class ArMeasureActivity extends Activity {
         final int generation=registrationGeneration;
         java.util.ArrayList<ArMeasure.Point> options=new java.util.ArrayList<>();
         java.util.ArrayList<String> labels=new java.util.ArrayList<>();
-        java.util.List<java.util.List<ArMeasure.Point>> groups=java.util.Arrays.asList(savedForRegistration.points(),savedForRegistration.helpers(),savedForRegistration.objects());
-        String[] prefixes={"P","H","O"};
+        java.util.List<java.util.List<ArMeasure.Point>> groups=java.util.Arrays.asList(savedForRegistration.points(),savedForRegistration.helpers(),savedForRegistration.objects(),savedForRegistration.references());
+        String[] prefixes={"P","H","O","R"};
         for(int g=0;g<groups.size();g++)for(int i=0;i<groups.get(g).size();i++){
             ArMeasure.Point p=groups.get(g).get(i);
             if(!registrationRefs.contains(p)){options.add(p);labels.add(savedForRegistration.name(p,prefixes[g]+(i+1)));}
@@ -272,9 +272,10 @@ public final class ArMeasureActivity extends Activity {
             runOnUiThread(()->{
                 if(!active||isFinishing())return;
                 new android.app.AlertDialog.Builder(this).setTitle("Punkt bearbeiten")
-                    .setItems(new String[]{"Als Trassenpunkt festlegen","Als Hilfspunkt festlegen","Als Objektpunkt festlegen","Punkt löschen","Umbenennen","Abstand messen"},(dialog,which)->{
+                    .setItems(new String[]{"Als Trassenpunkt festlegen","Als Hilfspunkt festlegen","Als Objektpunkt festlegen","Punkt löschen","Umbenennen","Abstand messen","Als Referenzpunkt speichern"},(dialog,which)->{
                         if(!active)return;
                         if(which==5){chooseDistanceTarget(point);return;}
+                        if(which==6){surface.queueEvent(()->controller.measurement().markReference(point));return;}
                         if(which==4){
                             EditText input=new EditText(this);
                             input.setSingleLine(true);input.setHint("Punktname");
@@ -306,7 +307,7 @@ public final class ArMeasureActivity extends Activity {
             if(m.isInterrupted())return;
             java.util.ArrayList<ArMeasure.Point> targets=new java.util.ArrayList<>();
             java.util.ArrayList<String> labels=new java.util.ArrayList<>();
-            String[] prefixes={"P","H","O"};
+            String[] prefixes={"P","H","O","R"};
             ArMeasure.PointType[] types=ArMeasure.PointType.values();
             for(int g=0;g<types.length;g++){
                 java.util.List<ArMeasure.Point> list=pointList(m,types[g]);
@@ -367,7 +368,7 @@ public final class ArMeasureActivity extends Activity {
         });
     }
     private boolean containsPoint(ArMeasure m,ArMeasure.Point p){
-        return m.points().contains(p)||m.helpers().contains(p)||m.objects().contains(p);
+        return m.points().contains(p)||m.helpers().contains(p)||m.objects().contains(p)||m.references().contains(p);
     }
     private void chooseRoutePosition(ArMeasure.PointType from,ArMeasure.Point point){
         surface.queueEvent(()->{
@@ -391,7 +392,7 @@ public final class ArMeasureActivity extends Activity {
         });
     }
     private java.util.List<ArMeasure.Point> pointList(ArMeasure m,ArMeasure.PointType type){
-        switch(type){case HILFSPUNKT:return m.helpers();case OBJEKTPUNKT:return m.objects();default:return m.points();}
+        switch(type){case HILFSPUNKT:return m.helpers();case OBJEKTPUNKT:return m.objects();case REFERENZPUNKT:return m.references();default:return m.points();}
     }
     private void addButton(LinearLayout row,String label,Runnable action) {
         Button b=new Button(this); b.setText(label); b.setTextColor(teal);

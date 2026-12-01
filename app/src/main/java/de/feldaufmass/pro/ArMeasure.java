@@ -8,7 +8,11 @@ import java.util.List;
 final class ArMeasure {
     static final class Point {
         final double x, y, z;
-        Point(double x, double y, double z) {
+        final String id;
+        Point(double x, double y, double z) { this(x,y,z,java.util.UUID.randomUUID().toString()); }
+        Point(double x,double y,double z,String id){
+            if(id==null||id.isEmpty())throw new IllegalArgumentException("Punkt-ID fehlt");
+            this.id=id;
             if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z))
                 throw new IllegalArgumentException("Ungültiger AR-Punkt");
             this.x=x; this.y=y; this.z=z;
@@ -26,6 +30,14 @@ final class ArMeasure {
     void clearControl(){if(controlMeasured>0){checkpoint();scale=1;controlMeasured=controlReference=0;}}
     private final List<Point> helpers = new ArrayList<>();
     private final List<Point> objects = new ArrayList<>();
+    private final List<Point> references = new ArrayList<>();
+    List<Point> references(){return Collections.unmodifiableList(new ArrayList<>(references));}
+    boolean markReference(Point source){
+        if(interrupted||source==null||(!points.contains(source)&&!helpers.contains(source)&&!objects.contains(source)))return false;
+        if(references.stream().anyMatch(p->p.spatialTo(source)<0.001))return false;
+        checkpoint();Point ref=new Point(source.x,source.y,source.z);references.add(ref);
+        names.put(ref,name(source,"Referenz "+references.size()));return true;
+    }
     private final java.util.ArrayDeque<Snapshot> past=new java.util.ArrayDeque<>(), future=new java.util.ArrayDeque<>();
     private final java.util.IdentityHashMap<Point,String> names=new java.util.IdentityHashMap<>();
     String name(Point p,String fallback){String n=names.get(p);return n==null?fallback:n;}
@@ -37,17 +49,18 @@ final class ArMeasure {
     private final class Snapshot {
         final double savedScale=scale,savedMeasured=controlMeasured,savedReference=controlReference;
         final java.util.IdentityHashMap<Point,String> n=new java.util.IdentityHashMap<>(names);
-        final List<Point> p=new ArrayList<>(points), h=new ArrayList<>(helpers), o=new ArrayList<>(objects);
-        void restore(){scale=savedScale;controlMeasured=savedMeasured;controlReference=savedReference;points.clear();points.addAll(p);helpers.clear();helpers.addAll(h);objects.clear();objects.addAll(o);names.clear();names.putAll(n);}
+        final List<Point> p=new ArrayList<>(points), h=new ArrayList<>(helpers), o=new ArrayList<>(objects), r=new ArrayList<>(references);
+        void restore(){scale=savedScale;controlMeasured=savedMeasured;controlReference=savedReference;points.clear();points.addAll(p);helpers.clear();helpers.addAll(h);objects.clear();objects.addAll(o);references.clear();references.addAll(r);names.clear();names.putAll(n);}
     }
     private void checkpoint(){past.push(new Snapshot());if(past.size()>100)past.removeLast();future.clear();}
     boolean redo(){if(future.isEmpty())return false;past.push(new Snapshot());future.pop().restore();return true;}
-    enum PointType { TRASSENPUNKT, HILFSPUNKT, OBJEKTPUNKT }
+    enum PointType { TRASSENPUNKT, HILFSPUNKT, OBJEKTPUNKT, REFERENZPUNKT }
     private List<Point> listFor(PointType type) {
         switch(type) {
             case TRASSENPUNKT: return points;
             case HILFSPUNKT: return helpers;
             case OBJEKTPUNKT: return objects;
+            case REFERENZPUNKT: return references;
             default: throw new IllegalArgumentException("Unbekannter Punkttyp");
         }
     }
@@ -92,7 +105,7 @@ final class ArMeasure {
         checkpoint(); helpers.remove(index); return true;
     }
     void clearHelpers() { if(!helpers.isEmpty()){checkpoint();helpers.clear();} }
-    boolean hasObservations() { return !points.isEmpty() || !helpers.isEmpty() || !objects.isEmpty(); }
+    boolean hasObservations() { return !points.isEmpty() || !helpers.isEmpty() || !objects.isEmpty() || !references.isEmpty(); }
     void add(Point point, boolean tracking) {
         if (!tracking || interrupted) throw new IllegalStateException("AR-Tracking unterbrochen");
         if (point == null) throw new IllegalArgumentException("Punkt fehlt");
@@ -102,7 +115,7 @@ final class ArMeasure {
     boolean isInterrupted() { return interrupted; }
     /** Only the session controller may call this after validated registration. */
     void registrationConfirmed(){interrupted=false;past.clear();future.clear();}
-    void reset() { points.clear(); helpers.clear(); objects.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
+    void reset() { points.clear(); helpers.clear(); objects.clear(); references.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
     boolean undo() {
         if (past.isEmpty()) return false;
         future.push(new Snapshot()); past.pop().restore(); return true;
@@ -126,7 +139,7 @@ final class ArMeasure {
             org.json.JSONArray rows=new org.json.JSONArray();
             for(Point p:listFor(type)){
                 org.json.JSONObject row=new org.json.JSONObject();
-                row.put("x",p.x);row.put("y",p.y);row.put("z",p.z);
+                row.put("id",p.id);row.put("x",p.x);row.put("y",p.y);row.put("z",p.z);
                 if(names.containsKey(p))row.put("name",names.get(p));
                 rows.put(row);
             }
@@ -144,16 +157,17 @@ final class ArMeasure {
             throw new org.json.JSONException("Ungültiges Kontrollmaß");
         ArMeasure parsed=new ArMeasure();
         for(PointType type:PointType.values()){
-            org.json.JSONArray rows=in.getJSONArray(type.name());
+            org.json.JSONArray rows=type==PointType.REFERENZPUNKT?in.optJSONArray(type.name()):in.getJSONArray(type.name());
+            if(rows==null)continue;
             for(int i=0;i<rows.length();i++){
                 org.json.JSONObject row=rows.getJSONObject(i);
-                Point p=new Point(row.getDouble("x"),row.getDouble("y"),row.getDouble("z"));
+                Point p=new Point(row.getDouble("x"),row.getDouble("y"),row.getDouble("z"),row.optString("id",java.util.UUID.randomUUID().toString()));
                 parsed.listFor(type).add(p);
                 String name=row.optString("name","");
                 if(!name.isEmpty())parsed.names.put(p,name);
             }
         }
-        reset();points.addAll(parsed.points);helpers.addAll(parsed.helpers);objects.addAll(parsed.objects);names.putAll(parsed.names);
+        reset();points.addAll(parsed.points);helpers.addAll(parsed.helpers);objects.addAll(parsed.objects);references.addAll(parsed.references);names.putAll(parsed.names);
         scale=savedScale;controlMeasured=measured;controlReference=reference;
         interrupted=hasObservations();
     }
