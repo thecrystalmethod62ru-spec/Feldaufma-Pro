@@ -41,11 +41,13 @@ final class RouteSketch extends View {
  static final class SingleObject {
   final PointF point;
   String type;
+  JSONObject arFitting;
   SingleObject(PointF point,String type){this.point=point;this.type=type;}
   static SingleObject decode(org.json.JSONObject row)throws JSONException{
    double x=row.getDouble("x"),y=row.getDouble("y");String type=row.getString("singleObject").trim();
    if(!Double.isFinite(x)||!Double.isFinite(y)||x<0||x>1||y<0||y>1||type.isEmpty())throw new JSONException("Ungültiges Einzelobjekt");
-   return new SingleObject(new PointF((float)x,(float)y),type);
+   SingleObject result=new SingleObject(new PointF((float)x,(float)y),type);
+   result.arFitting=row.optJSONObject("arFitting");return result;
   }
  }
  final ArrayList<SingleObject> singleObjects=new ArrayList<>();
@@ -307,7 +309,11 @@ final class RouteSketch extends View {
     row.put(v.name);row.put(v.gpsUndo==null?org.json.JSONObject.NULL:v.gpsUndo);if(v.photoMetadata.length()>0)row.put(v.photoMetadata);
     rows.put(row);
    }
-   for(SingleObject o:singleObjects)rows.put(new org.json.JSONObject().put("singleObject",o.type).put("x",(double)o.point.x).put("y",(double)o.point.y));
+   for(SingleObject o:singleObjects){
+    JSONObject row=new JSONObject().put("singleObject",o.type).put("x",(double)o.point.x).put("y",(double)o.point.y);
+    if(o.arFitting!=null)row.put("arFitting",o.arFitting);
+    rows.put(row);
+   }
    if(arUtilitySketch.length()>0)rows.put(new JSONObject().put("arUtilitySketch",arUtilitySketch));
    if(pendingUtilityData!=null)rows.put(pendingUtilityData);
    else if(!stationedUtilities.isEmpty()){
