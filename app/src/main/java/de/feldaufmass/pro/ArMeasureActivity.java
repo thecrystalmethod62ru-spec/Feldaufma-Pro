@@ -1679,7 +1679,13 @@ public final class ArMeasureActivity extends Activity {
     }
     @Override protected void onPause() {
         if(controlBle!=null){controlBle.close();controlBle=null;}
-        if(active) { active=false; surface.onPause(); controller.pause(); }
+        if(active) {
+            active=false;
+            surface.onPause();
+            ArMeasure current=controller.measurement();
+            if(!draftBlocked&&current.hasObservations())saveDraftIfChanged(current);
+            controller.pause();
+        }
         capture=undo=reset=accept=helperCapture=false;
         registrationGeneration++;requestedReference=null;registrationPending=false;
         pendingFitting=null;
