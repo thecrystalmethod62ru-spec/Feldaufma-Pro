@@ -1207,8 +1207,8 @@ final class RouteSketch extends View {
   int lane=0;
   for(StationedUtility u:stationedUtilities){
    float offset=(lane++-(stationedUtilities.size()-1)/2f)*7*density;
-   p.setColor(utilityColor(u));p.setStrokeWidth(2*density);
-   p.setPathEffect(u.status==StationedUtility.Status.NEUVERLEGUNG?null:new android.graphics.DashPathEffect(new float[]{5*density,4*density},0));
+   p.setColor(utilityColor(u));p.setStrokeWidth((u.id.equals(selectedUtilityId)?3.5f:u.cable?1.5f:2.5f)*density);
+   p.setPathEffect(u.status==StationedUtility.Status.NEUVERLEGUNG?null:new android.graphics.DashPathEffect(u.status==StationedUtility.Status.BESTAND?new float[]{7*density,4*density}:u.status==StationedUtility.Status.RUECKBAU?new float[]{2*density,4*density}:new float[]{8*density,3*density,2*density,3*density},0));
    if(u.freeGeometry!=null){
     android.graphics.Path path=new android.graphics.Path();
     boolean first=true;
