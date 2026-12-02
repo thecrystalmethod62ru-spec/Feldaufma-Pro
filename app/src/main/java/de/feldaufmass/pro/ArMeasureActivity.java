@@ -1878,7 +1878,9 @@ public final class ArMeasureActivity extends Activity {
                             runOnUiThread(()->Toast.makeText(ArMeasureActivity.this,"AR-Bestand konnte nicht gespeichert werden. Bitte erneut versuchen.",Toast.LENGTH_LONG).show());
                             return;
                         }
-                        runOnUiThread(()->{setResult(RESULT_OK,new Intent().putExtra("ar_points",xyz).putExtra("ar_scale",scale).putExtra("ar_names",routeLabels).putExtra("ar_objects",objectXyz).putExtra("ar_object_names",objectLabels));finish();});
+                        final double[] importedWidths=new double[m.points().size()-1];
+                        for(int j=0;j<importedWidths.length;j++)importedWidths[j]=j<segmentWidths.size()?segmentWidths.get(j):routeWidth;
+                        runOnUiThread(()->{setResult(RESULT_OK,new Intent().putExtra("ar_widths",importedWidths).putExtra("ar_points",xyz).putExtra("ar_scale",scale).putExtra("ar_names",routeLabels).putExtra("ar_objects",objectXyz).putExtra("ar_object_names",objectLabels));finish();});
                     }else{
                         runOnUiThread(()->{if(active&&!isFinishing())new android.app.AlertDialog.Builder(ArMeasureActivity.this).setTitle("Aufmaß nicht übernehmbar").setMessage(m.isInterrupted()?"Tracking verloren. Bitte eine neue Messung beginnen.":"Mindestens zwei Trassenpunkte mit positivem horizontalen Abstand erforderlich.").setPositiveButton("OK",null).show();});
                     }
