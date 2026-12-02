@@ -834,7 +834,8 @@ public final class ArMeasureActivity extends Activity {
             });
         });
     }
-    private void objectDimensionsDialog(ArMeasure.Point point,ArMeasure.ObjectDimensions old){
+    private void objectDimensionsDialog(ArMeasure.Point point,ArMeasure.ObjectDimensions old){objectDimensionsDialog(point,old,null);}
+    private void objectDimensionsDialog(ArMeasure.Point point,ArMeasure.ObjectDimensions old,ArMeasure.Point center){
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
         android.widget.RadioGroup geometry=new android.widget.RadioGroup(this);geometry.setOrientation(LinearLayout.HORIZONTAL);
         android.widget.RadioButton rectangular=new android.widget.RadioButton(this),round=new android.widget.RadioButton(this);
@@ -852,7 +853,7 @@ public final class ArMeasureActivity extends Activity {
         dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
             try{boolean circular=geometry.getCheckedRadioButtonId()==round.getId();double[] a=new double[4];for(int i=0;i<4;i++){if(circular&&(i==1||i==3))continue;a[i]=Double.parseDouble(fields[i].getText().toString().replace(',','.'));}
                 ArMeasure.ObjectDimensions dim=new ArMeasure.ObjectDimensions(a[0],circular?a[0]:a[1],a[2],a[3],circular);
-                surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!current.isInterrupted()&&current.setObjectDimensions(point,dim))saveDraftIfChanged(current);});dialog.dismiss();
+                surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!current.isInterrupted()&&current.setObjectGeometry(point,dim,center))saveDraftIfChanged(current);});dialog.dismiss();
             }catch(IllegalArgumentException ex){Toast.makeText(this,"Bitte gültige Maße eingeben.",Toast.LENGTH_SHORT).show();}
         }));dialog.show();
     }
@@ -1731,11 +1732,12 @@ public final class ArMeasureActivity extends Activity {
                     else if(diameterFirst==null)diameterFirst=hit;
                     else{
                         double diameter=diameterFirst.horizontalTo(hit)*m.scale();
+                        ArMeasure.Point center=controller.projectPoint(new ArMeasure.Point((diameterFirst.x+hit.x)/2,(diameterFirst.y+hit.y)/2,(diameterFirst.z+hit.z)/2));
                         ArMeasure.Point target=diameterTarget;diameterTarget=null;diameterFirst=null;
                         if(Double.isFinite(diameter)&&diameter>=.01&&diameter<=100){
                             ArMeasure.ObjectDimensions old=m.objectDimensions(target);
                             ArMeasure.ObjectDimensions measured=new ArMeasure.ObjectDimensions(diameter,diameter,old==null?0:old.depth,0,true);
-                            runOnUiThread(()->{if(active&&!isFinishing())objectDimensionsDialog(target,measured);});
+                            runOnUiThread(()->{if(active&&!isFinishing())objectDimensionsDialog(target,measured,center);});
                         }else hitFailed=true;
                     }
                 }else if(widthStep>0&&!draftBlocked){
