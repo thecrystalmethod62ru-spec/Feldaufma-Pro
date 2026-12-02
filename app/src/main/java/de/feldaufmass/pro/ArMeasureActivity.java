@@ -662,6 +662,7 @@ public final class ArMeasureActivity extends Activity {
                             if(generation!=registrationGeneration||!active)return;
                             if(controller.restoreRegistered(savedForRegistration,refs,hits,.30)){
                                 restoreTrenchSections(controller.measurement());
+                                routeWidth=savedForRegistration.nextRouteWidth;segmentWidths.clear();segmentWidths.addAll(savedForRegistration.routeWidths);
                                 draftBlocked=false;registrationMessage="";registrationError=result.maxError;lastSavedDraft="";accept=false;
                             }else registrationMessage="Registrierung abgelehnt – Geometrie oder Abweichung prüfen";
                         }catch(Exception e){registrationMessage="Registrierung fehlgeschlagen";}
@@ -1696,7 +1697,14 @@ public final class ArMeasureActivity extends Activity {
                 hitFailed=android.os.SystemClock.elapsedRealtime()<hitWarningUntil;
                 if(helperCapture&&!pointDecisionPending){helperCapture=false;if(!draftBlocked&&!controller.capture(frame,width/2f,height/2f,true))hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}
                 if(!draftBlocked&&!pointDecisionPending){
-                    if(m.hasObservations())saveDraftIfChanged(m);
+                    if(m.hasObservations()){
+                        if(Double.isFinite(routeWidth)){
+                            while(segmentWidths.size()>Math.max(0,m.points().size()-1))segmentWidths.remove(segmentWidths.size()-1);
+                            while(segmentWidths.size()<m.points().size()-1)segmentWidths.add(routeWidth);
+                        }
+                        m.nextRouteWidth=routeWidth;m.routeWidths.clear();m.routeWidths.addAll(segmentWidths);
+                        saveDraftIfChanged(m);
+                    }
                     else if(!lastSavedDraft.isEmpty()){
                         if(draftStore.clear()){lastSavedDraft="";draftSaveFailed=false;}
                         else draftSaveFailed=true;
