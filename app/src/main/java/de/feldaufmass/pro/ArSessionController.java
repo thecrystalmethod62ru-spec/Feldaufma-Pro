@@ -378,7 +378,22 @@ final class ArSessionController implements AutoCloseable {
             return true;
         }catch(RuntimeException e){return false;}
     }
-    void resetMeasurement(){clearWorkspaceAnchor();registration=null;measure.reset();recovering=false;recoveredSince=0;recoveryBaseline=null;}
+    interface CloudResolveResult { void complete(Anchor anchor, Anchor.CloudAnchorState state); }
+    private ResolveCloudAnchorFuture cloudResolveFuture;
+    boolean resolveWorkspaceAnchor(String id, CloudResolveResult callback){
+        if(session==null||!resumed||id==null||id.trim().isEmpty()||callback==null||cloudResolveFuture!=null)return false;
+        try{
+            cloudResolveFuture=session.resolveCloudAnchorAsync(id,(anchor,state)->{
+                cloudResolveFuture=null;
+                callback.complete(anchor,state);
+            });
+            return true;
+        }catch(RuntimeException e){return false;}
+    }
+    void cancelCloudResolve(){
+        if(cloudResolveFuture!=null){cloudResolveFuture.cancel();cloudResolveFuture=null;}
+    }
+    void resetMeasurement(){cancelCloudResolve();clearWorkspaceAnchor();registration=null;measure.reset();recovering=false;recoveredSince=0;recoveryBaseline=null;}
     ArMeasure measurement() { return measure; }
     @Override public void close() {
         pause();
