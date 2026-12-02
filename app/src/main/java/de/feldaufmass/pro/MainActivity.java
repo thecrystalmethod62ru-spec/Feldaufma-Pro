@@ -790,7 +790,7 @@ public class MainActivity extends Activity {
     if(metres.length()>0 && (!Double.isFinite(value)||value<=0))throw new NumberFormatException();
     if(i<=0||i>=route.vertices.size()){dialog.dismiss();notice("Abschnitt nicht mehr vorhanden.");return;}
     if(Double.compare(route.vertices.get(i).metres,value)==0){dialog.dismiss();return;}
-    route.vertices.get(i).metres=value;if(route.changed!=null)route.changed.run();route.invalidate();dialog.dismiss();
+    route.vertices.get(i).measurementSource="MANUAL";route.vertices.get(i).metres=value;if(route.changed!=null)route.changed.run();route.invalidate();dialog.dismiss();
    }catch(NumberFormatException e){metres.setError("Positive Länge in Metern eingeben");}
   }));
   dialog.show();
@@ -1194,7 +1194,7 @@ public class MainActivity extends Activity {
    new android.app.AlertDialog.Builder(this).setTitle("Sprachmaß prüfen").setMessage("Abschnitt "+index+": "+reportMeasure(metres)+"\n"+(Double.isFinite(route.vertices.get(index).metres)?"Bisher: "+reportMeasure(route.vertices.get(index).metres):"Bisher: Maß fehlt"))
     .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->{
      if(!full.isShowing()||!before.equals(route.encode())){notice("Skizze geändert. Bitte erneut eingeben.");return;}
-     route.vertices.get(index).metres=metres;if(route.changed!=null)route.changed.run();route.invalidate();
+     route.vertices.get(index).measurementSource="MANUAL";route.vertices.get(index).metres=metres;if(route.changed!=null)route.changed.run();route.invalidate();
     }).show();
   }catch(Exception e){notice("Sprachmaß nicht erkannt.");}
  }
@@ -1211,7 +1211,7 @@ public class MainActivity extends Activity {
      .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dialog,which)->{
       if(!route.isAttachedToWindow()||index>=route.vertices.size()||route.vertices.get(index-1)!=start||route.vertices.get(index)!=end){notice("Abschnitt nicht mehr verfügbar.");return;}
       if(Double.compare(end.metres,value)==0)return;
-      end.metres=value;if(route.changed!=null)route.changed.run();route.invalidate();
+      end.measurementSource="BLUETOOTH";end.metres=value;if(route.changed!=null)route.changed.run();route.invalidate();
      }).show();
    });
   }).setNegativeButton("Schließen",null).show();
@@ -8050,7 +8050,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    .setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",(d,w)->{
     RouteSketch latest=new RouteSketch(this,routeData());int j=findPoint(latest,to);
     if(j<1||!from.equals(latest.vertices.get(j-1).id)){notice("Abschnitt wurde geändert. Bitte erneut wählen.");return;}
-    latest.vertices.get(j).metres=metres;if(saveRoute(latest)){refreshRoute();notice("Abschnitt gespeichert.");}
+    latest.vertices.get(j).measurementSource="MANUAL";latest.vertices.get(j).metres=metres;if(saveRoute(latest)){refreshRoute();notice("Abschnitt gespeichert.");}
    }).show();return true;
  }
  boolean offerVoiceObject(String text){
