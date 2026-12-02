@@ -103,6 +103,21 @@ final class ArMeasure {
         UtilityLine line=new UtilityLine(java.util.UUID.randomUUID().toString(),kind,catalogKey,name,Collections.emptyList());
         checkpoint();utilities.add(line);return line.id;
     }
+    boolean appendUtilityPath(String id,List<Point> additions){
+        if(interrupted||additions==null||additions.isEmpty())return false;
+        for(int i=0;i<utilities.size();i++){
+            UtilityLine line=utilities.get(i);if(!line.id.equals(id))continue;
+            List<Point> next=new ArrayList<>(line.vertices);
+            for(Point p:additions){
+                if(p==null)return false;
+                if(next.isEmpty()||next.get(next.size()-1).spatialTo(p)>=0.001)
+                    next.add(new Point(p.x,p.y,p.z));
+            }
+            if(next.size()==line.vertices.size())return false;
+            checkpoint();utilities.set(i,new UtilityLine(line.id,line.kind,line.catalogKey,line.name,next));return true;
+        }
+        return false;
+    }
     boolean appendUtilityPoint(String id,Point point){
         if(interrupted||point==null)return false;
         for(int i=0;i<utilities.size();i++){
