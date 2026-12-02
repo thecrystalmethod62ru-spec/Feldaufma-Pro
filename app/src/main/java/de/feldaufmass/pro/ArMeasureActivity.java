@@ -2231,7 +2231,7 @@ public final class ArMeasureActivity extends Activity {
                 String quality;
                 if(m.isInterrupted())quality="Tracking verloren – Fortsetzen";
                 else if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)
-                    quality="Tracking wartet – "+frame.getCamera().getTrackingFailureReason().name();
+                    quality="Tracking pausiert – Kamera langsam auf bereits erfasste Umgebung richten";
                 else if(hitFailed)quality="Keine Messfläche erkannt";
                 else quality="Tracking aktiv – Genauigkeit ungeprüft";
                 String message=String.format(Locale.GERMANY,"AR-Aufmaß (Beta) | %d Punkte | %.2f m | %s",m.points().size(),m.horizontalLength(),quality);
@@ -2257,7 +2257,7 @@ public final class ArMeasureActivity extends Activity {
                 java.util.List<ArMeasure.Point> metricPoints=metricModel.points();
                 double total=metricModel.correctedHorizontalLength();
                 if(activeUtilityId!=null)for(ArMeasure.UtilityLine line:m.utilities())if(line.id.equals(activeUtilityId)){metricPoints=line.vertices;total=line.spatialLength(m.scale());break;}
-                boolean metricValid=(draftBlocked&&savedForRegistration!=null)||(!draftBlocked&&!m.isInterrupted()&&frame.getCamera().getTrackingState()==TrackingState.TRACKING);
+                boolean metricValid=!metricPoints.isEmpty();
                 String totalText=metricValid?String.format(Locale.GERMANY,"%.2f m",total):"—";
                 String lastText="—";
                 if(metricValid&&metricPoints.size()>=2){
@@ -2306,9 +2306,10 @@ public final class ArMeasureActivity extends Activity {
                     }
                 }
             } catch(Exception e) {
-                controller.measurement().trackingLost();
+                if(e instanceof com.google.ar.core.exceptions.CameraNotAvailableException && controller.measurement().hasObservations())
+                    controller.measurement().trackingLost();
                 String error="AR-Fehler: "+e.getClass().getSimpleName();
-                if(!error.equals(previous)){previous=error;runOnUiThread(()->status.setText(error));}
+                if(!error.equals(previous)){android.util.Log.w("Feldaufmass","AR frame failed",e);previous=error;runOnUiThread(()->status.setText(error));}
             }
         }
     }

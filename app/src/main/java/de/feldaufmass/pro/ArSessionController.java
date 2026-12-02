@@ -56,7 +56,8 @@ final class ArSessionController implements AutoCloseable {
         session.setCameraTextureName(texture);
         session.setDisplayGeometry(rotation,width,height);
         Frame frame = session.update();
-        if (frame.getCamera().getTrackingState()!=TrackingState.TRACKING
+        // PAUSED can recover within this session. observe() already rejects those frames.
+        if (frame.getCamera().getTrackingState()==TrackingState.STOPPED
                 && measure.hasObservations()) measure.trackingLost();
         return frame;
     }
