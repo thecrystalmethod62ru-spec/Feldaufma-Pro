@@ -1683,14 +1683,14 @@ public class MainActivity extends Activity {
   java.util.function.Consumer<Boolean> configureProfileToolbar=profile->{
    boolean wide=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
    tools.removeView(assistantTool);tools.addView(assistantTool,profile?tools.indexOfChild(docsTool):tools.indexOfChild(arQuickTool),new LinearLayout.LayoutParams(0,dp(64),1));
-   arQuickTool.setVisibility(profile?View.GONE:View.VISIBLE);
+   arQuickTool.setVisibility(View.VISIBLE);arQuickTool.setText(profile?"In AR verlegen":"AR-Aufmaß");
    for(Button b:modeTools)b.setVisibility(profile?View.GONE:View.VISIBLE);
    favoriteTool.setVisibility(profile?View.VISIBLE:View.GONE);
    assistantTool.setVisibility(profile||wide?View.VISIBLE:View.GONE);save.setVisibility(profile||wide?View.VISIBLE:View.GONE);
    portraitAssistant.setVisibility(!profile&&!wide?View.VISIBLE:View.GONE);portraitSave.setVisibility(!profile&&!wide?View.VISIBLE:View.GONE);
    if(profile){
     buildTool.setText("Leitungsbau");docsTool.setText("Unterlagen");
-    for(Button b:new Button[]{favoriteTool,buildTool,assistantTool,docsTool,save}){
+    for(Button b:new Button[]{favoriteTool,buildTool,assistantTool,docsTool,arQuickTool,save}){
      LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(68),1);lp.setMargins(dp(2),dp(1),dp(2),dp(1));b.setLayoutParams(lp);
      b.setPadding(dp(2),dp(3),dp(2),dp(2));b.setTextSize(10);b.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
      android.graphics.drawable.Drawable icon=b.getCompoundDrawables()[1];if(icon!=null){int size=dp(b==assistantTool?42:25);icon.setBounds(0,0,size,size);b.setCompoundDrawables(null,icon,null,null);}
@@ -2255,7 +2255,15 @@ public class MainActivity extends Activity {
   viewTabs.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{boolean wide=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;if(viewTabs.getLayoutParams().height!=dp(wide?44:54))normalizeViewTabs.run();});
   normalizeViewTabs.run();
   java.util.function.Consumer<Runnable> navigateSaved=destination->new android.app.AlertDialog.Builder(this).setTitle("Zeichnung speichern").setMessage("Zum Wechsel wird die aktuelle Zeichnung gespeichert.").setNegativeButton("Abbrechen",null).setPositiveButton("Speichern und öffnen",(dialog,which)->{if(!editor.isShowing())return;editor.getButton(-1).performClick();if(!editor.isShowing()){full.dismiss();new android.os.Handler(android.os.Looper.getMainLooper()).post(destination);}}).show();
-  arQuickTool.setOnClickListener(v->navigateSaved.accept(()->startActivityForResult(new android.content.Intent(this,ArMeasureActivity.class).putExtra("ar_project_id",activeProject),7419)));
+  arQuickTool.setOnClickListener(v->{
+   final android.content.Intent intent=new android.content.Intent(this,ArMeasureActivity.class).putExtra("ar_project_id",activeProject);
+   if(profilePage.getVisibility()==View.VISIBLE){
+    double w=fullCross.profileWidth(),d=fullCross.profileDepth();
+    if(!Double.isFinite(w)||!Double.isFinite(d)||w<=0||d<=0||w>100||d>100){notice("Bitte gültige Profilmaße eingeben.");return;}
+    intent.putExtra("ar_profile_width",w).putExtra("ar_profile_depth",d);
+   }
+   navigateSaved.accept(()->startActivityForResult(intent,7419));
+  });
   measureList.setOnClickListener(v->{
    android.app.AlertDialog menu=new android.app.AlertDialog.Builder(this).setTitle("Aufmaß")
     .setItems(new String[]{"AR-Aufmaß (Beta)","Bluetooth-Laser","GPS-Aufmaß","Manuelles Aufmaß"},(d,i)->{
