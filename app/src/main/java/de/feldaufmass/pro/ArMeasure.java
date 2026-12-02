@@ -196,6 +196,14 @@ final class ArMeasure {
     private final List<Point> helpers = new ArrayList<>();
     private final List<Point> objects = new ArrayList<>();
     private final List<Point> references = new ArrayList<>();
+    private final java.util.HashMap<String,Integer> referenceMarkers=new java.util.HashMap<>();
+    Integer referenceMarker(Point p){return p==null||!references.contains(p)?null:referenceMarkers.get(p.id);}
+    boolean assignReferenceMarker(Point p,Integer marker){
+        if(interrupted||p==null||!references.contains(p)||marker!=null&&(marker<0||marker>586))return false;
+        if(marker!=null)for(Point other:references)if(other!=p&&marker.equals(referenceMarkers.get(other.id)))return false;
+        if(java.util.Objects.equals(referenceMarkers.get(p.id),marker))return true;
+        checkpoint();if(marker==null)referenceMarkers.remove(p.id);else referenceMarkers.put(p.id,marker);return true;
+    }
     List<Point> references(){return Collections.unmodifiableList(new ArrayList<>(references));}
     boolean markReference(Point source){
         if(interrupted||source==null||(!points.contains(source)&&!helpers.contains(source)&&!objects.contains(source)))return false;
@@ -239,11 +247,12 @@ final class ArMeasure {
         final java.util.List<ArConstructionState.Range> savedConstruction=constructionState.snapshot();
         final double savedScale=scale,savedMeasured=controlMeasured,savedReference=controlReference;
         final java.util.HashMap<String,ObjectDimensions> dimensions=new java.util.HashMap<>(objectDimensions);
+        final java.util.HashMap<String,Integer> markers=new java.util.HashMap<>(referenceMarkers);
         final java.util.IdentityHashMap<Point,String> n=new java.util.IdentityHashMap<>(names);
         final List<Point> p=new ArrayList<>(points), h=new ArrayList<>(helpers), o=new ArrayList<>(objects), r=new ArrayList<>(references);
         final List<UtilityLine> u=new ArrayList<>(utilities);
         final List<UtilityFitting> f=new ArrayList<>(fittings);
-        void restore(){segmentProfiles.clear();segmentProfiles.putAll(savedProfiles);segmentSurfaces.clear();segmentSurfaces.putAll(savedSurfaces);segmentCuts.clear();segmentCuts.putAll(savedCuts);constructionState.clear();for(ArConstructionState.Range range:savedConstruction)constructionState.set(range.from,range.to,range.state,range.fillHeight,range.to);scale=savedScale;controlMeasured=savedMeasured;controlReference=savedReference;points.clear();points.addAll(p);helpers.clear();helpers.addAll(h);objects.clear();objects.addAll(o);references.clear();references.addAll(r);utilities.clear();utilities.addAll(u);fittings.clear();fittings.addAll(f);names.clear();names.putAll(n);objectDimensions.clear();objectDimensions.putAll(dimensions);}
+        void restore(){referenceMarkers.clear();referenceMarkers.putAll(markers);segmentProfiles.clear();segmentProfiles.putAll(savedProfiles);segmentSurfaces.clear();segmentSurfaces.putAll(savedSurfaces);segmentCuts.clear();segmentCuts.putAll(savedCuts);constructionState.clear();for(ArConstructionState.Range range:savedConstruction)constructionState.set(range.from,range.to,range.state,range.fillHeight,range.to);scale=savedScale;controlMeasured=savedMeasured;controlReference=savedReference;points.clear();points.addAll(p);helpers.clear();helpers.addAll(h);objects.clear();objects.addAll(o);references.clear();references.addAll(r);utilities.clear();utilities.addAll(u);fittings.clear();fittings.addAll(f);names.clear();names.putAll(n);objectDimensions.clear();objectDimensions.putAll(dimensions);}
     }
     private void checkpoint(){past.push(new Snapshot());if(past.size()>100)past.removeLast();future.clear();}
     boolean redo(){if(future.isEmpty())return false;past.push(new Snapshot());future.pop().restore();return true;}
@@ -262,7 +271,7 @@ final class ArMeasure {
         if(from==null || to==null || from==to || interrupted) return false;
         List<Point> source=listFor(from), target=listFor(to);
         if(index<0 || index>=source.size() || targetIndex<0 || targetIndex>target.size()) return false;
-        checkpoint(); target.add(targetIndex,source.remove(index));
+        checkpoint(); Point moved=source.remove(index);if(from==PointType.REFERENZPUNKT)referenceMarkers.remove(moved.id);target.add(targetIndex,moved);
         return true;
     }
     // A freshly captured helper already has an undo checkpoint. Classification
@@ -281,7 +290,7 @@ final class ArMeasure {
     boolean removePoint(PointType type,int index) {
         List<Point> list=listFor(type);
         if(index<0||index>=list.size())return false;
-        checkpoint(); list.remove(index);return true;
+        checkpoint(); Point removed=list.remove(index);if(type==PointType.REFERENZPUNKT)referenceMarkers.remove(removed.id);return true;
     }
     boolean removeObject(int index) {
         if(index<0 || index>=objects.size()) return false;
@@ -308,7 +317,7 @@ final class ArMeasure {
     boolean isInterrupted() { return interrupted; }
     /** Only the session controller may call this after validated registration. */
     void registrationConfirmed(){interrupted=false;past.clear();future.clear();}
-    void reset() { segmentProfiles.clear();segmentSurfaces.clear();segmentCuts.clear();constructionState.clear();heightFixEnabled=false;objectDimensions.clear();nextRouteWidth=Double.NaN;routeWidths.clear();nextRouteDepth=0;routeDepths.clear();points.clear(); helpers.clear(); objects.clear(); references.clear(); utilities.clear(); fittings.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
+    void reset() { referenceMarkers.clear();segmentProfiles.clear();segmentSurfaces.clear();segmentCuts.clear();constructionState.clear();heightFixEnabled=false;objectDimensions.clear();nextRouteWidth=Double.NaN;routeWidths.clear();nextRouteDepth=0;routeDepths.clear();points.clear(); helpers.clear(); objects.clear(); references.clear(); utilities.clear(); fittings.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
     boolean undo() {
         if (past.isEmpty()) return false;
         future.push(new Snapshot()); past.pop().restore(); return true;
@@ -343,6 +352,7 @@ final class ArMeasure {
                 org.json.JSONObject row=new org.json.JSONObject();
                 row.put("id",p.id);row.put("x",p.x);row.put("y",p.y);row.put("z",p.z);row.put("rawY",p.rawY);row.put("heightFixed",p.heightFixed);
                 if(names.containsKey(p))row.put("name",names.get(p));
+                if(type==PointType.REFERENZPUNKT&&referenceMarkers.containsKey(p.id))row.put("aprilTag36h11",referenceMarkers.get(p.id));
                 ObjectDimensions dim=objects.contains(p)?objectDimensions.get(p.id):null;
                 if(dim!=null)row.put("dimensions",new org.json.JSONObject().put("length",dim.length).put("width",dim.width).put("depth",dim.depth).put("rotation",dim.rotation).put("round",dim.round));
                 rows.put(row);
@@ -378,6 +388,10 @@ final class ArMeasure {
                 org.json.JSONObject row=rows.getJSONObject(i);
                 Point p=new Point(row.getDouble("x"),row.getDouble("y"),row.getDouble("z"),row.optString("id",java.util.UUID.randomUUID().toString()),row.optDouble("rawY",row.getDouble("y")),row.optBoolean("heightFixed",false));
                 parsed.listFor(type).add(p);
+                if(type==PointType.REFERENZPUNKT&&row.has("aprilTag36h11")){
+                    int marker=row.getInt("aprilTag36h11");if(marker<0||marker>586||parsed.referenceMarkers.containsValue(marker))throw new org.json.JSONException("Ungültige oder doppelte AprilTag-ID");
+                    parsed.referenceMarkers.put(p.id,marker);
+                }
                 String name=row.optString("name","");
                 if(!name.isEmpty())parsed.names.put(p,name);
                 org.json.JSONObject dim=row.optJSONObject("dimensions");
@@ -412,7 +426,7 @@ final class ArMeasure {
             try{parsed.constructionState.set(row.getDouble("from"),row.getDouble("to"),ArConstructionState.State.valueOf(row.getString("state")),row.getDouble("fillHeight"),row.getDouble("to"));}
             catch(IllegalArgumentException ex){throw new org.json.JSONException("Ungültiger Bauzustand");}
         }
-        reset();for(ArConstructionState.Range range:parsed.constructionState.snapshot())constructionState.set(range.from,range.to,range.state,range.fillHeight,range.to);fittings.addAll(parsed.fittings);utilities.addAll(parsed.utilities);points.addAll(parsed.points);helpers.addAll(parsed.helpers);objects.addAll(parsed.objects);references.addAll(parsed.references);names.putAll(parsed.names);objectDimensions.putAll(parsed.objectDimensions);
+        reset();for(ArConstructionState.Range range:parsed.constructionState.snapshot())constructionState.set(range.from,range.to,range.state,range.fillHeight,range.to);fittings.addAll(parsed.fittings);utilities.addAll(parsed.utilities);points.addAll(parsed.points);helpers.addAll(parsed.helpers);objects.addAll(parsed.objects);references.addAll(parsed.references);referenceMarkers.putAll(parsed.referenceMarkers);names.putAll(parsed.names);objectDimensions.putAll(parsed.objectDimensions);
         nextRouteDepth=in.optDouble("nextRouteDepth",0);if(!Double.isFinite(nextRouteDepth)||nextRouteDepth<0||nextRouteDepth>100)nextRouteDepth=0;
         routeDepths.clear();org.json.JSONArray depths=in.optJSONArray("routeDepths");if(depths!=null)for(int j=0;j<depths.length();j++){double d=depths.optDouble(j,0);routeDepths.add(Double.isFinite(d)&&d>=0&&d<=100?d:0);}
         nextRouteWidth=in.optDouble("nextRouteWidth",Double.NaN);
