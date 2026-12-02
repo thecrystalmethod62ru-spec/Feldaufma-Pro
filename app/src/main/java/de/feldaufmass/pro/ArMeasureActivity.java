@@ -250,7 +250,7 @@ public final class ArMeasureActivity extends Activity {
                         if(!labelled){paint.setStyle(android.graphics.Paint.Style.FILL);c.drawText(line.label,px+8,py-12,paint);labelled=true;}
                     }
                 }
-                if(!draftBlocked&&showPipeLayer&&showExistingUtilities&&confirmedAxisLine!=null){
+                if(!draftBlocked&&showExistingUtilities&&confirmedAxisLine!=null&&("Rohr".equals(confirmedAxisLine.kind)?showPipeLayer:showCableLayer)){
                     float[] v=axisProjected;float d=getResources().getDisplayMetrics().density;
                     paint.setColor(0xff32d8ca);paint.setStrokeWidth(2*d);
                     paint.setStyle(android.graphics.Paint.Style.STROKE);
@@ -1150,7 +1150,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private void selectUtility(ArMeasure.UtilityLine line){
         new android.app.AlertDialog.Builder(this).setTitle(line.name)
-            .setItems(new String[]{"Weiter messen","Formstück / Verbindung setzen","Verbindungen anzeigen","Leitung löschen","Rohrachse schätzen"},(d,w)->{
+            .setItems(new String[]{"Weiter messen","Formstück / Verbindung setzen","Verbindungen anzeigen","Leitung löschen","Leitungsachse schätzen"},(d,w)->{
                 if(w==4){showEstimatedPipeAxis(line);return;}
                 if(w==1){chooseFitting(line);return;}
                 if(w==2){showUtilityFittings(line);return;}
@@ -1161,18 +1161,24 @@ public final class ArMeasureActivity extends Activity {
                     })).show();
             }).setNegativeButton("Schließen",null).show();
     }
+    private static double utilityDiameterMetres(ArMeasure.UtilityLine line){
+        if("Rohr".equals(line.kind)){
+            for(PipeCatalog.Entry entry:PipeCatalog.entries())if(entry.key().equals(line.catalogKey))return entry.diameterMetres();
+        }else{
+            for(CableCatalog.Entry entry:CableCatalog.entries())if(entry.key().equals(line.catalogKey)&&entry.hasCatalogDiameter())return entry.outerDiameterMm/1000.0;
+        }
+        return Double.NaN;
+    }
     private void showEstimatedPipeAxis(ArMeasure.UtilityLine line){
-        PipeCatalog.Entry pipe=null;
-        if("Rohr".equals(line.kind))for(PipeCatalog.Entry entry:PipeCatalog.entries())if(entry.key().equals(line.catalogKey)){pipe=entry;break;}
-        if(pipe==null){Toast.makeText(this,"Kein passender Rohr-Außendurchmesser vorhanden.",Toast.LENGTH_LONG).show();return;}
-        final double diameter=pipe.diameterMetres();
-        new android.app.AlertDialog.Builder(this).setTitle("Rohrachse schätzen")
-            .setMessage("Nur bestätigen, wenn alle Punkte am oberen Rohrscheitel gemessen wurden. Ergebnis ist eine Näherung, keine bestätigte Achslage.")
+        final double diameter=utilityDiameterMetres(line);
+        if(!Double.isFinite(diameter)||diameter<=0){Toast.makeText(this,"Kein bestätigter Außendurchmesser vorhanden.",Toast.LENGTH_LONG).show();return;}
+        new android.app.AlertDialog.Builder(this).setTitle("Leitungsachse schätzen")
+            .setMessage("Nur bestätigen, wenn alle Punkte am oberen Leitungsscheitel gemessen wurden. Ergebnis ist eine Näherung, keine bestätigte Achslage.")
             .setNegativeButton("Abbrechen",null).setPositiveButton("Scheitel bestätigen",(d,w)->{
                 try{
                     java.util.List<ArMeasure.Point> axis=line.estimatedAxisFromCrown(diameter);
                     confirmedAxisLine=line;
-                    new android.app.AlertDialog.Builder(this).setTitle("Vorläufige Rohrachse")
+                    new android.app.AlertDialog.Builder(this).setTitle("Vorläufige Leitungsachse")
                         .setMessage(String.format(Locale.GERMANY,"Außendurchmesser: %.0f mm\\nVertikaler Versatz: %.1f mm\\nAchspunkte: %d\\nAR-Vorschau aktiv; Messpunkte bleiben unverändert.",diameter*1000,diameter*500,axis.size()))
                         .setNeutralButton("Achse ausblenden",(a,b)->{confirmedAxisLine=null;axisProjected=new float[0];}).setPositiveButton("Schließen",null).show();
                 }catch(IllegalArgumentException|IllegalStateException ex){Toast.makeText(this,ex.getMessage(),Toast.LENGTH_LONG).show();}
@@ -2107,8 +2113,9 @@ public final class ArMeasureActivity extends Activity {
                 ArMeasure.UtilityLine axisLine=confirmedAxisLine;
                 if(axisLine!=null){
                     if(draftBlocked||m.isInterrupted()||!m.utilities().contains(axisLine))confirmedAxisLine=null;
-                    else for(PipeCatalog.Entry entry:PipeCatalog.entries())if(entry.key().equals(axisLine.catalogKey)){
-                        axisProjected=project(frame,m,axisLine.estimatedAxisFromCrown(entry.diameterMetres()));break;
+                    else {
+                        double diameter=utilityDiameterMetres(axisLine);
+                        if(Double.isFinite(diameter)&&diameter>0)axisProjected=project(frame,m,axisLine.estimatedAxisFromCrown(diameter));
                     }
                 }
                 java.util.ArrayList<FittingOverlay> marks=new java.util.ArrayList<>();
