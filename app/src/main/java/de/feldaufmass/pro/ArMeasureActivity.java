@@ -68,6 +68,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile float[] corridorProjected=new float[0];
     private volatile boolean showDepth=false;
     private volatile float[] depthProjected=new float[0];
+    private volatile float[] objectFootprints=new float[0], objectDepthFaces=new float[0];
     private volatile String[] routeDistances=new String[0];
     private volatile String routeDirection="";
     private volatile float[] registrationProjected=new float[0];
@@ -167,6 +168,10 @@ public final class ArMeasureActivity extends Activity {
                     paint.setPathEffect(null);paint.setStyle(android.graphics.Paint.Style.FILL);
                 }
                 drawExtra(c,helperProjected,0xffeeb64e,"H",showHelpers);
+                if(!draftBlocked){
+                    drawObjectFaces(c,objectFootprints);
+                    if(showDepth)drawObjectFaces(c,objectDepthFaces);
+                }
                 drawExtra(c,objectProjected,0xffffb547,"O",true);
                 drawExtra(c,referenceProjected,0xff78dca0,"R",showReferences);
                 if(draftBlocked){
@@ -254,6 +259,16 @@ public final class ArMeasureActivity extends Activity {
                 c.drawCircle(x,y,r,paint);
                 c.drawLine(x-r*1.5f,y,x+r*1.5f,y,paint);
                 c.drawLine(x,y-r*1.5f,x,y+r*1.5f,paint);
+            }
+            private void drawObjectFaces(android.graphics.Canvas c,float[] coords){
+                for(int i=0;i+7<coords.length;i+=8){
+                    boolean valid=true;for(int j=0;j<8;j++)valid&=Float.isFinite(coords[i+j]);if(!valid)continue;
+                    android.graphics.Path p=new android.graphics.Path();p.moveTo(coords[i]*getWidth(),coords[i+1]*getHeight());
+                    for(int j=2;j<8;j+=2)p.lineTo(coords[i+j]*getWidth(),coords[i+j+1]*getHeight());p.close();
+                    paint.setColor(0x40ffb547);paint.setStyle(android.graphics.Paint.Style.FILL);c.drawPath(p,paint);
+                    paint.setColor(0xffffb547);paint.setStrokeWidth(1.5f);paint.setStyle(android.graphics.Paint.Style.STROKE);c.drawPath(p,paint);
+                }
+                paint.setStyle(android.graphics.Paint.Style.FILL);
             }
             private void drawExtra(android.graphics.Canvas c,float[] pts,int color,String prefix,boolean visible){
                 if(!visible)return;
@@ -1811,6 +1826,23 @@ public final class ArMeasureActivity extends Activity {
                 }
                 helperProjected=draftBlocked?new float[0]:project(frame,m,m.helpers());
                 objectProjected=draftBlocked?new float[0]:project(frame,m,m.objects());
+                java.util.ArrayList<ArMeasure.Point> footprints=new java.util.ArrayList<>(),faces=new java.util.ArrayList<>();
+                if(!draftBlocked)for(ArMeasure.Point center:m.objects()){
+                    ArMeasure.ObjectDimensions dim=m.objectDimensions(center);if(dim==null)continue;
+                    double angle=Math.toRadians(dim.rotation),cs=Math.cos(angle),sn=Math.sin(angle);
+                    ArMeasure.Point[] top=new ArMeasure.Point[4],bottom=new ArMeasure.Point[4];
+                    for(int j=0;j<4;j++){
+                        double u=(j==0||j==3?-1:1)*dim.length/(2*m.scale()),v=(j<2?-1:1)*dim.width/(2*m.scale());
+                        double x=center.x+u*cs-v*sn,z=center.z+u*sn+v*cs;
+                        top[j]=new ArMeasure.Point(x,center.y,z);bottom[j]=new ArMeasure.Point(x,center.y-dim.depth,z);footprints.add(top[j]);
+                    }
+                    if(showDepth&&dim.depth>0){
+                        for(int j=0;j<4;j++){int k=(j+1)%4;faces.add(top[j]);faces.add(top[k]);faces.add(bottom[k]);faces.add(bottom[j]);}
+                        java.util.Collections.addAll(faces,bottom);
+                    }
+                }
+                objectFootprints=projectPoints(frame,m,footprints,false,true);
+                objectDepthFaces=projectPoints(frame,m,faces,false,true);
                 referenceProjected=draftBlocked?new float[0]:project(frame,m,m.references());
                 ArMeasure.Point target=stakeTarget;
                 String stakeHint="";
