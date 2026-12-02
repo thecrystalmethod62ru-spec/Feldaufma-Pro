@@ -73,8 +73,13 @@ final class ArSessionController implements AutoCloseable {
         // PAUSED can recover within this session. observe() already rejects those frames.
         if (frame.getCamera().getTrackingState()==TrackingState.STOPPED
                 && measure.hasObservations()) measure.trackingLost();
-        if(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()==TrackingState.STOPPED&&measure.hasObservations())measure.trackingLost();
         updateAnchorConsistency();
+        // Recover using a previously established local anchor only when independently
+        // corroborated and compatible with the last trusted project transform.
+        if(frame.getCamera().getTrackingState()==TrackingState.TRACKING&&measure.hasObservations()
+                &&workspaceAnchor!=null&&workspaceAnchor.getTrackingState()!=TrackingState.TRACKING
+                &&registration==null&&!measure.isInterrupted())tryLocalRecovery(frame);
+        if(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()==TrackingState.STOPPED&&measure.hasObservations())measure.trackingLost();
         if(measure.hasObservations()&&(frame.getCamera().getTrackingState()!=TrackingState.TRACKING||workspaceTrackingPaused())){recovering=true;recoveredSince=0;recoveryBaseline=null;}
         else if(recovering){
             long now=frame.getTimestamp();
@@ -125,6 +130,38 @@ final class ArSessionController implements AutoCloseable {
             double dx=expected.tx()-actual.tx(),dy=expected.ty()-actual.ty(),dz=expected.tz()-actual.tz();
             if(dx*dx+dy*dy+dz*dz>ANCHOR_DISAGREEMENT_M*ANCHOR_DISAGREEMENT_M){anchorDisagreement=true;break;}
         }
+    }
+    private void tryLocalRecovery(Frame frame){
+        if(lastWorkspaceCorrection==null)return;
+        CheckAnchor candidate=null;Pose candidateCorrection=null;
+        double nearest=Double.POSITIVE_INFINITY;
+        Pose camera=frame.getCamera().getPose();
+        for(CheckAnchor check:checkAnchors){
+            if(check.anchor.getTrackingState()!=TrackingState.TRACKING)continue;
+            Pose correction=check.anchor.getPose().compose(check.original.inverse());
+            if(distanceSquared(correction,lastWorkspaceCorrection)>RECOVERY_TRANSLATION_M*RECOVERY_TRANSLATION_M
+                    ||rotationDifference(correction,lastWorkspaceCorrection)>RECOVERY_ROTATION_RAD)continue;
+            int corroboration=0;boolean conflict=false;
+            for(CheckAnchor other:checkAnchors){
+                if(other==check||other.anchor.getTrackingState()!=TrackingState.TRACKING)continue;
+                Pose expected=correction.compose(other.original);
+                if(distanceSquared(expected,other.anchor.getPose())>ANCHOR_DISAGREEMENT_M*ANCHOR_DISAGREEMENT_M){conflict=true;break;}
+                corroboration++;
+            }
+            if(conflict||corroboration==0)continue;
+            double distance=distanceSquared(camera,check.anchor.getPose());
+            if(distance<nearest){nearest=distance;candidate=check;candidateCorrection=correction;}
+        }
+        if(candidate==null)return;
+        Anchor old=workspaceAnchor;
+        Pose oldOriginal=initialAnchorPose;
+        checkAnchors.remove(candidate);
+        workspaceAnchor=candidate.anchor;initialAnchorPose=candidate.original;
+        if(old.getTrackingState()==TrackingState.STOPPED)old.detach();
+        else checkAnchors.add(new CheckAnchor(old,oldOriginal));
+        lastWorkspaceCorrection=candidateCorrection;
+        recovering=true;recoveredSince=0;recoveryBaseline=null;aimSamples.clear();
+        updateAnchorConsistency();
     }
     private void addCheckAnchor(Pose hit){
         if(workspaceAnchor==null||workspaceTrackingPaused()||registration!=null)return;
