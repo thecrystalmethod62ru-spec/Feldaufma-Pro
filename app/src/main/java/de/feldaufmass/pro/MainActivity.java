@@ -8268,7 +8268,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   if(!Double.isFinite(total)||!Double.isFinite(span)||span<=0)return;
   RouteSketch route=new RouteSketch(this,routeData());
   if(!route.vertices.isEmpty()){
-   if(arObjects.length>0||(fittingDraft!=null&&(!fittingDraft.utilities().isEmpty()||!fittingDraft.fittings().isEmpty()))){notice("AR-Ergänzung mit Leitungen oder Objekten noch nicht verfügbar.");return;}
+   if(fittingDraft!=null&&(!fittingDraft.utilities().isEmpty()||!fittingDraft.fittings().isEmpty())){notice("AR-Ergänzung mit Leitungen oder Objekten noch nicht verfügbar.");return;}
    double metric=route.uniformMetresPerUnit();
    if(!Double.isFinite(metric)||metric<=0){notice("Einheitlichen Trassenmaßstab herstellen.");return;}
    final String before=route.encode(),project=activeProject;
@@ -8294,6 +8294,12 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        if(names!=null&&k/3<names.length&&names[k/3]!=null)vertex.name=names[k/3];
        merged.vertices.add(vertex);
       }
+      final int oldObjects=merged.singleObjects.size();
+      for(int k=0;k<arObjects.length;k+=3){
+       double[] p=alignment.map(arObjects[k],arObjects[k+2]);
+       String name=arObjectNames!=null&&k/3<arObjectNames.length&&arObjectNames[k/3]!=null&&!arObjectNames[k/3].trim().isEmpty()?arObjectNames[k/3]:"Objektpunkt "+(k/3+1);
+       merged.singleObjects.add(new RouteSketch.SingleObject(new android.graphics.PointF((float)p[0],(float)p[1]),name));
+      }
       LinearLayout previewForm=page();
       final int oldCount=route.vertices.size();
       android.view.View preview=new android.view.View(this){
@@ -8311,6 +8317,10 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
          android.graphics.PointF p=merged.vertices.get(j).point;
          pen.setColor(j>=oldCount-1?0xff20b9b5:0xffa0a0a0);
          canvas.drawCircle(ox+p.x*side,oy+p.y*side,j==oldCount-1?6:3,pen);
+        }
+        for(int j=oldObjects;j<merged.singleObjects.size();j++){
+         android.graphics.PointF p=merged.singleObjects.get(j).point;pen.setColor(0xff20b9b5);
+         float x=ox+p.x*side,y=oy+p.y*side;canvas.drawLine(x-5,y,x+5,y,pen);canvas.drawLine(x,y-5,x,y+5,pen);
         }
        }
       };
@@ -8334,7 +8344,10 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
          ArRouteAlignment transform=new ArRouteAlignment(coords[0],coords[2],anchor.point.x,anchor.point.y,arScale,metric,Math.toRadians(degrees));
          java.util.ArrayList<double[]> positions=new java.util.ArrayList<>();
          for(int k=3;k<coords.length;k+=3)positions.add(transform.map(coords[k],coords[k+2]));
+         java.util.ArrayList<double[]> objectPositions=new java.util.ArrayList<>();
+         for(int k=0;k<arObjects.length;k+=3)objectPositions.add(transform.map(arObjects[k],arObjects[k+2]));
          for(int k=0;k<positions.size();k++){double[] p=positions.get(k);merged.vertices.get(oldCount+k).point.set((float)p[0],(float)p[1]);}
+         for(int k=0;k<objectPositions.size();k++){double[] p=objectPositions.get(k);merged.singleObjects.get(oldObjects+k).point.set((float)p[0],(float)p[1]);}
          valid[0]=true;angleLabel.setText("Drehwinkel: "+degrees+"°");preview.invalidate();
         }catch(IllegalArgumentException ex){valid[0]=false;angleLabel.setText("Drehwinkel: "+degrees+"° – außerhalb der Zeichenfläche");}
         if(confirmation[0]!=null)confirmation[0].getButton(-1).setEnabled(valid[0]);
