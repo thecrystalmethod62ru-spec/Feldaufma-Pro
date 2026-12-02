@@ -92,21 +92,23 @@ public final class ArMeasureActivity extends Activity {
     private volatile double[] stakeGuidance=new double[0];
     private final java.util.List<ProfileUtility> profileUtilities=new java.util.ArrayList<>();
     private volatile boolean showFillLayer=false;
+    private volatile boolean showSurfaceLayer=false;
     private volatile int fillOpacity=45;
     private final java.util.List<ProfileFill> profileFill=new java.util.ArrayList<>();
     private volatile java.util.List<FillFace> fillProjected=java.util.Collections.emptyList();
     private static final class FillFace {
-        final float[] points;final int color;
-        FillFace(float[] points,int color){this.points=points;this.color=color;}
+        final float[] points;final int color;final boolean surface;
+        FillFace(float[] points,int color,boolean surface){this.points=points;this.color=color;this.surface=surface;}
     }
     private static final class ProfileFill {
-        final double bottom,thickness,left,width;final int color;
+        final double bottom,thickness,left,width;final int color;final boolean surface;
         ProfileFill(org.json.JSONObject item)throws org.json.JSONException{
             bottom=item.getDouble("bottom");thickness=item.getDouble("thickness");
             left=item.getDouble("left");width=item.getDouble("width");
             if(!Double.isFinite(bottom)||!Double.isFinite(thickness)||!Double.isFinite(left)||!Double.isFinite(width)||bottom<0||thickness<=0||width<=0)throw new org.json.JSONException("Ungültige Verfüllschicht");
             String material=item.getString("material").toLowerCase(java.util.Locale.ROOT);
-            color=material.contains("asphalt")?0x45494b:material.contains("sand")?0xd8bb78:material.contains("schotter")?0x94999b:material.contains("frost")?0xa49b85:material.contains("beton")?0xaaaaaa:0x896342;
+            surface=material.contains("asphalt")||material.contains("pflaster")||material.contains("mutterboden")||material.contains("oberboden")||material.contains("rasen")||material.contains("schotter")||material.contains("frostschutz")||material.contains("tragschicht");
+            color=material.contains("asphalt")?0x45494b:material.contains("pflasterbett")?0xc6ac78:material.contains("pflaster")?0x858987:material.contains("rasen")?0x596b38:material.contains("mutterboden")||material.contains("oberboden")?0x62462c:material.contains("sand")?0xd8bb78:material.contains("schotter")?0x94999b:material.contains("frost")?0xa49b85:material.contains("beton")?0xaaaaaa:0x896342;
         }
     }
 
@@ -207,7 +209,8 @@ public final class ArMeasureActivity extends Activity {
                         paint.setColor(teal);paint.setStrokeWidth(1.5f);paint.setStyle(android.graphics.Paint.Style.STROKE);c.drawPath(polygon,paint);
                     }
                 }
-                if(showFillLayer&&!draftBlocked)for(FillFace face:fillProjected){
+                if(!draftBlocked)for(FillFace face:fillProjected){
+                    if(face.surface?!showSurfaceLayer:!showFillLayer)continue;
                     float[] v=face.points;if(v.length<6)continue;
                     android.graphics.Path polygon=new android.graphics.Path();
                     polygon.moveTo(v[0]*getWidth(),v[1]*getHeight());
@@ -536,12 +539,12 @@ public final class ArMeasureActivity extends Activity {
         button.setSelected(selected);
     }
     private void showArLayers(){
-        String[] labels={"Graben / Trasse","Kabel","Rohre","Verbindungen","Maße"};
-        boolean[] checked={showRoutePoints,showCableLayer,showPipeLayer,showFittingLayer,showDimensionLayer};
+        String[] labels={"Graben / Trasse","Kabel","Rohre","Verbindungen","Maße","Grabenverfüllung","Oberflächen / Oberbau"};
+        boolean[] checked={showRoutePoints,showCableLayer,showPipeLayer,showFittingLayer,showDimensionLayer,showFillLayer,showSurfaceLayer};
         new android.app.AlertDialog.Builder(this).setTitle("Ebenen")
             .setMultiChoiceItems(labels,checked,(dialog,index,value)->checked[index]=value)
             .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dialog,which)->{
-                showRoutePoints=checked[0];showCableLayer=checked[1];showPipeLayer=checked[2];showFittingLayer=checked[3];showDimensionLayer=checked[4];markerOverlay.invalidate();
+                showRoutePoints=checked[0];showCableLayer=checked[1];showPipeLayer=checked[2];showFittingLayer=checked[3];showDimensionLayer=checked[4];showFillLayer=checked[5];showSurfaceLayer=checked[6];markerOverlay.invalidate();
             }).show();
     }
     private void showModePicker(){
@@ -2243,7 +2246,8 @@ public final class ArMeasureActivity extends Activity {
                         edges.add(new ArMeasure.Point(b.x-nx[j]*f1,b.y,b.z-nz[j]*f1));
                         edges.add(new ArMeasure.Point(a.x-nx[j-1]*f0,a.y,a.z-nz[j-1]*f0));
                         double h=segmentDepths.get(j-1)/m.scale();
-                        if(showFillLayer&&!m.isInterrupted())for(ProfileFill layer:profileFill){
+                        if((showFillLayer||showSurfaceLayer)&&!m.isInterrupted())for(ProfileFill layer:profileFill){
+                            if(layer.surface?!showSurfaceLayer:!showFillLayer)continue;
                             if(layer.bottom+layer.thickness>segmentDepths.get(j-1)+1e-8||layer.left < -w/2-1e-8||layer.left+layer.width>w/2+1e-8)continue;
                             double lo=layer.bottom/m.scale()-h,hi=lo+layer.thickness/m.scale();
                             double l=2*layer.left,r=2*(layer.left+layer.width);
@@ -2257,7 +2261,7 @@ public final class ArMeasureActivity extends Activity {
                             java.util.List<ArMeasure.Point> faces=new java.util.ArrayList<>();
                             int[][] indices={{0,1,5,4},{2,3,7,6},{4,5,7,6},{0,2,6,4},{1,3,7,5},{0,1,3,2}};
                             for(int[] face:indices)for(int k:face)faces.add(p[k]);
-                            for(float[] polygon:clipCorridor(frame,m,faces))fillFaces.add(new FillFace(polygon,layer.color));
+                            for(float[] polygon:clipCorridor(frame,m,faces))fillFaces.add(new FillFace(polygon,layer.color,layer.surface));
                         }
                         if(drawUtilities)for(ProfileUtility utility:profileUtilities){
                             if(utility.cable?!showCableLayer:!showPipeLayer)continue;
