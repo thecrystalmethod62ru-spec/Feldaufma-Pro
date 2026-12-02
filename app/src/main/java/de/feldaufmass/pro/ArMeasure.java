@@ -120,6 +120,8 @@ final class ArMeasure {
     private boolean interrupted;
     private double scale=1, controlMeasured=0, controlReference=0;
     double nextRouteWidth=Double.NaN;
+    double nextRouteDepth=0;
+    final java.util.ArrayList<Double> routeDepths=new java.util.ArrayList<>();
     final java.util.ArrayList<Double> routeWidths=new java.util.ArrayList<>();
     double scale(){return scale;}
     double correctedHorizontalLength(){return horizontalLength()*scale;}
@@ -236,7 +238,7 @@ final class ArMeasure {
     boolean isInterrupted() { return interrupted; }
     /** Only the session controller may call this after validated registration. */
     void registrationConfirmed(){interrupted=false;past.clear();future.clear();}
-    void reset() { objectDimensions.clear();nextRouteWidth=Double.NaN;routeWidths.clear();points.clear(); helpers.clear(); objects.clear(); references.clear(); utilities.clear(); fittings.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
+    void reset() { objectDimensions.clear();nextRouteWidth=Double.NaN;routeWidths.clear();nextRouteDepth=0;routeDepths.clear();points.clear(); helpers.clear(); objects.clear(); references.clear(); utilities.clear(); fittings.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
     boolean undo() {
         if (past.isEmpty()) return false;
         future.push(new Snapshot()); past.pop().restore(); return true;
@@ -255,6 +257,7 @@ final class ArMeasure {
     /** Versioned draft containing raw coordinates and calibration, independent of ARCore session. */
     org.json.JSONObject draft() throws org.json.JSONException {
         org.json.JSONObject out=new org.json.JSONObject();
+        out.put("nextRouteDepth",nextRouteDepth);org.json.JSONArray depths=new org.json.JSONArray();for(double d:routeDepths)depths.put(d);out.put("routeDepths",depths);
         if(Double.isFinite(nextRouteWidth))out.put("nextRouteWidth",nextRouteWidth);
         org.json.JSONArray widths=new org.json.JSONArray();for(double w:routeWidths)widths.put(w);out.put("routeWidths",widths);
         out.put("version",1);out.put("scale",scale);out.put("controlMeasured",controlMeasured);out.put("controlReference",controlReference);
@@ -328,6 +331,8 @@ final class ArMeasure {
             }
         }
         reset();fittings.addAll(parsed.fittings);utilities.addAll(parsed.utilities);points.addAll(parsed.points);helpers.addAll(parsed.helpers);objects.addAll(parsed.objects);references.addAll(parsed.references);names.putAll(parsed.names);objectDimensions.putAll(parsed.objectDimensions);
+        nextRouteDepth=in.optDouble("nextRouteDepth",0);if(!Double.isFinite(nextRouteDepth)||nextRouteDepth<0||nextRouteDepth>100)nextRouteDepth=0;
+        routeDepths.clear();org.json.JSONArray depths=in.optJSONArray("routeDepths");if(depths!=null)for(int j=0;j<depths.length();j++){double d=depths.optDouble(j,0);routeDepths.add(Double.isFinite(d)&&d>=0&&d<=100?d:0);}
         nextRouteWidth=in.optDouble("nextRouteWidth",Double.NaN);
         if(!Double.isFinite(nextRouteWidth)||nextRouteWidth<=0||nextRouteWidth>100)nextRouteWidth=Double.NaN;
         routeWidths.clear();org.json.JSONArray widths=in.optJSONArray("routeWidths");
