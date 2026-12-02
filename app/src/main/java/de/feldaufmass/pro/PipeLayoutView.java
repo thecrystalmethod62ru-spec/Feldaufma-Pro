@@ -394,24 +394,64 @@ public final class PipeLayoutView extends View {
         if(conflict)annotations.drawLabel(c,"Leitungsschutz: Konflikt",x,crown-4*density,0xffff5252);
         else if(raised)annotations.drawLabel(c,"Leitungsschutz angehoben",x,crown-4*density,0xffeab83c);
     }
-    private double previewOffset,previewHeight,previewDiameter;
-    private boolean previewVisible;
+    private static final class UtilityGhost {
+        final double x,y,d;
+        final PipeLayout.Pipe source;
+        UtilityGhost(double x,double y,double d,PipeLayout.Pipe source){this.x=x;this.y=y;this.d=d;this.source=source;}
+    }
+    private final List<UtilityGhost> utilityGhosts=new ArrayList<>();
     void setUtilityPreview(double offset,double height,double diameter){
-        previewOffset=offset;previewHeight=height;previewDiameter=diameter;
-        previewVisible=Double.isFinite(offset)&&Double.isFinite(height)&&Double.isFinite(diameter)&&diameter>0;
+        utilityGhosts.clear();
+        if(Double.isFinite(offset)&&Double.isFinite(height)&&Double.isFinite(diameter)&&diameter>0)
+            utilityGhosts.add(new UtilityGhost(offset,height,diameter,null));
         invalidate();
     }
-    void clearUtilityPreview(){previewVisible=false;invalidate();}
+    void setUtilityMovePreview(PipeLayout.Pipe selected,double offset,double height){
+        utilityGhosts.clear();
+        if(selected==null||!Double.isFinite(offset)||!Double.isFinite(height)){invalidate();return;}
+        double dx=offset-selected.offset,dy=height-selected.centerHeight();
+        boolean group=selected.utilityId!=null&&(selected.utilityId.startsWith("kabelsystem:")||selected.utilityId.startsWith("schutzrohr:"));
+        for(PipeLayout.Pipe p:pipes){
+            if(p==selected||(group&&selected.utilityId.equals(p.utilityId)))
+                utilityGhosts.add(new UtilityGhost(p.offset+dx,p.centerHeight()+dy,p.diameter,p));
+        }
+        invalidate();
+    }
+    void setUtilityGroupPreview(double offset,double height,double diameter,double[][] positions){
+        utilityGhosts.clear();
+        if(Double.isFinite(offset)&&Double.isFinite(height)&&Double.isFinite(diameter)&&diameter>0)
+            for(double[] p:positions)utilityGhosts.add(new UtilityGhost(offset+p[0],height+p[1],diameter,null));
+        invalidate();
+    }
+    void clearUtilityPreview(){utilityGhosts.clear();invalidate();}
     private void drawUtilityPreview(Canvas c,float density){
-        if(!previewVisible||!Float.isFinite(scale)||scale<=0)return;
-        boolean valid=containsProfileCircle(previewOffset,previewHeight,previewDiameter/2);
-        for(PipeLayout.Pipe pipe:pipes)if(Math.hypot(pipe.offset-previewOffset,pipe.centerHeight()-previewHeight)<(pipe.diameter+previewDiameter)/2-1e-9)valid=false;
-        float x=cx+(float)(previewOffset*scale),y=bottom-(float)(previewHeight*scale),r=(float)(previewDiameter*scale/2);
-        if(!Float.isFinite(x)||!Float.isFinite(y)||!Float.isFinite(r))return;
-        Paint ghost=new Paint(Paint.ANTI_ALIAS_FLAG);ghost.setColor(valid?0x4428d5c7:0x44ff6666);
-        c.drawCircle(x,y,r,ghost);ghost.setColor(valid?0xff28d5c7:0xffff6666);ghost.setStyle(Paint.Style.STROKE);ghost.setStrokeWidth(2*density);
-        ghost.setPathEffect(new android.graphics.DashPathEffect(new float[]{5*density,3*density},0));c.drawCircle(x,y,r,ghost);
-        ghost.setPathEffect(null);ghost.setStyle(Paint.Style.FILL);ghost.setTextSize(11*density);c.drawText(valid?"Vorschau":"Position prüfen",x+r+4*density,y,ghost);
+        if(utilityGhosts.isEmpty()||!Float.isFinite(scale)||scale<=0)return;
+        boolean valid=true;
+        for(UtilityGhost g:utilityGhosts){
+            if(!containsProfileCircle(g.x,g.y,g.d/2))valid=false;
+            for(PipeLayout.Pipe pipe:pipes){
+                boolean replaced=false;
+                for(UtilityGhost moving:utilityGhosts)if(moving.source==pipe){replaced=true;break;}
+                if(!replaced&&Math.hypot(pipe.offset-g.x,pipe.centerHeight()-g.y)<(pipe.diameter+g.d)/2-1e-9)valid=false;
+            }
+        }
+        for(int i=0;i<utilityGhosts.size();i++)for(int j=0;j<i;j++){
+            UtilityGhost a=utilityGhosts.get(i),b=utilityGhosts.get(j);
+            if(a.source!=null&&b.source!=null&&PipeLayout.conduitPair(a.source,b.source)){
+                if(PipeLayout.pairClearance(a.source,b.source)<-1e-9)valid=false;
+            }else if(Math.hypot(a.x-b.x,a.y-b.y)<(a.d+b.d)/2-1e-9)valid=false;
+        }
+        Paint ghost=new Paint(Paint.ANTI_ALIAS_FLAG);
+        for(UtilityGhost g:utilityGhosts){
+            float x=cx+(float)(g.x*scale),y=bottom-(float)(g.y*scale),r=(float)(g.d*scale/2);
+            if(!Float.isFinite(x)||!Float.isFinite(y)||!Float.isFinite(r))continue;
+            ghost.setStyle(Paint.Style.FILL);ghost.setPathEffect(null);ghost.setColor(valid?0x4428d5c7:0x44ff6666);
+            c.drawCircle(x,y,r,ghost);ghost.setColor(valid?0xff28d5c7:0xffff6666);ghost.setStyle(Paint.Style.STROKE);ghost.setStrokeWidth(2*density);
+            ghost.setPathEffect(new android.graphics.DashPathEffect(new float[]{5*density,3*density},0));c.drawCircle(x,y,r,ghost);
+        }
+        UtilityGhost g=utilityGhosts.get(0);
+        ghost.setPathEffect(null);ghost.setStyle(Paint.Style.FILL);ghost.setTextSize(11*density);
+        c.drawText(valid?"Vorschau":"Position prüfen",cx+(float)((g.x+g.d/2)*scale)+4*density,bottom-(float)(g.y*scale),ghost);
     }
     private SteppedTrenchGeometry solePreview;
     private List<PipeLayout.Pipe> solePreviewPipes;
