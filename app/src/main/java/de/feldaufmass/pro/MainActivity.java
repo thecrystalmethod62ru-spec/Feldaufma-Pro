@@ -2015,6 +2015,39 @@ public class MainActivity extends Activity {
   profileLayout.fillButton.setOnClickListener(v->openProfileFill.run());
   fullCross.setMaterialTap((sole,material)->openHeldProfileFill(route,selectedSection[0],refreshFullProfile,updateFloatingCross,sole,material,profileLayout));
   class ProfileUtilityPicker {
+   double coordinate(EditText field){return Double.parseDouble(field.getText().toString().trim().replace(',','.'))/100.0;}
+   String cm(double metres){return String.format(java.util.Locale.GERMANY,"%.1f",metres*100);}
+   void xySlider(LinearLayout fields,EditText input,java.util.function.DoubleSupplier limit){
+    android.widget.SeekBar bar=new android.widget.SeekBar(MainActivity.this);
+    bar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff28d5c7));
+    bar.setThumbTintList(android.content.res.ColorStateList.valueOf(0xff28d5c7));
+    fields.addView(bar,new LinearLayout.LayoutParams(-1,-2));
+    input.setInputType(8194);input.setSelectAllOnFocus(true);
+    final boolean[] syncing={false};
+    Runnable sync=()->{if(syncing[0])return;syncing[0]=true;try{
+     bar.setMax(Math.max(0,(int)Math.floor(limit.getAsDouble()*100+1e-8)));
+     bar.setProgress((int)Math.round(coordinate(input)*100));
+    }catch(RuntimeException ignored){}finally{syncing[0]=false;}};
+    bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
+     public void onStartTrackingTouch(android.widget.SeekBar b){sync.run();}
+     public void onStopTrackingTouch(android.widget.SeekBar b){}
+     public void onProgressChanged(android.widget.SeekBar b,int progress,boolean user){
+      if(user&&!syncing[0]){syncing[0]=true;input.setText(cm(progress/100.0));syncing[0]=false;}
+     }
+    });
+    input.addTextChangedListener(new android.text.TextWatcher(){
+     public void beforeTextChanged(CharSequence v,int st,int c,int af){}
+     public void onTextChanged(CharSequence v,int st,int before,int count){sync.run();}
+     public void afterTextChanged(android.text.Editable v){}
+    });sync.run();
+   }
+   double[] xyOrigin(SteppedTrenchGeometry g,int index){
+    if(g!=null&&index>=0&&index<g.soles.size()){
+     SteppedTrenchGeometry.Sole sole=g.soles.get(index);
+     return new double[]{g.soleStart(index)-g.bottomWidth()/2,fullCross.profileDepth()-sole.depth,sole.width,sole.depth};
+    }
+    return new double[]{-fullCross.profileWidth()/2,0,fullCross.profileWidth(),fullCross.profileDepth()};
+   }
    void insertConduitCable(int chosen,double[] range,PipeLayout.Pipe conduit){
     new UtilityCatalogDialog(MainActivity.this,(type,name,material,mm)->{try{
      if(chosen!=selectedSection[0]||!java.util.Arrays.equals(range,editableProfileRange(route,chosen)))throw new IllegalStateException("Abschnitt erneut auswählen.");
@@ -2076,8 +2109,8 @@ public class MainActivity extends Activity {
      LinearLayout left=new LinearLayout(MainActivity.this),right=new LinearLayout(MainActivity.this);left.setOrientation(1);right.setOrientation(1);
      row.addView(left,new LinearLayout.LayoutParams(0,-2,1));row.addView(right,new LinearLayout.LayoutParams(0,-2,1));
      EditText diameterInput=projectFormField(left,"Außen-Ø (mm)");
-     EditText depthInput=projectFormField(right,"Achstiefe (m)");
-     EditText offsetInput=projectFormField(fields,"Position ab Mitte (m)");
+     EditText depthInput=projectFormField(right,"Y · Höhe über Sohle (cm)");
+     EditText offsetInput=projectFormField(fields,"X · Horizontal (cm)");
      diameterInput.setInputType(8194);depthInput.setInputType(8194);offsetInput.setInputType(12290);
      diameterInput.setText(Double.isFinite(mm)&&mm>0?java.math.BigDecimal.valueOf(mm).stripTrailingZeros().toPlainString().replace('.',','):"");
      diameterInput.setEnabled(false);
@@ -2112,26 +2145,25 @@ public class MainActivity extends Activity {
      soleChoice.setAdapter(new android.widget.ArrayAdapter<String>(MainActivity.this,android.R.layout.simple_spinner_dropdown_item,soleLabels));
      soleChoice.setSelection(initialSole);
      if(geometry!=null&&geometry.soles.size()>1){fields.addView(sheetText("Grabensohle",13,true));fields.addView(soleChoice);}
-     fields.addView(sheetText("Lage innerhalb der Grabensohle",13,false));
-     LinearLayout solePositionButtons=new LinearLayout(MainActivity.this);fields.addView(solePositionButtons);
-     for(int pos=-1;pos<=1;pos++){
-      final int side=pos;Button button=new Button(MainActivity.this);button.setAllCaps(false);button.setText(pos<0?"Links":pos>0?"Rechts":"Mitte");
-      button.setTextColor(0xff28d5c7);button.setBackground(WorkspaceStyle.panelGlow(MainActivity.this));solePositionButtons.addView(button,new LinearLayout.LayoutParams(0,-2,1));
-      button.setOnClickListener(v->{try{
-       double radius=number.applyAsDouble(diameterInput)/2000.0;
-       int index=soleChoice.getSelectedItemPosition()-1;
-       if(geometry!=null&&geometry.soles.size()>1&&index<0)throw new IllegalArgumentException("Bitte zuerst eine Grabensohle auswählen.");
-       double width=fullCross.profileWidth(),center=0;
-       if(geometry!=null&&index>=0){width=geometry.soles.get(index).width;center=geometry.soleStart(index)+width/2-geometry.bottomWidth()/2;}
-       double available=width/2-radius;
-       if(!Double.isFinite(radius)||radius<=0||available<0)throw new IllegalArgumentException("Leitung passt nicht in die Grabensohle.");
-       offsetInput.setText(String.format(java.util.Locale.GERMANY,"%.6f",center+side*available));
-      }catch(IllegalArgumentException ex){notice(ex.getMessage());}});
-     }
+     java.util.function.Supplier<double[]> origin=()->xyOrigin(geometry,soleChoice.getSelectedItemPosition()-1);
+     double[] initialOrigin=origin.get();
+     offsetInput.setText(cm(offset-initialOrigin[0]));
+     depthInput.setText(cm(axisHeight-initialOrigin[1]));
+     // Keep the coordinate input and slider together, with the drawing visible.
+     xySlider(fields,offsetInput,()->origin.get()[2]);
+     xySlider(fields,depthInput,()->origin.get()[3]);
+     soleChoice.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+      public void onNothingSelected(android.widget.AdapterView<?> p){}
+      public void onItemSelected(android.widget.AdapterView<?> p,View v,int i,long id){
+       double[] o=origin.get();
+       offsetInput.setText(cm(Math.max(0,Math.min(o[2],coordinate(offsetInput)))));
+       depthInput.setText(cm(Math.max(0,Math.min(o[3],coordinate(depthInput)))));
+      }
+     });
      Runnable preview=()->{
       try{
        if(chosen!=selectedSection[0]){fullCross.clearUtilityPreview();return;}
-       fullCross.setUtilityPreview(number.applyAsDouble(offsetInput),fullCross.profileDepth()-number.applyAsDouble(depthInput),number.applyAsDouble(diameterInput)/1000.0);
+       fullCross.setUtilityPreview(origin.get()[0]+coordinate(offsetInput),origin.get()[1]+coordinate(depthInput),number.applyAsDouble(diameterInput)/1000.0);
       }catch(IllegalArgumentException ex){fullCross.clearUtilityPreview();}
      };
      android.text.TextWatcher previewWatcher=new android.text.TextWatcher(){
@@ -2144,8 +2176,8 @@ public class MainActivity extends Activity {
       double[] current=editableProfileRange(route,chosen);
       if(chosen!=selectedSection[0]||current==null||!java.util.Arrays.equals(range,current))throw new IllegalStateException("Abschnitt erneut auswählen.");
       double diameter=number.applyAsDouble(diameterInput)/1000.0,wall=0;
-      double position=number.applyAsDouble(offsetInput),height=fullCross.profileDepth()-number.applyAsDouble(depthInput);
-      if(!Double.isFinite(position)||!Double.isFinite(height))throw new IllegalArgumentException("Ungültige Leitungslage.");
+      double position=origin.get()[0]+coordinate(offsetInput),height=origin.get()[1]+coordinate(depthInput);
+      if(!Double.isFinite(position)||!Double.isFinite(height)||Math.abs(coordinate(offsetInput)*1000-Math.rint(coordinate(offsetInput)*1000))>1e-7||Math.abs(coordinate(depthInput)*1000-Math.rint(coordinate(depthInput)*1000))>1e-7)throw new IllegalArgumentException("Koordinaten in cm mit maximal einer Nachkommastelle eingeben.");
       if(!cable)for(PipeCatalog.Entry entry:PipeCatalog.entries())if(entry.label().equals(name)){wall=entry.wallMetres();break;}
       if(!Double.isFinite(diameter)||diameter<=0)throw new IllegalArgumentException("Ungültiger Durchmesser.");
       int mode=mediumVoltage?arrangement.getSelectedItemPosition():2;
