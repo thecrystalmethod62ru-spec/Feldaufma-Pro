@@ -2752,7 +2752,7 @@ public final class ArMeasureActivity extends Activity {
         }
         private void updateWidthReticle(Frame frame,ArMeasure m){
             widthReticle=new float[0];cutReticle=new float[0];
-            if(draftBlocked||m.isInterrupted()||controller.workspaceTrackingPaused()||utilityWorkMode||activeUtilityId!=null||constructionCaptureStep>0||guidedTrenchStep>=0||widthStep>0||diameterTarget!=null||pendingFitting!=null||coverTarget!=null||stakeTarget!=null||!Double.isFinite(routeWidth)||routeWidth<=0)return;
+            if(draftBlocked||!controller.spatialReady()||utilityWorkMode||activeUtilityId!=null||constructionCaptureStep>0||guidedTrenchStep>=0||widthStep>0||diameterTarget!=null||pendingFitting!=null||coverTarget!=null||stakeTarget!=null||!Double.isFinite(routeWidth)||routeWidth<=0)return;
             ArMeasure.Point live=controller.previewHit(frame,width/2f,height/2f);
             if(live==null)return;
             ArMeasure.Point center=controller.projectPoint(live);
@@ -2821,7 +2821,7 @@ public final class ArMeasureActivity extends Activity {
         private float[] projectPoints(Frame frame,ArMeasure m,java.util.List<ArMeasure.Point> points,boolean liveCoordinates,boolean allowOutside) {
             float[] out=new float[points.size()*2];
             java.util.Arrays.fill(out,Float.NaN);
-            if((liveCoordinates||!m.isInterrupted())&&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
+            if((liveCoordinates||controller.spatialReady())&&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
                 frame.getCamera().getViewMatrix(view,0);
                 frame.getCamera().getProjectionMatrix(projection,0,0.05f,200f);
                 android.opengl.Matrix.multiplyMM(vp,0,projection,0,view,0);
@@ -2839,7 +2839,7 @@ public final class ArMeasureActivity extends Activity {
         }
         private java.util.List<float[]> clipCorridor(Frame frame,ArMeasure m,java.util.List<ArMeasure.Point> edges){
             java.util.List<float[]> result=new java.util.ArrayList<>();
-            if(m.isInterrupted()||frame.getCamera().getTrackingState()!=TrackingState.TRACKING)return result;
+            if(!controller.spatialReady()||frame.getCamera().getTrackingState()!=TrackingState.TRACKING)return result;
             frame.getCamera().getViewMatrix(view,0);frame.getCamera().getProjectionMatrix(projection,0,.05f,200f);
             android.opengl.Matrix.multiplyMM(vp,0,projection,0,view,0);
             for(int i=0;i+3<edges.size();i+=4){
@@ -3034,7 +3034,7 @@ public final class ArMeasureActivity extends Activity {
                         double offset=half/Math.max(0.5,dot);
                         nx[j]=mx*offset;nz[j]=mz*offset;
                     }
-                    boolean drawUtilities=!m.isInterrupted()
+                    boolean drawUtilities=controller.spatialReady()
                             &&frame.getCamera().getTrackingState()==TrackingState.TRACKING;
                     if(drawUtilities){
                         frame.getCamera().getViewMatrix(view,0);
@@ -3225,7 +3225,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 // Direct utility measurements are crown observations, not surveyed axes.
                 // Render a nominal cylinder beneath the observed crown without changing raw measurements.
-                if(!draftBlocked&&!m.isInterrupted()&&showExistingUtilities&&arQuality()>0
+                if(!draftBlocked&&controller.spatialReady()&&showExistingUtilities&&arQuality()>0
                         &&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
                     frame.getCamera().getViewMatrix(view,0);
                     frame.getCamera().getProjectionMatrix(projection,0,.05f,200f);
@@ -3266,7 +3266,7 @@ public final class ArMeasureActivity extends Activity {
                 fittingOverlays=java.util.Collections.unmodifiableList(marks);
                 referenceNames=labels(m,m.references(),"R");
                 boolean registering=draftBlocked&&(requestedReference!=null||markerRegistration)&&!registrationPending;
-                boolean aimBlocked=(!registering&&(draftBlocked||m.isInterrupted()||controller.workspaceTrackingPaused()))||frame.getCamera().getTrackingState()!=TrackingState.TRACKING;
+                boolean aimBlocked=(!registering&&(draftBlocked||!controller.spatialReady()))||frame.getCamera().getTrackingState()!=TrackingState.TRACKING;
                 boolean aimReady=!aimBlocked&&controller.aimStable();
                 aimColor=aimBlocked?0xffef4444:aimReady?teal:0xffeeb64e;
                 // Limit only the overlay redraw; camera tracking and measurement still run each frame.
@@ -3281,7 +3281,7 @@ public final class ArMeasureActivity extends Activity {
                 else if(controller.anchorDisagreement())quality="AR-Genauigkeit unzureichend – Messung pausiert";
                 else if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)
                     quality="Tracking pausiert – Kamera langsam auf bereits erfasste Umgebung richten";
-                else if(controller.workspaceTrackingPaused())quality="Anker-Tracking pausiert";
+                else if(!controller.spatialReady())quality="Position wird stabilisiert – bekannte Umgebung anvisieren";
                 else if(!aimReady)quality="Ziel stabilisieren – Kamera ruhig halten";
                 else if(hitFailed)quality="Messung nicht übernommen – Eingaben prüfen";
                 else quality="Ziel stabil – Genauigkeit ungeprüft";
@@ -3331,6 +3331,7 @@ public final class ArMeasureActivity extends Activity {
                     for(int i=0;i<arTabs.size();i++){Button tab=arTabs.get(i);tab.setTextColor(i==selected?teal:0xffeeeeee);tab.invalidate();}
                 });}
                 if(accept&&!pointDecisionPending&&!draftBlocked){
+                    if(!controller.spatialReady()){accept=false;runOnUiThread(()->Toast.makeText(this,"Position noch nicht stabil – Aufmaß bleibt gespeichert.",Toast.LENGTH_SHORT).show());return;}
                     accept=false;
                     if(!m.isInterrupted() && m.points().size()>=2 && m.horizontalLength()>0){
                         double[] xyz=new double[m.points().size()*3]; int i=0;
