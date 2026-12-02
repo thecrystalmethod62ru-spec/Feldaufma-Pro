@@ -7179,6 +7179,28 @@ public class MainActivity extends Activity {
    return String.format(java.util.Locale.GERMANY,"\n\nAR-Aushub · letztes Archiv (alternative Schätzung)\n%.3f m³ · %.3f m\nQuerschnitte: %d manuell / %d AR\nNicht zur geometrischen Menge addieren. Reihenfolge und Abrechnung prüfen.",volume,length,manual,raw);
   }catch(Exception e){return "\nAR-Aushub: Archiv nicht lesbar.";}
  }
+ static String cableSystemQuantityReport(org.json.JSONArray sections,double routeLength) throws org.json.JSONException {
+  if(!Double.isFinite(routeLength)||routeLength<=0)return "";
+  double systemMetres=0,cableMetres=0;
+  boolean incomplete=false;
+  for(int i=0;i<sections.length();i++){
+   org.json.JSONObject row=sections.getJSONObject(i);
+   double from=row.getDouble("from"),to=row.getDouble("to");
+   double length=Math.min(routeLength,to)-Math.max(0,from);
+   if(!Double.isFinite(length)||length<=0)continue;
+   java.util.Map<String,Integer> groups=new java.util.LinkedHashMap<>();
+   for(PipeLayout.Pipe p:PipeLayoutStore.decode(row.getJSONArray("pipes").toString())){
+    if(p.utilityId!=null&&p.utilityId.startsWith("kabelsystem:"))groups.put(p.utilityId,groups.getOrDefault(p.utilityId,0)+1);
+   }
+   for(int count:groups.values()){
+    if(count!=3){incomplete=true;continue;}
+    systemMetres+=length;cableMetres+=3*length;
+   }
+  }
+  if(systemMetres==0&&!incomplete)return "";
+  return String.format(java.util.Locale.GERMANY,"\n\nKabelsysteme · stationierte Profillängen\nSystemlänge: %.2f m\nGesamtkabellänge (3 Phasen): %.2f m",systemMetres,cableMetres)
+   +(incomplete?"\nUnvollständige Kabelsysteme – Teilmenge.":"");
+ }
  void refreshMainQuantities(){
   if(result==null)return;
   String basic="Trassenmaße fehlen";
@@ -7203,6 +7225,7 @@ public class MainActivity extends Activity {
    }
   }catch(Exception ex){basic+="\nLeitungsschutzmengen nicht verfügbar.";}
   try{basic+=ArUtilityQuantities.report(new ArDraftStore(this,activeProject).load());}catch(Exception ex){basic+="\nAR-Leitungsmengen nicht verfügbar – Entwurf prüfen.";}
+  try{basic+=cableSystemQuantityReport(new PipeLayoutStore(getPreferences(0)).sections(),l);}catch(Exception ex){basic+="\nKabelsystemmengen nicht verfügbar – Abschnittsprofile prüfen.";}
   basic+=arArchivedTrenchReport();
   result.setText(basic+routeLengthWarning(measured)+(overlap.isEmpty()?"":"\n"+overlap));
   if(shoringQuantities!=null)shoringQuantities.setText(shoringReport());
