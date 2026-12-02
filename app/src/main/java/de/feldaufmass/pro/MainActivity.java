@@ -2380,6 +2380,14 @@ public class MainActivity extends Activity {
      for(int i=0;i<profiles.length();i++){
       org.json.JSONObject row=profiles.getJSONObject(i);
       if(range==null||Math.abs(row.getDouble("from")-range[0])>0.001||Math.abs(row.getDouble("to")-range[1])>0.001)continue;
+      if(selectedSection[0]>=0){
+       org.json.JSONObject surface=findSurfaceSection(row);
+       if(surface!=null&&"Asphalt".equalsIgnoreCase(surface.optString("surface",covering))){
+        double left=surface.optDouble("left",Double.NaN),right=surface.optDouble("right",Double.NaN);
+        if(Double.isFinite(left)&&left>=0)intent.putExtra("ar_cut_left",left);
+        if(Double.isFinite(right)&&right>=0)intent.putExtra("ar_cut_right",right);
+       }
+      }
       SteppedTrenchGeometry geometry=SteppedProfileCodec.read(row);
       for(int j=0;j<geometry.soles.size();j++){
        SteppedTrenchGeometry.Sole sole=geometry.soles.get(j);
