@@ -1602,6 +1602,7 @@ final class RouteSketch extends View {
    c.drawPath(path,draft);
   }
   drawStationObjects(c,density);
+  java.util.ArrayList<android.graphics.RectF> objectLabelBounds=new java.util.ArrayList<>();
   if(layerVisible(LAYER_OBJECTS))for(SingleObject o:singleObjects){
    float x=left()+scale()*o.point.x,y=top()+scale()*o.point.y;
    paint.setColor(darkPalette()?0xffffb267:0xff884208);paint.setTextSize(13*density);
@@ -1615,7 +1616,27 @@ final class RouteSketch extends View {
      if(row!=null&&!id.isEmpty()&&id.equals(row.optString("id"))){missingLine=false;break;}
     }
    }
-   c.drawText(o.type+(missingLine?" · Leitung fehlt":review?" · Lage prüfen":""),x+8*density,y-7*density,paint);
+   String objectLabel=o.type+(missingLine?" · Leitung fehlt":review?" · Lage prüfen":"");
+   if(darkEditor&&!printPlan){
+    float width=paint.measureText(objectLabel),pad=3*density;
+    float tx=x+8*density,ty=y-7*density;
+    android.graphics.RectF labelBounds=new android.graphics.RectF();
+    for(int attempt=0;attempt<12;attempt++){
+     float cx=attempt%2==0?x+8*density:x-width-8*density;
+     float cy=y-7*density-(attempt/2)*19*density;
+     labelBounds.set(cx-pad,cy-13*density,cx+width+pad,cy+4*density);
+     if(labelBounds.left<0||labelBounds.right>getWidth()||labelBounds.top<0||labelBounds.bottom>getHeight())continue;
+     boolean overlap=false;
+     for(android.graphics.RectF other:objectLabelBounds)if(android.graphics.RectF.intersects(labelBounds,other)){overlap=true;break;}
+     for(DimensionHit hit:dimensionHits)if(android.graphics.RectF.intersects(labelBounds,hit.bounds)){overlap=true;break;}
+     if(!overlap){tx=cx;ty=cy;break;}
+    }
+    labelBounds.set(tx-pad,ty-13*density,tx+width+pad,ty+4*density);
+    objectLabelBounds.add(labelBounds);
+    int color=paint.getColor();paint.setColor(0xff101819);c.drawRoundRect(labelBounds,2*density,2*density,paint);
+    paint.setColor(color);if(Math.abs(ty-y)>10*density){paint.setStrokeWidth(density);c.drawLine(x,y,tx,ty,paint);}
+    c.drawText(objectLabel,tx,ty,paint);
+   }else c.drawText(objectLabel,x+8*density,y-7*density,paint);
   }
   drawIndependentGpsTrack(c,density);
   drawImportedGpsReference(c,density);
