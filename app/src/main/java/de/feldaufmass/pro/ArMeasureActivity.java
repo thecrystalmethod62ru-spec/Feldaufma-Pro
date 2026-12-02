@@ -237,9 +237,10 @@ public final class ArMeasureActivity extends Activity {
         root.addView(header);
         status=new TextView(this);status.setTextColor(teal);status.setTextSize(12);status.setPadding(dpAr(12),dpAr(4),dpAr(12),dpAr(6));
         status.setText("AR-Aufmaß (Beta) – Initialisierung");
-        status.setMaxLines(3);status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        status.setLines(3);status.setEllipsize(android.text.TextUtils.TruncateAt.END);
         status.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("Schließen",null).show());
-        root.addView(status);
+        // Reserve identical status space for every tracking state; changing text must not resize the camera viewport.
+        root.addView(status,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout workModes=new LinearLayout(this);
         tiefbauTab=arButton("Tiefbau","Tiefbau aktivieren",()->setArWorkMode(false),true);
         leitungenTab=arButton("Leitungen","Leitungen aktivieren",()->setArWorkMode(true),false);
