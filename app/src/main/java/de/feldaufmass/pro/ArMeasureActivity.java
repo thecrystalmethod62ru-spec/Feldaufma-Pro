@@ -296,9 +296,29 @@ public final class ArMeasureActivity extends Activity {
         new android.app.AlertDialog.Builder(this).setTitle(title).setItems(names,(d,w)->actions[w].run()).setNegativeButton("Schließen",null).show();
     }
     private void showModePicker(){
-        arMenu("Was möchten Sie messen?",new String[]{"Trasse – Länge und Punkte","Grabenprofil – Breite und Tiefe","Leitungen – Rohre und Kabel","Höhenmessung","Flächenmessung","Referenzpunkte","Absteckung – Punkte finden"},
+        String[] titles={"Trasse","Grabenprofil","Leitungen","Höhe","Fläche","Referenzpunkte","Absteckung"};
+        String[] details={"Länge und Verlauf aufnehmen","Breite und Tiefe messen","Rohre und Kabel aufnehmen","Höhenunterschied bestimmen","Fläche aus Messpunkten berechnen","Aufmaß sichern und fortsetzen","Gespeicherte Punkte wiederfinden"};
+        String[] symbols={"↗","⊔","═","↕","□","◎","⊕"};
+        Runnable[] actions={
             ()->{cancelGuidedTrench();pendingFitting=null;activeUtilityId=null;coverTarget=null;stakeTarget=null;},
-            ()->showTrenchModeMenu(),()->utilityDialog(),()->heightDialog(),()->areaDialog(),()->showArReferences(),()->chooseStakeTarget());
+            ()->showTrenchModeMenu(),()->utilityDialog(),()->heightDialog(),()->areaDialog(),()->showArReferences(),()->chooseStakeTarget()
+        };
+        android.widget.ScrollView scroll=new android.widget.ScrollView(this);
+        LinearLayout rows=new LinearLayout(this);rows.setOrientation(LinearLayout.VERTICAL);rows.setPadding(dpAr(12),dpAr(6),dpAr(12),dpAr(6));rows.setBackgroundColor(0xff080b0c);scroll.addView(rows);
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Was möchten Sie messen?").setView(scroll).setNegativeButton("Schließen",null).create();
+        for(int i=0;i<titles.length;i++){
+            final int index=i;
+            LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dpAr(8),dpAr(8),dpAr(8),dpAr(8));row.setMinimumHeight(dpAr(60));
+            TextView symbol=new TextView(this);symbol.setText(symbols[i]);symbol.setTextColor(teal);symbol.setTextSize(25);symbol.setGravity(Gravity.CENTER);row.addView(symbol,new LinearLayout.LayoutParams(dpAr(44),dpAr(44)));
+            LinearLayout labels=new LinearLayout(this);labels.setOrientation(LinearLayout.VERTICAL);
+            TextView title=new TextView(this);title.setText(titles[i]);title.setTextColor(0xffeeeeee);title.setTextSize(16);labels.addView(title);
+            TextView detail=new TextView(this);detail.setText(details[i]);detail.setTextColor(0xffa4b3b3);detail.setTextSize(12);labels.addView(detail);
+            row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+            TextView arrow=new TextView(this);arrow.setText("›");arrow.setTextColor(teal);arrow.setTextSize(24);row.addView(arrow);
+            row.setContentDescription(titles[i]+". "+details[i]);row.setOnClickListener(v->{dialog.dismiss();actions[index].run();});rows.addView(row,new LinearLayout.LayoutParams(-1,-2));
+            android.view.View line=new android.view.View(this);line.setBackgroundColor(0xff263838);rows.addView(line,new LinearLayout.LayoutParams(-1,dpAr(1)));
+        }
+        dialog.show();
     }
     private void showToolPicker(){
         arMenu("Weitere Werkzeuge",new String[]{"Aufmaß-Werkzeuge","Referenz und Hilfspunkte","Bestand und Archiv","Wiederholen","Einstellungen und Fortsetzen"},
