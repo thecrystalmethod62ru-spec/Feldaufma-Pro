@@ -1967,6 +1967,18 @@ public class MainActivity extends Activity {
      diameterInput.setInputType(8194);depthInput.setInputType(8194);offsetInput.setInputType(12290);
      diameterInput.setText(Double.isFinite(mm)&&mm>0?java.math.BigDecimal.valueOf(mm).stripTrailingZeros().toPlainString().replace('.',','):"");
      diameterInput.setEnabled(false);
+     final boolean mediumVoltage=cable&&name.startsWith("NA2XS2Y ");
+     final android.widget.Spinner arrangement=new android.widget.Spinner(MainActivity.this);
+     arrangement.setAdapter(new android.widget.ArrayAdapter<String>(MainActivity.this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Dreieckssystem","Flachanordnung","Einzelkabel"}));
+     if(mediumVoltage){fields.addView(sheetText("Kabelanordnung",13,true));fields.addView(arrangement);}
+     final EditText phaseGap=projectFormField(fields,"Lichter Phasenabstand (mm)");
+     phaseGap.setInputType(8194);phaseGap.setText("0");
+     phaseGap.setVisibility(View.GONE);
+     if(mediumVoltage)arrangement.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+      public void onItemSelected(android.widget.AdapterView<?> parent,View view,int index,long id){phaseGap.setVisibility(index==1?View.VISIBLE:View.GONE);}
+      public void onNothingSelected(android.widget.AdapterView<?> parent){}
+     });
+
      fields.addView(sheetText(cable?"Außendurchmesser aus Kabelauswahl":"Außendurchmesser laut Katalog",12,false));
      depthInput.setText(String.format(java.util.Locale.GERMANY,"%.3f",fullCross.profileDepth()-axisHeight));
      offsetInput.setText(String.format(java.util.Locale.GERMANY,"%.3f",offset));
@@ -2022,22 +2034,31 @@ public class MainActivity extends Activity {
       if(!Double.isFinite(position)||!Double.isFinite(height))throw new IllegalArgumentException("Ungültige Leitungslage.");
       if(!cable)for(PipeCatalog.Entry entry:PipeCatalog.entries())if(entry.label().equals(name)){wall=entry.wallMetres();break;}
       if(!Double.isFinite(diameter)||diameter<=0)throw new IllegalArgumentException("Ungültiger Durchmesser.");
-      double bedding=height-diameter/2;
-      if(bedding<0||height+diameter/2>fullCross.profileDepth())throw new IllegalArgumentException("Leitung außerhalb des Profils.");
-      if(!fullCross.containsProfileCircle(position,height,diameter/2))throw new IllegalArgumentException("Leitung passt nicht an diese Stelle.");
+      int mode=mediumVoltage?arrangement.getSelectedItemPosition():2;
+      double gap=mode==1?number.applyAsDouble(phaseGap)/1000.0:0;
+      if(!Double.isFinite(gap)||gap<0)throw new IllegalArgumentException("Ungültiger Phasenabstand.");
+      double spacing=diameter+gap;
+      double[][] positions=mode==0?new double[][]{{-diameter/2,0},{diameter/2,0},{0,Math.sqrt(3)*diameter/2}}:
+       mode==1?new double[][]{{-spacing,0},{0,0},{spacing,0}}:new double[][]{{0,0}};
       java.util.List<PipeLayout.Pipe> next=fullCross.profilePipes();
-      for(PipeLayout.Pipe p:next)if(Math.hypot(p.offset-position,p.centerHeight()-height)<(p.diameter+diameter)/2-1e-9)throw new IllegalArgumentException("Leitung überschneidet eine vorhandene Leitung.");
-      String soleId=null;
-      int soleIndex=soleChoice.getSelectedItemPosition()-1;
-      if(geometry!=null&&soleIndex>=0){
-       SteppedTrenchGeometry.Sole sole=geometry.soles.get(soleIndex);
-       double local=position+geometry.bottomWidth()/2;
-       double start=geometry.soleStart(soleIndex);
-       if(local-diameter/2<start-1e-6||local+diameter/2>start+sole.width+1e-6||fullCross.profileDepth()-height+diameter/2>sole.depth+1e-6)
-        throw new IllegalArgumentException("Leitung liegt außerhalb der gewählten Grabensohle.");
-       soleId=sole.id;
+      for(int phase=0;phase<positions.length;phase++){
+       double x=position+positions[phase][0],y=height+positions[phase][1],bedding=y-diameter/2;
+       if(bedding<0||y+diameter/2>fullCross.profileDepth()||!fullCross.containsProfileCircle(x,y,diameter/2))
+        throw new IllegalArgumentException("Kabelanordnung passt nicht in das Profil.");
+       for(PipeLayout.Pipe p:next)if(Math.hypot(p.offset-x,p.centerHeight()-y)<(p.diameter+diameter)/2-1e-9)
+        throw new IllegalArgumentException("Leitung überschneidet eine vorhandene Leitung.");
+       String soleId=null;
+       int soleIndex=soleChoice.getSelectedItemPosition()-1;
+       if(geometry!=null&&soleIndex>=0){
+        SteppedTrenchGeometry.Sole sole=geometry.soles.get(soleIndex);
+        double local=x+geometry.bottomWidth()/2,start=geometry.soleStart(soleIndex);
+        if(local-diameter/2<start-1e-6||local+diameter/2>start+sole.width+1e-6||fullCross.profileDepth()-y+diameter/2>sole.depth+1e-6)
+         throw new IllegalArgumentException("Kabelanordnung liegt außerhalb der gewählten Grabensohle.");
+        soleId=sole.id;
+       }
+       String phaseName=positions.length==1?name:"Kabel "+name+" · L"+(phase+1);
+       next.add(new PipeLayout.Pipe(phaseName,x,diameter,wall,bedding,0,0,false,soleId));
       }
-      next.add(new PipeLayout.Pipe(name,position,diameter,wall,bedding,0,0,false,soleId));
       saveHeldProfile(chosen,fullCross,range,next);fullCross.clearUtilityPreview();refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();
      }catch(Exception ex){throw new IllegalStateException("Leitung: "+ex.getMessage(),ex);}};
      if(profileLayout.showContextEditor(cable?"Kabel hinzufügen":"Rohrleitung hinzufügen",fields,commit,fullCross::clearUtilityPreview)){
