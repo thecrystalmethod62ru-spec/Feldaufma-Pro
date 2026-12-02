@@ -37,6 +37,16 @@ final class CableCatalog {
    result.add(new Entry("Stromkabel","NYY-J "+nyySizes[i]+" mm²","1 kV","",nyyDiameters[i]));
   for(String size:new String[]{"12","24","48","96","144"})
    result.add(new Entry("Glasfaser",size+" Fasern"));
+  // Nominal outer diameters, LAPP NA2XS2Y product table and Bayka 4750200.
+  result.add(new Entry("Stromkabel","NA2XS2Y 1x150 RM/16 · 6/10 kV","10 kV","Bayka",32));
+  result.add(new Entry("Stromkabel","NA2XS2Y 1x240 RM/25 · 6/10 kV","10 kV","LAPP",35));
+  result.add(new Entry("Stromkabel","NA2XS2Y 1x300 RM/25 · 6/10 kV","10 kV","Bayka",39));
+  result.add(new Entry("Stromkabel","NA2XS2Y 1x150 RM/25 · 12/20 kV","20 kV","LAPP",40));
+  result.add(new Entry("Stromkabel","NA2XS2Y 1x150 RM/16 · 12/20 kV","20 kV","Meusel",39));
+  result.add(new Entry("Stromkabel","NA2XS2Y 1x240 RM/16 · 12/20 kV","20 kV","Meusel",44));
+  // gabocom ground microduct: outer diameter x wall thickness in mm.
+  for(int size:new int[]{7,10,12,14,16,20})
+   result.add(new Entry("Mikrorohr","Speedpipe Ø "+size+" mm","Speedpipe","",size));
   for(String voltage:new String[]{"10 kV","20 kV","30 kV","110 kV"})
    result.add(new Entry("Stromkabel","Benutzerdefinierter Kabeltyp ("+voltage+")",voltage));
   result.add(new Entry("Telekommunikation","Kupfer-Fernmeldekabel","TK"));
