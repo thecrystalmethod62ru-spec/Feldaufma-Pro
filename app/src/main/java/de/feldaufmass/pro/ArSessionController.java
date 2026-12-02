@@ -60,14 +60,17 @@ final class ArSessionController implements AutoCloseable {
         // PAUSED can recover within this session. observe() already rejects those frames.
         if (frame.getCamera().getTrackingState()==TrackingState.STOPPED
                 && measure.hasObservations()) measure.trackingLost();
+        if(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()==TrackingState.STOPPED&&measure.hasObservations())measure.trackingLost();
         return frame;
     }
     private ArRegistration registration;
     private Anchor workspaceAnchor;
     private Pose initialAnchorPose;
+    private Pose lastWorkspaceCorrection;
+    boolean workspaceTrackingPaused(){return workspaceAnchor!=null&&workspaceAnchor.getTrackingState()!=TrackingState.TRACKING;}
     private void clearWorkspaceAnchor(){
         if(workspaceAnchor!=null)workspaceAnchor.detach();
-        workspaceAnchor=null;initialAnchorPose=null;
+        workspaceAnchor=null;initialAnchorPose=null;lastWorkspaceCorrection=null;
     }
     private void ensureWorkspaceAnchor(Pose pose){
         if(workspaceAnchor==null&&registration==null){
@@ -81,19 +84,24 @@ final class ArSessionController implements AutoCloseable {
     }
     private Pose workspaceCorrection(){
         if(workspaceAnchor==null||initialAnchorPose==null)return null;
-        return workspaceAnchor.getPose().compose(initialAnchorPose.inverse());
+        if(workspaceAnchor.getTrackingState()==TrackingState.TRACKING)
+            lastWorkspaceCorrection=workspaceAnchor.getPose().compose(initialAnchorPose.inverse());
+        return lastWorkspaceCorrection;
     }
 
     /** Capture control observations without mutating saved project geometry. */
     ArMeasure.Point observe(Frame frame,float x,float y) {
-        if (!resumed || frame.getCamera().getTrackingState()!=TrackingState.TRACKING) return null;
+        if (!resumed || frame.getCamera().getTrackingState()!=TrackingState.TRACKING || (!measure.isInterrupted()&&workspaceTrackingPaused())) return null;
         for (HitResult hit : frame.hitTest(x,y)) {
             Trackable t=hit.getTrackable();
             if (t.getTrackingState()!=TrackingState.TRACKING) continue;
             if (t instanceof Plane && !((Plane)t).isPoseInPolygon(hit.getHitPose())) continue;
             if (!(t instanceof Plane) && !(t instanceof DepthPoint)) continue;
             Pose p=hit.getHitPose();
-            if(!measure.hasObservations()&&!measure.isInterrupted())ensureWorkspaceAnchor(p);
+            if(workspaceAnchor==null&&registration==null&&!measure.isInterrupted()&&!measure.hasObservations()){
+                ensureWorkspaceAnchor(p);
+                if(workspaceAnchor==null||workspaceTrackingPaused())return null;
+            }
             return new ArMeasure.Point(p.tx(),p.ty(),p.tz());
         }
         return null;
