@@ -62,6 +62,8 @@ public final class ArMeasureActivity extends Activity {
     private volatile boolean showReferences=true;
     private volatile boolean showRoutePoints=true;
     private volatile double routeWidth=Double.NaN;
+    private volatile int widthStep=0;
+    private ArMeasure.Point widthFirst;
     private volatile float[] corridorProjected=new float[0];
     private volatile String[] routeDistances=new String[0];
     private volatile String routeDirection="";
@@ -275,7 +277,7 @@ public final class ArMeasureActivity extends Activity {
         root.addView(metrics);
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER);
         Button undoButton=arButton("↶\nZurück","Rückgängig",()->undo=true,false);
-        captureButton=arButton("+","Punkt setzen",()->{if(!pointDecisionPending){if(!draftBlocked&&guidedTrenchStep<0&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&stakeTarget==null&&!Double.isFinite(routeWidth))routeWidthDialog(true);else capture=true;}},true);
+        captureButton=arButton("+","Punkt setzen",()->{if(!pointDecisionPending){if(!draftBlocked&&guidedTrenchStep<0&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&stakeTarget==null&&widthStep==0&&!Double.isFinite(routeWidth))routeWidthChoice(true);else capture=true;}},true);
         captureButton.setTextSize(34);
         android.graphics.drawable.GradientDrawable round=new android.graphics.drawable.GradientDrawable();round.setShape(android.graphics.drawable.GradientDrawable.OVAL);round.setColor(0xff102326);round.setStroke(dpAr(2),teal);
         captureButton.setBackground(round);
@@ -309,6 +311,13 @@ public final class ArMeasureActivity extends Activity {
     private void arMenu(String title,String[] names,Runnable... actions){
         new android.app.AlertDialog.Builder(this).setTitle(title).setItems(names,(d,w)->actions[w].run()).setNegativeButton("Schließen",null).show();
     }
+    private void routeWidthChoice(boolean start){
+        arMenu("Trassenbreite",new String[]{"Breite manuell eingeben","Breite mit AR messen"},()->routeWidthDialog(start),()->{
+            if(draftBlocked)return;
+            widthStep=1;
+            Toast.makeText(this,"Linken Grabenrand anvisieren und + drücken.",Toast.LENGTH_LONG).show();
+        });
+    }
     private void routeWidthDialog(boolean start){
         EditText input=new EditText(this);input.setSingleLine(true);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
         input.setText(String.format(Locale.GERMANY,"%.2f",Double.isFinite(routeWidth)?routeWidth:0.40));
@@ -322,7 +331,7 @@ public final class ArMeasureActivity extends Activity {
         if(draftBlocked){beginRegistration();return;}
         if(guidedTrenchStep>=0){showTrenchModeMenu();return;}
         if(activeUtilityId!=null||pendingFitting!=null||coverTarget!=null){utilityDialog();return;}
-        arMenu("Maße",new String[]{"Trassenbreite eingeben","Kontrollmaß"},()->routeWidthDialog(false),()->controlDialog());
+        arMenu("Maße",new String[]{"Trassenbreite eingeben","Kontrollmaß"},()->routeWidthChoice(false),()->controlDialog());
     }
     private void showModePicker(){
         String[] titles={"Trasse","Grabenprofil","Leitungen","Höhe","Fläche","Referenzpunkte","Absteckung"};
@@ -1637,10 +1646,23 @@ public final class ArMeasureActivity extends Activity {
                 Frame frame=controller.frame(texture,rotation,width,height);
                 background.draw(frame);
                 ArMeasure m=controller.measurement();
-                if(reset&&!pointDecisionPending){reset=false;routeWidth=Double.NaN;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
+                if(reset&&!pointDecisionPending){reset=false;routeWidth=Double.NaN;widthStep=0;widthFirst=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
                 if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked&&!m.isInterrupted())m.undo();}
                 boolean hitFailed=false;
-                if(capture){capture=false;if(draftBlocked){captureRegistration(frame,width,height);}else if(guidedTrenchStep>=0){captureGuidedTrench(frame,width,height,m);}else if(coverTarget!=null){
+                if(capture){capture=false;if(widthStep>0&&!draftBlocked){
+                    ArMeasure.Point hit=controller.observe(frame,width/2f,height/2f);
+                    if(hit==null||m.isInterrupted()){hitFailed=true;}
+                    else if(widthStep==1){widthFirst=hit;widthStep=2;}
+                    else if(widthFirst!=null){
+                        double measured=widthFirst.horizontalTo(hit)*m.scale();
+                        widthStep=0;widthFirst=null;
+                        runOnUiThread(()->{
+                            if(!active||isFinishing())return;
+                            if(!Double.isFinite(measured)||measured<0.01||measured>100){Toast.makeText(ArMeasureActivity.this,"Ungültige Breite – erneut messen.",Toast.LENGTH_LONG).show();return;}
+                            new android.app.AlertDialog.Builder(ArMeasureActivity.this).setTitle("Gemessene Trassenbreite").setMessage(String.format(Locale.GERMANY,"%.2f m",measured)).setNegativeButton("Verwerfen",null).setPositiveButton("Übernehmen",(d,w)->routeWidth=measured).show();
+                        });
+                    }
+                }else if(draftBlocked){captureRegistration(frame,width,height);}else if(guidedTrenchStep>=0){captureGuidedTrench(frame,width,height,m);}else if(coverTarget!=null){
                     ArMeasure.Point selected=coverTarget;coverTarget=null;
                     boolean utility=false;
                     for(ArMeasure.UtilityLine line:m.utilities())if(line.vertices.contains(selected))utility=true;
@@ -1794,6 +1816,7 @@ public final class ArMeasureActivity extends Activity {
                 else if(!draftBlocked&&!lastSavedDraft.isEmpty())message+=" | Gespeichert";
                 if(!draftBlocked)message+=stakeHint;
                 if(!draftBlocked&&guidedTrenchStep>=0&&guidedTrenchStep<4)message="Grabenprofil "+(guidedTrenchStep+1)+"/4: "+TRENCH_STEPS[guidedTrenchStep]+" anvisieren und + drücken | "+quality;
+                if(widthStep>0&&!draftBlocked)message=widthStep==1?"Breite 1/2: linken Grabenrand anvisieren":"Breite 2/2: rechten Grabenrand anvisieren";
                 final String displayMessage=message;
                 String mode=draftBlocked?"Registrierung":guidedTrenchStep>=0?"Grabenprofil":coverTarget!=null?"Überdeckung":pendingFitting!=null?"Formstück":activeUtilityId!=null?"Leitung":stakeTarget!=null?"Absteckung":"Trasse";
                 java.util.List<ArMeasure.Point> metricPoints=m.points();
@@ -1810,7 +1833,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 final String activeMode=mode,activeTotal=totalText,activeLast=lastText;
                 final int pointCount=metricPoints.size();
-                final String captureHint=draftBlocked?"Referenzpunkt setzen":guidedTrenchStep>=0&&guidedTrenchStep<4?TRENCH_STEPS[guidedTrenchStep]+" erfassen":pendingFitting!=null?"Verbindung setzen":coverTarget!=null?"Überdeckung messen":activeUtilityId!=null?"Leitungspunkt setzen":stakeTarget!=null?"Punkt erfassen":"Punkt setzen";
+                final String captureHint=widthStep==1?"Linken Rand setzen":widthStep==2?"Rechten Rand setzen":draftBlocked?"Referenzpunkt setzen":guidedTrenchStep>=0&&guidedTrenchStep<4?TRENCH_STEPS[guidedTrenchStep]+" erfassen":pendingFitting!=null?"Verbindung setzen":coverTarget!=null?"Überdeckung messen":activeUtilityId!=null?"Leitungspunkt setzen":stakeTarget!=null?"Punkt erfassen":"Punkt setzen";
                 String signature=message+"|"+mode+"|"+totalText+"|"+lastText;
                 if(!signature.equals(previous)){previous=signature;runOnUiThread(()->{
                     status.setText(displayMessage);modeLabel.setText(activeMode);lengthLabel.setText(activeTotal);segmentLabel.setText(activeLast);
