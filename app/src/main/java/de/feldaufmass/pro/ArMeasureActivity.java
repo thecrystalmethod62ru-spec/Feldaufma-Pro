@@ -228,6 +228,8 @@ public final class ArMeasureActivity extends Activity {
         header.addView(back,new LinearLayout.LayoutParams(dpAr(48),dpAr(44)));
         TextView title=new TextView(this);title.setText("AR-Aufmaß");title.setTextSize(19);title.setTextColor(0xffeeeeee);
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        header.addView(arButton("Querschnitt","Querschnitt öffnen",()->chooseArCrossSection(),false),new LinearLayout.LayoutParams(dpAr(106),dpAr(44)));
         Button options=arButton("⋮","Weitere Werkzeuge",()->showToolPicker(),false);
         header.addView(arButton("Ebenen","AR-Ebenen auswählen",()->showArLayers(),false),new LinearLayout.LayoutParams(dpAr(72),dpAr(44)));
         header.addView(options,new LinearLayout.LayoutParams(dpAr(48),dpAr(44)));
@@ -1315,6 +1317,49 @@ public final class ArMeasureActivity extends Activity {
             }catch(RuntimeException ex){r.setError("Gültige Mehrbreite eingeben");}
         }));dialog.show();
     }
+    private void chooseArCrossSection(){
+        if(!active||draftBlocked||pointDecisionPending)return;
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();
+            if(m.isInterrupted())return;
+            java.util.List<ArMeasure.Point> points=m.points();
+            int count=Math.min(points.size()-1,Math.min(segmentWidths.size(),segmentDepths.size()));
+            if(count<=0){runOnUiThread(()->Toast.makeText(this,"Zuerst zwei Trassenpunkte setzen.",Toast.LENGTH_SHORT).show());return;}
+            String[] labels=new String[count],starts=new String[count],ends=new String[count];
+            for(int i=0;i<count;i++){
+                starts[i]=points.get(i).id;ends[i]=points.get(i+1).id;
+                labels[i]=String.format(Locale.GERMANY,"A%d · %.2f m · %.2f × %.2f m",i+1,points.get(i).horizontalTo(points.get(i+1))*m.scale(),segmentWidths.get(i),segmentDepths.get(i));
+            }
+            runOnUiThread(()->{
+                if(!active||isFinishing()||draftBlocked)return;
+                new android.app.AlertDialog.Builder(this).setTitle("Querschnitt · Abschnitt").setItems(labels,(d,i)->openArCrossSection(i,starts[i],ends[i])).setNegativeButton("Abbrechen",null).show();
+            });
+        });
+    }
+    private void openArCrossSection(int index,String startId,String endId){
+        if(!active||draftBlocked||pointDecisionPending)return;
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();
+            java.util.List<ArMeasure.Point> points=m.points();
+            if(m.isInterrupted()||index<0||index+1>=points.size()||index>=segmentWidths.size()||index>=segmentDepths.size()||!points.get(index).id.equals(startId)||!points.get(index+1).id.equals(endId))return;
+            double w=segmentWidths.get(index),h=segmentDepths.get(index);
+            if(!Double.isFinite(w)||!Double.isFinite(h)||w<=0||h<=0){runOnUiThread(()->Toast.makeText(this,"Zuerst gültige Grabenmaße festlegen.",Toast.LENGTH_SHORT).show());return;}
+            java.util.List<ProfileFill> fill=new java.util.ArrayList<>(segmentFill(m,index));
+            java.util.List<ProfileUtility> utilities=new java.util.ArrayList<>(segmentUtilities(m,index));
+            SteppedTrenchGeometry geometry=arSegmentGeometry(m,index,w,h);
+            double[] cut=m.segmentCut(index,cutLeft,cutRight);
+            String type=m.segmentSurface(index,pavingSurface?"Pflaster":"Asphalt");
+            runOnUiThread(()->{
+                if(!active||isFinishing()||draftBlocked)return;
+                arMenu("Querschnitt · A"+(index+1),new String[]{"Grabenmaße","Grabensohlen","Verfüllung","Leitungen","Oberfläche"},
+                    ()->editArSegmentDimensions(index,w,h,startId,endId,fill),
+                    ()->editArSoles(index,startId,endId,geometry,!fill.isEmpty()||!utilities.isEmpty()),
+                    ()->chooseArFillSole(index,startId,endId,geometry,fill),
+                    ()->editArProfileUtilities(index,startId,endId,w,h,utilities),
+                    ()->editArSegmentCut(index,startId,endId,cut[0],cut[1],type));
+            });
+        });
+    }
     private void selectRouteContext(float x,float y){
         if(!active||draftBlocked||pointDecisionPending||!showRoutePoints)return;
         float[] p=projected;
@@ -1346,7 +1391,7 @@ public final class ArMeasureActivity extends Activity {
             runOnUiThread(()->{
                 if(!active||isFinishing()||draftBlocked)return;
                 RadialMenu.showWithSymbol(markerOverlay,new android.graphics.PointF(x,y),"⊔",
-                    new RadialMenu.Action("⊔","Querschnitt",()->editArSegmentDimensions(index,w,h,startId,endId,currentFill)),
+                    new RadialMenu.Action("⊔","Querschnitt",()->openArCrossSection(index,startId,endId)),
                     new RadialMenu.Action("↔","Sohlen",()->editArSoles(index,startId,endId,currentGeometry,!currentFill.isEmpty()||!currentUtilities.isEmpty())),
                     new RadialMenu.Action("▧","Verfüllung",()->chooseArFillSole(index,startId,endId,currentGeometry,currentFill)),
                     new RadialMenu.Action("═","Leitungen",()->editArProfileUtilities(index,startId,endId,w,h,currentUtilities)),
