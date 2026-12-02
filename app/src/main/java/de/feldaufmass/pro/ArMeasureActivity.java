@@ -1211,13 +1211,14 @@ public final class ArMeasureActivity extends Activity {
             String startId=m.points().get(index).id,endId=m.points().get(index+1).id;
             java.util.List<ProfileFill> currentFill=new java.util.ArrayList<>(segmentFill(m,index));
             java.util.List<ProfileUtility> currentUtilities=new java.util.ArrayList<>(segmentUtilities(m,index));
+            SteppedTrenchGeometry currentGeometry=arSegmentGeometry(m,index,w,h);
             double[] stations=new double[m.points().size()];
             for(int k=1;k<stations.length;k++)stations[k]=stations[k-1]+m.points().get(k-1).horizontalTo(m.points().get(k))*m.scale();
             runOnUiThread(()->{
                 if(!active||isFinishing()||draftBlocked)return;
                 RadialMenu.showWithSymbol(markerOverlay,new android.graphics.PointF(x,y),"⊔",
                     new RadialMenu.Action("⊔","Querschnitt",()->editArSegmentDimensions(index,w,h,startId,endId,currentFill)),
-                    new RadialMenu.Action("↔","Maße",()->editArSegmentDimensions(index,w,h,startId,endId,currentFill)),
+                    new RadialMenu.Action("↔","Sohlen",()->editArSoles(index,startId,endId,currentGeometry,!currentFill.isEmpty()||!currentUtilities.isEmpty())),
                     new RadialMenu.Action("▧","Verfüllung",()->editArFill(index,startId,endId,w,h,currentFill)),
                     new RadialMenu.Action("═","Leitungen",()->editArProfileUtilities(index,startId,endId,w,h,currentUtilities)),
                     new RadialMenu.Action("↔","Oberfläche",()->editArSegmentCut(index,startId,endId,cut[0],cut[1],currentSurface)),
@@ -1226,6 +1227,62 @@ public final class ArMeasureActivity extends Activity {
                     new RadialMenu.Action("◎","Punkt",()->selectMarker(x,y)));
             });
         });
+    }
+    private void editArSoles(int index,String startId,String endId,SteppedTrenchGeometry original,boolean populated){
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
+        PipeLayoutView preview=new PipeLayoutView(this);preview.setEnabled(false);panel.addView(preview,new LinearLayout.LayoutParams(-1,dpAr(200)));
+        LinearLayout rows=new LinearLayout(this);rows.setOrientation(LinearLayout.VERTICAL);panel.addView(rows);
+        java.util.List<SteppedTrenchGeometry.Sole> soles=new java.util.ArrayList<>(original.soles);
+        java.util.List<Double> transitions=new java.util.ArrayList<>(original.transitionAngles);
+        java.util.List<EditText[]> fields=new java.util.ArrayList<>();
+        EditText left=new EditText(this),right=new EditText(this);
+        left.setInputType(8194);right.setInputType(8194);left.setText(String.valueOf(original.leftAngle));right.setText(String.valueOf(original.rightAngle));
+        TextView angles=new TextView(this);angles.setText("Böschungswinkel links / rechts (°)");panel.addView(angles);panel.addView(left);panel.addView(right);
+        java.util.function.Function<EditText,Double> number=f->Double.parseDouble(f.getText().toString().replace(',','.'));
+        java.util.function.Supplier<SteppedTrenchGeometry> read=()->{
+            java.util.List<SteppedTrenchGeometry.Sole> proposed=new java.util.ArrayList<>();
+            java.util.List<Double> slopes=new java.util.ArrayList<>();
+            for(int i=0;i<fields.size();i++){EditText[] f=fields.get(i);proposed.add(new SteppedTrenchGeometry.Sole(soles.get(i).id,number.apply(f[0]),number.apply(f[1]),number.apply(f[2])));if(i+1<fields.size())slopes.add(number.apply(f[3]));}
+            return new SteppedTrenchGeometry(proposed,number.apply(left),number.apply(right),slopes);
+        };
+        final Runnable[] refresh={null};
+        Runnable draw=()->{try{SteppedTrenchGeometry g=read.get();preview.setLayoutData(java.util.Collections.emptyList(),g.bottomWidth(),g.maxDepth());preview.setSteppedProfile(g);}catch(RuntimeException ignored){}};
+        android.text.TextWatcher watcher=new android.text.TextWatcher(){public void beforeTextChanged(CharSequence t,int a,int c,int f){}public void onTextChanged(CharSequence t,int a,int b,int c){draw.run();}public void afterTextChanged(android.text.Editable e){}};
+        refresh[0]=()->{
+            rows.removeAllViews();fields.clear();
+            for(int i=0;i<soles.size();i++){
+                final int k=i;SteppedTrenchGeometry.Sole sole=soles.get(i);TextView title=new TextView(this);title.setText("Grabensohle "+(i+1));rows.addView(title);
+                EditText[] f=new EditText[4];String[] labels={"Breite (m)","Tiefe (m)","Bettung (m)","Übergangswinkel (°)"};
+                double[] values={sole.width,sole.depth,sole.bedding,i<transitions.size()?transitions.get(i):90};
+                for(int n=0;n<4;n++){f[n]=new EditText(this);f[n].setInputType(8194);f[n].setText(String.valueOf(values[n]));if(n==3&&i==soles.size()-1)continue;TextView label=new TextView(this);label.setText(labels[n]);rows.addView(label);rows.addView(f[n]);}
+                fields.add(f);
+                if(soles.size()>1){Button remove=new Button(this);remove.setText("Grabensohle entfernen");rows.addView(remove);remove.setOnClickListener(v->{try{SteppedTrenchGeometry g=read.get();soles.clear();soles.addAll(g.soles);transitions.clear();transitions.addAll(g.transitionAngles);soles.remove(k);transitions.remove(Math.min(k,transitions.size()-1));refresh[0].run();}catch(RuntimeException ex){Toast.makeText(this,"Sohlenmaße prüfen.",Toast.LENGTH_SHORT).show();}});}
+            }
+            for(EditText[] f:fields)for(EditText field:f)field.addTextChangedListener(watcher);
+            draw.run();
+        };
+        refresh[0].run();left.addTextChangedListener(watcher);right.addTextChangedListener(watcher);
+        Button add=new Button(this);add.setText("Grabensohle ergänzen");panel.addView(add);add.setOnClickListener(v->{try{SteppedTrenchGeometry g=read.get();soles.clear();soles.addAll(g.soles);transitions.clear();transitions.addAll(g.transitionAngles);soles.add(new SteppedTrenchGeometry.Sole(.4,1,.1));transitions.add(90.0);refresh[0].run();}catch(RuntimeException ex){Toast.makeText(this,"Sohlenmaße prüfen.",Toast.LENGTH_SHORT).show();}});
+        android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Grabensohlen · Segment "+(index+1)).setView(scroll).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
+            try{
+                SteppedTrenchGeometry g=read.get();
+                if(g.bottomWidth()>100||g.maxDepth()>100)throw new IllegalArgumentException();
+                boolean changed=g.soles.size()!=original.soles.size()||Math.abs(g.bottomWidth()-original.bottomWidth())>1e-8||Math.abs(g.maxDepth()-original.maxDepth())>1e-8;
+                if(!changed)for(int k=0;k<g.soles.size();k++){SteppedTrenchGeometry.Sole a=g.soles.get(k),b=original.soles.get(k);if(!a.id.equals(b.id)||Math.abs(a.width-b.width)>1e-8||Math.abs(a.depth-b.depth)>1e-8||Math.abs(a.bedding-b.bedding)>1e-8)changed=true;}
+                if(populated&&changed){Toast.makeText(this,"Vorhandene Verfüllung und Leitungen zuerst im Projektprofil anpassen.",Toast.LENGTH_LONG).show();return;}
+                surface.queueEvent(()->{
+                    ArMeasure m=controller.measurement();java.util.List<ArMeasure.Point> points=m.points();
+                    if(draftBlocked||m.isInterrupted()||index+1>=points.size()||index>=segmentWidths.size()||index>=segmentDepths.size()||!points.get(index).id.equals(startId)||!points.get(index+1).id.equals(endId))return;
+                    try{
+                        String raw=m.segmentProfile(index);org.json.JSONObject profile=raw==null?new org.json.JSONObject():new org.json.JSONObject(raw);
+                        SteppedProfileCodec.write(profile,g);m.setSegmentProfile(index,profile);
+                        segmentWidths.set(index,g.bottomWidth());segmentDepths.set(index,g.maxDepth());m.routeWidths.clear();m.routeWidths.addAll(segmentWidths);m.routeDepths.clear();m.routeDepths.addAll(segmentDepths);saveDraftIfChanged(m);
+                    }catch(Exception ex){runOnUiThread(()->Toast.makeText(this,"Sohlenprofil konnte nicht gespeichert werden.",Toast.LENGTH_LONG).show());}
+                });dialog.dismiss();
+            }catch(RuntimeException ex){Toast.makeText(this,"Sohlenmaße und Winkel prüfen.",Toast.LENGTH_LONG).show();}
+        }));dialog.show();
     }
     private SteppedTrenchGeometry arSegmentGeometry(ArMeasure m,int index,double width,double depth){
         String[] candidates={m.segmentProfile(index),getIntent().getStringExtra("ar_planning_profile")};
