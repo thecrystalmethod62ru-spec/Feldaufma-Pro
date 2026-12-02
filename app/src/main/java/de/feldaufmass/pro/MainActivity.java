@@ -8340,15 +8340,31 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
          pen.setColor(j>=oldCount-1?0xff20b9b5:0xffa0a0a0);
          canvas.drawCircle(ox+p.x*side,oy+p.y*side,j==oldCount-1?6:3,pen);
         }
+        for(org.json.JSONObject line:extensionLines){
+         org.json.JSONArray points=line.optJSONArray("points");if(points==null)continue;
+         String kind=line.optString("kind").toLowerCase(java.util.Locale.ROOT);
+         boolean cable=kind.contains("kabel")||kind.contains("cable");
+         pen.setColor(cable?0xffffc45c:0xff68b9ff);
+         pen.setStrokeWidth(3*getResources().getDisplayMetrics().density);
+         if(cable)pen.setPathEffect(new android.graphics.DashPathEffect(new float[]{8,5},0));
+         for(int j=1;j<points.length();j++){
+          org.json.JSONArray a=points.optJSONArray(j-1),b=points.optJSONArray(j);
+          if(a!=null&&b!=null)canvas.drawLine(ox+(float)a.optDouble(0)*side,oy+(float)a.optDouble(1)*side,ox+(float)b.optDouble(0)*side,oy+(float)b.optDouble(1)*side,pen);
+         }
+         pen.setPathEffect(null);
+        }
+        pen.setStrokeWidth(2*getResources().getDisplayMetrics().density);
         for(int j=oldObjects;j<merged.singleObjects.size();j++){
-         android.graphics.PointF p=merged.singleObjects.get(j).point;pen.setColor(0xff20b9b5);
-         float x=ox+p.x*side,y=oy+p.y*side;canvas.drawLine(x-5,y,x+5,y,pen);canvas.drawLine(x,y-5,x,y+5,pen);
+         android.graphics.PointF p=merged.singleObjects.get(j).point;
+         float x=ox+p.x*side,y=oy+p.y*side;
+         if(j>=firstFitting){pen.setColor(0xfff0f0f0);pen.setStyle(android.graphics.Paint.Style.STROKE);canvas.drawRect(x-5,y-5,x+5,y+5,pen);pen.setStyle(android.graphics.Paint.Style.FILL);}
+         else{pen.setColor(0xff20b9b5);canvas.drawLine(x-5,y,x+5,y,pen);canvas.drawLine(x,y-5,x,y+5,pen);}
         }
        }
       };
       preview.setContentDescription("Trassenvorschau: Bestand grau, AR-Ergänzung türkis");
       previewForm.addView(preview,new LinearLayout.LayoutParams(-1,(int)(240*getResources().getDisplayMetrics().density)));
-      TextView legend=new TextView(this);legend.setText("Grau: Bestand · Türkis: AR-Ergänzung");previewForm.addView(legend);
+      TextView legend=new TextView(this);legend.setText("Grau: Bestand · Türkis: AR-Trasse / Objektpunkte\nBlau: Rohr · Gelb gestrichelt: Kabel · Weißes Quadrat: Verbindung");previewForm.addView(legend);
       TextView angleLabel=new TextView(this);previewForm.addView(angleLabel);
       android.widget.SeekBar rotationBar=new android.widget.SeekBar(this);rotationBar.setMax(360);
       int initialAngle=(int)Math.round(Math.toDegrees(rotation)%360);
