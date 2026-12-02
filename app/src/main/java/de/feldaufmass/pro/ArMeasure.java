@@ -173,6 +173,15 @@ final class ArMeasure {
         checkpoint();segmentProfiles.put(cutKey(index),encoded);
     }
 
+    void applyProjectSection(int index,org.json.JSONObject profile,String surface,double left,double right)throws org.json.JSONException{
+        if(interrupted||index<0||index+1>=points.size()||index>=routeWidths.size()||index>=routeDepths.size())throw new IllegalArgumentException("Ungültiger Abschnitt");
+        double w=profile.getDouble("width"),h=profile.getDouble("depth");
+        if(!Double.isFinite(w)||!Double.isFinite(h)||w<=0||h<=0||w>100||h>100||!Double.isFinite(left)||!Double.isFinite(right)||left<0||right<0||left>100||right>100||!java.util.Arrays.asList("Asphalt","Pflaster","Rasen","Unbekannt").contains(surface))throw new IllegalArgumentException("Ungültiges Abschnittsprofil");
+        String key=cutKey(index),encoded=profile.toString();
+        checkpoint();
+        segmentProfiles.put(key,encoded);segmentSurfaces.put(key,surface);segmentCuts.put(key,new double[]{left,right});
+        routeWidths.set(index,w);routeDepths.set(index,h);
+    }
     String segmentSurface(int index,String fallback){return segmentSurfaces.getOrDefault(cutKey(index),fallback);}
     void setSegmentSurface(int index,String surface,double left,double right){
         if(!java.util.Arrays.asList("Asphalt","Pflaster","Rasen","Unbekannt").contains(surface))throw new IllegalArgumentException("Ungültiger Belag");
@@ -241,6 +250,8 @@ final class ArMeasure {
         checkpoint();names.put(list.get(index),name.trim());return true;
     }
     private final class Snapshot {
+        final java.util.ArrayList<Double> savedWidths=new java.util.ArrayList<>(routeWidths),savedDepths=new java.util.ArrayList<>(routeDepths);
+        final double savedNextWidth=nextRouteWidth,savedNextDepth=nextRouteDepth;
         final java.util.HashMap<String,String> savedProfiles=new java.util.HashMap<>(segmentProfiles);
         final java.util.HashMap<String,String> savedSurfaces=new java.util.HashMap<>(segmentSurfaces);
         final java.util.HashMap<String,double[]> savedCuts=new java.util.HashMap<>(segmentCuts);
@@ -252,7 +263,7 @@ final class ArMeasure {
         final List<Point> p=new ArrayList<>(points), h=new ArrayList<>(helpers), o=new ArrayList<>(objects), r=new ArrayList<>(references);
         final List<UtilityLine> u=new ArrayList<>(utilities);
         final List<UtilityFitting> f=new ArrayList<>(fittings);
-        void restore(){referenceMarkers.clear();referenceMarkers.putAll(markers);segmentProfiles.clear();segmentProfiles.putAll(savedProfiles);segmentSurfaces.clear();segmentSurfaces.putAll(savedSurfaces);segmentCuts.clear();segmentCuts.putAll(savedCuts);constructionState.clear();for(ArConstructionState.Range range:savedConstruction)constructionState.set(range.from,range.to,range.state,range.fillHeight,range.to);scale=savedScale;controlMeasured=savedMeasured;controlReference=savedReference;points.clear();points.addAll(p);helpers.clear();helpers.addAll(h);objects.clear();objects.addAll(o);references.clear();references.addAll(r);utilities.clear();utilities.addAll(u);fittings.clear();fittings.addAll(f);names.clear();names.putAll(n);objectDimensions.clear();objectDimensions.putAll(dimensions);}
+        void restore(){routeWidths.clear();routeWidths.addAll(savedWidths);routeDepths.clear();routeDepths.addAll(savedDepths);nextRouteWidth=savedNextWidth;nextRouteDepth=savedNextDepth;referenceMarkers.clear();referenceMarkers.putAll(markers);segmentProfiles.clear();segmentProfiles.putAll(savedProfiles);segmentSurfaces.clear();segmentSurfaces.putAll(savedSurfaces);segmentCuts.clear();segmentCuts.putAll(savedCuts);constructionState.clear();for(ArConstructionState.Range range:savedConstruction)constructionState.set(range.from,range.to,range.state,range.fillHeight,range.to);scale=savedScale;controlMeasured=savedMeasured;controlReference=savedReference;points.clear();points.addAll(p);helpers.clear();helpers.addAll(h);objects.clear();objects.addAll(o);references.clear();references.addAll(r);utilities.clear();utilities.addAll(u);fittings.clear();fittings.addAll(f);names.clear();names.putAll(n);objectDimensions.clear();objectDimensions.putAll(dimensions);}
     }
     private void checkpoint(){past.push(new Snapshot());if(past.size()>100)past.removeLast();future.clear();}
     boolean redo(){if(future.isEmpty())return false;past.push(new Snapshot());future.pop().restore();return true;}
