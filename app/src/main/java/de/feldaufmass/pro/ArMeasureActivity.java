@@ -1219,7 +1219,7 @@ public final class ArMeasureActivity extends Activity {
                 RadialMenu.showWithSymbol(markerOverlay,new android.graphics.PointF(x,y),"⊔",
                     new RadialMenu.Action("⊔","Querschnitt",()->editArSegmentDimensions(index,w,h,startId,endId,currentFill)),
                     new RadialMenu.Action("↔","Sohlen",()->editArSoles(index,startId,endId,currentGeometry,!currentFill.isEmpty()||!currentUtilities.isEmpty())),
-                    new RadialMenu.Action("▧","Verfüllung",()->editArFill(index,startId,endId,w,h,currentFill)),
+                    new RadialMenu.Action("▧","Verfüllung",()->chooseArFillSole(index,startId,endId,currentGeometry,currentFill)),
                     new RadialMenu.Action("═","Leitungen",()->editArProfileUtilities(index,startId,endId,w,h,currentUtilities)),
                     new RadialMenu.Action("↔","Oberfläche",()->editArSegmentCut(index,startId,endId,cut[0],cut[1],currentSurface)),
                     new RadialMenu.Action("▧","Bauzustand",()->arMenu("Bauzustand",new String[]{"Grenzen mit AR erfassen","Stationen manuell eingeben","AR-Auswahl abbrechen","Bauzustand neuer Trassenmeter"},()->beginConstructionCapture(),()->{constructionCaptureStep=0;constructionDialog(stations[index],stations[index+1],stations[stations.length-1]);},()->{constructionCaptureStep=0;},()->chooseNextConstructionState())),
@@ -1369,17 +1369,24 @@ public final class ArMeasureActivity extends Activity {
             return result;
         }catch(org.json.JSONException ex){return profileFill;}
     }
-    private void editArFill(int index,String startId,String endId,double width,double depth,java.util.List<ProfileFill> existing){
+    private void chooseArFillSole(int index,String startId,String endId,SteppedTrenchGeometry geometry,java.util.List<ProfileFill> existing){
+        String[] labels=new String[geometry.soles.size()];
+        for(int i=0;i<labels.length;i++){SteppedTrenchGeometry.Sole sole=geometry.soles.get(i);labels[i]=String.format(Locale.GERMANY,"Sohle %d · %.2f × %.2f m",i+1,sole.width,sole.depth);}
+        if(labels.length==1){editArFill(index,startId,endId,geometry,0,existing);return;}
+        new android.app.AlertDialog.Builder(this).setTitle("Grabensohle auswählen").setItems(labels,(d,i)->editArFill(index,startId,endId,geometry,i,existing)).setNegativeButton("Abbrechen",null).show();
+    }
+    private void editArFill(int index,String startId,String endId,SteppedTrenchGeometry geometry,int soleIndex,java.util.List<ProfileFill> existing){
+        SteppedTrenchGeometry.Sole sole=geometry.soles.get(soleIndex);
+        double width=sole.width,depth=sole.depth,left=geometry.soleStart(soleIndex)-geometry.bottomWidth()/2;
+        java.util.List<ProfileFill> selected=new java.util.ArrayList<>(),otherLayers=new java.util.ArrayList<>();
+        for(ProfileFill layer:existing){
+            if(Math.abs(layer.left-left)<1e-6&&Math.abs(layer.width-width)<1e-6)selected.add(layer);else otherLayers.add(layer);
+        }
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
         java.util.ArrayList<String> materials=new java.util.ArrayList<>();
         java.util.ArrayList<EditText> fields=new java.util.ArrayList<>();
         java.util.ArrayList<android.widget.CheckBox> automatic=new java.util.ArrayList<>();
-        for(ProfileFill layer:existing){
-            if(Math.abs(layer.left+width/2)>1e-6||Math.abs(layer.width-width)>1e-6){
-                Toast.makeText(this,"Mehrsohlenprofil: Schichten im Querschnitt bearbeiten.",Toast.LENGTH_LONG).show();return;
-            }
-        }
-        java.util.List<ProfileFill> ordered=new java.util.ArrayList<>(existing);ordered.sort(java.util.Comparator.comparingDouble(layer->layer.bottom));
+        java.util.List<ProfileFill> ordered=new java.util.ArrayList<>(selected);ordered.sort(java.util.Comparator.comparingDouble(layer->layer.bottom));
         LinearLayout rows=new LinearLayout(this);rows.setOrientation(LinearLayout.VERTICAL);panel.addView(rows);
         java.util.function.BiConsumer<String,Double> add=(material,thickness)->{
             materials.add(material);
@@ -1405,10 +1412,11 @@ public final class ArMeasureActivity extends Activity {
         Button append=new Button(this);append.setText("Schicht ergänzen");panel.addView(append);
         append.setOnClickListener(v->{String[] names={"Sand","Verfüllboden","Schotter","Frostschutz","Asphalt","Pflaster","Mutterboden"};new android.app.AlertDialog.Builder(this).setTitle("Material").setItems(names,(d,i)->add.accept(names[i],0.10)).show();});
         android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
-        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Verfüllung · Segment "+(index+1)).setMessage("Schichten von unten nach oben. 0 m entfernt eine Schicht.").setView(scroll).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Verfüllung · Segment "+(index+1)+" · Sohle "+(soleIndex+1)).setMessage("Schichten von unten nach oben. 0 m entfernt eine Schicht.").setView(scroll).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
         dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
             try{
-                org.json.JSONArray fill=new org.json.JSONArray();double bottom=0;
+                org.json.JSONArray fill=new org.json.JSONArray();double bottom=geometry.maxDepth()-depth;
+                for(ProfileFill layer:otherLayers)fill.put(new org.json.JSONObject().put("material",layer.materialName).put("bottom",layer.bottom).put("thickness",layer.thickness).put("automatic",layer.automatic).put("left",layer.left).put("width",layer.width));
                 java.util.List<FillLayerOrder.Layer> input=new java.util.ArrayList<>();
                 for(int i=0;i<fields.size();i++){
                     boolean auto=automatic.get(i).isChecked();
@@ -1416,14 +1424,14 @@ public final class ArMeasureActivity extends Activity {
                     if(auto||t!=0)input.add(new FillLayerOrder.Layer("ar-"+i,materials.get(i),t,auto));
                 }
                 for(FillLayerOrder.Layer layer:FillLayerOrder.resolve(input,depth)){
-                    if(layer.thickness>0||layer.automatic){fill.put(new org.json.JSONObject().put("material",layer.material).put("bottom",bottom).put("thickness",layer.thickness).put("automatic",layer.automatic).put("left",-width/2).put("width",width));bottom+=layer.thickness;}
+                    if(layer.thickness>0||layer.automatic){fill.put(new org.json.JSONObject().put("material",layer.material).put("bottom",bottom).put("thickness",layer.thickness).put("automatic",layer.automatic).put("left",left).put("width",width).put("soleId",sole.id));bottom+=layer.thickness;}
                 }
                 surface.queueEvent(()->{
                     ArMeasure m=controller.measurement();java.util.List<ArMeasure.Point> points=m.points();
                     if(draftBlocked||m.isInterrupted()||index+1>=points.size()||!points.get(index).id.equals(startId)||!points.get(index+1).id.equals(endId))return;
                     try{
                         String raw=m.segmentProfile(index);org.json.JSONObject profile=raw==null?new org.json.JSONObject():new org.json.JSONObject(raw);
-                        profile.put("width",width).put("depth",depth).put("fill",fill);m.setSegmentProfile(index,profile);saveDraftIfChanged(m);
+                        SteppedProfileCodec.write(profile,geometry);profile.put("fill",fill);m.setSegmentProfile(index,profile);saveDraftIfChanged(m);
                     }catch(Exception ex){runOnUiThread(()->Toast.makeText(this,"Verfüllung konnte nicht gespeichert werden.",Toast.LENGTH_LONG).show());}
                 });dialog.dismiss();
             }catch(Exception ex){Toast.makeText(this,"Schichtdicken prüfen: Summe darf Grabentiefe nicht überschreiten.",Toast.LENGTH_LONG).show();}
