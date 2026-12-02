@@ -246,6 +246,8 @@ public final class ArMeasureActivity extends Activity {
         leitungenTab=arButton("Leitungen","Leitungen aktivieren",()->setArWorkMode(true),false);
         workModes.addView(tiefbauTab,new LinearLayout.LayoutParams(0,dpAr(40),1));
         workModes.addView(leitungenTab,new LinearLayout.LayoutParams(0,dpAr(40),1));
+        objekteTab=arButton("Objekte","Objektwerkzeuge öffnen",()->showObjectTools(),false);
+        workModes.addView(objekteTab,new LinearLayout.LayoutParams(0,dpAr(40),1));
         // Work modes are placed below the camera for one-handed operation.
         surface=new GLSurfaceView(this); surface.setEGLContextClientVersion(2);
         surface.setPreserveEGLContextOnPause(true);
@@ -757,7 +759,15 @@ public final class ArMeasureActivity extends Activity {
         arMenu("Maße",new String[]{"Trassenmaße bearbeiten","Breite mit AR messen","Kontrollmaß"},()->routeDimensionsDialog(),()->routeWidthChoice(false),()->controlDialog());
     }
     private volatile boolean showCableLayer=true,showPipeLayer=true,showFittingLayer=true,showDimensionLayer=true;
-    private Button tiefbauTab,leitungenTab;
+    private Button tiefbauTab,leitungenTab,objekteTab;
+    private void showObjectTools(){
+        if(!active||draftBlocked||pointDecisionPending)return;
+        arMenu("Objekte",new String[]{"Objektpunkt erfassen","Hilfspunkt erfassen","Höhenmessung","Flächenmessung"},
+            ()->{setArWorkMode(false);Toast.makeText(this,"Objekt anvisieren, + drücken und Objektpunkt auswählen.",Toast.LENGTH_LONG).show();},
+            ()->{setArWorkMode(false);helperCapture=true;},
+            ()->{setArWorkMode(false);heightDialog();},
+            ()->{setArWorkMode(false);areaDialog();});
+    }
     private boolean utilityWorkMode;
     private void setArWorkMode(boolean utilities){
         if(pointDecisionPending||draftBlocked)return;
