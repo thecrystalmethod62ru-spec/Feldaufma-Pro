@@ -1188,6 +1188,22 @@ public final class ArMeasureActivity extends Activity {
         }).setNegativeButton("Abbrechen",null).show();
     }
     private volatile boolean snapUtilityToRoute=true;
+    private final java.util.concurrent.ConcurrentHashMap<String,Double> utilityOffsets=new java.util.concurrent.ConcurrentHashMap<>();
+    private void chooseUtilityOffset(ArMeasure.UtilityLine line){
+        EditText input=new EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL|android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+        input.setText(String.format(Locale.GERMANY,"%.3f",utilityOffsets.getOrDefault(line.id,0.0)));
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Seitlicher Versatz (m)")
+            .setMessage("0 = Trassenachse. Minus = links, Plus = rechts in Richtung der Trassenpunkte.")
+            .setView(input).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
+            try{
+                double offset=Double.parseDouble(input.getText().toString().trim().replace(',','.'));
+                if(!Double.isFinite(offset)||Math.abs(offset)>50)throw new IllegalArgumentException();
+                utilityOffsets.put(line.id,offset);snapUtilityToRoute=true;activeUtilityId=line.id;pendingFitting=null;dialog.dismiss();
+            }catch(IllegalArgumentException ex){input.setError("Gültigen Versatz eingeben");}
+        }));dialog.show();
+    }
     // Snap only horizontally and only inside the measured corridor; retain observed elevation.
     private boolean captureUtilityAlongRoute(Frame frame,ArMeasure m,String id,float x,float y){
         if(!snapUtilityToRoute||m.points().size()<2)return controller.captureUtility(frame,x,y,id);
@@ -1205,7 +1221,18 @@ public final class ArMeasureActivity extends Activity {
             if(t<0||t>1)continue;
             double px=a.x+t*dx,pz=a.z+t*dz,dist=Math.hypot(hit.x-px,hit.z-pz)*m.scale();
             double corridor=i-1<segmentWidths.size()?segmentWidths.get(i-1):routeWidth;
-            if(Double.isFinite(corridor)&&dist<=corridor/2&&dist<best){best=dist;bx=px;bz=pz;}
+            double offset=utilityOffsets.getOrDefault(id,0.0);
+            double radius=0;
+            for(ArMeasure.UtilityLine line:m.utilities())if(line.id.equals(id)){
+                double diameter=utilityDiameterMetres(line);
+                if(Double.isFinite(diameter)&&diameter>0)radius=diameter/2;
+                break;
+            }
+            if(Double.isFinite(corridor)&&dist<=corridor/2&&Math.abs(offset)+radius<=corridor/2+1e-8&&dist<best){
+                best=dist;
+                double shift=offset/m.scale(),len=Math.sqrt(n);
+                bx=px+dz/len*shift;bz=pz-dx/len*shift;
+            }
         }
         if(!Double.isFinite(best)){
             runOnUiThread(()->Toast.makeText(this,"Punkt außerhalb der Trasse – freie Verlegung wählen oder innerhalb der Trasse anvisieren.",Toast.LENGTH_SHORT).show());
@@ -1216,7 +1243,7 @@ public final class ArMeasureActivity extends Activity {
     private void selectUtility(ArMeasure.UtilityLine line){
         new android.app.AlertDialog.Builder(this).setTitle(line.name)
             .setItems(new String[]{"Weiter messen","Formstück / Verbindung setzen","Verbindungen anzeigen","Leitung löschen","Leitungsachse schätzen","Verlegeart wählen"},(d,w)->{
-                if(w==5){new android.app.AlertDialog.Builder(this).setTitle("Verlegeart").setSingleChoiceItems(new String[]{"Innerhalb der Trasse (Achse)","Freie Verlegung"},snapUtilityToRoute?0:1,(choice,index)->{snapUtilityToRoute=index==0;activeUtilityId=line.id;pendingFitting=null;choice.dismiss();}).setNegativeButton("Abbrechen",null).show();return;}
+                if(w==5){new android.app.AlertDialog.Builder(this).setTitle("Verlegeart").setItems(new String[]{"Innerhalb der Trasse (Achse)","Innerhalb der Trasse (Versatz)","Freie Verlegung"},(choice,index)->{if(index==1){chooseUtilityOffset(line);return;}snapUtilityToRoute=index==0;if(index==0)utilityOffsets.put(line.id,0.0);activeUtilityId=line.id;pendingFitting=null;}).setNegativeButton("Abbrechen",null).show();return;}
                 if(w==4){showEstimatedPipeAxis(line);return;}
                 if(w==1){chooseFitting(line);return;}
                 if(w==2){showUtilityFittings(line);return;}
