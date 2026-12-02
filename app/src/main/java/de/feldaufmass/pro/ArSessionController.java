@@ -39,6 +39,7 @@ final class ArSessionController implements AutoCloseable {
             config.setPlaneFindingMode(Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL);
             if (candidate.isDepthModeSupported(Config.DepthMode.AUTOMATIC))
                 config.setDepthMode(Config.DepthMode.AUTOMATIC);
+            config.setCloudAnchorMode(Config.CloudAnchorMode.ENABLED);
             candidate.configure(config);
             session = candidate;
         } catch (RuntimeException e) {
@@ -366,6 +367,16 @@ final class ArSessionController implements AutoCloseable {
         measure.restoreDraft(saved.draft());
         clearWorkspaceAnchor();registration=next;measure.registrationConfirmed();recovering=false;recoveredSince=0;recoveryBaseline=null;
         return true;
+    }
+    interface CloudHostResult { void complete(String id, Pose originalPose, Anchor.CloudAnchorState state); }
+    boolean hostWorkspaceAnchor(CloudHostResult callback){
+        if(callback==null||session==null||!resumed||!spatialReady()||registration!=null||workspaceAnchor==null||initialAnchorPose==null||!measure.hasObservations())return false;
+        final Pose original=initialAnchorPose;
+        final Anchor anchor=workspaceAnchor;
+        try{
+            session.hostCloudAnchorAsync(anchor,365,(id,state)->callback.complete(id,original,state));
+            return true;
+        }catch(RuntimeException e){return false;}
     }
     void resetMeasurement(){clearWorkspaceAnchor();registration=null;measure.reset();recovering=false;recoveredSince=0;recoveryBaseline=null;}
     ArMeasure measurement() { return measure; }
