@@ -1710,6 +1710,15 @@ public class MainActivity extends Activity {
   android.widget.FrameLayout canvasFrame=new android.widget.FrameLayout(this);
   int canvasIndex=root.indexOfChild(route);root.removeView(route);root.addView(canvasFrame,canvasIndex,new LinearLayout.LayoutParams(-1,0,1));
   canvasFrame.addView(route,new android.widget.FrameLayout.LayoutParams(-1,-1));
+  mode.setSelection(2);route.selectionOnly=true;highlightTool.accept(0);
+  Button drawingLock=new Button(this);
+  Runnable refreshDrawingLock=()->{boolean drawing=mode.getSelectedItemPosition()==0;styleEditorButton(drawingLock,drawing);drawingLock.setText(drawing?"Zeichnen: Ein":"Zeichnen: Aus");drawingLock.setTextSize(11);drawingLock.setContentDescription(drawing?"Zeichnen deaktivieren":"Zeichnen aktivieren");};
+  drawingLock.setOnClickListener(v->{if(mode.getSelectedItemPosition()==0)selectTool.performClick();else drawTool.performClick();refreshDrawingLock.run();});
+  android.widget.FrameLayout.LayoutParams drawingLockParams=new android.widget.FrameLayout.LayoutParams(dp(132),dp(40),Gravity.BOTTOM|Gravity.LEFT);drawingLockParams.setMargins(dp(8),0,0,dp(8));canvasFrame.addView(drawingLock,drawingLockParams);
+  canvasFrame.addOnLayoutChangeListener((v,l,t,rr,bb,ol,ot,orr,ob)->refreshDrawingLock.run());
+  drawingLock.post(refreshDrawingLock);
+  for(int k=0;k<modeTools.length;k++){final int index=k;modeTools[k].setOnClickListener(v->{route.cancelUtilityDrawing();route.selectionOnly=index==0;mode.setSelection(modeValues[index]);highlightTool.accept(index);refreshDrawingLock.run();if(index==3)showFullscreenMeasures(route);});}
+
   android.graphics.drawable.GradientDrawable drawingBorder=editorShape(Color.TRANSPARENT,0);drawingBorder.setStroke(dp(1),0xff008b93);canvasFrame.setForeground(drawingBorder);
   LinearLayout layerPanel=new LinearLayout(this);layerPanel.setOrientation(1);layerPanel.setPadding(dp(4),dp(3),dp(4),dp(3));layerPanel.setBackground(WorkspaceStyle.panelGlow(this));
   TextView layerTitle=sheetText("Ebenen",12,true);layerTitle.setTextColor(0xff28d5c7);layerPanel.addView(layerTitle);
