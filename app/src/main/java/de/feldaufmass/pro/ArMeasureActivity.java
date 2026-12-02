@@ -74,6 +74,7 @@ public final class ArMeasureActivity extends Activity {
     private ArMeasure.ObjectDimensions depthMeasurementDimensions;
     private ArMeasure.Point widthFirst;
     private volatile java.util.List<float[]> corridorProjected=java.util.Collections.emptyList();
+    private volatile java.util.List<float[]> routeDepthProjected=java.util.Collections.emptyList();
     private volatile boolean showDepth=false;
     private volatile float[] depthProjected=new float[0];
     private volatile float[] roundObjectEdges=new float[0];
@@ -134,6 +135,13 @@ public final class ArMeasureActivity extends Activity {
             @Override protected void onDraw(android.graphics.Canvas c) {
                 float[] pts=showRoutePoints?projected:new float[0];
                 if(showRoutePoints&&!draftBlocked){
+                    if(showDepth)for(float[] face:routeDepthProjected){
+                        if(face.length<6)continue;
+                        android.graphics.Path polygon=new android.graphics.Path();polygon.moveTo(face[0]*getWidth(),face[1]*getHeight());
+                        for(int j=2;j<face.length;j+=2)polygon.lineTo(face[j]*getWidth(),face[j+1]*getHeight());polygon.close();
+                        paint.setColor(0x2432d8ca);paint.setStyle(android.graphics.Paint.Style.FILL);c.drawPath(polygon,paint);
+                        paint.setColor(0xaa32d8ca);paint.setStrokeWidth(1.5f);paint.setStyle(android.graphics.Paint.Style.STROKE);c.drawPath(polygon,paint);
+                    }
                     for(float[] corridor:corridorProjected){
                         int i=0;if(corridor.length<6)continue;
                         android.graphics.Path polygon=new android.graphics.Path();polygon.moveTo(corridor[i]*getWidth(),corridor[i+1]*getHeight());
@@ -1903,11 +1911,13 @@ public final class ArMeasureActivity extends Activity {
                 }
                 projected=draftBlocked?new float[0]:project(frame,m,m.points());
                 java.util.List<ArMeasure.Point> routeForDisplay=m.points();
-                java.util.ArrayList<ArMeasure.Point> edges=new java.util.ArrayList<>();
+                java.util.ArrayList<ArMeasure.Point> edges=new java.util.ArrayList<>(),routeDepthFaces=new java.util.ArrayList<>();
                 if(!draftBlocked&&Double.isFinite(routeWidth)){
                     int count=routeForDisplay.size();
                     while(segmentWidths.size()>Math.max(0,count-1))segmentWidths.remove(segmentWidths.size()-1);
                     while(segmentWidths.size()<count-1)segmentWidths.add(routeWidth);
+                    while(segmentDepths.size()>Math.max(0,count-1))segmentDepths.remove(segmentDepths.size()-1);
+                    while(segmentDepths.size()<count-1)segmentDepths.add(routeDepth);
                     double[] nx=new double[count],nz=new double[count];
                     for(int j=0;j<count;j++){
                         double before=segmentWidths.isEmpty()?routeWidth:segmentWidths.get(Math.max(0,j-1));
@@ -1937,9 +1947,17 @@ public final class ArMeasureActivity extends Activity {
                         edges.add(new ArMeasure.Point(b.x+nx[j]*f1,b.y,b.z+nz[j]*f1));
                         edges.add(new ArMeasure.Point(b.x-nx[j]*f1,b.y,b.z-nz[j]*f1));
                         edges.add(new ArMeasure.Point(a.x-nx[j-1]*f0,a.y,a.z-nz[j-1]*f0));
+                        double h=segmentDepths.get(j-1)/m.scale();
+                        if(showDepth&&h>0){
+                            ArMeasure.Point[] top=new ArMeasure.Point[4],bottom=new ArMeasure.Point[4];
+                            for(int k=0;k<4;k++){top[k]=edges.get(edges.size()-4+k);bottom[k]=new ArMeasure.Point(top[k].x,top[k].y-h,top[k].z);}
+                            java.util.Collections.addAll(routeDepthFaces,bottom);
+                            for(int k=0;k<4;k++){int n=(k+1)%4;java.util.Collections.addAll(routeDepthFaces,top[k],top[n],bottom[n],bottom[k]);}
+                        }
                     }
                 }
                 corridorProjected=clipCorridor(frame,m,edges);
+                routeDepthProjected=clipCorridor(frame,m,routeDepthFaces);
                 java.util.ArrayList<ArMeasure.Point> depthEdges=new java.util.ArrayList<>();
                 if(showDepth&&!draftBlocked)for(ArMeasure.Point[] p:trenchSections){
                     boolean valid=true;for(ArMeasure.Point q:p)if(!containsPoint(m,q))valid=false;
