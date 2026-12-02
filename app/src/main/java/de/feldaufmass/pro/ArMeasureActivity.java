@@ -230,7 +230,7 @@ public final class ArMeasureActivity extends Activity {
         TextView title=new TextView(this);title.setText("AR-Aufmaß");title.setTextSize(19);title.setTextColor(0xffeeeeee);
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        header.addView(arButton("Querschnitt","Querschnitt öffnen",()->chooseArCrossSection(),false),new LinearLayout.LayoutParams(dpAr(106),dpAr(44)));
+        header.addView(arButton("Querschnitt","Querschnitt öffnen",()->arMenu("Querschnitt",new String[]{"Nächsten Abschnitt einstellen","Bestehenden Abschnitt bearbeiten"},()->routeDimensionsDialog(),()->chooseArCrossSection()),false),new LinearLayout.LayoutParams(dpAr(106),dpAr(44)));
         Button options=arButton("⋮","Weitere Werkzeuge",()->showToolPicker(),false);
         header.addView(arButton("Ebenen","AR-Ebenen auswählen",()->showArLayers(),false),new LinearLayout.LayoutParams(dpAr(72),dpAr(44)));
         header.addView(options,new LinearLayout.LayoutParams(dpAr(48),dpAr(44)));
@@ -246,7 +246,7 @@ public final class ArMeasureActivity extends Activity {
         leitungenTab=arButton("Leitungen","Leitungen aktivieren",()->setArWorkMode(true),false);
         workModes.addView(tiefbauTab,new LinearLayout.LayoutParams(0,dpAr(40),1));
         workModes.addView(leitungenTab,new LinearLayout.LayoutParams(0,dpAr(40),1));
-        root.addView(workModes);
+        // Work modes are placed below the camera for one-handed operation.
         surface=new GLSurfaceView(this); surface.setEGLContextClientVersion(2);
         surface.setPreserveEGLContextOnPause(true);
         surface.setRenderer(new Renderer());
@@ -565,6 +565,17 @@ public final class ArMeasureActivity extends Activity {
         FrameLayout.LayoutParams listParams=new FrameLayout.LayoutParams(dpAr(150),dpAr(44),Gravity.BOTTOM|Gravity.START);
         listParams.setMargins(dpAr(8),0,0,dpAr(8));preview.addView(pointListButton,listParams);
         root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
+        root.addView(workModes);
+        final float[] modeDown={0};
+        View.OnTouchListener modeSwipe=(v,event)->{
+            if(event.getActionMasked()==android.view.MotionEvent.ACTION_DOWN){modeDown[0]=event.getRawX();return false;}
+            if(event.getActionMasked()==android.view.MotionEvent.ACTION_UP){
+                float delta=event.getRawX()-modeDown[0];
+                if(Math.abs(delta)>dpAr(48)){v.setPressed(false);setArWorkMode(delta<0);return true;}
+            }
+            return false;
+        };
+        tiefbauTab.setOnTouchListener(modeSwipe);leitungenTab.setOnTouchListener(modeSwipe);
         LinearLayout metrics=new LinearLayout(this);metrics.setPadding(dpAr(12),dpAr(5),dpAr(12),dpAr(2));
         modeLabel=new TextView(this);
         lengthLabel=arMetric(metrics,"Gesamtlänge","—");
@@ -683,6 +694,32 @@ public final class ArMeasureActivity extends Activity {
         for(int j=0;j<2;j++){TextView label=new TextView(this);label.setText(labels[j]);panel.addView(label);fields[j].setInputType(8194);panel.addView(fields[j]);}
         breadth.setText(String.format(Locale.GERMANY,"%.2f",Double.isFinite(routeWidth)?routeWidth:.40));
         depth.setText(String.format(Locale.GERMANY,"%.2f",routeDepth));
+        PipeLayoutView quickPreview=new PipeLayoutView(this);
+        panel.addView(quickPreview,0,new LinearLayout.LayoutParams(-1,dpAr(150)));
+        quickPreview.setEnabled(false);
+        Runnable refreshPreview=()->{try{
+            double w=Double.parseDouble(breadth.getText().toString().replace(',','.')),h=Double.parseDouble(depth.getText().toString().replace(',','.'));
+            if(w>0&&h>0&&Double.isFinite(w)&&Double.isFinite(h))quickPreview.setLayoutData(java.util.Collections.emptyList(),w,h);
+        }catch(RuntimeException ignored){}};
+        for(EditText field:fields){
+            android.widget.SeekBar slider=new android.widget.SeekBar(this);
+            slider.setProgressTintList(android.content.res.ColorStateList.valueOf(teal));
+            slider.setThumbTintList(android.content.res.ColorStateList.valueOf(teal));
+            slider.setMax(299);
+            panel.addView(slider,panel.indexOfChild(field)+1,new LinearLayout.LayoutParams(-1,-2));
+            field.setSelectAllOnFocus(true);
+            Runnable sync=()->{try{double value=Double.parseDouble(field.getText().toString().replace(',','.'));slider.setProgress(Math.max(0,Math.min(299,(int)Math.round(value*100)-1)));}catch(RuntimeException ignored){}refreshPreview.run();};
+            slider.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
+                public void onStartTrackingTouch(android.widget.SeekBar bar){}
+                public void onStopTrackingTouch(android.widget.SeekBar bar){}
+                public void onProgressChanged(android.widget.SeekBar bar,int progress,boolean user){if(user)field.setText(String.format(Locale.GERMANY,"%.2f",(progress+1)/100.0));}
+            });
+            field.addTextChangedListener(new android.text.TextWatcher(){
+                public void beforeTextChanged(CharSequence v,int st,int c,int af){}
+                public void onTextChanged(CharSequence v,int st,int before,int count){sync.run();}
+                public void afterTextChanged(android.text.Editable v){}
+            });sync.run();
+        }
         android.widget.RadioGroup scope=new android.widget.RadioGroup(this);
         android.widget.RadioButton next=new android.widget.RadioButton(this),all=new android.widget.RadioButton(this);
         next.setId(View.generateViewId());all.setId(View.generateViewId());next.setText("Nächster Abschnitt");all.setText("Gesamte Trasse");scope.addView(next);scope.addView(all);scope.check(next.getId());panel.addView(scope);
