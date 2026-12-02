@@ -2261,6 +2261,15 @@ public class MainActivity extends Activity {
     double w=fullCross.profileWidth(),d=fullCross.profileDepth();
     if(!Double.isFinite(w)||!Double.isFinite(d)||w<=0||d<=0||w>100||d>100){notice("Bitte gültige Profilmaße eingeben.");return;}
     intent.putExtra("ar_profile_width",w).putExtra("ar_profile_depth",d);
+    org.json.JSONArray plannedUtilities=new org.json.JSONArray();
+    try{
+     for(PipeLayout.Pipe pipe:fullCross.profilePipes()){
+      org.json.JSONObject item=new org.json.JSONObject();
+      item.put("name",pipe.name).put("offset",pipe.offset).put("diameter",pipe.diameter).put("bedding",pipe.bedding).put("soleId",pipe.soleId==null?"":pipe.soleId);
+      plannedUtilities.put(item);
+     }
+    }catch(org.json.JSONException ex){notice("Leitungsprofil konnte nicht übertragen werden.");return;}
+    intent.putExtra("ar_profile_utilities",plannedUtilities.toString());
    }
    navigateSaved.accept(()->startActivityForResult(intent,7419));
   });
