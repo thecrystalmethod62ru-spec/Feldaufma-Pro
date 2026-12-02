@@ -2119,10 +2119,10 @@ public class MainActivity extends Activity {
     RadialMenu.showWithSymbol(fullCross,point,"○",
      new RadialMenu.Action("✎","Bearbeiten",()->fullCross.selectProfilePipe(pipeIndex)),
      new RadialMenu.Action("↔","Verschieben",()->notice("Leitung mit dem Finger verschieben.")),
-     new RadialMenu.Action("×","Löschen",()->new android.app.AlertDialog.Builder(this).setTitle("Leitung entfernen?").setMessage(original.name).setNegativeButton("Abbrechen",null).setPositiveButton("Entfernen",(dialog,i)->{
+     new RadialMenu.Action("×","Löschen",()->new android.app.AlertDialog.Builder(this).setTitle(original.utilityId!=null&&original.utilityId.startsWith("kabelsystem:")?"Kabelsystem entfernen?":"Leitung entfernen?").setMessage(original.utilityId!=null&&original.utilityId.startsWith("kabelsystem:")?"Alle drei Phasen werden entfernt.":original.name).setNegativeButton("Abbrechen",null).setPositiveButton("Entfernen",(dialog,i)->{
       try{
        if(chosen!=selectedSection[0]||!fullCross.profilePipes().equals(existing))throw new IllegalStateException("Profil erneut auswählen.");
-       java.util.List<PipeLayout.Pipe> next=new java.util.ArrayList<>(existing);next.remove(pipeIndex);
+       java.util.List<PipeLayout.Pipe> next=new java.util.ArrayList<>(existing);if(original.utilityId!=null&&original.utilityId.startsWith("kabelsystem:"))next.removeIf(p->original.utilityId.equals(p.utilityId));else next.remove(pipeIndex);
        saveHeldProfile(chosen,fullCross,range,next);refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();
       }catch(Exception ex){notice(ex.getMessage());}
      }).show()),
@@ -2190,7 +2190,25 @@ public class MainActivity extends Activity {
       if(axis+old.diameter/2>sole.depth+1e-8)throw new IllegalArgumentException("Leitung liegt unter der zugeordneten Sohle.");
       soleId=sole.id;
      }
+     if(old.utilityId!=null&&old.utilityId.startsWith("kabelsystem:")){
+      double dx=offset-old.offset,dy=bed-old.bedding;
+      for(int j=0;j<pipes.size();j++){
+       PipeLayout.Pipe p=pipes.get(j);
+       if(!old.utilityId.equals(p.utilityId))continue;
+       double x=p.offset+dx,y=p.centerHeight()+dy;
+       if(p.fixed&&fixed.isChecked()&&(Math.abs(dx)>0.00051||Math.abs(dy)>0.00051))throw new IllegalArgumentException("Kabelsystem zuerst entsperren.");
+       if(y-p.diameter/2<0||!fullCross.containsProfileCircle(x,y,p.diameter/2))throw new IllegalArgumentException("Kabelsystem passt nicht in das Profil.");
+       if(selected>0&&currentGeometry!=null){
+        SteppedTrenchGeometry.Sole sole=currentGeometry.soles.get(selected-1);
+        double left=currentGeometry.soleStart(selected-1)-currentGeometry.bottomWidth()/2;
+        if(x-p.diameter/2<left-1e-8||x+p.diameter/2>left+sole.width+1e-8||profileDepth-y+p.diameter/2>sole.depth+1e-8)throw new IllegalArgumentException("Kabelsystem außerhalb der Grabensohle.");
+       }
+       for(PipeLayout.Pipe q:pipes)if(!old.utilityId.equals(q.utilityId)&&Math.hypot(q.offset-x,q.centerHeight()-y)<(q.diameter+p.diameter)/2-1e-9)throw new IllegalArgumentException("Kabelsystem überschneidet eine Leitung.");
+       pipes.set(j,new PipeLayout.Pipe(p.name,x,p.diameter,p.wall,p.bedding+dy,p.minGap,cover,fixed.isChecked(),soleId,p.utilityId));
+      }
+     }else{
      pipes.set(pipeIndex,new PipeLayout.Pipe(old.name,offset,old.diameter,old.wall,bed,gap,cover,fixed.isChecked(),soleId,old.utilityId));
+     }
      PipeLayoutStore store=profileStore(chosen);
      SteppedTrenchGeometry geometry=fullCross.steppedProfile();
      if(geometry!=null)store.saveSteppedSection(range[0],range[1],geometry,pipes);
