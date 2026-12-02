@@ -74,4 +74,30 @@ public class ArMeasureTest {
         assertTrue(m.redo());assertEquals(5.1,m.correctedHorizontalLength(),1e-9);
         m.reset();assertEquals(1,m.scale(),1e-9);assertFalse(m.undo());
     }
+    @Test public void projectSectionUpdatePreservesRouteAndUndoRedo() throws Exception {
+        ArMeasure m=new ArMeasure();
+        m.add(new ArMeasure.Point(0,0,0),true);
+        m.add(new ArMeasure.Point(3,0,0),true);
+        m.add(new ArMeasure.Point(6,0,0),true);
+        java.util.List<ArMeasure.Point> original=m.points();
+        m.routeWidths.add(.4);m.routeWidths.add(.5);
+        m.routeDepths.add(1.0);m.routeDepths.add(1.1);
+        org.json.JSONObject profile=new org.json.JSONObject().put("width",.8).put("depth",1.3);
+        m.applyProjectSection(1,profile,"Pflaster",.1,.1);
+        assertEquals(.4,m.routeWidths.get(0),1e-9);
+        assertEquals(.8,m.routeWidths.get(1),1e-9);
+        assertEquals(1.3,m.routeDepths.get(1),1e-9);
+        assertEquals("Pflaster",m.segmentSurface(1,"Unbekannt"));
+        assertArrayEquals(new double[]{.1,.1},m.segmentCut(1,0,0),1e-9);
+        assertEquals(original,m.points());assertEquals(6,m.horizontalLength(),1e-9);
+        assertTrue(m.undo());assertEquals(.5,m.routeWidths.get(1),1e-9);
+        assertEquals(1.1,m.routeDepths.get(1),1e-9);
+        assertNull(m.segmentProfile(1));assertEquals("Unbekannt",m.segmentSurface(1,"Unbekannt"));
+        assertEquals(original,m.points());
+        assertTrue(m.redo());assertEquals(.8,m.routeWidths.get(1),1e-9);
+        assertEquals("Pflaster",m.segmentSurface(1,"Unbekannt"));assertEquals(original,m.points());
+        try { m.applyProjectSection(1,profile,"Pflaster",-1,.1);fail("Invalid cut accepted"); }
+        catch(IllegalArgumentException expected){}
+        assertEquals(.8,m.routeWidths.get(1),1e-9);
+    }
 }
