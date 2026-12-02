@@ -5449,12 +5449,17 @@ public class MainActivity extends Activity {
  android.graphics.drawable.Drawable saveIcon=persistentSave.getCompoundDrawables()[1];
  persistentSave.setCompoundDrawables(saveIcon,null,null,null);persistentSave.setCompoundDrawablePadding(dp(6));persistentSave.setMinHeight(dp(48));
  persistentSave.setLayoutParams(new LinearLayout.LayoutParams(dp(124),dp(48)));
- overviewAction(planPage,"Zeichnungsebenen","layers",()->showDrawingLayers());
- overviewAction(planPage,"GPS-Aufzeichnung","center",()->showGpsTrackControls());
- overviewAction(planPage,"Trassenvergleich","sections",()->showGpsTrackComparison());
- overviewAction(planPage,"Zeichnungsvorlage","image",()->chooseRouteUnderlay());
- overviewAction(planPage,"Schachtscheine","map",()->showUtilitySheets());
+ LinearLayout quickPanel=new LinearLayout(this);quickPanel.setOrientation(LinearLayout.VERTICAL);planPage.addView(quickPanel);
+ Button quickToggle=new Button(this);styleEditorButton(quickToggle,false);quickToggle.setText("Werkzeuge ▾");quickToggle.setMinHeight(0);quickToggle.setMinimumHeight(0);quickPanel.addView(quickToggle,new LinearLayout.LayoutParams(-1,dp(32)));
+ LinearLayout quickGrid=new LinearLayout(this);quickGrid.setOrientation(LinearLayout.VERTICAL);quickPanel.addView(quickGrid);
+ String[] quickNames={"Ebenen","GPS","AR-Aufmaß","Vergleich","Vorlage","Schachtscheine"};
+ String[] quickIcons={"layers","center","ruler","sections","image","map"};
+ Runnable[] quickActions={()->showDrawingLayers(),()->showGpsTrackControls(),()->startActivityForResult(new android.content.Intent(this,ArMeasureActivity.class).putExtra("ar_project_id",activeProject),7419),()->showGpsTrackComparison(),()->chooseRouteUnderlay(),()->showUtilitySheets()};
+ for(int row=0;row<2;row++){LinearLayout quickRow=new LinearLayout(this);quickGrid.addView(quickRow,new LinearLayout.LayoutParams(-1,dp(52)));for(int col=0;col<3;col++){final int index=row*3+col;Button shortcut=new Button(this);compactToolIcon(shortcut,quickNames[index],quickIcons[index]);styleFramelessTool(shortcut,false);shortcut.setTextSize(11);quickRow.addView(shortcut,new LinearLayout.LayoutParams(0,-1,1));shortcut.setOnClickListener(v->quickActions[index].run());}}
+ int moreStart=planPage.getChildCount();
  addDrawingTools();
+ java.util.ArrayList<View> moreTools=new java.util.ArrayList<>();for(int i=moreStart;i<planPage.getChildCount();i++)moreTools.add(planPage.getChildAt(i));
+ quickToggle.setOnClickListener(v->{boolean open=quickGrid.getVisibility()!=View.VISIBLE;quickGrid.setVisibility(open?View.VISIBLE:View.GONE);quickToggle.setText(open?"Werkzeuge ▾":"Werkzeuge ▸");if(!open)for(View tool:moreTools)tool.setVisibility(View.GONE);else for(View tool:moreTools)tool.setVisibility(View.VISIBLE);});
  routePreviewBox=page();planPage.addView(routePreviewBox);
  routeSummary=sheetText("",15,false);planPage.addView(routeSummary);
  LinearLayout actions=new LinearLayout(this);planPage.addView(actions);
