@@ -1018,14 +1018,27 @@ public class MainActivity extends Activity {
    PipeLayoutStore.decode(pipes.toString());row.put("pipes",pipes);
   }
   if(edit.has("fill")){
-   if(geometry.soles.size()!=1)throw new IllegalArgumentException("AR-Verfüllung muss je Grabensohle zugeordnet werden");
-   JSONArray incoming=edit.getJSONArray("fill");java.util.List<FillLayerOrder.Layer> layers=new java.util.ArrayList<>();
+   JSONArray incoming=edit.getJSONArray("fill");
+   java.util.Map<String,java.util.List<FillLayerOrder.Layer>> stacks=new java.util.LinkedHashMap<>();
+   for(SteppedTrenchGeometry.Sole sole:geometry.soles)stacks.put(sole.id,new java.util.ArrayList<>());
    for(int i=0;i<incoming.length();i++){
     JSONObject l=incoming.getJSONObject(i);
-    layers.add(new FillLayerOrder.Layer("ar-"+i,l.getString("material"),l.getDouble("thickness"),l.optBoolean("automatic",false)));
+    String id=l.optString("soleId","");
+    if(!stacks.containsKey(id)){
+     id="";
+     for(int j=0;j<geometry.soles.size();j++){
+      SteppedTrenchGeometry.Sole sole=geometry.soles.get(j);
+      if(Math.abs(l.optDouble("left",Double.NaN)-(geometry.soleStart(j)-geometry.bottomWidth()/2))<1e-6&&Math.abs(l.optDouble("width",Double.NaN)-sole.width)<1e-6){id=sole.id;break;}
+     }
+     if(id.isEmpty()&&geometry.soles.size()==1)id=geometry.soles.get(0).id;
+    }
+    if(!stacks.containsKey(id))throw new IllegalArgumentException("AR-Verfüllschicht ohne eindeutige Grabensohle");
+    stacks.get(id).add(new FillLayerOrder.Layer("ar-"+i,l.getString("material"),l.getDouble("thickness"),l.optBoolean("automatic",false)));
    }
-   JSONArray encoded=FillSectionCodec.encode(FillLayerOrder.resolve(layers,depth));
-   row.put(FillSectionCodec.KEY,encoded).put(FillSectionCodec.SOLE_KEY,new JSONObject().put(geometry.soles.get(0).id,encoded));
+   JSONObject stored=new JSONObject();
+   for(SteppedTrenchGeometry.Sole sole:geometry.soles)stored.put(sole.id,FillSectionCodec.encode(FillSectionCodec.resolveForSole(row,geometry,sole,stacks.get(sole.id))));
+   row.put(FillSectionCodec.SOLE_KEY,stored);
+   if(geometry.soles.size()==1)row.put(FillSectionCodec.KEY,stored.getJSONArray(geometry.soles.get(0).id));else row.remove(FillSectionCodec.KEY);
   }
   return row;
  }
@@ -8787,7 +8800,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->{
     if(!java.util.Objects.equals(importProject,activeProject)){notice("Projekt wurde gewechselt.");return;}
     if(!original.equals(new RouteSketch(this,routeData()).encode())){notice("Trasse wurde geändert.");return;}
-    if(saveArRouteWithProfiles(route,1,arWidths,arDepths,data.getStringExtra("ar_planning_profile"),data.getDoubleArrayExtra("ar_cut_left_values"),data.getDoubleArrayExtra("ar_cut_right_values"),data.getStringArrayExtra("ar_surface_values"),data.getStringArrayExtra("ar_segment_profiles"))){refreshRoute();notice("AR-Trasse übernommen.");}
+    if(saveArRouteWithProfiles(route,1,arWidths,arDepths,data.getStringExtra("ar_planning_profile"),data.getDoubleArrayExtra("ar_cut_left_values"),data.getDoubleArrayExtra("ar_cut_right_values"),data.getStringArrayExtra("ar_surface_values"),data.getStringArrayExtra("ar_segment_profiles"))){refreshRoute();notice("AR-Trasse übernommen.");}else new android.app.AlertDialog.Builder(this).setTitle("AR-Trasse nicht übernommen").setMessage("Die Zeichnung wurde nicht gespeichert. Der AR-Entwurf bleibt erhalten. Bitte Profil und Abschnitte prüfen.").setPositiveButton("Erneut versuchen",(retry,which)->offerArRouteImport(data)).setNegativeButton("Schließen",null).show();
    }).show();
  }
  @Override protected void onActivityResult(int request,int result,android.content.Intent data){super.onActivityResult(request,result,data);
