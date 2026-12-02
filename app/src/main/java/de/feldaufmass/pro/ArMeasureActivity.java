@@ -584,7 +584,7 @@ public final class ArMeasureActivity extends Activity {
         captureButton.setTextSize(34);
         android.graphics.drawable.GradientDrawable round=new android.graphics.drawable.GradientDrawable();round.setShape(android.graphics.drawable.GradientDrawable.OVAL);round.setColor(0xff102326);round.setStroke(dpAr(2),teal);
         captureButton.setBackground(round);
-        Button redoButton=arButton("↷\nWiederholen","Wiederholen",()->{if(active&&!pointDecisionPending&&!draftBlocked)surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!draftBlocked&&!pointDecisionPending&&!current.isInterrupted())current.redo();});},false);
+        Button redoButton=arButton("↷\nWiederholen","Wiederholen",()->{if(active&&!pointDecisionPending&&!draftBlocked)surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!draftBlocked&&!pointDecisionPending&&!current.isInterrupted()&&current.redo())restoreRouteDimensions(current);});},false);
         bar.addView(undoButton,new LinearLayout.LayoutParams(0,dpAr(58),1));
         LinearLayout.LayoutParams captureParams=new LinearLayout.LayoutParams(dpAr(64),dpAr(64));captureParams.setMargins(dpAr(12),dpAr(4),dpAr(12),dpAr(4));bar.addView(captureButton,captureParams);
         measureInputButton=arButton("✎\nKontrollmaß","Kontrollmaß eingeben",()->contextMeasureInput(),false);
@@ -597,6 +597,11 @@ public final class ArMeasureActivity extends Activity {
         setContentView(root);
         androidx.core.view.ViewCompat.requestApplyInsets(root);
         if(draftBlocked)new android.app.AlertDialog.Builder(this).setTitle("Gespeichertes AR-Aufmaß").setMessage("Mit Fortsetzen drei bekannte Punkte erneut messen. Der Entwurf bleibt bis zur bestätigten Registrierung geschützt.").setNegativeButton("Schließen",null).setNeutralButton("Neu",(d,w)->newArDraft()).setPositiveButton("Fortsetzen",(d,w)->beginRegistration()).show();
+    }
+    private void restoreRouteDimensions(ArMeasure m){
+        segmentWidths.clear();segmentWidths.addAll(m.routeWidths);
+        segmentDepths.clear();segmentDepths.addAll(m.routeDepths);
+        routeWidth=m.nextRouteWidth;routeDepth=m.nextRouteDepth;
     }
     private void applySelectedProfile(ArMeasure m,android.os.Bundle incoming){
         String raw=incoming.getString("ar_selected_profile");if(raw==null)return;
@@ -618,9 +623,10 @@ public final class ArMeasureActivity extends Activity {
             for(int i=0;i<utilities.length();i++)new ProfileUtility(utilities.getJSONObject(i));
             for(int i=0;i<fill.length();i++)new ProfileFill(fill.getJSONObject(i));
             row.put("width",g.bottomWidth()).put("depth",g.maxDepth()).put("utilities",utilities).put("fill",fill);
-            m.setSegmentProfile(matched,row);
-            segmentWidths.set(matched,g.bottomWidth());segmentDepths.set(matched,g.maxDepth());
-            m.routeWidths.clear();m.routeWidths.addAll(segmentWidths);m.routeDepths.clear();m.routeDepths.addAll(segmentDepths);
+            String type=incoming.getString("ar_section_surface","Unbekannt");
+            if(!java.util.Arrays.asList("Asphalt","Pflaster","Rasen","Unbekannt").contains(type))type="Unbekannt";
+            m.applyProjectSection(matched,row,type,incoming.getDouble("ar_cut_left",0),incoming.getDouble("ar_cut_right",0));
+            restoreRouteDimensions(m);
             saveDraftIfChanged(m);
         }catch(Exception e){Toast.makeText(this,"Abschnittsprofil konnte nicht übernommen werden.",Toast.LENGTH_LONG).show();}
     }
@@ -752,7 +758,7 @@ public final class ArMeasureActivity extends Activity {
     private void showToolPicker(){
         arMenu("Weitere Werkzeuge",new String[]{"Aufmaß-Werkzeuge","Referenz und Hilfspunkte","Bestand und Archiv","Wiederholen","Einstellungen und Fortsetzen"},
             ()->showArMeasurement(),()->showArReferences(),()->showArInventory(),
-            ()->{if(active&&!pointDecisionPending&&!draftBlocked)surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!draftBlocked&&!pointDecisionPending&&!current.isInterrupted())current.redo();});},()->showArMore());
+            ()->{if(active&&!pointDecisionPending&&!draftBlocked)surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!draftBlocked&&!pointDecisionPending&&!current.isInterrupted()&&current.redo())restoreRouteDimensions(current);});},()->showArMore());
     }
     private void showRoutePointList(){
         if(!active)return;
@@ -2824,7 +2830,7 @@ public final class ArMeasureActivity extends Activity {
                 updateRenderQuality();
                 ArMeasure m=controller.measurement();
                 if(reset&&!pointDecisionPending){reset=false;constructionCaptureStep=0;nextConstructionState=ArConstructionState.State.UNKNOWN;nextConstructionHeight=0;segmentDepths.clear();routeDepth=0;segmentWidths.clear();routeWidth=Double.NaN;widthStep=0;widthFirst=null;diameterTarget=null;diameterFirst=null;rectangleSecond=null;rectangleMeasurement=false;objectDepthMeasurement=false;depthMeasurementDimensions=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
-                if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked&&!m.isInterrupted()){m.undo();while(segmentWidths.size()>Math.max(0,m.points().size()-1))segmentWidths.remove(segmentWidths.size()-1);}}
+                if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked&&!m.isInterrupted()){if(m.undo())restoreRouteDimensions(m);}}
                 boolean hitFailed=false;
                 if(capture){capture=false;if(constructionCaptureStep>0){hitFailed=!captureConstructionBoundary(frame,m,width/2f,height/2f);}else if(diameterTarget!=null&&!draftBlocked){
                     ArMeasure.Point hit=controller.observe(frame,width/2f,height/2f);
