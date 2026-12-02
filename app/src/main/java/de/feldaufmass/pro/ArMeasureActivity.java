@@ -38,6 +38,7 @@ public final class ArMeasureActivity extends Activity {
     private TextView captureLabel;
     private final java.util.ArrayList<Button> arTabs=new java.util.ArrayList<>();
     private View markerOverlay;
+    private volatile int routeMenuGeneration;
     private volatile float[] projected = new float[0];
     private volatile float[] helperProjected = new float[0], objectProjected = new float[0], referenceProjected = new float[0];
     private volatile boolean helperCapture, pointDecisionPending;
@@ -530,12 +531,19 @@ public final class ArMeasureActivity extends Activity {
         gestures.setIsLongpressEnabled(false);
         reticle.setOnTouchListener(new View.OnTouchListener(){
             float x,y;boolean held;
-            final Runnable hold=()->{held=true;reticle.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);selectRouteContext(x,y);};
+            float[] downProjection;
+            final Runnable hold=()->{
+                if(!active||draftBlocked||pointDecisionPending||!reticle.isAttachedToWindow())return;
+                held=true;
+                android.view.MotionEvent cancel=android.view.MotionEvent.obtain(android.os.SystemClock.uptimeMillis(),android.os.SystemClock.uptimeMillis(),android.view.MotionEvent.ACTION_CANCEL,x,y,0);
+                gestures.onTouchEvent(cancel);cancel.recycle();
+                selectRouteContext(x,y,downProjection);
+            };
             public boolean onTouch(View v,android.view.MotionEvent e){
                 int action=e.getActionMasked();
                 if(action==android.view.MotionEvent.ACTION_DOWN){
-                    x=e.getX();y=e.getY();held=false;reticle.postDelayed(hold,RadialMenu.HOLD_MS);
-                }else if(action==android.view.MotionEvent.ACTION_MOVE&&Math.hypot(e.getX()-x,e.getY()-y)>dpAr(12)){
+                    x=e.getX();y=e.getY();held=false;downProjection=projected;reticle.removeCallbacks(hold);reticle.postDelayed(hold,RadialMenu.HOLD_MS);
+                }else if(action==android.view.MotionEvent.ACTION_MOVE&&!held&&Math.hypot(e.getX()-x,e.getY()-y)>Math.max(dpAr(20),ViewConfiguration.get(ArMeasureActivity.this).getScaledTouchSlop())){
                     reticle.removeCallbacks(hold);
                 }else if(action==android.view.MotionEvent.ACTION_UP||action==android.view.MotionEvent.ACTION_CANCEL||action==android.view.MotionEvent.ACTION_POINTER_DOWN){
                     reticle.removeCallbacks(hold);
@@ -1005,7 +1013,8 @@ public final class ArMeasureActivity extends Activity {
                         }
                         if(!draftStore.restoreInventory(index))throw new IllegalStateException("Archiv konnte nicht wiederhergestellt werden");
                         draftBlocked=true;
-                        capture=undo=reset=accept=helperCapture=false;
+                        routeMenuGeneration++;
+        capture=undo=reset=accept=helperCapture=false;
                         pendingFitting=null;activeUtilityId=null;lastSavedDraft="";
                         runOnUiThread(()->{if(active&&!isFinishing())beginRegistration();});
                     }catch(Exception e){runOnUiThread(()->Toast.makeText(this,"Archiv konnte nicht wiederhergestellt werden.",Toast.LENGTH_LONG).show());}
@@ -1360,10 +1369,10 @@ public final class ArMeasureActivity extends Activity {
             });
         });
     }
-    private void selectRouteContext(float x,float y){
+    private void selectRouteContext(float x,float y,float[] downProjection){
         if(!active||draftBlocked||pointDecisionPending||!showRoutePoints)return;
-        float[] p=projected;
-        int selected=-1;double best=dpAr(32);
+        float[] p=downProjection==null?projected:downProjection;
+        int selected=-1;double best=dpAr(48);
         for(int i=2;i+1<p.length;i+=2){
             double ax=p[i-2]*markerOverlay.getWidth(),ay=p[i-1]*markerOverlay.getHeight();
             double bx=p[i]*markerOverlay.getWidth(),by=p[i+1]*markerOverlay.getHeight();
@@ -1375,6 +1384,7 @@ public final class ArMeasureActivity extends Activity {
             if(distance<best){best=distance;selected=i/2-1;}
         }
         if(selected<0){selectMarker(x,y);return;}
+        final int request=++routeMenuGeneration;
         final int index=selected;
         surface.queueEvent(()->{
             ArMeasure m=controller.measurement();
@@ -1389,7 +1399,8 @@ public final class ArMeasureActivity extends Activity {
             double[] stations=new double[m.points().size()];
             for(int k=1;k<stations.length;k++)stations[k]=stations[k-1]+m.points().get(k-1).horizontalTo(m.points().get(k))*m.scale();
             runOnUiThread(()->{
-                if(!active||isFinishing()||draftBlocked)return;
+                if(!active||isFinishing()||draftBlocked||request!=routeMenuGeneration)return;
+                markerOverlay.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
                 RadialMenu.showWithSymbol(markerOverlay,new android.graphics.PointF(x,y),"⊔",
                     new RadialMenu.Action("⊔","Querschnitt",()->openArCrossSection(index,startId,endId)),
                     new RadialMenu.Action("↔","Sohlen",()->editArSoles(index,startId,endId,currentGeometry,!currentFill.isEmpty()||!currentUtilities.isEmpty())),
