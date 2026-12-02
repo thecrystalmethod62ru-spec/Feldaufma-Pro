@@ -10,10 +10,14 @@ import java.util.List;
 final class CableCatalog {
  static final class Entry {
   final String medium, designation, group;
+  final double outerDiameterMm;
+  final String manufacturer;
   Entry(String medium,String designation){this(medium,designation,"Glasfaser".equals(medium)?"LWL":"1 kV");}
-  Entry(String medium,String designation,String group){this.medium=medium;this.designation=designation;this.group=group;}
-  String key(){return medium+"|"+designation;}
-  String label(){return medium+" · "+group+" · "+designation;}
+  Entry(String medium,String designation,String group){this(medium,designation,group,"",Double.NaN);}
+  Entry(String medium,String designation,String group,String manufacturer,double outerDiameterMm){this.medium=medium;this.designation=designation;this.group=group;this.manufacturer=manufacturer;this.outerDiameterMm=outerDiameterMm;}
+  boolean hasCatalogDiameter(){return Double.isFinite(outerDiameterMm)&&outerDiameterMm>0;}
+  String key(){return medium+"|"+designation+(manufacturer.isEmpty()?"":"|"+manufacturer); }
+  String label(){return medium+" · "+group+" · "+designation+(manufacturer.isEmpty()?"":" · "+manufacturer)+(hasCatalogDiameter()?" · Ø "+outerDiameterMm+" mm":"");}
  }
  private static final List<Entry> ENTRIES=build();
  private static List<Entry> build(){
