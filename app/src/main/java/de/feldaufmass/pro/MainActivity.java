@@ -2015,6 +2015,28 @@ public class MainActivity extends Activity {
   profileLayout.fillButton.setOnClickListener(v->openProfileFill.run());
   fullCross.setMaterialTap((sole,material)->openHeldProfileFill(route,selectedSection[0],refreshFullProfile,updateFloatingCross,sole,material,profileLayout));
   class ProfileUtilityPicker {
+   void openConduit(int chosen,double[] range,double offset,double axisHeight){
+    LinearLayout fields=page();
+    EditText diameter=projectFormField(fields,"Außen-Ø (mm)"),wall=projectFormField(fields,"Wandstärke (mm)"),depth=projectFormField(fields,"Achstiefe (m)"),position=projectFormField(fields,"Position ab Mitte (m)");
+    diameter.setInputType(8194);wall.setInputType(8194);depth.setInputType(8194);position.setInputType(12290);
+    depth.setText(String.format(java.util.Locale.GERMANY,"%.3f",fullCross.profileDepth()-axisHeight));
+    position.setText(String.format(java.util.Locale.GERMANY,"%.3f",offset));
+    android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Kabelschutzrohr hinzufügen").setMessage("Außendurchmesser und Wandstärke laut Hersteller eingeben.").setView(fields).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+    dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{try{
+     if(chosen!=selectedSection[0]||!java.util.Arrays.equals(range,editableProfileRange(route,chosen)))throw new IllegalStateException("Abschnitt erneut auswählen.");
+     double od=Double.parseDouble(diameter.getText().toString().trim().replace(',','.'))/1000,wt=Double.parseDouble(wall.getText().toString().trim().replace(',','.'))/1000;
+     double x=Double.parseDouble(position.getText().toString().trim().replace(',','.')),y=fullCross.profileDepth()-Double.parseDouble(depth.getText().toString().trim().replace(',','.'));
+     if(!Double.isFinite(od)||!Double.isFinite(wt)||!Double.isFinite(x)||!Double.isFinite(y)||od<=0||wt<=0||wt>=od/2||y-od/2<0||!fullCross.containsProfileCircle(x,y,od/2))throw new IllegalArgumentException("Schutzrohrmaße oder Lage prüfen.");
+     java.util.List<PipeLayout.Pipe> next=new java.util.ArrayList<>(fullCross.profilePipes());
+     for(PipeLayout.Pipe p:next)if(Math.hypot(p.offset-x,p.centerHeight()-y)<(p.diameter+od)/2-1e-9)throw new IllegalArgumentException("Schutzrohr überschneidet eine vorhandene Leitung.");
+     String soleId=null;
+     SteppedTrenchGeometry g=fullCross.steppedProfile();
+     if(g!=null){for(int j=0;j<g.soles.size();j++){SteppedTrenchGeometry.Sole sole=g.soles.get(j);double l=g.soleStart(j)-g.bottomWidth()/2;if(x-od/2>=l-1e-9&&x+od/2<=l+sole.width+1e-9&&fullCross.profileDepth()-y+od/2<=sole.depth+1e-9){soleId=sole.id;break;}}if(soleId==null)throw new IllegalArgumentException("Schutzrohr muss innerhalb einer Grabensohle liegen.");}
+     next.add(new PipeLayout.Pipe("Kabelschutzrohr",x,od,wt,y-od/2,0,0,false,soleId));
+     saveHeldProfile(chosen,fullCross,range,next);refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();dialog.dismiss();
+    }catch(Exception ex){notice("Schutzrohr: "+ex.getMessage());}}));
+    dialog.show();
+   }
    void open(boolean cable,boolean favorites,int chosen,double[] range,double offset,double axisHeight){
     UtilityCatalogDialog catalog=new UtilityCatalogDialog(MainActivity.this,(type,name,material,mm)->{
      LinearLayout fields=new LinearLayout(MainActivity.this);fields.setOrientation(LinearLayout.VERTICAL);
@@ -2195,7 +2217,7 @@ public class MainActivity extends Activity {
    RadialMenu.showWithSymbol(fullCross,point,"○",
     new RadialMenu.Action("○","Rohrleitung",()->profileUtilityPicker.open(false,false,chosen,range,offset,axisHeight)),
     new RadialMenu.Action("≋","Kabel",()->profileUtilityPicker.open(true,false,chosen,range,offset,axisHeight)),
-    new RadialMenu.Action("◎","Schutzrohr",null),
+    new RadialMenu.Action("◎","Schutzrohr",()->profileUtilityPicker.openConduit(chosen,range,offset,axisHeight)),
     new RadialMenu.Action("▦","Grabensohle bearbeiten",()->{SteppedTrenchGeometry g=fullCross.steppedProfile();if(g==null||g.soles.size()<2){profileLayout.profileEdit.performClick();return;}double local=offset+g.bottomWidth()/2;for(int j=0;j<g.soles.size();j++){SteppedTrenchGeometry.Sole sole=g.soles.get(j);if(local>=g.soleStart(j)&&local<=g.soleStart(j)+sole.width){profileLayout.selectSoleParameters(sole.id);return;}}notice("Bitte eine Grabensohle auswählen.");}),
     new RadialMenu.Action("▤","Leitungs\nschutz",null),
     new RadialMenu.Action("×","Abbrechen",()->{}));
