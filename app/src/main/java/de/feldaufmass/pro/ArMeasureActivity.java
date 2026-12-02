@@ -1352,7 +1352,7 @@ public final class ArMeasureActivity extends Activity {
             runOnUiThread(()->{
                 if(!active||isFinishing()||draftBlocked)return;
                 arMenu("Querschnitt · A"+(index+1),new String[]{"Grabenmaße","Grabensohlen","Verfüllung","Leitungen","Oberfläche"},
-                    ()->editArSegmentDimensions(index,w,h,startId,endId,fill),
+                    ()->editArSegmentDimensions(index,w,h,startId,endId,fill,utilities,geometry),
                     ()->editArSoles(index,startId,endId,geometry,!fill.isEmpty()||!utilities.isEmpty()),
                     ()->chooseArFillSole(index,startId,endId,geometry,fill),
                     ()->editArProfileUtilities(index,startId,endId,w,h,utilities),
@@ -1625,14 +1625,15 @@ public final class ArMeasureActivity extends Activity {
         }
         return result;
     }
-    private void editArSegmentDimensions(int index,double w,double h,String startId,String endId,java.util.List<ProfileFill> existing){
+    private void editArSegmentDimensions(int index,double w,double h,String startId,String endId,java.util.List<ProfileFill> existing,java.util.List<ProfileUtility> utilities,SteppedTrenchGeometry geometry){
+        if(geometry.soles.size()>1){Toast.makeText(this,"Mehrere Grabensohlen – bitte Grabensohlen bearbeiten.",Toast.LENGTH_LONG).show();return;}
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
         PipeLayoutView cross=new PipeLayoutView(this);
         cross.setEnabled(false);
         panel.addView(cross,new LinearLayout.LayoutParams(-1,dpAr(220)));
         java.util.List<PipeLayout.Pipe> pipes=new java.util.ArrayList<>();
-        for(ProfileUtility utility:profileUtilities){
-            pipes.add(new PipeLayout.Pipe(utility.cable?"Kabel":"Rohr",utility.offset,utility.radius*2,0,utility.axisHeight-utility.radius));
+        for(ProfileUtility utility:utilities){
+            pipes.add(new PipeLayout.Pipe(utility.name,utility.offset,utility.radius*2,0,utility.axisHeight-utility.radius));
         }
         EditText breadth=new EditText(this),depth=new EditText(this);
         String[] labels={"Breite (m)","Tiefe (m)"};EditText[] fields={breadth,depth};
@@ -1662,6 +1663,7 @@ public final class ArMeasureActivity extends Activity {
             try{
                 double width=Double.parseDouble(breadth.getText().toString().replace(',','.')),height=Double.parseDouble(depth.getText().toString().replace(',','.'));
                 if(!Double.isFinite(width)||!Double.isFinite(height)||width<=0||width>100||height<=0||height>100)throw new IllegalArgumentException();
+                for(ProfileUtility u:utilities)if(Math.abs(u.offset)+u.radius>width/2+1e-8||u.axisHeight+u.radius>height+1e-8)throw new IllegalArgumentException("Leitung außerhalb des Profils");
                 org.json.JSONArray fill=resizeArFill(existing,w,width,height);
                 surface.queueEvent(()->{
                     ArMeasure m=controller.measurement();
