@@ -736,7 +736,7 @@ public final class ArMeasureActivity extends Activity {
                 if(m==null)return;
                 java.util.List<ArMeasure.Point> refs=m.references();
                 String[] labels=new String[refs.size()];
-                for(int i=0;i<refs.size();i++)labels[i]=m.name(refs.get(i),"R"+(i+1));
+                for(int i=0;i<refs.size();i++){Integer tag=m.referenceMarker(refs.get(i));labels[i]=m.name(refs.get(i),"R"+(i+1))+(tag==null?"":String.format(Locale.GERMANY," · TAG-%03d",tag));}
                 runOnUiThread(()->{
                     if(!active||isFinishing())return;
                     android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(this).setTitle("Referenzpunkte")
@@ -753,7 +753,9 @@ public final class ArMeasureActivity extends Activity {
         });
     }
     private void editReference(ArMeasure.Point ref,String name){
-        new android.app.AlertDialog.Builder(this).setTitle(name).setItems(new String[]{"Umbenennen","Referenzpunkt löschen","Foto aufnehmen / ersetzen","Foto anzeigen"},(d,w)->{
+        new android.app.AlertDialog.Builder(this).setTitle(name).setItems(new String[]{"Umbenennen","Referenzpunkt löschen","Foto aufnehmen / ersetzen","Foto anzeigen","Marker zuordnen","Marker lösen"},(d,w)->{
+            if(w==4){editReferenceMarker(ref);return;}
+            if(w==5){new android.app.AlertDialog.Builder(this).setTitle("Marker lösen?").setMessage("Der Referenzpunkt bleibt erhalten.").setNegativeButton("Abbrechen",null).setPositiveButton("Lösen",(a,b)->saveReferenceMarker(ref,null)).show();return;}
             if(w==2){captureReferencePhoto(ref,name);return;}
             if(w==3){showReferencePhoto(ref,name);return;}
             if(w==0){
@@ -765,6 +767,33 @@ public final class ArMeasureActivity extends Activity {
             }else new android.app.AlertDialog.Builder(this).setTitle("Referenzpunkt löschen?").setMessage("Die Trassengeometrie bleibt unverändert.").setNegativeButton("Abbrechen",null)
                 .setPositiveButton("Löschen",(a,b)->surface.queueEvent(()->{ArMeasure m=controller.measurement();if(!draftBlocked&&!m.isInterrupted())m.removePoint(ArMeasure.PointType.REFERENZPUNKT,m.references().indexOf(ref));})).show();
         }).setNegativeButton("Schließen",null).show();
+    }
+    private void editReferenceMarker(ArMeasure.Point ref){
+        if(!active||draftBlocked)return;
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();if(draftBlocked||m.isInterrupted()||!m.references().contains(ref))return;
+            Integer existing=m.referenceMarker(ref);
+            runOnUiThread(()->{
+                if(!active||draftBlocked||isFinishing())return;
+                EditText input=new EditText(this);input.setSingleLine(true);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+                input.setHint("0–586");if(existing!=null)input.setText(String.valueOf(existing));
+                android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("AprilTag zuordnen").setMessage("ID des physischen Markers (Familie tag36h11). Den Mittelpunkt als Referenzpunkt verwenden.").setView(input).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",null).create();
+                dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
+                    try{int id=Integer.parseInt(input.getText().toString().trim());if(id<0||id>586)throw new NumberFormatException();saveReferenceMarker(ref,id);dialog.dismiss();}
+                    catch(NumberFormatException e){input.setError("ID von 0 bis 586 eingeben");}
+                }));dialog.show();
+            });
+        });
+    }
+    private void saveReferenceMarker(ArMeasure.Point ref,Integer id){
+        if(!active||draftBlocked)return;
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();
+            if(draftBlocked||m.isInterrupted())return;
+            boolean ok=m.assignReferenceMarker(ref,id);
+            if(ok)saveDraftIfChanged(m);
+            runOnUiThread(()->{if(active&&!isFinishing())Toast.makeText(this,ok?(id==null?"Marker gelöst":"Marker zugeordnet"):"Marker-ID bereits vergeben oder Referenzpunkt nicht verfügbar",Toast.LENGTH_LONG).show();});
+        });
     }
     private void captureReferencePhoto(ArMeasure.Point ref,String name){
         if(!active||draftBlocked||pendingPhotoId!=null)return;
