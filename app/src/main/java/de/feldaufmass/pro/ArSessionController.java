@@ -178,17 +178,9 @@ final class ArSessionController implements AutoCloseable {
     private Pose workspaceCorrection(){
         if(workspaceAnchor==null||initialAnchorPose==null)return null;
         if(workspaceAnchor.getTrackingState()==TrackingState.TRACKING&&!anchorDisagreement){
-            Pose primary=workspaceAnchor.getPose().compose(initialAnchorPose.inverse());
-            double dx=0,dy=0,dz=0;int count=1;
-            for(CheckAnchor check:checkAnchors){
-                if(check.anchor.getTrackingState()!=TrackingState.TRACKING)continue;
-                Pose expected=primary.compose(check.original),actual=check.anchor.getPose();
-                double x=actual.tx()-expected.tx(),y=actual.ty()-expected.ty(),z=actual.tz()-expected.tz();
-                if(x*x+y*y+z*z>ANCHOR_DISAGREEMENT_M*ANCHOR_DISAGREEMENT_M)continue;
-                dx+=x;dy+=y;dz+=z;count++;
-            }
-            // One rigid correction for every saved point preserves all project lengths.
-            lastWorkspaceCorrection=Pose.makeTranslation((float)(dx/count),(float)(dy/count),(float)(dz/count)).compose(primary);
+            // Secondary anchors validate the coordinate frame, but must not move it
+            // when their tracking state changes. Use one persistent origin.
+            lastWorkspaceCorrection=workspaceAnchor.getPose().compose(initialAnchorPose.inverse());
         }
         return lastWorkspaceCorrection;
     }
