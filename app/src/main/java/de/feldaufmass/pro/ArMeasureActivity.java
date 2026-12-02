@@ -606,6 +606,8 @@ public final class ArMeasureActivity extends Activity {
         Button undoButton=arButton("↶\nZurück","Rückgängig",()->undo=true,false);
         captureButton=arButton("+","Punkt setzen",()->{if(!pointDecisionPending){if(selectedObjectKind!=null&&!draftBlocked){capture=true;return;}if(constructionCaptureStep>0){capture=true;return;}if(utilityWorkMode&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&!draftBlocked){utilityDialog();return;}if(!draftBlocked&&guidedTrenchStep<0&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&stakeTarget==null&&widthStep==0&&diameterTarget==null&&!Double.isFinite(routeWidth))routeWidthChoice(true);else capture=true;}},true);
         captureButton.setTextSize(34);
+        installCaptureWheel();
+
         android.graphics.drawable.GradientDrawable round=new android.graphics.drawable.GradientDrawable();round.setShape(android.graphics.drawable.GradientDrawable.OVAL);round.setColor(0xff102326);round.setStroke(dpAr(2),teal);
         captureButton.setBackground(round);
         Button redoButton=arButton("↷\nWiederholen","Wiederholen",()->{if(active&&!pointDecisionPending&&!draftBlocked)surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!draftBlocked&&!pointDecisionPending&&!current.isInterrupted()&&current.redo())restoreRouteDimensions(current);});},false);
@@ -768,6 +770,54 @@ public final class ArMeasureActivity extends Activity {
         updateWorkTab(tiefbauTab,false);updateWorkTab(leitungenTab,false);updateWorkTab(objekteTab,true);
         if(modePicker!=null)modePicker.setText(kind+" ▾");
         Toast.makeText(this,kind+" anvisieren und + drücken.",Toast.LENGTH_SHORT).show();
+    }
+    private int captureWheelCategory;
+    private void installCaptureWheel(){
+        final ArCaptureWheel[] wheel={null};
+        final boolean[] held={false},cancelled={false};
+        final float[] down={0,0};
+        Runnable open=()->{
+            if(draftBlocked||pointDecisionPending||!active||cancelled[0])return;
+            held[0]=true;captureButton.setPressed(false);
+            captureButton.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            wheel[0]=ArCaptureWheel.show(captureButton,new String[]{"Tiefbau","Leitungen","Objekte"},new RadialMenu.Action[][]{
+                {new RadialMenu.Action("⌁","Trasse",()->setArWorkMode(false)),
+                 new RadialMenu.Action("↔","Breite",()->{setArWorkMode(false);routeWidthChoice(false);}),
+                 new RadialMenu.Action("↕","Tiefe",()->{setArWorkMode(false);routeDimensionsDialog();}),
+                 new RadialMenu.Action("⊔","Profil",()->routeDimensionsDialog())},
+                {new RadialMenu.Action("◎","Leitung wählen",()->{setArWorkMode(true);utilityDialog();}),
+                 new RadialMenu.Action("═","Leitung messen",()->setArWorkMode(true)),
+                 new RadialMenu.Action("↔","Kontrollmaß",()->contextMeasureInput()),
+                 new RadialMenu.Action("▤","Querschnitt",()->chooseArCrossSection())},
+                {new RadialMenu.Action("◎","Schacht",()->selectObjectKind("Schacht")),
+                 new RadialMenu.Action("⌂","Hausanschluss",()->selectObjectKind("Hausanschluss")),
+                 new RadialMenu.Action("⑂","Abzweig",()->selectObjectKind("Abzweig")),
+                 new RadialMenu.Action("⊙","Hilfspunkt",()->{setArWorkMode(false);helperCapture=true;})}
+            },captureWheelCategory,index->captureWheelCategory=index);
+        };
+        captureButton.setOnTouchListener((v,event)->{
+            switch(event.getActionMasked()){
+                case android.view.MotionEvent.ACTION_DOWN:
+                    if(wheel[0]!=null)wheel[0].finish(null);
+                    wheel[0]=null;held[0]=false;cancelled[0]=false;down[0]=event.getX();down[1]=event.getY();
+                    v.setPressed(true);v.postDelayed(open,RadialMenu.HOLD_MS);return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    if(wheel[0]!=null)wheel[0].forward(v,event);
+                    else if(Math.hypot(event.getX()-down[0],event.getY()-down[1])>android.view.ViewConfiguration.get(this).getScaledTouchSlop()){cancelled[0]=true;v.removeCallbacks(open);v.setPressed(false);}
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                    v.removeCallbacks(open);v.setPressed(false);
+                    if(wheel[0]!=null){wheel[0].forward(v,event);wheel[0]=null;}
+                    else if(!held[0]&&!cancelled[0])v.performClick();
+                    return true;
+                case android.view.MotionEvent.ACTION_CANCEL:
+                case android.view.MotionEvent.ACTION_POINTER_DOWN:
+                    cancelled[0]=true;v.removeCallbacks(open);v.setPressed(false);
+                    if(wheel[0]!=null){wheel[0].finish(null);wheel[0]=null;}
+                    return true;
+                default:return true;
+            }
+        });
     }
     private void showObjectTools(){
         if(!active||draftBlocked||pointDecisionPending)return;
