@@ -8317,7 +8317,30 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
       preview.setContentDescription("Trassenvorschau: Bestand grau, AR-Ergänzung türkis");
       previewForm.addView(preview,new LinearLayout.LayoutParams(-1,(int)(240*getResources().getDisplayMetrics().density)));
       TextView legend=new TextView(this);legend.setText("Grau: Bestand · Türkis: AR-Ergänzung");previewForm.addView(legend);
-      new android.app.AlertDialog.Builder(this).setTitle("AR-Ergänzung prüfen").setView(previewForm)
+      TextView angleLabel=new TextView(this);previewForm.addView(angleLabel);
+      android.widget.SeekBar rotationBar=new android.widget.SeekBar(this);rotationBar.setMax(360);
+      int initialAngle=(int)Math.round(Math.toDegrees(rotation)%360);
+      if(initialAngle>180)initialAngle-=360;if(initialAngle< -180)initialAngle+=360;
+      rotationBar.setProgress(initialAngle+180);previewForm.addView(rotationBar);
+      angleLabel.setText("Drehwinkel: "+initialAngle+"°");
+      final boolean[] valid={true};
+      final android.app.AlertDialog[] confirmation={null};
+      rotationBar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
+       public void onStartTrackingTouch(android.widget.SeekBar bar){}
+       public void onStopTrackingTouch(android.widget.SeekBar bar){}
+       public void onProgressChanged(android.widget.SeekBar bar,int progress,boolean user){
+        int degrees=progress-180;
+        try{
+         ArRouteAlignment transform=new ArRouteAlignment(coords[0],coords[2],anchor.point.x,anchor.point.y,arScale,metric,Math.toRadians(degrees));
+         java.util.ArrayList<double[]> positions=new java.util.ArrayList<>();
+         for(int k=3;k<coords.length;k+=3)positions.add(transform.map(coords[k],coords[k+2]));
+         for(int k=0;k<positions.size();k++){double[] p=positions.get(k);merged.vertices.get(oldCount+k).point.set((float)p[0],(float)p[1]);}
+         valid[0]=true;angleLabel.setText("Drehwinkel: "+degrees+"°");preview.invalidate();
+        }catch(IllegalArgumentException ex){valid[0]=false;angleLabel.setText("Drehwinkel: "+degrees+"° – außerhalb der Zeichenfläche");}
+        if(confirmation[0]!=null)confirmation[0].getButton(-1).setEnabled(valid[0]);
+       }
+      });
+      confirmation[0]=new android.app.AlertDialog.Builder(this).setTitle("AR-Ergänzung prüfen").setView(previewForm)
        .setMessage(String.format(java.util.Locale.GERMANY,"Neue Abschnitte: %d · Gesamtlänge: %.3f m",coords.length/3-1,merged.measuredLength()))
        .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dd,ww)->{
         if(!java.util.Objects.equals(project,activeProject)||!before.equals(new RouteSketch(this,routeData()).encode())){notice("Projekt oder Trasse wurde geändert.");return;}
