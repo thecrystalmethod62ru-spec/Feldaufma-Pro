@@ -933,6 +933,29 @@ public final class ArMeasureActivity extends Activity {
             }catch(NumberFormatException e){input.setError("0,05 bis 2,00 m eingeben");}
         }));dialog.show();
     }
+    private volatile ArConstructionState.State nextConstructionState=ArConstructionState.State.UNKNOWN;
+    private volatile double nextConstructionHeight;
+    private void chooseNextConstructionState(){
+        String[] names={"Nicht erfasst","Offen","Teilverfüllt","Geschlossen"};
+        new android.app.AlertDialog.Builder(this).setTitle("Bauzustand neuer Trassenmeter")
+            .setItems(names,(d,i)->{
+                if(i==2){
+                    EditText input=new EditText(this);input.setInputType(8194);input.setText("0,40");
+                    android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Verfüllhöhe ab Sohle (m)").setView(input).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+                    dialog.setOnShowListener(v->dialog.getButton(-1).setOnClickListener(b->{
+                        try{double h=Double.parseDouble(input.getText().toString().replace(',','.'));if(!Double.isFinite(h)||h<0||h>100)throw new IllegalArgumentException();nextConstructionHeight=h;nextConstructionState=ArConstructionState.State.PARTIAL;dialog.dismiss();}
+                        catch(RuntimeException ex){input.setError("Gültige Höhe eingeben");}
+                    }));dialog.show();
+                }else{nextConstructionHeight=0;nextConstructionState=i==1?ArConstructionState.State.OPEN:i==3?ArConstructionState.State.CLOSED:ArConstructionState.State.UNKNOWN;}
+            }).setNegativeButton("Abbrechen",null).show();
+    }
+    private void applyAppendedConstruction(ArMeasure m,java.util.List<ArMeasure.Point> old){
+        ArConstructionState.State state=nextConstructionState;
+        if(state==ArConstructionState.State.UNKNOWN||old.isEmpty()||m.points().size()!=old.size()+1)return;
+        double from=0;for(int i=1;i<old.size();i++)from+=old.get(i-1).horizontalTo(old.get(i))*m.scale();
+        double to=from+old.get(old.size()-1).horizontalTo(m.points().get(old.size()))*m.scale();
+        if(to>from+1e-8)m.constructionState.set(from,to,state,nextConstructionHeight,to);
+    }
     private void offerInsertion(ArMeasure m,ArMeasure.Point point,java.util.List<ArMeasure.Point> route){
         java.util.ArrayList<Integer> positions=new java.util.ArrayList<>();
         java.util.ArrayList<String> labels=new java.util.ArrayList<>();
@@ -947,7 +970,7 @@ public final class ArMeasureActivity extends Activity {
                 positions.add(i);labels.add(String.format(Locale.GERMANY,"Punkt einfügen – P%d / P%d (%.2f m Abstand)",i,i+1,distance));
             }
         }
-        if(positions.isEmpty()){m.resolveCapturedPoint(point,ArMeasure.PointType.TRASSENPUNKT,route.size());return;}
+        if(positions.isEmpty()){m.resolveCapturedPoint(point,ArMeasure.PointType.TRASSENPUNKT,route.size());applyAppendedConstruction(m,route);return;}
         int count=positions.size();
         labels.add("Trasse fortsetzen");labels.add("Hilfspunkt");labels.add("Objektpunkt");
         pointDecisionPending=true;
@@ -960,7 +983,7 @@ public final class ArMeasureActivity extends Activity {
                         int index=current.helpers().indexOf(point);
                         if(current.isInterrupted()||index<0||!current.points().equals(route))return;
                         if(which<count)current.resolveCapturedPoint(point,ArMeasure.PointType.TRASSENPUNKT,positions.get(which));
-                        else if(which==count)current.resolveCapturedPoint(point,ArMeasure.PointType.TRASSENPUNKT,route.size());
+                        else if(which==count){current.resolveCapturedPoint(point,ArMeasure.PointType.TRASSENPUNKT,route.size());applyAppendedConstruction(current,route);}
                         else if(which==count+2)current.resolveCapturedPoint(point,ArMeasure.PointType.OBJEKTPUNKT,current.objects().size());
                     }finally{pointDecisionPending=false;}
                 })).setNegativeButton("Abbrechen",(d,w)->cancelCapturedPoint(point)).create();
@@ -1068,7 +1091,7 @@ public final class ArMeasureActivity extends Activity {
                 RadialMenu.showWithSymbol(markerOverlay,new android.graphics.PointF(x,y),"⊔",
                     new RadialMenu.Action("⊔","Querschnitt",()->editArSegmentDimensions(index,w,h)),
                     new RadialMenu.Action("↔","Maße",()->editArSegmentDimensions(index,w,h)),
-                    new RadialMenu.Action("▧","Bauzustand",()->arMenu("Bauzustand",new String[]{"Grenzen mit AR erfassen","Stationen manuell eingeben","AR-Auswahl abbrechen"},()->beginConstructionCapture(),()->{constructionCaptureStep=0;constructionDialog(stations[index],stations[index+1],stations[stations.length-1]);},()->{constructionCaptureStep=0;})),
+                    new RadialMenu.Action("▧","Bauzustand",()->arMenu("Bauzustand",new String[]{"Grenzen mit AR erfassen","Stationen manuell eingeben","AR-Auswahl abbrechen","Bauzustand neuer Trassenmeter"},()->beginConstructionCapture(),()->{constructionCaptureStep=0;constructionDialog(stations[index],stations[index+1],stations[stations.length-1]);},()->{constructionCaptureStep=0;},()->chooseNextConstructionState())),
                     new RadialMenu.Action("×","Abbrechen",()->{}),
                     new RadialMenu.Action("◎","Punkt",()->selectMarker(x,y)));
             });
@@ -2260,7 +2283,7 @@ public final class ArMeasureActivity extends Activity {
                 background.draw(frame);
                 updateRenderQuality();
                 ArMeasure m=controller.measurement();
-                if(reset&&!pointDecisionPending){reset=false;constructionCaptureStep=0;segmentDepths.clear();routeDepth=0;segmentWidths.clear();routeWidth=Double.NaN;widthStep=0;widthFirst=null;diameterTarget=null;diameterFirst=null;rectangleSecond=null;rectangleMeasurement=false;objectDepthMeasurement=false;depthMeasurementDimensions=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
+                if(reset&&!pointDecisionPending){reset=false;constructionCaptureStep=0;nextConstructionState=ArConstructionState.State.UNKNOWN;nextConstructionHeight=0;segmentDepths.clear();routeDepth=0;segmentWidths.clear();routeWidth=Double.NaN;widthStep=0;widthFirst=null;diameterTarget=null;diameterFirst=null;rectangleSecond=null;rectangleMeasurement=false;objectDepthMeasurement=false;depthMeasurementDimensions=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
                 if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked&&!m.isInterrupted()){m.undo();while(segmentWidths.size()>Math.max(0,m.points().size()-1))segmentWidths.remove(segmentWidths.size()-1);}}
                 boolean hitFailed=false;
                 if(capture){capture=false;if(constructionCaptureStep>0){hitFailed=!captureConstructionBoundary(frame,m,width/2f,height/2f);}else if(diameterTarget!=null&&!draftBlocked){
@@ -2655,7 +2678,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 final String activeMode=mode,activeTotal=totalText,activeLast=lastText;
                 final int pointCount=metricPoints.size();
-                final String captureHint=diameterTarget!=null?(objectDepthMeasurement?"Höhenpunkt setzen":rectangleMeasurement?"Eckpunkt setzen":"Schachtrand setzen"):widthStep==1?"Linken Rand setzen":widthStep==2?"Rechten Rand setzen":draftBlocked?"Referenzpunkt setzen":guidedTrenchStep>=0&&guidedTrenchStep<4?TRENCH_STEPS[guidedTrenchStep]+" erfassen":pendingFitting!=null?"Verbindung setzen":coverTarget!=null?"Überdeckung messen":activeUtilityId!=null?"Leitungspunkt setzen":stakeTarget!=null?"Punkt erfassen":"Punkt setzen";
+                final String captureHint=constructionCaptureStep==1?"Anfang erfassen":constructionCaptureStep==2?"Ende erfassen":diameterTarget!=null?(objectDepthMeasurement?"Höhenpunkt setzen":rectangleMeasurement?"Eckpunkt setzen":"Schachtrand setzen"):widthStep==1?"Linken Rand setzen":widthStep==2?"Rechten Rand setzen":draftBlocked?"Referenzpunkt setzen":guidedTrenchStep>=0&&guidedTrenchStep<4?TRENCH_STEPS[guidedTrenchStep]+" erfassen":pendingFitting!=null?"Verbindung setzen":coverTarget!=null?"Überdeckung messen":activeUtilityId!=null?"Leitungspunkt setzen":stakeTarget!=null?"Punkt erfassen":"Punkt setzen";
                 String signature=message+"|"+mode+"|"+totalText+"|"+lastText;
                 if(!signature.equals(previous)){previous=signature;runOnUiThread(()->{
                     status.setText(displayMessage);modeLabel.setText(activeMode);lengthLabel.setText(activeTotal);segmentLabel.setText(activeLast);
