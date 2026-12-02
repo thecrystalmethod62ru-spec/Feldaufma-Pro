@@ -136,6 +136,19 @@ final class ArMeasure {
         names.put(ref,name(source,"Referenz "+references.size()));return true;
     }
     private final java.util.ArrayDeque<Snapshot> past=new java.util.ArrayDeque<>(), future=new java.util.ArrayDeque<>();
+    static final class ObjectDimensions {
+        final double length,width,depth,rotation;
+        ObjectDimensions(double length,double width,double depth,double rotation){
+            if(!Double.isFinite(length)||!Double.isFinite(width)||!Double.isFinite(depth)||!Double.isFinite(rotation)||length<=0||width<=0||depth<0)throw new IllegalArgumentException("Ungültige Objektmaße");
+            this.length=length;this.width=width;this.depth=depth;this.rotation=rotation;
+        }
+    }
+    private final java.util.HashMap<String,ObjectDimensions> objectDimensions=new java.util.HashMap<>();
+    ObjectDimensions objectDimensions(Point p){return objectDimensions.get(p.id);}
+    boolean setObjectDimensions(Point p,ObjectDimensions dimensions){
+        if(!objects.contains(p)||dimensions==null)return false;
+        checkpoint();objectDimensions.put(p.id,dimensions);return true;
+    }
     private final java.util.IdentityHashMap<Point,String> names=new java.util.IdentityHashMap<>();
     String name(Point p,String fallback){String n=names.get(p);return n==null?fallback:n;}
     boolean rename(PointType type,int index,String name){
@@ -145,11 +158,12 @@ final class ArMeasure {
     }
     private final class Snapshot {
         final double savedScale=scale,savedMeasured=controlMeasured,savedReference=controlReference;
+        final java.util.HashMap<String,ObjectDimensions> dimensions=new java.util.HashMap<>(objectDimensions);
         final java.util.IdentityHashMap<Point,String> n=new java.util.IdentityHashMap<>(names);
         final List<Point> p=new ArrayList<>(points), h=new ArrayList<>(helpers), o=new ArrayList<>(objects), r=new ArrayList<>(references);
         final List<UtilityLine> u=new ArrayList<>(utilities);
         final List<UtilityFitting> f=new ArrayList<>(fittings);
-        void restore(){scale=savedScale;controlMeasured=savedMeasured;controlReference=savedReference;points.clear();points.addAll(p);helpers.clear();helpers.addAll(h);objects.clear();objects.addAll(o);references.clear();references.addAll(r);utilities.clear();utilities.addAll(u);fittings.clear();fittings.addAll(f);names.clear();names.putAll(n);}
+        void restore(){scale=savedScale;controlMeasured=savedMeasured;controlReference=savedReference;points.clear();points.addAll(p);helpers.clear();helpers.addAll(h);objects.clear();objects.addAll(o);references.clear();references.addAll(r);utilities.clear();utilities.addAll(u);fittings.clear();fittings.addAll(f);names.clear();names.putAll(n);objectDimensions.clear();objectDimensions.putAll(dimensions);}
     }
     private void checkpoint(){past.push(new Snapshot());if(past.size()>100)past.removeLast();future.clear();}
     boolean redo(){if(future.isEmpty())return false;past.push(new Snapshot());future.pop().restore();return true;}
@@ -214,7 +228,7 @@ final class ArMeasure {
     boolean isInterrupted() { return interrupted; }
     /** Only the session controller may call this after validated registration. */
     void registrationConfirmed(){interrupted=false;past.clear();future.clear();}
-    void reset() { nextRouteWidth=Double.NaN;routeWidths.clear();points.clear(); helpers.clear(); objects.clear(); references.clear(); utilities.clear(); fittings.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
+    void reset() { objectDimensions.clear();nextRouteWidth=Double.NaN;routeWidths.clear();points.clear(); helpers.clear(); objects.clear(); references.clear(); utilities.clear(); fittings.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
     boolean undo() {
         if (past.isEmpty()) return false;
         future.push(new Snapshot()); past.pop().restore(); return true;
@@ -242,6 +256,8 @@ final class ArMeasure {
                 org.json.JSONObject row=new org.json.JSONObject();
                 row.put("id",p.id);row.put("x",p.x);row.put("y",p.y);row.put("z",p.z);
                 if(names.containsKey(p))row.put("name",names.get(p));
+                ObjectDimensions dim=objects.contains(p)?objectDimensions.get(p.id):null;
+                if(dim!=null)row.put("dimensions",new org.json.JSONObject().put("length",dim.length).put("width",dim.width).put("depth",dim.depth).put("rotation",dim.rotation));
                 rows.put(row);
             }
             out.put(type.name(),rows);
@@ -277,6 +293,8 @@ final class ArMeasure {
                 parsed.listFor(type).add(p);
                 String name=row.optString("name","");
                 if(!name.isEmpty())parsed.names.put(p,name);
+                org.json.JSONObject dim=row.optJSONObject("dimensions");
+                if(dim!=null)parsed.objectDimensions.put(p.id,new ObjectDimensions(dim.getDouble("length"),dim.getDouble("width"),dim.getDouble("depth"),dim.getDouble("rotation")));
             }
         }
         org.json.JSONArray lines=in.optJSONArray("utilities");
@@ -301,7 +319,7 @@ final class ArMeasure {
                 parsed.fittings.add(new UtilityFitting(id,lineId,row.getString("catalogKey"),row.getString("label"),LocationQuality.valueOf(row.getString("quality")),new Point(row.getDouble("x"),row.getDouble("y"),row.getDouble("z"),row.getString("pointId")),row.getString("source")));
             }
         }
-        reset();fittings.addAll(parsed.fittings);utilities.addAll(parsed.utilities);points.addAll(parsed.points);helpers.addAll(parsed.helpers);objects.addAll(parsed.objects);references.addAll(parsed.references);names.putAll(parsed.names);
+        reset();fittings.addAll(parsed.fittings);utilities.addAll(parsed.utilities);points.addAll(parsed.points);helpers.addAll(parsed.helpers);objects.addAll(parsed.objects);references.addAll(parsed.references);names.putAll(parsed.names);objectDimensions.putAll(parsed.objectDimensions);
         nextRouteWidth=in.optDouble("nextRouteWidth",Double.NaN);
         if(!Double.isFinite(nextRouteWidth)||nextRouteWidth<=0||nextRouteWidth>100)nextRouteWidth=Double.NaN;
         routeWidths.clear();org.json.JSONArray widths=in.optJSONArray("routeWidths");
