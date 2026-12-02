@@ -62,6 +62,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile boolean showReferences=true;
     private volatile boolean showRoutePoints=true;
     private volatile double routeWidth=Double.NaN;
+    private final java.util.ArrayList<Double> segmentWidths=new java.util.ArrayList<>();
     private volatile int widthStep=0;
     private ArMeasure.Point widthFirst;
     private volatile float[] corridorProjected=new float[0];
@@ -331,7 +332,7 @@ public final class ArMeasureActivity extends Activity {
         if(draftBlocked){beginRegistration();return;}
         if(guidedTrenchStep>=0){showTrenchModeMenu();return;}
         if(activeUtilityId!=null||pendingFitting!=null||coverTarget!=null){utilityDialog();return;}
-        arMenu("Maße",new String[]{"Trassenbreite eingeben","Kontrollmaß"},()->routeWidthChoice(false),()->controlDialog());
+        arMenu("Maße",new String[]{"Breite ändern (nächster Abschnitt)","Kontrollmaß"},()->routeWidthChoice(false),()->controlDialog());
     }
     private void showModePicker(){
         String[] titles={"Trasse","Grabenprofil","Leitungen","Höhe","Fläche","Referenzpunkte","Absteckung"};
@@ -1646,8 +1647,8 @@ public final class ArMeasureActivity extends Activity {
                 Frame frame=controller.frame(texture,rotation,width,height);
                 background.draw(frame);
                 ArMeasure m=controller.measurement();
-                if(reset&&!pointDecisionPending){reset=false;routeWidth=Double.NaN;widthStep=0;widthFirst=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
-                if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked&&!m.isInterrupted())m.undo();}
+                if(reset&&!pointDecisionPending){reset=false;segmentWidths.clear();routeWidth=Double.NaN;widthStep=0;widthFirst=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
+                if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked&&!m.isInterrupted()){m.undo();while(segmentWidths.size()>Math.max(0,m.points().size()-1))segmentWidths.remove(segmentWidths.size()-1);}}
                 boolean hitFailed=false;
                 if(capture){capture=false;if(widthStep>0&&!draftBlocked){
                     ArMeasure.Point hit=controller.observe(frame,width/2f,height/2f);
@@ -1713,10 +1714,14 @@ public final class ArMeasureActivity extends Activity {
                 java.util.List<ArMeasure.Point> routeForDisplay=m.points();
                 java.util.ArrayList<ArMeasure.Point> edges=new java.util.ArrayList<>();
                 if(!draftBlocked&&Double.isFinite(routeWidth)){
-                    double half=routeWidth/(2*m.scale());
                     int count=routeForDisplay.size();
+                    while(segmentWidths.size()>Math.max(0,count-1))segmentWidths.remove(segmentWidths.size()-1);
+                    while(segmentWidths.size()<count-1)segmentWidths.add(routeWidth);
                     double[] nx=new double[count],nz=new double[count];
                     for(int j=0;j<count;j++){
+                        double before=segmentWidths.isEmpty()?routeWidth:segmentWidths.get(Math.max(0,j-1));
+                        double after=segmentWidths.isEmpty()?routeWidth:segmentWidths.get(Math.min(j,segmentWidths.size()-1));
+                        double half=Math.min(before,after)/(2*m.scale());
                         ArMeasure.Point p=routeForDisplay.get(j);
                         double ax=0,az=0,bx=0,bz=0;
                         if(j>0){ArMeasure.Point q=routeForDisplay.get(j-1);double dx=p.x-q.x,dz=p.z-q.z,l=Math.hypot(dx,dz);if(l>0.0001){ax=-dz/l;az=dx/l;}}
@@ -1733,10 +1738,14 @@ public final class ArMeasureActivity extends Activity {
                     for(int j=1;j<count;j++){
                         ArMeasure.Point a=routeForDisplay.get(j-1),b=routeForDisplay.get(j);
                         if(a.horizontalTo(b)<0.0001)continue;
-                        edges.add(new ArMeasure.Point(a.x+nx[j-1],a.y,a.z+nz[j-1]));
-                        edges.add(new ArMeasure.Point(b.x+nx[j],b.y,b.z+nz[j]));
-                        edges.add(new ArMeasure.Point(b.x-nx[j],b.y,b.z-nz[j]));
-                        edges.add(new ArMeasure.Point(a.x-nx[j-1],a.y,a.z-nz[j-1]));
+                        double w=segmentWidths.get(j-1);
+                        double startBase=j>1?Math.min(segmentWidths.get(j-2),w):w;
+                        double endBase=j<segmentWidths.size()?Math.min(w,segmentWidths.get(j)):w;
+                        double f0=w/startBase,f1=w/endBase;
+                        edges.add(new ArMeasure.Point(a.x+nx[j-1]*f0,a.y,a.z+nz[j-1]*f0));
+                        edges.add(new ArMeasure.Point(b.x+nx[j]*f1,b.y,b.z+nz[j]*f1));
+                        edges.add(new ArMeasure.Point(b.x-nx[j]*f1,b.y,b.z-nz[j]*f1));
+                        edges.add(new ArMeasure.Point(a.x-nx[j-1]*f0,a.y,a.z-nz[j-1]*f0));
                     }
                 }
                 corridorProjected=projectPoints(frame,m,edges,false,true);
