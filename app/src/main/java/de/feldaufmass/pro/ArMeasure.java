@@ -149,7 +149,13 @@ final class ArMeasure {
     ObjectDimensions objectDimensions(Point p){return objectDimensions.get(p.id);}
     boolean setObjectDimensions(Point p,ObjectDimensions dimensions){
         if(!objects.contains(p)||dimensions==null)return false;
-        checkpoint();objectDimensions.put(p.id,dimensions);return true;
+        return setObjectGeometry(p,dimensions,null);
+    }
+    boolean setObjectGeometry(Point p,ObjectDimensions dimensions,Point center){
+        int index=objects.indexOf(p);if(index<0||dimensions==null)return false;
+        checkpoint();
+        if(center!=null){Point replacement=new Point(center.x,center.y,center.z,p.id);objects.set(index,replacement);String name=names.remove(p);if(name!=null)names.put(replacement,name);}
+        objectDimensions.put(p.id,dimensions);return true;
     }
     private final java.util.IdentityHashMap<Point,String> names=new java.util.IdentityHashMap<>();
     String name(Point p,String fallback){String n=names.get(p);return n==null?fallback:n;}
