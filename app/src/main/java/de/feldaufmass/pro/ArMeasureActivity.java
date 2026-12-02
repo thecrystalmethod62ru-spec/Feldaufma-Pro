@@ -1214,8 +1214,8 @@ public final class ArMeasureActivity extends Activity {
             runOnUiThread(()->{
                 if(!active||isFinishing()||draftBlocked)return;
                 RadialMenu.showWithSymbol(markerOverlay,new android.graphics.PointF(x,y),"⊔",
-                    new RadialMenu.Action("⊔","Querschnitt",()->editArSegmentDimensions(index,w,h)),
-                    new RadialMenu.Action("↔","Maße",()->editArSegmentDimensions(index,w,h)),
+                    new RadialMenu.Action("⊔","Querschnitt",()->editArSegmentDimensions(index,w,h,startId,endId,currentFill)),
+                    new RadialMenu.Action("↔","Maße",()->editArSegmentDimensions(index,w,h,startId,endId,currentFill)),
                     new RadialMenu.Action("▧","Verfüllung",()->editArFill(index,startId,endId,w,h,currentFill)),
                     new RadialMenu.Action("↔","Oberfläche",()->editArSegmentCut(index,startId,endId,cut[0],cut[1],currentSurface)),
                     new RadialMenu.Action("▧","Bauzustand",()->arMenu("Bauzustand",new String[]{"Grenzen mit AR erfassen","Stationen manuell eingeben","AR-Auswahl abbrechen","Bauzustand neuer Trassenmeter"},()->beginConstructionCapture(),()->{constructionCaptureStep=0;constructionDialog(stations[index],stations[index+1],stations[stations.length-1]);},()->{constructionCaptureStep=0;},()->chooseNextConstructionState())),
@@ -1294,7 +1294,21 @@ public final class ArMeasureActivity extends Activity {
             }catch(Exception ex){Toast.makeText(this,"Schichtdicken prüfen: Summe darf Grabentiefe nicht überschreiten.",Toast.LENGTH_LONG).show();}
         }));dialog.show();
     }
-    private void editArSegmentDimensions(int index,double w,double h){
+    private org.json.JSONArray resizeArFill(java.util.List<ProfileFill> existing,double oldWidth,double newWidth,double newDepth)throws org.json.JSONException{
+        java.util.List<ProfileFill> ordered=new java.util.ArrayList<>(existing);
+        ordered.sort(java.util.Comparator.comparingDouble(layer->layer.bottom));
+        java.util.List<FillLayerOrder.Layer> input=new java.util.ArrayList<>();
+        for(ProfileFill layer:ordered){
+            if(Math.abs(layer.left+oldWidth/2)>1e-6||Math.abs(layer.width-oldWidth)>1e-6)throw new IllegalArgumentException("Mehrsohlenprofil separat bearbeiten");
+            input.add(new FillLayerOrder.Layer("ar-"+input.size(),layer.materialName,layer.thickness,layer.automatic));
+        }
+        org.json.JSONArray result=new org.json.JSONArray();double bottom=0;
+        for(FillLayerOrder.Layer layer:FillLayerOrder.resolve(input,newDepth)){
+            result.put(new org.json.JSONObject().put("material",layer.material).put("bottom",bottom).put("thickness",layer.thickness).put("automatic",layer.automatic).put("left",-newWidth/2).put("width",newWidth));bottom+=layer.thickness;
+        }
+        return result;
+    }
+    private void editArSegmentDimensions(int index,double w,double h,String startId,String endId,java.util.List<ProfileFill> existing){
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
         PipeLayoutView cross=new PipeLayoutView(this);
         cross.setEnabled(false);
@@ -1310,8 +1324,14 @@ public final class ArMeasureActivity extends Activity {
         Runnable refresh=()->{
             try{
                 double width=Double.parseDouble(breadth.getText().toString().replace(',','.')),height=Double.parseDouble(depth.getText().toString().replace(',','.'));
-                if(Double.isFinite(width)&&Double.isFinite(height)&&width>0&&height>0&&width<=100&&height<=100)cross.setLayoutData(pipes,width,height);
-            }catch(RuntimeException ignored){}
+                if(Double.isFinite(width)&&Double.isFinite(height)&&width>0&&height>0&&width<=100&&height<=100){
+                    cross.setLayoutData(pipes,width,height);
+                    org.json.JSONArray fill=resizeArFill(existing,w,width,height);
+                    java.util.List<FillLayerOrder.Layer> layers=new java.util.ArrayList<>();
+                    for(int i=0;i<fill.length();i++){org.json.JSONObject row=fill.getJSONObject(i);layers.add(new FillLayerOrder.Layer("ar-"+i,row.getString("material"),row.getDouble("thickness"),row.optBoolean("automatic")));}
+                    cross.setFillLayers(layers);
+                }
+            }catch(Exception ignored){}
         };
         android.text.TextWatcher watcher=new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
@@ -1324,15 +1344,18 @@ public final class ArMeasureActivity extends Activity {
         dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
             try{
                 double width=Double.parseDouble(breadth.getText().toString().replace(',','.')),height=Double.parseDouble(depth.getText().toString().replace(',','.'));
-                if(!Double.isFinite(width)||!Double.isFinite(height)||width<=0||width>100||height<0||height>100)throw new IllegalArgumentException();
+                if(!Double.isFinite(width)||!Double.isFinite(height)||width<=0||width>100||height<=0||height>100)throw new IllegalArgumentException();
+                org.json.JSONArray fill=resizeArFill(existing,w,width,height);
                 surface.queueEvent(()->{
                     ArMeasure m=controller.measurement();
                     if(draftBlocked||m.isInterrupted()||index+1>=m.points().size()||index>=segmentWidths.size()||index>=segmentDepths.size())return;
+                    if(!m.points().get(index).id.equals(startId)||!m.points().get(index+1).id.equals(endId))return;
+                    try{String raw=m.segmentProfile(index);org.json.JSONObject profile=raw==null?new org.json.JSONObject():new org.json.JSONObject(raw);profile.put("width",width).put("depth",height).put("fill",fill);m.setSegmentProfile(index,profile);}catch(Exception ex){runOnUiThread(()->Toast.makeText(this,"Profil konnte nicht gespeichert werden.",Toast.LENGTH_LONG).show());return;}
                     segmentWidths.set(index,width);segmentDepths.set(index,height);
                     m.routeWidths.clear();m.routeWidths.addAll(segmentWidths);m.routeDepths.clear();m.routeDepths.addAll(segmentDepths);
                     saveDraftIfChanged(m);
                 });dialog.dismiss();
-            }catch(IllegalArgumentException ex){depth.setError("Gültige Maße eingeben");}
+            }catch(Exception ex){depth.setError("Maße und Schichtaufbau prüfen");}
         }));dialog.show();
     }
     private void selectMarker(float x,float y){
