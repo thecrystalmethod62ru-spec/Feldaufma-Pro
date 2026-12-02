@@ -11,6 +11,9 @@ import com.google.ar.core.exceptions.*;
 final class ArSessionController implements AutoCloseable {
     private Session session;
     private boolean resumed;
+    private long recoveredSince;
+    private boolean recovering;
+    boolean spatialReady(){return !recovering&&!workspaceTrackingPaused()&&!measure.isInterrupted();}
     private final ArMeasure measure = new ArMeasure();
 
     static ArCoreApk.Availability availability(Activity activity) {
@@ -48,7 +51,7 @@ final class ArSessionController implements AutoCloseable {
         if (session != null && resumed) {
             // A lifecycle pause retains this same ARCore session and its coordinate frame.
             // Only a terminal tracking loss requires re-registration.
-            session.pause(); resumed=false;aimSamples.clear();resetMotion();
+            session.pause(); resumed=false;aimSamples.clear();resetMotion();recovering=measure.hasObservations();recoveredSince=0;
         }
     }
     Frame frame(int texture, int rotation, int width, int height)
@@ -62,6 +65,12 @@ final class ArSessionController implements AutoCloseable {
                 && measure.hasObservations()) measure.trackingLost();
         if(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()==TrackingState.STOPPED&&measure.hasObservations())measure.trackingLost();
         updateAnchorConsistency();
+        if(measure.hasObservations()&&(frame.getCamera().getTrackingState()!=TrackingState.TRACKING||workspaceTrackingPaused())){recovering=true;recoveredSince=0;}
+        else if(recovering){
+            long now=frame.getTimestamp();
+            if(recoveredSince==0||now<recoveredSince)recoveredSince=now;
+            if(now>0&&now-recoveredSince>=800_000_000L){recovering=false;recoveredSince=0;}
+        }
         updateAnchorRange(frame);
         updateCameraMotion(frame);
         updateAim(frame,width/2f,height/2f);
@@ -237,7 +246,7 @@ final class ArSessionController implements AutoCloseable {
     }
     ArMeasure.Point previewHit(Frame frame,float x,float y){return observe(frame,x,y,false);}
     private ArMeasure.Point observe(Frame frame,float x,float y,boolean createAnchor) {
-        if (!resumed || frame.getCamera().getTrackingState()!=TrackingState.TRACKING || (!measure.isInterrupted()&&workspaceTrackingPaused())) return null;
+        if (!resumed || frame.getCamera().getTrackingState()!=TrackingState.TRACKING || (!measure.isInterrupted()&&!spatialReady())) return null;
         for (HitResult hit : frame.hitTest(x,y)) {
             Trackable t=hit.getTrackable();
             if (t.getTrackingState()!=TrackingState.TRACKING) continue;
@@ -309,10 +318,10 @@ final class ArSessionController implements AutoCloseable {
         ArRegistration next=ArRegistration.fit(reference,observed);
         if(!next.within(tolerance))return false;
         measure.restoreDraft(saved.draft());
-        clearWorkspaceAnchor();registration=next;measure.registrationConfirmed();
+        clearWorkspaceAnchor();registration=next;measure.registrationConfirmed();recovering=false;recoveredSince=0;
         return true;
     }
-    void resetMeasurement(){clearWorkspaceAnchor();registration=null;measure.reset();}
+    void resetMeasurement(){clearWorkspaceAnchor();registration=null;measure.reset();recovering=false;recoveredSince=0;}
     ArMeasure measurement() { return measure; }
     @Override public void close() {
         pause();
