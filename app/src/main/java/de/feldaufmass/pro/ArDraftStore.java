@@ -12,6 +12,25 @@ final class ArDraftStore {
         if(projectId==null||projectId.isEmpty())throw new IllegalArgumentException("Projekt fehlt");
         preferences=context.getSharedPreferences("legacy".equals(projectId)?"MainActivity":"project_"+projectId,Context.MODE_PRIVATE);
     }
+    private static final String CLOUD_KEY="arCloudReferenceV1";
+    boolean saveCloudReference(ArMeasure measure, String anchorId, float[] translation, float[] rotation, long expiresAt) throws org.json.JSONException {
+        if(measure==null||!measure.hasObservations()||measure.isInterrupted()||anchorId==null||anchorId.trim().isEmpty()||translation==null||translation.length!=3||rotation==null||rotation.length!=4||expiresAt<=System.currentTimeMillis())return false;
+        org.json.JSONArray t=new org.json.JSONArray(), q=new org.json.JSONArray();
+        double norm=0;
+        for(float v:translation){if(!Float.isFinite(v))return false;t.put((double)v);}
+        for(float v:rotation){if(!Float.isFinite(v))return false;q.put((double)v);norm+=v*v;}
+        if(Math.abs(norm-1)>0.01)return false;
+        JSONObject reference=new JSONObject().put("id",anchorId).put("translation",t).put("rotation",q).put("expiresAt",expiresAt);
+        return preferences.edit().putString(KEY,measure.draft().toString()).putString(CLOUD_KEY,reference.toString()).commit();
+    }
+    JSONObject loadCloudReference() throws org.json.JSONException {
+        if(!exists())return null;
+        String raw=preferences.getString(CLOUD_KEY,null);
+        if(raw==null)return null;
+        JSONObject reference=new JSONObject(raw);
+        return reference.getLong("expiresAt")>System.currentTimeMillis()?reference:null;
+    }
+    boolean clearCloudReference(){return preferences.edit().remove(CLOUD_KEY).commit();}
     boolean exists(){return preferences.contains(KEY);}
     boolean save(ArMeasure measure) throws org.json.JSONException {
         if(!measure.hasObservations())return false;
@@ -159,7 +178,7 @@ final class ArDraftStore {
         for(String key:preferences.getAll().keySet()){
             if(key.startsWith("arReferencePhoto:")||key.startsWith("arSectionCorrection:"))editor.remove(key);
         }
-        editor.putString(KEY,draft.toString());
+        editor.remove(CLOUD_KEY).putString(KEY,draft.toString());
         org.json.JSONArray sections=row.optJSONArray("trenchSections"), controls=row.optJSONArray("controlHistory");
         editor.putString("arTrenchSectionsV1",sections==null?"[]":sections.toString());
         editor.putString("arControlHistoryV1",controls==null?"[]":controls.toString());
@@ -183,7 +202,7 @@ final class ArDraftStore {
         return editor.commit();
     }
     boolean clear(){
-        SharedPreferences.Editor editor=preferences.edit().remove(KEY).remove("arTrenchSectionsV1").remove("arControlHistoryV1").remove(COVER_KEY);
+        SharedPreferences.Editor editor=preferences.edit().remove(KEY).remove(CLOUD_KEY).remove("arTrenchSectionsV1").remove("arControlHistoryV1").remove(COVER_KEY);
         for(String key:preferences.getAll().keySet())if(key.startsWith("arReferencePhoto:")||key.startsWith("arSectionCorrection:"))editor.remove(key);
         return editor.commit();
     }
