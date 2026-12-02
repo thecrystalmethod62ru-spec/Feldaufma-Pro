@@ -236,7 +236,7 @@ public final class ArMeasureActivity extends Activity {
         header.addView(options,new LinearLayout.LayoutParams(dpAr(48),dpAr(44)));
         root.addView(header);
         status=new TextView(this);status.setTextColor(teal);status.setTextSize(12);status.setPadding(dpAr(12),dpAr(4),dpAr(12),dpAr(6));
-        status.setText("AR-Aufmaß (Beta) – Initialisierung");
+        status.setText(draftBlocked?"Trasse gespeichert – Position wiederherstellen":"AR-Aufmaß (Beta) – Initialisierung");
         status.setLines(3);status.setEllipsize(android.text.TextUtils.TruncateAt.END);
         status.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setNeutralButton("Fortsetzen",(dialog,which)->beginRegistration()).setPositiveButton("Schließen",null).show());
         // Reserve identical status space for every tracking state; changing text must not resize the camera viewport.
@@ -556,7 +556,7 @@ public final class ArMeasureActivity extends Activity {
             }
         });
         preview.addView(reticle,new FrameLayout.LayoutParams(-1,-1));
-        modePicker=arButton("Trasse messen ▾","Messmodus auswählen",()->{if(selectedObjectKind!=null)showObjectTools();else if(utilityWorkMode)utilityDialog();else showModePicker();},true);
+        modePicker=arButton(draftBlocked?"Trasse wiederfinden ▾":"Trasse messen ▾","Messmodus auswählen",()->{if(draftBlocked)showSavedRouteRecovery();else if(selectedObjectKind!=null)showObjectTools();else if(utilityWorkMode)utilityDialog();else showModePicker();},true);
         FrameLayout.LayoutParams modeParams=new FrameLayout.LayoutParams(dpAr(166),dpAr(44),Gravity.TOP|Gravity.START);
         modeParams.setMargins(dpAr(8),dpAr(8),0,0);preview.addView(modePicker,modeParams);
         Button depthButton=arButton(showDepth?"Tiefe: Ein":"Tiefe: Aus","Tiefenanzeige umschalten",()->{showDepth=!showDepth;markerOverlay.invalidate();},false);
@@ -622,7 +622,7 @@ public final class ArMeasureActivity extends Activity {
         bottom.addView(take,new LinearLayout.LayoutParams(-1,dpAr(44)));root.addView(bottom);
         setContentView(root);
         androidx.core.view.ViewCompat.requestApplyInsets(root);
-        if(draftBlocked)new android.app.AlertDialog.Builder(this).setTitle("Gespeichertes AR-Aufmaß").setMessage("Mit Fortsetzen drei bekannte Punkte erneut messen. Der Entwurf bleibt bis zur bestätigten Registrierung geschützt.").setNegativeButton("Schließen",null).setNeutralButton("Neu",(d,w)->newArDraft()).setPositiveButton("Fortsetzen",(d,w)->beginRegistration()).show();
+        // Registration remains accessible from the camera even if startup or permission is delayed.
     }
     private void restoreRouteDimensions(ArMeasure m){
         segmentWidths.clear();segmentWidths.addAll(m.routeWidths);
@@ -1146,6 +1146,36 @@ public final class ArMeasureActivity extends Activity {
                     }catch(Exception e){runOnUiThread(()->Toast.makeText(this,"Archiv konnte nicht wiederhergestellt werden.",Toast.LENGTH_LONG).show());}
                 });
             }).show();
+    }
+    private void showSavedRouteRecovery(){
+        if(!draftBlocked)return;
+        final ArMeasure saved=savedForRegistration;
+        if(saved==null){new android.app.AlertDialog.Builder(this).setTitle("Gespeicherte Trasse").setMessage("Entwurf konnte nicht gelesen werden. Gespeicherte Daten werden nicht überschrieben.").setPositiveButton("Schließen",null).show();return;}
+        java.util.List<ArMeasure.Point> points=saved.points();
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(16),dpAr(10),dpAr(16),dpAr(8));
+        TextView info=new TextView(this);info.setText(String.format(Locale.GERMANY,"%d Trassenpunkte · %.2f m\nDraufsicht der gespeicherten Trasse – noch nicht mit der Kamera ausgerichtet.",points.size(),saved.correctedHorizontalLength()));panel.addView(info);
+        View plan=new View(this){
+            final android.graphics.Paint ink=new android.graphics.Paint(3);
+            @Override protected void onDraw(android.graphics.Canvas c){
+                c.drawColor(0xff080b0c);
+                if(points.isEmpty())return;
+                double minX=Double.POSITIVE_INFINITY,maxX=Double.NEGATIVE_INFINITY,minZ=Double.POSITIVE_INFINITY,maxZ=Double.NEGATIVE_INFINITY;
+                for(ArMeasure.Point p:points){minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minZ=Math.min(minZ,p.z);maxZ=Math.max(maxZ,p.z);}
+                float pad=dpAr(28);double fit=Math.min(Math.max(1,getWidth()-2*pad)/Math.max(.05,maxX-minX),Math.max(1,getHeight()-2*pad)/Math.max(.05,maxZ-minZ));
+                float lastX=0,lastY=0;
+                for(int i=0;i<points.size();i++){
+                    ArMeasure.Point p=points.get(i);
+                    float x=getWidth()/2f+(float)((p.x-(minX+maxX)/2)*fit),y=getHeight()/2f+(float)((p.z-(minZ+maxZ)/2)*fit);
+                    ink.setColor(teal);ink.setStrokeWidth(dpAr(2));if(i>0)c.drawLine(lastX,lastY,x,y,ink);
+                    c.drawCircle(x,y,dpAr(4),ink);ink.setTextSize(dpAr(11));c.drawText("P"+(i+1),x+dpAr(6),y-dpAr(6),ink);lastX=x;lastY=y;
+                }
+            }
+        };
+        panel.addView(plan,new LinearLayout.LayoutParams(-1,dpAr(180)));
+        int count=points.size()+saved.helpers().size()+saved.objects().size()+saved.references().size();
+        TextView hint=new TextView(this);hint.setText(count<3?"Weniger als drei gespeicherte Bezugspunkte. Eine eindeutige räumliche Registrierung ist noch nicht möglich.":"Für die Wiederherstellung drei bekannte, nicht auf einer Geraden liegende Punkte vor Ort erneut messen.");panel.addView(hint);
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Trasse wiederfinden").setView(panel).setNegativeButton("Schließen",null).setPositiveButton("Position wiederherstellen",(d,w)->beginRegistration()).create();
+        dialog.show();dialog.getButton(-1).setEnabled(count>=3&&active);
     }
     private void beginRegistration(){beginRegistration(false);}
     private void beginRegistration(boolean markers){
@@ -3449,7 +3479,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 if(!draftBlocked&&pendingFitting!=null)message=(Double.isFinite(pendingFitting.depth)?"Gelände anvisieren (vermutet): ":"Verbindung setzen: ")+pendingFitting.label+" | "+quality;
                 if(!draftBlocked&&(activeUtilityId!=null||pendingFitting!=null)&&!m.isInterrupted()&&Double.isFinite(registrationError))message+=String.format(Locale.GERMANY," | Referenzabweichung: %.2f m – Kontrollmessung erforderlich",registrationError);
-                if(draftBlocked)message=registrationMessage.isEmpty()?"Gespeicherter Entwurf geschützt – Fortsetzen oder Neu":registrationMessage;
+                if(draftBlocked)message=registrationMessage.isEmpty()?"Trasse gespeichert – Trasse wiederfinden antippen":registrationMessage;
                 if(draftSaveFailed)message+=" | Speichern fehlgeschlagen";
                 else if(!draftBlocked&&!lastSavedDraft.isEmpty())message+=" | Gespeichert";
                 if(!draftBlocked)message+=stakeHint;
@@ -3477,7 +3507,7 @@ public final class ArMeasureActivity extends Activity {
                 String signature=message+"|"+mode+"|"+totalText+"|"+lastText+"|"+captureHint;
                 if(!signature.equals(previous)){previous=signature;runOnUiThread(()->{
                     updateArText(status,displayMessage);updateArText(modeLabel,activeMode);updateArText(lengthLabel,activeTotal);updateArText(segmentLabel,activeLast);
-                    updateArText(modePicker,(selectedObjectKind!=null?selectedObjectKind:"Trasse".equals(activeMode)?"Trasse messen":activeMode)+" ▾");updateArText(pointListButton,(draftBlocked?"Gespeichert: ":"Punkte: ")+pointCount+" · Liste");
+                    updateArText(modePicker,draftBlocked?"Trasse wiederfinden ▾":(selectedObjectKind!=null?selectedObjectKind:"Trasse".equals(activeMode)?"Trasse messen":activeMode)+" ▾");updateArText(pointListButton,(draftBlocked?"Gespeichert: ":"Punkte: ")+pointCount+" · Liste");
                     updateArText(captureLabel,captureHint);if(!android.text.TextUtils.equals(captureButton.getContentDescription(),captureHint))captureButton.setContentDescription(captureHint);
                     measureInputButton.setText("Registrierung".equals(activeMode)?"◎\nReferenz":"Grabenprofil".equals(activeMode)?"⊔\nGrabenprofil":"Leitung".equals(activeMode)||"Formstück".equals(activeMode)||"Überdeckung".equals(activeMode)?"═\nLeitung":"✎\nKontrollmaß");
                     int selected="Registrierung".equals(activeMode)?2:"Leitung".equals(activeMode)||"Formstück".equals(activeMode)?1:"Überdeckung".equals(activeMode)||"Absteckung".equals(activeMode)?3:0;
