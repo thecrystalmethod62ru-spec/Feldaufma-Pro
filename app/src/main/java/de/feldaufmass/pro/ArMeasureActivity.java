@@ -2893,7 +2893,7 @@ public final class ArMeasureActivity extends Activity {
                 updateRenderQuality();
                 ArMeasure m=controller.measurement();
                 if(reset&&!pointDecisionPending){reset=false;constructionCaptureStep=0;nextConstructionState=ArConstructionState.State.UNKNOWN;nextConstructionHeight=0;segmentDepths.clear();routeDepth=0;segmentWidths.clear();routeWidth=Double.NaN;widthStep=0;widthFirst=null;diameterTarget=null;diameterFirst=null;rectangleSecond=null;rectangleMeasurement=false;objectDepthMeasurement=false;depthMeasurementDimensions=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
-                if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked&&!m.isInterrupted()){if(m.undo())restoreRouteDimensions(m);}}
+                if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked&&!m.isInterrupted()){if(m.undo()){double previousWidth=routeWidth,previousDepth=routeDepth;restoreRouteDimensions(m);if(m.points().isEmpty()){if(!Double.isFinite(routeWidth)&&Double.isFinite(previousWidth))routeWidth=previousWidth;if(routeDepth<=0&&previousDepth>0)routeDepth=previousDepth;m.nextRouteWidth=routeWidth;m.nextRouteDepth=routeDepth;}}}}
                 boolean hitFailed=false;
                 if(capture){capture=false;if(constructionCaptureStep>0){hitFailed=!captureConstructionBoundary(frame,m,width/2f,height/2f);}else if(diameterTarget!=null&&!draftBlocked){
                     ArMeasure.Point hit=controller.observe(frame,width/2f,height/2f);
@@ -2973,6 +2973,8 @@ public final class ArMeasureActivity extends Activity {
                 }else if(!pointDecisionPending){
                     java.util.List<ArMeasure.Point> route=m.points();
                     m.setCaptureAtSole(captureAtSole);
+                    // Store the active profile before the first point creates its undo snapshot.
+                    m.nextRouteWidth=routeWidth;
                     m.nextRouteDepth=routeDepth;
                     hitFailed=captureAtSole&&(!Double.isFinite(routeDepth)||routeDepth<=0)||!controller.capture(frame,width/2f,height/2f,true);
                     if(hitFailed)hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
