@@ -92,6 +92,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile double[] stakeGuidance=new double[0];
     private final java.util.List<ProfileUtility> profileUtilities=new java.util.ArrayList<>();
     private volatile boolean showFillLayer=false;
+    private volatile boolean showConstructionState=true;
     private volatile boolean showSurfaceLayer=false;
     private volatile int fillOpacity=45;
     private final java.util.List<ProfileFill> profileFill=new java.util.ArrayList<>();
@@ -554,8 +555,8 @@ public final class ArMeasureActivity extends Activity {
         button.setSelected(selected);
     }
     private void showArLayers(){
-        String[] labels={"Graben / Trasse","Kabel","Rohre","Verbindungen","Maße","Grabenverfüllung","Oberflächen / Oberbau"};
-        boolean[] checked={showRoutePoints,showCableLayer,showPipeLayer,showFittingLayer,showDimensionLayer,showFillLayer,showSurfaceLayer};
+        String[] labels={"Graben / Trasse","Kabel","Rohre","Verbindungen","Maße","Grabenverfüllung","Oberflächen / Oberbau","Bauzustand anzeigen"};
+        boolean[] checked={showRoutePoints,showCableLayer,showPipeLayer,showFittingLayer,showDimensionLayer,showFillLayer,showSurfaceLayer,showConstructionState};
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),dpAr(8));
         for(int i=0;i<labels.length;i++){
             final int index=i;
@@ -571,7 +572,7 @@ public final class ArMeasureActivity extends Activity {
         android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
         new android.app.AlertDialog.Builder(this).setTitle("Ebenen").setView(scroll)
             .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dialog,which)->{
-                showRoutePoints=checked[0];showCableLayer=checked[1];showPipeLayer=checked[2];showFittingLayer=checked[3];showDimensionLayer=checked[4];showFillLayer=checked[5];showSurfaceLayer=checked[6];fillOpacity=opacity.getProgress()+10;markerOverlay.invalidate();
+                showRoutePoints=checked[0];showCableLayer=checked[1];showPipeLayer=checked[2];showFittingLayer=checked[3];showDimensionLayer=checked[4];showFillLayer=checked[5];showSurfaceLayer=checked[6];showConstructionState=checked[7];fillOpacity=opacity.getProgress()+10;markerOverlay.invalidate();
             }).show();
     }
     private void showModePicker(){
@@ -2356,6 +2357,8 @@ public final class ArMeasureActivity extends Activity {
                         android.opengl.Matrix.multiplyMM(vp,0,projection,0,view,0);
                         tubes.begin(vp);
                     }
+                    double station=0;
+                    java.util.List<ArConstructionState.Range> constructionRanges=constructionState.snapshot();
                     for(int j=1;j<count;j++){
                         ArMeasure.Point a=routeForDisplay.get(j-1),b=routeForDisplay.get(j);
                         if(a.horizontalTo(b)<0.0001)continue;
@@ -2368,22 +2371,46 @@ public final class ArMeasureActivity extends Activity {
                         edges.add(new ArMeasure.Point(b.x-nx[j]*f1,b.y,b.z-nz[j]*f1));
                         edges.add(new ArMeasure.Point(a.x-nx[j-1]*f0,a.y,a.z-nz[j-1]*f0));
                         double h=segmentDepths.get(j-1)/m.scale();
+                        double stationStart=station,stationEnd=station+a.horizontalTo(b)*m.scale();
+                        station=stationEnd;
+                        java.util.TreeSet<Double> boundaries=new java.util.TreeSet<>();
+                        boundaries.add(stationStart);boundaries.add(stationEnd);
+                        if(showConstructionState)for(ArConstructionState.Range range:constructionRanges){
+                            if(range.from>stationStart&&range.from<stationEnd)boundaries.add(range.from);
+                            if(range.to>stationStart&&range.to<stationEnd)boundaries.add(range.to);
+                        }
+                        java.util.List<Double> cuts=new java.util.ArrayList<>(boundaries);
                         if((showFillLayer||showSurfaceLayer)&&!m.isInterrupted())for(ProfileFill layer:profileFill){
                             if(layer.surface?!showSurfaceLayer:!showFillLayer)continue;
                             if(layer.bottom+layer.thickness>segmentDepths.get(j-1)+1e-8||layer.left < -w/2-1e-8||layer.left+layer.width>w/2+1e-8)continue;
-                            double lo=layer.bottom/m.scale()-h,hi=lo+layer.thickness/m.scale();
+                            for(int part=1;part<cuts.size();part++){
+                            double from=cuts.get(part-1),to=cuts.get(part);
+                            double cap=segmentDepths.get(j-1);
+                            if(showConstructionState)for(ArConstructionState.Range range:constructionRanges){
+                                double mid=(from+to)/2;
+                                if(mid>=range.from&&mid<range.to){
+                                    if(range.state==ArConstructionState.State.OPEN)cap=0;
+                                    else if(range.state==ArConstructionState.State.PARTIAL)cap=Math.min(cap,range.fillHeight);
+                                    break;
+                                }
+                            }
+                            if(cap<=layer.bottom)continue;
+                            double lo=layer.bottom/m.scale()-h,hi=Math.min(layer.bottom+layer.thickness,cap)/m.scale()-h;
+                            double t0=(from-stationStart)/(stationEnd-stationStart),t1=(to-stationStart)/(stationEnd-stationStart);
                             double l=2*layer.left,r=2*(layer.left+layer.width);
                             ArMeasure.Point[] p=new ArMeasure.Point[8];
                             for(int k=0;k<8;k++){
                                 boolean end=(k&1)!=0,right=(k&2)!=0,upper=(k&4)!=0;
-                                ArMeasure.Point base=end?b:a;int idx=end?j:j-1;
-                                double shift=(right?r:l)/(end?endBase:startBase);
-                                p[k]=new ArMeasure.Point(base.x+nx[idx]*shift,base.y+(upper?hi:lo),base.z+nz[idx]*shift);
+                                double t=end?t1:t0,shift=right?r:l;
+                                double ax=a.x+nx[j-1]*shift/startBase,az=a.z+nz[j-1]*shift/startBase;
+                                double bx=b.x+nx[j]*shift/endBase,bz=b.z+nz[j]*shift/endBase;
+                                p[k]=new ArMeasure.Point(ax+(bx-ax)*t,a.y+(b.y-a.y)*t+(upper?hi:lo),az+(bz-az)*t);
                             }
                             java.util.List<ArMeasure.Point> faces=new java.util.ArrayList<>();
                             int[][] indices={{0,1,5,4},{2,3,7,6},{4,5,7,6},{0,2,6,4},{1,3,7,5},{0,1,3,2}};
                             for(int[] face:indices)for(int k:face)faces.add(p[k]);
                             for(float[] polygon:clipCorridor(frame,m,faces))fillFaces.add(new FillFace(polygon,layer.color,layer.surface));
+                            }
                         }
                         if(drawUtilities)for(ProfileUtility utility:profileUtilities){
                             if(utility.cable?!showCableLayer:!showPipeLayer)continue;
