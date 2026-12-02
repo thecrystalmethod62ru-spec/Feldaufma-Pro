@@ -1543,12 +1543,13 @@ final class RouteSketch extends View {
     float originalX=tx,originalY=ty;
     android.graphics.RectF original=new android.graphics.RectF(bounds);
     boolean placed=false;
-    for(int attempt=0;attempt<25;attempt++){
-     int lane=(attempt+1)/2;
-     float dy=attempt==0?0:(attempt%2==1?-1:1)*lane*23*density;
+    for(int attempt=0;attempt<75;attempt++){
+     int slot=attempt%25,lane=(slot+1)/2;
+     float dy=slot==0?0:(slot%2==1?-1:1)*lane*23*density;
      float dx=Math.max(0,6*density-original.left)-Math.max(0,original.right-getWidth()+6*density);
+     if(attempt>=25)dx+=(attempt<50?-1:1)*(original.width()+8*density);
      bounds.set(original);bounds.offset(dx,dy);
-     if(bounds.top<4*density||bounds.bottom>getHeight()-4*density)continue;
+     if(bounds.left<4*density||bounds.right>getWidth()-4*density||bounds.top<4*density||bounds.bottom>getHeight()-4*density)continue;
      boolean overlap=false;
      for(DimensionHit hit:dimensionHits){if(android.graphics.RectF.intersects(bounds,hit.bounds)){overlap=true;break;}}
      if(!overlap){tx=originalX+dx;ty=originalY+dy;placed=true;break;}
