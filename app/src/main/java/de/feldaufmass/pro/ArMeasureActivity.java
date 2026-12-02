@@ -110,7 +110,7 @@ public final class ArMeasureActivity extends Activity {
     private ArMeasure.Point widthFirst;
     private volatile java.util.List<float[]> corridorProjected=java.util.Collections.emptyList();
     private volatile java.util.List<float[]> routeDepthProjected=java.util.Collections.emptyList();
-    private volatile boolean showDepth=false;
+    private volatile boolean showDepth=true;
     private volatile float[] depthProjected=new float[0];
     private volatile float[] roundObjectEdges=new float[0];
     private volatile String[] objectDimensionLabels=new String[0];
@@ -194,6 +194,11 @@ public final class ArMeasureActivity extends Activity {
             for(int i=0;i<items.length();i++)profileFill.add(new ProfileFill(items.getJSONObject(i)));
         }catch(org.json.JSONException ex){profileFill.clear();Toast.makeText(this,"Verfüllprofil konnte nicht geladen werden.",Toast.LENGTH_LONG).show();}
         draftStore=new ArDraftStore(this,projectId);
+        arVisibility=getSharedPreferences("arVisibility:"+projectId,MODE_PRIVATE);
+        showDepth=arVisibility.getBoolean("depth",true);
+        showExistingUtilities=arVisibility.getBoolean("utilities",true);
+        showPipeLayer=arVisibility.getBoolean("pipes",true);
+        showCableLayer=arVisibility.getBoolean("cables",true);
         if(state!=null)pendingPhotoId=state.getString("pendingReferencePhoto");
         sessionProject=projectId;
         draftBlocked=draftStore.exists();
@@ -2944,7 +2949,9 @@ public final class ArMeasureActivity extends Activity {
         if(code==7 && results.length>0 && results[0]==0) startSession();
         else if(code==7) status.setText("Kamerazugriff erforderlich");
     }
+    private android.content.SharedPreferences arVisibility;
     @Override protected void onPause() {
+        if(arVisibility!=null)arVisibility.edit().putBoolean("depth",showDepth).putBoolean("utilities",showExistingUtilities).putBoolean("pipes",showPipeLayer).putBoolean("cables",showCableLayer).apply();
         if(controlBle!=null){controlBle.close();controlBle=null;}
         if(active) {
             active=false;
