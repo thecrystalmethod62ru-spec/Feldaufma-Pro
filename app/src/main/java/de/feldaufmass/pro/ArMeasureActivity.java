@@ -269,14 +269,20 @@ public final class ArMeasureActivity extends Activity {
                     }
                     paint.setPathEffect(null);paint.setStyle(android.graphics.Paint.Style.FILL);
                 }
+                final boolean lightweightFittings=arQuality()==0;
+                android.graphics.DashPathEffect fittingDash=null;
                 if(!draftBlocked&&showFittingLayer)for(FittingOverlay mark:fittingOverlays){
                     float[] v=mark.point;if(v.length!=2||!Float.isFinite(v[0])||!Float.isFinite(v[1]))continue;
                     float px=v[0]*getWidth(),py=v[1]*getHeight(),d=getResources().getDisplayMetrics().density;
                     ArMeasure.LocationQuality quality=mark.fitting.quality;
                     paint.setColor(quality==ArMeasure.LocationQuality.GEMESSEN?teal:quality==ArMeasure.LocationQuality.ABGELEITET?0xffeeb64e:0xff929292);
                     paint.setStrokeWidth(2*d);paint.setStyle(android.graphics.Paint.Style.STROKE);
-                    if(quality!=ArMeasure.LocationQuality.GEMESSEN)paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{4*d,3*d},0));
-                    c.drawRect(px-7*d,py-10*d,px+7*d,py+10*d,paint);
+                    if(quality!=ArMeasure.LocationQuality.GEMESSEN&&!lightweightFittings){
+                        if(fittingDash==null)fittingDash=new android.graphics.DashPathEffect(new float[]{4*d,3*d},0);
+                        paint.setPathEffect(fittingDash);
+                    }
+                    if(lightweightFittings)c.drawCircle(px,py,5*d,paint);
+                    else c.drawRect(px-7*d,py-10*d,px+7*d,py+10*d,paint);
                     paint.setPathEffect(null);paint.setStyle(android.graphics.Paint.Style.FILL);
                     c.drawText(mark.fitting.label+" · "+quality.name(),px+10*d,py-10*d,paint);
                 }
