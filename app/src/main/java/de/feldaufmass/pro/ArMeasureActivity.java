@@ -3088,6 +3088,7 @@ public final class ArMeasureActivity extends Activity {
                 else if(hitFailed)quality="Messung nicht übernommen – Eingaben prüfen";
                 else quality="Ziel stabil – Genauigkeit ungeprüft";
                 String message=String.format(Locale.GERMANY,"AR-Aufmaß (Beta) | %d Punkte | %.2f m | %s",m.points().size(),m.horizontalLength(),quality);
+                if(controller.anchorRangeWarning())message+=String.format(Locale.GERMANY," | %s: %.1f m zum Anker",controller.anchorRangeExceeded()?"Kontrollpunkt erforderlich":"Ankerabstand erhöht",controller.nearestAnchorDistance());
                 if(m.scale()!=1)message+=String.format(Locale.GERMANY," | Korr.: %.2f m",m.correctedHorizontalLength());
                 if(!draftBlocked&&!m.isInterrupted()&&Double.isFinite(registrationError))
                     message+=String.format(Locale.GERMANY," | Referenzabweichung: %.2f m – Kontrollmessung erforderlich",registrationError);
