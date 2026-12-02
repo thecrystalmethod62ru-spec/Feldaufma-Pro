@@ -2184,7 +2184,14 @@ public class MainActivity extends Activity {
      Runnable preview=()->{
       try{
        if(chosen!=selectedSection[0]){fullCross.clearUtilityPreview();return;}
-       fullCross.setUtilityPreview(origin.get()[0]+coordinate(offsetInput),origin.get()[1]+coordinate(depthInput),number.applyAsDouble(diameterInput)/1000.0);
+       double dia=number.applyAsDouble(diameterInput)/1000.0;
+       int mode=mediumVoltage?arrangement.getSelectedItemPosition():2;
+       double gap=mode==1?number.applyAsDouble(phaseGap)/1000.0:0;
+       if(!Double.isFinite(gap)||gap<0)throw new IllegalArgumentException("Ungültiger Phasenabstand.");
+       double spacing=dia+gap;
+       double[][] positions=mode==0?new double[][]{{-dia/2,0},{dia/2,0},{0,Math.sqrt(3)*dia/2}}:
+        mode==1?new double[][]{{-spacing,0},{0,0},{spacing,0}}:new double[][]{{0,0}};
+       fullCross.setUtilityGroupPreview(origin.get()[0]+coordinate(offsetInput),origin.get()[1]+coordinate(depthInput),dia,positions);
       }catch(IllegalArgumentException ex){fullCross.clearUtilityPreview();}
      };
      android.text.TextWatcher previewWatcher=new android.text.TextWatcher(){
@@ -2192,7 +2199,11 @@ public class MainActivity extends Activity {
       public void onTextChanged(CharSequence value,int start,int before,int count){preview.run();}
       public void afterTextChanged(android.text.Editable value){}
      };
-     for(EditText field:new EditText[]{diameterInput,depthInput,offsetInput})field.addTextChangedListener(previewWatcher);
+     for(EditText field:new EditText[]{diameterInput,depthInput,offsetInput,phaseGap})field.addTextChangedListener(previewWatcher);
+     if(mediumVoltage)arrangement.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+      public void onItemSelected(android.widget.AdapterView<?> parent,View view,int index,long id){phaseGap.setVisibility(index==1?View.VISIBLE:View.GONE);preview.run();}
+      public void onNothingSelected(android.widget.AdapterView<?> parent){}
+     });
      Runnable commit=()->{try{
       double[] current=editableProfileRange(route,chosen);
       if(chosen!=selectedSection[0]||current==null||!java.util.Arrays.equals(range,current))throw new IllegalStateException("Abschnitt erneut auswählen.");
@@ -2356,7 +2367,7 @@ public class MainActivity extends Activity {
     if(chosen!=selectedSection[0]){fullCross.clearUtilityPreview();return;}
     double x=origin.get()[0]+profileUtilityPicker.coordinate(horizontal),y=origin.get()[1]+profileUtilityPicker.coordinate(axisDepth);
     if(!Double.isFinite(x)||!Double.isFinite(y))throw new IllegalArgumentException();
-    fullCross.setUtilityPreview(x,y,old.diameter);
+    fullCross.setUtilityMovePreview(old,x,y);
    }catch(RuntimeException ex){fullCross.clearUtilityPreview();}};
    android.text.TextWatcher xyWatch=new android.text.TextWatcher(){
     public void beforeTextChanged(CharSequence v,int st,int c,int af){}
