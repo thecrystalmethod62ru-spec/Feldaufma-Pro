@@ -345,6 +345,13 @@ public final class ArMeasureActivity extends Activity {
         lengthLabel=arMetric(metrics,"Gesamtlänge","—");
         segmentLabel=arMetric(metrics,"Letzter Abschnitt","—");
         root.addView(metrics);
+        android.widget.CheckBox fixHeight=new android.widget.CheckBox(this);
+        fixHeight.setText("Höhe fixieren");fixHeight.setTextColor(teal);fixHeight.setTextSize(12);
+        fixHeight.setContentDescription("Neue Trassenpunkte auf vorheriger Höhe; AR-Originalhöhe bleibt erhalten");
+        fixHeight.setOnCheckedChangeListener((button,checked)->{
+            if(surface!=null)surface.queueEvent(()->controller.measurement().setHeightFixEnabled(checked));
+        });
+        root.addView(fixHeight,new LinearLayout.LayoutParams(-1,dpAr(36)));
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER);
         Button undoButton=arButton("↶\nZurück","Rückgängig",()->undo=true,false);
         captureButton=arButton("+","Punkt setzen",()->{if(!pointDecisionPending){if(!draftBlocked&&guidedTrenchStep<0&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&stakeTarget==null&&widthStep==0&&diameterTarget==null&&!Double.isFinite(routeWidth))routeWidthChoice(true);else capture=true;}},true);
