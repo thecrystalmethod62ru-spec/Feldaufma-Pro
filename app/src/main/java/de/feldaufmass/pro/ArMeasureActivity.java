@@ -199,6 +199,21 @@ public final class ArMeasureActivity extends Activity {
         showExistingUtilities=arVisibility.getBoolean("utilities",true);
         showPipeLayer=arVisibility.getBoolean("pipes",true);
         showCableLayer=arVisibility.getBoolean("cables",true);
+        String suppliedUtilities=defaults.getString("ar_profile_utilities");
+        if(suppliedUtilities!=null){
+            try{
+                org.json.JSONArray rows=new org.json.JSONArray(suppliedUtilities);
+                for(int i=0;i<rows.length();i++)new ProfileUtility(rows.getJSONObject(i));
+                arVisibility.edit().putString("profileUtilities",suppliedUtilities).apply();
+            }catch(org.json.JSONException ignored){}
+        }else if(draftStore.exists()){
+            try{
+                org.json.JSONArray rows=new org.json.JSONArray(arVisibility.getString("profileUtilities","[]"));
+                java.util.List<ProfileUtility> restored=new java.util.ArrayList<>();
+                for(int i=0;i<rows.length();i++)restored.add(new ProfileUtility(rows.getJSONObject(i)));
+                profileUtilities.clear();profileUtilities.addAll(restored);
+            }catch(org.json.JSONException ignored){}
+        }
         if(state!=null)pendingPhotoId=state.getString("pendingReferencePhoto");
         sessionProject=projectId;
         draftBlocked=draftStore.exists();
