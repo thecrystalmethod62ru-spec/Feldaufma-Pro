@@ -44,6 +44,19 @@ public final class PipeLayout {
         public double centerHeight(){return bedding+diameter/2;}
         public PipeSection section(double ground,double depth){return new PipeSection(ground,depth,bedding,diameter,wall);}
     }
+    static boolean conduitPair(Pipe a,Pipe b){
+        return a.utilityId!=null&&a.utilityId.startsWith("schutzrohr:")&&a.utilityId.equals(b.utilityId)
+            &&(a.name.startsWith("Kabelschutzrohr")!=b.name.startsWith("Kabelschutzrohr"));
+    }
+    static double pairClearance(Pipe a,Pipe b){
+        double distance=Math.hypot(a.offset-b.offset,a.centerHeight()-b.centerHeight());
+        if(conduitPair(a,b)){
+            Pipe conduit=a.name.startsWith("Kabelschutzrohr")?a:b;
+            Pipe cable=conduit==a?b:a;
+            return conduit.diameter/2-conduit.wall-cable.diameter/2-distance;
+        }
+        return distance-(a.diameter+b.diameter)/2;
+    }
     /** Signed clear distances in metres; negative values indicate overlap. */
     public static List<String> dimensions(List<Pipe> pipes,double width,double depth){
         warnings(pipes,width,depth,0);
@@ -56,7 +69,7 @@ public final class PipeLayout {
                 +" | Überdeckung "+metres(depth-a.bedding-a.diameter));
             for(int j=0;j<i;j++){
                 Pipe b=pipes.get(j);
-                double gap=Math.hypot(a.offset-b.offset,a.centerHeight()-b.centerHeight())-(a.diameter+b.diameter)/2;
+                double gap=pairClearance(a,b);
                 result.add(b.name+" / "+a.name+": lichter Abstand "+metres(gap));
             }
         }
@@ -80,9 +93,9 @@ public final class PipeLayout {
             else if(depth-a.bedding-a.diameter+EPS<Math.max(minCover,a.minCover))result.add(a.name+": Mindestüberdeckung unterschritten");
             for(int j=0;j<i;j++){
                 Pipe b=pipes.get(j);
-                double gap=Math.hypot(a.offset-b.offset,a.centerHeight()-b.centerHeight())-(a.diameter+b.diameter)/2;
+                double gap=pairClearance(a,b);
                 if(gap < -EPS)result.add(a.name+" / "+b.name+": Rohrüberschneidung");
-                else if(gap+EPS<Math.max(clearance,Math.max(a.minGap,b.minGap)))result.add(a.name+" / "+b.name+": Mindestabstand unterschritten");
+                else if(!conduitPair(a,b)&&gap+EPS<Math.max(clearance,Math.max(a.minGap,b.minGap)))result.add(a.name+" / "+b.name+": Mindestabstand unterschritten");
             }
         }
         return result;
@@ -159,6 +172,9 @@ public final class PipeLayout {
      */
     public static List<Pipe> proposeRow(List<Pipe> pipes,double width,double depth,double clearance,double minCover){
         warnings(pipes,width,depth,clearance,minCover);
+        // Never split a conduit assembly in automatic rearrangement.
+        for(Pipe a:pipes)if(a.utilityId!=null&&a.utilityId.startsWith("schutzrohr:"))
+            return warnings(pipes,width,depth,clearance,minCover).isEmpty()?new ArrayList<>(pipes):new ArrayList<>();
         for(Pipe a:pipes)if(a.fixed)return proposeAroundFixed(pipes,width,depth,clearance,minCover,false);
         List<Pipe> result=new ArrayList<>();
         double total=0;
@@ -182,6 +198,9 @@ public final class PipeLayout {
     /** Conservative shelf layout; existing bedding is a lower bound, never reduced. */
     public static List<Pipe> proposeLayers(List<Pipe> pipes,double width,double depth,double clearance,double minCover){
         warnings(pipes,width,depth,clearance,minCover);
+        // Never split a conduit assembly in automatic rearrangement.
+        for(Pipe a:pipes)if(a.utilityId!=null&&a.utilityId.startsWith("schutzrohr:"))
+            return warnings(pipes,width,depth,clearance,minCover).isEmpty()?new ArrayList<>(pipes):new ArrayList<>();
         for(Pipe a:pipes)if(a.fixed)return proposeAroundFixed(pipes,width,depth,clearance,minCover,true);
         List<Pipe> result=new ArrayList<>();
         double gap=clearance;
