@@ -243,6 +243,7 @@ public final class ArMeasureActivity extends Activity {
         markerOverlay=reticle;
         GestureDetector gestures=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
             @Override public boolean onDown(android.view.MotionEvent e){return true;}
+            @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e){selectMarker(e.getX(),e.getY());return true;}
             @Override public void onLongPress(android.view.MotionEvent e){selectMarker(e.getX(),e.getY());}
         });
         reticle.setOnTouchListener((v,e)->gestures.onTouchEvent(e));
@@ -669,13 +670,13 @@ public final class ArMeasureActivity extends Activity {
         surface.queueEvent(()->{try{controller.measurement().cancelCapturedPoint(point);}finally{pointDecisionPending=false;}});
     }
     private void selectMarker(float x,float y){
-        if(!active)return;
+        if(!active||draftBlocked||pointDecisionPending)return;
         float[][] arrays={projected,helperProjected,objectProjected,referenceProjected};
         ArMeasure.PointType[] types=ArMeasure.PointType.values();
         int group=-1,index=-1;
         double best=32*getResources().getDisplayMetrics().density;
         for(int g=0;g<arrays.length;g++){
-            if(g==1&&!showHelpers||g==3&&!showReferences)continue;
+            if(g==0&&!showRoutePoints||g==1&&!showHelpers||g==3&&!showReferences)continue;
             float[] a=arrays[g];
             for(int i=0;i<a.length;i+=2){
                 double d=Math.hypot(x-a[i]*markerOverlay.getWidth(),y-a[i+1]*markerOverlay.getHeight());
