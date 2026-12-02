@@ -956,6 +956,7 @@ public final class ArMeasureActivity extends Activity {
             if(!started)registrationMessage="Cloud-Referenz nicht verfügbar – manuell fortsetzen";
         }catch(Exception e){registrationMessage="Cloud-Referenz nicht lesbar – manuell fortsetzen";}
     }
+    private volatile String cloudStatus="";
     private boolean cloudConsentPrompted;
     private long nextCloudHostAttempt;
     private android.content.SharedPreferences cloudSettings(){
@@ -974,20 +975,21 @@ public final class ArMeasureActivity extends Activity {
             if(!cloudConsentPrompted){cloudConsentPrompted=true;runOnUiThread(()->{if(active&&!isFinishing())confirmCloudHosting();});}
             return;
         }
-        if(!cloudSettings().getBoolean("enabled",false))return;
+        if(!cloudSettings().getBoolean("enabled",false)){cloudStatus="Nur lokal gespeichert";return;}
         long now=android.os.SystemClock.elapsedRealtime();
         if(now<nextCloudHostAttempt)return;
         nextCloudHostAttempt=now+60000;
-        try{if(draftStore.loadCloudReference()!=null)return;}catch(Exception e){return;}
+        try{if(draftStore.loadCloudReference()!=null){cloudStatus="AR-Position gesichert";return;}}catch(Exception e){cloudStatus="Cloud-Referenz nicht lesbar";return;}
         final int generation=registrationGeneration;
-        controller.hostWorkspaceAnchor((id,pose,state)->surface.queueEvent(()->{
+        boolean started=controller.hostWorkspaceAnchor((id,pose,state)->surface.queueEvent(()->{
             if(!active||draftBlocked||generation!=registrationGeneration||!cloudSettings().getBoolean("enabled",false))return;
             boolean ok=false;
             try{
                 if(state==Anchor.CloudAnchorState.SUCCESS)ok=draftStore.saveCloudReference(controller.measurement(),id,pose.getTranslation(),pose.getRotationQuaternion(),System.currentTimeMillis()+365L*86400000L);
             }catch(Exception ignored){}
-            if(ok)runOnUiThread(()->Toast.makeText(this,"AR-Position gesichert",Toast.LENGTH_SHORT).show());
+            cloudStatus=ok?"AR-Position gesichert":"Nur lokal gespeichert · "+state;
         }));
+        cloudStatus=started?"AR-Position wird gesichert …":"Nur lokal gespeichert · Umgebung erfassen";
     }
     private void showArInventory(){
         arMenu("Bestand",new String[]{"Bestandsansicht ein-/ausblenden","Archiv","Absteckung","Überdeckung – Verlauf"},
@@ -3556,7 +3558,7 @@ public final class ArMeasureActivity extends Activity {
                 if(!draftBlocked&&guidedTrenchStep>=0&&guidedTrenchStep<4)message="Grabenprofil "+(guidedTrenchStep+1)+"/4: "+TRENCH_STEPS[guidedTrenchStep]+" anvisieren und + drücken | "+quality;
                 if(diameterTarget!=null&&!draftBlocked)message=objectDepthMeasurement?(diameterFirst==null?"Tiefe 1/2: Oberkante anvisieren":"Tiefe 2/2: Boden anvisieren"):rectangleMeasurement?(diameterFirst==null?"Objekt 1/3: erste Ecke":rectangleSecond==null?"Objekt 2/3: zweite Ecke":"Objekt 3/3: benachbarte dritte Ecke"):(diameterFirst==null?"Durchmesser 1/2: ersten Rand anvisieren":"Durchmesser 2/2: gegenüberliegenden Rand anvisieren");
                 else if(widthStep>0&&!draftBlocked)message=widthStep==1?"Breite 1/2: linken Grabenrand anvisieren":"Breite 2/2: rechten Grabenrand anvisieren";
-                final String displayMessage=draftBlocked&&savedForRegistration!=null?"Entwurf gespeichert · "+message:message;
+                final String displayMessage=draftBlocked&&savedForRegistration!=null?"Entwurf gespeichert · "+message:message+(cloudStatus.isEmpty()?"":" | "+cloudStatus);
                 String mode=draftBlocked?"Registrierung":guidedTrenchStep>=0?"Grabenprofil":coverTarget!=null?"Überdeckung":pendingFitting!=null?"Formstück":activeUtilityId!=null?"Leitung":stakeTarget!=null?"Absteckung":"Trasse";
                 ArMeasure metricModel=draftBlocked&&savedForRegistration!=null?savedForRegistration:m;
                 java.util.List<ArMeasure.Point> metricPoints=metricModel.points();
