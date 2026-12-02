@@ -1950,7 +1950,7 @@ public class MainActivity extends Activity {
      EditText depthInput=projectFormField(right,"Achstiefe (m)");
      EditText offsetInput=projectFormField(fields,"Position ab Mitte (m)");
      diameterInput.setInputType(8194);depthInput.setInputType(8194);offsetInput.setInputType(12290);
-     diameterInput.setText(String.format(java.util.Locale.GERMANY,"%.1f",mm));diameterInput.setEnabled(cable);
+     diameterInput.setText(java.math.BigDecimal.valueOf(mm).stripTrailingZeros().toPlainString().replace('.',','));diameterInput.setEnabled(false);fields.addView(sheetText("Außendurchmesser laut Katalog",12,false));
      depthInput.setText(String.format(java.util.Locale.GERMANY,"%.3f",fullCross.profileDepth()-axisHeight));
      offsetInput.setText(String.format(java.util.Locale.GERMANY,"%.3f",offset));
      java.util.function.ToDoubleFunction<EditText> number=f->Double.parseDouble(f.getText().toString().trim().replace(',','.'));
