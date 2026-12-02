@@ -2016,9 +2016,24 @@ public class MainActivity extends Activity {
   fullCross.setMaterialTap((sole,material)->openHeldProfileFill(route,selectedSection[0],refreshFullProfile,updateFloatingCross,sole,material,profileLayout));
   class ProfileUtilityPicker {
    void openConduit(int chosen,double[] range,double offset,double axisHeight){
+    String[] groups={"PE-HD · SDR 11","PE-HD · SDR 17","PVC-U · Vollwand","PE-HD · Wellverbund (HEKAPLAST-R)","Sondermaß / manuell"};
+    new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Kabelschutzrohr · Katalog").setItems(groups,(dialog,group)->{
+     if(group==4){editConduit(chosen,range,offset,axisHeight,"Kabelschutzrohr",0,0,false);return;}
+     double[][] dimensions=group==0?new double[][]{{50,4.6},{63,5.8},{90,8.2},{110,10},{160,14.6},{180,16.4}}:
+      group==1?new double[][]{{90,5.4},{110,6.6},{125,7.4},{160,9.5},{180,10.7}}:
+      group==2?new double[][]{{50,1.8},{75,2.2},{110,3.2},{125,3.7},{160,4.7}}:
+      new double[][]{{40,3.5},{50,4.75},{63,5.5},{75,5},{90,6},{110,7.25},{125,8.25},{160,10},{200,13.25}};
+     String[] labels=new String[dimensions.length];
+     for(int i=0;i<dimensions.length;i++){double od=dimensions[i][0],wall=dimensions[i][1];labels[i]=group==3?String.format(java.util.Locale.GERMANY,"Ø außen %.0f mm · innen %.1f mm",od,od-2*wall):String.format(java.util.Locale.GERMANY,"Ø %.0f × %.1f mm",od,wall);}
+     new android.app.AlertDialog.Builder(MainActivity.this).setTitle(groups[group]).setItems(labels,(d,i)->editConduit(chosen,range,offset,axisHeight,"Kabelschutzrohr · "+groups[group]+" · Ø "+(int)dimensions[i][0],dimensions[i][0],dimensions[i][1],true)).setNegativeButton("Abbrechen",null).show();
+    }).setNegativeButton("Abbrechen",null).show();
+   }
+   void editConduit(int chosen,double[] range,double offset,double axisHeight,String name,double catalogDiameter,double catalogWall,boolean catalog){
     LinearLayout fields=page();
     EditText diameter=projectFormField(fields,"Außen-Ø (mm)"),wall=projectFormField(fields,"Wandstärke (mm)"),depth=projectFormField(fields,"Achstiefe (m)"),position=projectFormField(fields,"Position ab Mitte (m)");
     diameter.setInputType(8194);wall.setInputType(8194);depth.setInputType(8194);position.setInputType(12290);
+    if(catalog){diameter.setText(String.valueOf(catalogDiameter));wall.setText(String.valueOf(catalogWall));diameter.setEnabled(false);wall.setEnabled(false);}
+    if(name.contains("Wellverbund")){wall.setHint("Radiale Hüllmaßdifferenz (mm)");fields.addView(sheetText("Wellverbund: Wandmaß = (Außen-Ø − Innen-Ø)/2, kein Materialwandmaß.",12,false));}
     depth.setText(String.format(java.util.Locale.GERMANY,"%.3f",fullCross.profileDepth()-axisHeight));
     position.setText(String.format(java.util.Locale.GERMANY,"%.3f",offset));
     android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Kabelschutzrohr hinzufügen").setMessage("Außendurchmesser und Wandstärke laut Hersteller eingeben.").setView(fields).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
@@ -2032,7 +2047,7 @@ public class MainActivity extends Activity {
      String soleId=null;
      SteppedTrenchGeometry g=fullCross.steppedProfile();
      if(g!=null){for(int j=0;j<g.soles.size();j++){SteppedTrenchGeometry.Sole sole=g.soles.get(j);double l=g.soleStart(j)-g.bottomWidth()/2;if(x-od/2>=l-1e-9&&x+od/2<=l+sole.width+1e-9&&fullCross.profileDepth()-y+od/2<=sole.depth+1e-9){soleId=sole.id;break;}}if(soleId==null)throw new IllegalArgumentException("Schutzrohr muss innerhalb einer Grabensohle liegen.");}
-     next.add(new PipeLayout.Pipe("Kabelschutzrohr",x,od,wt,y-od/2,0,0,false,soleId));
+     next.add(new PipeLayout.Pipe(name,x,od,wt,y-od/2,0,0,false,soleId));
      saveHeldProfile(chosen,fullCross,range,next);refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();dialog.dismiss();
     }catch(Exception ex){notice("Schutzrohr: "+ex.getMessage());}}));
     dialog.show();
