@@ -974,10 +974,34 @@ public class MainActivity extends Activity {
   ed.putString("segments",surfaces.toString()).putString(PipeLayoutStore.SECTION_KEY,profiles.toString());
   return surfaces;
  }
- boolean persistRouteHistory(RouteEditHistory history,SharedPreferences.Editor ed){
+ boolean saveArRouteWithProfiles(RouteSketch route,int first,double[] widths,double[] depths){
+  try{
+   JSONArray rows=new PipeLayoutStore(getPreferences(0)).sections();
+   double station=0;
+   for(int j=1;j<route.vertices.size();j++){
+    double end=station+route.vertices.get(j).metres;
+    if(!Double.isFinite(end)||end<=station)throw new IllegalArgumentException("Ungültige Station");
+    int k=j-first;
+    if(k>=0&&widths!=null&&depths!=null&&k<widths.length&&k<depths.length){
+     double w=widths[k],h=depths[k];
+     if(Double.isFinite(w)&&Double.isFinite(h)&&w>0&&h>0){
+      for(int n=0;n<rows.length();n++){org.json.JSONObject row=rows.getJSONObject(n);if(row.getDouble("from")<end-1e-6&&row.getDouble("to")>station+1e-6)throw new IllegalArgumentException("Vorhandenes Regelprofil überschneidet AR-Abschnitt");}
+      org.json.JSONObject row=new org.json.JSONObject().put("from",station).put("to",end).put("width",w).put("depth",h).put("slopeAngle",90).put("pipes",new JSONArray());
+      FillSectionCodec.reconcileGeometry(row);rows.put(row);
+     }
+    }
+    station=end;
+   }
+   RouteEditHistory history=loadRouteHistory(routeData());history.record(route.encode());
+   return persistRouteHistory(history,getPreferences(0).edit(),rows);
+  }catch(Exception e){notice("AR-Import nicht möglich: "+e.getMessage());return false;}
+ }
+ boolean persistRouteHistory(RouteEditHistory history,SharedPreferences.Editor ed){return persistRouteHistory(history,ed,null);}
+ boolean persistRouteHistory(RouteEditHistory history,SharedPreferences.Editor ed,JSONArray arProfiles){
   try{
    String before=routeData();
    JSONArray remappedSurfaces=stageRouteProfileRemap(before,history.current,ed,history.restored);
+   if(arProfiles!=null)ed.putString(PipeLayoutStore.SECTION_KEY,arProfiles.toString());
    ed.putString("routeSketch",history.current)
     .putString("routeHistoryHead",history.current)
     .putString("routeUndo",new org.json.JSONArray(history.undo).toString())
@@ -8228,6 +8252,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
  try{startActivityForResult(i,410);}catch(android.content.ActivityNotFoundException e){Toast.makeText(this,"Keine Spracherkennung verfügbar.",Toast.LENGTH_LONG).show();}
  }
  void offerArRouteImport(android.content.Intent data){
+  final double[] arWidths=data.getDoubleArrayExtra("ar_widths"),arDepths=data.getDoubleArrayExtra("ar_depths");
   double[] xyz=data.getDoubleArrayExtra("ar_points");double scale=data.getDoubleExtra("ar_scale",1);
   if(xyz==null||xyz.length<6||xyz.length%3!=0||!Double.isFinite(scale)||scale<=0)return;
   double minX=Double.POSITIVE_INFINITY,maxX=Double.NEGATIVE_INFINITY,minZ=minX,maxZ=maxX,total=0;
@@ -8422,7 +8447,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dd,ww)->{
         if(!java.util.Objects.equals(project,activeProject)||!before.equals(new RouteSketch(this,routeData()).encode())){notice("Projekt oder Trasse wurde geändert.");return;}
         for(org.json.JSONObject line:extensionLines)merged.addArUtilitySketch(line);
-        if(saveRoute(merged)){refreshRoute();notice("AR-Trasse ergänzt.");}
+        if(saveArRouteWithProfiles(merged,oldCount,arWidths,arDepths)){refreshRoute();notice("AR-Trasse ergänzt.");}
        }).show();
      }catch(IllegalArgumentException ex){notice("AR-Ergänzung nicht möglich: "+ex.getMessage());}
     }).show();
@@ -8486,7 +8511,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->{
     if(!java.util.Objects.equals(importProject,activeProject)){notice("Projekt wurde gewechselt.");return;}
     if(!original.equals(new RouteSketch(this,routeData()).encode())){notice("Trasse wurde geändert.");return;}
-    if(saveRoute(route)){refreshRoute();notice("AR-Trasse übernommen.");}
+    if(saveArRouteWithProfiles(route,1,arWidths,arDepths)){refreshRoute();notice("AR-Trasse übernommen.");}
    }).show();
  }
  @Override protected void onActivityResult(int request,int result,android.content.Intent data){super.onActivityResult(request,result,data);
