@@ -46,8 +46,9 @@ final class ArSessionController implements AutoCloseable {
     }
     void pause() {
         if (session != null && resumed) {
+            // A lifecycle pause retains this same ARCore session and its coordinate frame.
+            // Only a terminal tracking loss requires re-registration.
             session.pause(); resumed=false;
-            if (measure.hasObservations()) measure.trackingLost();
         }
     }
     Frame frame(int texture, int rotation, int width, int height)
