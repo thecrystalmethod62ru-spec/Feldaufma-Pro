@@ -93,7 +93,7 @@ final class UtilityCatalogDialog {
  }
  private void cableDiameter(CableCatalog.Entry e){
   if(e.hasCatalogDiameter()){
-   selection.selected(e.medium,e.designation+" · "+e.manufacturer,"",e.outerDiameterMm);
+   selection.selected(e.medium,e.designation,"",e.outerDiameterMm);
    return;
   }
   LinearLayout body=panel();body.addView(text(e.label(),18,FG));body.addView(text("Außendurchmesser laut Hersteller (mm)",14,FG));
