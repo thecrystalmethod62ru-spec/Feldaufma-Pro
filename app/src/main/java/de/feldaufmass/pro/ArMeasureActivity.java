@@ -1138,24 +1138,40 @@ public final class ArMeasureActivity extends Activity {
             }catch(RuntimeException ex){to.setError("Gültigen Stationsbereich und Verfüllhöhe eingeben");}
         }));dialog.show();
     }
-    private void editArSegmentCut(int index,String startId,String endId,double left,double right){
+    private void editArSegmentCut(int index,String startId,String endId,double left,double right,String currentSurface){
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
         EditText l=new EditText(this),r=new EditText(this);
-        String[] labels={cutLabel()+" links (m)",cutLabel()+" rechts (m)"};
+        String[] surfaces={"Asphalt","Pflaster","Rasen","Unbekannt"};
+        android.widget.Spinner selector=new android.widget.Spinner(this);
+        selector.setAdapter(new android.widget.ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,surfaces));
+        panel.addView(selector);
+        int initial=java.util.Arrays.asList(surfaces).indexOf(currentSurface);selector.setSelection(Math.max(0,initial));
+        String[] labels={"Mehrbreite links (m)","Mehrbreite rechts (m)"};
         EditText[] fields={l,r};
         for(int i=0;i<fields.length;i++){TextView label=new TextView(this);label.setText(labels[i]);panel.addView(label);fields[i].setInputType(8194);panel.addView(fields[i]);}
         l.setText(String.format(Locale.GERMANY,"%.3f",left));r.setText(String.format(Locale.GERMANY,"%.3f",right));
-        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle(cutLabel()+" · Segment "+(index+1)).setMessage("Nur zusätzliche Belagsbreite. Die Grabenbreite bleibt unverändert.").setView(panel).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+        final String[] last={currentSurface};
+        selector.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(android.widget.AdapterView<?> parent){}
+            public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){
+                String selected=surfaces[position];boolean changed=!selected.equals(last[0]);last[0]=selected;
+                boolean enabled=position<2;l.setEnabled(enabled);r.setEnabled(enabled);
+                if(changed){String value=position==1?"0,10":"0,00";l.setText(value);r.setText(value);}
+            }
+        });
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Oberfläche · Segment "+(index+1)).setMessage("Nur zusätzliche Belagsbreite. Die Grabenbreite bleibt unverändert.").setView(panel).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
         dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
             try{
-                double a=Double.parseDouble(l.getText().toString().replace(',','.')),b=Double.parseDouble(r.getText().toString().replace(',','.'));
+                String selectedSurface=surfaces[selector.getSelectedItemPosition()];
+                boolean paved="Asphalt".equals(selectedSurface)||"Pflaster".equals(selectedSurface);
+                double a=paved?Double.parseDouble(l.getText().toString().replace(',','.')):0,b=paved?Double.parseDouble(r.getText().toString().replace(',','.')):0;
                 if(!Double.isFinite(a)||!Double.isFinite(b)||a<0||b<0||a>100||b>100)throw new IllegalArgumentException();
                 surface.queueEvent(()->{
                     ArMeasure m=controller.measurement();java.util.List<ArMeasure.Point> points=m.points();
                     if(draftBlocked||m.isInterrupted()||index+1>=points.size()||!points.get(index).id.equals(startId)||!points.get(index+1).id.equals(endId)){
                         runOnUiThread(()->Toast.makeText(this,"Trassenabschnitt wurde geändert.",Toast.LENGTH_LONG).show());return;
                     }
-                    m.setSegmentCut(index,a,b);saveDraftIfChanged(m);
+                    m.setSegmentSurface(index,selectedSurface,a,b);saveDraftIfChanged(m);
                     runOnUiThread(()->markerOverlay.invalidate());
                 });dialog.dismiss();
             }catch(RuntimeException ex){r.setError("Gültige Mehrbreite eingeben");}
@@ -1182,6 +1198,7 @@ public final class ArMeasureActivity extends Activity {
             if(m.isInterrupted()||index+1>=m.points().size()||index>=segmentWidths.size()||index>=segmentDepths.size())return;
             double w=segmentWidths.get(index),h=segmentDepths.get(index);
             double[] cut=m.segmentCut(index,cutLeft,cutRight);
+            String currentSurface=m.segmentSurface(index,pavingSurface?"Pflaster":"Asphalt");
             String startId=m.points().get(index).id,endId=m.points().get(index+1).id;
             double[] stations=new double[m.points().size()];
             for(int k=1;k<stations.length;k++)stations[k]=stations[k-1]+m.points().get(k-1).horizontalTo(m.points().get(k))*m.scale();
@@ -1190,7 +1207,7 @@ public final class ArMeasureActivity extends Activity {
                 RadialMenu.showWithSymbol(markerOverlay,new android.graphics.PointF(x,y),"⊔",
                     new RadialMenu.Action("⊔","Querschnitt",()->editArSegmentDimensions(index,w,h)),
                     new RadialMenu.Action("↔","Maße",()->editArSegmentDimensions(index,w,h)),
-                    new RadialMenu.Action("↔",cutLabel(),()->editArSegmentCut(index,startId,endId,cut[0],cut[1])),
+                    new RadialMenu.Action("↔","Oberfläche",()->editArSegmentCut(index,startId,endId,cut[0],cut[1],currentSurface)),
                     new RadialMenu.Action("▧","Bauzustand",()->arMenu("Bauzustand",new String[]{"Grenzen mit AR erfassen","Stationen manuell eingeben","AR-Auswahl abbrechen","Bauzustand neuer Trassenmeter"},()->beginConstructionCapture(),()->{constructionCaptureStep=0;constructionDialog(stations[index],stations[index+1],stations[stations.length-1]);},()->{constructionCaptureStep=0;},()->chooseNextConstructionState())),
                     new RadialMenu.Action("×","Abbrechen",()->{}),
                     new RadialMenu.Action("◎","Punkt",()->selectMarker(x,y)));
