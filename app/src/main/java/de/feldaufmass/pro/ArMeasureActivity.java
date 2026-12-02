@@ -1213,6 +1213,7 @@ public final class ArMeasureActivity extends Activity {
         ArMeasure.Point hit=controller.projectPoint(live);
         java.util.List<ArMeasure.Point> route=m.points();
         double best=Double.POSITIVE_INFINITY,bx=hit.x,bz=hit.z;
+        int targetSegment=-1; double targetT=0;
         for(int i=1;i<route.size();i++){
             ArMeasure.Point a=route.get(i-1),b=route.get(i);
             double dx=b.x-a.x,dz=b.z-a.z,n=dx*dx+dz*dz;
@@ -1229,7 +1230,7 @@ public final class ArMeasureActivity extends Activity {
                 break;
             }
             if(Double.isFinite(corridor)&&dist<=corridor/2&&Math.abs(offset)+radius<=corridor/2+1e-8&&dist<best){
-                best=dist;
+                best=dist;targetSegment=i;targetT=t;
                 double shift=offset/m.scale(),len=Math.sqrt(n);
                 bx=px+dz/len*shift;bz=pz-dx/len*shift;
             }
@@ -1238,7 +1239,54 @@ public final class ArMeasureActivity extends Activity {
             runOnUiThread(()->Toast.makeText(this,"Punkt außerhalb der Trasse – freie Verlegung wählen oder innerhalb der Trasse anvisieren.",Toast.LENGTH_SHORT).show());
             return false;
         }
-        return m.appendUtilityPoint(id,new ArMeasure.Point(bx,hit.y,bz));
+        ArMeasure.Point endpoint=new ArMeasure.Point(bx,hit.y,bz);
+        ArMeasure.UtilityLine selected=null;
+        for(ArMeasure.UtilityLine line:m.utilities())if(line.id.equals(id)){selected=line;break;}
+        if(selected==null||selected.vertices.isEmpty())return m.appendUtilityPoint(id,endpoint);
+        ArMeasure.Point previous=selected.vertices.get(selected.vertices.size()-1);
+        double shift=utilityOffsets.getOrDefault(id,0.0)/m.scale();
+        double nearest=Double.POSITIVE_INFINITY,previousT=0;
+        int previousSegment=-1;
+        double[] stations=new double[route.size()];
+        for(int i=1;i<route.size();i++){
+            ArMeasure.Point a=route.get(i-1),b=route.get(i);
+            double dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
+            stations[i]=stations[i-1]+len;
+            if(len<1e-8)continue;
+            double ax=a.x+dz/len*shift,az=a.z-dx/len*shift;
+            double t=Math.max(0,Math.min(1,((previous.x-ax)*dx+(previous.z-az)*dz)/(len*len)));
+            double dist=Math.hypot(previous.x-ax-t*dx,previous.z-az-t*dz);
+            if(dist<nearest){nearest=dist;previousSegment=i;previousT=t;}
+        }
+        if(previousSegment<0||nearest*m.scale()>0.02)return false;
+        double from=stations[previousSegment-1]+previousT*(stations[previousSegment]-stations[previousSegment-1]);
+        double to=stations[targetSegment-1]+targetT*(stations[targetSegment]-stations[targetSegment-1]);
+        java.util.List<ArMeasure.Point> additions=new java.util.ArrayList<>();
+        if(Math.abs(to-from)>1e-8){
+            int direction=to>from?1:-1;
+            double radius=utilityDiameterMetres(selected)/2;
+            if(!Double.isFinite(radius))radius=0;
+            for(int i=Math.min(previousSegment,targetSegment);i<=Math.max(previousSegment,targetSegment);i++){
+                double corridor=i-1<segmentWidths.size()?segmentWidths.get(i-1):routeWidth;
+                if(!Double.isFinite(corridor)||Math.abs(shift*m.scale())+radius>corridor/2+1e-8)return false;
+            }
+            for(int k=direction>0?1:route.size()-2;k>0&&k<route.size()-1;k+=direction){
+                if(stations[k]<=Math.min(from,to)+1e-8||stations[k]>=Math.max(from,to)-1e-8)continue;
+                ArMeasure.Point a=route.get(k-1),p=route.get(k),b=route.get(k+1);
+                double l1=a.horizontalTo(p),l2=p.horizontalTo(b);
+                if(l1<1e-8||l2<1e-8)continue;
+                double n1x=(p.z-a.z)/l1,n1z=-(p.x-a.x)/l1;
+                double n2x=(b.z-p.z)/l2,n2z=-(b.x-p.x)/l2;
+                double den=1+n1x*n2x+n1z*n2z;
+                if(den<0.25&&Math.abs(shift)>1e-8)return false;
+                double mx=Math.abs(shift)<1e-8?0:shift*(n1x+n2x)/den;
+                double mz=Math.abs(shift)<1e-8?0:shift*(n1z+n2z)/den;
+                double f=(stations[k]-from)/(to-from);
+                additions.add(new ArMeasure.Point(p.x+mx,previous.y+f*(hit.y-previous.y),p.z+mz));
+            }
+        }
+        additions.add(endpoint);
+        return m.appendUtilityPath(id,additions);
     }
     private void selectUtility(ArMeasure.UtilityLine line){
         new android.app.AlertDialog.Builder(this).setTitle(line.name)
