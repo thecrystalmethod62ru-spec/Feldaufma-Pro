@@ -2015,6 +2015,22 @@ public class MainActivity extends Activity {
   profileLayout.fillButton.setOnClickListener(v->openProfileFill.run());
   fullCross.setMaterialTap((sole,material)->openHeldProfileFill(route,selectedSection[0],refreshFullProfile,updateFloatingCross,sole,material,profileLayout));
   class ProfileUtilityPicker {
+   void insertConduitCable(int chosen,double[] range,PipeLayout.Pipe conduit){
+    new UtilityCatalogDialog(MainActivity.this,(type,name,material,mm)->{try{
+     if(chosen!=selectedSection[0]||!java.util.Arrays.equals(range,editableProfileRange(route,chosen)))throw new IllegalStateException("Abschnitt erneut auswählen.");
+     java.util.List<PipeLayout.Pipe> next=new java.util.ArrayList<>(fullCross.profilePipes());
+     int index=next.indexOf(conduit);
+     if(index<0)throw new IllegalStateException("Schutzrohr erneut auswählen.");
+     double diameter=mm/1000.0,inner=conduit.diameter-2*conduit.wall;
+     if(!Double.isFinite(diameter)||diameter<=0||diameter>inner+1e-9)throw new IllegalArgumentException("Kabel passt nicht in den Innendurchmesser.");
+     String id=conduit.utilityId;
+     if(id!=null&&id.startsWith("schutzrohr:"))for(PipeLayout.Pipe p:next)if(p!=conduit&&id.equals(p.utilityId))throw new IllegalArgumentException("Schutzrohr bereits belegt.");
+     if(id==null||!id.startsWith("schutzrohr:"))id="schutzrohr:"+java.util.UUID.randomUUID();
+     next.set(index,conduit.withUtilityId(id));
+     next.add(new PipeLayout.Pipe(name,conduit.offset,diameter,0,conduit.centerHeight()-diameter/2,0,0,true,conduit.soleId,id));
+     saveHeldProfile(chosen,fullCross,range,next);refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();
+    }catch(Exception ex){notice("Kabel einziehen: "+ex.getMessage());}}).openCables();
+   }
    void openConduit(int chosen,double[] range,double offset,double axisHeight){
     String[] groups={"PE-HD · SDR 11","PE-HD · SDR 17","PVC-U · Vollwand","PE-HD · Wellverbund (HEKAPLAST-R)","Sondermaß / manuell"};
     new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Kabelschutzrohr · Katalog").setItems(groups,(dialog,group)->{
@@ -2225,7 +2241,7 @@ public class MainActivity extends Activity {
       }catch(Exception ex){notice(ex.getMessage());}
      }).show()),
      new RadialMenu.Action("▤","Leitungs\nschutz",original.utilityId==null?null:()->editUtilityProtection(route,original.utilityId)),
-     new RadialMenu.Action("⇥","Kabel\neinziehen",null),
+     new RadialMenu.Action("⇥","Kabel\neinziehen",original.name.startsWith("Kabelschutzrohr")?()->profileUtilityPicker.insertConduitCable(chosen,range,original):null),
      new RadialMenu.Action("◎","Belegung",null));
     return;
    }
