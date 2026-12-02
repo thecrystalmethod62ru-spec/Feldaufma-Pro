@@ -760,7 +760,12 @@ public class MainActivity extends Activity {
    if(i>=route.vertices.size()||route.vertices.get(i-1)!=start||route.vertices.get(i)!=end)return;
    if(position.equals(start.point)||position.equals(end.point))return;
    double length=end.metres,first=Double.isFinite(length)&&length>0?length*fraction:Double.NaN;
-   route.vertices.add(i,new RouteSketch.Vertex(position,first));end.metres=Double.isFinite(first)?length-first:Double.NaN;
+   RouteSketch.Vertex inserted=new RouteSketch.Vertex(position,first);
+   inserted.measurementSource="BERECHNET";end.measurementSource="BERECHNET";
+   // The original AR measurement belongs to the unsplit segment, not either child.
+   // The complete original remains available in the route undo snapshot.
+   end.originalArMetres=Double.NaN;
+   route.vertices.add(i,inserted);end.metres=Double.isFinite(first)?length-first:Double.NaN;
    route.highlight=i;route.dragged=-1;if(route.changed!=null)route.changed.run();route.invalidate();
    notice(Double.isFinite(first)?"Punkt eingefügt – Teilmaße rechnerisch aufgeteilt, bitte prüfen.":"Punkt eingefügt – Abschnittsmaße fehlen.");
    route.post(()->{if(route.pointSelected!=null)route.pointSelected.select(i);});
