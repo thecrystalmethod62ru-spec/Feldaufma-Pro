@@ -240,7 +240,7 @@ public final class ArMeasureActivity extends Activity {
         status.setLines(3);status.setEllipsize(android.text.TextUtils.TruncateAt.END);
         status.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("Schließen",null).show());
         // Reserve identical status space for every tracking state; changing text must not resize the camera viewport.
-        root.addView(status,new LinearLayout.LayoutParams(-1,-2));
+        root.addView(status,new LinearLayout.LayoutParams(-1,dpAr(64)));
         LinearLayout workModes=new LinearLayout(this);
         tiefbauTab=arButton("Tiefbau","Tiefbau aktivieren",()->setArWorkMode(false),true);
         leitungenTab=arButton("Leitungen","Leitungen aktivieren",()->setArWorkMode(true),false);
@@ -601,7 +601,7 @@ public final class ArMeasureActivity extends Activity {
         measureInputButton=arButton("✎\nKontrollmaß","Kontrollmaß eingeben",()->contextMeasureInput(),false);
         bar.addView(measureInputButton,new LinearLayout.LayoutParams(0,dpAr(58),1));
         root.addView(bar);
-        captureLabel=new TextView(this);captureLabel.setText("Punkt setzen");captureLabel.setGravity(Gravity.CENTER);captureLabel.setTextColor(teal);captureLabel.setTextSize(12);root.addView(captureLabel);
+        captureLabel=new TextView(this);captureLabel.setText("Punkt setzen");captureLabel.setGravity(Gravity.CENTER);captureLabel.setTextColor(teal);captureLabel.setTextSize(12);root.addView(captureLabel,new LinearLayout.LayoutParams(-1,dpAr(22)));
         LinearLayout bottom=new LinearLayout(this);bottom.setPadding(dpAr(8),dpAr(3),dpAr(8),dpAr(6));
         Button take=arButton("Aufmaß übernehmen","Aufmaß übernehmen",()->{if(!draftBlocked)accept=true;else Toast.makeText(this,"Zuerst Registrierung bestätigen.",Toast.LENGTH_SHORT).show();},true);
         bottom.addView(take,new LinearLayout.LayoutParams(-1,dpAr(44)));root.addView(bottom);
@@ -612,7 +612,9 @@ public final class ArMeasureActivity extends Activity {
     private void restoreRouteDimensions(ArMeasure m){
         segmentWidths.clear();segmentWidths.addAll(m.routeWidths);
         segmentDepths.clear();segmentDepths.addAll(m.routeDepths);
-        routeWidth=m.nextRouteWidth;routeDepth=m.nextRouteDepth;
+        if(!m.points().isEmpty()||Double.isFinite(m.nextRouteWidth))routeWidth=m.nextRouteWidth;
+        if(!m.points().isEmpty()||m.nextRouteDepth>0)routeDepth=m.nextRouteDepth;
+        if(m.points().isEmpty()){m.nextRouteWidth=routeWidth;m.nextRouteDepth=routeDepth;}
     }
     private void applySelectedProfile(ArMeasure m,android.os.Bundle incoming){
         String raw=incoming.getString("ar_selected_profile");if(raw==null)return;
@@ -647,6 +649,7 @@ public final class ArMeasureActivity extends Activity {
         TextView value=new TextView(this);value.setText(initial);value.setTextColor(teal);value.setTextSize(15);value.setGravity(Gravity.CENTER);value.setMaxLines(1);value.setEllipsize(android.text.TextUtils.TruncateAt.END);
         col.addView(label);col.addView(value,new LinearLayout.LayoutParams(-1,-2));row.addView(col,new LinearLayout.LayoutParams(0,-2,1));return value;
     }
+    private static void updateArText(TextView view,String value){if(!android.text.TextUtils.equals(view.getText(),value))view.setText(value);}
     private int dpAr(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private Button arButton(String label,String description,Runnable action,boolean accent){
         Button b=new Button(this);b.setText(label);b.setContentDescription(description);b.setAllCaps(false);b.setTextSize(12);b.setTextColor(accent?teal:0xffeeeeee);b.setGravity(Gravity.CENTER);b.setPadding(dpAr(2),0,dpAr(2),0);
@@ -2896,7 +2899,7 @@ public final class ArMeasureActivity extends Activity {
                 background.draw(frame);
                 updateRenderQuality();
                 ArMeasure m=controller.measurement();
-                if(reset&&!pointDecisionPending){reset=false;constructionCaptureStep=0;nextConstructionState=ArConstructionState.State.UNKNOWN;nextConstructionHeight=0;segmentDepths.clear();routeDepth=0;segmentWidths.clear();routeWidth=Double.NaN;widthStep=0;widthFirst=null;diameterTarget=null;diameterFirst=null;rectangleSecond=null;rectangleMeasurement=false;objectDepthMeasurement=false;depthMeasurementDimensions=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
+                if(reset&&!pointDecisionPending){reset=false;constructionCaptureStep=0;nextConstructionState=ArConstructionState.State.UNKNOWN;nextConstructionHeight=0;segmentDepths.clear();segmentWidths.clear();widthStep=0;widthFirst=null;diameterTarget=null;diameterFirst=null;rectangleSecond=null;rectangleMeasurement=false;objectDepthMeasurement=false;depthMeasurementDimensions=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();m.nextRouteWidth=routeWidth;m.nextRouteDepth=routeDepth;guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
                 if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked&&!m.isInterrupted()){if(m.undo()){double previousWidth=routeWidth,previousDepth=routeDepth;restoreRouteDimensions(m);if(m.points().isEmpty()){if(!Double.isFinite(routeWidth)&&Double.isFinite(previousWidth))routeWidth=previousWidth;if(routeDepth<=0&&previousDepth>0)routeDepth=previousDepth;m.nextRouteWidth=routeWidth;m.nextRouteDepth=routeDepth;}}}}
                 boolean hitFailed=false;
                 if(capture){capture=false;if(constructionCaptureStep>0){hitFailed=!captureConstructionBoundary(frame,m,width/2f,height/2f);}else if(diameterTarget!=null&&!draftBlocked){
@@ -3330,9 +3333,9 @@ public final class ArMeasureActivity extends Activity {
                 final String captureHint=constructionCaptureStep==1?"Anfang erfassen":constructionCaptureStep==2?"Ende erfassen":diameterTarget!=null?(objectDepthMeasurement?"Höhenpunkt setzen":rectangleMeasurement?"Eckpunkt setzen":"Schachtrand setzen"):widthStep==1?"Linken Rand setzen":widthStep==2?"Rechten Rand setzen":draftBlocked?"Referenzpunkt setzen":guidedTrenchStep>=0&&guidedTrenchStep<4?TRENCH_STEPS[guidedTrenchStep]+" erfassen":pendingFitting!=null?"Verbindung setzen":coverTarget!=null?"Überdeckung messen":activeUtilityId!=null?"Leitungspunkt setzen":stakeTarget!=null?"Punkt erfassen":captureAtSole?"Sohlpunkt setzen":"GOK-Punkt setzen";
                 String signature=message+"|"+mode+"|"+totalText+"|"+lastText;
                 if(!signature.equals(previous)){previous=signature;runOnUiThread(()->{
-                    status.setText(displayMessage);modeLabel.setText(activeMode);lengthLabel.setText(activeTotal);segmentLabel.setText(activeLast);
-                    modePicker.setText(("Trasse".equals(activeMode)?"Trasse messen":activeMode)+" ▾");pointListButton.setText((draftBlocked?"Gespeichert: ":"Punkte: ")+pointCount+" · Liste");
-                    captureLabel.setText(captureHint);captureButton.setContentDescription(captureHint);
+                    updateArText(status,displayMessage);updateArText(modeLabel,activeMode);updateArText(lengthLabel,activeTotal);updateArText(segmentLabel,activeLast);
+                    updateArText(modePicker,("Trasse".equals(activeMode)?"Trasse messen":activeMode)+" ▾");updateArText(pointListButton,(draftBlocked?"Gespeichert: ":"Punkte: ")+pointCount+" · Liste");
+                    updateArText(captureLabel,captureHint);if(!android.text.TextUtils.equals(captureButton.getContentDescription(),captureHint))captureButton.setContentDescription(captureHint);
                     measureInputButton.setText("Registrierung".equals(activeMode)?"◎\nReferenz":"Grabenprofil".equals(activeMode)?"⊔\nGrabenprofil":"Leitung".equals(activeMode)||"Formstück".equals(activeMode)||"Überdeckung".equals(activeMode)?"═\nLeitung":"✎\nKontrollmaß");
                     int selected="Registrierung".equals(activeMode)?2:"Leitung".equals(activeMode)||"Formstück".equals(activeMode)?1:"Überdeckung".equals(activeMode)||"Absteckung".equals(activeMode)?3:0;
                     for(int i=0;i<arTabs.size();i++){Button tab=arTabs.get(i);tab.setTextColor(i==selected?teal:0xffeeeeee);tab.invalidate();}
