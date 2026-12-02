@@ -8268,7 +8268,6 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   if(!Double.isFinite(total)||!Double.isFinite(span)||span<=0)return;
   RouteSketch route=new RouteSketch(this,routeData());
   if(!route.vertices.isEmpty()){
-   if(fittingDraft!=null&&!fittingDraft.fittings().isEmpty()){notice("AR-Ergänzung mit Verbindungen noch nicht verfügbar.");return;}
    double metric=route.uniformMetresPerUnit();
    if(!Double.isFinite(metric)||metric<=0){notice("Einheitlichen Trassenmaßstab herstellen.");return;}
    final String before=route.encode(),project=activeProject;
@@ -8312,6 +8311,16 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
         }
         extensionLines.add(new org.json.JSONObject().put("id",line.id).put("kind",line.kind).put("name",line.name).put("catalogKey",line.catalogKey).put("points",points).put("raw",raw).put("scale",arScale).put("source","AR-Oberflächenmessung"));
        }catch(org.json.JSONException ex){throw new IllegalArgumentException("AR-Leitungsdaten ungültig",ex);}
+      }
+      final int firstFitting=merged.singleObjects.size();
+      if(fittingDraft!=null)for(ArMeasure.UtilityFitting fitting:fittingDraft.fittings()){
+       ArMeasure.Point p=fitting.position;double[] q=alignment.map(p.x,p.z);
+       RouteSketch.SingleObject object=new RouteSketch.SingleObject(new android.graphics.PointF((float)q[0],(float)q[1]),"AR · "+fitting.label+" · "+fitting.quality.name());
+       try{
+        object.arFitting=new org.json.JSONObject().put("id",fitting.id).put("lineId",fitting.lineId).put("catalogKey",fitting.catalogKey).put("quality",fitting.quality.name()).put("source",fitting.source).put("rawX",p.x).put("rawY",p.y).put("rawZ",p.z).put("originalSketchX",q[0]).put("originalSketchY",q[1]);
+        for(ArMeasure.UtilityLine line:fittingDraft.utilities())if(line.id.equals(fitting.lineId)){object.arFitting.put("originalUtilityCatalogKey",line.catalogKey);break;}
+       }catch(org.json.JSONException ex){throw new IllegalArgumentException("AR-Verbindungsdaten ungültig",ex);}
+       merged.singleObjects.add(object);
       }
       LinearLayout previewForm=page();
       final int oldCount=route.vertices.size();
@@ -8359,11 +8368,18 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
          for(int k=3;k<coords.length;k+=3)positions.add(transform.map(coords[k],coords[k+2]));
          java.util.ArrayList<double[]> objectPositions=new java.util.ArrayList<>();
          for(int k=0;k<arObjects.length;k+=3)objectPositions.add(transform.map(arObjects[k],arObjects[k+2]));
+         java.util.ArrayList<double[]> fittingPositions=new java.util.ArrayList<>();
+         for(int k=firstFitting;k<merged.singleObjects.size();k++){org.json.JSONObject f=merged.singleObjects.get(k).arFitting;fittingPositions.add(transform.map(f.optDouble("rawX"),f.optDouble("rawZ")));}
          java.util.ArrayList<org.json.JSONArray> linePositions=new java.util.ArrayList<>();
          for(org.json.JSONObject line:extensionLines){org.json.JSONArray raw=line.optJSONArray("raw"),points=new org.json.JSONArray();for(int k=0;k<raw.length();k++){org.json.JSONObject p=raw.optJSONObject(k);double[] q=transform.map(p.optDouble("x"),p.optDouble("z"));try{points.put(new org.json.JSONArray().put(q[0]).put(q[1]));}catch(org.json.JSONException ex){throw new IllegalArgumentException(ex);}}linePositions.add(points);}
          for(int k=0;k<extensionLines.size();k++)try{extensionLines.get(k).put("points",linePositions.get(k));}catch(org.json.JSONException ex){throw new IllegalArgumentException(ex);}
          for(int k=0;k<positions.size();k++){double[] p=positions.get(k);merged.vertices.get(oldCount+k).point.set((float)p[0],(float)p[1]);}
          for(int k=0;k<objectPositions.size();k++){double[] p=objectPositions.get(k);merged.singleObjects.get(oldObjects+k).point.set((float)p[0],(float)p[1]);}
+         for(int k=0;k<fittingPositions.size();k++){
+          double[] p=fittingPositions.get(k);RouteSketch.SingleObject object=merged.singleObjects.get(firstFitting+k);
+          object.point.set((float)p[0],(float)p[1]);
+          try{object.arFitting.put("originalSketchX",p[0]).put("originalSketchY",p[1]);}catch(org.json.JSONException ex){throw new IllegalArgumentException(ex);}
+         }
          valid[0]=true;angleLabel.setText("Drehwinkel: "+degrees+"°");preview.invalidate();
         }catch(IllegalArgumentException ex){valid[0]=false;angleLabel.setText("Drehwinkel: "+degrees+"° – außerhalb der Zeichenfläche");}
         if(confirmation[0]!=null)confirmation[0].getButton(-1).setEnabled(valid[0]);
