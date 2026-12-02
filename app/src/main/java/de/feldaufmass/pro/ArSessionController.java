@@ -368,13 +368,24 @@ final class ArSessionController implements AutoCloseable {
         clearWorkspaceAnchor();registration=next;measure.registrationConfirmed();recovering=false;recoveredSince=0;recoveryBaseline=null;
         return true;
     }
+    private HostCloudAnchorFuture cloudHostFuture;
+    private long cloudHostGeneration;
+    void cancelCloudHost(){
+        cloudHostGeneration++;
+        if(cloudHostFuture!=null){cloudHostFuture.cancel();cloudHostFuture=null;}
+    }
     interface CloudHostResult { void complete(String id, Pose originalPose, Anchor.CloudAnchorState state); }
     boolean hostWorkspaceAnchor(CloudHostResult callback){
-        if(callback==null||session==null||!resumed||!spatialReady()||registration!=null||workspaceAnchor==null||initialAnchorPose==null||!measure.hasObservations())return false;
+        if(cloudHostFuture!=null||callback==null||session==null||!resumed||!spatialReady()||registration!=null||workspaceAnchor==null||initialAnchorPose==null||!measure.hasObservations())return false;
         final Pose original=initialAnchorPose;
         final Anchor anchor=workspaceAnchor;
         try{
-            session.hostCloudAnchorAsync(anchor,365,(id,state)->callback.complete(id,original,state));
+            final long generation=++cloudHostGeneration;
+            cloudHostFuture=session.hostCloudAnchorAsync(anchor,365,(id,state)->{
+                if(generation!=cloudHostGeneration)return;
+                cloudHostFuture=null;
+                callback.complete(id,original,state);
+            });
             return true;
         }catch(RuntimeException e){return false;}
     }
@@ -404,7 +415,7 @@ final class ArSessionController implements AutoCloseable {
     void cancelCloudResolve(){
         if(cloudResolveFuture!=null){cloudResolveFuture.cancel();cloudResolveFuture=null;}
     }
-    void resetMeasurement(){cancelCloudResolve();clearWorkspaceAnchor();registration=null;measure.reset();recovering=false;recoveredSince=0;recoveryBaseline=null;}
+    void resetMeasurement(){cancelCloudHost();cancelCloudResolve();clearWorkspaceAnchor();registration=null;measure.reset();recovering=false;recoveredSince=0;recoveryBaseline=null;}
     ArMeasure measurement() { return measure; }
     @Override public void close() {
         pause();
