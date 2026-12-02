@@ -829,14 +829,22 @@ public final class ArMeasureActivity extends Activity {
     }
     private void objectDimensionsDialog(ArMeasure.Point point,ArMeasure.ObjectDimensions old){
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
+        android.widget.RadioGroup geometry=new android.widget.RadioGroup(this);geometry.setOrientation(LinearLayout.HORIZONTAL);
+        android.widget.RadioButton rectangular=new android.widget.RadioButton(this),round=new android.widget.RadioButton(this);
+        rectangular.setId(View.generateViewId());round.setId(View.generateViewId());rectangular.setText("Rechteckig");round.setText("Rund");geometry.addView(rectangular);geometry.addView(round);panel.addView(geometry);
         String[] labels={"Länge (m)","Breite (m)","Tiefe (m)","Drehwinkel (°)"};
         double[] values=old==null?new double[]{1,.4,0,0}:new double[]{old.length,old.width,old.depth,old.rotation};
-        EditText[] fields=new EditText[4];
-        for(int i=0;i<4;i++){TextView label=new TextView(this);label.setText(labels[i]);panel.addView(label);fields[i]=new EditText(this);fields[i].setSingleLine(true);fields[i].setInputType(8194|4096);fields[i].setText(String.format(Locale.GERMANY,"%.2f",values[i]));panel.addView(fields[i]);}
+        EditText[] fields=new EditText[4];TextView[] captions=new TextView[4];
+        for(int i=0;i<4;i++){captions[i]=new TextView(this);captions[i].setText(labels[i]);panel.addView(captions[i]);fields[i]=new EditText(this);fields[i].setSingleLine(true);fields[i].setInputType(8194|4096);fields[i].setText(String.format(java.util.Locale.GERMANY,"%.2f",values[i]));panel.addView(fields[i]);}
+        geometry.setOnCheckedChangeListener((g,id)->{
+            boolean circular=id==round.getId();captions[0].setText(circular?"Durchmesser (m)":labels[0]);
+            for(int i:new int[]{1,3}){captions[i].setVisibility(circular?View.GONE:View.VISIBLE);fields[i].setVisibility(circular?View.GONE:View.VISIBLE);}
+        });
+        geometry.check(old!=null&&old.round?round.getId():rectangular.getId());
         android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Objektmaße bearbeiten").setView(panel).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",null).create();
         dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
-            try{double[] a=new double[4];for(int i=0;i<4;i++)a[i]=Double.parseDouble(fields[i].getText().toString().replace(',','.'));
-                ArMeasure.ObjectDimensions dim=new ArMeasure.ObjectDimensions(a[0],a[1],a[2],a[3]);
+            try{boolean circular=geometry.getCheckedRadioButtonId()==round.getId();double[] a=new double[4];for(int i=0;i<4;i++){if(circular&&(i==1||i==3))continue;a[i]=Double.parseDouble(fields[i].getText().toString().replace(',','.'));}
+                ArMeasure.ObjectDimensions dim=new ArMeasure.ObjectDimensions(a[0],circular?a[0]:a[1],a[2],a[3],circular);
                 surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!current.isInterrupted()&&current.setObjectDimensions(point,dim))saveDraftIfChanged(current);});dialog.dismiss();
             }catch(IllegalArgumentException ex){Toast.makeText(this,"Bitte gültige Maße eingeben.",Toast.LENGTH_SHORT).show();}
         }));dialog.show();
