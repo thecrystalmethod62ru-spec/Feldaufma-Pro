@@ -93,14 +93,32 @@ final class ArSessionController implements AutoCloseable {
         }
     }
     private void addCheckAnchor(Pose hit){
-        if(workspaceAnchor==null||workspaceTrackingPaused()||registration!=null||checkAnchors.size()>=MAX_CHECK_ANCHORS)return;
+        if(workspaceAnchor==null||workspaceTrackingPaused()||registration!=null)return;
         Pose correction=workspaceCorrection();if(correction==null)return;
         Pose original=correction.inverse().compose(Pose.makeTranslation(hit.tx(),hit.ty(),hit.tz()));
-        Pose previous=checkAnchors.isEmpty()?initialAnchorPose:checkAnchors.get(checkAnchors.size()-1).original;
-        if(previous==null)return;
-        double dx=original.tx()-previous.tx(),dy=original.ty()-previous.ty(),dz=original.tz()-previous.tz();
-        if(dx*dx+dy*dy+dz*dz<ANCHOR_SPACING_M*ANCHOR_SPACING_M)return;
-        try{checkAnchors.add(new CheckAnchor(session.createAnchor(Pose.makeTranslation(hit.tx(),hit.ty(),hit.tz())),original));}catch(RuntimeException ignored){/* primary anchor remains valid */}
+        if(initialAnchorPose==null||distanceSquared(original,initialAnchorPose)<ANCHOR_SPACING_M*ANCHOR_SPACING_M)return;
+        for(java.util.Iterator<CheckAnchor> it=checkAnchors.iterator();it.hasNext();){
+            CheckAnchor check=it.next();
+            if(check.anchor.getTrackingState()==TrackingState.STOPPED){check.anchor.detach();it.remove();}
+            else if(distanceSquared(original,check.original)<ANCHOR_SPACING_M*ANCHOR_SPACING_M)return;
+        }
+        try{
+            Anchor next=session.createAnchor(Pose.makeTranslation(hit.tx(),hit.ty(),hit.tz()));
+            // Retain a bounded pool of nearby controls as the route grows.
+            if(checkAnchors.size()>=MAX_CHECK_ANCHORS){
+                int farthest=0;double distance=-1;
+                for(int i=0;i<checkAnchors.size();i++){
+                    double d=distanceSquared(original,checkAnchors.get(i).original);
+                    if(d>distance){distance=d;farthest=i;}
+                }
+                checkAnchors.remove(farthest).anchor.detach();
+            }
+            checkAnchors.add(new CheckAnchor(next,original));
+        }catch(RuntimeException ignored){/* primary anchor remains valid */}
+    }
+    private static double distanceSquared(Pose a,Pose b){
+        double dx=a.tx()-b.tx(),dy=a.ty()-b.ty(),dz=a.tz()-b.tz();
+        return dx*dx+dy*dy+dz*dz;
     }
     private void clearWorkspaceAnchor(){
         for(CheckAnchor check:checkAnchors)check.anchor.detach();
