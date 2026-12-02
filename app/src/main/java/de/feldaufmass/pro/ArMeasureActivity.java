@@ -770,8 +770,11 @@ public final class ArMeasureActivity extends Activity {
             if(from==ArMeasure.PointType.REFERENZPUNKT){String name=m.name(point,"R"+(selected+1));runOnUiThread(()->{if(active&&!draftBlocked&&!isFinishing())editReference(point,name);});return;}
             runOnUiThread(()->{
                 if(!active||isFinishing())return;
+                String[] actions={"Als Trassenpunkt festlegen","Als Hilfspunkt festlegen","Als Objektpunkt festlegen","Punkt löschen","Umbenennen","Abstand messen","Als Referenzpunkt speichern"};
+                if(from==ArMeasure.PointType.OBJEKTPUNKT){actions=java.util.Arrays.copyOf(actions,8);actions[7]="Objektmaße bearbeiten";}
                 new android.app.AlertDialog.Builder(this).setTitle("Punkt bearbeiten")
-                    .setItems(new String[]{"Als Trassenpunkt festlegen","Als Hilfspunkt festlegen","Als Objektpunkt festlegen","Punkt löschen","Umbenennen","Abstand messen","Als Referenzpunkt speichern"},(dialog,which)->{
+                    .setItems(actions,(dialog,which)->{
+                        if(which==7){objectDimensionsDialog(point,m.objectDimensions(point));return;}
                         if(!active)return;
                         if(which==5){chooseDistanceTarget(point);return;}
                         if(which==6){surface.queueEvent(()->controller.measurement().markReference(point));return;}
@@ -798,6 +801,20 @@ public final class ArMeasureActivity extends Activity {
                     }).setNegativeButton("Abbrechen",null).show();
             });
         });
+    }
+    private void objectDimensionsDialog(ArMeasure.Point point,ArMeasure.ObjectDimensions old){
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
+        String[] labels={"Länge (m)","Breite (m)","Tiefe (m)","Drehwinkel (°)"};
+        double[] values=old==null?new double[]{1,.4,0,0}:new double[]{old.length,old.width,old.depth,old.rotation};
+        EditText[] fields=new EditText[4];
+        for(int i=0;i<4;i++){TextView label=new TextView(this);label.setText(labels[i]);panel.addView(label);fields[i]=new EditText(this);fields[i].setSingleLine(true);fields[i].setInputType(8194|4096);fields[i].setText(String.format(Locale.GERMANY,"%.2f",values[i]));panel.addView(fields[i]);}
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Objektmaße bearbeiten").setView(panel).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
+            try{double[] a=new double[4];for(int i=0;i<4;i++)a[i]=Double.parseDouble(fields[i].getText().toString().replace(',','.'));
+                ArMeasure.ObjectDimensions dim=new ArMeasure.ObjectDimensions(a[0],a[1],a[2],a[3]);
+                surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!current.isInterrupted()&&current.setObjectDimensions(point,dim))saveDraftIfChanged(current);});dialog.dismiss();
+            }catch(IllegalArgumentException ex){Toast.makeText(this,"Bitte gültige Maße eingeben.",Toast.LENGTH_SHORT).show();}
+        }));dialog.show();
     }
     private void chooseDistanceTarget(ArMeasure.Point source){
         if(!active)return;
