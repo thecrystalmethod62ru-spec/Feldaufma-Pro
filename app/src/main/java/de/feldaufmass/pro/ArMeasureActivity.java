@@ -68,6 +68,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile float[] corridorProjected=new float[0];
     private volatile boolean showDepth=false;
     private volatile float[] depthProjected=new float[0];
+    private volatile String[] objectDimensionLabels=new String[0];
     private volatile float[] objectFootprints=new float[0], objectDepthFaces=new float[0];
     private volatile String[] routeDistances=new String[0];
     private volatile String routeDirection="";
@@ -170,6 +171,15 @@ public final class ArMeasureActivity extends Activity {
                 drawExtra(c,helperProjected,0xffeeb64e,"H",showHelpers);
                 if(!draftBlocked){
                     drawObjectFaces(c,objectFootprints);
+                    float[] fp=objectFootprints;String[] labels=objectDimensionLabels;
+                    for(int i=0;i+7<fp.length&&i/8<labels.length;i+=8){
+                        float x=(fp[i]+fp[i+4])*getWidth()/2,y=(fp[i+1]+fp[i+5])*getHeight()/2;
+                        if(!Float.isFinite(x)||!Float.isFinite(y))continue;
+                        String label=labels[i/8];paint.setTextSize(13*getResources().getDisplayMetrics().scaledDensity);
+                        float w=paint.measureText(label);paint.setStyle(android.graphics.Paint.Style.FILL);paint.setColor(0xdd101515);
+                        c.drawRoundRect(x-w/2-5,y+8,x+w/2+5,y+paint.getTextSize()+16,5,5,paint);
+                        paint.setColor(0xffffb547);c.drawText(label,x-w/2,y+paint.getTextSize()+10,paint);
+                    }
                     if(showDepth)drawObjectFaces(c,objectDepthFaces);
                 }
                 drawExtra(c,objectProjected,0xffffb547,"O",true);
@@ -1827,8 +1837,10 @@ public final class ArMeasureActivity extends Activity {
                 helperProjected=draftBlocked?new float[0]:project(frame,m,m.helpers());
                 objectProjected=draftBlocked?new float[0]:project(frame,m,m.objects());
                 java.util.ArrayList<ArMeasure.Point> footprints=new java.util.ArrayList<>(),faces=new java.util.ArrayList<>();
+                java.util.ArrayList<String> dimensionLabels=new java.util.ArrayList<>();
                 if(!draftBlocked)for(ArMeasure.Point center:m.objects()){
                     ArMeasure.ObjectDimensions dim=m.objectDimensions(center);if(dim==null)continue;
+                    dimensionLabels.add(String.format(java.util.Locale.GERMANY,showDepth?"%.2f × %.2f m · T %.2f m":"%.2f × %.2f m",dim.length,dim.width,dim.depth));
                     double angle=Math.toRadians(dim.rotation),cs=Math.cos(angle),sn=Math.sin(angle);
                     ArMeasure.Point[] top=new ArMeasure.Point[4],bottom=new ArMeasure.Point[4];
                     for(int j=0;j<4;j++){
@@ -1841,6 +1853,7 @@ public final class ArMeasureActivity extends Activity {
                         java.util.Collections.addAll(faces,bottom);
                     }
                 }
+                objectDimensionLabels=dimensionLabels.toArray(new String[0]);
                 objectFootprints=projectPoints(frame,m,footprints,false,true);
                 objectDepthFaces=projectPoints(frame,m,faces,false,true);
                 referenceProjected=draftBlocked?new float[0]:project(frame,m,m.references());
