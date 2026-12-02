@@ -235,6 +235,7 @@ final class ProfilePageLayout {
   profileCatalog=new LinearLayout(context);profileCatalog.setOrientation(LinearLayout.VERTICAL);profileCatalog.setPadding(dp(4),dp(3),dp(4),dp(3));profileCatalog.setBackgroundColor(Color.TRANSPARENT);profileCatalog.setVisibility(View.GONE);profileWork.addView(profileCatalog,new LinearLayout.LayoutParams(dp(140),-1));
   profileCenter=new LinearLayout(context);profileCenter.setOrientation(LinearLayout.VERTICAL);profileWork.addView(profileCenter,new LinearLayout.LayoutParams(-1,0,3));
   fullCross=new PipeLayoutView(context);
+  fullCross.enableViewport();
   crossFrame=new android.widget.FrameLayout(context);
   profileCenter.addView(crossFrame,new LinearLayout.LayoutParams(-1,0,1));
   crossFrame.addView(fullCross,new android.widget.FrameLayout.LayoutParams(-1,-1));
