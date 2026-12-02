@@ -990,7 +990,7 @@ public class MainActivity extends Activity {
     ed.putString("segments",surfaces.toString()).putString(PipeLayoutStore.SECTION_KEY,profiles.toString());
   return surfaces;
  }
- boolean saveArRouteWithProfiles(RouteSketch route,int first,double[] widths,double[] depths,String plannedProfile,double[] left,double[] right){
+ boolean saveArRouteWithProfiles(RouteSketch route,int first,double[] widths,double[] depths,String plannedProfile,double[] left,double[] right,String[] arSurfaces){
   try{
    JSONArray rows=new JSONArray();
    JSONArray metric=new JSONArray(getPreferences(0).getString("metricWidthSections","[]"));
@@ -1011,7 +1011,9 @@ public class MainActivity extends Activity {
        double l=left[k],r=right[k];
        if(!Double.isFinite(l)||!Double.isFinite(r)||l<0||r<0)throw new IllegalArgumentException("Ungültiger AR-Nachschnitt");
        for(int n=0;n<metric.length();n++){JSONObject old=metric.getJSONObject(n);if(old.getDouble("from")<end-1e-8&&old.getDouble("to")>station+1e-8)throw new IllegalArgumentException("Breitenabschnitt überschneidet AR-Abschnitt");}
-       metric.put(new JSONObject().put("from",station).put("to",end).put("width",w).put("left",l).put("right",r));
+       JSONObject measured=new JSONObject().put("from",station).put("to",end).put("width",w).put("left",l).put("right",r);
+       if(arSurfaces!=null&&k<arSurfaces.length&&java.util.Arrays.asList("Asphalt","Pflaster","Rasen","Unbekannt").contains(arSurfaces[k]))measured.put("surface",arSurfaces[k]);
+       metric.put(measured);
       }
      }
     }
@@ -4890,7 +4892,14 @@ public class MainActivity extends Activity {
     double cutLeft=widths[1],cutRight=widths[2];for(int j=0;j<widthSections.length();j++){org.json.JSONObject o=widthSections.optJSONObject(j);if(o!=null&&mid>=o.optDouble("from",Double.NaN)&&mid<o.optDouble("to",Double.NaN)){if(o.has("left"))cutLeft=o.optDouble("left",Double.NaN);if(o.has("right"))cutRight=o.optDouble("right",Double.NaN);}}
     if(Double.isFinite(cutLeft)&&cutLeft>=0&&Double.isFinite(cutRight)&&cutRight>=0){nachschnittLeft+=(to-from)*cutLeft;nachschnittRight+=(to-from)*cutRight;nachschnittArea+=(to-from)*(cutLeft+cutRight);}else missingCuts=true;
     String surface=null;int matches=0;
-    for(int j=0;j<surfaces.length();j++){org.json.JSONObject o=surfaces.optJSONObject(j);if(o==null)continue;
+    for(int j=0;j<widthSections.length();j++){
+     JSONObject measured=widthSections.optJSONObject(j);
+     if(measured!=null&&mid>=measured.optDouble("from",Double.NaN)&&mid<measured.optDouble("to",Double.NaN)&&measured.has("surface")){
+      String name=measured.optString("surface","").trim();
+      if(!name.isEmpty()&&!"Unbekannt".equals(name)){surface=name;matches=1;}
+     }
+    }
+    if(matches==0)for(int j=0;j<surfaces.length();j++){org.json.JSONObject o=surfaces.optJSONObject(j);if(o==null)continue;
      double lo=o.optDouble("from",Double.NaN),hi=o.optDouble("to",Double.NaN);String name=o.optString("surface","").trim();
      if(Double.isFinite(lo)&&Double.isFinite(hi)&&lo>=0&&hi<=total&&lo<=mid&&mid<hi&&!name.isEmpty()){surface=name;matches++;}
     }
@@ -4903,7 +4912,14 @@ public class MainActivity extends Activity {
    else result.append("\\nNachschnitt-Zusatzfläche: unvollständig bemaßt (links/rechts).");
    if(!missingCuts&&unmeasured==0)result.append(String.format(java.util.Locale.GERMANY,"\\nRechnerische Gesamtfläche inkl. Nachschnitt: %.2f m²",area+nachschnittArea));
    else result.append("\\nGesamtfläche: nicht vollständig berechenbar (fehlende Maße).");
-   for(java.util.Map.Entry<String,Double> item:bySurface.entrySet()){result.append(String.format(java.util.Locale.GERMANY,"\\n%s · Graben: %.2f m²",item.getKey(),item.getValue()));Double cut=cutsBySurface.get(item.getKey());if(cut!=null)result.append(String.format(java.util.Locale.GERMANY," · Nachschnitt: %.2f m²",cut));}
+   for(java.util.Map.Entry<String,Double> item:bySurface.entrySet()){
+    String name=item.getKey();double base=item.getValue();Double cut=cutsBySurface.get(name);
+    result.append(String.format(java.util.Locale.GERMANY,"\\n%s · Graben: %.2f m²",name,base));
+    if(cut!=null){
+     String label=name.toLowerCase(java.util.Locale.ROOT).contains("pflaster")?"Mehrbreite":"Asphalt".equalsIgnoreCase(name)?"Nachschnitt":"Mehrfläche";
+     result.append(String.format(java.util.Locale.GERMANY," · %s: %.2f m² · Gesamt: %.2f m²",label,cut,base+cut));
+    }
+   }
    if(unknownSurface>0)result.append(String.format(java.util.Locale.GERMANY,"\\nOberfläche unklar / nicht zugeordnet: %.2f m²",unknownSurface));
    if(unmeasured>0)result.append(String.format(java.util.Locale.GERMANY,"\\nNicht bemaßte Länge: %.2f m",unmeasured));
    if(surfaceConflicts>0)result.append("\\nWarnung: überlappende Oberflächenzuordnungen.");
@@ -8667,7 +8683,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dd,ww)->{
         if(!java.util.Objects.equals(project,activeProject)||!before.equals(new RouteSketch(this,routeData()).encode())){notice("Projekt oder Trasse wurde geändert.");return;}
         for(org.json.JSONObject line:extensionLines)merged.addArUtilitySketch(line);
-        if(saveArRouteWithProfiles(merged,oldCount,arWidths,arDepths,data.getStringExtra("ar_planning_profile"),data.getDoubleArrayExtra("ar_cut_left_values"),data.getDoubleArrayExtra("ar_cut_right_values"))){refreshRoute();notice("AR-Trasse ergänzt.");}
+        if(saveArRouteWithProfiles(merged,oldCount,arWidths,arDepths,data.getStringExtra("ar_planning_profile"),data.getDoubleArrayExtra("ar_cut_left_values"),data.getDoubleArrayExtra("ar_cut_right_values"),data.getStringArrayExtra("ar_surface_values"))){refreshRoute();notice("AR-Trasse ergänzt.");}
        }).show();
      }catch(IllegalArgumentException ex){notice("AR-Ergänzung nicht möglich: "+ex.getMessage());}
     }).show();
@@ -8731,7 +8747,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->{
     if(!java.util.Objects.equals(importProject,activeProject)){notice("Projekt wurde gewechselt.");return;}
     if(!original.equals(new RouteSketch(this,routeData()).encode())){notice("Trasse wurde geändert.");return;}
-    if(saveArRouteWithProfiles(route,1,arWidths,arDepths,data.getStringExtra("ar_planning_profile"),data.getDoubleArrayExtra("ar_cut_left_values"),data.getDoubleArrayExtra("ar_cut_right_values"))){refreshRoute();notice("AR-Trasse übernommen.");}
+    if(saveArRouteWithProfiles(route,1,arWidths,arDepths,data.getStringExtra("ar_planning_profile"),data.getDoubleArrayExtra("ar_cut_left_values"),data.getDoubleArrayExtra("ar_cut_right_values"),data.getStringArrayExtra("ar_surface_values"))){refreshRoute();notice("AR-Trasse übernommen.");}
    }).show();
  }
  @Override protected void onActivityResult(int request,int result,android.content.Intent data){super.onActivityResult(request,result,data);
