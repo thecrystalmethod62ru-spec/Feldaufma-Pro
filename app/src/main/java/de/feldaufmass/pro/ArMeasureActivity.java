@@ -556,10 +556,22 @@ public final class ArMeasureActivity extends Activity {
     private void showArLayers(){
         String[] labels={"Graben / Trasse","Kabel","Rohre","Verbindungen","Maße","Grabenverfüllung","Oberflächen / Oberbau"};
         boolean[] checked={showRoutePoints,showCableLayer,showPipeLayer,showFittingLayer,showDimensionLayer,showFillLayer,showSurfaceLayer};
-        new android.app.AlertDialog.Builder(this).setTitle("Ebenen")
-            .setMultiChoiceItems(labels,checked,(dialog,index,value)->checked[index]=value)
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),dpAr(8));
+        for(int i=0;i<labels.length;i++){
+            final int index=i;
+            android.widget.CheckBox box=new android.widget.CheckBox(this);box.setText(labels[i]);box.setChecked(checked[i]);box.setOnCheckedChangeListener((v,value)->checked[index]=value);panel.addView(box);
+        }
+        TextView opacityLabel=new TextView(this);opacityLabel.setText("Deckkraft Verfüllung: "+fillOpacity+" %");panel.addView(opacityLabel);
+        android.widget.SeekBar opacity=new android.widget.SeekBar(this);opacity.setMax(90);opacity.setProgress(fillOpacity-10);panel.addView(opacity);
+        opacity.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(android.widget.SeekBar bar,int progress,boolean user){opacityLabel.setText("Deckkraft Verfüllung: "+(progress+10)+" %");}
+            public void onStartTrackingTouch(android.widget.SeekBar bar){}
+            public void onStopTrackingTouch(android.widget.SeekBar bar){}
+        });
+        android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
+        new android.app.AlertDialog.Builder(this).setTitle("Ebenen").setView(scroll)
             .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dialog,which)->{
-                showRoutePoints=checked[0];showCableLayer=checked[1];showPipeLayer=checked[2];showFittingLayer=checked[3];showDimensionLayer=checked[4];showFillLayer=checked[5];showSurfaceLayer=checked[6];markerOverlay.invalidate();
+                showRoutePoints=checked[0];showCableLayer=checked[1];showPipeLayer=checked[2];showFittingLayer=checked[3];showDimensionLayer=checked[4];showFillLayer=checked[5];showSurfaceLayer=checked[6];fillOpacity=opacity.getProgress()+10;markerOverlay.invalidate();
             }).show();
     }
     private void showModePicker(){
