@@ -1168,7 +1168,7 @@ public final class ArMeasureActivity extends Activity {
             String kind=w==0?"Rohr":"Kabel";
             java.util.ArrayList<String> labels=new java.util.ArrayList<>(),keys=new java.util.ArrayList<>();
             if(w==0)for(PipeCatalog.Entry e:PipeCatalog.entries()){labels.add(e.label());keys.add(e.key());}
-            else for(CableCatalog.Entry e:CableCatalog.entries()){labels.add(e.label());keys.add(e.key());}
+            else for(CableCatalog.Entry e:CableCatalog.selectableEntries()){labels.add(e.label());keys.add(e.key());}
             new android.app.AlertDialog.Builder(this).setTitle(kind+" auswählen").setItems(labels.toArray(new String[0]),(a,index)->{
                 if(!active||draftBlocked)return;
                 surface.queueEvent(()->{
