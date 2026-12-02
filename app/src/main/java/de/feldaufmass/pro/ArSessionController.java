@@ -63,6 +63,13 @@ final class ArSessionController implements AutoCloseable {
         session.setCameraTextureName(texture);
         session.setDisplayGeometry(rotation,width,height);
         Frame frame = session.update();
+        // An empty measurement must not be held hostage by a stale anchor.
+        // Keep registered frames and any real observations intact.
+        if(!measure.hasObservations()&&registration==null&&!measure.isInterrupted()
+                &&(recovering||workspaceTrackingPaused())){
+            clearWorkspaceAnchor();
+            recovering=false;recoveredSince=0;recoveryBaseline=null;
+        }
         // PAUSED can recover within this session. observe() already rejects those frames.
         if (frame.getCamera().getTrackingState()==TrackingState.STOPPED
                 && measure.hasObservations()) measure.trackingLost();
