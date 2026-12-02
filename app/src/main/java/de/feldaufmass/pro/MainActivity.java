@@ -990,9 +990,10 @@ public class MainActivity extends Activity {
     ed.putString("segments",surfaces.toString()).putString(PipeLayoutStore.SECTION_KEY,profiles.toString());
   return surfaces;
  }
- boolean saveArRouteWithProfiles(RouteSketch route,int first,double[] widths,double[] depths,String plannedProfile){
+ boolean saveArRouteWithProfiles(RouteSketch route,int first,double[] widths,double[] depths,String plannedProfile,double[] left,double[] right){
   try{
    JSONArray rows=new JSONArray();
+   JSONArray metric=new JSONArray(getPreferences(0).getString("metricWidthSections","[]"));
    double station=0;
    for(int j=1;j<route.vertices.size();j++){
     double end=station+route.vertices.get(j).metres;
@@ -1006,12 +1007,18 @@ public class MainActivity extends Activity {
        throw new IllegalArgumentException("AR-Maße weichen vom Sohlenprofil ab.");
       row.put("from",station).put("to",end).put("width",w).put("depth",h);
       FillSectionCodec.reconcileGeometry(row);rows.put(row);
+      if(left!=null&&right!=null&&k<left.length&&k<right.length){
+       double l=left[k],r=right[k];
+       if(!Double.isFinite(l)||!Double.isFinite(r)||l<0||r<0)throw new IllegalArgumentException("Ungültiger AR-Nachschnitt");
+       for(int n=0;n<metric.length();n++){JSONObject old=metric.getJSONObject(n);if(old.getDouble("from")<end-1e-8&&old.getDouble("to")>station+1e-8)throw new IllegalArgumentException("Breitenabschnitt überschneidet AR-Abschnitt");}
+       metric.put(new JSONObject().put("from",station).put("to",end).put("width",w).put("left",l).put("right",r));
+      }
      }
     }
     station=end;
    }
    RouteEditHistory history=loadRouteHistory(routeData());history.record(route.encode());
-   return persistRouteHistory(history,getPreferences(0).edit(),rows);
+   return persistRouteHistory(history,getPreferences(0).edit().putString("metricWidthSections",metric.toString()),rows);
   }catch(Exception e){notice("AR-Import nicht möglich: "+e.getMessage());return false;}
  }
  boolean persistRouteHistory(RouteEditHistory history,SharedPreferences.Editor ed){return persistRouteHistory(history,ed,null);}
@@ -8658,7 +8665,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dd,ww)->{
         if(!java.util.Objects.equals(project,activeProject)||!before.equals(new RouteSketch(this,routeData()).encode())){notice("Projekt oder Trasse wurde geändert.");return;}
         for(org.json.JSONObject line:extensionLines)merged.addArUtilitySketch(line);
-        if(saveArRouteWithProfiles(merged,oldCount,arWidths,arDepths,data.getStringExtra("ar_planning_profile"))){refreshRoute();notice("AR-Trasse ergänzt.");}
+        if(saveArRouteWithProfiles(merged,oldCount,arWidths,arDepths,data.getStringExtra("ar_planning_profile"),data.getDoubleArrayExtra("ar_cut_left_values"),data.getDoubleArrayExtra("ar_cut_right_values"))){refreshRoute();notice("AR-Trasse ergänzt.");}
        }).show();
      }catch(IllegalArgumentException ex){notice("AR-Ergänzung nicht möglich: "+ex.getMessage());}
     }).show();
@@ -8722,7 +8729,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->{
     if(!java.util.Objects.equals(importProject,activeProject)){notice("Projekt wurde gewechselt.");return;}
     if(!original.equals(new RouteSketch(this,routeData()).encode())){notice("Trasse wurde geändert.");return;}
-    if(saveArRouteWithProfiles(route,1,arWidths,arDepths,data.getStringExtra("ar_planning_profile"))){refreshRoute();notice("AR-Trasse übernommen.");}
+    if(saveArRouteWithProfiles(route,1,arWidths,arDepths,data.getStringExtra("ar_planning_profile"),data.getDoubleArrayExtra("ar_cut_left_values"),data.getDoubleArrayExtra("ar_cut_right_values"))){refreshRoute();notice("AR-Trasse übernommen.");}
    }).show();
  }
  @Override protected void onActivityResult(int request,int result,android.content.Intent data){super.onActivityResult(request,result,data);
