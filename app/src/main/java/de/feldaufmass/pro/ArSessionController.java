@@ -62,6 +62,7 @@ final class ArSessionController implements AutoCloseable {
                 && measure.hasObservations()) measure.trackingLost();
         if(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()==TrackingState.STOPPED&&measure.hasObservations())measure.trackingLost();
         updateAnchorConsistency();
+        updateAnchorRange(frame);
         updateCameraMotion(frame);
         updateAim(frame,width/2f,height/2f);
         return frame;
@@ -78,6 +79,18 @@ final class ArSessionController implements AutoCloseable {
     }
     private final java.util.List<CheckAnchor> checkAnchors=new java.util.ArrayList<>();
     private boolean anchorDisagreement;
+    private double nearestAnchorDistance=Double.NaN;
+    double nearestAnchorDistance(){return nearestAnchorDistance;}
+    boolean anchorRangeWarning(){return Double.isFinite(nearestAnchorDistance)&&nearestAnchorDistance>5.0;}
+    boolean anchorRangeExceeded(){return Double.isFinite(nearestAnchorDistance)&&nearestAnchorDistance>8.0;}
+    private void updateAnchorRange(Frame frame){
+        nearestAnchorDistance=Double.NaN;
+        if(workspaceAnchor==null||frame.getCamera().getTrackingState()!=TrackingState.TRACKING)return;
+        Pose camera=frame.getCamera().getPose();double best=Double.POSITIVE_INFINITY;
+        if(workspaceAnchor.getTrackingState()==TrackingState.TRACKING)best=distanceSquared(camera,workspaceAnchor.getPose());
+        for(CheckAnchor check:checkAnchors)if(check.anchor.getTrackingState()==TrackingState.TRACKING)best=Math.min(best,distanceSquared(camera,check.anchor.getPose()));
+        if(Double.isFinite(best))nearestAnchorDistance=Math.sqrt(best);
+    }
     boolean workspaceTrackingPaused(){return anchorDisagreement||(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()!=TrackingState.TRACKING);}
     boolean anchorDisagreement(){return anchorDisagreement;}
     private void updateAnchorConsistency(){
@@ -122,7 +135,7 @@ final class ArSessionController implements AutoCloseable {
     }
     private void clearWorkspaceAnchor(){
         for(CheckAnchor check:checkAnchors)check.anchor.detach();
-        checkAnchors.clear();anchorDisagreement=false;aimSamples.clear();resetMotion();
+        checkAnchors.clear();anchorDisagreement=false;nearestAnchorDistance=Double.NaN;aimSamples.clear();resetMotion();
         if(workspaceAnchor!=null)workspaceAnchor.detach();
         workspaceAnchor=null;initialAnchorPose=null;lastWorkspaceCorrection=null;
     }
