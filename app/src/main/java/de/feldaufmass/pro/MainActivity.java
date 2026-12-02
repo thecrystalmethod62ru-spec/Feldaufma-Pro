@@ -8275,6 +8275,8 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    for(int k=0;k<xyz.length;k++)coords[k]=xyz[k];
    final double arScale=scale;
    final String[] names=arNames;
+   final double[] extensionObjects=arObjects;
+   final ArMeasure extensionDraft=fittingDraft;
    EditText angle=new EditText(this);angle.setSingleLine(true);angle.setInputType(8194|4096);angle.setText("0");
    new android.app.AlertDialog.Builder(this).setTitle("AR-Trasse ergänzen")
     .setMessage("Anschluss am letzten Trassenpunkt. Drehwinkel in Grad eingeben (0 = AR-Ausrichtung).")
@@ -8295,12 +8297,12 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
       }
       final java.util.ArrayList<org.json.JSONObject> extensionLines=new java.util.ArrayList<>();
       final int oldObjects=merged.singleObjects.size();
-      for(int k=0;k<arObjects.length;k+=3){
-       double[] p=alignment.map(arObjects[k],arObjects[k+2]);
+      for(int k=0;k<extensionObjects.length;k+=3){
+       double[] p=alignment.map(extensionObjects[k],extensionObjects[k+2]);
        String name=arObjectNames!=null&&k/3<arObjectNames.length&&arObjectNames[k/3]!=null&&!arObjectNames[k/3].trim().isEmpty()?arObjectNames[k/3]:"Objektpunkt "+(k/3+1);
        merged.singleObjects.add(new RouteSketch.SingleObject(new android.graphics.PointF((float)p[0],(float)p[1]),name));
       }
-      if(fittingDraft!=null)for(ArMeasure.UtilityLine line:fittingDraft.utilities()){
+      if(extensionDraft!=null)for(ArMeasure.UtilityLine line:extensionDraft.utilities()){
        if(line.vertices.size()<2)continue;
        try{
         org.json.JSONArray points=new org.json.JSONArray(),raw=new org.json.JSONArray();
@@ -8313,12 +8315,12 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        }catch(org.json.JSONException ex){throw new IllegalArgumentException("AR-Leitungsdaten ungültig",ex);}
       }
       final int firstFitting=merged.singleObjects.size();
-      if(fittingDraft!=null)for(ArMeasure.UtilityFitting fitting:fittingDraft.fittings()){
+      if(extensionDraft!=null)for(ArMeasure.UtilityFitting fitting:extensionDraft.fittings()){
        ArMeasure.Point p=fitting.position;double[] q=alignment.map(p.x,p.z);
        RouteSketch.SingleObject object=new RouteSketch.SingleObject(new android.graphics.PointF((float)q[0],(float)q[1]),"AR · "+fitting.label+" · "+fitting.quality.name());
        try{
         object.arFitting=new org.json.JSONObject().put("id",fitting.id).put("lineId",fitting.lineId).put("catalogKey",fitting.catalogKey).put("quality",fitting.quality.name()).put("source",fitting.source).put("rawX",p.x).put("rawY",p.y).put("rawZ",p.z).put("originalSketchX",q[0]).put("originalSketchY",q[1]);
-        for(ArMeasure.UtilityLine line:fittingDraft.utilities())if(line.id.equals(fitting.lineId)){object.arFitting.put("originalUtilityCatalogKey",line.catalogKey);break;}
+        for(ArMeasure.UtilityLine line:extensionDraft.utilities())if(line.id.equals(fitting.lineId)){object.arFitting.put("originalUtilityCatalogKey",line.catalogKey);break;}
        }catch(org.json.JSONException ex){throw new IllegalArgumentException("AR-Verbindungsdaten ungültig",ex);}
        merged.singleObjects.add(object);
       }
@@ -8383,7 +8385,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
          java.util.ArrayList<double[]> positions=new java.util.ArrayList<>();
          for(int k=3;k<coords.length;k+=3)positions.add(transform.map(coords[k],coords[k+2]));
          java.util.ArrayList<double[]> objectPositions=new java.util.ArrayList<>();
-         for(int k=0;k<arObjects.length;k+=3)objectPositions.add(transform.map(arObjects[k],arObjects[k+2]));
+         for(int k=0;k<extensionObjects.length;k+=3)objectPositions.add(transform.map(extensionObjects[k],extensionObjects[k+2]));
          java.util.ArrayList<double[]> fittingPositions=new java.util.ArrayList<>();
          for(int k=firstFitting;k<merged.singleObjects.size();k++){org.json.JSONObject f=merged.singleObjects.get(k).arFitting;fittingPositions.add(transform.map(f.optDouble("rawX"),f.optDouble("rawZ")));}
          java.util.ArrayList<org.json.JSONArray> linePositions=new java.util.ArrayList<>();
