@@ -8294,7 +8294,30 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        if(names!=null&&k/3<names.length&&names[k/3]!=null)vertex.name=names[k/3];
        merged.vertices.add(vertex);
       }
-      new android.app.AlertDialog.Builder(this).setTitle("AR-Ergänzung prüfen")
+      LinearLayout previewForm=page();
+      final int oldCount=route.vertices.size();
+      android.view.View preview=new android.view.View(this){
+       final android.graphics.Paint pen=new android.graphics.Paint(3);
+       @Override protected void onDraw(android.graphics.Canvas canvas){
+        super.onDraw(canvas);canvas.drawColor(0xff000000);
+        float side=Math.min(getWidth(),getHeight())*.86f,ox=(getWidth()-side)/2,oy=(getHeight()-side)/2;
+        pen.setStrokeWidth(2*getResources().getDisplayMetrics().density);
+        for(int j=1;j<merged.vertices.size();j++){
+         android.graphics.PointF a=merged.vertices.get(j-1).point,b=merged.vertices.get(j).point;
+         pen.setColor(j<oldCount?0xffa0a0a0:0xff20b9b5);
+         canvas.drawLine(ox+a.x*side,oy+a.y*side,ox+b.x*side,oy+b.y*side,pen);
+        }
+        for(int j=0;j<merged.vertices.size();j++){
+         android.graphics.PointF p=merged.vertices.get(j).point;
+         pen.setColor(j>=oldCount-1?0xff20b9b5:0xffa0a0a0);
+         canvas.drawCircle(ox+p.x*side,oy+p.y*side,j==oldCount-1?6:3,pen);
+        }
+       }
+      };
+      preview.setContentDescription("Trassenvorschau: Bestand grau, AR-Ergänzung türkis");
+      previewForm.addView(preview,new LinearLayout.LayoutParams(-1,(int)(240*getResources().getDisplayMetrics().density)));
+      TextView legend=new TextView(this);legend.setText("Grau: Bestand · Türkis: AR-Ergänzung");previewForm.addView(legend);
+      new android.app.AlertDialog.Builder(this).setTitle("AR-Ergänzung prüfen").setView(previewForm)
        .setMessage(String.format(java.util.Locale.GERMANY,"Neue Abschnitte: %d · Gesamtlänge: %.3f m",coords.length/3-1,merged.measuredLength()))
        .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dd,ww)->{
         if(!java.util.Objects.equals(project,activeProject)||!before.equals(new RouteSketch(this,routeData()).encode())){notice("Projekt oder Trasse wurde geändert.");return;}
