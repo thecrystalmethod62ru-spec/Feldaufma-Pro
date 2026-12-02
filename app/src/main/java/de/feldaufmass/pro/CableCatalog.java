@@ -29,8 +29,12 @@ final class CableCatalog {
   double[] elmatDiameters={24,25,28.1,29.5,35,39,43,46,51,56};
   for(int i=0;i<elmatSizes.length;i++)
    result.add(new Entry("Stromkabel","NAYY-J "+elmatSizes[i]+" mm²","1 kV","ELMAT",elmatDiameters[i]));
-  for(String size:new String[]{"3x1,5","3x2,5","5x2,5","5x4","5x6","5x10","5x16"})
-   result.add(new Entry("Stromkabel","NYY-J "+size+" mm²"));
+  // Nominal approximate outside diameters: Norbert Kordes NYY product table.
+  // https://www.norbertkordes.de/de/produkte/starkstromkabel/1kv-kabel/nyy/
+  String[] nyySizes={"3x1,5","3x2,5","5x2,5","5x4","5x6","5x10","5x16"};
+  double[] nyyDiameters={11.7,12.5,14.3,16.9,18.2,20.7,23.0};
+  for(int i=0;i<nyySizes.length;i++)
+   result.add(new Entry("Stromkabel","NYY-J "+nyySizes[i]+" mm²","1 kV","",nyyDiameters[i]));
   for(String size:new String[]{"12","24","48","96","144"})
    result.add(new Entry("Glasfaser",size+" Fasern"));
   for(String voltage:new String[]{"10 kV","20 kV","30 kV","110 kV"})
