@@ -776,11 +776,20 @@ public class MainActivity extends Activity {
   EditText metres=new EditText(this);
   metres.setSingleLine(true);metres.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789,."));
   metres.setHint("Länge in m");
-  double old=route.vertices.get(i).metres;
+  final RouteSketch.Vertex target=route.vertices.get(i);
+  final double original=target.originalArMetres;
+  final double[] bluetoothValue={Double.NaN};
+  final boolean[] restoreAr={false};
+  double old=target.metres;
   if(Double.isFinite(old))metres.setText(String.valueOf(old).replace('.',','));
   LinearLayout measureForm=page();measureForm.addView(metres);
+  if(Double.isFinite(original)&&original>0){
+   TextView info=new TextView(this);info.setText(String.format(java.util.Locale.GERMANY,"AR-Original: %.3f m\nAktuelle Quelle: %s",original,"AR".equals(target.measurementSource)?"AR":"BLUETOOTH".equals(target.measurementSource)?"Bluetooth":"Manuell"));measureForm.addView(info);
+   Button restore=new Button(this);restore.setAllCaps(false);restore.setText("AR-Original wiederherstellen");measureForm.addView(restore);
+   restore.setOnClickListener(v->{restoreAr[0]=true;bluetoothValue[0]=Double.NaN;metres.setText(java.math.BigDecimal.valueOf(original).stripTrailingZeros().toPlainString().replace('.',','));});
+  }
   Button bluetooth=new Button(this);bluetooth.setAllCaps(false);bluetooth.setText("Bluetooth-Messwert (Test)");measureForm.addView(bluetooth);
-  bluetooth.setOnClickListener(v->openBleMeasure(value->metres.setText(java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString().replace('.',','))));
+  bluetooth.setOnClickListener(v->openBleMeasure(value->{if(!Double.isFinite(value)||value<=0)return;restoreAr[0]=false;bluetoothValue[0]=value;metres.setText(java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString().replace('.',','));}));
   android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
     .setTitle("Abschnitt "+i+" bemaßen").setView(measureForm)
     .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
@@ -788,9 +797,10 @@ public class MainActivity extends Activity {
    try{
     double value=metres.length()==0?Double.NaN:number(metres);
     if(metres.length()>0 && (!Double.isFinite(value)||value<=0))throw new NumberFormatException();
-    if(i<=0||i>=route.vertices.size()){dialog.dismiss();notice("Abschnitt nicht mehr vorhanden.");return;}
-    if(Double.compare(route.vertices.get(i).metres,value)==0){dialog.dismiss();return;}
-    route.vertices.get(i).measurementSource="MANUAL";route.vertices.get(i).metres=value;if(route.changed!=null)route.changed.run();route.invalidate();dialog.dismiss();
+    if(i<=0||i>=route.vertices.size()||route.vertices.get(i)!=target){dialog.dismiss();notice("Abschnitt nicht mehr vorhanden.");return;}
+    String source=restoreAr[0]&&Double.compare(value,original)==0?"AR":Double.isFinite(bluetoothValue[0])&&Double.compare(value,bluetoothValue[0])==0?"BLUETOOTH":"MANUAL";
+    if(Double.compare(target.metres,value)==0&&!restoreAr[0]&&!Double.isFinite(bluetoothValue[0])){dialog.dismiss();return;}
+    target.measurementSource=source;route.vertices.get(i).metres=value;if(route.changed!=null)route.changed.run();route.invalidate();dialog.dismiss();
    }catch(NumberFormatException e){metres.setError("Positive Länge in Metern eingeben");}
   }));
   dialog.show();
