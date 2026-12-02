@@ -91,6 +91,10 @@ final class ArSessionController implements AutoCloseable {
 
     /** Capture control observations without mutating saved project geometry. */
     ArMeasure.Point observe(Frame frame,float x,float y) {
+        return observe(frame,x,y,true);
+    }
+    ArMeasure.Point previewHit(Frame frame,float x,float y){return observe(frame,x,y,false);}
+    private ArMeasure.Point observe(Frame frame,float x,float y,boolean createAnchor) {
         if (!resumed || frame.getCamera().getTrackingState()!=TrackingState.TRACKING || (!measure.isInterrupted()&&workspaceTrackingPaused())) return null;
         for (HitResult hit : frame.hitTest(x,y)) {
             Trackable t=hit.getTrackable();
@@ -98,7 +102,7 @@ final class ArSessionController implements AutoCloseable {
             if (t instanceof Plane && !((Plane)t).isPoseInPolygon(hit.getHitPose())) continue;
             if (!(t instanceof Plane) && !(t instanceof DepthPoint)) continue;
             Pose p=hit.getHitPose();
-            if(workspaceAnchor==null&&registration==null&&!measure.isInterrupted()&&!measure.hasObservations()){
+            if(createAnchor&&workspaceAnchor==null&&registration==null&&!measure.isInterrupted()&&!measure.hasObservations()){
                 ensureWorkspaceAnchor(p);
                 if(workspaceAnchor==null||workspaceTrackingPaused())return null;
             }
