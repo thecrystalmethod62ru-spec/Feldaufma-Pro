@@ -3076,6 +3076,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 String quality;
                 if(m.isInterrupted())quality="Tracking verloren – Fortsetzen";
+                else if(controller.anchorDisagreement())quality="AR-Genauigkeit unzureichend – Messung pausiert";
                 else if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)
                     quality="Tracking pausiert – Kamera langsam auf bereits erfasste Umgebung richten";
                 else if(hitFailed)quality="Keine Messfläche erkannt";
