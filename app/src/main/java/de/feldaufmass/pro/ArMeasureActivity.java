@@ -126,6 +126,12 @@ public final class ArMeasureActivity extends Activity {
         status.setMaxLines(3);status.setEllipsize(android.text.TextUtils.TruncateAt.END);
         status.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("Schließen",null).show());
         root.addView(status);
+        LinearLayout workModes=new LinearLayout(this);
+        tiefbauTab=arButton("Tiefbau","Tiefbau aktivieren",()->setArWorkMode(false),true);
+        leitungenTab=arButton("Leitungen","Leitungen aktivieren",()->setArWorkMode(true),false);
+        workModes.addView(tiefbauTab,new LinearLayout.LayoutParams(0,dpAr(40),1));
+        workModes.addView(leitungenTab,new LinearLayout.LayoutParams(0,dpAr(40),1));
+        root.addView(workModes);
         surface=new GLSurfaceView(this); surface.setEGLContextClientVersion(2);
         surface.setPreserveEGLContextOnPause(true);
         surface.setRenderer(new Renderer());
@@ -330,8 +336,7 @@ public final class ArMeasureActivity extends Activity {
                 if(first==null||last==null||draftBlocked||pointDecisionPending)return false;
                 float dx=last.getX()-first.getX(),dy=last.getY()-first.getY();
                 if(Math.abs(dx)<dpAr(72)||Math.abs(dx)<Math.abs(dy)*1.5f||Math.abs(vx)<dpAr(180))return false;
-                if(dx<0){utilityDialog();}
-                else{cancelGuidedTrench();pendingFitting=null;activeUtilityId=null;coverTarget=null;stakeTarget=null;Toast.makeText(ArMeasureActivity.this,"Tiefbau",Toast.LENGTH_SHORT).show();}
+                setArWorkMode(dx<0);
                 return true;
             }
             @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e){selectMarker(e.getX(),e.getY());return true;}
@@ -339,7 +344,7 @@ public final class ArMeasureActivity extends Activity {
         });
         reticle.setOnTouchListener((v,e)->gestures.onTouchEvent(e));
         preview.addView(reticle,new FrameLayout.LayoutParams(-1,-1));
-        modePicker=arButton("Trasse messen ▾","Messmodus auswählen",()->showModePicker(),true);
+        modePicker=arButton("Trasse messen ▾","Messmodus auswählen",()->{if(utilityWorkMode)utilityDialog();else showModePicker();},true);
         FrameLayout.LayoutParams modeParams=new FrameLayout.LayoutParams(dpAr(166),dpAr(44),Gravity.TOP|Gravity.START);
         modeParams.setMargins(dpAr(8),dpAr(8),0,0);preview.addView(modePicker,modeParams);
         Button depthButton=arButton("Tiefe: Aus","Tiefenanzeige umschalten",()->{showDepth=!showDepth;markerOverlay.invalidate();},false);
@@ -364,7 +369,7 @@ public final class ArMeasureActivity extends Activity {
         root.addView(fixHeight,new LinearLayout.LayoutParams(-1,dpAr(36)));
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER);
         Button undoButton=arButton("↶\nZurück","Rückgängig",()->undo=true,false);
-        captureButton=arButton("+","Punkt setzen",()->{if(!pointDecisionPending){if(!draftBlocked&&guidedTrenchStep<0&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&stakeTarget==null&&widthStep==0&&diameterTarget==null&&!Double.isFinite(routeWidth))routeWidthChoice(true);else capture=true;}},true);
+        captureButton=arButton("+","Punkt setzen",()->{if(!pointDecisionPending){if(utilityWorkMode&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&!draftBlocked){utilityDialog();return;}if(!draftBlocked&&guidedTrenchStep<0&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&stakeTarget==null&&widthStep==0&&diameterTarget==null&&!Double.isFinite(routeWidth))routeWidthChoice(true);else capture=true;}},true);
         captureButton.setTextSize(34);
         android.graphics.drawable.GradientDrawable round=new android.graphics.drawable.GradientDrawable();round.setShape(android.graphics.drawable.GradientDrawable.OVAL);round.setColor(0xff102326);round.setStroke(dpAr(2),teal);
         captureButton.setBackground(round);
@@ -443,6 +448,24 @@ public final class ArMeasureActivity extends Activity {
         arMenu("Maße",new String[]{"Trassenmaße bearbeiten","Breite mit AR messen","Kontrollmaß"},()->routeDimensionsDialog(),()->routeWidthChoice(false),()->controlDialog());
     }
     private boolean showCableLayer=true,showPipeLayer=true,showFittingLayer=true,showDimensionLayer=true;
+    private Button tiefbauTab,leitungenTab;
+    private boolean utilityWorkMode;
+    private void setArWorkMode(boolean utilities){
+        if(pointDecisionPending||draftBlocked)return;
+        utilityWorkMode=utilities;
+        cancelGuidedTrench();pendingFitting=null;coverTarget=null;stakeTarget=null;
+        if(!utilities)activeUtilityId=null;
+        updateWorkTab(tiefbauTab,!utilities);updateWorkTab(leitungenTab,utilities);
+        if(modePicker!=null)modePicker.setText(utilities?"Leitung wählen ▾":"Grabenmaße ▾");
+    }
+    private void updateWorkTab(Button button,boolean selected){
+        if(button==null)return;
+        button.setTextColor(selected?teal:0xffaaaaaa);
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+        bg.setColor(selected?0xff123536:0xff080b0c);bg.setCornerRadius(dpAr(6));
+        bg.setStroke(dpAr(1),selected?teal:0xff303636);button.setBackground(bg);
+        button.setSelected(selected);
+    }
     private void showArLayers(){
         String[] labels={"Graben / Trasse","Kabel","Rohre","Verbindungen","Maße"};
         boolean[] checked={showRoutePoints,showCableLayer,showPipeLayer,showFittingLayer,showDimensionLayer};
