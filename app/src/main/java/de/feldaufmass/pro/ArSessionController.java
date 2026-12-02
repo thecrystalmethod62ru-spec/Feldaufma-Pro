@@ -98,6 +98,7 @@ final class ArSessionController implements AutoCloseable {
             measure.addFitting(lineId,key,label,ArMeasure.LocationQuality.VERMUTET,new ArMeasure.Point(point.x,point.y-depth,point.z),String.format(java.util.Locale.GERMANY,"AR-Geländeoberfläche; geschätzte Tiefe %.3f m",depth));
         }else measure.addFitting(lineId,key,label,ArMeasure.LocationQuality.GEMESSEN,point,"AR-Sichtmessung (Oberfläche)");return true;
     }
+    ArMeasure.Point projectPoint(ArMeasure.Point live){return registration==null?live:registration.map(live);}
     ArMeasure.Point cameraPoint(ArMeasure.Point saved){
         return registration==null?saved:registration.inverse(saved);
     }
