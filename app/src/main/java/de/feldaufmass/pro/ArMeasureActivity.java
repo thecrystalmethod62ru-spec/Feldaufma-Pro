@@ -1131,6 +1131,29 @@ public final class ArMeasureActivity extends Activity {
             }catch(RuntimeException ex){to.setError("Gültigen Stationsbereich und Verfüllhöhe eingeben");}
         }));dialog.show();
     }
+    private void editArSegmentCut(int index,String startId,String endId,double left,double right){
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
+        EditText l=new EditText(this),r=new EditText(this);
+        String[] labels={"Nachschnitt links (m)","Nachschnitt rechts (m)"};
+        EditText[] fields={l,r};
+        for(int i=0;i<fields.length;i++){TextView label=new TextView(this);label.setText(labels[i]);panel.addView(label);fields[i].setInputType(8194);panel.addView(fields[i]);}
+        l.setText(String.format(Locale.GERMANY,"%.3f",left));r.setText(String.format(Locale.GERMANY,"%.3f",right));
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Nachschnitt · Segment "+(index+1)).setMessage("Nur zusätzliche Belagsbreite. Die Grabenbreite bleibt unverändert.").setView(panel).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
+            try{
+                double a=Double.parseDouble(l.getText().toString().replace(',','.')),b=Double.parseDouble(r.getText().toString().replace(',','.'));
+                if(!Double.isFinite(a)||!Double.isFinite(b)||a<0||b<0||a>100||b>100)throw new IllegalArgumentException();
+                surface.queueEvent(()->{
+                    ArMeasure m=controller.measurement();java.util.List<ArMeasure.Point> points=m.points();
+                    if(draftBlocked||m.isInterrupted()||index+1>=points.size()||!points.get(index).id.equals(startId)||!points.get(index+1).id.equals(endId)){
+                        runOnUiThread(()->Toast.makeText(this,"Trassenabschnitt wurde geändert.",Toast.LENGTH_LONG).show());return;
+                    }
+                    m.setSegmentCut(index,a,b);saveDraftIfChanged(m);
+                    runOnUiThread(()->markerOverlay.invalidate());
+                });dialog.dismiss();
+            }catch(RuntimeException ex){r.setError("Gültige Nachschnittbreite eingeben");}
+        }));dialog.show();
+    }
     private void selectRouteContext(float x,float y){
         if(!active||draftBlocked||pointDecisionPending||!showRoutePoints)return;
         float[] p=projected;
@@ -1151,6 +1174,8 @@ public final class ArMeasureActivity extends Activity {
             ArMeasure m=controller.measurement();
             if(m.isInterrupted()||index+1>=m.points().size()||index>=segmentWidths.size()||index>=segmentDepths.size())return;
             double w=segmentWidths.get(index),h=segmentDepths.get(index);
+            double[] cut=m.segmentCut(index,cutLeft,cutRight);
+            String startId=m.points().get(index).id,endId=m.points().get(index+1).id;
             double[] stations=new double[m.points().size()];
             for(int k=1;k<stations.length;k++)stations[k]=stations[k-1]+m.points().get(k-1).horizontalTo(m.points().get(k))*m.scale();
             runOnUiThread(()->{
@@ -1158,6 +1183,7 @@ public final class ArMeasureActivity extends Activity {
                 RadialMenu.showWithSymbol(markerOverlay,new android.graphics.PointF(x,y),"⊔",
                     new RadialMenu.Action("⊔","Querschnitt",()->editArSegmentDimensions(index,w,h)),
                     new RadialMenu.Action("↔","Maße",()->editArSegmentDimensions(index,w,h)),
+                    new RadialMenu.Action("↔","Nachschnitt",()->editArSegmentCut(index,startId,endId,cut[0],cut[1])),
                     new RadialMenu.Action("▧","Bauzustand",()->arMenu("Bauzustand",new String[]{"Grenzen mit AR erfassen","Stationen manuell eingeben","AR-Auswahl abbrechen","Bauzustand neuer Trassenmeter"},()->beginConstructionCapture(),()->{constructionCaptureStep=0;constructionDialog(stations[index],stations[index+1],stations[stations.length-1]);},()->{constructionCaptureStep=0;},()->chooseNextConstructionState())),
                     new RadialMenu.Action("×","Abbrechen",()->{}),
                     new RadialMenu.Action("◎","Punkt",()->selectMarker(x,y)));
@@ -2562,7 +2588,8 @@ public final class ArMeasureActivity extends Activity {
                         edges.add(new ArMeasure.Point(b.x-nx[j]*f1,b.y,b.z-nz[j]*f1));
                         edges.add(new ArMeasure.Point(a.x-nx[j-1]*f0,a.y,a.z-nz[j-1]*f0));
                         if(showCutLayer)for(int sign:new int[]{-1,1}){
-                            double extra=sign<0?cutLeft:cutRight;if(extra<=0)continue;
+                            double[] cut=m.segmentCut(j-1,cutLeft,cutRight);
+                            double extra=sign<0?cut[0]:cut[1];if(extra<=0)continue;
                             double inner=w,outer=w+2*extra;
                             cutFaces.add(new ArMeasure.Point(a.x+sign*nx[j-1]*inner/startBase,a.y,a.z+sign*nz[j-1]*inner/startBase));
                             cutFaces.add(new ArMeasure.Point(b.x+sign*nx[j]*inner/endBase,b.y,b.z+sign*nz[j]*inner/endBase));
