@@ -8267,7 +8267,44 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   double span=Math.max(maxX-minX,maxZ-minZ);
   if(!Double.isFinite(total)||!Double.isFinite(span)||span<=0)return;
   RouteSketch route=new RouteSketch(this,routeData());
-  if(!route.vertices.isEmpty()||!route.singleObjects.isEmpty()||route.arUtilitySketch.length()>0){notice("AR-Import vorerst nur in eine leere Trasse möglich. Bestehende Daten bleiben unverändert.");return;}
+  if(!route.vertices.isEmpty()){
+   if(arObjects.length>0||(fittingDraft!=null&&(!fittingDraft.utilities().isEmpty()||!fittingDraft.fittings().isEmpty()))){notice("AR-Ergänzung mit Leitungen oder Objekten noch nicht verfügbar.");return;}
+   double metric=route.uniformMetresPerUnit();
+   if(!Double.isFinite(metric)||metric<=0){notice("Einheitlichen Trassenmaßstab herstellen.");return;}
+   final String before=route.encode(),project=activeProject;
+   final double[] coords= new double[xyz.length];
+   for(int k=0;k<xyz.length;k++)coords[k]=xyz[k];
+   final double arScale=scale;
+   final String[] names=arNames;
+   EditText angle=new EditText(this);angle.setSingleLine(true);angle.setInputType(8194|4096);angle.setText("0");
+   new android.app.AlertDialog.Builder(this).setTitle("AR-Trasse ergänzen")
+    .setMessage("Anschluss am letzten Trassenpunkt. Drehwinkel in Grad eingeben (0 = AR-Ausrichtung).")
+    .setView(angle).setNegativeButton("Abbrechen",null).setPositiveButton("Vorschau",(d,w)->{
+     try{
+      double rotation=Math.toRadians(Double.parseDouble(angle.getText().toString().replace(',','.')));
+      RouteSketch merged=new RouteSketch(this,before);
+      RouteSketch.Vertex anchor=merged.vertices.get(merged.vertices.size()-1);
+      ArRouteAlignment alignment=new ArRouteAlignment(coords[0],coords[2],anchor.point.x,anchor.point.y,arScale,metric,rotation);
+      for(int k=3;k<coords.length;k+=3){
+       double[] p=alignment.map(coords[k],coords[k+2]);
+       double length=Math.hypot(coords[k]-coords[k-3],coords[k+2]-coords[k-1])*arScale;
+       if(!Double.isFinite(length)||length<=0)throw new IllegalArgumentException("Ungültige Abschnittslänge");
+       RouteSketch.Vertex vertex=new RouteSketch.Vertex(new android.graphics.PointF((float)p[0],(float)p[1]),length);
+       vertex.measurementSource="AR";vertex.originalArMetres=length;
+       if(names!=null&&k/3<names.length&&names[k/3]!=null)vertex.name=names[k/3];
+       merged.vertices.add(vertex);
+      }
+      new android.app.AlertDialog.Builder(this).setTitle("AR-Ergänzung prüfen")
+       .setMessage(String.format(java.util.Locale.GERMANY,"Neue Abschnitte: %d · Gesamtlänge: %.3f m",coords.length/3-1,merged.measuredLength()))
+       .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dd,ww)->{
+        if(!java.util.Objects.equals(project,activeProject)||!before.equals(new RouteSketch(this,routeData()).encode())){notice("Projekt oder Trasse wurde geändert.");return;}
+        if(saveRoute(merged)){refreshRoute();notice("AR-Trasse ergänzt.");}
+       }).show();
+     }catch(IllegalArgumentException ex){notice("AR-Ergänzung nicht möglich: "+ex.getMessage());}
+    }).show();
+   return;
+  }
+  if(!route.singleObjects.isEmpty()||route.arUtilitySketch.length()>0){notice("AR-Import in vorhandene Objektskizze noch nicht verfügbar.");return;}
   String original=route.encode();
   for(int i=0;i<xyz.length;i+=3){
    float x=(float)(.5+(xyz[i]-(minX+maxX)/2)*.8/span),y=(float)(.5+(xyz[i+2]-(minZ+maxZ)/2)*.8/span);
