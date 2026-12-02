@@ -17,7 +17,7 @@ final class CableCatalog {
   Entry(String medium,String designation,String group,String manufacturer,double outerDiameterMm){this.medium=medium;this.designation=designation;this.group=group;this.manufacturer=manufacturer;this.outerDiameterMm=outerDiameterMm;}
   boolean hasCatalogDiameter(){return Double.isFinite(outerDiameterMm)&&outerDiameterMm>0;}
   String key(){return medium+"|"+designation+(manufacturer.isEmpty()?"":"|"+manufacturer); }
-  String label(){return medium+" · "+group+" · "+designation+(manufacturer.isEmpty()?"":" · "+manufacturer)+(hasCatalogDiameter()?" · Ø "+outerDiameterMm+" mm":"");}
+  String label(){return medium+" · "+group+" · "+designation+(hasCatalogDiameter()?" · Ø "+outerDiameterMm+" mm":"");}
  }
  private static final List<Entry> ENTRIES=build();
  private static List<Entry> build(){
