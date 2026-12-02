@@ -972,11 +972,31 @@ public final class ArMeasureActivity extends Activity {
     }
     private void editArSegmentDimensions(int index,double w,double h){
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
+        PipeLayoutView cross=new PipeLayoutView(this);
+        cross.setEnabled(false);
+        panel.addView(cross,new LinearLayout.LayoutParams(-1,dpAr(220)));
+        java.util.List<PipeLayout.Pipe> pipes=new java.util.ArrayList<>();
+        for(ProfileUtility utility:profileUtilities){
+            pipes.add(new PipeLayout.Pipe(utility.cable?"Kabel":"Rohr",utility.offset,utility.radius*2,0,utility.axisHeight-utility.radius));
+        }
         EditText breadth=new EditText(this),depth=new EditText(this);
         String[] labels={"Breite (m)","Tiefe (m)"};EditText[] fields={breadth,depth};
         for(int i=0;i<2;i++){TextView label=new TextView(this);label.setText(labels[i]);panel.addView(label);fields[i].setInputType(8194);panel.addView(fields[i]);}
         breadth.setText(String.format(Locale.GERMANY,"%.3f",w));depth.setText(String.format(Locale.GERMANY,"%.3f",h));
-        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Querschnitt · Segment "+(index+1)).setView(panel).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+        Runnable refresh=()->{
+            try{
+                double width=Double.parseDouble(breadth.getText().toString().replace(',','.')),height=Double.parseDouble(depth.getText().toString().replace(',','.'));
+                if(Double.isFinite(width)&&Double.isFinite(height)&&width>0&&height>0&&width<=100&&height<=100)cross.setLayoutData(pipes,width,height);
+            }catch(RuntimeException ignored){}
+        };
+        android.text.TextWatcher watcher=new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){refresh.run();}
+            public void afterTextChanged(android.text.Editable e){}
+        };
+        breadth.addTextChangedListener(watcher);depth.addTextChangedListener(watcher);refresh.run();
+        android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Querschnitt · Segment "+(index+1)).setView(scroll).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
         dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
             try{
                 double width=Double.parseDouble(breadth.getText().toString().replace(',','.')),height=Double.parseDouble(depth.getText().toString().replace(',','.'));
