@@ -52,6 +52,8 @@ public final class ArMeasureActivity extends Activity {
     private final java.util.ArrayList<ArMeasure.Point> registrationRefs=new java.util.ArrayList<>(), registrationHits=new java.util.ArrayList<>();
     private volatile ArMeasure.Point requestedReference;
     private volatile boolean registrationPending;
+    private volatile boolean markerRegistration;
+    private final ArAprilTagDetector markerDetector=new ArAprilTagDetector();
     private volatile int registrationGeneration;
     private volatile String registrationMessage="";
     private volatile double registrationError=Double.NaN;
@@ -713,9 +715,9 @@ public final class ArMeasureActivity extends Activity {
             ()->heightDialog(),()->areaDialog(),()->showTrenchModeMenu(),()->trenchVolumeDialog(),()->controlDialog());
     }
     private void showArReferences(){
-        arMenu("Referenz",new String[]{"Fortsetzen","Referenzpunkte","Hilfspunkt setzen","Hilfspunkte ein-/ausblenden","Alle Hilfspunkte löschen"},
+        arMenu("Referenz",new String[]{"Fortsetzen","Referenzpunkte","Hilfspunkt setzen","Hilfspunkte ein-/ausblenden","Alle Hilfspunkte löschen","Marker scannen"},
             ()->beginRegistration(),()->showReferenceList(),()->helperCapture=true,()->{showHelpers=!showHelpers;markerOverlay.invalidate();},
-            ()->new android.app.AlertDialog.Builder(this).setTitle("Hilfspunkte löschen?").setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(d,w)->{if(active&&!draftBlocked)surface.queueEvent(()->controller.measurement().clearHelpers());}).show());
+            ()->new android.app.AlertDialog.Builder(this).setTitle("Hilfspunkte löschen?").setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(d,w)->{if(active&&!draftBlocked)surface.queueEvent(()->controller.measurement().clearHelpers());}).show(),()->beginRegistration(true));
     }
     private void showArInventory(){
         arMenu("Bestand",new String[]{"Bestandsansicht ein-/ausblenden","Archiv","Absteckung","Überdeckung – Verlauf"},
@@ -939,7 +941,8 @@ public final class ArMeasureActivity extends Activity {
                 });
             }).show();
     }
-    private void beginRegistration(){
+    private void beginRegistration(){beginRegistration(false);}
+    private void beginRegistration(boolean markers){
         if(!active)return;
         if(!draftBlocked&&!controller.measurement().isInterrupted()){
             Toast.makeText(this,"Kein unterbrochenes Aufmaß vorhanden.",Toast.LENGTH_SHORT).show();return;
@@ -951,8 +954,13 @@ public final class ArMeasureActivity extends Activity {
                 accept=false;capture=false;helperCapture=false;undo=false;
                 savedForRegistration=draftStore.load();
                 if(savedForRegistration==null)throw new IllegalStateException("Kein Entwurf");
-                registrationMessage="Drei bekannte Punkte auswählen";
-                runOnUiThread(this::chooseRegistrationReference);
+                markerRegistration=false;
+                if(markers){
+                    int count=0;for(ArMeasure.Point p:savedForRegistration.references())if(savedForRegistration.referenceMarker(p)!=null)count++;
+                    if(count<3){registrationMessage="Mindestens drei zugeordnete Marker erforderlich – manuell fortsetzen";return;}
+                    if(!markerDetector.initialize()){registrationMessage="Marker-Erkennung nicht verfügbar – manuell fortsetzen";return;}
+                    markerRegistration=true;registrationMessage="Marker 1/3 anvisieren und + drücken";
+                }else{registrationMessage="Drei bekannte Punkte auswählen";runOnUiThread(this::chooseRegistrationReference);}
             }catch(Exception e){registrationMessage="Entwurf nicht lesbar – Daten bleiben geschützt";}
         });
     }
@@ -995,12 +1003,34 @@ public final class ArMeasureActivity extends Activity {
             .setOnCancelListener(d->{if(generation==registrationGeneration)registrationMessage="Referenz auswählen – Fortsetzen";}).show();
     }
     private void captureRegistration(Frame frame,int width,int height){
+        if(markerRegistration){captureMarkerRegistration(frame,width,height);return;}
         ArMeasure.Point reference=requestedReference;
         if(reference==null||registrationPending)return;
         ArMeasure.Point hit=controller.observe(frame,width/2f,height/2f);
         if(hit==null){registrationMessage="Keine Fläche erkannt – erneut versuchen";return;}
-        requestedReference=null;registrationRefs.add(reference);registrationHits.add(hit);
-        if(registrationRefs.size()<3){final int generation=registrationGeneration;runOnUiThread(()->{if(generation==registrationGeneration)chooseRegistrationReference();});return;}
+        requestedReference=null;recordRegistrationHit(reference,hit);
+    }
+    private void captureMarkerRegistration(Frame frame,int width,int height){
+        if(registrationPending||savedForRegistration==null||registrationRefs.size()>=3||frame.getCamera().getTrackingState()!=TrackingState.TRACKING||controller.cameraMoving())return;
+        try(android.media.Image image=frame.acquireCameraImage()){
+            ArAprilTagDetector.Detection selected=null;ArMeasure.Point ref=null;float[] target=null;double best=Double.POSITIVE_INFINITY;
+            for(ArAprilTagDetector.Detection detection:markerDetector.detect(image)){
+                ArMeasure.Point known=null;for(ArMeasure.Point p:savedForRegistration.references())if(!registrationRefs.contains(p)&&Integer.valueOf(detection.id).equals(savedForRegistration.referenceMarker(p))){known=p;break;}
+                if(known==null)continue;
+                float[] view=new float[2];frame.transformCoordinates2d(Coordinates2d.IMAGE_PIXELS,new float[]{(float)detection.x,(float)detection.y},Coordinates2d.VIEW,view);
+                if(!Float.isFinite(view[0])||!Float.isFinite(view[1])||view[0]<0||view[0]>=width||view[1]<0||view[1]>=height)continue;
+                double d=Math.hypot(view[0]-width/2.0,view[1]-height/2.0);if(d<best){best=d;selected=detection;ref=known;target=view;}
+            }
+            if(selected==null||best>Math.min(width,height)*0.20){registrationMessage="Bekannten Marker mittig anvisieren – erneut + drücken";return;}
+            ArMeasure.Point hit=controller.observe(frame,target[0],target[1]);
+            if(hit==null){registrationMessage="Marker erkannt, aber keine Messfläche – erneut versuchen";return;}
+            recordRegistrationHit(ref,hit);
+        }catch(com.google.ar.core.exceptions.NotYetAvailableException e){registrationMessage="Kamerabild noch nicht verfügbar – erneut versuchen";}
+        catch(RuntimeException|LinkageError e){registrationMessage="Marker-Erkennung fehlgeschlagen – manuell fortsetzen";}
+    }
+    private void recordRegistrationHit(ArMeasure.Point reference,ArMeasure.Point hit){
+        registrationRefs.add(reference);registrationHits.add(hit);
+        if(registrationRefs.size()<3){if(markerRegistration){registrationMessage="Marker "+(registrationRefs.size()+1)+"/3 anvisieren und + drücken";}else{final int generation=registrationGeneration;runOnUiThread(()->{if(generation==registrationGeneration)chooseRegistrationReference();});}return;}
         try{
             ArMeasure.Point[] refs=registrationRefs.toArray(new ArMeasure.Point[0]),hits=registrationHits.toArray(new ArMeasure.Point[0]);
             ArRegistration result=ArRegistration.fit(refs,hits);
@@ -1017,7 +1047,7 @@ public final class ArMeasureActivity extends Activity {
                             if(controller.restoreRegistered(savedForRegistration,refs,hits,.30)){
                                 restoreTrenchSections(controller.measurement());
                                 routeDepth=savedForRegistration.nextRouteDepth;segmentDepths.clear();segmentDepths.addAll(savedForRegistration.routeDepths);routeWidth=savedForRegistration.nextRouteWidth;segmentWidths.clear();segmentWidths.addAll(savedForRegistration.routeWidths);
-                                draftBlocked=false;registrationMessage="";registrationError=result.maxError;lastSavedDraft="";accept=false;
+                                draftBlocked=false;markerRegistration=false;registrationMessage="";registrationError=result.maxError;lastSavedDraft="";accept=false;
                             }else registrationMessage="Registrierung abgelehnt – Geometrie oder Abweichung prüfen";
                         }catch(Exception e){registrationMessage="Registrierung fehlgeschlagen";}
                         finally{registrationPending=false;}
