@@ -99,16 +99,17 @@ public final class ArMeasureActivity extends Activity {
     private final java.util.List<ProfileFill> profileFill=new java.util.ArrayList<>();
     private volatile java.util.List<FillFace> fillProjected=java.util.Collections.emptyList();
     private static final class FillFace {
-        final float[] points;final int color;final boolean surface;
-        FillFace(float[] points,int color,boolean surface){this.points=points;this.color=color;this.surface=surface;}
+        final float[] points;final int color,texture;final boolean surface;
+        FillFace(float[] points,int color,boolean surface,int texture){this.points=points;this.color=color;this.surface=surface;this.texture=texture;}
     }
     private static final class ProfileFill {
-        final double bottom,thickness,left,width;final int color;final boolean surface;
+        final double bottom,thickness,left,width;final int color,texture;final boolean surface;
         ProfileFill(org.json.JSONObject item)throws org.json.JSONException{
             bottom=item.getDouble("bottom");thickness=item.getDouble("thickness");
             left=item.getDouble("left");width=item.getDouble("width");
             if(!Double.isFinite(bottom)||!Double.isFinite(thickness)||!Double.isFinite(left)||!Double.isFinite(width)||bottom<0||thickness<=0||width<=0)throw new org.json.JSONException("Ungültige Verfüllschicht");
             String material=item.getString("material").toLowerCase(java.util.Locale.ROOT);
+            texture=material.contains("pflasterbett")||material.contains("sand")?2:material.contains("pflaster")?1:material.contains("rasen")?3:material.contains("mutterboden")||material.contains("oberboden")||material.contains("boden")?2:material.contains("schotter")||material.contains("frostschutz")?4:0;
             surface=material.contains("asphalt")||material.contains("pflaster")||material.contains("mutterboden")||material.contains("oberboden")||material.contains("rasen")||material.contains("schotter")||material.contains("frostschutz")||material.contains("tragschicht");
             color=material.contains("asphalt")?0x45494b:material.contains("pflasterbett")?0xc6ac78:material.contains("pflaster")?0x858987:material.contains("rasen")?0x596b38:material.contains("mutterboden")||material.contains("oberboden")?0x62462c:material.contains("sand")?0xd8bb78:material.contains("schotter")?0x94999b:material.contains("frost")?0xa49b85:material.contains("beton")?0xaaaaaa:0x896342;
         }
@@ -219,6 +220,28 @@ public final class ArMeasureActivity extends Activity {
                     for(int i=2;i<v.length;i+=2)polygon.lineTo(v[i]*getWidth(),v[i+1]*getHeight());
                     polygon.close();paint.setStyle(android.graphics.Paint.Style.FILL);
                     paint.setColor((Math.round(255*fillOpacity/100f)<<24)|face.color);c.drawPath(polygon,paint);
+                    if(arQuality()>0&&face.texture!=0){
+                        android.graphics.RectF bounds=new android.graphics.RectF();polygon.computeBounds(bounds,true);
+                        float unit=dpAr(face.texture==1?14:face.texture==4?9:6);
+                        if(bounds.width()>2&&bounds.height()>2&&unit>0){
+                            int save=c.save();c.clipPath(polygon);
+                            paint.setColor((Math.round(100*fillOpacity/100f)<<24)|(face.texture==3?0xb7ce81:0x171b18));
+                            paint.setStrokeWidth(Math.max(1,dpAr(1)));
+                            int rows=Math.min(100,(int)Math.ceil(bounds.height()/unit)+1);
+                            int cols=Math.min(100,(int)Math.ceil(bounds.width()/unit)+1);
+                            for(int row=0;row<rows;row++){
+                                float yy=bounds.top+row*unit;
+                                if(face.texture==1)c.drawLine(bounds.left,yy,bounds.right,yy,paint);
+                                for(int col=0;col<cols;col++){
+                                    float xx=bounds.left+col*unit+(row%2)*unit/2;
+                                    if(face.texture==1)c.drawLine(xx,yy,xx,yy+unit,paint);
+                                    else if(face.texture==3)c.drawLine(xx,yy,xx+unit*.25f,yy-unit*.45f,paint);
+                                    else c.drawCircle(xx+((row+col)%3)*unit*.13f,yy,unit*(face.texture==4?.22f:.10f),paint);
+                                }
+                            }
+                            c.restoreToCount(save);
+                        }
+                    }
                 }
                 paint.setColor(teal); paint.setStrokeWidth(2*getResources().getDisplayMetrics().density);
                 paint.setTextSize(13*getResources().getDisplayMetrics().scaledDensity);
@@ -2497,7 +2520,7 @@ public final class ArMeasureActivity extends Activity {
                             java.util.List<ArMeasure.Point> faces=new java.util.ArrayList<>();
                             int[][] indices={{0,1,5,4},{2,3,7,6},{4,5,7,6},{0,2,6,4},{1,3,7,5},{0,1,3,2}};
                             for(int[] face:indices)for(int k:face)faces.add(p[k]);
-                            for(float[] polygon:clipCorridor(frame,m,faces))fillFaces.add(new FillFace(polygon,layer.color,layer.surface));
+                            for(float[] polygon:clipCorridor(frame,m,faces))fillFaces.add(new FillFace(polygon,layer.color,layer.surface,layer.texture));
                             }
                         }
                         if(drawUtilities)for(ProfileUtility utility:profileUtilities){
