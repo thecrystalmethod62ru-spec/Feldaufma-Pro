@@ -7,6 +7,7 @@ import android.graphics.*;
 import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.json.JSONException;
 
 public class MainActivity extends Activity {
  static final String LEGACY_PROJECT="legacy";
