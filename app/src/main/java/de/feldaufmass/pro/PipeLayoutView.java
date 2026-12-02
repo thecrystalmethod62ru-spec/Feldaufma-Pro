@@ -41,6 +41,89 @@ public final class PipeLayoutView extends View {
         this.deck=Double.isFinite(deck)?Math.max(0,deck):0;this.base=Double.isFinite(base)?Math.max(0,base):0;surfaceColor=color;invalidate();
     }
     private float scale,cx,bottom;
+    private float viewZoom=1f,viewPanX,viewPanY,lastGestureX,lastGestureY,lastSpan;
+    private boolean viewportEnabled,viewportGesture,viewportPinch,resetPressed;
+    void enableViewport(){viewportEnabled=true;invalidate();}
+    void resetViewport(){viewZoom=1f;viewPanX=0;viewPanY=0;invalidate();}
+    private void applyViewport(){
+        float centerX=getWidth()/2f,centerY=getHeight()/2f;
+        cx=centerX+(cx-centerX)*viewZoom+viewPanX;
+        bottom=centerY+(bottom-centerY)*viewZoom+viewPanY;
+        scale*=viewZoom;
+    }
+    private void constrainViewport(){
+        viewPanX=Math.max(-getWidth()*viewZoom,Math.min(getWidth()*viewZoom,viewPanX));
+        viewPanY=Math.max(-getHeight()*viewZoom,Math.min(getHeight()*viewZoom,viewPanY));
+    }
+    private boolean viewportChanged(){return viewZoom!=1f||Math.abs(viewPanX)>1||Math.abs(viewPanY)>1;}
+    private boolean resetHit(float x,float y){
+        float d=getResources().getDisplayMetrics().density;
+        return viewportEnabled&&viewportChanged()&&x>=getWidth()-44*d&&y<=44*d;
+    }
+    private void drawViewportReset(Canvas c){
+        if(!viewportEnabled||!viewportChanged())return;
+        float d=getResources().getDisplayMetrics().density,x=getWidth()-22*d,y=22*d;
+        Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(0xe6111c1d);c.drawRoundRect(x-19*d,y-19*d,x+19*d,y+19*d,6*d,6*d,paint);
+        paint.setColor(0xff28d5c7);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.7f*d);
+        c.drawArc(x-8*d,y-8*d,x+8*d,y+8*d,35,285,false,paint);
+        c.drawLine(x-8*d,y-5*d,x-8*d,y+2*d,paint);c.drawLine(x-8*d,y-5*d,x-1*d,y-5*d,paint);
+    }
+    private void cancelObjectDrag(){
+        removeCallbacks(openProfileHold);
+        if(dragged>=0&&original!=null&&dragged<pipes.size())pipes.set(dragged,original);
+        dragged=-1;original=null;moving=false;
+    }
+    private void pinchBaseline(MotionEvent e){
+        lastGestureX=(e.getX(0)+e.getX(1))/2;lastGestureY=(e.getY(0)+e.getY(1))/2;
+        lastSpan=(float)Math.hypot(e.getX(0)-e.getX(1),e.getY(0)-e.getY(1));
+    }
+    private boolean viewportTouch(MotionEvent e){
+        if(!viewportEnabled)return false;
+        int a=e.getActionMasked();
+        if(a==MotionEvent.ACTION_DOWN){
+            viewportGesture=false;viewportPinch=false;resetPressed=resetHit(e.getX(),e.getY());
+            lastGestureX=e.getX();lastGestureY=e.getY();
+            return resetPressed;
+        }
+        if(resetPressed){if(a==MotionEvent.ACTION_UP){resetPressed=false;resetViewport();}else if(a==MotionEvent.ACTION_CANCEL)resetPressed=false;return true;}
+        if(holdOpened)return false;
+        if(a==MotionEvent.ACTION_POINTER_DOWN&&e.getPointerCount()>=2){
+            cancelObjectDrag();viewportGesture=true;viewportPinch=true;pinchBaseline(e);
+            if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);
+            invalidate();return true;
+        }
+        if(viewportGesture){
+            if(a==MotionEvent.ACTION_MOVE&&viewportPinch&&e.getPointerCount()>=2){
+                float x=(e.getX(0)+e.getX(1))/2,y=(e.getY(0)+e.getY(1))/2;
+                float span=(float)Math.hypot(e.getX(0)-e.getX(1),e.getY(0)-e.getY(1));
+                if(lastSpan>1&&span>1){
+                    float next=Math.max(1f,Math.min(8f,viewZoom*span/lastSpan)),ratio=next/viewZoom;
+                    float cx=getWidth()/2f,cy=getHeight()/2f;
+                    viewPanX=x-cx-(lastGestureX-cx-viewPanX)*ratio;
+                    viewPanY=y-cy-(lastGestureY-cy-viewPanY)*ratio;viewZoom=next;
+                }
+                lastGestureX=x;lastGestureY=y;lastSpan=span;
+                constrainViewport();invalidate();
+            }else if(a==MotionEvent.ACTION_POINTER_UP){
+                viewportPinch=false;int remaining=e.getActionIndex()==0?1:0;
+                lastGestureX=e.getX(remaining);lastGestureY=e.getY(remaining);
+            }else if(a==MotionEvent.ACTION_MOVE&&!viewportPinch&&e.getPointerCount()==1){
+                viewPanX+=e.getX()-lastGestureX;viewPanY+=e.getY()-lastGestureY;
+                lastGestureX=e.getX();lastGestureY=e.getY();constrainViewport();invalidate();
+            }else if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL){
+                viewportGesture=false;viewportPinch=false;
+                if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);
+            }
+            return true;
+        }
+        if(a==MotionEvent.ACTION_MOVE&&dragged<0&&!dimensionMoving&&Math.hypot(e.getX()-startX,e.getY()-startY)>android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()){
+            cancelObjectDrag();viewportGesture=true;lastGestureX=e.getX();lastGestureY=e.getY();
+            viewPanX+=e.getX()-startX;viewPanY+=e.getY()-startY;
+            constrainViewport();invalidate();return true;
+        }
+        return false;
+    }
     private Selection selection;
     public interface Move { void move(int index,double offset,double bedding); }
     private Move move;
@@ -337,7 +420,7 @@ public final class PipeLayoutView extends View {
     }
     void clearSolePreview(){solePreview=null;solePreviewPipes=null;invalidate();}
     @Override protected void onDraw(Canvas c){
-        if(solePreview==null){drawProfile(c);return;}
+        if(solePreview==null){drawProfile(c);drawViewportReset(c);return;}
         SteppedTrenchGeometry savedGeometry=steppedProfile;
         List<PipeLayout.Pipe> savedPipes=pipes;
         double savedWidth=width,savedDepth=depth;
@@ -374,7 +457,7 @@ public final class PipeLayoutView extends View {
         scale=(float)Math.min((getWidth()-pad-annotationGutter)/(leftExtent+rightExtent),(getHeight()-2*pad)/above);
         if(technicalSheet)scale=Math.min(scale,(float)(getHeight()*.72/above));
         if(dragged>=0&&dragScale>0){scale=dragScale;cx=dragCx;bottom=dragBottom;}
-        else{cx=(pad+getWidth()-annotationGutter)/2f+(float)((leftExtent-rightExtent)*scale/2);bottom=technicalSheet?(getHeight()+(float)(above*scale))/2f:getHeight()-pad;}
+        else{cx=(pad+getWidth()-annotationGutter)/2f+(float)((leftExtent-rightExtent)*scale/2);bottom=technicalSheet?(getHeight()+(float)(above*scale))/2f:getHeight()-pad;if(viewportEnabled)applyViewport();}
         if(!Float.isFinite(scale)||scale<=0)return;
         float left=cx-(float)(width*scale/2),right=cx+(float)(width*scale/2),top=bottom-(float)(depth*scale);
         float topLeft=left-(float)(leftRun*scale),topRight=right+(float)(rightRun*scale);
@@ -532,6 +615,7 @@ public final class PipeLayoutView extends View {
         float origin=(getWidth()-fillGutter-(float)(g.topWidth()*scale))/2+(float)(g.leftRun()*scale);
         float top=pad,bottomY=top+(float)(g.maxDepth()*scale);
         cx=origin+(float)(g.bottomWidth()*scale/2);bottom=bottomY;
+        if(viewportEnabled){applyViewport();origin=cx-(float)(g.bottomWidth()*scale/2);bottomY=bottom;top=bottom-(float)(g.maxDepth()*scale); }
         android.graphics.Path outline=new android.graphics.Path();boolean first=true;
         for(double[] point:g.outline()){
             float x=origin+(float)(point[0]*scale),y=top+(float)(point[1]*scale);
@@ -649,6 +733,7 @@ public final class PipeLayoutView extends View {
     @Override public boolean onTouchEvent(MotionEvent event){
 
         if(solePreview!=null)return true;
+        if(viewportTouch(event))return true;
         if(compactLabels&&handleDimensionTouch(event))return true;
         int action=event.getActionMasked();
         if(holdOpened&&action!=MotionEvent.ACTION_DOWN){RadialMenu.forwardHold(this,event);if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){holdOpened=false;dragged=-1;original=null;moving=false;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);}return true;}
