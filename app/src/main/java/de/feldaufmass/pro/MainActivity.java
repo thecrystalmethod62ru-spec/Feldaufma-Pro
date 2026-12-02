@@ -2444,7 +2444,7 @@ public class MainActivity extends Activity {
        SteppedTrenchGeometry.Sole sole=geometry.soles.get(j);
        double bottom=geometry.maxDepth()-sole.depth;
        for(FillLayerOrder.Layer layer:FillSectionCodec.readSole(row,sole.id)){
-        if(layer.thickness>0)fill.put(new org.json.JSONObject().put("material",layer.material).put("bottom",bottom).put("thickness",layer.thickness).put("left",geometry.soleStart(j)-geometry.bottomWidth()/2).put("width",sole.width));
+        if(layer.thickness>0||layer.automatic)fill.put(new org.json.JSONObject().put("material",layer.material).put("bottom",bottom).put("thickness",layer.thickness).put("automatic",layer.automatic).put("soleId",sole.id).put("left",geometry.soleStart(j)-geometry.bottomWidth()/2).put("width",sole.width));
         bottom+=layer.thickness;
        }
       }
