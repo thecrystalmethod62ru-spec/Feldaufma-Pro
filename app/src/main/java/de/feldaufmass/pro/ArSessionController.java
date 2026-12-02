@@ -179,15 +179,29 @@ final class ArSessionController implements AutoCloseable {
     }
     private ArMeasure.Point stableAim(){
         if(aimSamples.size()<4||aimSamples.getLast().time-aimSamples.getFirst().time<150_000_000L)return null;
-        double x=0,y=0,z=0;for(AimSample s:aimSamples){x+=s.point.x;y+=s.point.y;z+=s.point.z;}
-        int n=aimSamples.size();x/=n;y/=n;z/=n;
-        for(AimSample s:aimSamples){double dx=s.point.x-x,dy=s.point.y-y,dz=s.point.z-z;if(dx*dx+dy*dy+dz*dz>AIM_SPREAD_M*AIM_SPREAD_M)return null;}
-        return new ArMeasure.Point(x,y,z);
+        int n=aimSamples.size();
+        double[] xs=new double[n],ys=new double[n],zs=new double[n];int i=0;
+        for(AimSample s:aimSamples){xs[i]=s.point.x;ys[i]=s.point.y;zs[i]=s.point.z;i++;}
+        java.util.Arrays.sort(xs);java.util.Arrays.sort(ys);java.util.Arrays.sort(zs);
+        double x=(xs[(n-1)/2]+xs[n/2])/2,y=(ys[(n-1)/2]+ys[n/2])/2,z=(zs[(n-1)/2]+zs[n/2])/2;
+        double sx=0,sy=0,sz=0;int accepted=0;
+        for(AimSample s:aimSamples){
+            double dx=s.point.x-x,dy=s.point.y-y,dz=s.point.z-z;
+            if(dx*dx+dy*dy+dz*dz>AIM_SPREAD_M*AIM_SPREAD_M)continue;
+            sx+=s.point.x;sy+=s.point.y;sz+=s.point.z;accepted++;
+        }
+        // Reject isolated depth spikes, but never average competing surfaces.
+        if(accepted<4||accepted*5<n*4)return null;
+        AimSample latest=aimSamples.getLast();
+        double dx=latest.point.x-x,dy=latest.point.y-y,dz=latest.point.z-z;
+        if(dx*dx+dy*dy+dz*dz>AIM_SPREAD_M*AIM_SPREAD_M)return null;
+        return new ArMeasure.Point(sx/accepted,sy/accepted,sz/accepted);
     }
     boolean aimStable(){return stableAim()!=null;}
 
     /** Capture control observations without mutating saved project geometry. */
     ArMeasure.Point observe(Frame frame,float x,float y) {
+        if(cameraMoving)return null;
         return observe(frame,x,y,true);
     }
     ArMeasure.Point previewHit(Frame frame,float x,float y){return observe(frame,x,y,false);}
