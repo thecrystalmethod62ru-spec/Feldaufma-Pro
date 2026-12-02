@@ -17,6 +17,7 @@ public final class ArMeasureActivity extends Activity {
     private GLSurfaceView surface;
     private TextView status;
     private TextView modeLabel, lengthLabel, segmentLabel;
+    private Button modePicker, pointListButton;
     private final java.util.ArrayList<Button> arTabs=new java.util.ArrayList<>();
     private View markerOverlay;
     private volatile float[] projected = new float[0];
@@ -95,7 +96,7 @@ public final class ArMeasureActivity extends Activity {
         header.addView(back,new LinearLayout.LayoutParams(dpAr(48),dpAr(44)));
         TextView title=new TextView(this);title.setText("AR-Aufmaß");title.setTextSize(19);title.setTextColor(0xffeeeeee);
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        Button options=arButton("⋮","Einstellungen",()->showArMore(),false);
+        Button options=arButton("⋮","Weitere Werkzeuge",()->showToolPicker(),false);
         header.addView(options,new LinearLayout.LayoutParams(dpAr(48),dpAr(44)));
         root.addView(header);
         status=new TextView(this);status.setTextColor(teal);status.setTextSize(12);status.setPadding(dpAr(12),dpAr(4),dpAr(12),dpAr(6));
@@ -246,9 +247,15 @@ public final class ArMeasureActivity extends Activity {
         });
         reticle.setOnTouchListener((v,e)->gestures.onTouchEvent(e));
         preview.addView(reticle,new FrameLayout.LayoutParams(-1,-1));
+        modePicker=arButton("Trasse messen ▾","Messmodus auswählen",()->showModePicker(),true);
+        FrameLayout.LayoutParams modeParams=new FrameLayout.LayoutParams(dpAr(166),dpAr(44),Gravity.TOP|Gravity.START);
+        modeParams.setMargins(dpAr(8),dpAr(8),0,0);preview.addView(modePicker,modeParams);
+        pointListButton=arButton("Punkte: 0 · Liste","Punkteliste öffnen",()->showRoutePointList(),true);
+        FrameLayout.LayoutParams listParams=new FrameLayout.LayoutParams(dpAr(150),dpAr(44),Gravity.BOTTOM|Gravity.START);
+        listParams.setMargins(dpAr(8),0,0,dpAr(8));preview.addView(pointListButton,listParams);
         root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout metrics=new LinearLayout(this);metrics.setPadding(dpAr(12),dpAr(5),dpAr(12),dpAr(2));
-        modeLabel=arMetric(metrics,"Modus","Trasse");
+        modeLabel=new TextView(this);
         lengthLabel=arMetric(metrics,"Gesamtlänge","—");
         segmentLabel=arMetric(metrics,"Letzter Abschnitt","—");
         root.addView(metrics);
@@ -261,16 +268,9 @@ public final class ArMeasureActivity extends Activity {
         Button redoButton=arButton("↷\nWiederholen","Wiederholen",()->{if(active&&!pointDecisionPending&&!draftBlocked)surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!draftBlocked&&!pointDecisionPending&&!current.isInterrupted())current.redo();});},false);
         bar.addView(undoButton,new LinearLayout.LayoutParams(0,dpAr(58),1));
         LinearLayout.LayoutParams captureParams=new LinearLayout.LayoutParams(dpAr(64),dpAr(64));captureParams.setMargins(dpAr(12),dpAr(4),dpAr(12),dpAr(4));bar.addView(captureButton,captureParams);
-        bar.addView(redoButton,new LinearLayout.LayoutParams(0,dpAr(58),1));
+        bar.addView(arButton("✎\nKontrollmaß","Kontrollmaß eingeben",()->controlDialog(),false),new LinearLayout.LayoutParams(0,dpAr(58),1));
         root.addView(bar);
         TextView captureLabel=new TextView(this);captureLabel.setText("Punkt setzen");captureLabel.setGravity(Gravity.CENTER);captureLabel.setTextColor(teal);captureLabel.setTextSize(12);root.addView(captureLabel);
-        LinearLayout tabs=new LinearLayout(this);
-        addButton(tabs,"Aufmaß",()->showArMeasurement());
-        addButton(tabs,"Leitungen",()->utilityDialog());
-        addButton(tabs,"Referenz",()->showArReferences());
-        addButton(tabs,"Bestand",()->showArInventory());
-        addButton(tabs,"Mehr",()->showArMore());
-        root.addView(tabs);
         LinearLayout bottom=new LinearLayout(this);bottom.setPadding(dpAr(8),dpAr(3),dpAr(8),dpAr(6));
         Button take=arButton("Aufmaß übernehmen","Aufmaß übernehmen",()->{if(!draftBlocked)accept=true;else Toast.makeText(this,"Zuerst Registrierung bestätigen.",Toast.LENGTH_SHORT).show();},true);
         bottom.addView(take,new LinearLayout.LayoutParams(-1,dpAr(44)));root.addView(bottom);
@@ -293,6 +293,34 @@ public final class ArMeasureActivity extends Activity {
     }
     private void arMenu(String title,String[] names,Runnable... actions){
         new android.app.AlertDialog.Builder(this).setTitle(title).setItems(names,(d,w)->actions[w].run()).setNegativeButton("Schließen",null).show();
+    }
+    private void showModePicker(){
+        arMenu("Was möchten Sie messen?",new String[]{"Trasse – Länge und Punkte","Grabenprofil – Breite und Tiefe","Leitungen – Rohre und Kabel","Höhenmessung","Flächenmessung","Referenzpunkte","Absteckung – Punkte finden"},
+            ()->{cancelGuidedTrench();pendingFitting=null;activeUtilityId=null;coverTarget=null;stakeTarget=null;},
+            ()->showTrenchModeMenu(),()->utilityDialog(),()->heightDialog(),()->areaDialog(),()->showArReferences(),()->chooseStakeTarget());
+    }
+    private void showToolPicker(){
+        arMenu("Weitere Werkzeuge",new String[]{"Aufmaß-Werkzeuge","Referenz und Hilfspunkte","Bestand und Archiv","Wiederholen","Einstellungen und Fortsetzen"},
+            ()->showArMeasurement(),()->showArReferences(),()->showArInventory(),
+            ()->{if(active&&!pointDecisionPending&&!draftBlocked)surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!draftBlocked&&!pointDecisionPending&&!current.isInterrupted())current.redo();});},()->showArMore());
+    }
+    private void showRoutePointList(){
+        if(!active)return;
+        surface.queueEvent(()->{
+            try{
+                ArMeasure m=draftBlocked?draftStore.load():controller.measurement();
+                if(m==null)return;
+                java.util.List<ArMeasure.Point> points=m.points();
+                StringBuilder rows=new StringBuilder();
+                for(int i=0;i<points.size();i++){
+                    rows.append(m.name(points.get(i),"P"+(i+1)));
+                    if(i>0)rows.append(String.format(Locale.GERMANY,"   ·   %.2f m",points.get(i-1).horizontalTo(points.get(i))*m.scale()));
+                    rows.append("\n");
+                }
+                String report=rows.length()==0?"Noch keine Trassenpunkte. Mit + einen Punkt setzen.":rows.toString();
+                runOnUiThread(()->{if(active&&!isFinishing())new android.app.AlertDialog.Builder(this).setTitle("Trassenpunkte").setMessage(report).setPositiveButton("Schließen",null).show();});
+            }catch(Exception e){runOnUiThread(()->Toast.makeText(this,"Punkteliste nicht verfügbar.",Toast.LENGTH_SHORT).show());}
+        });
     }
     private void showArMeasurement(){
         arMenu("Aufmaß",new String[]{"Trassenmodus","Höhenmessung","Flächenmessung","Grabenvermessung","Aushubvolumen","Kontrollmaß"},
@@ -1699,9 +1727,11 @@ public final class ArMeasureActivity extends Activity {
                     lastText=String.format(Locale.GERMANY,"%.2f m",d);
                 }
                 final String activeMode=mode,activeTotal=totalText,activeLast=lastText;
+                final int pointCount=m.points().size();
                 String signature=message+"|"+mode+"|"+totalText+"|"+lastText;
                 if(!signature.equals(previous)){previous=signature;runOnUiThread(()->{
                     status.setText(displayMessage);modeLabel.setText(activeMode);lengthLabel.setText(activeTotal);segmentLabel.setText(activeLast);
+                    modePicker.setText(("Trasse".equals(activeMode)?"Trasse messen":activeMode)+" ▾");pointListButton.setText("Punkte: "+pointCount+" · Liste");
                     int selected="Registrierung".equals(activeMode)?2:"Leitung".equals(activeMode)||"Formstück".equals(activeMode)?1:"Überdeckung".equals(activeMode)||"Absteckung".equals(activeMode)?3:0;
                     for(int i=0;i<arTabs.size();i++){Button tab=arTabs.get(i);tab.setTextColor(i==selected?teal:0xffeeeeee);tab.invalidate();}
                 });}
