@@ -1166,9 +1166,12 @@ public final class ArMeasureActivity extends Activity {
                     })).show();
             }).setNegativeButton("Schließen",null).show();
     }
-    private int arQuality(){
+    private volatile int effectiveArQuality=2;
+    private int requestedArQuality(){
         return Math.max(0,Math.min(3,getSharedPreferences("app_settings",MODE_PRIVATE).getInt("ar_quality",2)));
     }
+    private int arQuality(){return effectiveArQuality;}
+
     private static double utilityDiameterMetres(ArMeasure.UtilityLine line){
         if("Rohr".equals(line.kind)){
             for(PipeCatalog.Entry entry:PipeCatalog.entries())if(entry.key().equals(line.catalogKey))return entry.diameterMetres();
@@ -1881,12 +1884,35 @@ public final class ArMeasureActivity extends Activity {
             }return result;
         }
         private float clipDistance(float[] p,int plane){return p[3]+(plane%2==0?1:-1)*p[plane/2];}
+        private long qualityWindowStart;
+        private int qualityFrames, lastRequestedQuality=-1, slowWindows, fastWindows;
+        private void updateRenderQuality(){
+            int requested=requestedArQuality();
+            long now=android.os.SystemClock.elapsedRealtime();
+            if(requested!=lastRequestedQuality||qualityWindowStart==0||now-qualityWindowStart>5000){
+                lastRequestedQuality=requested;effectiveArQuality=requested;
+                qualityWindowStart=now;qualityFrames=0;slowWindows=0;fastWindows=0;
+            }
+            qualityFrames++;
+            long elapsed=now-qualityWindowStart;
+            if(elapsed<2000)return;
+            double fps=qualityFrames*1000.0/elapsed;
+            qualityWindowStart=now;qualityFrames=0;
+            if(fps<24){
+                fastWindows=0;
+                if(++slowWindows>=2){effectiveArQuality=Math.max(0,effectiveArQuality-1);slowWindows=0;}
+            }else if(fps>=29){
+                slowWindows=0;
+                if(++fastWindows>=5){effectiveArQuality=Math.min(requested,effectiveArQuality+1);fastWindows=0;}
+            }else{slowWindows=0;fastWindows=0;}
+        }
         public void onDrawFrame(GL10 gl) {
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
             if(!active || width<=0 || height<=0) return;
             try {
                 Frame frame=controller.frame(texture,rotation,width,height);
                 background.draw(frame);
+                updateRenderQuality();
                 ArMeasure m=controller.measurement();
                 if(reset&&!pointDecisionPending){reset=false;segmentDepths.clear();routeDepth=0;segmentWidths.clear();routeWidth=Double.NaN;widthStep=0;widthFirst=null;diameterTarget=null;diameterFirst=null;rectangleSecond=null;rectangleMeasurement=false;objectDepthMeasurement=false;depthMeasurementDimensions=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
                 if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked&&!m.isInterrupted()){m.undo();while(segmentWidths.size()>Math.max(0,m.points().size()-1))segmentWidths.remove(segmentWidths.size()-1);}}
