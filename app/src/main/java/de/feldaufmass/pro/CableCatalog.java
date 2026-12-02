@@ -24,6 +24,11 @@ final class CableCatalog {
   List<Entry> result=new ArrayList<>();
   for(String size:new String[]{"4x16","4x25","4x35","4x50","4x70","4x95","4x120","4x150","4x185","4x240"})
    result.add(new Entry("Stromkabel","NAYY "+size+" mm²"));
+  // ELMAT NAYY-J series; manufacturer-specific nominal outside diameters.
+  String[] elmatSizes={"4x16","4x25","4x35","4x50","4x70","4x95","4x120","4x150","4x185","4x240"};
+  double[] elmatDiameters={24,25,28.1,29.5,35,39,43,46,51,56};
+  for(int i=0;i<elmatSizes.length;i++)
+   result.add(new Entry("Stromkabel","NAYY-J "+elmatSizes[i]+" mm²","1 kV","ELMAT",elmatDiameters[i]));
   for(String size:new String[]{"3x1,5","3x2,5","5x2,5","5x4","5x6","5x10","5x16"})
    result.add(new Entry("Stromkabel","NYY-J "+size+" mm²"));
   for(String size:new String[]{"12","24","48","96","144"})
