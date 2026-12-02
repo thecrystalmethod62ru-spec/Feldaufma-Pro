@@ -412,7 +412,7 @@ public final class ArMeasureActivity extends Activity {
                 return true;
             }
             @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e){selectMarker(e.getX(),e.getY());return true;}
-            @Override public void onLongPress(android.view.MotionEvent e){selectMarker(e.getX(),e.getY());}
+            @Override public void onLongPress(android.view.MotionEvent e){selectRouteContext(e.getX(),e.getY());}
         });
         reticle.setOnTouchListener((v,e)->gestures.onTouchEvent(e));
         preview.addView(reticle,new FrameLayout.LayoutParams(-1,-1));
@@ -941,6 +941,55 @@ public final class ArMeasureActivity extends Activity {
     }
     private void cancelCapturedPoint(ArMeasure.Point point){
         surface.queueEvent(()->{try{controller.measurement().cancelCapturedPoint(point);}finally{pointDecisionPending=false;}});
+    }
+    private void selectRouteContext(float x,float y){
+        if(!active||draftBlocked||pointDecisionPending||!showRoutePoints)return;
+        float[] p=projected;
+        int selected=-1;double best=dpAr(32);
+        for(int i=2;i+1<p.length;i+=2){
+            double ax=p[i-2]*markerOverlay.getWidth(),ay=p[i-1]*markerOverlay.getHeight();
+            double bx=p[i]*markerOverlay.getWidth(),by=p[i+1]*markerOverlay.getHeight();
+            if(!Double.isFinite(ax+ay+bx+by))continue;
+            double dx=bx-ax,dy=by-ay,len=dx*dx+dy*dy;
+            if(len<1e-8)continue;
+            double t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/len));
+            double distance=Math.hypot(x-ax-t*dx,y-ay-t*dy);
+            if(distance<best){best=distance;selected=i/2-1;}
+        }
+        if(selected<0){selectMarker(x,y);return;}
+        final int index=selected;
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();
+            if(m.isInterrupted()||index+1>=m.points().size()||index>=segmentWidths.size()||index>=segmentDepths.size())return;
+            double w=segmentWidths.get(index),h=segmentDepths.get(index);
+            runOnUiThread(()->{
+                if(!active||isFinishing()||draftBlocked)return;
+                new android.app.AlertDialog.Builder(this).setTitle("Trasse · Segment "+(index+1))
+                    .setItems(new String[]{"Querschnitt – Grabenmaße"},(d,i)->editArSegmentDimensions(index,w,h))
+                    .setNegativeButton("Abbrechen",null).show();
+            });
+        });
+    }
+    private void editArSegmentDimensions(int index,double w,double h){
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
+        EditText breadth=new EditText(this),depth=new EditText(this);
+        String[] labels={"Breite (m)","Tiefe (m)"};EditText[] fields={breadth,depth};
+        for(int i=0;i<2;i++){TextView label=new TextView(this);label.setText(labels[i]);panel.addView(label);fields[i].setInputType(8194);panel.addView(fields[i]);}
+        breadth.setText(String.format(Locale.GERMANY,"%.3f",w));depth.setText(String.format(Locale.GERMANY,"%.3f",h));
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Querschnitt · Segment "+(index+1)).setView(panel).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
+            try{
+                double width=Double.parseDouble(breadth.getText().toString().replace(',','.')),height=Double.parseDouble(depth.getText().toString().replace(',','.'));
+                if(!Double.isFinite(width)||!Double.isFinite(height)||width<=0||width>100||height<0||height>100)throw new IllegalArgumentException();
+                surface.queueEvent(()->{
+                    ArMeasure m=controller.measurement();
+                    if(draftBlocked||m.isInterrupted()||index+1>=m.points().size()||index>=segmentWidths.size()||index>=segmentDepths.size())return;
+                    segmentWidths.set(index,width);segmentDepths.set(index,height);
+                    m.routeWidths.clear();m.routeWidths.addAll(segmentWidths);m.routeDepths.clear();m.routeDepths.addAll(segmentDepths);
+                    saveDraftIfChanged(m);
+                });dialog.dismiss();
+            }catch(IllegalArgumentException ex){depth.setError("Gültige Maße eingeben");}
+        }));dialog.show();
     }
     private void selectMarker(float x,float y){
         if(!active||draftBlocked||pointDecisionPending)return;
