@@ -238,7 +238,7 @@ public final class ArMeasureActivity extends Activity {
         status=new TextView(this);status.setTextColor(teal);status.setTextSize(12);status.setPadding(dpAr(12),dpAr(4),dpAr(12),dpAr(6));
         status.setText("AR-Aufmaß (Beta) – Initialisierung");
         status.setLines(3);status.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        status.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("Schließen",null).show());
+        status.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setNeutralButton("Fortsetzen",(dialog,which)->beginRegistration()).setPositiveButton("Schließen",null).show());
         // Reserve identical status space for every tracking state; changing text must not resize the camera viewport.
         root.addView(status,new LinearLayout.LayoutParams(-1,dpAr(64)));
         LinearLayout workModes=new LinearLayout(this);
@@ -1028,11 +1028,19 @@ public final class ArMeasureActivity extends Activity {
     private void beginRegistration(){beginRegistration(false);}
     private void beginRegistration(boolean markers){
         if(!active)return;
-        if(!draftBlocked&&!controller.measurement().isInterrupted()){
-            Toast.makeText(this,"Kein unterbrochenes Aufmaß vorhanden.",Toast.LENGTH_SHORT).show();return;
-        }
         surface.queueEvent(()->{
             try{
+                ArMeasure current=controller.measurement();
+                if(!draftBlocked&&!current.isInterrupted()){
+                    if(!controller.anchorDisagreement()||!current.hasObservations()){
+                        runOnUiThread(()->Toast.makeText(this,"Kein unterbrochenes Aufmaß vorhanden.",Toast.LENGTH_SHORT).show());return;
+                    }
+                    // A persistent anchor conflict also needs explicit re-registration.
+                    // Preserve the draft before abandoning the current spatial frame.
+                    saveDraftIfChanged(current);
+                    if(draftSaveFailed){runOnUiThread(()->Toast.makeText(this,"Entwurf konnte nicht gespeichert werden.",Toast.LENGTH_LONG).show());return;}
+                    current.trackingLost();
+                }
                 draftBlocked=true;registrationGeneration++;
                 requestedReference=null;registrationPending=false;registrationRefs.clear();registrationHits.clear();
                 accept=false;capture=false;helperCapture=false;undo=false;
@@ -3288,7 +3296,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 String quality;
                 if(m.isInterrupted())quality="Tracking verloren – Fortsetzen";
-                else if(controller.anchorDisagreement())quality="AR-Genauigkeit unzureichend – Messung pausiert";
+                else if(controller.anchorDisagreement())quality="Ankerabweichung – Messung pausiert. Status antippen → Fortsetzen";
                 else if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)
                     quality="Tracking pausiert – Kamera langsam auf bereits erfasste Umgebung richten";
                 else if(!controller.spatialReady())quality="Position wird stabilisiert – bekannte Umgebung anvisieren";
