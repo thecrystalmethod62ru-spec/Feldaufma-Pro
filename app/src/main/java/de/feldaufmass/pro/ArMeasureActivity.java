@@ -71,7 +71,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile boolean objectDepthMeasurement;
     private ArMeasure.ObjectDimensions depthMeasurementDimensions;
     private ArMeasure.Point widthFirst;
-    private volatile float[] corridorProjected=new float[0];
+    private volatile java.util.List<float[]> corridorProjected=java.util.Collections.emptyList();
     private volatile boolean showDepth=false;
     private volatile float[] depthProjected=new float[0];
     private volatile float[] roundObjectEdges=new float[0];
@@ -131,11 +131,10 @@ public final class ArMeasureActivity extends Activity {
             @Override protected void onDraw(android.graphics.Canvas c) {
                 float[] pts=showRoutePoints?projected:new float[0];
                 if(showRoutePoints&&!draftBlocked){
-                    float[] corridor=corridorProjected;
-                    for(int i=0;i+7<corridor.length;i+=8){
-                        boolean valid=true;for(int j=0;j<8;j++)valid&=Float.isFinite(corridor[i+j]);if(!valid)continue;
+                    for(float[] corridor:corridorProjected){
+                        int i=0;if(corridor.length<6)continue;
                         android.graphics.Path polygon=new android.graphics.Path();polygon.moveTo(corridor[i]*getWidth(),corridor[i+1]*getHeight());
-                        for(int j=2;j<8;j+=2)polygon.lineTo(corridor[i+j]*getWidth(),corridor[i+j+1]*getHeight());polygon.close();
+                        for(int j=2;j<corridor.length;j+=2)polygon.lineTo(corridor[i+j]*getWidth(),corridor[i+j+1]*getHeight());polygon.close();
                         paint.setColor(0x4032d8ca);paint.setStyle(android.graphics.Paint.Style.FILL);c.drawPath(polygon,paint);
                         paint.setColor(teal);paint.setStrokeWidth(1.5f);paint.setStyle(android.graphics.Paint.Style.STROKE);c.drawPath(polygon,paint);
                     }
@@ -1730,6 +1729,29 @@ public final class ArMeasureActivity extends Activity {
             }
             return out;
         }
+        private java.util.List<float[]> clipCorridor(Frame frame,ArMeasure m,java.util.List<ArMeasure.Point> edges){
+            java.util.List<float[]> result=new java.util.ArrayList<>();
+            if(m.isInterrupted()||frame.getCamera().getTrackingState()!=TrackingState.TRACKING)return result;
+            frame.getCamera().getViewMatrix(view,0);frame.getCamera().getProjectionMatrix(projection,0,.05f,200f);
+            android.opengl.Matrix.multiplyMM(vp,0,projection,0,view,0);
+            for(int i=0;i+3<edges.size();i+=4){
+                java.util.List<float[]> poly=new java.util.ArrayList<>();
+                for(int j=0;j<4;j++){ArMeasure.Point p=controller.cameraPoint(edges.get(i+j));float[] q=new float[4];android.opengl.Matrix.multiplyMV(q,0,vp,0,new float[]{(float)p.x,(float)p.y,(float)p.z,1},0);poly.add(q);}
+                for(int plane=0;plane<6&&!poly.isEmpty();plane++){
+                    java.util.List<float[]> next=new java.util.ArrayList<>();
+                    float[] a=poly.get(poly.size()-1);float da=clipDistance(a,plane);
+                    for(float[] b:poly){float db=clipDistance(b,plane);
+                        if((da>=0)!=(db>=0)){float t=da/(da-db);float[] q=new float[4];for(int k=0;k<4;k++)q[k]=a[k]+t*(b[k]-a[k]);next.add(q);}
+                        if(db>=0)next.add(b);a=b;da=db;
+                    }poly=next;
+                }
+                if(poly.size()<3)continue;
+                float[] out=new float[poly.size()*2];boolean valid=true;
+                for(int j=0;j<poly.size();j++){float[] q=poly.get(j);if(q[3]<=0){valid=false;break;}out[2*j]=(1+q[0]/q[3])*.5f;out[2*j+1]=(1-q[1]/q[3])*.5f;}
+                if(valid)result.add(out);
+            }return result;
+        }
+        private float clipDistance(float[] p,int plane){return p[3]+(plane%2==0?1:-1)*p[plane/2];}
         public void onDrawFrame(GL10 gl) {
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
             if(!active || width<=0 || height<=0) return;
@@ -1883,7 +1905,7 @@ public final class ArMeasureActivity extends Activity {
                         edges.add(new ArMeasure.Point(a.x-nx[j-1]*f0,a.y,a.z-nz[j-1]*f0));
                     }
                 }
-                corridorProjected=projectPoints(frame,m,edges,false,true);
+                corridorProjected=clipCorridor(frame,m,edges);
                 java.util.ArrayList<ArMeasure.Point> depthEdges=new java.util.ArrayList<>();
                 if(showDepth&&!draftBlocked)for(ArMeasure.Point[] p:trenchSections){
                     boolean valid=true;for(ArMeasure.Point q:p)if(!containsPoint(m,q))valid=false;
