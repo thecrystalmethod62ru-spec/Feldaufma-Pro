@@ -1474,10 +1474,10 @@ final class RouteSketch extends View {
    if(layerVisible(LAYER_ROUTE)){paint.setColor(printPlan?0xff174dcc:darkPalette()?0xff00e5ee:0xff13665f);paint.setStrokeWidth(darkEditor&&!printPlan?.9f*density:4);if(darkEditor&&!printPlan)paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{6*density,4*density},0));line(c,a,b);paint.setPathEffect(null);}
    if(!layerVisible(LAYER_DIMENSIONS))continue;
    double metres=vertices.get(i).metres;
-   android.graphics.Typeface oldDimensionFont=paint.getTypeface();paint.setTypeface(android.graphics.Typeface.MONOSPACE);
+   android.graphics.Typeface oldDimensionFont=paint.getTypeface();paint.setTypeface(darkEditor&&!printPlan?android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL):android.graphics.Typeface.MONOSPACE);
    String label=Double.isFinite(metres)&&metres>0?String.format(Locale.GERMANY,"%.3f m",metres):"Maß fehlt";
    if(printPlan)label=String.format(Locale.GERMANY,"A%02d · %s",i,label);
-   else if(darkEditor)label="A"+i+" · "+label;
+   else if(darkEditor)label=String.format(Locale.GERMANY,"A%02d · %s",i,label);
    float tx=left()+(a.x+b.x)*scale()/2,ty=top()+(a.y+b.y)*scale()/2-6*density;
    if(darkEditor&&!printPlan&&layerVisible(LAYER_ROUTE)){
     float ax=left()+a.x*scale(),ay=top()+a.y*scale(),bx=left()+b.x*scale(),by=top()+b.y*scale(),px=(float)Math.hypot(bx-ax,by-ay);
@@ -1487,11 +1487,11 @@ final class RouteSketch extends View {
      double w=trenchSectionWidth(dimensionProfiles,start,metres);
      float half=(float)(Double.isFinite(metres)&&metres>0?px*w/metres/2:12*density*w/0.4);half=Math.max(density,Math.min(half,Math.max(getWidth(),getHeight())));
      float offset=half+18*density;float x1=ax+nx*offset,y1=ay+ny*offset,x2=bx+nx*offset,y2=by+ny*offset;
-     Paint dim=new Paint(Paint.ANTI_ALIAS_FLAG);dim.setColor(0xffd5e0df);dim.setStrokeWidth(.75f*density);
+     Paint dim=new Paint(Paint.ANTI_ALIAS_FLAG);dim.setColor(0xff829b9d);dim.setStrokeWidth(.75f*density);
      c.drawLine(ax+nx*(half+4*density),ay+ny*(half+4*density),x1+nx*4*density,y1+ny*4*density,dim);
      c.drawLine(bx+nx*(half+4*density),by+ny*(half+4*density),x2+nx*4*density,y2+ny*4*density,dim);
      c.drawLine(x1,y1,x2,y2,dim);
-     for(int sign:new int[]{-1,1}){float ex=sign<0?x1:x2,ey=sign<0?y1:y2;float ux=(bx-ax)/px*sign,uy=(by-ay)/px*sign;c.drawLine(ex,ey,ex-ux*Math.min(8*density,px/3)+nx*3*density,ey-uy*Math.min(8*density,px/3)+ny*3*density,dim);c.drawLine(ex,ey,ex-ux*Math.min(8*density,px/3)-nx*3*density,ey-uy*Math.min(8*density,px/3)-ny*3*density,dim);}
+     for(int sign:new int[]{-1,1}){float ex=sign<0?x1:x2,ey=sign<0?y1:y2;float ux=(bx-ax)/px,uy=(by-ay)/px;float tick=3.5f*density;c.drawLine(ex-(ux+nx)*tick,ey-(uy+ny)*tick,ex+(ux+nx)*tick,ey+(uy+ny)*tick,dim);}
      tx=(x1+x2)/2-paint.measureText(label)/2;ty=(y1+y2)/2+4*density;
     }
    }
