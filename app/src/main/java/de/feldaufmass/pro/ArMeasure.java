@@ -294,6 +294,12 @@ final class ArMeasure {
         if(targetIndex<0||targetIndex>target.size())return false;
         helpers.remove(index);Point resolved=type==PointType.TRASSENPUNKT?(targetIndex==points.size()?routeHeight(normalizeRouteHeight(point)):normalizeRouteHeight(point)):point;target.add(targetIndex,resolved);String label=names.remove(point);if(label!=null)names.put(resolved,label);return true;
     }
+    boolean resolveNamedObject(Point point,String label){
+        if(label==null||label.trim().isEmpty()||label.length()>60)return false;
+        if(!resolveCapturedPoint(point,PointType.OBJEKTPUNKT,objects.size()))return false;
+        names.put(point,label);
+        return true;
+    }
     boolean cancelCapturedPoint(Point point){
         if(helpers.isEmpty()||helpers.get(helpers.size()-1)!=point||past.isEmpty())return false;
         past.pop().restore();return true;
