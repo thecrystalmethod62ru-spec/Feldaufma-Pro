@@ -783,9 +783,15 @@ final class RouteSketch extends View {
     float x=(col-(row%2)*.5f)*cell,y=-half+row*cell;int shade=85+random.nextInt(45);
     grain.setColor(Color.rgb(shade,shade,Math.max(0,shade-5)));c.drawRoundRect(x+.5f*density,y+.5f*density,x+cell-.5f*density,y+cell-.5f*density,.6f*density,.6f*density,grain);
    }
+  }else if(name.contains("beton")){
+   grain.setColor(0xff667477);grain.setStrokeWidth(.65f*density);
+   float step=6*density;for(float x=-2*half;x<length+2*half;x+=step)c.drawLine(x,-half,x+2*half,half,grain);
+  }else if(name.contains("grün")||name.contains("rasen")||name.contains("wiese")){
+   grain.setColor(0xff587663);grain.setStrokeWidth(.7f*density);
+   for(float x=3*density;x<length;x+=8*density){float y=(random.nextFloat()*2-1)*half;c.drawLine(x,y,x-2*density,y-3*density,grain);c.drawLine(x,y,x+2*density,y-3*density,grain);}
   }else{
    int count=(int)Math.min(2500,Math.max(0,length*2*half/(density*density*(asphalt?8:15))));
-   for(int k=0;k<count;k++){float x=random.nextFloat()*length,y=(random.nextFloat()*2-1)*half;int tone=random.nextInt(3);grain.setColor(asphalt?(tone==0?0xff64696b:tone==1?0xff282d30:0xff474b4d):(tone==0?0xffa87949:tone==1?0xff49301e:0xff805832));float radius=(.35f+random.nextFloat()*.85f)*density;c.drawOval(x-radius,y-radius*.65f,x+radius,y+radius*.65f,grain);}
+   for(int k=0;k<count;k++){float x=random.nextFloat()*length,y=(random.nextFloat()*2-1)*half;int tone=random.nextInt(3);grain.setColor(asphalt?(tone==0?0xff64696b:tone==1?0xff282d30:0xff474b4d):(tone==0?0xff77716a:tone==1?0xff353432:0xff57534d));float radius=(.35f+random.nextFloat()*.85f)*density;c.drawOval(x-radius,y-radius*.65f,x+radius,y+radius*.65f,grain);}
   }
   c.restore();
  }
@@ -808,7 +814,7 @@ final class RouteSketch extends View {
         float half=(float)Math.min(Math.max(getWidth(),getHeight()),px*width/len/2);
         String material=section.optString("surface"),name=material.toLowerCase(Locale.ROOT);float band=Math.max(2*density,Math.min(8*density,half*.45f));
         float nx=(by-ay)/px,ny=(ax-bx)/px;
-        Paint edge=new Paint(Paint.ANTI_ALIAS_FLAG);edge.setStrokeWidth(band*2);edge.setStrokeCap(Paint.Cap.BUTT);edge.setColor(name.contains("asphalt")?0xff383c3f:name.contains("pflaster")||name.contains("platten")?0xff777771:0xff674323);
+        Paint edge=new Paint(Paint.ANTI_ALIAS_FLAG);edge.setStrokeWidth(band*2);edge.setStrokeCap(Paint.Cap.BUTT);edge.setColor(name.contains("asphalt")?0xff383c3f:name.contains("pflaster")||name.contains("platten")?0xff343b3c:name.contains("beton")?0xff30393b:name.contains("grün")||name.contains("rasen")||name.contains("wiese")?0xff202f27:0xff302e2b);
         for(int side:new int[]{-1,1}){float off=side*(half+band+1.5f*density);float x1=ax+nx*off,y1=ay+ny*off,x2=bx+nx*off,y2=by+ny*off;c.drawLine(x1,y1,x2,y2,edge);texturedBand(c,x1,y1,x2,y2,band,density,material,i*101+j*17+side);}
        }
       }else{line(c,a,b);int hatch=configuredHatch(section.optString("surface"),settings);if(hatch>=0)surfaceHatch(c,a,b,density,hatch);}
