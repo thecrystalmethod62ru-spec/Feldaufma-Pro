@@ -13,6 +13,9 @@ final class ArSessionController implements AutoCloseable {
     private boolean resumed;
     private long recoveredSince;
     private boolean recovering;
+    private Pose recoveryBaseline;
+    private static final double RECOVERY_TRANSLATION_M=0.03;
+    private static final double RECOVERY_ROTATION_RAD=Math.toRadians(2);
     boolean spatialReady(){return !recovering&&!workspaceTrackingPaused()&&!measure.isInterrupted();}
     private final ArMeasure measure = new ArMeasure();
 
@@ -51,7 +54,7 @@ final class ArSessionController implements AutoCloseable {
         if (session != null && resumed) {
             // A lifecycle pause retains this same ARCore session and its coordinate frame.
             // Only a terminal tracking loss requires re-registration.
-            session.pause(); resumed=false;aimSamples.clear();resetMotion();recovering=measure.hasObservations();recoveredSince=0;
+            session.pause(); resumed=false;aimSamples.clear();resetMotion();recovering=measure.hasObservations();recoveredSince=0;recoveryBaseline=null;
         }
     }
     Frame frame(int texture, int rotation, int width, int height)
@@ -65,11 +68,13 @@ final class ArSessionController implements AutoCloseable {
                 && measure.hasObservations()) measure.trackingLost();
         if(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()==TrackingState.STOPPED&&measure.hasObservations())measure.trackingLost();
         updateAnchorConsistency();
-        if(measure.hasObservations()&&(frame.getCamera().getTrackingState()!=TrackingState.TRACKING||workspaceTrackingPaused())){recovering=true;recoveredSince=0;}
+        if(measure.hasObservations()&&(frame.getCamera().getTrackingState()!=TrackingState.TRACKING||workspaceTrackingPaused())){recovering=true;recoveredSince=0;recoveryBaseline=null;}
         else if(recovering){
             long now=frame.getTimestamp();
-            if(recoveredSince==0||now<recoveredSince)recoveredSince=now;
-            if(now>0&&now-recoveredSince>=800_000_000L){recovering=false;recoveredSince=0;}
+            Pose correction=workspaceCorrection();
+            boolean changed=correction!=null&&(recoveryBaseline==null||distanceSquared(correction,recoveryBaseline)>RECOVERY_TRANSLATION_M*RECOVERY_TRANSLATION_M||rotationDifference(correction,recoveryBaseline)>RECOVERY_ROTATION_RAD);
+            if(now<=0||changed||recoveredSince==0||now<recoveredSince){recoveredSince=now;recoveryBaseline=correction;}
+            if(now>0&&now-recoveredSince>=800_000_000L){recovering=false;recoveredSince=0;recoveryBaseline=null;}
         }
         updateAnchorRange(frame);
         updateCameraMotion(frame);
@@ -137,6 +142,11 @@ final class ArSessionController implements AutoCloseable {
             }
             checkAnchors.add(new CheckAnchor(next,original));
         }catch(RuntimeException ignored){/* primary anchor remains valid */}
+    }
+    private static double rotationDifference(Pose a,Pose b){
+        float[] x=a.getRotationQuaternion(),y=b.getRotationQuaternion();
+        double dot=Math.abs(x[0]*y[0]+x[1]*y[1]+x[2]*y[2]+x[3]*y[3]);
+        return 2*Math.acos(Math.min(1.0,dot));
     }
     private static double distanceSquared(Pose a,Pose b){
         double dx=a.tx()-b.tx(),dy=a.ty()-b.ty(),dz=a.tz()-b.tz();
@@ -318,10 +328,10 @@ final class ArSessionController implements AutoCloseable {
         ArRegistration next=ArRegistration.fit(reference,observed);
         if(!next.within(tolerance))return false;
         measure.restoreDraft(saved.draft());
-        clearWorkspaceAnchor();registration=next;measure.registrationConfirmed();recovering=false;recoveredSince=0;
+        clearWorkspaceAnchor();registration=next;measure.registrationConfirmed();recovering=false;recoveredSince=0;recoveryBaseline=null;
         return true;
     }
-    void resetMeasurement(){clearWorkspaceAnchor();registration=null;measure.reset();recovering=false;recoveredSince=0;}
+    void resetMeasurement(){clearWorkspaceAnchor();registration=null;measure.reset();recovering=false;recoveredSince=0;recoveryBaseline=null;}
     ArMeasure measurement() { return measure; }
     @Override public void close() {
         pause();
