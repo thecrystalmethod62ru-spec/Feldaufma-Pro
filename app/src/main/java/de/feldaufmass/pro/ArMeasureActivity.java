@@ -1148,6 +1148,13 @@ public final class ArMeasureActivity extends Activity {
             });
         });
     }
+    private void startPlannedProfileRoute(){
+        if(draftBlocked||pointDecisionPending)return;
+        setArWorkMode(false);
+        activeUtilityId=null;pendingFitting=null;coverTarget=null;stakeTarget=null;
+        showCableLayer=true;showPipeLayer=true;
+        Toast.makeText(this,"Profiltrasse aktiv – Punkte setzen. Alle Profilleitungen folgen der Trasse.",Toast.LENGTH_LONG).show();
+    }
     private void utilityDialog(){
         if(!active||draftBlocked)return;
         surface.queueEvent(()->{
@@ -1159,7 +1166,7 @@ public final class ArMeasureActivity extends Activity {
                 if(!active||isFinishing()||draftBlocked)return;
                 new android.app.AlertDialog.Builder(this).setTitle("AR-Leitungsaufmaß")
                     .setItems(labels,(d,w)->{if(w==0)chooseUtilityCatalog();else selectUtility(lines.get(w-1));})
-                    .setNeutralButton("Trassenmodus",(d,w)->{pendingFitting=null;activeUtilityId=null;}).setNegativeButton("Schließen",null).show();
+                    .setNeutralButton(profileUtilities.isEmpty()?"Trassenmodus":"Profiltrasse verlegen",(d,w)->startPlannedProfileRoute()).setNegativeButton("Schließen",null).show();
             });
         });
     }
