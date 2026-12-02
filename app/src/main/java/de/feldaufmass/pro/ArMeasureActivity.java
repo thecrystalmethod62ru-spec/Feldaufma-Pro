@@ -970,7 +970,7 @@ public final class ArMeasureActivity extends Activity {
     private void cancelCapturedPoint(ArMeasure.Point point){
         surface.queueEvent(()->{try{controller.measurement().cancelCapturedPoint(point);}finally{pointDecisionPending=false;}});
     }
-    private final ArConstructionState constructionState=new ArConstructionState();
+
     private void constructionDialog(double start,double end,double total){
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
         EditText from=new EditText(this),to=new EditText(this),height=new EditText(this);
@@ -986,8 +986,17 @@ public final class ArMeasureActivity extends Activity {
                 double a=Double.parseDouble(from.getText().toString().replace(',','.')),b=Double.parseDouble(to.getText().toString().replace(',','.'));
                 ArConstructionState.State state=new ArConstructionState.State[]{ArConstructionState.State.OPEN,ArConstructionState.State.PARTIAL,ArConstructionState.State.CLOSED,ArConstructionState.State.UNKNOWN}[states.getSelectedItemPosition()];
                 double h=state==ArConstructionState.State.PARTIAL?Double.parseDouble(height.getText().toString().replace(',','.')):0;
-                constructionState.set(a,Math.min(b,total),state,h,total);
-                dialog.dismiss();markerOverlay.invalidate();
+                if(!Double.isFinite(a)||!Double.isFinite(b)||!Double.isFinite(h)||a<0||b<=a||b>total+1e-8||h<0)throw new IllegalArgumentException();
+                surface.queueEvent(()->{
+                    ArMeasure m=controller.measurement();
+                    try{
+                        if(draftBlocked||m.isInterrupted())throw new IllegalArgumentException();
+                        m.setConstructionState(a,b,state,h);
+                        saveDraftIfChanged(m);
+                        runOnUiThread(()->markerOverlay.invalidate());
+                    }catch(RuntimeException ex){runOnUiThread(()->Toast.makeText(this,"Bauzustand konnte nicht übernommen werden.",Toast.LENGTH_LONG).show());}
+                });
+                dialog.dismiss();
             }catch(RuntimeException ex){to.setError("Gültigen Stationsbereich und Verfüllhöhe eingeben");}
         }));dialog.show();
     }
@@ -2210,7 +2219,7 @@ public final class ArMeasureActivity extends Activity {
                 background.draw(frame);
                 updateRenderQuality();
                 ArMeasure m=controller.measurement();
-                if(reset&&!pointDecisionPending){reset=false;constructionState.clear();segmentDepths.clear();routeDepth=0;segmentWidths.clear();routeWidth=Double.NaN;widthStep=0;widthFirst=null;diameterTarget=null;diameterFirst=null;rectangleSecond=null;rectangleMeasurement=false;objectDepthMeasurement=false;depthMeasurementDimensions=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
+                if(reset&&!pointDecisionPending){reset=false;segmentDepths.clear();routeDepth=0;segmentWidths.clear();routeWidth=Double.NaN;widthStep=0;widthFirst=null;diameterTarget=null;diameterFirst=null;rectangleSecond=null;rectangleMeasurement=false;objectDepthMeasurement=false;depthMeasurementDimensions=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
                 if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked&&!m.isInterrupted()){m.undo();while(segmentWidths.size()>Math.max(0,m.points().size()-1))segmentWidths.remove(segmentWidths.size()-1);}}
                 boolean hitFailed=false;
                 if(capture){capture=false;if(diameterTarget!=null&&!draftBlocked){
@@ -2358,7 +2367,7 @@ public final class ArMeasureActivity extends Activity {
                         tubes.begin(vp);
                     }
                     double station=0;
-                    java.util.List<ArConstructionState.Range> constructionRanges=constructionState.snapshot();
+                    java.util.List<ArConstructionState.Range> constructionRanges=m.constructionState.snapshot();
                     for(int j=1;j<count;j++){
                         ArMeasure.Point a=routeForDisplay.get(j-1),b=routeForDisplay.get(j);
                         if(a.horizontalTo(b)<0.0001)continue;
