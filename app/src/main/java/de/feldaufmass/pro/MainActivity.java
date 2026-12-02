@@ -331,7 +331,7 @@ public class MainActivity extends Activity {
   Button create=(Button)content.getChildAt(content.getChildCount()-1);
   create.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33ffffff),proButtonShape(true),null));
   LinearLayout shortcuts=new LinearLayout(this);shortcuts.setGravity(Gravity.CENTER);content.addView(shortcuts,new LinearLayout.LayoutParams(-1,-2));
-  String[] shortcutNames={"Zeichnung","Regelprofil","Längsschnitt","Projektakte"},shortcutIcons={"ruler","layers","sections","document"};
+  String[] shortcutNames={"Aufmaß","Querschnitt","Längsschnitt","Projektakte"},shortcutIcons={"ruler","layers","sections","document"};
   for(int j=0;j<shortcutNames.length;j++){
    Button shortcut=new Button(this);styleEditorButton(shortcut,false);compactToolIcon(shortcut,shortcutNames[j],shortcutIcons[j]);
    LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,dp(64),1);sp.setMargins(dp(2),dp(4),dp(2),dp(4));shortcuts.addView(shortcut,sp);
@@ -1676,7 +1676,7 @@ public class MainActivity extends Activity {
   for(Button tool:new Button[]{buildTool,docsTool,assistantTool})tools.addView(tool,new LinearLayout.LayoutParams(0,dp(54),tool==assistantTool?1:1.6f));
   Button arQuickTool=new Button(this);compactToolIcon(arQuickTool,"AR-Aufmaß","ruler");styleFramelessTool(arQuickTool,true);tools.addView(arQuickTool,new LinearLayout.LayoutParams(0,dp(54),1));
   tools.addView(save,new LinearLayout.LayoutParams(0,dp(54),1));
-  Button drawingTab=new Button(this),profileTab=new Button(this),longitudinalTab=new Button(this),projectFileTab=new Button(this);styleEditorButton(drawingTab,true);styleEditorButton(profileTab,false);compactToolIcon(drawingTab,"Zeichnungsebene","view");compactToolIcon(profileTab,"Regelprofil","layers");styleEditorButton(longitudinalTab,false);styleEditorButton(projectFileTab,false);longitudinalTab.setText("Längsschnitt");projectFileTab.setText("Projektakte");LinearLayout viewTabs=new LinearLayout(this);viewTabs.setPadding(dp(2),0,dp(2),dp(2));root.addView(viewTabs,1,new LinearLayout.LayoutParams(-1,dp(48)));for(Button tab:new Button[]{drawingTab,profileTab,longitudinalTab,projectFileTab}){android.graphics.drawable.Drawable icon=tab.getCompoundDrawables()[1];tab.setCompoundDrawables(icon,null,null,null);tab.setMinHeight(0);tab.setMinimumHeight(0);tab.setTextSize(12);tab.setPadding(dp(8),0,dp(8),0);}viewTabs.addView(drawingTab,new LinearLayout.LayoutParams(0,dp(28),1));viewTabs.addView(profileTab,new LinearLayout.LayoutParams(0,dp(28),1));viewTabs.addView(longitudinalTab,new LinearLayout.LayoutParams(0,dp(28),1));viewTabs.addView(projectFileTab,new LinearLayout.LayoutParams(0,dp(28),1));
+  Button drawingTab=new Button(this),profileTab=new Button(this),longitudinalTab=new Button(this),projectFileTab=new Button(this);styleEditorButton(drawingTab,true);styleEditorButton(profileTab,false);compactToolIcon(drawingTab,"Aufmaß","view");compactToolIcon(profileTab,"Querschnitt","layers");styleEditorButton(longitudinalTab,false);styleEditorButton(projectFileTab,false);longitudinalTab.setText("Längsschnitt");projectFileTab.setText("Projektakte");LinearLayout viewTabs=new LinearLayout(this);viewTabs.setPadding(dp(2),0,dp(2),dp(2));root.addView(viewTabs,1,new LinearLayout.LayoutParams(-1,dp(48)));for(Button tab:new Button[]{drawingTab,profileTab,longitudinalTab,projectFileTab}){android.graphics.drawable.Drawable icon=tab.getCompoundDrawables()[1];tab.setCompoundDrawables(icon,null,null,null);tab.setMinHeight(0);tab.setMinimumHeight(0);tab.setTextSize(12);tab.setPadding(dp(8),0,dp(8),0);}viewTabs.addView(drawingTab,new LinearLayout.LayoutParams(0,dp(28),1));viewTabs.addView(profileTab,new LinearLayout.LayoutParams(0,dp(28),1));viewTabs.addView(longitudinalTab,new LinearLayout.LayoutParams(0,dp(28),1));viewTabs.addView(projectFileTab,new LinearLayout.LayoutParams(0,dp(28),1));
   Button portraitSave=new Button(this);styleEditorButton(portraitSave,true);compactToolIcon(portraitSave,"","save");portraitSave.setContentDescription("Speichern");header.addView(portraitSave,new LinearLayout.LayoutParams(dp(40),dp(40)));portraitSave.setOnClickListener(v->save.performClick());
   portraitSave.setVisibility(View.GONE);
   Button portraitAssistant=new Button(this);styleEditorButton(portraitAssistant,false);compactToolIcon(portraitAssistant,"","mic");portraitAssistant.setContentDescription("Assistent");header.addView(portraitAssistant,new LinearLayout.LayoutParams(dp(40),dp(40)));portraitAssistant.setOnClickListener(v->assistantTool.performClick());portraitAssistant.setVisibility(View.GONE);
@@ -1779,7 +1779,7 @@ public class MainActivity extends Activity {
    workspace.setPadding(dp(3),dp(3),dp(3),dp(3));workspace.setOrientation(landscape?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);drawingColumn.setLayoutParams(landscape?new LinearLayout.LayoutParams(0,-1,1):new LinearLayout.LayoutParams(-1,0,1));sectionStrip.setLayoutParams(landscape?new LinearLayout.LayoutParams(Math.max(dp(190),(rr-l)*23/100),-1):new LinearLayout.LayoutParams(-1,-2));if(sectionStrip.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)sectionStrip.getParent()).removeView(sectionStrip);workspace.removeView(portraitPanels);if(landscape)workspace.addView(sectionStrip);else{workspace.addView(portraitPanels,new LinearLayout.LayoutParams(-1,portraitUi.panelHeight(bb-t)));portraitPanels.addView(sectionStrip,new LinearLayout.LayoutParams(0,-1,1));}boolean layersWereVisible=layerPanel.getVisibility()==View.VISIBLE;if(layerPanel.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)layerPanel.getParent()).removeView(layerPanel);if(landscape){workspace.addView(layerPanel,0,new LinearLayout.LayoutParams(Math.max(dp(140),(rr-l)*19/100),-1));layerPanel.setVisibility(sectionStrip.getVisibility()==View.VISIBLE?View.VISIBLE:View.GONE);}else{portraitPanels.addView(layerPanel,0,portraitUi.leftPanelParams());layerPanel.setVisibility(sectionStrip.getVisibility());}{sectionScroll.removeView(sectionCards);sectionStrip.removeView(sectionScroll);if(sectionCards.getParent()==verticalSections)verticalSections.removeView(sectionCards);sectionStrip.removeView(verticalSections);sectionCards.setOrientation(LinearLayout.VERTICAL);verticalSections.addView(sectionCards);sectionStrip.addView(verticalSections,2,new LinearLayout.LayoutParams(-1,0,1));}sectionScroll.setVisibility(View.GONE);verticalSections.setVisibility(!sectionsCollapsed[0]?View.VISIBLE:View.GONE);portraitPanels.setVisibility(sectionStrip.getVisibility());rotateScreen.bringToFront();refreshSections.run();});
   LinearLayout floatingProfile=new LinearLayout(this);floatingProfile.setOrientation(1);floatingProfile.setPadding(dp(6),dp(4),dp(6),dp(4));floatingProfile.setBackground(WorkspaceStyle.panelGlow(this));
   LinearLayout floatingHeader=new LinearLayout(this);floatingHeader.setGravity(Gravity.CENTER_VERTICAL);floatingProfile.addView(floatingHeader);
-  TextView floatingTitle=sheetText("Regelprofil",12,true);floatingTitle.setTextColor(Color.WHITE);floatingHeader.addView(floatingTitle,new LinearLayout.LayoutParams(0,dp(30),1));
+  TextView floatingTitle=sheetText("Querschnitt",12,true);floatingTitle.setTextColor(Color.WHITE);floatingHeader.addView(floatingTitle,new LinearLayout.LayoutParams(0,dp(30),1));
   Button collapseProfile=new Button(this);styleEditorButton(collapseProfile,false);collapseProfile.setText("−");floatingHeader.addView(collapseProfile,new LinearLayout.LayoutParams(dp(32),dp(30)));
   TextView profilePlaceholder=sheetText("Abschnitt auswählen",12,false);profilePlaceholder.setTextColor(0xffaeb9b8);floatingProfile.addView(profilePlaceholder,new LinearLayout.LayoutParams(-1,dp(36)));
   PipeLayoutView floatingCross=new PipeLayoutView(this);floatingCross.setEnabled(false);floatingCross.setVisibility(View.GONE);floatingProfile.addView(floatingCross,new LinearLayout.LayoutParams(-1,dp(140)));
@@ -1821,7 +1821,7 @@ public class MainActivity extends Activity {
    }catch(Exception ex){floatingCross.setVisibility(View.GONE);profilePlaceholder.setText("Profil nicht verfügbar");profilePlaceholder.setVisibility(View.VISIBLE);}
   };
 
-  Button resizeProfile=new Button(this);styleEditorButton(resizeProfile,false);resizeProfile.setText("");resizeProfile.setCompoundDrawablesWithIntrinsicBounds(null,new android.graphics.drawable.Drawable(){final android.graphics.Paint p=new android.graphics.Paint(3);public void draw(android.graphics.Canvas c){c.save();c.translate(getBounds().left,getBounds().top);c.scale(getBounds().width()/24f,getBounds().height()/24f);p.setColor(Color.WHITE);p.setStrokeWidth(1.7f);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);c.drawLine(5,19,19,5,p);c.drawLine(5,19,5,12,p);c.drawLine(5,19,12,19,p);c.drawLine(19,5,12,5,p);c.drawLine(19,5,19,12,p);c.restore();}public int getIntrinsicWidth(){return dp(20);}public int getIntrinsicHeight(){return dp(20);}public void setAlpha(int a){p.setAlpha(a);}public void setColorFilter(android.graphics.ColorFilter f){p.setColorFilter(f);}public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}},null,null);resizeProfile.setPadding(dp(8),dp(10),dp(8),dp(4));resizeProfile.setContentDescription("Regelprofilgröße ändern");LinearLayout.LayoutParams resizeParams=new LinearLayout.LayoutParams(dp(32),dp(32));resizeParams.gravity=Gravity.RIGHT;floatingProfile.addView(resizeProfile,resizeParams);
+  Button resizeProfile=new Button(this);styleEditorButton(resizeProfile,false);resizeProfile.setText("");resizeProfile.setCompoundDrawablesWithIntrinsicBounds(null,new android.graphics.drawable.Drawable(){final android.graphics.Paint p=new android.graphics.Paint(3);public void draw(android.graphics.Canvas c){c.save();c.translate(getBounds().left,getBounds().top);c.scale(getBounds().width()/24f,getBounds().height()/24f);p.setColor(Color.WHITE);p.setStrokeWidth(1.7f);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);c.drawLine(5,19,19,5,p);c.drawLine(5,19,5,12,p);c.drawLine(5,19,12,19,p);c.drawLine(19,5,12,5,p);c.drawLine(19,5,19,12,p);c.restore();}public int getIntrinsicWidth(){return dp(20);}public int getIntrinsicHeight(){return dp(20);}public void setAlpha(int a){p.setAlpha(a);}public void setColorFilter(android.graphics.ColorFilter f){p.setColorFilter(f);}public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}},null,null);resizeProfile.setPadding(dp(8),dp(10),dp(8),dp(4));resizeProfile.setContentDescription("Querschnittgröße ändern");LinearLayout.LayoutParams resizeParams=new LinearLayout.LayoutParams(dp(32),dp(32));resizeParams.gravity=Gravity.RIGHT;floatingProfile.addView(resizeProfile,resizeParams);
   android.content.SharedPreferences floatingPrefs=getSharedPreferences("floating_profile_ui",MODE_PRIVATE);
   int savedWidth=Math.max(dp(120),Math.min(getResources().getDisplayMetrics().widthPixels,floatingPrefs.getInt("width",dp(140))));
   canvasFrame.addView(floatingProfile,new android.widget.FrameLayout.LayoutParams(savedWidth,-2,Gravity.TOP|Gravity.LEFT));floatingProfile.setVisibility(View.GONE);
@@ -1851,7 +1851,7 @@ public class MainActivity extends Activity {
   });
   floatingProfile.addOnLayoutChangeListener((v,ll,tt,rr,bb,ol,ot,orr,ob)->{floatingProfile.setX(Math.max(0,Math.min(canvasFrame.getWidth()-floatingProfile.getWidth(),floatingProfile.getX())));floatingProfile.setY(Math.max(0,Math.min(canvasFrame.getHeight()-floatingProfile.getHeight(),floatingProfile.getY())));});
   collapseProfile.setOnClickListener(v->{boolean hide=resizeProfile.getVisibility()==View.VISIBLE;if(hide){profilePlaceholder.setVisibility(View.GONE);floatingCross.setVisibility(View.GONE);}else updateFloatingCross.run();resizeProfile.setVisibility(hide?View.GONE:View.VISIBLE);collapseProfile.setText(hide?"+":"−");});
-  sectionPosition.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){floatingTitle.setText(selectedSection[0]<0?"Regelprofil":String.format(java.util.Locale.GERMANY,"Regelprofil · A%02d",selectedSection[0]+1));if(resizeProfile.getVisibility()==View.VISIBLE)updateFloatingCross.run();}public void afterTextChanged(android.text.Editable e){}});
+  sectionPosition.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){floatingTitle.setText(selectedSection[0]<0?"Querschnitt":String.format(java.util.Locale.GERMANY,"Regelprofil · A%02d",selectedSection[0]+1));if(resizeProfile.getVisibility()==View.VISIBLE)updateFloatingCross.run();}public void afterTextChanged(android.text.Editable e){}});
 
   ProfilePageLayout profileLayout=new ProfilePageLayout(this);
   addProfileRotation(profileLayout);
@@ -2771,7 +2771,7 @@ public class MainActivity extends Activity {
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(4);button.setLayoutParams(lp);
  }
  void styleNavigationTab(Button tab,boolean active){
-  String name=tab.getText().toString();String kind=name.equals("Zeichnungsebene")?"pencil":name.equals("Regelprofil")?"crosssection":name.equals("Längsschnitt")?"longitudinal":"folder";
+  String name=tab.getText().toString();String kind=name.equals("Aufmaß")?"pencil":name.equals("Querschnitt")?"crosssection":name.equals("Längsschnitt")?"longitudinal":"folder";
   styleEditorButton(tab,active);compactToolIcon(tab,name,kind);styleFramelessTool(tab,active);tab.setSelected(active);
   boolean wide=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
   android.graphics.drawable.Drawable icon=tab.getCompoundDrawables()[1];icon.setBounds(0,0,dp(20),dp(20));if(wide)tab.setCompoundDrawables(icon,null,null,null);
@@ -4364,7 +4364,7 @@ public class MainActivity extends Activity {
       LinearLayout interval=new LinearLayout(this);interval.setOrientation(1);
       EditText from=new EditText(this),to=new EditText(this);
       from.setHint("Station von (m)");to.setHint("Station bis (m)");from.setInputType(8194);to.setInputType(8194);interval.addView(from);interval.addView(to);
-      android.app.AlertDialog sectionDialog=new android.app.AlertDialog.Builder(this).setTitle("Regelprofil – Stationierung").setView(interval).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",null).create();
+      android.app.AlertDialog sectionDialog=new android.app.AlertDialog.Builder(this).setTitle("Querschnitt – Stationierung").setView(interval).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",null).create();
       sectionDialog.setOnShowListener(dialog->sectionDialog.getButton(-1).setOnClickListener(save->{
        try{multiPipeStore.saveSection(number(from),number(to),bw,bd,pipes);refreshMainQuantities();sectionDialog.dismiss();android.widget.Toast.makeText(this,"Abschnittsprofil gespeichert",android.widget.Toast.LENGTH_SHORT).show();}
        catch(Exception ex){to.setError(ex.getMessage());}
@@ -5428,8 +5428,8 @@ public class MainActivity extends Activity {
  header.addView(projectHeader,new LinearLayout.LayoutParams(0,-2,1));
  projectFilePage=page();longitudinalPage=page();
  LinearLayout tabs=new LinearLayout(this);shell.addView(tabs);
- addSheetTab(tabs,"Zeichnungsebene",planPage);
- addSheetTab(tabs,"Regelprofil",profilePage);
+ addSheetTab(tabs,"Aufmaß",planPage);
+ addSheetTab(tabs,"Querschnitt",profilePage);
  sheetTabs.get(profilePage).setOnClickListener(v->editRoute(false,false,true));
  addSheetTab(tabs,"Längsschnitt",longitudinalPage);
  sheetTabs.get(longitudinalPage).setOnClickListener(v->showLongitudinalProfile());
@@ -5768,7 +5768,7 @@ public class MainActivity extends Activity {
  stationRows.setOrientation(LinearLayout.VERTICAL);
  planPage.addView(stationRows);
  root=profilePage;
- sheetHeading(root,"Regelprofil");
+ sheetHeading(root,"Querschnitt");
  LinearLayout layers=fold(root,"Oberflächenaufbau",true);
  surfaceLayers=sheetText("",16,false);surfaceLayers.setLineSpacing(dp(6),1);layers.addView(surfaceLayers);showSurfaceLayers();
  overviewAction(layers,"Oberflächenaufbau bearbeiten","layers",()->openBelagsDetails());
@@ -5875,7 +5875,7 @@ public class MainActivity extends Activity {
  standard.setText("Standard-Profil verwalten");applyProfile.setText("Übernehmen");
  profileFooter.addView(standard,new LinearLayout.LayoutParams(0,dp(52),1));profileFooter.addView(applyProfile,new LinearLayout.LayoutParams(0,dp(52),1));
  standard.setOnClickListener(v->manageStandardProfile());
- applyProfile.setOnClickListener(v->{if(length.length()>0){if(calculate())notice("Regelprofil übernommen.");}else{refreshProfileDraft();if(saveDraft())notice("Profilentwurf gespeichert.");}});
+ applyProfile.setOnClickListener(v->{if(length.length()>0){if(calculate())notice("Querschnitt übernommen.");}else{refreshProfileDraft();if(saveDraft())notice("Profilentwurf gespeichert.");}});
  installMainProfileLayout(sizes,buildPanel,pipeDetails,optionsPanel);
  save.setOnClickListener(v->{if(calculate())showPage(planPage);});if(projectChosen&&length.length()>0&&width.length()>0&&depth.length()>0)calculate();showPage(planPage);if(!projectChosen)showProjectStart();
  }
@@ -5909,7 +5909,7 @@ public class MainActivity extends Activity {
   ui.bindSlopeSlider(angle->{if(!getPreferences(0).edit().putFloat("baseSlopeAngle",(float)angle).commit())notice("Böschungswinkel konnte nicht gespeichert werden.");refreshMainProfileLayout();refreshMainQuantities();});
   ui.baseSettings.setOnClickListener(v->manageStandardProfile());
   ui.editSectionProfile.setOnClickListener(v->{if(sectionProfilePanel.getParent()!=null)return;openSectionProfilePicker();showProfilePanel("Abschnitte",sectionProfilePanel);});
-  ui.applyProfile.setOnClickListener(v->{if(length.length()>0){if(calculate())notice("Regelprofil übernommen.");}else{refreshProfileDraft();if(saveDraft())notice("Profilentwurf gespeichert.");}refreshMainProfileLayout();});
+  ui.applyProfile.setOnClickListener(v->{if(length.length()>0){if(calculate())notice("Querschnitt übernommen.");}else{refreshProfileDraft();if(saveDraft())notice("Profilentwurf gespeichert.");}refreshMainProfileLayout();});
   ui.fullButtons[0].setOnClickListener(v->showProfilePanel("Schichtaufbau",buildPanel));
   ui.fullButtons[1].setOnClickListener(v->showProfilePanel("Leitungen",pipeDetails));
   ui.fullButtons[2].setOnClickListener(v->openBelagsDetails());
@@ -6041,7 +6041,7 @@ public class MainActivity extends Activity {
     final String project=activeProject;
     if(section<=0)return;
     if(rows.get(section-1).has(SteppedProfileCodec.KEY)&&rows.get(section-1).optJSONArray(SteppedProfileCodec.KEY)!=null&&rows.get(section-1).optJSONArray(SteppedProfileCodec.KEY).length()>1){
-     notice("Mehrere Grabensohlen: AR-Querschnitt nur als Referenz verwenden. Einzelne Sohlen im Regelprofil bearbeiten.");return;
+     notice("Mehrere Grabensohlen: AR-Querschnitt nur als Referenz verwenden. Einzelne Sohlen im Querschnitt bearbeiten.");return;
     }
     try{
      ArDraftStore store=new ArDraftStore(this,project);ArMeasure ar=store.load();
@@ -7491,7 +7491,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    android.graphics.pdf.PdfDocument.Page page=pdf.startPage(new android.graphics.pdf.PdfDocument.PageInfo.Builder(1191,842,pageNo).create());
    try{
     Canvas c=page.getCanvas();Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);pen.setColor(INK);pen.setTextSize(24);
-    c.drawText("Regelprofil – Querschnitt",40,48,pen);pen.setTextSize(14);
+    c.drawText("Querschnitt",40,48,pen);pen.setTextSize(14);
     c.drawText(String.format(java.util.Locale.GERMANY,"Station %.3f – %.3f m",from,to),40,76,pen);
     c.drawText(String.format(java.util.Locale.GERMANY,"Breite %.3f m  |  Tiefe %.3f m  |  Aushub %.3f m³",g.topWidth(),g.maxDepth(),g.volume(to-from)),40,99,pen);
     float density=getResources().getDisplayMetrics().density;
