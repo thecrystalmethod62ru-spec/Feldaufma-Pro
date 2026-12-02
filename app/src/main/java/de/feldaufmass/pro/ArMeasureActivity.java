@@ -118,6 +118,7 @@ public final class ArMeasureActivity extends Activity {
         TextView title=new TextView(this);title.setText("AR-Aufmaß");title.setTextSize(19);title.setTextColor(0xffeeeeee);
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         Button options=arButton("⋮","Weitere Werkzeuge",()->showToolPicker(),false);
+        header.addView(arButton("Ebenen","AR-Ebenen auswählen",()->showArLayers(),false),new LinearLayout.LayoutParams(dpAr(72),dpAr(44)));
         header.addView(options,new LinearLayout.LayoutParams(dpAr(48),dpAr(44)));
         root.addView(header);
         status=new TextView(this);status.setTextColor(teal);status.setTextSize(12);status.setPadding(dpAr(12),dpAr(4),dpAr(12),dpAr(6));
@@ -159,7 +160,7 @@ public final class ArMeasureActivity extends Activity {
                         paint.setStyle(android.graphics.Paint.Style.STROKE);
                         c.drawLine(pts[i-2]*getWidth(),pts[i-1]*getHeight(),px,py,paint);
                         String[] distances=routeDistances;
-                        if(i/2<distances.length){
+                        if(showDimensionLayer&&i/2<distances.length){
                             paint.setStyle(android.graphics.Paint.Style.FILL);
                             float mx=(pts[i-2]*getWidth()+px)/2,my=(pts[i-1]*getHeight()+py)/2;
                             String label=distances[i/2];
@@ -180,7 +181,7 @@ public final class ArMeasureActivity extends Activity {
                     paint.setStyle(android.graphics.Paint.Style.FILL);paint.setColor(teal);
                     c.drawText(routeDirection,12*getResources().getDisplayMetrics().density,28*getResources().getDisplayMetrics().density,paint);
                 }
-                if(showDepth&&!draftBlocked){
+                if(showRoutePoints&&showDepth&&!draftBlocked){
                     float[] dp=depthProjected;
                     paint.setColor(teal);paint.setStyle(android.graphics.Paint.Style.STROKE);
                     paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{6,4},0));
@@ -199,7 +200,7 @@ public final class ArMeasureActivity extends Activity {
                     float[] rings=roundObjectEdges;paint.setColor(0xffffb547);paint.setStrokeWidth(1.5f);
                     for(int i=0;i+3<rings.length;i+=4)if(Float.isFinite(rings[i])&&Float.isFinite(rings[i+1])&&Float.isFinite(rings[i+2])&&Float.isFinite(rings[i+3]))c.drawLine(rings[i]*getWidth(),rings[i+1]*getHeight(),rings[i+2]*getWidth(),rings[i+3]*getHeight(),paint);
                     float[] fp=objectFootprints;String[] labels=objectDimensionLabels;
-                    for(int i=0;i+7<fp.length&&i/8<labels.length;i+=8){
+                    for(int i=0;showDimensionLayer&&i+7<fp.length&&i/8<labels.length;i+=8){
                         float x=(fp[i]+fp[i+4])*getWidth()/2,y=(fp[i+1]+fp[i+5])*getHeight()/2;
                         if(!Float.isFinite(x)||!Float.isFinite(y))continue;
                         String label=labels[i/8];paint.setTextSize(13*getResources().getDisplayMetrics().scaledDensity);
@@ -224,6 +225,7 @@ public final class ArMeasureActivity extends Activity {
                     }
                 }
                 if(!draftBlocked&&showExistingUtilities)for(UtilityOverlay line:utilityOverlays){
+                    if("Rohr".equals(line.kind)?!showPipeLayer:!showCableLayer)continue;
                     boolean selected=line.id.equals(activeUtilityId);
                     paint.setColor("Rohr".equals(line.kind)?0xff65bdde:0xffeeb64e);
                     paint.setStrokeWidth((selected?3:1.5f)*getResources().getDisplayMetrics().density);
@@ -237,7 +239,7 @@ public final class ArMeasureActivity extends Activity {
                         if(!labelled){paint.setStyle(android.graphics.Paint.Style.FILL);c.drawText(line.label,px+8,py-12,paint);labelled=true;}
                     }
                 }
-                if(!draftBlocked&&confirmedAxisLine!=null){
+                if(!draftBlocked&&showPipeLayer&&showExistingUtilities&&confirmedAxisLine!=null){
                     float[] v=axisProjected;float d=getResources().getDisplayMetrics().density;
                     paint.setColor(0xff32d8ca);paint.setStrokeWidth(2*d);
                     paint.setStyle(android.graphics.Paint.Style.STROKE);
@@ -251,7 +253,7 @@ public final class ArMeasureActivity extends Activity {
                     }
                     paint.setPathEffect(null);paint.setStyle(android.graphics.Paint.Style.FILL);
                 }
-                if(!draftBlocked&&showExistingUtilities)for(FittingOverlay mark:fittingOverlays){
+                if(!draftBlocked&&showFittingLayer)for(FittingOverlay mark:fittingOverlays){
                     float[] v=mark.point;if(v.length!=2||!Float.isFinite(v[0])||!Float.isFinite(v[1]))continue;
                     float px=v[0]*getWidth(),py=v[1]*getHeight(),d=getResources().getDisplayMetrics().density;
                     ArMeasure.LocationQuality quality=mark.fitting.quality;
@@ -439,6 +441,16 @@ public final class ArMeasureActivity extends Activity {
         if(guidedTrenchStep>=0){showTrenchModeMenu();return;}
         if(activeUtilityId!=null||pendingFitting!=null||coverTarget!=null){utilityDialog();return;}
         arMenu("Maße",new String[]{"Trassenmaße bearbeiten","Breite mit AR messen","Kontrollmaß"},()->routeDimensionsDialog(),()->routeWidthChoice(false),()->controlDialog());
+    }
+    private boolean showCableLayer=true,showPipeLayer=true,showFittingLayer=true,showDimensionLayer=true;
+    private void showArLayers(){
+        String[] labels={"Graben / Trasse","Kabel","Rohre","Verbindungen","Maße"};
+        boolean[] checked={showRoutePoints,showCableLayer,showPipeLayer,showFittingLayer,showDimensionLayer};
+        new android.app.AlertDialog.Builder(this).setTitle("Ebenen")
+            .setMultiChoiceItems(labels,checked,(dialog,index,value)->checked[index]=value)
+            .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dialog,which)->{
+                showRoutePoints=checked[0];showCableLayer=checked[1];showPipeLayer=checked[2];showFittingLayer=checked[3];showDimensionLayer=checked[4];markerOverlay.invalidate();
+            }).show();
     }
     private void showModePicker(){
         String[] titles={"Trasse","Grabenprofil","Leitungen","Höhe","Fläche","Referenzpunkte","Absteckung"};
