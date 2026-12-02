@@ -324,6 +324,14 @@ public final class ArMeasureActivity extends Activity {
         markerOverlay=reticle;
         GestureDetector gestures=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
             @Override public boolean onDown(android.view.MotionEvent e){return true;}
+            @Override public boolean onFling(android.view.MotionEvent first,android.view.MotionEvent last,float vx,float vy){
+                if(first==null||last==null||draftBlocked||pointDecisionPending)return false;
+                float dx=last.getX()-first.getX(),dy=last.getY()-first.getY();
+                if(Math.abs(dx)<dpAr(72)||Math.abs(dx)<Math.abs(dy)*1.5f||Math.abs(vx)<dpAr(180))return false;
+                if(dx<0){utilityDialog();}
+                else{cancelGuidedTrench();pendingFitting=null;activeUtilityId=null;coverTarget=null;stakeTarget=null;Toast.makeText(ArMeasureActivity.this,"Tiefbau",Toast.LENGTH_SHORT).show();}
+                return true;
+            }
             @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e){selectMarker(e.getX(),e.getY());return true;}
             @Override public void onLongPress(android.view.MotionEvent e){selectMarker(e.getX(),e.getY());}
         });
