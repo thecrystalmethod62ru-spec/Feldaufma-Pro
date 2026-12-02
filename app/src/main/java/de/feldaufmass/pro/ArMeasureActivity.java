@@ -1692,14 +1692,29 @@ public final class ArMeasureActivity extends Activity {
                 java.util.ArrayList<ArMeasure.Point> edges=new java.util.ArrayList<>();
                 if(!draftBlocked&&Double.isFinite(routeWidth)){
                     double half=routeWidth/(2*m.scale());
-                    for(int j=1;j<routeForDisplay.size();j++){
+                    int count=routeForDisplay.size();
+                    double[] nx=new double[count],nz=new double[count];
+                    for(int j=0;j<count;j++){
+                        ArMeasure.Point p=routeForDisplay.get(j);
+                        double ax=0,az=0,bx=0,bz=0;
+                        if(j>0){ArMeasure.Point q=routeForDisplay.get(j-1);double dx=p.x-q.x,dz=p.z-q.z,l=Math.hypot(dx,dz);if(l>0.0001){ax=-dz/l;az=dx/l;}}
+                        if(j+1<count){ArMeasure.Point q=routeForDisplay.get(j+1);double dx=q.x-p.x,dz=q.z-p.z,l=Math.hypot(dx,dz);if(l>0.0001){bx=-dz/l;bz=dx/l;}}
+                        if(Math.hypot(ax,az)<0.5){ax=bx;az=bz;}
+                        if(Math.hypot(bx,bz)<0.5){bx=ax;bz=az;}
+                        double mx=ax+bx,mz=az+bz,l=Math.hypot(mx,mz);
+                        if(l<0.0001){nx[j]=bx*half;nz[j]=bz*half;continue;}
+                        mx/=l;mz/=l;
+                        double dot=mx*bx+mz*bz;
+                        double offset=half/Math.max(0.5,dot);
+                        nx[j]=mx*offset;nz[j]=mz*offset;
+                    }
+                    for(int j=1;j<count;j++){
                         ArMeasure.Point a=routeForDisplay.get(j-1),b=routeForDisplay.get(j);
-                        double dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<0.0001)continue;
-                        double nx=-dz/len*half,nz=dx/len*half;
-                        edges.add(new ArMeasure.Point(a.x+nx,a.y,a.z+nz));
-                        edges.add(new ArMeasure.Point(b.x+nx,b.y,b.z+nz));
-                        edges.add(new ArMeasure.Point(b.x-nx,b.y,b.z-nz));
-                        edges.add(new ArMeasure.Point(a.x-nx,a.y,a.z-nz));
+                        if(a.horizontalTo(b)<0.0001)continue;
+                        edges.add(new ArMeasure.Point(a.x+nx[j-1],a.y,a.z+nz[j-1]));
+                        edges.add(new ArMeasure.Point(b.x+nx[j],b.y,b.z+nz[j]));
+                        edges.add(new ArMeasure.Point(b.x-nx[j],b.y,b.z-nz[j]));
+                        edges.add(new ArMeasure.Point(a.x-nx[j-1],a.y,a.z-nz[j-1]));
                     }
                 }
                 corridorProjected=projectPoints(frame,m,edges,false,true);
