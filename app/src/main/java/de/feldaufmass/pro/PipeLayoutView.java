@@ -149,7 +149,7 @@ public final class PipeLayoutView extends View {
     }
     static boolean isCable(PipeLayout.Pipe pipe){
         String n=pipe.name.toLowerCase(java.util.Locale.ROOT);
-        return n.contains("kabel")||n.contains("glasfaser")||n.contains("telekommunikation")||n.contains("nayy")||n.contains("nyy");
+        return !n.startsWith("kabelschutzrohr")&&(n.contains("kabel")||n.contains("glasfaser")||n.contains("telekommunikation")||n.contains("nayy")||n.contains("nyy"));
     }
     public void setSelectedPipe(int index){selectedPipe=index;invalidate();if(legendSelectionChanged!=null)legendSelectionChanged.run();}
     private float startX,startY,dragScale,dragCx,dragBottom;
@@ -565,8 +565,8 @@ public final class PipeLayoutView extends View {
             for(int j=0;j<pipes.size();j++){
                 if(i==j)continue;
                 PipeLayout.Pipe other=pipes.get(j);
-                double gap=Math.hypot(pipe.offset-other.offset,pipe.centerHeight()-other.centerHeight())-(pipe.diameter+other.diameter)/2;
-                if(gap+1e-9<Math.max(minGap,Math.max(pipe.minGap,other.minGap)))conflict=true;
+                double gap=PipeLayout.pairClearance(pipe,other);
+                if(gap < -1e-9||(!PipeLayout.conduitPair(pipe,other)&&gap+1e-9<Math.max(minGap,Math.max(pipe.minGap,other.minGap))))conflict=true;
             }
             p.setStyle(Paint.Style.FILL);p.setColor(conflict?0xffd32f2f:colors[i%colors.length]);c.drawCircle(x,y,r,p);
             float inner=Math.max(0,r-(float)(pipe.wall*scale));
@@ -699,8 +699,8 @@ public final class PipeLayoutView extends View {
             for(int j=0;j<pipes.size();j++){
                 if(i==j)continue;
                 PipeLayout.Pipe other=pipes.get(j);
-                double gap=Math.hypot(pipe.offset-other.offset,pipe.centerHeight()-other.centerHeight())-(pipe.diameter+other.diameter)/2;
-                if(gap+1e-9<Math.max(minGap,Math.max(pipe.minGap,other.minGap)))conflict=true;
+                double gap=PipeLayout.pairClearance(pipe,other);
+                if(gap < -1e-9||(!PipeLayout.conduitPair(pipe,other)&&gap+1e-9<Math.max(minGap,Math.max(pipe.minGap,other.minGap))))conflict=true;
             }
             p.setStyle(Paint.Style.FILL);p.setColor(conflict?0xff702626:0xff174b49);c.drawCircle(px,py,radius,p);
             float inner=Math.max(0,radius-(float)(pipe.wall*scale));
