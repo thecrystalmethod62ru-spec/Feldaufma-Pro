@@ -990,7 +990,45 @@ public class MainActivity extends Activity {
     ed.putString("segments",surfaces.toString()).putString(PipeLayoutStore.SECTION_KEY,profiles.toString());
   return surfaces;
  }
- boolean saveArRouteWithProfiles(RouteSketch route,int first,double[] widths,double[] depths,String plannedProfile,double[] left,double[] right,String[] arSurfaces){
+ JSONObject mergeArProfile(String plannedProfile,String override,double width,double depth)throws JSONException{
+  JSONObject row=plannedProfile==null?new JSONObject().put("slopeAngle",90).put("pipes",new JSONArray()):new JSONObject(plannedProfile);
+  if(override==null)return row;
+  JSONObject edit=new JSONObject(override);
+  for(String key:new String[]{SteppedProfileCodec.KEY,"transitionAngles","slopeAngle","leftSlopeAngle","rightSlopeAngle"})if(edit.has(key))row.put(key,edit.get(key));
+  row.put("width",width).put("depth",depth);
+  SteppedTrenchGeometry geometry=SteppedProfileCodec.read(row);
+  if(Math.abs(geometry.bottomWidth()-width)>1e-6||Math.abs(geometry.maxDepth()-depth)>1e-6)throw new IllegalArgumentException("AR-Sohlenmaße stimmen nicht überein");
+  if(edit.has("utilities")){
+   JSONArray incoming=edit.getJSONArray("utilities"),pipes=new JSONArray();
+   for(int i=0;i<incoming.length();i++){
+    JSONObject u=incoming.getJSONObject(i);
+    double x=u.getDouble("offset"),d=u.getDouble("diameter"),b=u.getDouble("bedding");
+    if(!Double.isFinite(x)||!Double.isFinite(d)||!Double.isFinite(b)||d<=0||b<0)throw new IllegalArgumentException("Ungültige AR-Leitung");
+    SteppedTrenchGeometry.Sole target=null;
+    for(int k=0;k<geometry.soles.size();k++){
+     SteppedTrenchGeometry.Sole sole=geometry.soles.get(k);double l=geometry.soleStart(k)-geometry.bottomWidth()/2;
+     if(x-d/2>=l-1e-8&&x+d/2<=l+sole.width+1e-8&&b+d<=geometry.maxDepth()+1e-8&&b>=geometry.maxDepth()-sole.depth-1e-8){target=sole;break;}
+    }
+    if(target==null)throw new IllegalArgumentException("AR-Leitung liegt außerhalb einer Grabensohle");
+    JSONObject pipe=new JSONObject().put("name",u.getString("name")).put("offset",x).put("diameter",d).put("wall",0).put("bedding",b).put("soleId",target.id);
+    if(u.has("catalogKey"))pipe.put("catalogKey",u.getString("catalogKey"));
+    pipes.put(pipe);
+   }
+   PipeLayoutStore.decode(pipes.toString());row.put("pipes",pipes);
+  }
+  if(edit.has("fill")){
+   if(geometry.soles.size()!=1)throw new IllegalArgumentException("AR-Verfüllung muss je Grabensohle zugeordnet werden");
+   JSONArray incoming=edit.getJSONArray("fill");java.util.List<FillLayerOrder.Layer> layers=new java.util.ArrayList<>();
+   for(int i=0;i<incoming.length();i++){
+    JSONObject l=incoming.getJSONObject(i);
+    layers.add(new FillLayerOrder.Layer("ar-"+i,l.getString("material"),l.getDouble("thickness"),l.optBoolean("automatic",false)));
+   }
+   JSONArray encoded=FillSectionCodec.encode(FillLayerOrder.resolve(layers,depth));
+   row.put(FillSectionCodec.KEY,encoded).put(FillSectionCodec.SOLE_KEY,new JSONObject().put(geometry.soles.get(0).id,encoded));
+  }
+  return row;
+ }
+ boolean saveArRouteWithProfiles(RouteSketch route,int first,double[] widths,double[] depths,String plannedProfile,double[] left,double[] right,String[] arSurfaces,String[] arProfiles){
   try{
    JSONArray rows=new JSONArray();
    JSONArray metric=new JSONArray(getPreferences(0).getString("metricWidthSections","[]"));
@@ -1002,7 +1040,7 @@ public class MainActivity extends Activity {
     if(k>=0&&widths!=null&&depths!=null&&k<widths.length&&k<depths.length){
      double w=widths[k],h=depths[k];
      if(Double.isFinite(w)&&Double.isFinite(h)&&w>0&&h>0){
-      JSONObject row=plannedProfile==null?new JSONObject().put("slopeAngle",90).put("pipes",new JSONArray()):new JSONObject(plannedProfile);
+      JSONObject row=mergeArProfile(plannedProfile,arProfiles!=null&&k<arProfiles.length?arProfiles[k]:null,w,h);
       if(row.has(SteppedProfileCodec.KEY)&&(Math.abs(row.getDouble("width")-w)>1e-6||Math.abs(row.getDouble("depth")-h)>1e-6))
        throw new IllegalArgumentException("AR-Maße weichen vom Sohlenprofil ab.");
       row.put("from",station).put("to",end).put("width",w).put("depth",h);
@@ -8683,7 +8721,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dd,ww)->{
         if(!java.util.Objects.equals(project,activeProject)||!before.equals(new RouteSketch(this,routeData()).encode())){notice("Projekt oder Trasse wurde geändert.");return;}
         for(org.json.JSONObject line:extensionLines)merged.addArUtilitySketch(line);
-        if(saveArRouteWithProfiles(merged,oldCount,arWidths,arDepths,data.getStringExtra("ar_planning_profile"),data.getDoubleArrayExtra("ar_cut_left_values"),data.getDoubleArrayExtra("ar_cut_right_values"),data.getStringArrayExtra("ar_surface_values"))){refreshRoute();notice("AR-Trasse ergänzt.");}
+        if(saveArRouteWithProfiles(merged,oldCount,arWidths,arDepths,data.getStringExtra("ar_planning_profile"),data.getDoubleArrayExtra("ar_cut_left_values"),data.getDoubleArrayExtra("ar_cut_right_values"),data.getStringArrayExtra("ar_surface_values"),data.getStringArrayExtra("ar_segment_profiles"))){refreshRoute();notice("AR-Trasse ergänzt.");}
        }).show();
      }catch(IllegalArgumentException ex){notice("AR-Ergänzung nicht möglich: "+ex.getMessage());}
     }).show();
@@ -8747,7 +8785,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->{
     if(!java.util.Objects.equals(importProject,activeProject)){notice("Projekt wurde gewechselt.");return;}
     if(!original.equals(new RouteSketch(this,routeData()).encode())){notice("Trasse wurde geändert.");return;}
-    if(saveArRouteWithProfiles(route,1,arWidths,arDepths,data.getStringExtra("ar_planning_profile"),data.getDoubleArrayExtra("ar_cut_left_values"),data.getDoubleArrayExtra("ar_cut_right_values"),data.getStringArrayExtra("ar_surface_values"))){refreshRoute();notice("AR-Trasse übernommen.");}
+    if(saveArRouteWithProfiles(route,1,arWidths,arDepths,data.getStringExtra("ar_planning_profile"),data.getDoubleArrayExtra("ar_cut_left_values"),data.getDoubleArrayExtra("ar_cut_right_values"),data.getStringArrayExtra("ar_surface_values"),data.getStringArrayExtra("ar_segment_profiles"))){refreshRoute();notice("AR-Trasse übernommen.");}
    }).show();
  }
  @Override protected void onActivityResult(int request,int result,android.content.Intent data){super.onActivityResult(request,result,data);
