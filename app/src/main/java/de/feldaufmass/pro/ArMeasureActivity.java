@@ -58,6 +58,8 @@ public final class ArMeasureActivity extends Activity {
     private volatile double insertionTolerance=0.30;
     private volatile String[] routeNames=new String[0],helperNames=new String[0],objectNames=new String[0],referenceNames=new String[0];
     private volatile boolean showReferences=true;
+    private volatile float[] registrationProjected=new float[0];
+    private volatile String[] registrationLabels=new String[0];
     private volatile boolean showHelpers=true;
     private volatile boolean showExistingUtilities=true;
     private volatile ArMeasure.Point stakeTarget;
@@ -123,6 +125,18 @@ public final class ArMeasureActivity extends Activity {
                 drawExtra(c,helperProjected,0xffeeb64e,"H",showHelpers);
                 drawExtra(c,objectProjected,0xffa99aff,"O",true);
                 drawExtra(c,referenceProjected,0xff78dca0,"R",showReferences);
+                if(draftBlocked){
+                    float[] v=registrationProjected;String[] names=registrationLabels;
+                    float d=getResources().getDisplayMetrics().density;
+                    for(int i=0;i+1<v.length;i+=2){
+                        if(!Float.isFinite(v[i])||!Float.isFinite(v[i+1]))continue;
+                        float x=v[i]*getWidth(),y=v[i+1]*getHeight();
+                        paint.setColor(teal);paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(3*d);
+                        c.drawCircle(x,y,9*d,paint);
+                        paint.setStyle(android.graphics.Paint.Style.FILL);
+                        c.drawText((i/2<names.length?names[i/2]:"Referenz "+(i/2+1))+" ✓",x+12*d,y-10*d,paint);
+                    }
+                }
                 if(!draftBlocked&&showExistingUtilities)for(UtilityOverlay line:utilityOverlays){
                     boolean selected=line.id.equals(activeUtilityId);
                     paint.setColor("Rohr".equals(line.kind)?0xff65bdde:0xffeeb64e);
@@ -1500,14 +1514,17 @@ public final class ArMeasureActivity extends Activity {
             return out;
         }
         private float[] project(Frame frame,ArMeasure m,java.util.List<ArMeasure.Point> points) {
+            return projectPoints(frame,m,points,false);
+        }
+        private float[] projectPoints(Frame frame,ArMeasure m,java.util.List<ArMeasure.Point> points,boolean liveCoordinates) {
             float[] out=new float[points.size()*2];
             java.util.Arrays.fill(out,Float.NaN);
-            if(!m.isInterrupted()&&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
+            if((liveCoordinates||!m.isInterrupted())&&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
                 frame.getCamera().getViewMatrix(view,0);
                 frame.getCamera().getProjectionMatrix(projection,0,0.05f,200f);
                 android.opengl.Matrix.multiplyMM(vp,0,projection,0,view,0);
                 for(int i=0;i<points.size();i++){
-                    ArMeasure.Point p=controller.cameraPoint(points.get(i));
+                    ArMeasure.Point p=liveCoordinates?points.get(i):controller.cameraPoint(points.get(i));
                     world[0]=(float)p.x;world[1]=(float)p.y;world[2]=(float)p.z;world[3]=1;
                     android.opengl.Matrix.multiplyMV(clip,0,vp,0,world,0);
                     if(clip[3]>0.05f&&Math.abs(clip[0])<=clip[3]&&Math.abs(clip[1])<=clip[3]&&Math.abs(clip[2])<=clip[3]){
@@ -1568,10 +1585,17 @@ public final class ArMeasureActivity extends Activity {
                     }
                 }
                 routeNames=labels(m,m.points(),"P");helperNames=labels(m,m.helpers(),"H");objectNames=labels(m,m.objects(),"O");
-                projected=project(frame,m,m.points());
-                helperProjected=project(frame,m,m.helpers());
-                objectProjected=project(frame,m,m.objects());
-                referenceProjected=project(frame,m,m.references());
+                registrationProjected=new float[0];
+                if(draftBlocked&&savedForRegistration!=null&&!registrationHits.isEmpty()){
+                    String[] names=new String[registrationRefs.size()];
+                    for(int i=0;i<names.length;i++)names[i]=savedForRegistration.name(registrationRefs.get(i),"Referenz "+(i+1));
+                    registrationLabels=names;
+                    registrationProjected=projectPoints(frame,m,registrationHits,true);
+                }
+                projected=draftBlocked?new float[0]:project(frame,m,m.points());
+                helperProjected=draftBlocked?new float[0]:project(frame,m,m.helpers());
+                objectProjected=draftBlocked?new float[0]:project(frame,m,m.objects());
+                referenceProjected=draftBlocked?new float[0]:project(frame,m,m.references());
                 ArMeasure.Point target=stakeTarget;
                 String stakeHint="";
                 stakeGuidance=new double[0];
