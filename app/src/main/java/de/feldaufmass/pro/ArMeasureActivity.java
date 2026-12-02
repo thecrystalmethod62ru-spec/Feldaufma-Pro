@@ -63,6 +63,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile boolean showRoutePoints=true;
     private volatile double routeWidth=Double.NaN;
     private volatile double routeDepth=0;
+    private volatile boolean captureAtSole;
     private final java.util.ArrayList<Double> segmentDepths=new java.util.ArrayList<>();
     private final java.util.ArrayList<Double> segmentWidths=new java.util.ArrayList<>();
     private volatile int widthStep=0;
@@ -454,7 +455,19 @@ public final class ArMeasureActivity extends Activity {
         fixHeight.setOnCheckedChangeListener((button,checked)->{
             if(surface!=null)surface.queueEvent(()->controller.measurement().setHeightFixEnabled(checked));
         });
-        root.addView(fixHeight,new LinearLayout.LayoutParams(-1,dpAr(36)));
+        LinearLayout elevationRow=new LinearLayout(this);elevationRow.setGravity(Gravity.CENTER_VERTICAL);
+        android.widget.RadioGroup elevation=new android.widget.RadioGroup(this);elevation.setOrientation(LinearLayout.HORIZONTAL);
+        android.widget.RadioButton gok=new android.widget.RadioButton(this),sole=new android.widget.RadioButton(this);
+        gok.setId(View.generateViewId());sole.setId(View.generateViewId());gok.setText("GOK");sole.setText("Grabensohle");
+        gok.setTextColor(teal);sole.setTextColor(teal);gok.setTextSize(12);sole.setTextSize(12);
+        elevation.addView(gok);elevation.addView(sole);elevation.check(gok.getId());
+        elevation.setOnCheckedChangeListener((group,id)->{
+            captureAtSole=id==sole.getId();
+            if(surface!=null)surface.queueEvent(()->controller.measurement().setCaptureAtSole(captureAtSole));
+        });
+        elevationRow.addView(elevation,new LinearLayout.LayoutParams(0,-2,1));
+        elevationRow.addView(fixHeight,new LinearLayout.LayoutParams(-2,-2));
+        root.addView(elevationRow,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER);
         Button undoButton=arButton("↶\nZurück","Rückgängig",()->undo=true,false);
         captureButton=arButton("+","Punkt setzen",()->{if(!pointDecisionPending){if(constructionCaptureStep>0){capture=true;return;}if(utilityWorkMode&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&!draftBlocked){utilityDialog();return;}if(!draftBlocked&&guidedTrenchStep<0&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&stakeTarget==null&&widthStep==0&&diameterTarget==null&&!Double.isFinite(routeWidth))routeWidthChoice(true);else capture=true;}},true);
@@ -2363,7 +2376,9 @@ public final class ArMeasureActivity extends Activity {
                     if(!captureUtilityAlongRoute(frame,m,activeUtilityId,width/2f,height/2f))hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
                 }else if(!pointDecisionPending){
                     java.util.List<ArMeasure.Point> route=m.points();
-                    hitFailed=!controller.capture(frame,width/2f,height/2f,true);
+                    m.setCaptureAtSole(captureAtSole);
+                    m.nextRouteDepth=routeDepth;
+                    hitFailed=captureAtSole&&(!Double.isFinite(routeDepth)||routeDepth<=0)||!controller.capture(frame,width/2f,height/2f,true);
                     if(hitFailed)hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
                     else{hitWarningUntil=0;java.util.List<ArMeasure.Point> helpers=m.helpers();offerInsertion(m,helpers.get(helpers.size()-1),route);}
                 }}
@@ -2678,7 +2693,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 final String activeMode=mode,activeTotal=totalText,activeLast=lastText;
                 final int pointCount=metricPoints.size();
-                final String captureHint=constructionCaptureStep==1?"Anfang erfassen":constructionCaptureStep==2?"Ende erfassen":diameterTarget!=null?(objectDepthMeasurement?"Höhenpunkt setzen":rectangleMeasurement?"Eckpunkt setzen":"Schachtrand setzen"):widthStep==1?"Linken Rand setzen":widthStep==2?"Rechten Rand setzen":draftBlocked?"Referenzpunkt setzen":guidedTrenchStep>=0&&guidedTrenchStep<4?TRENCH_STEPS[guidedTrenchStep]+" erfassen":pendingFitting!=null?"Verbindung setzen":coverTarget!=null?"Überdeckung messen":activeUtilityId!=null?"Leitungspunkt setzen":stakeTarget!=null?"Punkt erfassen":"Punkt setzen";
+                final String captureHint=constructionCaptureStep==1?"Anfang erfassen":constructionCaptureStep==2?"Ende erfassen":diameterTarget!=null?(objectDepthMeasurement?"Höhenpunkt setzen":rectangleMeasurement?"Eckpunkt setzen":"Schachtrand setzen"):widthStep==1?"Linken Rand setzen":widthStep==2?"Rechten Rand setzen":draftBlocked?"Referenzpunkt setzen":guidedTrenchStep>=0&&guidedTrenchStep<4?TRENCH_STEPS[guidedTrenchStep]+" erfassen":pendingFitting!=null?"Verbindung setzen":coverTarget!=null?"Überdeckung messen":activeUtilityId!=null?"Leitungspunkt setzen":stakeTarget!=null?"Punkt erfassen":captureAtSole?"Sohlpunkt setzen":"GOK-Punkt setzen";
                 String signature=message+"|"+mode+"|"+totalText+"|"+lastText;
                 if(!signature.equals(previous)){previous=signature;runOnUiThread(()->{
                     status.setText(displayMessage);modeLabel.setText(activeMode);lengthLabel.setText(activeTotal);segmentLabel.setText(activeLast);
