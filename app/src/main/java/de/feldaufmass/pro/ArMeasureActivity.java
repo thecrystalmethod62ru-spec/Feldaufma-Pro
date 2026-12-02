@@ -17,17 +17,18 @@ public final class ArMeasureActivity extends Activity {
     private String sessionProject;
     private static ArSessionController parkedController;
     private static String parkedProject;
+    private static android.os.Bundle parkedProfileDefaults;
     private static final android.os.Handler SESSION_CACHE=new android.os.Handler(android.os.Looper.getMainLooper());
     private static void discardParked(){
         if(parkedController!=null)parkedController.close();
-        parkedController=null;parkedProject=null;
+        parkedController=null;parkedProject=null;parkedProfileDefaults=null;
     }
     private static ArSessionController takeParked(String project,boolean draftExists){
         if(!draftExists||!project.equals(parkedProject)){discardParked();return null;}
         ArSessionController result=parkedController;parkedController=null;parkedProject=null;return result;
     }
-    private static void park(String project,ArSessionController value){
-        discardParked();parkedProject=project;parkedController=value;
+    private static void park(String project,ArSessionController value,android.os.Bundle defaults){
+        discardParked();parkedProject=project;parkedController=value;parkedProfileDefaults=defaults;
         SESSION_CACHE.postDelayed(()->{if(parkedController==value)discardParked();},10*60*1000L);
     }
     private GLSurfaceView surface;
@@ -169,13 +170,15 @@ public final class ArMeasureActivity extends Activity {
         super.onCreate(state);
         String projectId=getIntent().getStringExtra("ar_project_id");
         if(projectId==null||projectId.isEmpty()){Toast.makeText(this,"Projekt fehlt.",Toast.LENGTH_LONG).show();finish();return;}
-        pavingSurface=getIntent().getBooleanExtra("ar_paving",false);
-        cutLeft=Math.max(0,getIntent().getDoubleExtra("ar_cut_left",0));cutRight=Math.max(0,getIntent().getDoubleExtra("ar_cut_right",0));
-        double plannedWidth=getIntent().getDoubleExtra("ar_profile_width",Double.NaN);
-        double plannedDepth=getIntent().getDoubleExtra("ar_profile_depth",Double.NaN);
+        android.os.Bundle incoming=getIntent().getExtras()==null?new android.os.Bundle():new android.os.Bundle(getIntent().getExtras());
+        android.os.Bundle defaults=projectId.equals(parkedProject)&&parkedProfileDefaults!=null&&incoming.containsKey("ar_selected_profile")?new android.os.Bundle(parkedProfileDefaults):incoming;
+        pavingSurface=defaults.getBoolean("ar_paving",false);
+        cutLeft=Math.max(0,defaults.getDouble("ar_cut_left",0));cutRight=Math.max(0,defaults.getDouble("ar_cut_right",0));
+        double plannedWidth=defaults.getDouble("ar_profile_width",Double.NaN);
+        double plannedDepth=defaults.getDouble("ar_profile_depth",Double.NaN);
         if(Double.isFinite(plannedWidth)&&plannedWidth>0&&plannedWidth<=100&&Double.isFinite(plannedDepth)&&plannedDepth>0&&plannedDepth<=100){
             routeWidth=plannedWidth;routeDepth=plannedDepth;showDepth=true;
-            String payload=getIntent().getStringExtra("ar_profile_utilities");
+            String payload=defaults.getString("ar_profile_utilities");
             if(payload!=null)try{
                 org.json.JSONArray items=new org.json.JSONArray(payload);
                 for(int i=0;i<items.length();i++)profileUtilities.add(new ProfileUtility(items.getJSONObject(i)));
@@ -184,7 +187,7 @@ public final class ArMeasureActivity extends Activity {
                 Toast.makeText(this,"Profil-Leitungen konnten nicht geladen werden.",Toast.LENGTH_LONG).show();
             }
         }
-        String fillPayload=getIntent().getStringExtra("ar_profile_fill");
+        String fillPayload=defaults.getString("ar_profile_fill");
         if(fillPayload!=null)try{
             org.json.JSONArray items=new org.json.JSONArray(fillPayload);
             for(int i=0;i<items.length();i++)profileFill.add(new ProfileFill(items.getJSONObject(i)));
@@ -205,6 +208,8 @@ public final class ArMeasureActivity extends Activity {
                 if(!Double.isFinite(routeWidth))routeWidth=cached.nextRouteWidth;
                 if(routeDepth<=0)routeDepth=cached.nextRouteDepth;
                 restoreTrenchSections(cached);
+                applySelectedProfile(cached,incoming);
+                getIntent().putExtras(defaults);
             }catch(Exception e){controller.close();controller=null;}
         }
         if(controller==null)controller=new ArSessionController();
@@ -592,6 +597,32 @@ public final class ArMeasureActivity extends Activity {
         setContentView(root);
         androidx.core.view.ViewCompat.requestApplyInsets(root);
         if(draftBlocked)new android.app.AlertDialog.Builder(this).setTitle("Gespeichertes AR-Aufmaß").setMessage("Mit Fortsetzen drei bekannte Punkte erneut messen. Der Entwurf bleibt bis zur bestätigten Registrierung geschützt.").setNegativeButton("Schließen",null).setNeutralButton("Neu",(d,w)->newArDraft()).setPositiveButton("Fortsetzen",(d,w)->beginRegistration()).show();
+    }
+    private void applySelectedProfile(ArMeasure m,android.os.Bundle incoming){
+        String raw=incoming.getString("ar_selected_profile");if(raw==null)return;
+        double from=incoming.getDouble("ar_section_from",Double.NaN),to=incoming.getDouble("ar_section_to",Double.NaN);
+        int matched=-1;double station=0;
+        java.util.List<ArMeasure.Point> points=m.points();
+        for(int i=0;i+1<points.size();i++){
+            double end=station+points.get(i).horizontalTo(points.get(i+1))*m.scale();
+            if(Math.abs(from-station)<=0.005&&Math.abs(to-end)<=0.005){if(matched!=-1){matched=-1;break;}matched=i;}
+            station=end;
+        }
+        if(matched<0||matched>=segmentWidths.size()||matched>=segmentDepths.size()){
+            Toast.makeText(this,"Abschnitt nicht eindeutig zugeordnet – AR-Profil unverändert.",Toast.LENGTH_LONG).show();return;
+        }
+        try{
+            org.json.JSONObject row=new org.json.JSONObject(raw);
+            SteppedTrenchGeometry g=SteppedProfileCodec.read(row);
+            org.json.JSONArray utilities=new org.json.JSONArray(incoming.getString("ar_profile_utilities","[]")),fill=new org.json.JSONArray(incoming.getString("ar_profile_fill","[]"));
+            for(int i=0;i<utilities.length();i++)new ProfileUtility(utilities.getJSONObject(i));
+            for(int i=0;i<fill.length();i++)new ProfileFill(fill.getJSONObject(i));
+            row.put("width",g.bottomWidth()).put("depth",g.maxDepth()).put("utilities",utilities).put("fill",fill);
+            m.setSegmentProfile(matched,row);
+            segmentWidths.set(matched,g.bottomWidth());segmentDepths.set(matched,g.maxDepth());
+            m.routeWidths.clear();m.routeWidths.addAll(segmentWidths);m.routeDepths.clear();m.routeDepths.addAll(segmentDepths);
+            saveDraftIfChanged(m);
+        }catch(Exception e){Toast.makeText(this,"Abschnittsprofil konnte nicht übernommen werden.",Toast.LENGTH_LONG).show();}
     }
     private TextView arMetric(LinearLayout row,String caption,String initial){
         LinearLayout col=new LinearLayout(this);col.setOrientation(LinearLayout.VERTICAL);col.setGravity(Gravity.CENTER);
@@ -2631,7 +2662,7 @@ public final class ArMeasureActivity extends Activity {
         if(controller!=null){
             ArMeasure current=controller.measurement();
             if(isFinishing()&&!draftBlocked&&!draftSaveFailed&&!pointDecisionPending&&current.hasObservations()&&!current.isInterrupted()&&sessionProject!=null&&draftStore.exists()){
-                try{if(current.draft().toString().equals(lastSavedDraft))park(sessionProject,controller);else controller.close();}
+                try{if(current.draft().toString().equals(lastSavedDraft))park(sessionProject,controller,getIntent().getExtras()==null?new android.os.Bundle():new android.os.Bundle(getIntent().getExtras()));else controller.close();}
                 catch(Exception e){controller.close();}
             }else controller.close();
         }
