@@ -2390,13 +2390,13 @@ public class MainActivity extends Activity {
       if(axis+old.diameter/2>sole.depth+1e-8)throw new IllegalArgumentException("Leitung liegt unter der zugeordneten Sohle.");
       soleId=sole.id;
      }
-     if(old.utilityId!=null&&old.utilityId.startsWith("kabelsystem:")){
+     if(old.utilityId!=null&&(old.utilityId.startsWith("kabelsystem:")||old.utilityId.startsWith("schutzrohr:"))){
       double dx=offset-old.offset,dy=bed-old.bedding;
       for(int j=0;j<pipes.size();j++){
        PipeLayout.Pipe p=pipes.get(j);
        if(!old.utilityId.equals(p.utilityId))continue;
        double x=p.offset+dx,y=p.centerHeight()+dy;
-       if(p.fixed&&fixed.isChecked()&&(Math.abs(dx)>0.00051||Math.abs(dy)>0.00051))throw new IllegalArgumentException("Kabelsystem zuerst entsperren.");
+       if(p.fixed&&(!old.utilityId.startsWith("schutzrohr:")||p.name.startsWith("Kabelschutzrohr"))&&fixed.isChecked()&&(Math.abs(dx)>0.00051||Math.abs(dy)>0.00051))throw new IllegalArgumentException("Kabelsystem zuerst entsperren.");
        if(y-p.diameter/2<0||!fullCross.containsProfileCircle(x,y,p.diameter/2))throw new IllegalArgumentException("Kabelsystem passt nicht in das Profil.");
        if(selected>0&&currentGeometry!=null){
         SteppedTrenchGeometry.Sole sole=currentGeometry.soles.get(selected-1);
@@ -2404,7 +2404,7 @@ public class MainActivity extends Activity {
         if(x-p.diameter/2<left-1e-8||x+p.diameter/2>left+sole.width+1e-8||profileDepth-y+p.diameter/2>sole.depth+1e-8)throw new IllegalArgumentException("Kabelsystem außerhalb der Grabensohle.");
        }
        for(PipeLayout.Pipe q:pipes)if(!old.utilityId.equals(q.utilityId)&&Math.hypot(q.offset-x,q.centerHeight()-y)<(q.diameter+p.diameter)/2-1e-9)throw new IllegalArgumentException("Kabelsystem überschneidet eine Leitung.");
-       pipes.set(j,new PipeLayout.Pipe(p.name,x,p.diameter,p.wall,p.bedding+dy,p.minGap,cover,fixed.isChecked(),soleId,p.utilityId));
+       pipes.set(j,new PipeLayout.Pipe(p.name,x,p.diameter,p.wall,p.bedding+dy,p.minGap,cover,old.utilityId.startsWith("schutzrohr:")&&!p.name.startsWith("Kabelschutzrohr")?true:fixed.isChecked(),soleId,p.utilityId));
       }
      }else{
      if(!fullCross.containsProfileCircle(offset,bed+old.diameter/2,old.diameter/2))throw new IllegalArgumentException("Leitung passt nicht in das Profil.");
@@ -2440,13 +2440,13 @@ public class MainActivity extends Activity {
      if(!Double.isFinite(offset)||!Double.isFinite(bedding)||offset-old.diameter/2<start-1e-8||offset+old.diameter/2>start+sole.width+1e-8||axis<old.diameter/2-1e-8||axis+old.diameter/2>sole.depth+1e-8)
       throw new IllegalArgumentException("Leitung muss innerhalb der zugeordneten Sohle liegen.");
     }
-    if(old.utilityId!=null&&old.utilityId.startsWith("kabelsystem:")){
+    if(old.utilityId!=null&&(old.utilityId.startsWith("kabelsystem:")||old.utilityId.startsWith("schutzrohr:"))){
      double dx=offset-old.offset,dy=bedding-old.bedding;
      java.util.List<PipeLayout.Pipe> moved=new java.util.ArrayList<>(pipes);
      for(int j=0;j<pipes.size();j++){
       PipeLayout.Pipe p=pipes.get(j);
       if(!old.utilityId.equals(p.utilityId))continue;
-      if(p.fixed)throw new IllegalArgumentException("Kabelsystem ist fixiert.");
+      if(p.fixed&&(!old.utilityId.startsWith("schutzrohr:")||p.name.startsWith("Kabelschutzrohr")))throw new IllegalArgumentException("Leitungsgruppe ist fixiert.");
       double x=p.offset+dx,y=p.centerHeight()+dy;
       if(y-p.diameter/2<0||!fullCross.containsProfileCircle(x,y,p.diameter/2))
        throw new IllegalArgumentException("Kabelsystem passt nicht in das Profil.");
