@@ -13,7 +13,23 @@ import javax.microedition.khronos.opengles.GL10;
 import java.util.Locale;
 
 public final class ArMeasureActivity extends Activity {
-    private final ArSessionController controller = new ArSessionController();
+    private ArSessionController controller;
+    private String sessionProject;
+    private static ArSessionController parkedController;
+    private static String parkedProject;
+    private static final android.os.Handler SESSION_CACHE=new android.os.Handler(android.os.Looper.getMainLooper());
+    private static void discardParked(){
+        if(parkedController!=null)parkedController.close();
+        parkedController=null;parkedProject=null;
+    }
+    private static ArSessionController takeParked(String project,boolean draftExists){
+        if(!draftExists||!project.equals(parkedProject)){discardParked();return null;}
+        ArSessionController result=parkedController;parkedController=null;parkedProject=null;return result;
+    }
+    private static void park(String project,ArSessionController value){
+        discardParked();parkedProject=project;parkedController=value;
+        SESSION_CACHE.postDelayed(()->{if(parkedController==value)discardParked();},10*60*1000L);
+    }
     private GLSurfaceView surface;
     private TextView status;
     private TextView modeLabel, lengthLabel, segmentLabel;
@@ -175,7 +191,23 @@ public final class ArMeasureActivity extends Activity {
         }catch(org.json.JSONException ex){profileFill.clear();Toast.makeText(this,"Verfüllprofil konnte nicht geladen werden.",Toast.LENGTH_LONG).show();}
         draftStore=new ArDraftStore(this,projectId);
         if(state!=null)pendingPhotoId=state.getString("pendingReferencePhoto");
+        sessionProject=projectId;
         draftBlocked=draftStore.exists();
+        controller=takeParked(projectId,draftBlocked);
+        if(controller!=null){
+            ArMeasure cached=controller.measurement();
+            try{
+                ArMeasure disk=draftStore.load();
+                // Only reuse a live coordinate frame if the persisted geometry agrees.
+                if(disk==null||!cached.draft().toString().equals(disk.draft().toString())||cached.isInterrupted())throw new IllegalStateException("Entwurf geändert");
+                draftBlocked=false;lastSavedDraft=cached.draft().toString();
+                segmentWidths.addAll(cached.routeWidths);segmentDepths.addAll(cached.routeDepths);
+                if(!Double.isFinite(routeWidth))routeWidth=cached.nextRouteWidth;
+                if(routeDepth<=0)routeDepth=cached.nextRouteDepth;
+                restoreTrenchSections(cached);
+            }catch(Exception e){controller.close();controller=null;}
+        }
+        if(controller==null)controller=new ArSessionController();
         if(draftBlocked)try{savedForRegistration=draftStore.load();}catch(Exception e){registrationMessage="Entwurf nicht lesbar – Daten bleiben geschützt";}
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(0xff080b0c);
@@ -2596,7 +2628,14 @@ public final class ArMeasureActivity extends Activity {
         rotation=getWindowManager().getDefaultDisplay().getRotation();
     }
     @Override protected void onDestroy() {
-        controller.close(); super.onDestroy();
+        if(controller!=null){
+            ArMeasure current=controller.measurement();
+            if(isFinishing()&&!draftBlocked&&!draftSaveFailed&&!pointDecisionPending&&current.hasObservations()&&!current.isInterrupted()&&sessionProject!=null&&draftStore.exists()){
+                try{if(current.draft().toString().equals(lastSavedDraft))park(sessionProject,controller);else controller.close();}
+                catch(Exception e){controller.close();}
+            }else controller.close();
+        }
+        super.onDestroy();
     }
     private final class Renderer implements GLSurfaceView.Renderer {
         private final ArProfileTube tubes=new ArProfileTube();
@@ -3127,7 +3166,8 @@ public final class ArMeasureActivity extends Activity {
                     marks.add(new FittingOverlay(f,project(frame,m,java.util.Collections.singletonList(f.position))));
                 fittingOverlays=java.util.Collections.unmodifiableList(marks);
                 referenceNames=labels(m,m.references(),"R");
-                boolean aimBlocked=draftBlocked||m.isInterrupted()||controller.workspaceTrackingPaused()||frame.getCamera().getTrackingState()!=TrackingState.TRACKING;
+                boolean registering=draftBlocked&&(requestedReference!=null||markerRegistration)&&!registrationPending;
+                boolean aimBlocked=(!registering&&(draftBlocked||m.isInterrupted()||controller.workspaceTrackingPaused()))||frame.getCamera().getTrackingState()!=TrackingState.TRACKING;
                 boolean aimReady=!aimBlocked&&controller.aimStable();
                 aimColor=aimBlocked?0xffef4444:aimReady?teal:0xffeeb64e;
                 // Limit only the overlay redraw; camera tracking and measurement still run each frame.
