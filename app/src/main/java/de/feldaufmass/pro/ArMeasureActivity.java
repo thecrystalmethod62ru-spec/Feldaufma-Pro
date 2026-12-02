@@ -1891,6 +1891,7 @@ public final class ArMeasureActivity extends Activity {
         }
         private float clipDistance(float[] p,int plane){return p[3]+(plane%2==0?1:-1)*p[plane/2];}
         private long qualityWindowStart;
+        private long lastOverlayRefreshNanos;
         private int qualityFrames, lastRequestedQuality=-1, slowWindows, fastWindows;
         private void updateRenderQuality(){
             int requested=requestedArQuality();
@@ -2181,7 +2182,13 @@ public final class ArMeasureActivity extends Activity {
                     marks.add(new FittingOverlay(f,project(frame,m,java.util.Collections.singletonList(f.position))));
                 fittingOverlays=java.util.Collections.unmodifiableList(marks);
                 referenceNames=labels(m,m.references(),"R");
-                markerOverlay.postInvalidateOnAnimation();
+                // Limit only the overlay redraw; camera tracking and measurement still run each frame.
+                long overlayNow=System.nanoTime();
+                long overlayInterval=arQuality()<=1?33_333_333L:16_666_666L;
+                if(lastOverlayRefreshNanos==0||overlayNow-lastOverlayRefreshNanos>=overlayInterval){
+                    lastOverlayRefreshNanos=overlayNow;
+                    markerOverlay.postInvalidateOnAnimation();
+                }
                 String quality;
                 if(m.isInterrupted())quality="Tracking verloren – Fortsetzen";
                 else if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)
