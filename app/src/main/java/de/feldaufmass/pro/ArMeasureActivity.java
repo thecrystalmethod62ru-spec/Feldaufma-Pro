@@ -126,9 +126,9 @@ public final class ArMeasureActivity extends Activity {
     private volatile float[] stakeProjected=new float[0];
     private volatile double[] stakeGuidance=new double[0];
     private final java.util.List<ProfileUtility> profileUtilities=new java.util.ArrayList<>();
-    private volatile boolean showFillLayer=false;
+    private volatile boolean showFillLayer=true;
     private volatile boolean showConstructionState=true;
-    private volatile boolean showSurfaceLayer=false;
+    private volatile boolean showSurfaceLayer=true;
     private volatile int fillOpacity=45;
     private final java.util.List<ProfileFill> profileFill=new java.util.ArrayList<>();
     private volatile java.util.List<FillFace> fillProjected=java.util.Collections.emptyList();
