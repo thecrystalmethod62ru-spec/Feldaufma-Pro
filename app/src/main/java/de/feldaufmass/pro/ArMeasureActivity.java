@@ -62,6 +62,8 @@ public final class ArMeasureActivity extends Activity {
     private volatile boolean showReferences=true;
     private volatile boolean showRoutePoints=true;
     private volatile double routeWidth=Double.NaN;
+    private volatile double routeDepth=0;
+    private final java.util.ArrayList<Double> segmentDepths=new java.util.ArrayList<>();
     private final java.util.ArrayList<Double> segmentWidths=new java.util.ArrayList<>();
     private volatile int widthStep=0;
     private volatile ArMeasure.Point diameterTarget;
@@ -381,11 +383,33 @@ public final class ArMeasureActivity extends Activity {
             catch(Exception e){input.setError("Gültige Breite zwischen 0 und 100 m eingeben");}
         }));dialog.show();
     }
+    private void routeDimensionsDialog(){
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
+        EditText breadth=new EditText(this),depth=new EditText(this);
+        String[] labels={"Breite (m)","Tiefe (m)"};EditText[] fields={breadth,depth};
+        for(int j=0;j<2;j++){TextView label=new TextView(this);label.setText(labels[j]);panel.addView(label);fields[j].setInputType(8194);panel.addView(fields[j]);}
+        breadth.setText(String.format(Locale.GERMANY,"%.2f",Double.isFinite(routeWidth)?routeWidth:.40));
+        depth.setText(String.format(Locale.GERMANY,"%.2f",routeDepth));
+        android.widget.RadioGroup scope=new android.widget.RadioGroup(this);
+        android.widget.RadioButton next=new android.widget.RadioButton(this),all=new android.widget.RadioButton(this);
+        next.setId(View.generateViewId());all.setId(View.generateViewId());next.setText("Nächster Abschnitt");all.setText("Gesamte Trasse");scope.addView(next);scope.addView(all);scope.check(next.getId());panel.addView(scope);
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Trassenmaße").setView(panel).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
+            try{double w=Double.parseDouble(breadth.getText().toString().replace(',','.')),h=Double.parseDouble(depth.getText().toString().replace(',','.'));
+                if(!Double.isFinite(w)||!Double.isFinite(h)||w<=0||w>100||h<0||h>100)throw new IllegalArgumentException();
+                boolean whole=scope.getCheckedRadioButtonId()==all.getId();
+                surface.queueEvent(()->{ArMeasure m=controller.measurement();if(draftBlocked||m.isInterrupted())return;routeWidth=w;routeDepth=h;
+                    if(whole){segmentWidths.clear();segmentDepths.clear();for(int j=1;j<m.points().size();j++){segmentWidths.add(w);segmentDepths.add(h);}}
+                    m.nextRouteWidth=w;m.nextRouteDepth=h;m.routeWidths.clear();m.routeWidths.addAll(segmentWidths);m.routeDepths.clear();m.routeDepths.addAll(segmentDepths);if(m.hasObservations())saveDraftIfChanged(m);
+                });dialog.dismiss();
+            }catch(IllegalArgumentException ex){depth.setError("Gültige Maße eingeben");}
+        }));dialog.show();
+    }
     private void contextMeasureInput(){
         if(draftBlocked){beginRegistration();return;}
         if(guidedTrenchStep>=0){showTrenchModeMenu();return;}
         if(activeUtilityId!=null||pendingFitting!=null||coverTarget!=null){utilityDialog();return;}
-        arMenu("Maße",new String[]{"Breite ändern (nächster Abschnitt)","Kontrollmaß"},()->routeWidthChoice(false),()->controlDialog());
+        arMenu("Maße",new String[]{"Trassenmaße bearbeiten","Breite mit AR messen","Kontrollmaß"},()->routeDimensionsDialog(),()->routeWidthChoice(false),()->controlDialog());
     }
     private void showModePicker(){
         String[] titles={"Trasse","Grabenprofil","Leitungen","Höhe","Fläche","Referenzpunkte","Absteckung"};
@@ -715,7 +739,7 @@ public final class ArMeasureActivity extends Activity {
                             if(generation!=registrationGeneration||!active)return;
                             if(controller.restoreRegistered(savedForRegistration,refs,hits,.30)){
                                 restoreTrenchSections(controller.measurement());
-                                routeWidth=savedForRegistration.nextRouteWidth;segmentWidths.clear();segmentWidths.addAll(savedForRegistration.routeWidths);
+                                routeDepth=savedForRegistration.nextRouteDepth;segmentDepths.clear();segmentDepths.addAll(savedForRegistration.routeDepths);routeWidth=savedForRegistration.nextRouteWidth;segmentWidths.clear();segmentWidths.addAll(savedForRegistration.routeWidths);
                                 draftBlocked=false;registrationMessage="";registrationError=result.maxError;lastSavedDraft="";accept=false;
                             }else registrationMessage="Registrierung abgelehnt – Geometrie oder Abweichung prüfen";
                         }catch(Exception e){registrationMessage="Registrierung fehlgeschlagen";}
@@ -1766,7 +1790,7 @@ public final class ArMeasureActivity extends Activity {
                 Frame frame=controller.frame(texture,rotation,width,height);
                 background.draw(frame);
                 ArMeasure m=controller.measurement();
-                if(reset&&!pointDecisionPending){reset=false;segmentWidths.clear();routeWidth=Double.NaN;widthStep=0;widthFirst=null;diameterTarget=null;diameterFirst=null;rectangleSecond=null;rectangleMeasurement=false;objectDepthMeasurement=false;depthMeasurementDimensions=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
+                if(reset&&!pointDecisionPending){reset=false;segmentDepths.clear();routeDepth=0;segmentWidths.clear();routeWidth=Double.NaN;widthStep=0;widthFirst=null;diameterTarget=null;diameterFirst=null;rectangleSecond=null;rectangleMeasurement=false;objectDepthMeasurement=false;depthMeasurementDimensions=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
                 if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked&&!m.isInterrupted()){m.undo();while(segmentWidths.size()>Math.max(0,m.points().size()-1))segmentWidths.remove(segmentWidths.size()-1);}}
                 boolean hitFailed=false;
                 if(capture){capture=false;if(diameterTarget!=null&&!draftBlocked){
@@ -1858,6 +1882,9 @@ public final class ArMeasureActivity extends Activity {
                             while(segmentWidths.size()>Math.max(0,m.points().size()-1))segmentWidths.remove(segmentWidths.size()-1);
                             while(segmentWidths.size()<m.points().size()-1)segmentWidths.add(routeWidth);
                         }
+                        while(segmentDepths.size()>Math.max(0,m.points().size()-1))segmentDepths.remove(segmentDepths.size()-1);
+                        while(segmentDepths.size()<m.points().size()-1)segmentDepths.add(routeDepth);
+                        m.nextRouteDepth=routeDepth;m.routeDepths.clear();m.routeDepths.addAll(segmentDepths);
                         m.nextRouteWidth=routeWidth;m.routeWidths.clear();m.routeWidths.addAll(segmentWidths);
                         saveDraftIfChanged(m);
                     }
