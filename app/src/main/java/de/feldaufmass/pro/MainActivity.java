@@ -2041,6 +2041,7 @@ public class MainActivity extends Activity {
       double[][] positions=mode==0?new double[][]{{-diameter/2,0},{diameter/2,0},{0,Math.sqrt(3)*diameter/2}}:
        mode==1?new double[][]{{-spacing,0},{0,0},{spacing,0}}:new double[][]{{0,0}};
       java.util.List<PipeLayout.Pipe> next=fullCross.profilePipes();
+      String systemId=positions.length==3?"kabelsystem:"+java.util.UUID.randomUUID():null;
       for(int phase=0;phase<positions.length;phase++){
        double x=position+positions[phase][0],y=height+positions[phase][1],bedding=y-diameter/2;
        if(bedding<0||y+diameter/2>fullCross.profileDepth()||!fullCross.containsProfileCircle(x,y,diameter/2))
@@ -2057,7 +2058,7 @@ public class MainActivity extends Activity {
         soleId=sole.id;
        }
        String phaseName=positions.length==1?name:"Kabel "+name+" · L"+(phase+1);
-       next.add(new PipeLayout.Pipe(phaseName,x,diameter,wall,bedding,0,0,false,soleId));
+       next.add(new PipeLayout.Pipe(phaseName,x,diameter,wall,bedding,0,0,false,soleId,systemId));
       }
       saveHeldProfile(chosen,fullCross,range,next);fullCross.clearUtilityPreview();refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();
      }catch(Exception ex){throw new IllegalStateException("Leitung: "+ex.getMessage(),ex);}};
@@ -2219,7 +2220,34 @@ public class MainActivity extends Activity {
      if(!Double.isFinite(offset)||!Double.isFinite(bedding)||offset-old.diameter/2<start-1e-8||offset+old.diameter/2>start+sole.width+1e-8||axis<old.diameter/2-1e-8||axis+old.diameter/2>sole.depth+1e-8)
       throw new IllegalArgumentException("Leitung muss innerhalb der zugeordneten Sohle liegen.");
     }
+    if(old.utilityId!=null&&old.utilityId.startsWith("kabelsystem:")){
+     double dx=offset-old.offset,dy=bedding-old.bedding;
+     java.util.List<PipeLayout.Pipe> moved=new java.util.ArrayList<>(pipes);
+     for(int j=0;j<pipes.size();j++){
+      PipeLayout.Pipe p=pipes.get(j);
+      if(!old.utilityId.equals(p.utilityId))continue;
+      if(p.fixed)throw new IllegalArgumentException("Kabelsystem ist fixiert.");
+      double x=p.offset+dx,y=p.centerHeight()+dy;
+      if(y-p.diameter/2<0||!fullCross.containsProfileCircle(x,y,p.diameter/2))
+       throw new IllegalArgumentException("Kabelsystem passt nicht in das Profil.");
+      if(p.soleId!=null){
+       SteppedTrenchGeometry g=fullCross.steppedProfile();boolean fits=false;
+       if(g!=null)for(int k=0;k<g.soles.size();k++){
+        SteppedTrenchGeometry.Sole sole=g.soles.get(k);
+        if(!p.soleId.equals(sole.id))continue;
+        double left=g.soleStart(k)-g.bottomWidth()/2;
+        fits=x-p.diameter/2>=left-1e-8&&x+p.diameter/2<=left+sole.width+1e-8&&g.maxDepth()-y+p.diameter/2<=sole.depth+1e-8;
+       }
+       if(!fits)throw new IllegalArgumentException("Kabelsystem außerhalb der Grabensohle.");
+      }
+      for(PipeLayout.Pipe q:pipes)if(!old.utilityId.equals(q.utilityId)&&Math.hypot(q.offset-x,q.centerHeight()-y)<(q.diameter+p.diameter)/2-1e-9)
+       throw new IllegalArgumentException("Kabelsystem überschneidet eine Leitung.");
+      moved.set(j,p.withPosition(x,p.bedding+dy));
+     }
+     pipes=moved;
+    }else{
     pipes.set(pipeIndex,new PipeLayout.Pipe(old.name,offset,old.diameter,old.wall,bedding,old.minGap,old.minCover,old.fixed,old.soleId,old.utilityId));
+    }
     PipeLayoutStore store=profileStore(index);
     SteppedTrenchGeometry geometry=fullCross.steppedProfile();
     if(geometry!=null)store.saveSteppedSection(range[0],range[1],geometry,pipes);
