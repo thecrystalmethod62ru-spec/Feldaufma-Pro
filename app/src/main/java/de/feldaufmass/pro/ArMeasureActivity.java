@@ -91,6 +91,25 @@ public final class ArMeasureActivity extends Activity {
     private volatile float[] stakeProjected=new float[0];
     private volatile double[] stakeGuidance=new double[0];
     private final java.util.List<ProfileUtility> profileUtilities=new java.util.ArrayList<>();
+    private volatile boolean showFillLayer=false;
+    private volatile int fillOpacity=45;
+    private final java.util.List<ProfileFill> profileFill=new java.util.ArrayList<>();
+    private volatile java.util.List<FillFace> fillProjected=java.util.Collections.emptyList();
+    private static final class FillFace {
+        final float[] points;final int color;
+        FillFace(float[] points,int color){this.points=points;this.color=color;}
+    }
+    private static final class ProfileFill {
+        final double bottom,thickness,left,width;final int color;
+        ProfileFill(org.json.JSONObject item)throws org.json.JSONException{
+            bottom=item.getDouble("bottom");thickness=item.getDouble("thickness");
+            left=item.getDouble("left");width=item.getDouble("width");
+            if(!Double.isFinite(bottom)||!Double.isFinite(thickness)||!Double.isFinite(left)||!Double.isFinite(width)||bottom<0||thickness<=0||width<=0)throw new org.json.JSONException("Ungültige Verfüllschicht");
+            String material=item.getString("material").toLowerCase(java.util.Locale.ROOT);
+            color=material.contains("asphalt")?0x45494b:material.contains("sand")?0xd8bb78:material.contains("schotter")?0x94999b:material.contains("frost")?0xa49b85:material.contains("beton")?0xaaaaaa:0x896342;
+        }
+    }
+
     private static final class ProfileUtility {
         final double offset, radius, axisHeight;
         final boolean cable;
@@ -125,6 +144,11 @@ public final class ArMeasureActivity extends Activity {
                 Toast.makeText(this,"Profil-Leitungen konnten nicht geladen werden.",Toast.LENGTH_LONG).show();
             }
         }
+        String fillPayload=getIntent().getStringExtra("ar_profile_fill");
+        if(fillPayload!=null)try{
+            org.json.JSONArray items=new org.json.JSONArray(fillPayload);
+            for(int i=0;i<items.length();i++)profileFill.add(new ProfileFill(items.getJSONObject(i)));
+        }catch(org.json.JSONException ex){profileFill.clear();Toast.makeText(this,"Verfüllprofil konnte nicht geladen werden.",Toast.LENGTH_LONG).show();}
         draftStore=new ArDraftStore(this,projectId);
         if(state!=null)pendingPhotoId=state.getString("pendingReferencePhoto");
         draftBlocked=draftStore.exists();
@@ -182,6 +206,14 @@ public final class ArMeasureActivity extends Activity {
                         paint.setColor(0x4032d8ca);paint.setStyle(android.graphics.Paint.Style.FILL);c.drawPath(polygon,paint);
                         paint.setColor(teal);paint.setStrokeWidth(1.5f);paint.setStyle(android.graphics.Paint.Style.STROKE);c.drawPath(polygon,paint);
                     }
+                }
+                if(showFillLayer&&!draftBlocked)for(FillFace face:fillProjected){
+                    float[] v=face.points;if(v.length<6)continue;
+                    android.graphics.Path polygon=new android.graphics.Path();
+                    polygon.moveTo(v[0]*getWidth(),v[1]*getHeight());
+                    for(int i=2;i<v.length;i+=2)polygon.lineTo(v[i]*getWidth(),v[i+1]*getHeight());
+                    polygon.close();paint.setStyle(android.graphics.Paint.Style.FILL);
+                    paint.setColor((Math.round(255*fillOpacity/100f)<<24)|face.color);c.drawPath(polygon,paint);
                 }
                 paint.setColor(teal); paint.setStrokeWidth(2*getResources().getDisplayMetrics().density);
                 paint.setTextSize(13*getResources().getDisplayMetrics().scaledDensity);
@@ -2166,6 +2198,7 @@ public final class ArMeasureActivity extends Activity {
                 projected=draftBlocked?new float[0]:project(frame,m,m.points());
                 java.util.List<ArMeasure.Point> routeForDisplay=m.points();
                 java.util.ArrayList<ArMeasure.Point> edges=new java.util.ArrayList<>(),routeDepthFaces=new java.util.ArrayList<>();
+                java.util.List<FillFace> fillFaces=new java.util.ArrayList<>();
                 if(!draftBlocked&&Double.isFinite(routeWidth)){
                     int count=routeForDisplay.size();
                     while(segmentWidths.size()>Math.max(0,count-1))segmentWidths.remove(segmentWidths.size()-1);
@@ -2210,6 +2243,22 @@ public final class ArMeasureActivity extends Activity {
                         edges.add(new ArMeasure.Point(b.x-nx[j]*f1,b.y,b.z-nz[j]*f1));
                         edges.add(new ArMeasure.Point(a.x-nx[j-1]*f0,a.y,a.z-nz[j-1]*f0));
                         double h=segmentDepths.get(j-1)/m.scale();
+                        if(showFillLayer&&!m.isInterrupted())for(ProfileFill layer:profileFill){
+                            if(layer.bottom+layer.thickness>segmentDepths.get(j-1)+1e-8||layer.left < -w/2-1e-8||layer.left+layer.width>w/2+1e-8)continue;
+                            double lo=layer.bottom/m.scale()-h,hi=lo+layer.thickness/m.scale();
+                            double l=2*layer.left,r=2*(layer.left+layer.width);
+                            ArMeasure.Point[] p=new ArMeasure.Point[8];
+                            for(int k=0;k<8;k++){
+                                boolean end=(k&1)!=0,right=(k&2)!=0,upper=(k&4)!=0;
+                                ArMeasure.Point base=end?b:a;int idx=end?j:j-1;
+                                double shift=(right?r:l)/(end?endBase:startBase);
+                                p[k]=new ArMeasure.Point(base.x+nx[idx]*shift,base.y+(upper?hi:lo),base.z+nz[idx]*shift);
+                            }
+                            java.util.List<ArMeasure.Point> faces=new java.util.ArrayList<>();
+                            int[][] indices={{0,1,5,4},{2,3,7,6},{4,5,7,6},{0,2,6,4},{1,3,7,5},{0,1,3,2}};
+                            for(int[] face:indices)for(int k:face)faces.add(p[k]);
+                            for(float[] polygon:clipCorridor(frame,m,faces))fillFaces.add(new FillFace(polygon,layer.color));
+                        }
                         if(drawUtilities)for(ProfileUtility utility:profileUtilities){
                             if(utility.cable?!showCableLayer:!showPipeLayer)continue;
                             double y=utility.axisHeight/m.scale()-h;
@@ -2227,6 +2276,7 @@ public final class ArMeasureActivity extends Activity {
                     }
                     if(drawUtilities)tubes.end();
                 }
+                fillProjected=java.util.Collections.unmodifiableList(fillFaces);
                 corridorProjected=clipCorridor(frame,m,edges);
                 routeDepthProjected=clipCorridor(frame,m,routeDepthFaces);
                 java.util.ArrayList<ArMeasure.Point> depthEdges=new java.util.ArrayList<>();
