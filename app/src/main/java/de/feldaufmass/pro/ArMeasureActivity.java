@@ -64,6 +64,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile double routeWidth=Double.NaN;
     private volatile double routeDepth=0;
     private volatile boolean captureAtSole;
+    private volatile int aimColor=0xffef4444;
     private volatile float[] widthReticle=new float[0],cutReticle=new float[0];
     private double cutLeft,cutRight;
     private boolean pavingSurface;
@@ -426,7 +427,7 @@ public final class ArMeasureActivity extends Activity {
                     paint.setTextSize(13*getResources().getDisplayMetrics().scaledDensity);
                 }
                 float x=getWidth()/2f,y=getHeight()/2f,r=18*getResources().getDisplayMetrics().density;
-                paint.setColor(teal);paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setColor(aimColor);paint.setStyle(android.graphics.Paint.Style.STROKE);
                 paint.setStrokeWidth(2*getResources().getDisplayMetrics().density);
                 c.drawCircle(x,y,r,paint);
                 c.drawLine(x-r*1.5f,y,x+r*1.5f,y,paint);
@@ -3067,6 +3068,9 @@ public final class ArMeasureActivity extends Activity {
                     marks.add(new FittingOverlay(f,project(frame,m,java.util.Collections.singletonList(f.position))));
                 fittingOverlays=java.util.Collections.unmodifiableList(marks);
                 referenceNames=labels(m,m.references(),"R");
+                boolean aimBlocked=draftBlocked||m.isInterrupted()||controller.workspaceTrackingPaused()||frame.getCamera().getTrackingState()!=TrackingState.TRACKING;
+                boolean aimReady=!aimBlocked&&controller.aimStable();
+                aimColor=aimBlocked?0xffef4444:aimReady?teal:0xffeeb64e;
                 // Limit only the overlay redraw; camera tracking and measurement still run each frame.
                 long overlayNow=System.nanoTime();
                 long overlayInterval=arQuality()<=1?33_333_333L:16_666_666L;
@@ -3079,8 +3083,10 @@ public final class ArMeasureActivity extends Activity {
                 else if(controller.anchorDisagreement())quality="AR-Genauigkeit unzureichend – Messung pausiert";
                 else if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)
                     quality="Tracking pausiert – Kamera langsam auf bereits erfasste Umgebung richten";
-                else if(hitFailed)quality="Keine Messfläche erkannt";
-                else quality="Tracking aktiv – Genauigkeit ungeprüft";
+                else if(controller.workspaceTrackingPaused())quality="Anker-Tracking pausiert";
+                else if(!aimReady)quality="Ziel stabilisieren – Kamera ruhig halten";
+                else if(hitFailed)quality="Messung nicht übernommen – Eingaben prüfen";
+                else quality="Ziel stabil – Genauigkeit ungeprüft";
                 String message=String.format(Locale.GERMANY,"AR-Aufmaß (Beta) | %d Punkte | %.2f m | %s",m.points().size(),m.horizontalLength(),quality);
                 if(m.scale()!=1)message+=String.format(Locale.GERMANY," | Korr.: %.2f m",m.correctedHorizontalLength());
                 if(!draftBlocked&&!m.isInterrupted()&&Double.isFinite(registrationError))
