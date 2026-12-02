@@ -48,7 +48,7 @@ final class ArSessionController implements AutoCloseable {
         if (session != null && resumed) {
             // A lifecycle pause retains this same ARCore session and its coordinate frame.
             // Only a terminal tracking loss requires re-registration.
-            session.pause(); resumed=false;aimSamples.clear();
+            session.pause(); resumed=false;aimSamples.clear();resetMotion();
         }
     }
     Frame frame(int texture, int rotation, int width, int height)
@@ -62,6 +62,7 @@ final class ArSessionController implements AutoCloseable {
                 && measure.hasObservations()) measure.trackingLost();
         if(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()==TrackingState.STOPPED&&measure.hasObservations())measure.trackingLost();
         updateAnchorConsistency();
+        updateCameraMotion(frame);
         updateAim(frame,width/2f,height/2f);
         return frame;
     }
@@ -103,7 +104,7 @@ final class ArSessionController implements AutoCloseable {
     }
     private void clearWorkspaceAnchor(){
         for(CheckAnchor check:checkAnchors)check.anchor.detach();
-        checkAnchors.clear();anchorDisagreement=false;aimSamples.clear();
+        checkAnchors.clear();anchorDisagreement=false;aimSamples.clear();resetMotion();
         if(workspaceAnchor!=null)workspaceAnchor.detach();
         workspaceAnchor=null;initialAnchorPose=null;lastWorkspaceCorrection=null;
     }
@@ -135,6 +136,29 @@ final class ArSessionController implements AutoCloseable {
         return lastWorkspaceCorrection;
     }
 
+    private Pose previousCameraPose;
+    private long previousCameraTime;
+    private boolean cameraMoving=true;
+    boolean cameraMoving(){return cameraMoving;}
+    private void resetMotion(){previousCameraPose=null;previousCameraTime=0;cameraMoving=true;}
+    private void updateCameraMotion(Frame frame){
+        if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING){resetMotion();return;}
+        long time=frame.getTimestamp();if(time<=0)return;
+        if(time==previousCameraTime)return;
+        Pose pose=frame.getCamera().getPose();
+        cameraMoving=true;
+        if(previousCameraPose!=null&&time>previousCameraTime){
+            double dt=(time-previousCameraTime)*1e-9;
+            if(dt<=0.25){
+                double dx=pose.tx()-previousCameraPose.tx(),dy=pose.ty()-previousCameraPose.ty(),dz=pose.tz()-previousCameraPose.tz();
+                float[] a=pose.getRotationQuaternion(),b=previousCameraPose.getRotationQuaternion();
+                double dot=Math.abs(a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3]);
+                double angle=2*Math.acos(Math.min(1.0,dot));
+                cameraMoving=Math.sqrt(dx*dx+dy*dy+dz*dz)/dt>0.25||angle/dt>Math.toRadians(25);
+            }
+        }
+        previousCameraPose=pose;previousCameraTime=time;
+    }
     private static final long AIM_WINDOW_NS=350_000_000L;
     private static final double AIM_SPREAD_M=0.035;
     private final java.util.ArrayDeque<AimSample> aimSamples=new java.util.ArrayDeque<>();
@@ -143,6 +167,7 @@ final class ArSessionController implements AutoCloseable {
         AimSample(long time,ArMeasure.Point point){this.time=time;this.point=point;}
     }
     private void updateAim(Frame frame,float x,float y){
+        if(cameraMoving){aimSamples.clear();return;}
         ArMeasure.Point hit=observe(frame,x,y,false);
         if(hit==null){aimSamples.clear();return;}
         long now=frame.getTimestamp();
