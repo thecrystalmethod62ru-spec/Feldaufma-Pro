@@ -163,6 +163,16 @@ final class ArMeasure {
     final java.util.ArrayList<Double> routeWidths=new java.util.ArrayList<>();
     private final java.util.HashMap<String,double[]> segmentCuts=new java.util.HashMap<>();
     private final java.util.HashMap<String,String> segmentSurfaces=new java.util.HashMap<>();
+    private final java.util.HashMap<String,String> segmentProfiles=new java.util.HashMap<>();
+    String segmentProfile(int index){return segmentProfiles.get(cutKey(index));}
+    void setSegmentProfile(int index,org.json.JSONObject profile) throws org.json.JSONException{
+        if(interrupted||index<0||index+1>=points.size()||profile==null)throw new IllegalArgumentException("Ungültiger Profilabschnitt");
+        double w=profile.getDouble("width"),h=profile.getDouble("depth");
+        if(!Double.isFinite(w)||!Double.isFinite(h)||w<=0||h<=0||w>100||h>100)throw new IllegalArgumentException("Ungültige Profilmaße");
+        String encoded=profile.toString();
+        checkpoint();segmentProfiles.put(cutKey(index),encoded);
+    }
+
     String segmentSurface(int index,String fallback){return segmentSurfaces.getOrDefault(cutKey(index),fallback);}
     void setSegmentSurface(int index,String surface,double left,double right){
         if(!java.util.Arrays.asList("Asphalt","Pflaster","Rasen","Unbekannt").contains(surface))throw new IllegalArgumentException("Ungültiger Belag");
@@ -223,6 +233,7 @@ final class ArMeasure {
         checkpoint();names.put(list.get(index),name.trim());return true;
     }
     private final class Snapshot {
+        final java.util.HashMap<String,String> savedProfiles=new java.util.HashMap<>(segmentProfiles);
         final java.util.HashMap<String,String> savedSurfaces=new java.util.HashMap<>(segmentSurfaces);
         final java.util.HashMap<String,double[]> savedCuts=new java.util.HashMap<>(segmentCuts);
         final java.util.List<ArConstructionState.Range> savedConstruction=constructionState.snapshot();
@@ -232,7 +243,7 @@ final class ArMeasure {
         final List<Point> p=new ArrayList<>(points), h=new ArrayList<>(helpers), o=new ArrayList<>(objects), r=new ArrayList<>(references);
         final List<UtilityLine> u=new ArrayList<>(utilities);
         final List<UtilityFitting> f=new ArrayList<>(fittings);
-        void restore(){segmentSurfaces.clear();segmentSurfaces.putAll(savedSurfaces);segmentCuts.clear();segmentCuts.putAll(savedCuts);constructionState.clear();for(ArConstructionState.Range range:savedConstruction)constructionState.set(range.from,range.to,range.state,range.fillHeight,range.to);scale=savedScale;controlMeasured=savedMeasured;controlReference=savedReference;points.clear();points.addAll(p);helpers.clear();helpers.addAll(h);objects.clear();objects.addAll(o);references.clear();references.addAll(r);utilities.clear();utilities.addAll(u);fittings.clear();fittings.addAll(f);names.clear();names.putAll(n);objectDimensions.clear();objectDimensions.putAll(dimensions);}
+        void restore(){segmentProfiles.clear();segmentProfiles.putAll(savedProfiles);segmentSurfaces.clear();segmentSurfaces.putAll(savedSurfaces);segmentCuts.clear();segmentCuts.putAll(savedCuts);constructionState.clear();for(ArConstructionState.Range range:savedConstruction)constructionState.set(range.from,range.to,range.state,range.fillHeight,range.to);scale=savedScale;controlMeasured=savedMeasured;controlReference=savedReference;points.clear();points.addAll(p);helpers.clear();helpers.addAll(h);objects.clear();objects.addAll(o);references.clear();references.addAll(r);utilities.clear();utilities.addAll(u);fittings.clear();fittings.addAll(f);names.clear();names.putAll(n);objectDimensions.clear();objectDimensions.putAll(dimensions);}
     }
     private void checkpoint(){past.push(new Snapshot());if(past.size()>100)past.removeLast();future.clear();}
     boolean redo(){if(future.isEmpty())return false;past.push(new Snapshot());future.pop().restore();return true;}
@@ -297,7 +308,7 @@ final class ArMeasure {
     boolean isInterrupted() { return interrupted; }
     /** Only the session controller may call this after validated registration. */
     void registrationConfirmed(){interrupted=false;past.clear();future.clear();}
-    void reset() { segmentSurfaces.clear();segmentCuts.clear();constructionState.clear();heightFixEnabled=false;objectDimensions.clear();nextRouteWidth=Double.NaN;routeWidths.clear();nextRouteDepth=0;routeDepths.clear();points.clear(); helpers.clear(); objects.clear(); references.clear(); utilities.clear(); fittings.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
+    void reset() { segmentProfiles.clear();segmentSurfaces.clear();segmentCuts.clear();constructionState.clear();heightFixEnabled=false;objectDimensions.clear();nextRouteWidth=Double.NaN;routeWidths.clear();nextRouteDepth=0;routeDepths.clear();points.clear(); helpers.clear(); objects.clear(); references.clear(); utilities.clear(); fittings.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
     boolean undo() {
         if (past.isEmpty()) return false;
         future.push(new Snapshot()); past.pop().restore(); return true;
@@ -324,6 +335,7 @@ final class ArMeasure {
         out.put("constructionStates",states);
         org.json.JSONObject cuts=new org.json.JSONObject();for(java.util.Map.Entry<String,double[]> e:segmentCuts.entrySet())cuts.put(e.getKey(),new org.json.JSONArray().put(e.getValue()[0]).put(e.getValue()[1]));out.put("segmentCuts",cuts);
         out.put("segmentSurfaces",new org.json.JSONObject(segmentSurfaces));
+        out.put("segmentProfiles",new org.json.JSONObject(segmentProfiles));
         out.put("version",1);out.put("scale",scale);out.put("controlMeasured",controlMeasured);out.put("controlReference",controlReference);
         for(PointType type:PointType.values()){
             org.json.JSONArray rows=new org.json.JSONArray();
@@ -407,6 +419,7 @@ final class ArMeasure {
         if(!Double.isFinite(nextRouteWidth)||nextRouteWidth<=0||nextRouteWidth>100)nextRouteWidth=Double.NaN;
         routeWidths.clear();org.json.JSONArray widths=in.optJSONArray("routeWidths");
         if(widths!=null)for(int j=0;j<widths.length();j++){double w=widths.optDouble(j,Double.NaN);if(!Double.isFinite(w)||w<=0||w>100)break;routeWidths.add(w);}
+        org.json.JSONObject profiles=in.optJSONObject("segmentProfiles");if(profiles!=null){java.util.Iterator<String> keys=profiles.keys();while(keys.hasNext()){String key=keys.next();String raw=profiles.getString(key);org.json.JSONObject p=new org.json.JSONObject(raw);double w=p.getDouble("width"),h=p.getDouble("depth");if(Double.isFinite(w)&&Double.isFinite(h)&&w>0&&h>0&&w<=100&&h<=100)segmentProfiles.put(key,raw);}}
         org.json.JSONObject surfaces=in.optJSONObject("segmentSurfaces");if(surfaces!=null){java.util.Iterator<String> keys=surfaces.keys();while(keys.hasNext()){String key=keys.next(),value=surfaces.optString(key);if(java.util.Arrays.asList("Asphalt","Pflaster","Rasen","Unbekannt").contains(value))segmentSurfaces.put(key,value);}}
         org.json.JSONObject cuts=in.optJSONObject("segmentCuts");if(cuts!=null){java.util.Iterator<String> keys=cuts.keys();while(keys.hasNext()){String key=keys.next();org.json.JSONArray values=cuts.getJSONArray(key);double l=values.getDouble(0),r=values.getDouble(1);if(Double.isFinite(l)&&Double.isFinite(r)&&l>=0&&r>=0&&l<=100&&r<=100)segmentCuts.put(key,new double[]{l,r});}}
         scale=savedScale;controlMeasured=measured;controlReference=reference;
