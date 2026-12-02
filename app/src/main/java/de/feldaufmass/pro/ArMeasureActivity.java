@@ -412,9 +412,24 @@ public final class ArMeasureActivity extends Activity {
                 return true;
             }
             @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e){selectMarker(e.getX(),e.getY());return true;}
-            @Override public void onLongPress(android.view.MotionEvent e){selectRouteContext(e.getX(),e.getY());}
         });
-        reticle.setOnTouchListener((v,e)->gestures.onTouchEvent(e));
+        gestures.setIsLongpressEnabled(false);
+        reticle.setOnTouchListener(new View.OnTouchListener(){
+            float x,y;boolean held;
+            final Runnable hold=()->{held=true;reticle.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);selectRouteContext(x,y);};
+            public boolean onTouch(View v,android.view.MotionEvent e){
+                int action=e.getActionMasked();
+                if(action==android.view.MotionEvent.ACTION_DOWN){
+                    x=e.getX();y=e.getY();held=false;reticle.postDelayed(hold,RadialMenu.HOLD_MS);
+                }else if(action==android.view.MotionEvent.ACTION_MOVE&&Math.hypot(e.getX()-x,e.getY()-y)>dpAr(12)){
+                    reticle.removeCallbacks(hold);
+                }else if(action==android.view.MotionEvent.ACTION_UP||action==android.view.MotionEvent.ACTION_CANCEL||action==android.view.MotionEvent.ACTION_POINTER_DOWN){
+                    reticle.removeCallbacks(hold);
+                }
+                if(held){RadialMenu.forwardHold(reticle,e);return true;}
+                return gestures.onTouchEvent(e);
+            }
+        });
         preview.addView(reticle,new FrameLayout.LayoutParams(-1,-1));
         modePicker=arButton("Trasse messen ▾","Messmodus auswählen",()->{if(utilityWorkMode)utilityDialog();else showModePicker();},true);
         FrameLayout.LayoutParams modeParams=new FrameLayout.LayoutParams(dpAr(166),dpAr(44),Gravity.TOP|Gravity.START);
@@ -964,9 +979,11 @@ public final class ArMeasureActivity extends Activity {
             double w=segmentWidths.get(index),h=segmentDepths.get(index);
             runOnUiThread(()->{
                 if(!active||isFinishing()||draftBlocked)return;
-                new android.app.AlertDialog.Builder(this).setTitle("Trasse · Segment "+(index+1))
-                    .setItems(new String[]{"Querschnitt – Grabenmaße"},(d,i)->editArSegmentDimensions(index,w,h))
-                    .setNegativeButton("Abbrechen",null).show();
+                RadialMenu.showWithSymbol(markerOverlay,new android.graphics.PointF(x,y),"⊔",
+                    new RadialMenu.Action("⊔","Querschnitt",()->editArSegmentDimensions(index,w,h)),
+                    new RadialMenu.Action("↔","Maße",()->editArSegmentDimensions(index,w,h)),
+                    new RadialMenu.Action("×","Abbrechen",()->{}),
+                    new RadialMenu.Action("◎","Punkt",()->selectMarker(x,y)));
             });
         });
     }
