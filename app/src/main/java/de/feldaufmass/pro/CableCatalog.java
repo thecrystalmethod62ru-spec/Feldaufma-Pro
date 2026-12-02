@@ -43,17 +43,23 @@ final class CableCatalog {
  List<Entry> search(String group,String query,boolean favoriteOnly){
   String q=query==null?"":query.trim().toLowerCase(java.util.Locale.ROOT);
   List<Entry> out=new ArrayList<>();
-  for(Entry e:ENTRIES)if((group==null||group.equals(e.group))&&e.label().toLowerCase(java.util.Locale.ROOT).contains(q)&&(!favoriteOnly||isFavorite(e)))out.add(e);
+  for(Entry e:selectableEntries())if((group==null||group.equals(e.group))&&e.label().toLowerCase(java.util.Locale.ROOT).contains(q)&&(!favoriteOnly||isFavorite(e)))out.add(e);
   return Collections.unmodifiableList(out);
  }
  static List<Entry> entries(){return ENTRIES;}
+ // Keep legacy keys readable, but do not offer duplicate unsized NAYY entries.
+ static List<Entry> selectableEntries(){
+  List<Entry> result=new ArrayList<>();
+  for(Entry e:ENTRIES)if(e.hasCatalogDiameter()||!e.designation.startsWith("NAYY "))result.add(e);
+  return Collections.unmodifiableList(result);
+ }
  private final SharedPreferences preferences;
  CableCatalog(Context context){preferences=context.getSharedPreferences("cable_catalog",Context.MODE_PRIVATE);}
  boolean isFavorite(Entry entry){return preferences.getBoolean(entry.key(),false);}
  void toggleFavorite(Entry entry){preferences.edit().putBoolean(entry.key(),!isFavorite(entry)).apply();}
  List<Entry> favorites(){
   List<Entry> result=new ArrayList<>();
-  for(Entry entry:ENTRIES)if(isFavorite(entry))result.add(entry);
+  for(Entry entry:selectableEntries())if(isFavorite(entry))result.add(entry);
   return result;
  }
 }
