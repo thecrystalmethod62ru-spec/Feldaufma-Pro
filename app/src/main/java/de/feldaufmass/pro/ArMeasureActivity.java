@@ -99,6 +99,11 @@ public final class ArMeasureActivity extends Activity {
         super.onCreate(state);
         String projectId=getIntent().getStringExtra("ar_project_id");
         if(projectId==null||projectId.isEmpty()){Toast.makeText(this,"Projekt fehlt.",Toast.LENGTH_LONG).show();finish();return;}
+        double plannedWidth=getIntent().getDoubleExtra("ar_profile_width",Double.NaN);
+        double plannedDepth=getIntent().getDoubleExtra("ar_profile_depth",Double.NaN);
+        if(Double.isFinite(plannedWidth)&&plannedWidth>0&&plannedWidth<=100&&Double.isFinite(plannedDepth)&&plannedDepth>0&&plannedDepth<=100){
+            routeWidth=plannedWidth;routeDepth=plannedDepth;showDepth=true;
+        }
         draftStore=new ArDraftStore(this,projectId);
         if(state!=null)pendingPhotoId=state.getString("pendingReferencePhoto");
         draftBlocked=draftStore.exists();
@@ -347,7 +352,7 @@ public final class ArMeasureActivity extends Activity {
         modePicker=arButton("Trasse messen ▾","Messmodus auswählen",()->{if(utilityWorkMode)utilityDialog();else showModePicker();},true);
         FrameLayout.LayoutParams modeParams=new FrameLayout.LayoutParams(dpAr(166),dpAr(44),Gravity.TOP|Gravity.START);
         modeParams.setMargins(dpAr(8),dpAr(8),0,0);preview.addView(modePicker,modeParams);
-        Button depthButton=arButton("Tiefe: Aus","Tiefenanzeige umschalten",()->{showDepth=!showDepth;markerOverlay.invalidate();},false);
+        Button depthButton=arButton(showDepth?"Tiefe: Ein":"Tiefe: Aus","Tiefenanzeige umschalten",()->{showDepth=!showDepth;markerOverlay.invalidate();},false);
         depthButton.setOnClickListener(v->{showDepth=!showDepth;depthButton.setText(showDepth?"Tiefe: Ein":"Tiefe: Aus");markerOverlay.invalidate();});
         FrameLayout.LayoutParams depthParams=new FrameLayout.LayoutParams(dpAr(108),dpAr(44),Gravity.TOP|Gravity.END);
         depthParams.setMargins(0,dpAr(8),dpAr(8),0);preview.addView(depthButton,depthParams);
