@@ -17,7 +17,8 @@ public final class ArMeasureActivity extends Activity {
     private GLSurfaceView surface;
     private TextView status;
     private TextView modeLabel, lengthLabel, segmentLabel;
-    private Button modePicker, pointListButton;
+    private Button modePicker, pointListButton, captureButton, measureInputButton;
+    private TextView captureLabel;
     private final java.util.ArrayList<Button> arTabs=new java.util.ArrayList<>();
     private View markerOverlay;
     private volatile float[] projected = new float[0];
@@ -262,16 +263,17 @@ public final class ArMeasureActivity extends Activity {
         root.addView(metrics);
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER);
         Button undoButton=arButton("↶\nZurück","Rückgängig",()->undo=true,false);
-        Button captureButton=arButton("+","Punkt setzen",()->{if(!pointDecisionPending)capture=true;},true);
+        captureButton=arButton("+","Punkt setzen",()->{if(!pointDecisionPending)capture=true;},true);
         captureButton.setTextSize(34);
         android.graphics.drawable.GradientDrawable round=new android.graphics.drawable.GradientDrawable();round.setShape(android.graphics.drawable.GradientDrawable.OVAL);round.setColor(0xff102326);round.setStroke(dpAr(2),teal);
         captureButton.setBackground(round);
         Button redoButton=arButton("↷\nWiederholen","Wiederholen",()->{if(active&&!pointDecisionPending&&!draftBlocked)surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!draftBlocked&&!pointDecisionPending&&!current.isInterrupted())current.redo();});},false);
         bar.addView(undoButton,new LinearLayout.LayoutParams(0,dpAr(58),1));
         LinearLayout.LayoutParams captureParams=new LinearLayout.LayoutParams(dpAr(64),dpAr(64));captureParams.setMargins(dpAr(12),dpAr(4),dpAr(12),dpAr(4));bar.addView(captureButton,captureParams);
-        bar.addView(arButton("✎\nKontrollmaß","Kontrollmaß eingeben",()->controlDialog(),false),new LinearLayout.LayoutParams(0,dpAr(58),1));
+        measureInputButton=arButton("✎\nKontrollmaß","Kontrollmaß eingeben",()->contextMeasureInput(),false);
+        bar.addView(measureInputButton,new LinearLayout.LayoutParams(0,dpAr(58),1));
         root.addView(bar);
-        TextView captureLabel=new TextView(this);captureLabel.setText("Punkt setzen");captureLabel.setGravity(Gravity.CENTER);captureLabel.setTextColor(teal);captureLabel.setTextSize(12);root.addView(captureLabel);
+        captureLabel=new TextView(this);captureLabel.setText("Punkt setzen");captureLabel.setGravity(Gravity.CENTER);captureLabel.setTextColor(teal);captureLabel.setTextSize(12);root.addView(captureLabel);
         LinearLayout bottom=new LinearLayout(this);bottom.setPadding(dpAr(8),dpAr(3),dpAr(8),dpAr(6));
         Button take=arButton("Aufmaß übernehmen","Aufmaß übernehmen",()->{if(!draftBlocked)accept=true;else Toast.makeText(this,"Zuerst Registrierung bestätigen.",Toast.LENGTH_SHORT).show();},true);
         bottom.addView(take,new LinearLayout.LayoutParams(-1,dpAr(44)));root.addView(bottom);
@@ -294,6 +296,12 @@ public final class ArMeasureActivity extends Activity {
     }
     private void arMenu(String title,String[] names,Runnable... actions){
         new android.app.AlertDialog.Builder(this).setTitle(title).setItems(names,(d,w)->actions[w].run()).setNegativeButton("Schließen",null).show();
+    }
+    private void contextMeasureInput(){
+        if(draftBlocked){beginRegistration();return;}
+        if(guidedTrenchStep>=0){showTrenchModeMenu();return;}
+        if(activeUtilityId!=null||pendingFitting!=null||coverTarget!=null){utilityDialog();return;}
+        controlDialog();
     }
     private void showModePicker(){
         String[] titles={"Trasse","Grabenprofil","Leitungen","Höhe","Fläche","Referenzpunkte","Absteckung"};
@@ -1748,11 +1756,14 @@ public final class ArMeasureActivity extends Activity {
                     lastText=String.format(Locale.GERMANY,"%.2f m",d);
                 }
                 final String activeMode=mode,activeTotal=totalText,activeLast=lastText;
-                final int pointCount=m.points().size();
+                final int pointCount=metricPoints.size();
+                final String captureHint=draftBlocked?"Referenzpunkt setzen":guidedTrenchStep>=0&&guidedTrenchStep<4?TRENCH_STEPS[guidedTrenchStep]+" erfassen":pendingFitting!=null?"Verbindung setzen":coverTarget!=null?"Überdeckung messen":activeUtilityId!=null?"Leitungspunkt setzen":stakeTarget!=null?"Punkt erfassen":"Punkt setzen";
                 String signature=message+"|"+mode+"|"+totalText+"|"+lastText;
                 if(!signature.equals(previous)){previous=signature;runOnUiThread(()->{
                     status.setText(displayMessage);modeLabel.setText(activeMode);lengthLabel.setText(activeTotal);segmentLabel.setText(activeLast);
                     modePicker.setText(("Trasse".equals(activeMode)?"Trasse messen":activeMode)+" ▾");pointListButton.setText("Punkte: "+pointCount+" · Liste");
+                    captureLabel.setText(captureHint);captureButton.setContentDescription(captureHint);
+                    measureInputButton.setText("Registrierung".equals(activeMode)?"◎\nReferenz":"Grabenprofil".equals(activeMode)?"⊔\nGrabenprofil":"Leitung".equals(activeMode)||"Formstück".equals(activeMode)||"Überdeckung".equals(activeMode)?"═\nLeitung":"✎\nKontrollmaß");
                     int selected="Registrierung".equals(activeMode)?2:"Leitung".equals(activeMode)||"Formstück".equals(activeMode)?1:"Überdeckung".equals(activeMode)||"Absteckung".equals(activeMode)?3:0;
                     for(int i=0;i<arTabs.size();i++){Button tab=arTabs.get(i);tab.setTextColor(i==selected?teal:0xffeeeeee);tab.invalidate();}
                 });}
