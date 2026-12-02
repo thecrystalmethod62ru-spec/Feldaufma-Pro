@@ -390,6 +390,17 @@ final class ArSessionController implements AutoCloseable {
             return true;
         }catch(RuntimeException e){return false;}
     }
+    boolean applyResolvedWorkspace(ArMeasure saved, Anchor anchor, Pose originalPose) throws org.json.JSONException {
+        if(!resumed||saved==null||!saved.hasObservations()||anchor==null||originalPose==null||anchor.getTrackingState()!=TrackingState.TRACKING)return false;
+        if(measure.hasObservations()&&!measure.isInterrupted())return false;
+        measure.restoreDraft(saved.draft());
+        clearWorkspaceAnchor();registration=null;
+        workspaceAnchor=anchor;initialAnchorPose=originalPose;
+        lastWorkspaceCorrection=anchor.getPose().compose(originalPose.inverse());
+        measure.registrationConfirmed();
+        recovering=true;recoveredSince=0;recoveryBaseline=null;
+        return true;
+    }
     void cancelCloudResolve(){
         if(cloudResolveFuture!=null){cloudResolveFuture.cancel();cloudResolveFuture=null;}
     }
