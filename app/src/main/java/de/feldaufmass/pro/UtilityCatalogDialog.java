@@ -92,6 +92,10 @@ final class UtilityCatalogDialog {
   rows.addView(row);View line=new View(context);line.setBackgroundColor(0xff263c40);rows.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
  }
  private void cableDiameter(CableCatalog.Entry e){
+  if(e.hasCatalogDiameter()){
+   selection.selected(e.medium,e.designation+" · "+e.manufacturer,"",e.outerDiameterMm);
+   return;
+  }
   LinearLayout body=panel();body.addView(text(e.label(),18,FG));body.addView(text("Außendurchmesser laut Hersteller (mm)",14,FG));
   EditText input=new EditText(context);input.setTextColor(FG);input.setHintTextColor(0xff8c9fa1);input.setHint("mm");input.setInputType(8194);body.addView(input);
   AlertDialog d=new AlertDialog.Builder(context).setView(body).setNegativeButton("Zurück",null).setPositiveButton("Übernehmen",null).create();
