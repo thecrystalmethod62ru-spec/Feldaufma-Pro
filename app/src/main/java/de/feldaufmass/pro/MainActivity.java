@@ -1674,6 +1674,7 @@ public class MainActivity extends Activity {
   docsTool.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Unterlagen").setItems(new String[]{"Schachtscheine","Ausführungsplan / Foto / Skizze","Legende","Zentrieren","Cloud"},(d,i)->{if(i==0)showUtilitySheets();else if(i==1){if(templateAction!=null)templateAction.performClick();else notice("Keine Zeichenvorlage verfügbar.");}else if(i==2)route.editLegend();else if(i==3)resetZoom.performClick();else openCloud();}).show());
   assistantTool.setOnClickListener(v->mic.performClick());
   for(Button tool:new Button[]{buildTool,docsTool,assistantTool})tools.addView(tool,new LinearLayout.LayoutParams(0,dp(54),tool==assistantTool?1:1.6f));
+  Button arQuickTool=new Button(this);compactToolIcon(arQuickTool,"AR-Aufmaß","ruler");styleFramelessTool(arQuickTool,true);tools.addView(arQuickTool,new LinearLayout.LayoutParams(0,dp(54),1));
   tools.addView(save,new LinearLayout.LayoutParams(0,dp(54),1));
   Button drawingTab=new Button(this),profileTab=new Button(this),longitudinalTab=new Button(this),projectFileTab=new Button(this);styleEditorButton(drawingTab,true);styleEditorButton(profileTab,false);compactToolIcon(drawingTab,"Zeichnungsebene","view");compactToolIcon(profileTab,"Regelprofil","layers");styleEditorButton(longitudinalTab,false);styleEditorButton(projectFileTab,false);longitudinalTab.setText("Längsschnitt");projectFileTab.setText("Projektakte");LinearLayout viewTabs=new LinearLayout(this);viewTabs.setPadding(dp(2),0,dp(2),dp(2));root.addView(viewTabs,1,new LinearLayout.LayoutParams(-1,dp(48)));for(Button tab:new Button[]{drawingTab,profileTab,longitudinalTab,projectFileTab}){android.graphics.drawable.Drawable icon=tab.getCompoundDrawables()[1];tab.setCompoundDrawables(icon,null,null,null);tab.setMinHeight(0);tab.setMinimumHeight(0);tab.setTextSize(12);tab.setPadding(dp(8),0,dp(8),0);}viewTabs.addView(drawingTab,new LinearLayout.LayoutParams(0,dp(28),1));viewTabs.addView(profileTab,new LinearLayout.LayoutParams(0,dp(28),1));viewTabs.addView(longitudinalTab,new LinearLayout.LayoutParams(0,dp(28),1));viewTabs.addView(projectFileTab,new LinearLayout.LayoutParams(0,dp(28),1));
   Button portraitSave=new Button(this);styleEditorButton(portraitSave,true);compactToolIcon(portraitSave,"","save");portraitSave.setContentDescription("Speichern");header.addView(portraitSave,new LinearLayout.LayoutParams(dp(40),dp(40)));portraitSave.setOnClickListener(v->save.performClick());
@@ -1681,7 +1682,8 @@ public class MainActivity extends Activity {
   Button portraitAssistant=new Button(this);styleEditorButton(portraitAssistant,false);compactToolIcon(portraitAssistant,"","mic");portraitAssistant.setContentDescription("Assistent");header.addView(portraitAssistant,new LinearLayout.LayoutParams(dp(40),dp(40)));portraitAssistant.setOnClickListener(v->assistantTool.performClick());portraitAssistant.setVisibility(View.GONE);
   java.util.function.Consumer<Boolean> configureProfileToolbar=profile->{
    boolean wide=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
-   tools.removeView(assistantTool);tools.addView(assistantTool,profile?tools.indexOfChild(docsTool):tools.indexOfChild(save),new LinearLayout.LayoutParams(0,dp(64),1));
+   tools.removeView(assistantTool);tools.addView(assistantTool,profile?tools.indexOfChild(docsTool):tools.indexOfChild(arQuickTool),new LinearLayout.LayoutParams(0,dp(64),1));
+   arQuickTool.setVisibility(profile?View.GONE:View.VISIBLE);
    for(Button b:modeTools)b.setVisibility(profile?View.GONE:View.VISIBLE);
    favoriteTool.setVisibility(profile?View.VISIBLE:View.GONE);
    assistantTool.setVisibility(profile||wide?View.VISIBLE:View.GONE);save.setVisibility(profile||wide?View.VISIBLE:View.GONE);
@@ -1697,7 +1699,7 @@ public class MainActivity extends Activity {
    }else{
     buildTool.setText(wide?"Leitungsbau ▾":"Leitungen &\\nFormstücke");docsTool.setText(wide?"Unterlagen ▾":"Schachtscheine\\n& Unterlagen");
     styleFramelessTool(assistantTool,false);
-    for(Button b:new Button[]{selectTool,drawTool,editTool,measureList,favoriteTool,buildTool,docsTool,assistantTool,save}){
+    for(Button b:new Button[]{selectTool,drawTool,editTool,measureList,favoriteTool,buildTool,docsTool,assistantTool,arQuickTool,save}){
      LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(wide?54:64),(b==buildTool||b==docsTool)?(wide?1.6f:1.35f):1);lp.setMargins(dp(2),dp(1),dp(2),dp(1));b.setLayoutParams(lp);b.setPadding(dp(4),dp(2),dp(4),dp(2));b.setTextSize(wide?12:10);
      android.graphics.drawable.Drawable icon=b.getCompoundDrawables()[1];if(icon!=null){icon.setBounds(0,0,dp(20),dp(20));b.setCompoundDrawables(null,icon,null,null);}
     }
@@ -2244,6 +2246,7 @@ public class MainActivity extends Activity {
   viewTabs.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{boolean wide=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;if(viewTabs.getLayoutParams().height!=dp(wide?44:54))normalizeViewTabs.run();});
   normalizeViewTabs.run();
   java.util.function.Consumer<Runnable> navigateSaved=destination->new android.app.AlertDialog.Builder(this).setTitle("Zeichnung speichern").setMessage("Zum Wechsel wird die aktuelle Zeichnung gespeichert.").setNegativeButton("Abbrechen",null).setPositiveButton("Speichern und öffnen",(dialog,which)->{if(!editor.isShowing())return;editor.getButton(-1).performClick();if(!editor.isShowing()){full.dismiss();new android.os.Handler(android.os.Looper.getMainLooper()).post(destination);}}).show();
+  arQuickTool.setOnClickListener(v->navigateSaved.accept(()->startActivityForResult(new android.content.Intent(this,ArMeasureActivity.class).putExtra("ar_project_id",activeProject),7419)));
   measureList.setOnClickListener(v->{
    android.app.AlertDialog menu=new android.app.AlertDialog.Builder(this).setTitle("Aufmaß")
     .setItems(new String[]{"AR-Aufmaß (Beta)","Bluetooth-Laser","GPS-Aufmaß","Manuelles Aufmaß"},(d,i)->{
