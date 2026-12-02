@@ -68,6 +68,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile float[] corridorProjected=new float[0];
     private volatile boolean showDepth=false;
     private volatile float[] depthProjected=new float[0];
+    private volatile float[] roundObjectEdges=new float[0];
     private volatile String[] objectDimensionLabels=new String[0];
     private volatile float[] objectFootprints=new float[0], objectDepthFaces=new float[0];
     private volatile String[] routeDistances=new String[0];
@@ -170,7 +171,11 @@ public final class ArMeasureActivity extends Activity {
                 }
                 drawExtra(c,helperProjected,0xffeeb64e,"H",showHelpers);
                 if(!draftBlocked){
-                    drawObjectFaces(c,objectFootprints);
+                    float[] fpShapes=objectFootprints.clone();String[] shapeLabels=objectDimensionLabels;
+                    for(int i=0;i<shapeLabels.length&&i*8+7<fpShapes.length;i++)if(shapeLabels[i].startsWith("Ø"))java.util.Arrays.fill(fpShapes,i*8,i*8+8,Float.NaN);
+                    drawObjectFaces(c,fpShapes);
+                    float[] rings=roundObjectEdges;paint.setColor(0xffffb547);paint.setStrokeWidth(1.5f);
+                    for(int i=0;i+3<rings.length;i+=4)if(Float.isFinite(rings[i])&&Float.isFinite(rings[i+1])&&Float.isFinite(rings[i+2])&&Float.isFinite(rings[i+3]))c.drawLine(rings[i]*getWidth(),rings[i+1]*getHeight(),rings[i+2]*getWidth(),rings[i+3]*getHeight(),paint);
                     float[] fp=objectFootprints;String[] labels=objectDimensionLabels;
                     for(int i=0;i+7<fp.length&&i/8<labels.length;i+=8){
                         float x=(fp[i]+fp[i+4])*getWidth()/2,y=(fp[i+1]+fp[i+5])*getHeight()/2;
@@ -1845,9 +1850,19 @@ public final class ArMeasureActivity extends Activity {
                 helperProjected=draftBlocked?new float[0]:project(frame,m,m.helpers());
                 objectProjected=draftBlocked?new float[0]:project(frame,m,m.objects());
                 java.util.ArrayList<ArMeasure.Point> footprints=new java.util.ArrayList<>(),faces=new java.util.ArrayList<>();
+                java.util.ArrayList<ArMeasure.Point> roundEdges=new java.util.ArrayList<>();
                 java.util.ArrayList<String> dimensionLabels=new java.util.ArrayList<>();
                 if(!draftBlocked)for(ArMeasure.Point center:m.objects()){
                     ArMeasure.ObjectDimensions dim=m.objectDimensions(center);if(dim==null)continue;
+                    if(dim.round){
+                        dimensionLabels.add(String.format(java.util.Locale.GERMANY,showDepth?"Ø %.2f m · T %.2f m":"Ø %.2f m",dim.length,dim.depth));
+                        double radius=dim.length/(2*m.scale());
+                        ArMeasure.Point[] ring=new ArMeasure.Point[32],base=new ArMeasure.Point[32];
+                        for(int j=0;j<32;j++){double a=2*Math.PI*j/32;double x=center.x+radius*Math.cos(a),z=center.z+radius*Math.sin(a);ring[j]=new ArMeasure.Point(x,center.y,z);base[j]=new ArMeasure.Point(x,center.y-dim.depth/m.scale(),z);}
+                        footprints.add(ring[0]);footprints.add(ring[8]);footprints.add(ring[16]);footprints.add(ring[24]);
+                        for(int j=0;j<32;j++){int k=(j+1)%32;roundEdges.add(ring[j]);roundEdges.add(ring[k]);if(showDepth&&dim.depth>0){faces.add(ring[j]);faces.add(ring[k]);faces.add(base[k]);faces.add(base[j]);}}
+                        continue;
+                    }
                     dimensionLabels.add(String.format(java.util.Locale.GERMANY,showDepth?"%.2f × %.2f m · T %.2f m":"%.2f × %.2f m",dim.length,dim.width,dim.depth));
                     double angle=Math.toRadians(dim.rotation),cs=Math.cos(angle),sn=Math.sin(angle);
                     ArMeasure.Point[] top=new ArMeasure.Point[4],bottom=new ArMeasure.Point[4];
@@ -1861,6 +1876,7 @@ public final class ArMeasureActivity extends Activity {
                         java.util.Collections.addAll(faces,bottom);
                     }
                 }
+                roundObjectEdges=projectPoints(frame,m,roundEdges,false,true);
                 objectDimensionLabels=dimensionLabels.toArray(new String[0]);
                 objectFootprints=projectPoints(frame,m,footprints,false,true);
                 objectDepthFaces=projectPoints(frame,m,faces,false,true);
