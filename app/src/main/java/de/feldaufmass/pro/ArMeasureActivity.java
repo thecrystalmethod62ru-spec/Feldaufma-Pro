@@ -1643,7 +1643,9 @@ public final class ArMeasureActivity extends Activity {
             try{
                 double width=Double.parseDouble(breadth.getText().toString().replace(',','.')),height=Double.parseDouble(depth.getText().toString().replace(',','.'));
                 if(Double.isFinite(width)&&Double.isFinite(height)&&width>0&&height>0&&width<=100&&height<=100){
-                    cross.setLayoutData(pipes,width,height);
+                    SteppedTrenchGeometry.Sole old=geometry.soles.get(0);
+                    SteppedTrenchGeometry resized=new SteppedTrenchGeometry(java.util.Collections.singletonList(new SteppedTrenchGeometry.Sole(old.id,width,height,old.bedding)),geometry.leftAngle,geometry.rightAngle);
+                    cross.setLayoutData(pipes,width,height);cross.setSteppedProfile(resized);
                     org.json.JSONArray fill=resizeArFill(existing,w,width,height);
                     java.util.List<FillLayerOrder.Layer> layers=new java.util.ArrayList<>();
                     for(int i=0;i<fill.length();i++){org.json.JSONObject row=fill.getJSONObject(i);layers.add(new FillLayerOrder.Layer("ar-"+i,row.getString("material"),row.getDouble("thickness"),row.optBoolean("automatic")));}
@@ -1664,12 +1666,14 @@ public final class ArMeasureActivity extends Activity {
                 double width=Double.parseDouble(breadth.getText().toString().replace(',','.')),height=Double.parseDouble(depth.getText().toString().replace(',','.'));
                 if(!Double.isFinite(width)||!Double.isFinite(height)||width<=0||width>100||height<=0||height>100)throw new IllegalArgumentException();
                 for(ProfileUtility u:utilities)if(Math.abs(u.offset)+u.radius>width/2+1e-8||u.axisHeight+u.radius>height+1e-8)throw new IllegalArgumentException("Leitung außerhalb des Profils");
+                SteppedTrenchGeometry.Sole old=geometry.soles.get(0);
+                SteppedTrenchGeometry resized=new SteppedTrenchGeometry(java.util.Collections.singletonList(new SteppedTrenchGeometry.Sole(old.id,width,height,old.bedding)),geometry.leftAngle,geometry.rightAngle);
                 org.json.JSONArray fill=resizeArFill(existing,w,width,height);
                 surface.queueEvent(()->{
                     ArMeasure m=controller.measurement();
                     if(draftBlocked||m.isInterrupted()||index+1>=m.points().size()||index>=segmentWidths.size()||index>=segmentDepths.size())return;
                     if(!m.points().get(index).id.equals(startId)||!m.points().get(index+1).id.equals(endId))return;
-                    try{String raw=m.segmentProfile(index);org.json.JSONObject profile=raw==null?new org.json.JSONObject():new org.json.JSONObject(raw);profile.put("width",width).put("depth",height).put("fill",fill);m.setSegmentProfile(index,profile);}catch(Exception ex){runOnUiThread(()->Toast.makeText(this,"Profil konnte nicht gespeichert werden.",Toast.LENGTH_LONG).show());return;}
+                    try{String raw=m.segmentProfile(index);org.json.JSONObject profile=raw==null?new org.json.JSONObject():new org.json.JSONObject(raw);SteppedProfileCodec.write(profile,resized);profile.put("fill",fill);m.setSegmentProfile(index,profile);}catch(Exception ex){runOnUiThread(()->Toast.makeText(this,"Profil konnte nicht gespeichert werden.",Toast.LENGTH_LONG).show());return;}
                     segmentWidths.set(index,width);segmentDepths.set(index,height);
                     m.routeWidths.clear();m.routeWidths.addAll(segmentWidths);m.routeDepths.clear();m.routeDepths.addAll(segmentDepths);
                     saveDraftIfChanged(m);
