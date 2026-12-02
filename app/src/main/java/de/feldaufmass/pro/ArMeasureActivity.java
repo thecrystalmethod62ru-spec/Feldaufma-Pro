@@ -267,7 +267,7 @@ public final class ArMeasureActivity extends Activity {
                         float px=v[i]*getWidth(),py=v[i+1]*getHeight();
                         paint.setStyle(android.graphics.Paint.Style.STROKE);
                         if(i>=2&&Float.isFinite(v[i-2])&&Float.isFinite(v[i-1])){
-                            float physical=arQuality()==0?0:(line.widths[i/2]+line.widths[i/2-1])*.5f*getHeight();
+                            float physical=0; // 3D geometry is rendered separately; keep only a thin observation line.
                             paint.setStrokeWidth(physical>0?Math.max(1f,physical):(selected?3:1.5f)*getResources().getDisplayMetrics().density);
                             c.drawLine(v[i-2]*getWidth(),v[i-1]*getHeight(),px,py,paint);
                         }
@@ -1849,7 +1849,7 @@ public final class ArMeasureActivity extends Activity {
 
         private final float[] view=new float[16],projection=new float[16],vp=new float[16],world=new float[4],clip=new float[4];
         private String previous="";
-        public void onSurfaceCreated(GL10 gl,EGLConfig config) { texture=background.create();if(!profileUtilities.isEmpty())tubes.create(); }
+        public void onSurfaceCreated(GL10 gl,EGLConfig config) { texture=background.create();tubes.create(); }
         public void onSurfaceChanged(GL10 gl,int w,int h) { width=w;height=h;GLES20.glViewport(0,0,w,h); }
         private String[] labels(ArMeasure m,java.util.List<ArMeasure.Point> points,String prefix){
             String[] out=new String[points.size()];
@@ -2210,6 +2210,31 @@ public final class ArMeasureActivity extends Activity {
                         if(m.scale()!=1)stakeHint+=" | Horizontalmaß korrigiert";
                         stakeHint+=" | Keine bestätigte Überdeckung";
                     }
+                }
+                // Direct utility measurements are crown observations, not surveyed axes.
+                // Render a nominal cylinder beneath the observed crown without changing raw measurements.
+                if(!draftBlocked&&!m.isInterrupted()&&showExistingUtilities&&arQuality()>0
+                        &&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
+                    frame.getCamera().getViewMatrix(view,0);
+                    frame.getCamera().getProjectionMatrix(projection,0,.05f,200f);
+                    android.opengl.Matrix.multiplyMM(vp,0,projection,0,view,0);
+                    tubes.begin(vp);
+                    for(ArMeasure.UtilityLine line:m.utilities()){
+                        boolean cable=!"Rohr".equals(line.kind);
+                        if(cable?!showCableLayer:!showPipeLayer)continue;
+                        double diameter=utilityDiameterMetres(line);
+                        if(!Double.isFinite(diameter)||diameter<=0)continue;
+                        if(line.vertices.size()<2)continue;
+                        // The stored points describe the visible crown; the center is an estimate.
+                        double radius=diameter/2;
+                        for(int j=1;j<line.vertices.size();j++){
+                            ArMeasure.Point a=line.vertices.get(j-1),b=line.vertices.get(j);
+                            ArMeasure.Point start=new ArMeasure.Point(a.x,a.y-radius,a.z);
+                            ArMeasure.Point end=new ArMeasure.Point(b.x,b.y-radius,b.z);
+                            tubes.draw(controller.cameraPoint(start),controller.cameraPoint(end),radius/m.scale(),cable);
+                        }
+                    }
+                    tubes.end();
                 }
                 java.util.ArrayList<UtilityOverlay> lines=new java.util.ArrayList<>();
                 if(!draftBlocked&&!m.isInterrupted())for(ArMeasure.UtilityLine line:m.utilities())lines.add(new UtilityOverlay(line,project(frame,m,line.vertices),utilityScreenWidths(frame,m,line)));
