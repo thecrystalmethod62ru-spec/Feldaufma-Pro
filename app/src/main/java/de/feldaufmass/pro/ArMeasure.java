@@ -119,6 +119,8 @@ final class ArMeasure {
     private final List<Point> points = new ArrayList<>();
     private boolean interrupted;
     private double scale=1, controlMeasured=0, controlReference=0;
+    double nextRouteWidth=Double.NaN;
+    final java.util.ArrayList<Double> routeWidths=new java.util.ArrayList<>();
     double scale(){return scale;}
     double correctedHorizontalLength(){return horizontalLength()*scale;}
     void setControl(double measured,double reference){double next=controlScale(measured,reference);checkpoint();scale=next;controlMeasured=measured;controlReference=reference;}
@@ -212,7 +214,7 @@ final class ArMeasure {
     boolean isInterrupted() { return interrupted; }
     /** Only the session controller may call this after validated registration. */
     void registrationConfirmed(){interrupted=false;past.clear();future.clear();}
-    void reset() { points.clear(); helpers.clear(); objects.clear(); references.clear(); utilities.clear(); fittings.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
+    void reset() { nextRouteWidth=Double.NaN;routeWidths.clear();points.clear(); helpers.clear(); objects.clear(); references.clear(); utilities.clear(); fittings.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
     boolean undo() {
         if (past.isEmpty()) return false;
         future.push(new Snapshot()); past.pop().restore(); return true;
@@ -231,6 +233,8 @@ final class ArMeasure {
     /** Versioned draft containing raw coordinates and calibration, independent of ARCore session. */
     org.json.JSONObject draft() throws org.json.JSONException {
         org.json.JSONObject out=new org.json.JSONObject();
+        if(Double.isFinite(nextRouteWidth))out.put("nextRouteWidth",nextRouteWidth);
+        org.json.JSONArray widths=new org.json.JSONArray();for(double w:routeWidths)widths.put(w);out.put("routeWidths",widths);
         out.put("version",1);out.put("scale",scale);out.put("controlMeasured",controlMeasured);out.put("controlReference",controlReference);
         for(PointType type:PointType.values()){
             org.json.JSONArray rows=new org.json.JSONArray();
@@ -298,6 +302,10 @@ final class ArMeasure {
             }
         }
         reset();fittings.addAll(parsed.fittings);utilities.addAll(parsed.utilities);points.addAll(parsed.points);helpers.addAll(parsed.helpers);objects.addAll(parsed.objects);references.addAll(parsed.references);names.putAll(parsed.names);
+        nextRouteWidth=in.optDouble("nextRouteWidth",Double.NaN);
+        if(!Double.isFinite(nextRouteWidth)||nextRouteWidth<=0||nextRouteWidth>100)nextRouteWidth=Double.NaN;
+        routeWidths.clear();org.json.JSONArray widths=in.optJSONArray("routeWidths");
+        if(widths!=null)for(int j=0;j<widths.length();j++){double w=widths.optDouble(j,Double.NaN);if(!Double.isFinite(w)||w<=0||w>100)break;routeWidths.add(w);}
         scale=savedScale;controlMeasured=measured;controlReference=reference;
         interrupted=hasObservations();
     }
