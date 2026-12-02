@@ -116,12 +116,12 @@ public final class ArMeasureActivity extends Activity {
         FillFace(float[] points,int color,boolean surface,int texture){this.points=points;this.color=color;this.surface=surface;this.texture=texture;}
     }
     private static final class ProfileFill {
-        final double bottom,thickness,left,width;final String materialName;final int color,texture;final boolean surface;
+        final double bottom,thickness,left,width;final String materialName;final boolean automatic;final int color,texture;final boolean surface;
         ProfileFill(org.json.JSONObject item)throws org.json.JSONException{
             bottom=item.getDouble("bottom");thickness=item.getDouble("thickness");
             left=item.getDouble("left");width=item.getDouble("width");
-            if(!Double.isFinite(bottom)||!Double.isFinite(thickness)||!Double.isFinite(left)||!Double.isFinite(width)||bottom<0||thickness<=0||width<=0)throw new org.json.JSONException("Ungültige Verfüllschicht");
-            materialName=item.getString("material");String material=materialName.toLowerCase(java.util.Locale.ROOT);
+            if(!Double.isFinite(bottom)||!Double.isFinite(thickness)||!Double.isFinite(left)||!Double.isFinite(width)||bottom<0||thickness<0||width<=0)throw new org.json.JSONException("Ungültige Verfüllschicht");
+            automatic=item.optBoolean("automatic",false);materialName=item.getString("material");String material=materialName.toLowerCase(java.util.Locale.ROOT);
             texture=material.contains("pflasterbett")||material.contains("sand")?2:material.contains("pflaster")?1:material.contains("rasen")?3:material.contains("mutterboden")||material.contains("oberboden")||material.contains("boden")?2:material.contains("schotter")||material.contains("frostschutz")?4:0;
             surface=material.contains("asphalt")||material.contains("pflaster")||material.contains("mutterboden")||material.contains("oberboden")||material.contains("rasen")||material.contains("schotter")||material.contains("frostschutz")||material.contains("tragschicht");
             color=material.contains("asphalt")?0x45494b:material.contains("pflasterbett")?0xc6ac78:material.contains("pflaster")?0x858987:material.contains("rasen")?0x596b38:material.contains("mutterboden")||material.contains("oberboden")?0x62462c:material.contains("sand")?0xd8bb78:material.contains("schotter")?0x94999b:material.contains("frost")?0xa49b85:material.contains("beton")?0xaaaaaa:0x896342;
@@ -1238,6 +1238,7 @@ public final class ArMeasureActivity extends Activity {
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
         java.util.ArrayList<String> materials=new java.util.ArrayList<>();
         java.util.ArrayList<EditText> fields=new java.util.ArrayList<>();
+        java.util.ArrayList<android.widget.CheckBox> automatic=new java.util.ArrayList<>();
         for(ProfileFill layer:existing){
             if(Math.abs(layer.left+width/2)>1e-6||Math.abs(layer.width-width)>1e-6){
                 Toast.makeText(this,"Mehrsohlenprofil: Schichten im Querschnitt bearbeiten.",Toast.LENGTH_LONG).show();return;
@@ -1246,10 +1247,26 @@ public final class ArMeasureActivity extends Activity {
         java.util.List<ProfileFill> ordered=new java.util.ArrayList<>(existing);ordered.sort(java.util.Comparator.comparingDouble(layer->layer.bottom));
         LinearLayout rows=new LinearLayout(this);rows.setOrientation(LinearLayout.VERTICAL);panel.addView(rows);
         java.util.function.BiConsumer<String,Double> add=(material,thickness)->{
-            materials.add(material);TextView label=new TextView(this);label.setText(material+" (m)");rows.addView(label);
-            EditText field=new EditText(this);field.setInputType(8194);field.setText(String.format(Locale.GERMANY,"%.3f",thickness));rows.addView(field);fields.add(field);
+            materials.add(material);
+            LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);rows.addView(row);
+            LinearLayout header=new LinearLayout(this);row.addView(header);
+            TextView label=new TextView(this);label.setText(material+" (m)");header.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+            Button up=new Button(this),down=new Button(this);up.setText("↑");down.setText("↓");header.addView(up);header.addView(down);
+            EditText field=new EditText(this);field.setInputType(8194);field.setText(String.format(Locale.GERMANY,"%.3f",thickness));row.addView(field);fields.add(field);
+            android.widget.CheckBox auto=new android.widget.CheckBox(this);auto.setText("Automatische Resthöhe");row.addView(auto);automatic.add(auto);
+            auto.setChecked(false);auto.setOnCheckedChangeListener((button,checked)->{
+                if(checked)for(android.widget.CheckBox other:automatic)if(other!=auto)other.setChecked(false);
+                field.setEnabled(!checked);
+            });
+            java.util.function.IntConsumer move=direction->{
+                int from=rows.indexOfChild(row),to=from+direction;
+                if(from<0||to<0||to>=rows.getChildCount())return;
+                java.util.Collections.swap(materials,from,to);java.util.Collections.swap(fields,from,to);java.util.Collections.swap(automatic,from,to);
+                rows.removeViewAt(from);rows.addView(row,to);
+            };
+            up.setOnClickListener(v->move.accept(-1));down.setOnClickListener(v->move.accept(1));
         };
-        for(ProfileFill layer:ordered)add.accept(layer.materialName,layer.thickness);
+        for(ProfileFill layer:ordered){add.accept(layer.materialName,layer.thickness);if(layer.automatic)automatic.get(automatic.size()-1).setChecked(true);}
         Button append=new Button(this);append.setText("Schicht ergänzen");panel.addView(append);
         append.setOnClickListener(v->{String[] names={"Sand","Verfüllboden","Schotter","Frostschutz","Asphalt","Pflaster","Mutterboden"};new android.app.AlertDialog.Builder(this).setTitle("Material").setItems(names,(d,i)->add.accept(names[i],0.10)).show();});
         android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
@@ -1257,10 +1274,14 @@ public final class ArMeasureActivity extends Activity {
         dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
             try{
                 org.json.JSONArray fill=new org.json.JSONArray();double bottom=0;
+                java.util.List<FillLayerOrder.Layer> input=new java.util.ArrayList<>();
                 for(int i=0;i<fields.size();i++){
-                    double t=Double.parseDouble(fields.get(i).getText().toString().replace(',','.'));
-                    if(!Double.isFinite(t)||t<0||bottom+t>depth+1e-8)throw new IllegalArgumentException("Schichtaufbau überschreitet Grabentiefe");
-                    if(t>0){fill.put(new org.json.JSONObject().put("material",materials.get(i)).put("bottom",bottom).put("thickness",t).put("left",-width/2).put("width",width));bottom+=t;}
+                    boolean auto=automatic.get(i).isChecked();
+                    double t=auto?0:Double.parseDouble(fields.get(i).getText().toString().replace(',','.'));
+                    if(auto||t!=0)input.add(new FillLayerOrder.Layer("ar-"+i,materials.get(i),t,auto));
+                }
+                for(FillLayerOrder.Layer layer:FillLayerOrder.resolve(input,depth)){
+                    if(layer.thickness>0||layer.automatic){fill.put(new org.json.JSONObject().put("material",layer.material).put("bottom",bottom).put("thickness",layer.thickness).put("automatic",layer.automatic).put("left",-width/2).put("width",width));bottom+=layer.thickness;}
                 }
                 surface.queueEvent(()->{
                     ArMeasure m=controller.measurement();java.util.List<ArMeasure.Point> points=m.points();
