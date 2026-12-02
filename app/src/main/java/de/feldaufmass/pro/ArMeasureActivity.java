@@ -131,12 +131,13 @@ public final class ArMeasureActivity extends Activity {
     private static final class ProfileUtility {
         final double offset, radius, axisHeight;
         final boolean cable;
+        final String name,key;
 
         ProfileUtility(org.json.JSONObject item) throws org.json.JSONException {
             offset=item.getDouble("offset");
             radius=item.getDouble("diameter")/2;
             axisHeight=item.getDouble("bedding")+radius;
-            cable=item.optBoolean("cable");
+            cable=item.optBoolean("cable");name=item.optString("name",cable?"Kabel":"Rohr");key=item.optString("catalogKey","");
         }
     }
 
@@ -1209,6 +1210,7 @@ public final class ArMeasureActivity extends Activity {
             String currentSurface=m.segmentSurface(index,pavingSurface?"Pflaster":"Asphalt");
             String startId=m.points().get(index).id,endId=m.points().get(index+1).id;
             java.util.List<ProfileFill> currentFill=new java.util.ArrayList<>(segmentFill(m,index));
+            java.util.List<ProfileUtility> currentUtilities=new java.util.ArrayList<>(segmentUtilities(m,index));
             double[] stations=new double[m.points().size()];
             for(int k=1;k<stations.length;k++)stations[k]=stations[k-1]+m.points().get(k-1).horizontalTo(m.points().get(k))*m.scale();
             runOnUiThread(()->{
@@ -1217,12 +1219,75 @@ public final class ArMeasureActivity extends Activity {
                     new RadialMenu.Action("⊔","Querschnitt",()->editArSegmentDimensions(index,w,h,startId,endId,currentFill)),
                     new RadialMenu.Action("↔","Maße",()->editArSegmentDimensions(index,w,h,startId,endId,currentFill)),
                     new RadialMenu.Action("▧","Verfüllung",()->editArFill(index,startId,endId,w,h,currentFill)),
+                    new RadialMenu.Action("═","Leitungen",()->editArProfileUtilities(index,startId,endId,w,h,currentUtilities)),
                     new RadialMenu.Action("↔","Oberfläche",()->editArSegmentCut(index,startId,endId,cut[0],cut[1],currentSurface)),
                     new RadialMenu.Action("▧","Bauzustand",()->arMenu("Bauzustand",new String[]{"Grenzen mit AR erfassen","Stationen manuell eingeben","AR-Auswahl abbrechen","Bauzustand neuer Trassenmeter"},()->beginConstructionCapture(),()->{constructionCaptureStep=0;constructionDialog(stations[index],stations[index+1],stations[stations.length-1]);},()->{constructionCaptureStep=0;},()->chooseNextConstructionState())),
                     new RadialMenu.Action("×","Abbrechen",()->{}),
                     new RadialMenu.Action("◎","Punkt",()->selectMarker(x,y)));
             });
         });
+    }
+    private java.util.List<ProfileUtility> segmentUtilities(ArMeasure m,int index){
+        String raw=m.segmentProfile(index);if(raw==null)return profileUtilities;
+        try{
+            org.json.JSONArray rows=new org.json.JSONObject(raw).optJSONArray("utilities");if(rows==null)return profileUtilities;
+            java.util.List<ProfileUtility> list=new java.util.ArrayList<>();
+            for(int i=0;i<rows.length();i++)list.add(new ProfileUtility(rows.getJSONObject(i)));
+            return list;
+        }catch(org.json.JSONException ex){return profileUtilities;}
+    }
+    private void editArProfileUtilities(int index,String startId,String endId,double width,double depth,java.util.List<ProfileUtility> original){
+        java.util.List<ProfileUtility> items=new java.util.ArrayList<>(original);
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
+        LinearLayout rows=new LinearLayout(this);rows.setOrientation(LinearLayout.VERTICAL);panel.addView(rows);
+        final Runnable[] refreshRows={null};
+        Runnable refresh=refreshRows[0]=()->{
+            rows.removeAllViews();
+            for(int i=0;i<items.size();i++){
+                final int k=i;ProfileUtility u=items.get(i);
+                Button entry=new Button(this);entry.setAllCaps(false);entry.setText(String.format(Locale.GERMANY,"%s · Ø %.1f mm · Bettung %.2f m",u.name,u.radius*2000,u.axisHeight-u.radius));rows.addView(entry);
+                entry.setOnClickListener(v->{
+                    LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
+                    EditText offset=new EditText(this),bed=new EditText(this);offset.setInputType(12290);bed.setInputType(8194);
+                    offset.setHint("Achsoffset (m)");bed.setHint("Bettung (m)");offset.setText(String.valueOf(u.offset));bed.setText(String.valueOf(u.axisHeight-u.radius));form.addView(offset);form.addView(bed);
+                    android.app.AlertDialog edit=new android.app.AlertDialog.Builder(this).setTitle(u.name).setView(form).setNeutralButton("Entfernen",(d,b)->{items.remove(k);refreshRows[0].run();}).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+                    edit.setOnShowListener(d->edit.getButton(-1).setOnClickListener(b->{
+                        try{
+                            double x=Double.parseDouble(offset.getText().toString().replace(',','.')),y=Double.parseDouble(bed.getText().toString().replace(',','.'));
+                            if(!Double.isFinite(x)||!Double.isFinite(y)||y<0||Math.abs(x)+u.radius>width/2||y+2*u.radius>depth)throw new IllegalArgumentException();
+                            items.set(k,new ProfileUtility(new org.json.JSONObject().put("name",u.name).put("catalogKey",u.key).put("cable",u.cable).put("diameter",u.radius*2).put("offset",x).put("bedding",y)));
+                            entry.setText(String.format(Locale.GERMANY,"%s · Ø %.1f mm · Bettung %.2f m",u.name,u.radius*2000,y));edit.dismiss();
+                        }catch(Exception ex){bed.setError("Leitung muss im Profil liegen");}
+                    }));edit.show();
+                });
+            }
+        };
+        refresh.run();
+        Button add=new Button(this);add.setText("Leitung ergänzen");panel.addView(add);
+        add.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Leitungstyp").setItems(new String[]{"Rohr","Kabel"},(d,type)->{
+            java.util.List<String> labels=new java.util.ArrayList<>(),keys=new java.util.ArrayList<>();java.util.List<Double> diameters=new java.util.ArrayList<>();
+            if(type==0){for(PipeCatalog.Entry e:PipeCatalog.entries()){labels.add(e.label());keys.add(e.key());diameters.add(e.diameterMetres());}}
+            else{for(CableCatalog.Entry e:CableCatalog.selectableEntries())if(e.hasCatalogDiameter()){labels.add(e.label());keys.add(e.key());diameters.add(e.outerDiameterMm/1000.0);}}
+            new android.app.AlertDialog.Builder(this).setTitle("Katalog").setItems(labels.toArray(new String[0]),(dd,k)->{
+                try{
+                    double dia=diameters.get(k);if(dia>width||dia+.10>depth)throw new IllegalArgumentException();
+                    items.add(new ProfileUtility(new org.json.JSONObject().put("name",labels.get(k)).put("catalogKey",keys.get(k)).put("cable",type==1).put("diameter",dia).put("offset",0).put("bedding",.10)));refresh.run();
+                }catch(Exception ex){Toast.makeText(this,"Leitung passt nicht ins Profil.",Toast.LENGTH_LONG).show();}
+            }).show();
+        }).show());
+        android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
+        new android.app.AlertDialog.Builder(this).setTitle("Leitungen · Segment "+(index+1)).setView(scroll).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,b)->{
+            try{
+                org.json.JSONArray utilities=new org.json.JSONArray();
+                for(ProfileUtility u:items)utilities.put(new org.json.JSONObject().put("name",u.name).put("catalogKey",u.key).put("cable",u.cable).put("diameter",u.radius*2).put("offset",u.offset).put("bedding",u.axisHeight-u.radius));
+                surface.queueEvent(()->{
+                    ArMeasure m=controller.measurement();java.util.List<ArMeasure.Point> p=m.points();
+                    if(draftBlocked||m.isInterrupted()||index+1>=p.size()||!p.get(index).id.equals(startId)||!p.get(index+1).id.equals(endId))return;
+                    try{String raw=m.segmentProfile(index);org.json.JSONObject profile=raw==null?new org.json.JSONObject():new org.json.JSONObject(raw);profile.put("width",width).put("depth",depth).put("utilities",utilities);m.setSegmentProfile(index,profile);saveDraftIfChanged(m);}
+                    catch(Exception ex){runOnUiThread(()->Toast.makeText(this,"Leitungen konnten nicht gespeichert werden.",Toast.LENGTH_LONG).show());}
+                });
+            }catch(Exception ex){Toast.makeText(this,"Leitungsprofil prüfen.",Toast.LENGTH_LONG).show();}
+        }).show();
     }
     private java.util.List<ProfileFill> segmentFill(ArMeasure m,int index){
         String raw=m.segmentProfile(index);if(raw==null)return profileFill;
@@ -2693,7 +2758,7 @@ public final class ArMeasureActivity extends Activity {
                         double offset=half/Math.max(0.5,dot);
                         nx[j]=mx*offset;nz[j]=mz*offset;
                     }
-                    boolean drawUtilities=!profileUtilities.isEmpty()&&!m.isInterrupted()
+                    boolean drawUtilities=!m.isInterrupted()
                             &&frame.getCamera().getTrackingState()==TrackingState.TRACKING;
                     if(drawUtilities){
                         frame.getCamera().getViewMatrix(view,0);
@@ -2768,7 +2833,7 @@ public final class ArMeasureActivity extends Activity {
                             for(float[] polygon:clipCorridor(frame,m,faces))fillFaces.add(new FillFace(polygon,layer.color,layer.surface,layer.texture));
                             }
                         }
-                        if(drawUtilities)for(ProfileUtility utility:profileUtilities){
+                        if(drawUtilities)for(ProfileUtility utility:segmentUtilities(m,j-1)){
                             if(utility.cable?!showCableLayer:!showPipeLayer)continue;
                             double y=utility.axisHeight/m.scale()-h;
                             double shift=2*utility.offset;
