@@ -990,7 +990,7 @@ public class MainActivity extends Activity {
     ed.putString("segments",surfaces.toString()).putString(PipeLayoutStore.SECTION_KEY,profiles.toString());
   return surfaces;
  }
- boolean saveArRouteWithProfiles(RouteSketch route,int first,double[] widths,double[] depths){
+ boolean saveArRouteWithProfiles(RouteSketch route,int first,double[] widths,double[] depths,String plannedProfile){
   try{
    JSONArray rows=new JSONArray();
    double station=0;
@@ -1001,7 +1001,10 @@ public class MainActivity extends Activity {
     if(k>=0&&widths!=null&&depths!=null&&k<widths.length&&k<depths.length){
      double w=widths[k],h=depths[k];
      if(Double.isFinite(w)&&Double.isFinite(h)&&w>0&&h>0){
-      org.json.JSONObject row=new org.json.JSONObject().put("from",station).put("to",end).put("width",w).put("depth",h).put("slopeAngle",90).put("pipes",new JSONArray());
+      JSONObject row=plannedProfile==null?new JSONObject().put("slopeAngle",90).put("pipes",new JSONArray()):new JSONObject(plannedProfile);
+      if(row.has(SteppedProfileCodec.KEY)&&(Math.abs(row.getDouble("width")-w)>1e-6||Math.abs(row.getDouble("depth")-h)>1e-6))
+       throw new IllegalArgumentException("AR-Maße weichen vom Sohlenprofil ab.");
+      row.put("from",station).put("to",end).put("width",w).put("depth",h);
       FillSectionCodec.reconcileGeometry(row);rows.put(row);
      }
     }
@@ -1682,7 +1685,7 @@ public class MainActivity extends Activity {
   compactToolIcon(buildTool,"Leitungsbau ▾","pipe");compactToolIcon(docsTool,"Unterlagen ▾","map");compactToolIcon(assistantTool,"Assistent","mic");
   for(Button tool:new Button[]{buildTool,docsTool,assistantTool})styleFramelessTool(tool,false);
   styleFramelessTool(save,false);
-  buildTool.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Leitungsbau").setItems(new String[]{"Leitungen / Formstücke / Objekte","Objekt platzieren","Objekt bearbeiten","Einzelobjekt ohne Trasse","Leitung frei zeichnen"},(d,i)->{route.cancelUtilityDrawing();if(i==0)openObjects.run();else if(i==4)openFreeUtilityDrawing(route);else{route.selectionOnly=false;mode.setSelection(i+2);}}).show());
+  Runnable openDrawingBuildTools=()->new android.app.AlertDialog.Builder(this).setTitle("Leitungsbau").setItems(new String[]{"Leitungen / Formstücke / Objekte","Objekt platzieren","Objekt bearbeiten","Einzelobjekt ohne Trasse","Leitung frei zeichnen"},(d,i)->{route.cancelUtilityDrawing();if(i==0)openObjects.run();else if(i==4)openFreeUtilityDrawing(route);else{route.selectionOnly=false;mode.setSelection(i+2);}}).show();
   docsTool.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Unterlagen").setItems(new String[]{"Schachtscheine","Ausführungsplan / Foto / Skizze","Legende","Zentrieren","Cloud"},(d,i)->{if(i==0)showUtilitySheets();else if(i==1){if(templateAction!=null)templateAction.performClick();else notice("Keine Zeichenvorlage verfügbar.");}else if(i==2)route.editLegend();else if(i==3)resetZoom.performClick();else openCloud();}).show());
   assistantTool.setOnClickListener(v->mic.performClick());
   for(Button tool:new Button[]{buildTool,docsTool,assistantTool})tools.addView(tool,new LinearLayout.LayoutParams(0,dp(54),tool==assistantTool?1:1.6f));
@@ -1878,14 +1881,14 @@ public class MainActivity extends Activity {
   for(int i=0;i<profileLayout.fullButtons.length;i++){final int tab=i;profileLayout.fullButtons[i].setOnClickListener(v->{if(tab==0){profileEdit.performClick();return;}if(tab==1){editUtilities();}else if(tab==2){openBelagsDetails();}else{if(length.length()>0)calculate();else notice("Bitte zuerst die Trassenlänge eingeben.");}});}
   canvasFrame.addView(profilePage,new android.widget.FrameLayout.LayoutParams(-1,-1));
   final java.util.concurrent.atomic.AtomicReference<java.util.function.Consumer<SteppedTrenchGeometry>> steppedEditor=new java.util.concurrent.atomic.AtomicReference<>();
-  Runnable refreshFullProfile=()->{int section=selectedSection[0];String dimensionKey=activeProject+":abschnitt:"+(section>=0&&section+1<route.vertices.size()?route.vertices.get(section).id+":"+route.vertices.get(section+1).id:"none");fullCross.setDimensionSection(dimensionKey);profileLayout.setFillEditorScope(dimensionKey);fullCross.setUtilityProtection(route.stationedUtilities());profileLayout.overviewPanel.setVisibility(View.VISIBLE);profileLayout.routeOverview.bind(route,selectedSection[0],index->{if(index>=0&&index<sectionCards.getChildCount())sectionCards.getChildAt(index).performClick();});java.util.List<String> sectionLabels=new java.util.ArrayList<>();for(int k=1;k<route.vertices.size();k++){double len=route.vertices.get(k).metres;sectionLabels.add("A"+k+" · "+(Double.isFinite(len)&&len>0?String.format(java.util.Locale.GERMANY,"%.2f m",len):"Maß fehlt"));}profileLayout.bindSections(sectionLabels,selectedSection[0],index->{if(index>=0&&index<sectionCards.getChildCount())sectionCards.getChildAt(index).performClick();});profilePageTitle.setText(selectedSection[0]<0?"Regelprofil · Standardprofil":"Regelprofil · "+sectionPosition.getText());showBaseCross.accept(fullCross);profileLayout.bindSteppedProfile(null,null);profileDimensions.setText(fullCross.dimensionSummary());profileMaterial.setText(fullCross.materialLegend(covering));profileLayout.updateCatalog(String.format(java.util.Locale.GERMANY,"%.2f × %.2f m",baseProfilePrefs.getFloat("baseProfileWidth",0.4f),baseProfilePrefs.getFloat("baseProfileDepth",1.0f)),selectedSection[0]<0?null:sectionPosition.getText()+"\n"+fullCross.dimensionSummary().replace("\n"," · "),selectedSection[0]>=0);if(selectedSection[0]<0||selectedSection[0]+1>=route.vertices.size())return;double[] stationRange=ProfileStationRange.resolve(selectedSection[0],index->route.vertices.get(index).metres);if(stationRange==null)return;double start=stationRange[0],end=stationRange[1];profileLayout.bindSteppedProfile(new SteppedTrenchGeometry(java.util.Collections.singletonList(new SteppedTrenchGeometry.Sole(fullCross.profileWidth(),fullCross.profileDepth())),fullCross.slopeAngle(),fullCross.slopeAngle()),steppedEditor.get());try{org.json.JSONArray rows=new PipeLayoutStore(getPreferences(0)).sections();for(int j=0;j<rows.length();j++){org.json.JSONObject p=rows.getJSONObject(j);if(!(Math.abs(p.optDouble("from")-start)<0.001&&Math.abs(p.optDouble("to")-end)<0.001))continue;double w=p.optDouble("width"),d=p.optDouble("depth");if(Double.isFinite(w)&&Double.isFinite(d)&&w>0&&d>0){fullCross.setLayoutData(PipeLayoutStore.decode(p.getJSONArray("pipes").toString()),w,d);fullCross.setSlopeAngle(PipeLayoutStore.slope(p,90));SteppedTrenchGeometry geometry=SteppedProfileCodec.read(p);fullCross.setSteppedProfile(geometry);if(geometry==null||geometry.soles.size()==1)fullCross.setFillLayers(geometry==null||!p.has(SteppedProfileCodec.KEY)?FillSectionCodec.read(p):FillSectionCodec.readSole(p,geometry.soles.get(0).id));else{java.util.Map<String,java.util.List<FillLayerOrder.Layer>> stacks=new java.util.LinkedHashMap<>();for(SteppedTrenchGeometry.Sole sole:geometry.soles){try{stacks.put(sole.id,FillSectionCodec.readSole(p,sole.id));}catch(IllegalArgumentException ex){notice("Schichtaufbau prüfen: "+sole.id);}}fullCross.setSoleFillLayers(stacks);}profileLayout.bindSteppedProfile(geometry,steppedEditor.get());org.json.JSONObject seg=findSurfaceSection(p);String type=seg==null?covering:seg.optString("surface",covering);fullCross.setAsphaltProfile("Asphalt".equals(type));fullCross.setCivilProfile(seg==null?0:seg.optDouble("left",0),seg==null?0:seg.optDouble("right",0),seg==null?0:seg.optDouble("topThickness",0),seg==null?0:seg.optDouble("baseThickness",0),route.configuredSurfaceColor(type,route.legendSettings()));profileMaterial.setText(fullCross.materialLegend(type));fullCross.setVisibility(View.VISIBLE);profileDimensions.setText(fullCross.dimensionSummary());profileLayout.updateCatalog(String.format(java.util.Locale.GERMANY,"%.2f × %.2f m",baseProfilePrefs.getFloat("baseProfileWidth",0.4f),baseProfilePrefs.getFloat("baseProfileDepth",1.0f)),sectionPosition.getText()+"\n"+String.format(java.util.Locale.GERMANY,"%.2f × %.2f m",w,d),true);}break;}}catch(Exception ignored){}};
+  Runnable refreshFullProfile=()->{int section=selectedSection[0];String dimensionKey=activeProject+":abschnitt:"+(section>=0&&section+1<route.vertices.size()?route.vertices.get(section).id+":"+route.vertices.get(section+1).id:"none");fullCross.setDimensionSection(dimensionKey);profileLayout.setFillEditorScope(dimensionKey);fullCross.setUtilityProtection(route.stationedUtilities());profileLayout.overviewPanel.setVisibility(View.VISIBLE);profileLayout.routeOverview.bind(route,selectedSection[0],index->{if(index>=0&&index<sectionCards.getChildCount())sectionCards.getChildAt(index).performClick();});java.util.List<String> sectionLabels=new java.util.ArrayList<>();for(int k=1;k<route.vertices.size();k++){double len=route.vertices.get(k).metres;sectionLabels.add("A"+k+" · "+(Double.isFinite(len)&&len>0?String.format(java.util.Locale.GERMANY,"%.2f m",len):"Maß fehlt"));}profileLayout.bindSections(sectionLabels,selectedSection[0],index->{if(index>=0&&index<sectionCards.getChildCount())sectionCards.getChildAt(index).performClick();});profilePageTitle.setText(selectedSection[0]<0?"Querschnitt · Planungsprofil":"Regelprofil · "+sectionPosition.getText());showBaseCross.accept(fullCross);profileLayout.bindSteppedProfile(null,null);profileDimensions.setText(fullCross.dimensionSummary());profileMaterial.setText(fullCross.materialLegend(covering));profileLayout.updateCatalog(String.format(java.util.Locale.GERMANY,"%.2f × %.2f m",baseProfilePrefs.getFloat("baseProfileWidth",0.4f),baseProfilePrefs.getFloat("baseProfileDepth",1.0f)),selectedSection[0]<0?null:sectionPosition.getText()+"\n"+fullCross.dimensionSummary().replace("\n"," · "),selectedSection[0]>=0);double[] stationRange=editableProfileRange(route,section);if(stationRange==null)return;double start=stationRange[0],end=stationRange[1];profileLayout.bindSteppedProfile(new SteppedTrenchGeometry(java.util.Collections.singletonList(new SteppedTrenchGeometry.Sole(fullCross.profileWidth(),fullCross.profileDepth())),fullCross.slopeAngle(),fullCross.slopeAngle()),steppedEditor.get());try{PipeLayoutStore store=profileStore(section);org.json.JSONArray rows=store.sections();if(section<0&&rows.length()==0){store.saveSectionWithSlope(0,1,fullCross.profileWidth(),fullCross.profileDepth(),fullCross.profilePipes(),fullCross.slopeAngle());rows=store.sections();}for(int j=0;j<rows.length();j++){org.json.JSONObject p=rows.getJSONObject(j);if(!(Math.abs(p.optDouble("from")-start)<0.001&&Math.abs(p.optDouble("to")-end)<0.001))continue;double w=p.optDouble("width"),d=p.optDouble("depth");if(Double.isFinite(w)&&Double.isFinite(d)&&w>0&&d>0){fullCross.setLayoutData(PipeLayoutStore.decode(p.getJSONArray("pipes").toString()),w,d);fullCross.setSlopeAngle(PipeLayoutStore.slope(p,90));SteppedTrenchGeometry geometry=SteppedProfileCodec.read(p);fullCross.setSteppedProfile(section<0&&!p.has(SteppedProfileCodec.KEY)?null:geometry);if(geometry==null||geometry.soles.size()==1)fullCross.setFillLayers(geometry==null||!p.has(SteppedProfileCodec.KEY)?FillSectionCodec.read(p):FillSectionCodec.readSole(p,geometry.soles.get(0).id));else{java.util.Map<String,java.util.List<FillLayerOrder.Layer>> stacks=new java.util.LinkedHashMap<>();for(SteppedTrenchGeometry.Sole sole:geometry.soles){try{stacks.put(sole.id,FillSectionCodec.readSole(p,sole.id));}catch(IllegalArgumentException ex){notice("Schichtaufbau prüfen: "+sole.id);}}fullCross.setSoleFillLayers(stacks);}profileLayout.bindSteppedProfile(geometry,steppedEditor.get());org.json.JSONObject seg=section<0?null:findSurfaceSection(p);String type=seg==null?covering:seg.optString("surface",covering);fullCross.setAsphaltProfile("Asphalt".equals(type));fullCross.setCivilProfile(seg==null?0:seg.optDouble("left",0),seg==null?0:seg.optDouble("right",0),seg==null?0:seg.optDouble("topThickness",0),seg==null?0:seg.optDouble("baseThickness",0),route.configuredSurfaceColor(type,route.legendSettings()));profileMaterial.setText(fullCross.materialLegend(type));fullCross.setVisibility(View.VISIBLE);profileDimensions.setText(fullCross.dimensionSummary());profileLayout.updateCatalog(String.format(java.util.Locale.GERMANY,"%.2f × %.2f m",baseProfilePrefs.getFloat("baseProfileWidth",0.4f),baseProfilePrefs.getFloat("baseProfileDepth",1.0f)),(section<0?"Planungsprofil":sectionPosition.getText())+"\n"+String.format(java.util.Locale.GERMANY,"%.2f × %.2f m",w,d),true);}break;}}catch(Exception ignored){}};
   steppedEditor.set(geometry->{
    int index=selectedSection[0];
-   double[] range=index<0?null:ProfileStationRange.resolve(index,k->route.vertices.get(k).metres);
+   double[] range=editableProfileRange(route,index);
    if(range==null){notice("Bitte zuerst die Abschnittsmaße eingeben.");return;}
    try{
     java.util.List<PipeLayout.Pipe> moved=adjustPipesForSoles(fullCross.steppedProfile(),geometry,fullCross.profileDepth(),fullCross.profilePipes());
-    new PipeLayoutStore(getPreferences(0)).saveSteppedSection(range[0],range[1],geometry,moved);
+    profileStore(index).saveSteppedSection(range[0],range[1],geometry,moved);
     refreshMainQuantities();updateFloatingCross.run();route.invalidate();
    }catch(Exception ex){notice("Sohlenprofil konnte nicht gespeichert werden: "+ex.getMessage());}
    refreshFullProfile.run();
@@ -2012,7 +2015,7 @@ public class MainActivity extends Activity {
      };
      for(EditText field:new EditText[]{diameterInput,depthInput,offsetInput})field.addTextChangedListener(previewWatcher);
      Runnable commit=()->{try{
-      double[] current=ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
+      double[] current=editableProfileRange(route,chosen);
       if(chosen!=selectedSection[0]||current==null||!java.util.Arrays.equals(range,current))throw new IllegalStateException("Abschnitt erneut auswählen.");
       double diameter=number.applyAsDouble(diameterInput)/1000.0,wall=0;
       double position=number.applyAsDouble(offsetInput),height=fullCross.profileDepth()-number.applyAsDouble(depthInput);
@@ -2035,7 +2038,7 @@ public class MainActivity extends Activity {
        soleId=sole.id;
       }
       next.add(new PipeLayout.Pipe(name,position,diameter,wall,bedding,0,0,false,soleId));
-      saveHeldProfile(fullCross,range,next);fullCross.clearUtilityPreview();refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();
+      saveHeldProfile(chosen,fullCross,range,next);fullCross.clearUtilityPreview();refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();
      }catch(Exception ex){throw new IllegalStateException("Leitung: "+ex.getMessage(),ex);}};
      if(profileLayout.showContextEditor(cable?"Kabel hinzufügen":"Rohrleitung hinzufügen",fields,commit,fullCross::clearUtilityPreview)){
       preview.run();
@@ -2050,6 +2053,17 @@ public class MainActivity extends Activity {
    }
   }
   ProfileUtilityPicker profileUtilityPicker=new ProfileUtilityPicker();
+  buildTool.setOnClickListener(v->{
+   if(profilePage.getVisibility()!=View.VISIBLE){openDrawingBuildTools.run();return;}
+   int section=selectedSection[0];
+   double[] range=editableProfileRange(route,section);
+   if(range==null){notice("Bitte zuerst die Abschnittsmaße eingeben.");return;}
+   new android.app.AlertDialog.Builder(this).setTitle("Leitungsbau")
+    .setItems(new String[]{"Rohrleitung hinzufügen","Kabel hinzufügen","Weitere Werkzeuge"},(dialog,item)->{
+     if(item==2){openDrawingBuildTools.run();return;}
+     profileUtilityPicker.open(item==1,false,section,range,0,Math.min(fullCross.profileDepth()/2,.20));
+    }).show();
+  });
   fullCross.setProfileHold((pipeIndex,x,y,offset,axisHeight)->{
    if(pipeIndex==-2){
     int section=selectedSection[0];
@@ -2066,7 +2080,7 @@ public class MainActivity extends Activity {
     return;
    }
    int chosen=selectedSection[0];
-   double[] range=chosen<0?null:ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
+   double[] range=editableProfileRange(route,chosen);
    android.graphics.PointF point=new android.graphics.PointF(x,y);
    if(range==null){
     RadialMenu.showWithSymbol(fullCross,point,"○",
@@ -2087,7 +2101,7 @@ public class MainActivity extends Activity {
       try{
        if(chosen!=selectedSection[0]||!fullCross.profilePipes().equals(existing))throw new IllegalStateException("Profil erneut auswählen.");
        java.util.List<PipeLayout.Pipe> next=new java.util.ArrayList<>(existing);next.remove(pipeIndex);
-       saveHeldProfile(fullCross,range,next);refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();
+       saveHeldProfile(chosen,fullCross,range,next);refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();
       }catch(Exception ex){notice(ex.getMessage());}
      }).show()),
      new RadialMenu.Action("▤","Leitungs\nschutz",original.utilityId==null?null:()->editUtilityProtection(route,original.utilityId)),
@@ -2105,7 +2119,7 @@ public class MainActivity extends Activity {
   });
   fullCross.setSelection(pipeIndex->{
    int chosen=selectedSection[0];
-   double[] range=chosen<0?null:ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
+   double[] range=editableProfileRange(route,chosen);
    if(range==null){notice("Bitte zuerst einen vermessenen Abschnitt auswählen.");return;}
    java.util.List<PipeLayout.Pipe> pipes=fullCross.profilePipes();
    if(pipeIndex<0||pipeIndex>=pipes.size())return;
@@ -2155,7 +2169,7 @@ public class MainActivity extends Activity {
       soleId=sole.id;
      }
      pipes.set(pipeIndex,new PipeLayout.Pipe(old.name,offset,old.diameter,old.wall,bed,gap,cover,fixed.isChecked(),soleId,old.utilityId));
-     PipeLayoutStore store=new PipeLayoutStore(getPreferences(0));
+     PipeLayoutStore store=profileStore(chosen);
      SteppedTrenchGeometry geometry=fullCross.steppedProfile();
      if(geometry!=null)store.saveSteppedSection(range[0],range[1],geometry,pipes);
      else store.saveSectionWithSlope(range[0],range[1],fullCross.profileWidth(),fullCross.profileDepth(),pipes,fullCross.slopeAngle());
@@ -2165,7 +2179,7 @@ public class MainActivity extends Activity {
   });
   fullCross.setMove((pipeIndex,offset,bedding)->{
    int index=selectedSection[0];
-   double[] range=index<0?null:ProfileStationRange.resolve(index,k->route.vertices.get(k).metres);
+   double[] range=editableProfileRange(route,index);
    if(range==null){notice("Bitte zuerst einen vermessenen Abschnitt auswählen.");return;}
    try{
     java.util.List<PipeLayout.Pipe> pipes=fullCross.profilePipes();
@@ -2185,7 +2199,7 @@ public class MainActivity extends Activity {
       throw new IllegalArgumentException("Leitung muss innerhalb der zugeordneten Sohle liegen.");
     }
     pipes.set(pipeIndex,new PipeLayout.Pipe(old.name,offset,old.diameter,old.wall,bedding,old.minGap,old.minCover,old.fixed,old.soleId,old.utilityId));
-    PipeLayoutStore store=new PipeLayoutStore(getPreferences(0));
+    PipeLayoutStore store=profileStore(index);
     SteppedTrenchGeometry geometry=fullCross.steppedProfile();
     if(geometry!=null)store.saveSteppedSection(range[0],range[1],geometry,pipes);
     else store.saveSectionWithSlope(range[0],range[1],fullCross.profileWidth(),fullCross.profileDepth(),pipes,fullCross.slopeAngle());
@@ -2195,21 +2209,20 @@ public class MainActivity extends Activity {
   });
   profileLayout.bindDimensionSliders((w,d)->{
    int index=selectedSection[0];
-   double[] range=index<0?null:ProfileStationRange.resolve(index,k->route.vertices.get(k).metres);
+   double[] range=editableProfileRange(route,index);
    if(range==null){notice("Bitte zuerst die Abschnittsmaße eingeben.");refreshFullProfile.run();return;}
    try{
-    new PipeLayoutStore(getPreferences(0)).saveSectionWithSlope(range[0],range[1],w,d,fullCross.profilePipes(),fullCross.slopeAngle());
+    profileStore(index).saveSectionWithSlope(range[0],range[1],w,d,fullCross.profilePipes(),fullCross.slopeAngle());
     refreshMainQuantities();refreshFullProfile.run();updateFloatingCross.run();route.invalidate();
    }catch(Exception ex){notice("Profil konnte nicht gespeichert werden: "+ex.getMessage());refreshFullProfile.run();}
   });
   profileLayout.bindSlopeSlider(angle->{
    int index=selectedSection[0];
    try{
-    if(index<0){if(!baseProfilePrefs.edit().putFloat("baseSlopeAngle",(float)angle).commit())throw new IllegalStateException("Speichern fehlgeschlagen");}
-    else{
-     double[] range=ProfileStationRange.resolve(index,k->route.vertices.get(k).metres);
+    {
+     double[] range=editableProfileRange(route,index);
      if(range==null)throw new IllegalArgumentException("Bitte zuerst die Abschnittsmaße eingeben.");
-     new PipeLayoutStore(getPreferences(0)).saveSectionWithSlope(range[0],range[1],fullCross.profileWidth(),fullCross.profileDepth(),fullCross.profilePipes(),angle);
+     profileStore(index).saveSectionWithSlope(range[0],range[1],fullCross.profileWidth(),fullCross.profileDepth(),fullCross.profilePipes(),angle);
     }
     refreshMainQuantities();refreshMainProfileLayout();updateFloatingCross.run();route.invalidate();
    }catch(Exception ex){notice("Böschungswinkel konnte nicht gespeichert werden: "+ex.getMessage());}
@@ -2228,17 +2241,17 @@ public class MainActivity extends Activity {
   };
   java.util.function.Consumer<ProfileTemplateStore.Template> chooseTemplate=template->{
    int chosen=selectedSection[0];
-   new android.app.AlertDialog.Builder(this).setTitle(template.label()).setMessage(chosen<0?"Bitte zuerst einen vermessenen Abschnitt auswählen.":"Geometrie und Leitungen für A"+(chosen+1)+" ersetzen? Die vorhandenen Oberflächen bleiben unverändert.")
+   new android.app.AlertDialog.Builder(this).setTitle(template.label()).setMessage(chosen<0?"Vorlage als Planungsprofil übernehmen?":"Geometrie und Leitungen für A"+(chosen+1)+" ersetzen? Die vorhandenen Oberflächen bleiben unverändert.")
     .setNegativeButton("Abbrechen",null)
     .setNeutralButton("Vorlage löschen",(dialog,which)->new android.app.AlertDialog.Builder(this).setTitle("Vorlage löschen?").setMessage(template.name).setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(a,b)->{try{templateStore.remove(template.id);reloadTemplates[0].run();}catch(Exception ex){notice("Vorlage konnte nicht gelöscht werden.");}}).show())
     .setPositiveButton("Übernehmen",(dialog,which)->{
-     if(chosen<0||chosen!=selectedSection[0]){notice("Bitte einen Abschnitt auswählen.");return;}
-     double[] range=ProfileStationRange.resolve(chosen,index->route.vertices.get(index).metres);
+     if(chosen!=selectedSection[0]){notice("Bitte einen Abschnitt auswählen.");return;}
+     double[] range=editableProfileRange(route,chosen);
      if(range==null){notice("Bitte zuerst die Abschnittsmaße eingeben.");return;}
      try{
-      new PipeLayoutStore(getPreferences(0)).saveSection(range[0],range[1],template.width,template.depth,template.pipes);
+      profileStore(chosen).saveSection(range[0],range[1],template.width,template.depth,template.pipes);
       refreshMainQuantities();refreshFullProfile.run();updateFloatingCross.run();route.invalidate();
-      notice("Profil für A"+(chosen+1)+" übernommen.");
+      notice(chosen<0?"Planungsprofil übernommen.":"Profil für A"+(chosen+1)+" übernommen.");
      }catch(Exception ex){notice("Profil konnte nicht übernommen werden: "+ex.getMessage());}
     }).show();
   };
@@ -2264,7 +2277,16 @@ public class MainActivity extends Activity {
     updateFloatingCross.run();refreshFullProfile.run();dialog.dismiss();
    }catch(Exception ex){bw.setError("Positive Maße eingeben");bd.setError("Positive Maße eingeben");}});
   });
-  profileEdit.setOnClickListener(v->{if(selectedSection[0]>=0)editSectionProfile.performClick();else notice("Bitte zuerst einen Abschnitt erstellen.");});
+  profileEdit.setOnClickListener(v->{if(selectedSection[0]>=0)editSectionProfile.performClick();else{
+    LinearLayout fields=page();
+    EditText bw=projectFormField(fields,"Sohlenbreite (m)"),bd=projectFormField(fields,"Grabentiefe (m)");
+    bw.setText(String.valueOf(fullCross.profileWidth()));bd.setText(String.valueOf(fullCross.profileDepth()));
+    android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Grabenmaße").setView(fields).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+    dialog.show();dialog.getButton(-1).setOnClickListener(button->{try{
+     profileStore(-1).saveSectionWithSlope(0,1,number(bw),number(bd),fullCross.profilePipes(),fullCross.slopeAngle());
+     refreshFullProfile.run();dialog.dismiss();
+    }catch(Exception ex){notice(ex.getMessage());}});
+   }});
   Runnable normalizeViewTabs=()->{boolean wide=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;int height=dp(wide?44:54);if(viewTabs.getLayoutParams().height!=height){viewTabs.getLayoutParams().height=height;viewTabs.requestLayout();}for(Button tab:new Button[]{drawingTab,profileTab,longitudinalTab,projectFileTab}){boolean active=tab==drawingTab?profilePage.getVisibility()!=View.VISIBLE:tab==profileTab&&profilePage.getVisibility()==View.VISIBLE;styleNavigationTab(tab,active);tab.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));}};
   viewTabs.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{boolean wide=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;if(viewTabs.getLayoutParams().height!=dp(wide?44:54))normalizeViewTabs.run();});
   normalizeViewTabs.run();
@@ -2284,8 +2306,14 @@ public class MainActivity extends Activity {
      }
     }catch(org.json.JSONException ex){notice("Leitungsprofil konnte nicht übertragen werden.");return;}
     intent.putExtra("ar_profile_utilities",plannedUtilities.toString());
+    if(selectedSection[0]<0)try{
+     intent.putExtra("ar_planning_profile",profileStore(-1).sections().getJSONObject(0).toString());
+    }catch(Exception ex){notice("Planungsprofil konnte nicht geladen werden.");return;}
    }
-   navigateSaved.accept(()->startActivityForResult(intent,7419));
+   if(intent.hasExtra("ar_planning_profile")){
+    editor.getButton(-1).performClick();
+    if(!editor.isShowing()){full.dismiss();startActivityForResult(intent,7419);}
+   }else navigateSaved.accept(()->startActivityForResult(intent,7419));
   });
   measureList.setOnClickListener(v->{
    android.app.AlertDialog menu=new android.app.AlertDialog.Builder(this).setTitle("Aufmaß")
@@ -2306,7 +2334,7 @@ public class MainActivity extends Activity {
     String[] names=new String[templates.size()+1];for(int j=0;j<templates.size();j++)names[j]=templates.get(j).label();names[templates.size()]="+ Aktuelles Profil speichern";
     new android.app.AlertDialog.Builder(this).setTitle("Regelprofile · Favoriten").setItems(names,(d,j)->{if(j==templates.size())addTemplate.run();else chooseTemplate.accept(templates.get(j));}).setNegativeButton("Schließen",null).show();
    }catch(Exception ex){notice(ex.getMessage());}return;}
-   int chosen=selectedSection[0];double[] range=chosen<0?null:ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
+   int chosen=selectedSection[0];double[] range=editableProfileRange(route,chosen);
    if(range==null){notice("Bitte zuerst einen vermessenen Abschnitt auswählen.");return;}
    profileUtilityPicker.open(index==2,true,chosen,range,0,Math.min(fullCross.profileDepth()/2,.20));
   }));
@@ -6941,7 +6969,7 @@ public class MainActivity extends Activity {
   return report.toString();
  }
  void openProfileSoleEditor(ProfilePageLayout layout,PipeLayoutView view,RouteSketch route,int section,java.util.function.IntSupplier selected,Runnable refresh,Runnable floating,boolean left){
-  double[] range=section<0?null:ProfileStationRange.resolve(section,k->route.vertices.get(k).metres);
+  double[] range=editableProfileRange(route,section);
   if(range==null){notice("Bitte zuerst einen vermessenen Abschnitt auswählen.");return;}
   final SteppedTrenchGeometry stored=view.steppedProfile();
   final SteppedTrenchGeometry before=stored!=null?stored:new SteppedTrenchGeometry(java.util.Collections.singletonList(new SteppedTrenchGeometry.Sole(view.profileWidth(),view.profileDepth())),view.slopeAngle(),view.slopeAngle());
@@ -6979,11 +7007,11 @@ public class MainActivity extends Activity {
   for(EditText input:inputs)input.addTextChangedListener(watcher);
   Runnable commit=()->{
    try{
-    double[] current=ProfileStationRange.resolve(section,k->route.vertices.get(k).metres);
+    double[] current=editableProfileRange(route,section);
     if(selected.getAsInt()!=section||!java.util.Arrays.equals(range,current))throw new IllegalStateException("Abschnitt erneut auswählen.");
     SteppedTrenchGeometry geometry=draft.get();
     java.util.List<PipeLayout.Pipe> moved=adjustPipesForSoles(stored,geometry,oldDepth,original);
-    new PipeLayoutStore(getPreferences(0)).saveSteppedSection(range[0],range[1],geometry,moved);
+    profileStore(section).saveSteppedSection(range[0],range[1],geometry,moved);
     view.clearSolePreview();refresh.run();floating.run();route.invalidate();refreshMainQuantities();
    }catch(Exception ex){throw new IllegalStateException("Sohlenprofil: "+ex.getMessage(),ex);}
   };
@@ -8511,7 +8539,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dd,ww)->{
         if(!java.util.Objects.equals(project,activeProject)||!before.equals(new RouteSketch(this,routeData()).encode())){notice("Projekt oder Trasse wurde geändert.");return;}
         for(org.json.JSONObject line:extensionLines)merged.addArUtilitySketch(line);
-        if(saveArRouteWithProfiles(merged,oldCount,arWidths,arDepths)){refreshRoute();notice("AR-Trasse ergänzt.");}
+        if(saveArRouteWithProfiles(merged,oldCount,arWidths,arDepths,data.getStringExtra("ar_planning_profile"))){refreshRoute();notice("AR-Trasse ergänzt.");}
        }).show();
      }catch(IllegalArgumentException ex){notice("AR-Ergänzung nicht möglich: "+ex.getMessage());}
     }).show();
@@ -8575,7 +8603,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->{
     if(!java.util.Objects.equals(importProject,activeProject)){notice("Projekt wurde gewechselt.");return;}
     if(!original.equals(new RouteSketch(this,routeData()).encode())){notice("Trasse wurde geändert.");return;}
-    if(saveArRouteWithProfiles(route,1,arWidths,arDepths)){refreshRoute();notice("AR-Trasse übernommen.");}
+    if(saveArRouteWithProfiles(route,1,arWidths,arDepths,data.getStringExtra("ar_planning_profile"))){refreshRoute();notice("AR-Trasse übernommen.");}
    }).show();
  }
  @Override protected void onActivityResult(int request,int result,android.content.Intent data){super.onActivityResult(request,result,data);
@@ -8773,8 +8801,16 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    catch(Exception ex){input.setError(ex.getMessage()==null?"Gültiges Maß eingeben":ex.getMessage());}
   });
  }
- void saveHeldProfile(PipeLayoutView view,double[] range,java.util.List<PipeLayout.Pipe> pipes)throws Exception{
-  PipeLayoutStore store=new PipeLayoutStore(getPreferences(0));
+ // The planning profile uses the section codec on a unit length in its own project key.
+ // Its interval never enters the measured route or quantities.
+ PipeLayoutStore profileStore(int section){
+  return section<0?PipeLayoutStore.planningProfile(getPreferences(0)):new PipeLayoutStore(getPreferences(0));
+ }
+ double[] editableProfileRange(RouteSketch route,int section){
+  return section<0?new double[]{0,1}:ProfileStationRange.resolve(section,k->route.vertices.get(k).metres);
+ }
+ void saveHeldProfile(int section,PipeLayoutView view,double[] range,java.util.List<PipeLayout.Pipe> pipes)throws Exception{
+  PipeLayoutStore store=profileStore(section);
   SteppedTrenchGeometry geometry=view.steppedProfile();
   if(geometry!=null)store.saveSteppedSection(range[0],range[1],geometry,pipes);
   else store.saveSectionWithSlope(range[0],range[1],view.profileWidth(),view.profileDepth(),pipes,view.slopeAngle());
@@ -8806,18 +8842,18 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
  void openHeldProfileFill(RouteSketch route,int chosen,Runnable refresh,Runnable floating,int preferredSole,String preferredMaterial){openHeldProfileFill(route,chosen,refresh,floating,preferredSole,preferredMaterial,null);}
  void openHeldProfileFill(RouteSketch route,int chosen,Runnable refresh,Runnable floating,int preferredSole,String preferredMaterial,ProfilePageLayout layout){
   try{
-   double[] range=chosen<0?null:ProfileStationRange.resolve(chosen,k->route.vertices.get(k).metres);
+   double[] range=editableProfileRange(route,chosen);
    if(range==null)throw new IllegalArgumentException("Bitte zuerst einen vermessenen Abschnitt auswählen.");
-   PipeLayoutStore store=new PipeLayoutStore(getPreferences(0));
+   PipeLayoutStore store=profileStore(chosen);
    // Align legacy profiles at measured section boundaries before creating missing profiles.
    java.util.ArrayList<Double> measuredCuts=new java.util.ArrayList<>();
-   for(int k=0;k+1<route.vertices.size();k++){
+   for(int k=0;chosen>=0&&k+1<route.vertices.size();k++){
     double[] measured=ProfileStationRange.resolve(k,i->route.vertices.get(i).metres);
     if(measured==null)break;
     measuredCuts.add(measured[1]);
    }
    double[] cuts=new double[measuredCuts.size()];for(int k=0;k<cuts.length;k++)cuts[k]=measuredCuts.get(k);
-   store.alignMeasuredBoundaries(cuts);
+   if(chosen>=0)store.alignMeasuredBoundaries(cuts);
    // Preserve existing geometry, pipes and fill stacks.
    JSONArray existing=store.sections();
    double defaultWidth=getPreferences(0).getFloat("baseProfileWidth",0.4f),defaultDepth=getPreferences(0).getFloat("baseProfileDepth",1.0f);
@@ -8826,7 +8862,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    try{double v=number(width);if(Double.isFinite(v)&&v>0)defaultWidth=v;}catch(Exception ignored){}
    try{double v=number(depth);if(Double.isFinite(v)&&v>0)defaultDepth=v;}catch(Exception ignored){}
    double defaultSlope=PipeLayoutStore.slope(null,getPreferences(0).getFloat("baseSlopeAngle",90f));
-   for(int k=0;k+1<route.vertices.size();k++){
+   for(int k=0;chosen>=0&&k+1<route.vertices.size();k++){
     double[] target=ProfileStationRange.resolve(k,i->route.vertices.get(i).metres);
     if(target==null)continue;
     boolean found=false,overlap=false;
@@ -8847,7 +8883,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    java.util.Map<String,String> labels=new java.util.LinkedHashMap<>();
    java.util.Map<String,Integer> indices=new java.util.LinkedHashMap<>();
    String current=null;
-   for(int k=0;k+1<route.vertices.size();k++){
+   for(int k=0;chosen>=0&&k+1<route.vertices.size();k++){
     double[] r=ProfileStationRange.resolve(k,i->route.vertices.get(i).metres);
     if(r==null)continue;
     String key=Integer.toString(k);labels.put(key,"A"+(k+1));
@@ -8857,6 +8893,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
     }
     if(k==chosen)current=key;
    }
+   if(chosen<0&&rows.length()==1){current="plan";labels.put(current,"Planungsprofil");indices.put(current,0);}
    if(current==null||!indices.containsKey(current))throw new IllegalArgumentException("Abschnittsprofil konnte nicht automatisch erstellt werden.");
    final String selected=current;
    JSONObject row=rows.getJSONObject(indices.get(selected));

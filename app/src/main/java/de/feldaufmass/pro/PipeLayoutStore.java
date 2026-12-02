@@ -11,7 +11,12 @@ public final class PipeLayoutStore {
     static final String KEY="metricMultiPipeLayoutV1";
     static final String SECTION_KEY="metricSectionPipeLayoutsV1";
     private final SharedPreferences prefs;
-    public PipeLayoutStore(SharedPreferences prefs){this.prefs=prefs;}
+    private final String sectionKey;
+    public PipeLayoutStore(SharedPreferences prefs){this(prefs,SECTION_KEY);}
+    private PipeLayoutStore(SharedPreferences prefs,String key){this.prefs=prefs;this.sectionKey=key;}
+    static PipeLayoutStore planningProfile(SharedPreferences prefs){
+        return new PipeLayoutStore(prefs,"plannedCrossSectionV1");
+    }
     public List<PipeLayout.Pipe> load() throws JSONException {
         return decode(prefs.getString(KEY,"[]"));
     }
@@ -61,7 +66,7 @@ public final class PipeLayoutStore {
     private void saveSectionInternal(double from,double to,double width,double depth,List<PipeLayout.Pipe> pipes,JSONArray surfaces,Double angle,SteppedTrenchGeometry geometry) throws JSONException {
         if(!Double.isFinite(from)||!Double.isFinite(to)||from<0||to<=from||!Double.isFinite(width)||width<=0||!Double.isFinite(depth)||depth<=0)
             throw new IllegalArgumentException("Ungültige Abschnittsmaße");
-        JSONArray old=splitAtStations(new JSONArray(prefs.getString(SECTION_KEY,"[]")),new double[]{from,to}), next=new JSONArray();
+        JSONArray old=splitAtStations(new JSONArray(prefs.getString(sectionKey,"[]")),new double[]{from,to}), next=new JSONArray();
         double storedAngle=90;JSONObject existing=null;
         for(int i=0;i<old.length();i++){
             JSONObject row=old.getJSONObject(i);
@@ -82,7 +87,7 @@ public final class PipeLayoutStore {
         if(existing!=null&&existing.has(FillSectionCodec.SOLE_KEY))row.put(FillSectionCodec.SOLE_KEY,existing.get(FillSectionCodec.SOLE_KEY));
         FillSectionCodec.reconcileGeometry(row);
         next.put(row);
-        SharedPreferences.Editor editor=prefs.edit().putString(SECTION_KEY,next.toString());
+        SharedPreferences.Editor editor=prefs.edit().putString(sectionKey,next.toString());
         if(surfaces!=null)editor.putString("segments",surfaces.toString());
         if(!editor.commit())throw new IllegalStateException("Abschnitt konnte nicht gespeichert werden");
     }
@@ -90,7 +95,7 @@ public final class PipeLayoutStore {
         JSONArray rows=sections(),next=new JSONArray();boolean found=false;
         for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);if(Math.abs(row.getDouble("from")-from)<1e-6&&Math.abs(row.getDouble("to")-to)<1e-6){found=true;continue;}next.put(row);}
         if(!found)throw new IllegalArgumentException("Abschnitt nicht gefunden");
-        if(!prefs.edit().putString(SECTION_KEY,next.toString()).commit())throw new IllegalStateException("Löschen fehlgeschlagen");
+        if(!prefs.edit().putString(sectionKey,next.toString()).commit())throw new IllegalStateException("Löschen fehlgeschlagen");
     }
     /** Align existing profiles to measured vertices without dropping any profile data. */
     synchronized void alignMeasuredBoundaries(double[] stations) throws JSONException {
@@ -148,13 +153,13 @@ public final class PipeLayoutStore {
         JSONArray current=sections();
         if(!current.toString().equals(expectedSections))throw new IllegalStateException("Abschnitte wurden geändert. Bitte erneut öffnen.");
         JSONArray next=FillSectionCodec.applySoles(current,templates);
-        if(!prefs.edit().putString(SECTION_KEY,next.toString()).commit())throw new IllegalStateException("Schichtaufbau konnte nicht gespeichert werden");
+        if(!prefs.edit().putString(sectionKey,next.toString()).commit())throw new IllegalStateException("Schichtaufbau konnte nicht gespeichert werden");
     }
     synchronized void saveFillLayers(java.util.Map<Integer,java.util.List<FillLayerOrder.Layer>> templates,String expectedSections) throws JSONException {
         JSONArray current=sections();
         if(!current.toString().equals(expectedSections))throw new IllegalStateException("Abschnitte wurden geändert. Bitte erneut öffnen.");
         JSONArray next=FillSectionCodec.apply(current,templates);
-        if(!prefs.edit().putString(SECTION_KEY,next.toString()).commit())throw new IllegalStateException("Schichtaufbau konnte nicht gespeichert werden");
+        if(!prefs.edit().putString(sectionKey,next.toString()).commit())throw new IllegalStateException("Schichtaufbau konnte nicht gespeichert werden");
     }
     /** Copy stored cross-section geometry and fill stacks, preserving destination station ranges.
      * Utility bindings and surface sections are deliberately not transferred.
@@ -183,7 +188,7 @@ public final class PipeLayoutStore {
             for(int i=0;i<pipes.length();i++)pipes.getJSONObject(i).remove("utilityId");
             if(replace<0)next.put(copy);else next.put(replace,copy);
         }
-        if(!prefs.edit().putString(SECTION_KEY,next.toString()).commit())throw new IllegalStateException("Profilübertragung fehlgeschlagen");
+        if(!prefs.edit().putString(sectionKey,next.toString()).commit())throw new IllegalStateException("Profilübertragung fehlgeschlagen");
     }
     /** Partial transfer is restricted to identical geometry, including sole identifiers. */
     synchronized void copySectionComponents(double from,double to,List<double[]> targets,String expectedSections,boolean utilities,boolean fill) throws JSONException {
@@ -232,7 +237,7 @@ public final class PipeLayoutStore {
                 }
             }
         }
-        if(!prefs.edit().putString(SECTION_KEY,next.toString()).commit())throw new IllegalStateException("Profilübertragung fehlgeschlagen");
+        if(!prefs.edit().putString(sectionKey,next.toString()).commit())throw new IllegalStateException("Profilübertragung fehlgeschlagen");
     }
     /** Geometry-only transfer: refuse changes to populated profiles until compatibility can be validated. */
     synchronized void copySectionGeometry(double from,double to,List<double[]> targets,String expectedSections) throws JSONException {
@@ -270,7 +275,7 @@ public final class PipeLayoutStore {
             }
             SteppedProfileCodec.write(dst,incoming);
         }
-        if(!prefs.edit().putString(SECTION_KEY,next.toString()).commit())throw new IllegalStateException("Geometrieübertragung fehlgeschlagen");
+        if(!prefs.edit().putString(sectionKey,next.toString()).commit())throw new IllegalStateException("Geometrieübertragung fehlgeschlagen");
     }
     synchronized void copySectionBedding(double from,double to,List<double[]> targets,String expectedSections) throws JSONException {
         JSONArray current=sections();
@@ -294,7 +299,7 @@ public final class PipeLayoutStore {
             }
             SteppedProfileCodec.write(dst,new SteppedTrenchGeometry(rows,geometry.leftAngle,geometry.rightAngle,geometry.transitionAngles));
         }
-        if(!prefs.edit().putString(SECTION_KEY,next.toString()).commit())throw new IllegalStateException("Bettungsübertragung fehlgeschlagen.");
+        if(!prefs.edit().putString(sectionKey,next.toString()).commit())throw new IllegalStateException("Bettungsübertragung fehlgeschlagen.");
     }
     /** Immutable serialized profile state for a future combined route/profile history. */
     String sectionSnapshot() throws JSONException {return sections().toString();}
@@ -315,7 +320,7 @@ public final class PipeLayoutStore {
                     throw new IllegalArgumentException("Abschnittsprofile überlappen");
             }
         }
-        return prefs.edit().putString(SECTION_KEY,rows.toString()).commit();
+        return prefs.edit().putString(sectionKey,rows.toString()).commit();
     }
-    public JSONArray sections() throws JSONException {return new JSONArray(prefs.getString(SECTION_KEY,"[]"));}
+    public JSONArray sections() throws JSONException {return new JSONArray(prefs.getString(sectionKey,"[]"));}
 }

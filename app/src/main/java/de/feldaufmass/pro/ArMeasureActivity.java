@@ -2300,7 +2300,7 @@ public final class ArMeasureActivity extends Activity {
                         for(int j=0;j<importedWidths.length;j++)importedWidths[j]=j<segmentWidths.size()?segmentWidths.get(j):routeWidth;
                         final double[] importedDepths=new double[importedWidths.length];
                         for(int j=0;j<importedDepths.length;j++)importedDepths[j]=j<segmentDepths.size()?segmentDepths.get(j):routeDepth;
-                        runOnUiThread(()->{setResult(RESULT_OK,new Intent().putExtra("ar_depths",importedDepths).putExtra("ar_widths",importedWidths).putExtra("ar_points",xyz).putExtra("ar_scale",scale).putExtra("ar_names",routeLabels).putExtra("ar_objects",objectXyz).putExtra("ar_object_names",objectLabels));finish();});
+                        runOnUiThread(()->{setResult(RESULT_OK,new Intent().putExtra("ar_planning_profile",getIntent().getStringExtra("ar_planning_profile")).putExtra("ar_depths",importedDepths).putExtra("ar_widths",importedWidths).putExtra("ar_points",xyz).putExtra("ar_scale",scale).putExtra("ar_names",routeLabels).putExtra("ar_objects",objectXyz).putExtra("ar_object_names",objectLabels));finish();});
                     }else{
                         runOnUiThread(()->{if(active&&!isFinishing())new android.app.AlertDialog.Builder(ArMeasureActivity.this).setTitle("Aufmaß nicht übernehmbar").setMessage(m.isInterrupted()?"Tracking verloren. Bitte eine neue Messung beginnen.":"Mindestens zwei Trassenpunkte mit positivem horizontalen Abstand erforderlich.").setPositiveButton("OK",null).show();});
                     }
