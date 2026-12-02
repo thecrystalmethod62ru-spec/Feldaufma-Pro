@@ -8268,7 +8268,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   if(!Double.isFinite(total)||!Double.isFinite(span)||span<=0)return;
   RouteSketch route=new RouteSketch(this,routeData());
   if(!route.vertices.isEmpty()){
-   if(fittingDraft!=null&&(!fittingDraft.utilities().isEmpty()||!fittingDraft.fittings().isEmpty())){notice("AR-Ergänzung mit Leitungen oder Objekten noch nicht verfügbar.");return;}
+   if(fittingDraft!=null&&!fittingDraft.fittings().isEmpty()){notice("AR-Ergänzung mit Verbindungen noch nicht verfügbar.");return;}
    double metric=route.uniformMetresPerUnit();
    if(!Double.isFinite(metric)||metric<=0){notice("Einheitlichen Trassenmaßstab herstellen.");return;}
    final String before=route.encode(),project=activeProject;
@@ -8294,11 +8294,24 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        if(names!=null&&k/3<names.length&&names[k/3]!=null)vertex.name=names[k/3];
        merged.vertices.add(vertex);
       }
+      final java.util.ArrayList<org.json.JSONObject> extensionLines=new java.util.ArrayList<>();
       final int oldObjects=merged.singleObjects.size();
       for(int k=0;k<arObjects.length;k+=3){
        double[] p=alignment.map(arObjects[k],arObjects[k+2]);
        String name=arObjectNames!=null&&k/3<arObjectNames.length&&arObjectNames[k/3]!=null&&!arObjectNames[k/3].trim().isEmpty()?arObjectNames[k/3]:"Objektpunkt "+(k/3+1);
        merged.singleObjects.add(new RouteSketch.SingleObject(new android.graphics.PointF((float)p[0],(float)p[1]),name));
+      }
+      if(fittingDraft!=null)for(ArMeasure.UtilityLine line:fittingDraft.utilities()){
+       if(line.vertices.size()<2)continue;
+       try{
+        org.json.JSONArray points=new org.json.JSONArray(),raw=new org.json.JSONArray();
+        for(ArMeasure.Point p:line.vertices){
+         double[] q=alignment.map(p.x,p.z);
+         points.put(new org.json.JSONArray().put(q[0]).put(q[1]));
+         raw.put(new org.json.JSONObject().put("id",p.id).put("x",p.x).put("y",p.y).put("z",p.z));
+        }
+        extensionLines.add(new org.json.JSONObject().put("id",line.id).put("kind",line.kind).put("name",line.name).put("catalogKey",line.catalogKey).put("points",points).put("raw",raw).put("scale",arScale).put("source","AR-Oberflächenmessung"));
+       }catch(org.json.JSONException ex){throw new IllegalArgumentException("AR-Leitungsdaten ungültig",ex);}
       }
       LinearLayout previewForm=page();
       final int oldCount=route.vertices.size();
@@ -8346,6 +8359,9 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
          for(int k=3;k<coords.length;k+=3)positions.add(transform.map(coords[k],coords[k+2]));
          java.util.ArrayList<double[]> objectPositions=new java.util.ArrayList<>();
          for(int k=0;k<arObjects.length;k+=3)objectPositions.add(transform.map(arObjects[k],arObjects[k+2]));
+         java.util.ArrayList<org.json.JSONArray> linePositions=new java.util.ArrayList<>();
+         for(org.json.JSONObject line:extensionLines){org.json.JSONArray raw=line.optJSONArray("raw"),points=new org.json.JSONArray();for(int k=0;k<raw.length();k++){org.json.JSONObject p=raw.optJSONObject(k);double[] q=transform.map(p.optDouble("x"),p.optDouble("z"));try{points.put(new org.json.JSONArray().put(q[0]).put(q[1]));}catch(org.json.JSONException ex){throw new IllegalArgumentException(ex);}}linePositions.add(points);}
+         for(int k=0;k<extensionLines.size();k++)try{extensionLines.get(k).put("points",linePositions.get(k));}catch(org.json.JSONException ex){throw new IllegalArgumentException(ex);}
          for(int k=0;k<positions.size();k++){double[] p=positions.get(k);merged.vertices.get(oldCount+k).point.set((float)p[0],(float)p[1]);}
          for(int k=0;k<objectPositions.size();k++){double[] p=objectPositions.get(k);merged.singleObjects.get(oldObjects+k).point.set((float)p[0],(float)p[1]);}
          valid[0]=true;angleLabel.setText("Drehwinkel: "+degrees+"°");preview.invalidate();
@@ -8357,6 +8373,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        .setMessage(String.format(java.util.Locale.GERMANY,"Neue Abschnitte: %d · Gesamtlänge: %.3f m",coords.length/3-1,merged.measuredLength()))
        .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dd,ww)->{
         if(!java.util.Objects.equals(project,activeProject)||!before.equals(new RouteSketch(this,routeData()).encode())){notice("Projekt oder Trasse wurde geändert.");return;}
+        for(org.json.JSONObject line:extensionLines)merged.addArUtilitySketch(line);
         if(saveRoute(merged)){refreshRoute();notice("AR-Trasse ergänzt.");}
        }).show();
      }catch(IllegalArgumentException ex){notice("AR-Ergänzung nicht möglich: "+ex.getMessage());}
