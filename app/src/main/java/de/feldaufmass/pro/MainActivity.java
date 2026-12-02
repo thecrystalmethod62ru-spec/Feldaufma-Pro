@@ -888,7 +888,8 @@ public class MainActivity extends Activity {
   }
   return result;
  }
- JSONArray stageRouteProfileRemap(String before,String after,SharedPreferences.Editor ed,boolean restoreHistory)throws org.json.JSONException{
+ JSONArray stageRouteProfileRemap(String before,String after,SharedPreferences.Editor ed,boolean restoreHistory)throws org.json.JSONException{return stageRouteProfileRemap(before,after,ed,restoreHistory,new JSONArray[1]);}
+ JSONArray stageRouteProfileRemap(String before,String after,SharedPreferences.Editor ed,boolean restoreHistory,JSONArray[] profileResult)throws org.json.JSONException{
   if(before.equals(after))return null;
   // Preserve profile state for geometry snapshots before destructive remapping.
   org.json.JSONArray snapshots=new org.json.JSONArray(getPreferences(0).getString("routeProfileSnapshots","[]"));
@@ -908,7 +909,8 @@ public class MainActivity extends Activity {
     if(after.equals(entry.optString("geometry"))){
      JSONArray surfaces=new JSONArray(entry.getJSONArray("surfaces").toString());
      JSONArray profiles=new JSONArray(entry.getJSONArray("profiles").toString());
-     ed.putString("segments",surfaces.toString()).putString(PipeLayoutStore.SECTION_KEY,profiles.toString());
+     profileResult[0]=profiles;
+    ed.putString("segments",surfaces.toString()).putString(PipeLayoutStore.SECTION_KEY,profiles.toString());
      return surfaces;
     }
    }
@@ -937,6 +939,7 @@ public class MainActivity extends Activity {
     double limit=reverse[1][reverse[1].length-1];
     JSONArray surfaces=PipeLayoutStore.remapSections(clipRouteRanges(segments,limit),reverse[1],reverse[0]);
     JSONArray profiles=PipeLayoutStore.remapSections(clipRouteRanges(new PipeLayoutStore(getPreferences(0)).sections(),limit),reverse[1],reverse[0]);
+    profileResult[0]=profiles;
     ed.putString("segments",surfaces.toString()).putString(PipeLayoutStore.SECTION_KEY,profiles.toString());
     return surfaces;
    }
@@ -971,12 +974,13 @@ public class MainActivity extends Activity {
    surfaces=mergeEqualRouteRanges(surfaces,retained);
    profiles=mergeEqualRouteRanges(profiles,retained);
   }
-  ed.putString("segments",surfaces.toString()).putString(PipeLayoutStore.SECTION_KEY,profiles.toString());
+  profileResult[0]=profiles;
+    ed.putString("segments",surfaces.toString()).putString(PipeLayoutStore.SECTION_KEY,profiles.toString());
   return surfaces;
  }
  boolean saveArRouteWithProfiles(RouteSketch route,int first,double[] widths,double[] depths){
   try{
-   JSONArray rows=new PipeLayoutStore(getPreferences(0)).sections();
+   JSONArray rows=new JSONArray();
    double station=0;
    for(int j=1;j<route.vertices.size();j++){
     double end=station+route.vertices.get(j).metres;
@@ -985,7 +989,6 @@ public class MainActivity extends Activity {
     if(k>=0&&widths!=null&&depths!=null&&k<widths.length&&k<depths.length){
      double w=widths[k],h=depths[k];
      if(Double.isFinite(w)&&Double.isFinite(h)&&w>0&&h>0){
-      for(int n=0;n<rows.length();n++){org.json.JSONObject row=rows.getJSONObject(n);if(row.getDouble("from")<end-1e-6&&row.getDouble("to")>station+1e-6)throw new IllegalArgumentException("Vorhandenes Regelprofil überschneidet AR-Abschnitt");}
       org.json.JSONObject row=new org.json.JSONObject().put("from",station).put("to",end).put("width",w).put("depth",h).put("slopeAngle",90).put("pipes",new JSONArray());
       FillSectionCodec.reconcileGeometry(row);rows.put(row);
      }
@@ -1000,8 +1003,20 @@ public class MainActivity extends Activity {
  boolean persistRouteHistory(RouteEditHistory history,SharedPreferences.Editor ed,JSONArray arProfiles){
   try{
    String before=routeData();
-   JSONArray remappedSurfaces=stageRouteProfileRemap(before,history.current,ed,history.restored);
-   if(arProfiles!=null)ed.putString(PipeLayoutStore.SECTION_KEY,arProfiles.toString());
+   JSONArray[] profileResult={new PipeLayoutStore(getPreferences(0)).sections()};
+   JSONArray remappedSurfaces=stageRouteProfileRemap(before,history.current,ed,history.restored,profileResult);
+   if(arProfiles!=null){
+    JSONArray merged=profileResult[0];
+    for(int i=0;i<arProfiles.length();i++){
+     org.json.JSONObject added=arProfiles.getJSONObject(i);
+     for(int n=0;n<merged.length();n++){
+      org.json.JSONObject existing=merged.getJSONObject(n);
+      if(existing.getDouble("from")<added.getDouble("to")-1e-6&&existing.getDouble("to")>added.getDouble("from")+1e-6){notice("Vorhandenes Regelprofil überschneidet AR-Abschnitt");return false;}
+     }
+     merged.put(added);
+    }
+    ed.putString(PipeLayoutStore.SECTION_KEY,merged.toString());
+   }
    ed.putString("routeSketch",history.current)
     .putString("routeHistoryHead",history.current)
     .putString("routeUndo",new org.json.JSONArray(history.undo).toString())
