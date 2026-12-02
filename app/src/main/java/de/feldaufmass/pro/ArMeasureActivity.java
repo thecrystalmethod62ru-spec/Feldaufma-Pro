@@ -246,7 +246,7 @@ public final class ArMeasureActivity extends Activity {
                         float px=v[i]*getWidth(),py=v[i+1]*getHeight();
                         paint.setStyle(android.graphics.Paint.Style.STROKE);
                         if(i>=2&&Float.isFinite(v[i-2])&&Float.isFinite(v[i-1])){
-                            float physical=(line.widths[i/2]+line.widths[i/2-1])*.5f*getHeight();
+                            float physical=arQuality()==0?0:(line.widths[i/2]+line.widths[i/2-1])*.5f*getHeight();
                             paint.setStrokeWidth(physical>0?Math.max(1f,physical):(selected?3:1.5f)*getResources().getDisplayMetrics().density);
                             c.drawLine(v[i-2]*getWidth(),v[i-1]*getHeight(),px,py,paint);
                         }
@@ -1166,6 +1166,9 @@ public final class ArMeasureActivity extends Activity {
                     })).show();
             }).setNegativeButton("Schließen",null).show();
     }
+    private int arQuality(){
+        return Math.max(0,Math.min(3,getSharedPreferences("app_settings",MODE_PRIVATE).getInt("ar_quality",2)));
+    }
     private static double utilityDiameterMetres(ArMeasure.UtilityLine line){
         if("Rohr".equals(line.kind)){
             for(PipeCatalog.Entry entry:PipeCatalog.entries())if(entry.key().equals(line.catalogKey))return entry.diameterMetres();
@@ -1820,6 +1823,7 @@ public final class ArMeasureActivity extends Activity {
         }
         private float[] utilityScreenWidths(Frame frame,ArMeasure m,ArMeasure.UtilityLine line){
             float[] widths=new float[line.vertices.size()];
+            if(arQuality()==0)return widths;
             double diameter=utilityDiameterMetres(line);
             if(!Double.isFinite(diameter)||diameter<=0)return widths;
             float[] cameraView=new float[16],cameraProjection=new float[16],cameraSpace=new float[4];
