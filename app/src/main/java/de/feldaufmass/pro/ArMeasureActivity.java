@@ -64,6 +64,9 @@ public final class ArMeasureActivity extends Activity {
     private volatile double routeWidth=Double.NaN;
     private volatile double routeDepth=0;
     private volatile boolean captureAtSole;
+    private volatile float[] widthReticle=new float[0];
+    private volatile String widthReticleLabel="";
+
     private final java.util.ArrayList<Double> segmentDepths=new java.util.ArrayList<>();
     private final java.util.ArrayList<Double> segmentWidths=new java.util.ArrayList<>();
     private volatile int widthStep=0;
@@ -401,6 +404,16 @@ public final class ArMeasureActivity extends Activity {
                 c.drawCircle(x,y,r,paint);
                 c.drawLine(x-r*1.5f,y,x+r*1.5f,y,paint);
                 c.drawLine(x,y-r*1.5f,x,y+r*1.5f,paint);
+                float[] guide=widthReticle;
+                if(guide.length>=8){
+                    paint.setStrokeWidth(dpAr(2));
+                    for(int i=0;i+3<guide.length;i+=4){
+                        if(Float.isFinite(guide[i])&&Float.isFinite(guide[i+1])&&Float.isFinite(guide[i+2])&&Float.isFinite(guide[i+3]))
+                            c.drawLine(guide[i]*getWidth(),guide[i+1]*getHeight(),guide[i+2]*getWidth(),guide[i+3]*getHeight(),paint);
+                    }
+                    paint.setStyle(android.graphics.Paint.Style.FILL);paint.setTextSize(dpAr(12));
+                    String label=widthReticleLabel;c.drawText(label,x-paint.measureText(label)/2,y+r*2.7f,paint);
+                }
             }
             private void drawObjectFaces(android.graphics.Canvas c,float[] coords){
                 for(int i=0;i+7<coords.length;i+=8){
@@ -2225,6 +2238,43 @@ public final class ArMeasureActivity extends Activity {
             for(int i=0;i<out.length;i++)out[i]=m.name(points.get(i),prefix+(i+1));
             return out;
         }
+        private void updateWidthReticle(Frame frame,ArMeasure m){
+            widthReticle=new float[0];
+            if(draftBlocked||m.isInterrupted()||controller.workspaceTrackingPaused()||utilityWorkMode||activeUtilityId!=null||constructionCaptureStep>0||guidedTrenchStep>=0||widthStep>0||diameterTarget!=null||pendingFitting!=null||coverTarget!=null||stakeTarget!=null||!Double.isFinite(routeWidth)||routeWidth<=0)return;
+            ArMeasure.Point live=controller.previewHit(frame,width/2f,height/2f);
+            if(live==null)return;
+            ArMeasure.Point center=controller.projectPoint(live);
+            java.util.List<ArMeasure.Point> route=m.points();
+            double dx=0,dz=0;
+            if(!route.isEmpty()){
+                ArMeasure.Point last=route.get(route.size()-1);dx=center.x-last.x;dz=center.z-last.z;
+            }
+            if(Math.hypot(dx,dz)<.05){
+                if(route.size()>1){
+                    ArMeasure.Point a=route.get(route.size()-2),b=route.get(route.size()-1);dx=b.x-a.x;dz=b.z-a.z;
+                }else{
+                    float[] forward=frame.getCamera().getPose().rotateVector(new float[]{0,0,-1});
+                    ArMeasure.Point target=controller.projectPoint(new ArMeasure.Point(live.x+forward[0],live.y+forward[1],live.z+forward[2]));
+                    dx=target.x-center.x;dz=target.z-center.z;
+                    if(Math.hypot(dx,dz)<.05){
+                        float[] right=frame.getCamera().getPose().rotateVector(new float[]{1,0,0});
+                        ArMeasure.Point side=controller.projectPoint(new ArMeasure.Point(live.x+right[0],live.y+right[1],live.z+right[2]));
+                        dx=side.z-center.z;dz=-(side.x-center.x);
+                    }
+                }
+            }
+            double len=Math.hypot(dx,dz);if(len<1e-8)return;
+            dx/=len;dz/=len;
+            double half=routeWidth/(2*m.scale()),tick=.12/m.scale();
+            java.util.List<ArMeasure.Point> marks=new java.util.ArrayList<>();
+            for(int sign:new int[]{-1,1}){
+                double x=center.x-sign*dz*half,z=center.z+sign*dx*half;
+                marks.add(new ArMeasure.Point(x-dx*tick,center.y,z-dz*tick));
+                marks.add(new ArMeasure.Point(x+dx*tick,center.y,z+dz*tick));
+            }
+            widthReticleLabel=String.format(Locale.GERMANY,"%.2f m",routeWidth);
+            widthReticle=projectPoints(frame,m,marks,false,true);
+        }
         private float[] project(Frame frame,ArMeasure m,java.util.List<ArMeasure.Point> points) {
             return projectPoints(frame,m,points,false);
         }
@@ -2432,6 +2482,7 @@ public final class ArMeasureActivity extends Activity {
                     registrationLabels=names;
                     registrationProjected=projectPoints(frame,m,registrationHits,true);
                 }
+                updateWidthReticle(frame,m);
                 projected=draftBlocked?new float[0]:project(frame,m,m.points());
                 java.util.List<ArMeasure.Point> routeForDisplay=m.points();
                 java.util.ArrayList<ArMeasure.Point> edges=new java.util.ArrayList<>(),routeDepthFaces=new java.util.ArrayList<>();
