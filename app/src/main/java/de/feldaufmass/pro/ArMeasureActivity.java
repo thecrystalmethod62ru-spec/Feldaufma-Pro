@@ -920,9 +920,28 @@ public final class ArMeasureActivity extends Activity {
             ()->heightDialog(),()->areaDialog(),()->showTrenchModeMenu(),()->trenchVolumeDialog(),()->controlDialog());
     }
     private void showArReferences(){
-        arMenu("Referenz",new String[]{"Fortsetzen","Referenzpunkte","Hilfspunkt setzen","Hilfspunkte ein-/ausblenden","Alle Hilfspunkte löschen","Marker scannen"},
+        arMenu("Referenz",new String[]{"Fortsetzen","Referenzpunkte","Hilfspunkt setzen","Hilfspunkte ein-/ausblenden","Alle Hilfspunkte löschen","Marker scannen","AR-Position sichern"},
             ()->beginRegistration(),()->showReferenceList(),()->helperCapture=true,()->{showHelpers=!showHelpers;markerOverlay.invalidate();},
-            ()->new android.app.AlertDialog.Builder(this).setTitle("Hilfspunkte löschen?").setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(d,w)->{if(active&&!draftBlocked)surface.queueEvent(()->controller.measurement().clearHelpers());}).show(),()->beginRegistration(true));
+            ()->new android.app.AlertDialog.Builder(this).setTitle("Hilfspunkte löschen?").setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(d,w)->{if(active&&!draftBlocked)surface.queueEvent(()->controller.measurement().clearHelpers());}).show(),()->beginRegistration(true),()->confirmCloudHosting());
+    }
+    private void confirmCloudHosting(){
+        if(!active||draftBlocked)return;
+        new android.app.AlertDialog.Builder(this).setTitle("AR-Position sichern")
+            .setMessage("Google ARCore verarbeitet Kameradaten der Umgebung zur räumlichen Wiedererkennung. Die Cloud-Referenz wird für bis zu 365 Tage angefordert. Internet erforderlich. Lokale Messdaten bleiben erhalten.")
+            .setNegativeButton("Nur lokal",null).setPositiveButton("Zustimmen und sichern",(d,w)->surface.queueEvent(()->{
+                if(!active||draftBlocked)return;
+                final int generation=registrationGeneration;
+                boolean started=controller.hostWorkspaceAnchor((id,pose,state)->surface.queueEvent(()->{
+                    if(!active||draftBlocked||generation!=registrationGeneration)return;
+                    boolean ok=false;
+                    try{
+                        if(state==Anchor.CloudAnchorState.SUCCESS)ok=draftStore.saveCloudReference(controller.measurement(),id,pose.getTranslation(),pose.getRotationQuaternion(),System.currentTimeMillis()+365L*86400000L);
+                    }catch(Exception ignored){}
+                    final String message=ok?"AR-Position gesichert":"Cloud-Sicherung fehlgeschlagen: "+state;
+                    runOnUiThread(()->Toast.makeText(this,message,Toast.LENGTH_LONG).show());
+                }));
+                runOnUiThread(()->Toast.makeText(this,started?"Cloud-Sicherung läuft …":"AR-Position noch nicht sicherbar",Toast.LENGTH_LONG).show());
+            })).show();
     }
     private void showArInventory(){
         arMenu("Bestand",new String[]{"Bestandsansicht ein-/ausblenden","Archiv","Absteckung","Überdeckung – Verlauf"},
