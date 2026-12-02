@@ -2068,7 +2068,7 @@ public final class ArMeasureActivity extends Activity {
                             ArMeasure.Point[] top=new ArMeasure.Point[4],bottom=new ArMeasure.Point[4];
                             for(int k=0;k<4;k++){top[k]=edges.get(edges.size()-4+k);bottom[k]=new ArMeasure.Point(top[k].x,top[k].y-h,top[k].z);}
                             java.util.Collections.addAll(routeDepthFaces,bottom);
-                            for(int k=0;k<4;k++){int n=(k+1)%4;java.util.Collections.addAll(routeDepthFaces,top[k],top[n],bottom[n],bottom[k]);}
+                            if(arQuality()>0){for(int k=0;k<4;k++){int n=(k+1)%4;java.util.Collections.addAll(routeDepthFaces,top[k],top[n],bottom[n],bottom[k]);}}
                         }
                     }
                 }
