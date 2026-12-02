@@ -2327,22 +2327,55 @@ public class MainActivity extends Activity {
    fields.addView(sheetText("Grabensohle zuordnen",14,true));
    solePicker.setAdapter(new android.widget.ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,soleNames));
    fields.addView(solePicker);solePicker.setSelection(selectedSole);
-   EditText horizontal=projectFormField(fields,"Horizontale Position ab Mitte (m)");
-   EditText axisDepth=projectFormField(fields,"Verlegetiefe bis Rohrachse (m)");
+   java.util.function.Supplier<double[]> origin=()->profileUtilityPicker.xyOrigin(currentGeometry,solePicker.getSelectedItemPosition()-1);
+   EditText horizontal=projectFormField(fields,"X · Horizontal (cm)");
+   EditText axisDepth=projectFormField(fields,"Y · Höhe über Sohle (cm)");
    EditText minGap=projectFormField(fields,"Mindestabstand (m)");
    EditText minCover=projectFormField(fields,"Mindestüberdeckung (m)");
    for(EditText f:new EditText[]{horizontal,axisDepth,minGap,minCover})f.setInputType(12290);
-   horizontal.setText(String.format(java.util.Locale.GERMANY,"%.3f",old.offset));
-   axisDepth.setText(String.format(java.util.Locale.GERMANY,"%.3f",profileDepth-old.centerHeight()));
+   double[] base=origin.get();
+   horizontal.setText(profileUtilityPicker.cm(old.offset-base[0]));
+   axisDepth.setText(profileUtilityPicker.cm(old.centerHeight()-base[1]));
+   profileUtilityPicker.xySlider(fields,horizontal,()->origin.get()[2]);
+   profileUtilityPicker.xySlider(fields,axisDepth,()->origin.get()[3]);
+   final int[] previousSole={selectedSole};
+   solePicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+    public void onNothingSelected(android.widget.AdapterView<?> p){}
+    public void onItemSelected(android.widget.AdapterView<?> p,View v,int i,long id){
+     if(previousSole[0]==i)return;
+     double[] before=profileUtilityPicker.xyOrigin(currentGeometry,previousSole[0]-1),after=origin.get();
+     previousSole[0]=i;
+     try{
+      double x=before[0]+profileUtilityPicker.coordinate(horizontal),y=before[1]+profileUtilityPicker.coordinate(axisDepth);
+      horizontal.setText(profileUtilityPicker.cm(x-after[0]));
+      axisDepth.setText(profileUtilityPicker.cm(y-after[1]));
+     }catch(RuntimeException ignored){}
+    }
+   });
+   Runnable preview=()->{try{
+    if(chosen!=selectedSection[0]){fullCross.clearUtilityPreview();return;}
+    double x=origin.get()[0]+profileUtilityPicker.coordinate(horizontal),y=origin.get()[1]+profileUtilityPicker.coordinate(axisDepth);
+    if(!Double.isFinite(x)||!Double.isFinite(y))throw new IllegalArgumentException();
+    fullCross.setUtilityPreview(x,y,old.diameter);
+   }catch(RuntimeException ex){fullCross.clearUtilityPreview();}};
+   android.text.TextWatcher xyWatch=new android.text.TextWatcher(){
+    public void beforeTextChanged(CharSequence v,int st,int c,int af){}
+    public void onTextChanged(CharSequence v,int st,int before,int count){preview.run();}
+    public void afterTextChanged(android.text.Editable v){}
+   };
+   horizontal.addTextChangedListener(xyWatch);axisDepth.addTextChangedListener(xyWatch);
    minGap.setText(String.format(java.util.Locale.GERMANY,"%.3f",old.minGap));
    minCover.setText(String.format(java.util.Locale.GERMANY,"%.3f",old.minCover));
    android.widget.CheckBox fixed=new android.widget.CheckBox(this);fixed.setText("Position fixieren");fixed.setChecked(old.fixed);fields.addView(fixed);
    ScrollView scroll=WorkspaceStyle.scroll(this);scroll.addView(fields);
    android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle(old.name+" – Leitungslage").setView(scroll).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",null).create();
-   dialog.show();dialog.getButton(-1).setOnClickListener(v->{
+   dialog.setOnDismissListener(dismissed->fullCross.clearUtilityPreview());
+   dialog.show();preview.run();dialog.getButton(-1).setOnClickListener(v->{
     try{
      if(chosen!=selectedSection[0])throw new IllegalArgumentException("Abschnitt hat sich geändert.");
-     double offset=number(horizontal),axis=number(axisDepth),gap=number(minGap),cover=number(minCover);
+     double coordX=profileUtilityPicker.coordinate(horizontal),coordY=profileUtilityPicker.coordinate(axisDepth);
+     if(!Double.isFinite(coordX)||!Double.isFinite(coordY)||coordX<0||coordY<0||Math.abs(coordX*1000-Math.rint(coordX*1000))>1e-7||Math.abs(coordY*1000-Math.rint(coordY*1000))>1e-7)throw new IllegalArgumentException("Koordinaten in cm mit maximal einer Nachkommastelle eingeben.");
+     double offset=origin.get()[0]+coordX,axis=profileDepth-origin.get()[1]-coordY,gap=number(minGap),cover=number(minCover);
      double bed=profileDepth-axis-old.diameter/2;
      if(!Double.isFinite(axis)||axis<old.diameter/2||bed<0)throw new IllegalArgumentException("Verlegetiefe außerhalb des Profils.");
      if(old.fixed&&fixed.isChecked()&&(Math.abs(offset-old.offset)>0.00051||Math.abs(bed-old.bedding)>0.00051))throw new IllegalArgumentException("Position zuerst entsperren.");
@@ -2374,6 +2407,8 @@ public class MainActivity extends Activity {
        pipes.set(j,new PipeLayout.Pipe(p.name,x,p.diameter,p.wall,p.bedding+dy,p.minGap,cover,fixed.isChecked(),soleId,p.utilityId));
       }
      }else{
+     if(!fullCross.containsProfileCircle(offset,bed+old.diameter/2,old.diameter/2))throw new IllegalArgumentException("Leitung passt nicht in das Profil.");
+     for(int j=0;j<pipes.size();j++)if(j!=pipeIndex){PipeLayout.Pipe q=pipes.get(j);if(Math.hypot(q.offset-offset,q.centerHeight()-bed-old.diameter/2)<(q.diameter+old.diameter)/2-1e-9)throw new IllegalArgumentException("Leitung überschneidet eine vorhandene Leitung.");}
      pipes.set(pipeIndex,new PipeLayout.Pipe(old.name,offset,old.diameter,old.wall,bed,gap,cover,fixed.isChecked(),soleId,old.utilityId));
      }
      PipeLayoutStore store=profileStore(chosen);
