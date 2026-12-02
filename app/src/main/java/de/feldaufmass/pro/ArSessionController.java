@@ -61,14 +61,48 @@ final class ArSessionController implements AutoCloseable {
         if (frame.getCamera().getTrackingState()==TrackingState.STOPPED
                 && measure.hasObservations()) measure.trackingLost();
         if(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()==TrackingState.STOPPED&&measure.hasObservations())measure.trackingLost();
+        updateAnchorConsistency();
         return frame;
     }
     private ArRegistration registration;
     private Anchor workspaceAnchor;
     private Pose initialAnchorPose;
     private Pose lastWorkspaceCorrection;
-    boolean workspaceTrackingPaused(){return workspaceAnchor!=null&&workspaceAnchor.getTrackingState()!=TrackingState.TRACKING;}
+    private static final double ANCHOR_SPACING_M=2.0, ANCHOR_DISAGREEMENT_M=0.10;
+    private static final int MAX_CHECK_ANCHORS=12;
+    private static final class CheckAnchor {
+        final Anchor anchor; final Pose original;
+        CheckAnchor(Anchor anchor,Pose original){this.anchor=anchor;this.original=original;}
+    }
+    private final java.util.List<CheckAnchor> checkAnchors=new java.util.ArrayList<>();
+    private boolean anchorDisagreement;
+    boolean workspaceTrackingPaused(){return anchorDisagreement||(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()!=TrackingState.TRACKING);}
+    boolean anchorDisagreement(){return anchorDisagreement;}
+    private void updateAnchorConsistency(){
+        anchorDisagreement=false;
+        if(workspaceAnchor==null||workspaceAnchor.getTrackingState()!=TrackingState.TRACKING)return;
+        Pose correction=workspaceCorrection();
+        if(correction==null)return;
+        for(CheckAnchor check:checkAnchors){
+            if(check.anchor.getTrackingState()!=TrackingState.TRACKING)continue;
+            Pose expected=correction.compose(check.original),actual=check.anchor.getPose();
+            double dx=expected.tx()-actual.tx(),dy=expected.ty()-actual.ty(),dz=expected.tz()-actual.tz();
+            if(dx*dx+dy*dy+dz*dz>ANCHOR_DISAGREEMENT_M*ANCHOR_DISAGREEMENT_M){anchorDisagreement=true;break;}
+        }
+    }
+    private void addCheckAnchor(Pose hit){
+        if(workspaceAnchor==null||workspaceTrackingPaused()||registration!=null||checkAnchors.size()>=MAX_CHECK_ANCHORS)return;
+        Pose correction=workspaceCorrection();if(correction==null)return;
+        Pose original=correction.inverse().compose(Pose.makeTranslation(hit.tx(),hit.ty(),hit.tz()));
+        Pose previous=checkAnchors.isEmpty()?initialAnchorPose:checkAnchors.get(checkAnchors.size()-1).original;
+        if(previous==null)return;
+        double dx=original.tx()-previous.tx(),dy=original.ty()-previous.ty(),dz=original.tz()-previous.tz();
+        if(dx*dx+dy*dy+dz*dz<ANCHOR_SPACING_M*ANCHOR_SPACING_M)return;
+        try{checkAnchors.add(new CheckAnchor(session.createAnchor(Pose.makeTranslation(hit.tx(),hit.ty(),hit.tz())),original));}catch(RuntimeException ignored){/* primary anchor remains valid */}
+    }
     private void clearWorkspaceAnchor(){
+        for(CheckAnchor check:checkAnchors)check.anchor.detach();
+        checkAnchors.clear();anchorDisagreement=false;
         if(workspaceAnchor!=null)workspaceAnchor.detach();
         workspaceAnchor=null;initialAnchorPose=null;lastWorkspaceCorrection=null;
     }
@@ -106,6 +140,7 @@ final class ArSessionController implements AutoCloseable {
                 ensureWorkspaceAnchor(p);
                 if(workspaceAnchor==null||workspaceTrackingPaused())return null;
             }
+            if(createAnchor&&!measure.isInterrupted())addCheckAnchor(p);
             return new ArMeasure.Point(p.tx(),p.ty(),p.tz());
         }
         return null;
