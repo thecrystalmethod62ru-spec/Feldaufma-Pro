@@ -139,6 +139,12 @@ final class ArMeasure {
     private boolean heightFixEnabled;
     boolean heightFixEnabled(){return heightFixEnabled;}
     void setHeightFixEnabled(boolean enabled){heightFixEnabled=enabled;}
+    private boolean captureAtSole;
+    void setCaptureAtSole(boolean enabled){captureAtSole=enabled;}
+    private Point normalizeRouteHeight(Point p){
+        if(!captureAtSole)return p;
+        return new Point(p.x,p.y+nextRouteDepth,p.z,p.id,p.rawY,false);
+    }
     private Point routeHeight(Point p){return heightFixEnabled&&!points.isEmpty()?new Point(p.x,points.get(points.size()-1).y,p.z,p.id,p.rawY,true):p;}
     private double scale=1, controlMeasured=0, controlReference=0;
     double nextRouteWidth=Double.NaN;
@@ -235,7 +241,7 @@ final class ArMeasure {
         if(interrupted||index<0||type==PointType.HILFSPUNKT||type==null)return false;
         List<Point> target=listFor(type);
         if(targetIndex<0||targetIndex>target.size())return false;
-        helpers.remove(index);Point resolved=type==PointType.TRASSENPUNKT&&targetIndex==points.size()?routeHeight(point):point;target.add(targetIndex,resolved);String label=names.remove(point);if(label!=null)names.put(resolved,label);return true;
+        helpers.remove(index);Point resolved=type==PointType.TRASSENPUNKT?(targetIndex==points.size()?routeHeight(normalizeRouteHeight(point)):normalizeRouteHeight(point)):point;target.add(targetIndex,resolved);String label=names.remove(point);if(label!=null)names.put(resolved,label);return true;
     }
     boolean cancelCapturedPoint(Point point){
         if(helpers.isEmpty()||helpers.get(helpers.size()-1)!=point||past.isEmpty())return false;
@@ -265,7 +271,7 @@ final class ArMeasure {
     void add(Point point, boolean tracking) {
         if (!tracking || interrupted) throw new IllegalStateException("AR-Tracking unterbrochen");
         if (point == null) throw new IllegalArgumentException("Punkt fehlt");
-        checkpoint(); points.add(routeHeight(point));
+        checkpoint(); points.add(routeHeight(normalizeRouteHeight(point)));
     }
     void trackingLost() { interrupted=true; }
     boolean isInterrupted() { return interrupted; }
