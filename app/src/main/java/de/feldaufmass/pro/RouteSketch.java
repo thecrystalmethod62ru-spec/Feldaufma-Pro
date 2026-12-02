@@ -1264,6 +1264,20 @@ final class RouteSketch extends View {
      canvas.drawRoundRect(-6*density,-3*density,6*density,3*density,density,density,p);
      canvas.drawLine(-3*density,-3*density,-3*density,3*density,p);
      canvas.drawLine(3*density,-3*density,3*density,3*density,p);
+    }else if(part.contains("reduz")){
+     android.graphics.Path symbol=new android.graphics.Path();
+     symbol.moveTo(-5*density,-4*density);symbol.lineTo(5*density,-2*density);
+     symbol.lineTo(5*density,2*density);symbol.lineTo(-5*density,4*density);symbol.close();
+     canvas.drawPath(symbol,p);
+    }else if(part.contains("endkappe")||part.contains("endstopfen")){
+     canvas.drawLine(-5*density,0,0,0,p);
+     canvas.drawLine(0,-4*density,0,4*density,p);
+    }else if(part.contains("t-stück")||part.contains("t-stueck")){
+     canvas.drawLine(-5*density,0,5*density,0,p);
+     canvas.drawLine(0,0,0,-5*density,p);
+     canvas.drawCircle(0,0,2*density,p);
+    }else if(part.contains("bogen")){
+     canvas.drawArc(-5*density,-5*density,5*density,5*density,0,90,false,p);
     }else{
      canvas.drawRect(-5*density,-4*density,5*density,4*density,p);
      canvas.drawLine(-5*density,0,5*density,0,p);
