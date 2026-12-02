@@ -969,6 +969,27 @@ public final class ArMeasureActivity extends Activity {
     private void cancelCapturedPoint(ArMeasure.Point point){
         surface.queueEvent(()->{try{controller.measurement().cancelCapturedPoint(point);}finally{pointDecisionPending=false;}});
     }
+    private final ArConstructionState constructionState=new ArConstructionState();
+    private void constructionDialog(double start,double end,double total){
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
+        EditText from=new EditText(this),to=new EditText(this),height=new EditText(this);
+        String[] labels={"Von Station (m)","Bis Station (m)","Verfüllhöhe ab Sohle (m)"};
+        EditText[] fields={from,to,height};
+        for(int i=0;i<fields.length;i++){TextView label=new TextView(this);label.setText(labels[i]);panel.addView(label);fields[i].setInputType(8194);panel.addView(fields[i]);}
+        from.setText(String.format(Locale.GERMANY,"%.3f",start));to.setText(String.format(Locale.GERMANY,"%.3f",end));height.setText("0,40");
+        android.widget.Spinner states=new android.widget.Spinner(this);
+        states.setAdapter(new android.widget.ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Offen","Teilverfüllt","Geschlossen","Nicht erfasst"}));panel.addView(states);
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Bauzustand · Station").setView(panel).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
+            try{
+                double a=Double.parseDouble(from.getText().toString().replace(',','.')),b=Double.parseDouble(to.getText().toString().replace(',','.'));
+                ArConstructionState.State state=new ArConstructionState.State[]{ArConstructionState.State.OPEN,ArConstructionState.State.PARTIAL,ArConstructionState.State.CLOSED,ArConstructionState.State.UNKNOWN}[states.getSelectedItemPosition()];
+                double h=state==ArConstructionState.State.PARTIAL?Double.parseDouble(height.getText().toString().replace(',','.')):0;
+                constructionState.set(a,Math.min(b,total),state,h,total);
+                dialog.dismiss();markerOverlay.invalidate();
+            }catch(RuntimeException ex){to.setError("Gültigen Stationsbereich und Verfüllhöhe eingeben");}
+        }));dialog.show();
+    }
     private void selectRouteContext(float x,float y){
         if(!active||draftBlocked||pointDecisionPending||!showRoutePoints)return;
         float[] p=projected;
@@ -989,11 +1010,14 @@ public final class ArMeasureActivity extends Activity {
             ArMeasure m=controller.measurement();
             if(m.isInterrupted()||index+1>=m.points().size()||index>=segmentWidths.size()||index>=segmentDepths.size())return;
             double w=segmentWidths.get(index),h=segmentDepths.get(index);
+            double[] stations=new double[m.points().size()];
+            for(int k=1;k<stations.length;k++)stations[k]=stations[k-1]+m.points().get(k-1).horizontalTo(m.points().get(k))*m.scale();
             runOnUiThread(()->{
                 if(!active||isFinishing()||draftBlocked)return;
                 RadialMenu.showWithSymbol(markerOverlay,new android.graphics.PointF(x,y),"⊔",
                     new RadialMenu.Action("⊔","Querschnitt",()->editArSegmentDimensions(index,w,h)),
                     new RadialMenu.Action("↔","Maße",()->editArSegmentDimensions(index,w,h)),
+                    new RadialMenu.Action("▧","Bauzustand",()->constructionDialog(stations[index],stations[index+1],stations[stations.length-1])),
                     new RadialMenu.Action("×","Abbrechen",()->{}),
                     new RadialMenu.Action("◎","Punkt",()->selectMarker(x,y)));
             });
@@ -2185,7 +2209,7 @@ public final class ArMeasureActivity extends Activity {
                 background.draw(frame);
                 updateRenderQuality();
                 ArMeasure m=controller.measurement();
-                if(reset&&!pointDecisionPending){reset=false;segmentDepths.clear();routeDepth=0;segmentWidths.clear();routeWidth=Double.NaN;widthStep=0;widthFirst=null;diameterTarget=null;diameterFirst=null;rectangleSecond=null;rectangleMeasurement=false;objectDepthMeasurement=false;depthMeasurementDimensions=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
+                if(reset&&!pointDecisionPending){reset=false;constructionState.clear();segmentDepths.clear();routeDepth=0;segmentWidths.clear();routeWidth=Double.NaN;widthStep=0;widthFirst=null;diameterTarget=null;diameterFirst=null;rectangleSecond=null;rectangleMeasurement=false;objectDepthMeasurement=false;depthMeasurementDimensions=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
                 if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked&&!m.isInterrupted()){m.undo();while(segmentWidths.size()>Math.max(0,m.points().size()-1))segmentWidths.remove(segmentWidths.size()-1);}}
                 boolean hitFailed=false;
                 if(capture){capture=false;if(diameterTarget!=null&&!draftBlocked){
