@@ -8296,6 +8296,20 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        merged.vertices.add(vertex);
       }
       final java.util.ArrayList<org.json.JSONObject> extensionLines=new java.util.ArrayList<>();
+      if(extensionDraft!=null){
+       java.util.HashSet<String> existingLineIds=new java.util.HashSet<>();
+       for(int k=0;k<merged.arUtilitySketch.length();k++){
+        org.json.JSONObject line=merged.arUtilitySketch.optJSONObject(k);
+        if(line!=null&&!line.optString("id").isEmpty())existingLineIds.add(line.optString("id"));
+       }
+       for(ArMeasure.UtilityLine line:extensionDraft.utilities())
+        if(existingLineIds.contains(line.id))throw new IllegalArgumentException("AR-Leitung bereits vorhanden. Import abgebrochen.");
+       java.util.HashSet<String> existingFittingIds=new java.util.HashSet<>();
+       for(RouteSketch.SingleObject object:merged.singleObjects)
+        if(object.arFitting!=null&&!object.arFitting.optString("id").isEmpty())existingFittingIds.add(object.arFitting.optString("id"));
+       for(ArMeasure.UtilityFitting fitting:extensionDraft.fittings())
+        if(existingFittingIds.contains(fitting.id))throw new IllegalArgumentException("AR-Verbindung bereits vorhanden. Import abgebrochen.");
+      }
       final int oldObjects=merged.singleObjects.size();
       for(int k=0;k<extensionObjects.length;k+=3){
        double[] p=alignment.map(extensionObjects[k],extensionObjects[k+2]);
