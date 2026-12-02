@@ -1227,6 +1227,19 @@ public final class ArMeasureActivity extends Activity {
             });
         });
     }
+    private SteppedTrenchGeometry arSegmentGeometry(ArMeasure m,int index,double width,double depth){
+        String[] candidates={m.segmentProfile(index),getIntent().getStringExtra("ar_planning_profile")};
+        for(String raw:candidates){
+            if(raw==null)continue;
+            try{
+                org.json.JSONObject row=new org.json.JSONObject(raw);
+                if(!row.has(SteppedProfileCodec.KEY))row.put("width",width).put("depth",depth);
+                SteppedTrenchGeometry g=SteppedProfileCodec.read(row);
+                if(Math.abs(g.bottomWidth()-width)<1e-6&&Math.abs(g.maxDepth()-depth)<1e-6)return g;
+            }catch(Exception ignored){}
+        }
+        return new SteppedTrenchGeometry(java.util.Collections.singletonList(new SteppedTrenchGeometry.Sole(width,depth)),90,90);
+    }
     private java.util.List<ProfileUtility> segmentUtilities(ArMeasure m,int index){
         String raw=m.segmentProfile(index);if(raw==null)return profileUtilities;
         try{
@@ -2842,10 +2855,18 @@ public final class ArMeasureActivity extends Activity {
                             tubes.draw(controller.cameraPoint(start),controller.cameraPoint(end),utility.radius/m.scale(),utility.cable);
                         }
                         if(showDepth&&h>0){
-                            ArMeasure.Point[] top=new ArMeasure.Point[4],bottom=new ArMeasure.Point[4];
-                            for(int k=0;k<4;k++){top[k]=edges.get(edges.size()-4+k);bottom[k]=new ArMeasure.Point(top[k].x,top[k].y-h,top[k].z);}
-                            java.util.Collections.addAll(routeDepthFaces,bottom);
-                            if(arQuality()>0){for(int k=0;k<4;k++){int n=(k+1)%4;java.util.Collections.addAll(routeDepthFaces,top[k],top[n],bottom[n],bottom[k]);}}
+                            SteppedTrenchGeometry geometry=arSegmentGeometry(m,j-1,w,segmentDepths.get(j-1));
+                            java.util.List<double[]> outline=geometry.outline();
+                            for(int k=1;k<outline.size();k++){
+                                double[] p=outline.get(k-1),q=outline.get(k);
+                                if(arQuality()==0&&(Math.abs(p[1]-q[1])>1e-8||p[1]<=0))continue;
+                                double x0=2*(p[0]-geometry.bottomWidth()/2),x1=2*(q[0]-geometry.bottomWidth()/2);
+                                ArMeasure.Point a0=new ArMeasure.Point(a.x+nx[j-1]*x0/startBase,a.y-p[1]/m.scale(),a.z+nz[j-1]*x0/startBase);
+                                ArMeasure.Point b0=new ArMeasure.Point(b.x+nx[j]*x0/endBase,b.y-p[1]/m.scale(),b.z+nz[j]*x0/endBase);
+                                ArMeasure.Point b1=new ArMeasure.Point(b.x+nx[j]*x1/endBase,b.y-q[1]/m.scale(),b.z+nz[j]*x1/endBase);
+                                ArMeasure.Point a1=new ArMeasure.Point(a.x+nx[j-1]*x1/startBase,a.y-q[1]/m.scale(),a.z+nz[j-1]*x1/startBase);
+                                java.util.Collections.addAll(routeDepthFaces,a0,b0,b1,a1);
+                            }
                         }
                     }
                     if(drawUtilities)tubes.end();
