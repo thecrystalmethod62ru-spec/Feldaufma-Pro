@@ -167,7 +167,7 @@ public final class ArMeasureActivity extends Activity {
                     paint.setPathEffect(null);paint.setStyle(android.graphics.Paint.Style.FILL);
                 }
                 drawExtra(c,helperProjected,0xffeeb64e,"H",showHelpers);
-                drawExtra(c,objectProjected,0xffa99aff,"O",true);
+                drawExtra(c,objectProjected,0xffffb547,"O",true);
                 drawExtra(c,referenceProjected,0xff78dca0,"R",showReferences);
                 if(draftBlocked){
                     float[] v=registrationProjected;String[] names=registrationLabels;
