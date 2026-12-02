@@ -1580,7 +1580,8 @@ public final class ArMeasureActivity extends Activity {
             LinearLayout header=new LinearLayout(this);row.addView(header);
             TextView label=new TextView(this);label.setText(material+" (m)");header.addView(label,new LinearLayout.LayoutParams(0,-2,1));
             Button up=new Button(this),down=new Button(this);up.setText("↑");down.setText("↓");header.addView(up);header.addView(down);
-            EditText field=new EditText(this);field.setInputType(8194);field.setText(String.format(Locale.GERMANY,"%.3f",thickness));row.addView(field);fields.add(field);
+            EditText field=new EditText(this);field.setSingleLine(true);field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);field.setShowSoftInputOnFocus(true);field.setFocusableInTouchMode(true);field.setText(String.format(Locale.GERMANY,"%.3f",thickness));row.addView(field);fields.add(field);
+            field.setOnClickListener(v->{field.requestFocus();field.post(()->{android.view.inputmethod.InputMethodManager ime=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(ime!=null)ime.showSoftInput(field,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);});});
             android.widget.CheckBox auto=new android.widget.CheckBox(this);auto.setText("Automatische Resthöhe");row.addView(auto);automatic.add(auto);
             auto.setChecked(false);auto.setOnCheckedChangeListener((button,checked)->{
                 if(checked)for(android.widget.CheckBox other:automatic)if(other!=auto)other.setChecked(false);
@@ -1622,6 +1623,9 @@ public final class ArMeasureActivity extends Activity {
                 });dialog.dismiss();
             }catch(Exception ex){Toast.makeText(this,"Schichtdicken prüfen: Summe darf Grabentiefe nicht überschreiten.",Toast.LENGTH_LONG).show();}
         }));dialog.show();
+        // The scroll container may hide text editors from AlertDialog's input detection.
+        if(dialog.getWindow()!=null){dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM|android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
+
     }
     private org.json.JSONArray resizeArFill(java.util.List<ProfileFill> existing,double oldWidth,double newWidth,double newDepth)throws org.json.JSONException{
         java.util.List<ProfileFill> ordered=new java.util.ArrayList<>(existing);
