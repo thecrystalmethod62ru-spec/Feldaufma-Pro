@@ -1390,7 +1390,16 @@ final class RouteSketch extends View {
  }
  private void drawTrenchPlan(Canvas c,float density){
   JSONArray profiles=trenchProfiles();
-  Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setStrokeCap(Paint.Cap.ROUND);
+  Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);android.graphics.Path outline=new android.graphics.Path();
+  double geometryStation=0;
+  for(int j=1;j<vertices.size();j++){
+   Vertex va=vertices.get(j-1),vb=vertices.get(j);double len=vb.metres,w=trenchSectionWidth(profiles,geometryStation,len);float ax=left()+va.point.x*scale(),ay=top()+va.point.y*scale(),bx=left()+vb.point.x*scale(),by=top()+vb.point.y*scale();double px=Math.hypot(bx-ax,by-ay);boolean measured=Double.isFinite(len)&&len>0;
+   float sw=(float)(measured?px*w/len:24*density*w/0.4);if(!Float.isFinite(sw)||sw<=0)sw=24*density;sw=Math.max(2*density,Math.min(sw,Math.max(getWidth(),getHeight())*2f));
+   if(px>0.01){float nx=(float)((by-ay)/px*sw/2),ny=(float)((ax-bx)/px*sw/2);android.graphics.Path part=new android.graphics.Path();part.moveTo(ax+nx,ay+ny);part.lineTo(bx+nx,by+ny);part.lineTo(bx-nx,by-ny);part.lineTo(ax-nx,ay-ny);part.close();outline.op(part,android.graphics.Path.Op.UNION);
+    if(j>1){android.graphics.Path join=new android.graphics.Path();join.addCircle(ax,ay,sw/2,android.graphics.Path.Direction.CW);outline.op(join,android.graphics.Path.Op.UNION);}}
+   geometryStation=measured?geometryStation+len:Double.NaN;
+  }
+  p.setColor(0xff101b1e);p.setStyle(Paint.Style.FILL);c.drawPath(outline,p);p.setColor(0xff38c9c4);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.2f*density);c.drawPath(outline,p);p.setStyle(Paint.Style.FILL);
   double station=0;
   for(int i=1;i<vertices.size();i++){
    Vertex a=vertices.get(i-1),b=vertices.get(i);double len=b.metres,end=station+len,w=trenchSectionWidth(profiles,station,len);
@@ -1400,12 +1409,11 @@ final class RouteSketch extends View {
    if(!Float.isFinite(sw)||sw<=0)sw=24*density;
    sw=Math.max(2*density,Math.min(sw,Math.max(getWidth(),getHeight())*2f));
    float x1=left()+a.point.x*scale(),y1=top()+a.point.y*scale(),x2=left()+b.point.x*scale(),y2=top()+b.point.y*scale();
-   p.setColor(0xff00e5ee);p.setStrokeWidth(sw+1.6f*density);c.drawLine(x1,y1,x2,y2,p);
-   p.setColor(0xff493723);p.setStrokeWidth(sw);c.drawLine(x1,y1,x2,y2,p);
+
    if(pixels>1&&sw>=6*density){
     float nx=(float)((y2-y1)/pixels),ny=(float)((x1-x2)/pixels);
     Paint marks=new Paint(Paint.ANTI_ALIAS_FLAG);marks.setColor(0xff746451);marks.setStrokeWidth(density);
-    texturedBand(c,x1,y1,x2,y2,sw/2,density,"soil",i*137);
+
     if(layerVisible(LAYER_DIMENSIONS)&&pixels>80*density){
      float cx=x1+(x2-x1)*.28f,cy=y1+(y2-y1)*.28f,half=sw/2;
      marks.setColor(0xffa7c7c1);c.drawLine(cx-nx*half,cy-ny*half,cx+nx*half,cy+ny*half,marks);
