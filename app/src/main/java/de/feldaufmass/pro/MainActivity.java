@@ -2373,6 +2373,27 @@ public class MainActivity extends Activity {
      }
     }catch(org.json.JSONException ex){notice("Leitungsprofil konnte nicht übertragen werden.");return;}
     intent.putExtra("ar_profile_utilities",plannedUtilities.toString());
+    try{
+     double[] range=editableProfileRange(route,selectedSection[0]);
+     org.json.JSONArray profiles=profileStore(selectedSection[0]).sections();
+     org.json.JSONArray fill=new org.json.JSONArray();
+     for(int i=0;i<profiles.length();i++){
+      org.json.JSONObject row=profiles.getJSONObject(i);
+      if(range==null||Math.abs(row.getDouble("from")-range[0])>0.001||Math.abs(row.getDouble("to")-range[1])>0.001)continue;
+      SteppedTrenchGeometry geometry=SteppedProfileCodec.read(row);
+      for(int j=0;j<geometry.soles.size();j++){
+       SteppedTrenchGeometry.Sole sole=geometry.soles.get(j);
+       double bottom=geometry.maxDepth()-sole.depth;
+       for(FillLayerOrder.Layer layer:FillSectionCodec.readSole(row,sole.id)){
+        if(layer.thickness>0)fill.put(new org.json.JSONObject().put("material",layer.material).put("bottom",bottom).put("thickness",layer.thickness).put("left",geometry.soleStart(j)-geometry.bottomWidth()/2).put("width",sole.width));
+        bottom+=layer.thickness;
+       }
+      }
+      break;
+     }
+     intent.putExtra("ar_profile_fill",fill.toString());
+    }catch(Exception ex){notice("Verfüllung konnte nicht übertragen werden.");return;}
+
     if(selectedSection[0]<0)try{
      intent.putExtra("ar_planning_profile",profileStore(-1).sections().getJSONObject(0).toString());
     }catch(Exception ex){notice("Planungsprofil konnte nicht geladen werden.");return;}
