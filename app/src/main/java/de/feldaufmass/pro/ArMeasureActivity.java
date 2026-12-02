@@ -74,6 +74,7 @@ public final class ArMeasureActivity extends Activity {
 
     private volatile boolean showCutLayer=true;
     private volatile java.util.List<float[]> cutProjected=java.util.Collections.emptyList();
+    private volatile java.util.List<float[]> pavingProjected=java.util.Collections.emptyList();
     private volatile String widthReticleLabel="";
 
     private final java.util.ArrayList<Double> segmentDepths=new java.util.ArrayList<>();
@@ -226,12 +227,19 @@ public final class ArMeasureActivity extends Activity {
                         paint.setColor(teal);paint.setStrokeWidth(1.5f);paint.setStyle(android.graphics.Paint.Style.STROKE);c.drawPath(polygon,paint);
                     }
                 }
-                if(cutVisible()&&!draftBlocked)for(float[] face:cutProjected){
+                if(showCutLayer&&!draftBlocked)for(float[] face:cutProjected){
                     if(face.length<6)continue;
                     android.graphics.Path polygon=new android.graphics.Path();polygon.moveTo(face[0]*getWidth(),face[1]*getHeight());
                     for(int j=2;j<face.length;j+=2)polygon.lineTo(face[j]*getWidth(),face[j+1]*getHeight());polygon.close();
-                    paint.setStyle(android.graphics.Paint.Style.FILL);paint.setColor((cutColor()&0x00ffffff)|0x35000000);c.drawPath(polygon,paint);
-                    paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(dpAr(2));paint.setColor(cutColor());c.drawPath(polygon,paint);
+                    paint.setStyle(android.graphics.Paint.Style.FILL);paint.setColor((0xffffb547&0x00ffffff)|0x35000000);c.drawPath(polygon,paint);
+                    paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(dpAr(2));paint.setColor(0xffffb547);c.drawPath(polygon,paint);
+                }
+                if(showPavingLayer&&!draftBlocked)for(float[] face:pavingProjected){
+                    if(face.length<6)continue;
+                    android.graphics.Path polygon=new android.graphics.Path();polygon.moveTo(face[0]*getWidth(),face[1]*getHeight());
+                    for(int j=2;j<face.length;j+=2)polygon.lineTo(face[j]*getWidth(),face[j+1]*getHeight());polygon.close();
+                    paint.setStyle(android.graphics.Paint.Style.FILL);paint.setColor((0xffc3d7a1&0x00ffffff)|0x35000000);c.drawPath(polygon,paint);
+                    paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(dpAr(2));paint.setColor(0xffc3d7a1);c.drawPath(polygon,paint);
                 }
                 if(!draftBlocked)for(FillFace face:fillProjected){
                     if(face.surface?!showSurfaceLayer:!showFillLayer)continue;
@@ -2565,7 +2573,7 @@ public final class ArMeasureActivity extends Activity {
                 java.util.List<ArMeasure.Point> routeForDisplay=m.points();
                 java.util.ArrayList<ArMeasure.Point> edges=new java.util.ArrayList<>(),routeDepthFaces=new java.util.ArrayList<>();
                 java.util.List<FillFace> fillFaces=new java.util.ArrayList<>();
-                java.util.ArrayList<ArMeasure.Point> cutFaces=new java.util.ArrayList<>();
+                java.util.ArrayList<ArMeasure.Point> cutFaces=new java.util.ArrayList<>(),pavingFaces=new java.util.ArrayList<>();
                 if(!draftBlocked&&Double.isFinite(routeWidth)){
                     int count=routeForDisplay.size();
                     while(segmentWidths.size()>Math.max(0,count-1))segmentWidths.remove(segmentWidths.size()-1);
@@ -2611,14 +2619,17 @@ public final class ArMeasureActivity extends Activity {
                         edges.add(new ArMeasure.Point(b.x+nx[j]*f1,b.y,b.z+nz[j]*f1));
                         edges.add(new ArMeasure.Point(b.x-nx[j]*f1,b.y,b.z-nz[j]*f1));
                         edges.add(new ArMeasure.Point(a.x-nx[j-1]*f0,a.y,a.z-nz[j-1]*f0));
-                        if(cutVisible())for(int sign:new int[]{-1,1}){
+                        String segmentSurface=m.segmentSurface(j-1,pavingSurface?"Pflaster":"Asphalt");
+                        boolean segmentPaving="Pflaster".equals(segmentSurface);
+                        if((segmentPaving&&showPavingLayer)||("Asphalt".equals(segmentSurface)&&showCutLayer))for(int sign:new int[]{-1,1}){
+                            java.util.ArrayList<ArMeasure.Point> surfaceFaces=segmentPaving?pavingFaces:cutFaces;
                             double[] cut=m.segmentCut(j-1,cutLeft,cutRight);
                             double extra=sign<0?cut[0]:cut[1];if(extra<=0)continue;
                             double inner=w,outer=w+2*extra;
-                            cutFaces.add(new ArMeasure.Point(a.x+sign*nx[j-1]*inner/startBase,a.y,a.z+sign*nz[j-1]*inner/startBase));
-                            cutFaces.add(new ArMeasure.Point(b.x+sign*nx[j]*inner/endBase,b.y,b.z+sign*nz[j]*inner/endBase));
-                            cutFaces.add(new ArMeasure.Point(b.x+sign*nx[j]*outer/endBase,b.y,b.z+sign*nz[j]*outer/endBase));
-                            cutFaces.add(new ArMeasure.Point(a.x+sign*nx[j-1]*outer/startBase,a.y,a.z+sign*nz[j-1]*outer/startBase));
+                            surfaceFaces.add(new ArMeasure.Point(a.x+sign*nx[j-1]*inner/startBase,a.y,a.z+sign*nz[j-1]*inner/startBase));
+                            surfaceFaces.add(new ArMeasure.Point(b.x+sign*nx[j]*inner/endBase,b.y,b.z+sign*nz[j]*inner/endBase));
+                            surfaceFaces.add(new ArMeasure.Point(b.x+sign*nx[j]*outer/endBase,b.y,b.z+sign*nz[j]*outer/endBase));
+                            surfaceFaces.add(new ArMeasure.Point(a.x+sign*nx[j-1]*outer/startBase,a.y,a.z+sign*nz[j-1]*outer/startBase));
                         }
                         double h=segmentDepths.get(j-1)/m.scale();
                         double stationStart=station,stationEnd=station+a.horizontalTo(b)*m.scale();
@@ -2682,6 +2693,7 @@ public final class ArMeasureActivity extends Activity {
                 fillProjected=java.util.Collections.unmodifiableList(fillFaces);
                 corridorProjected=clipCorridor(frame,m,edges);
                 cutProjected=clipCorridor(frame,m,cutFaces);
+                pavingProjected=clipCorridor(frame,m,pavingFaces);
                 routeDepthProjected=clipCorridor(frame,m,routeDepthFaces);
                 java.util.ArrayList<ArMeasure.Point> depthEdges=new java.util.ArrayList<>();
                 if(showDepth&&!draftBlocked)for(ArMeasure.Point[] p:trenchSections){
