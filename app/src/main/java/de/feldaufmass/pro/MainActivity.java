@@ -320,11 +320,23 @@ public class MainActivity extends Activity {
    dialog.dismiss();launchCloud(uri);
   }));dialog.show();
  }
+ private Button globalSettingsButton(){
+  Button button=new Button(this);styleEditorButton(button,false);compactToolIcon(button,"","settings");button.setContentDescription("App-Einstellungen");button.setMinHeight(0);button.setMinimumHeight(0);button.setOnClickListener(v->showGlobalSettings());return button;
+ }
+ private void showGlobalSettings(){
+  new android.app.AlertDialog.Builder(this).setTitle("App-Einstellungen").setItems(new String[]{"Leistung & AR"},(d,w)->showPerformanceSettings()).setNegativeButton("Schließen",null).show();
+ }
+ private void showPerformanceSettings(){
+  android.content.SharedPreferences prefs=getSharedPreferences("app_settings",MODE_PRIVATE);
+  String[] modes={"Kompatibilität","Energiesparend","Standard","Detailreich"};
+  int selected=Math.max(0,Math.min(3,prefs.getInt("ar_quality",2)));
+  new android.app.AlertDialog.Builder(this).setTitle("Leistung & AR").setSingleChoiceItems(modes,selected,(d,w)->prefs.edit().putInt("ar_quality",w).apply()).setPositiveButton("Schließen",null).show();
+ }
  void showProjectStart(){
   LinearLayout start=page();start.setGravity(Gravity.TOP);start.setBackgroundColor(Color.BLACK);start.setPadding(dp(20),dp(16),dp(20),dp(12));setContentView(start);fitSystemPanels(start);
   ScrollView scroll=WorkspaceStyle.scroll(this);scroll.setFillViewport(true);start.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout content=page();content.setPadding(0,0,0,0);content.setBackgroundColor(Color.BLACK);scroll.addView(content);
-  TextView brand=sheetText("Feldaufmaß Pro",26,true);android.text.SpannableString brandText=new android.text.SpannableString("Feldaufmaß Pro");brandText.setSpan(new android.text.style.ForegroundColorSpan(0xff26d9d0),11,14,0);brand.setText(brandText);content.addView(brand);
+  TextView brand=sheetText("Feldaufmaß Pro",26,true);android.text.SpannableString brandText=new android.text.SpannableString("Feldaufmaß Pro");brandText.setSpan(new android.text.style.ForegroundColorSpan(0xff26d9d0),11,14,0);brand.setText(brandText);LinearLayout brandRow=new LinearLayout(this);brandRow.setGravity(Gravity.CENTER_VERTICAL);content.addView(brandRow);brandRow.addView(brand,new LinearLayout.LayoutParams(0,-2,1));brandRow.addView(globalSettingsButton(),new LinearLayout.LayoutParams(dp(48),dp(48)));
   TextView subtitle=sheetText("Tiefbau · Leitungsbau",14,false);subtitle.setTextColor(0xff9aabaa);content.addView(subtitle);
   View space=new View(this);content.addView(space,new LinearLayout.LayoutParams(-1,dp(12)));
   overviewAction(content,"Neues Projekt erstellen","objects",()->newProjectDialog());
@@ -5460,6 +5472,7 @@ public class MainActivity extends Activity {
  ImageButton assistant=new ImageButton(this);assistant.setImageResource(android.R.drawable.ic_btn_speak_now);assistant.setBackground(editorShape(0xff202827,12));assistant.setColorFilter(Color.WHITE);
  assistant.setContentDescription("Sprachassistent starten; lange drücken für Assistent");
  header.addView(assistant,new LinearLayout.LayoutParams(dp(48),dp(48)));
+ header.addView(globalSettingsButton(),new LinearLayout.LayoutParams(dp(48),dp(48)));
  assistant.setOnClickListener(v->startDictation());
  assistant.setOnLongClickListener(v->{showPage(voicePage);return true;});
  Button cloudButton=actionButtonSingle(dock,"Cloud",()->openCloud());compactToolIcon(cloudButton,"Cloud","cloud");android.graphics.drawable.Drawable cloudIcon=cloudButton.getCompoundDrawables()[1];cloudButton.setCompoundDrawables(cloudIcon,null,null,null);cloudButton.setCompoundDrawablePadding(dp(6));cloudButton.setMinHeight(dp(48));LinearLayout.LayoutParams cloudParams=new LinearLayout.LayoutParams(dp(96),dp(48));cloudParams.setMargins(0,0,dp(8),0);cloudButton.setLayoutParams(cloudParams);
