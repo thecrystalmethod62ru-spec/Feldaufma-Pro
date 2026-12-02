@@ -707,6 +707,7 @@ public final class ArMeasureActivity extends Activity {
     private final java.util.ArrayList<ArMeasure.Point[]> trenchSections=new java.util.ArrayList<>();
     private final java.util.ArrayList<ArMeasure.Point> guidedTrenchPoints=new java.util.ArrayList<>();
     private volatile int guidedTrenchStep=-1;
+    private long hitWarningUntil;
     private static final String[] TRENCH_STEPS={"Geländekante links","Geländekante rechts","Grabensohle links","Grabensohle rechts"};
     private void startGuidedTrench(){
         if(!active||draftBlocked){Toast.makeText(this,"Zuerst AR starten oder Entwurf registrieren.",Toast.LENGTH_LONG).show();return;}
@@ -1488,7 +1489,7 @@ public final class ArMeasureActivity extends Activity {
     private final class Renderer implements GLSurfaceView.Renderer {
         private final ArCameraBackground background=new ArCameraBackground();
         private int texture,width,height;
-        private long hitWarningUntil;
+
         private final float[] view=new float[16],projection=new float[16],vp=new float[16],world=new float[4],clip=new float[4];
         private String previous="";
         public void onSurfaceCreated(GL10 gl,EGLConfig config) { texture=background.create(); }
