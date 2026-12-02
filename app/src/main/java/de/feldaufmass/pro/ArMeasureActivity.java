@@ -61,6 +61,8 @@ public final class ArMeasureActivity extends Activity {
     private volatile String[] routeNames=new String[0],helperNames=new String[0],objectNames=new String[0],referenceNames=new String[0];
     private volatile boolean showReferences=true;
     private volatile boolean showRoutePoints=true;
+    private volatile double routeWidth=Double.NaN;
+    private volatile float[] corridorProjected=new float[0];
     private volatile String[] routeDistances=new String[0];
     private volatile String routeDirection="";
     private volatile float[] registrationProjected=new float[0];
@@ -114,6 +116,16 @@ public final class ArMeasureActivity extends Activity {
             private final android.graphics.Paint paint=new android.graphics.Paint(3);
             @Override protected void onDraw(android.graphics.Canvas c) {
                 float[] pts=showRoutePoints?projected:new float[0];
+                if(showRoutePoints&&!draftBlocked){
+                    float[] corridor=corridorProjected;
+                    for(int i=0;i+7<corridor.length;i+=8){
+                        boolean valid=true;for(int j=0;j<8;j++)valid&=Float.isFinite(corridor[i+j]);if(!valid)continue;
+                        android.graphics.Path polygon=new android.graphics.Path();polygon.moveTo(corridor[i]*getWidth(),corridor[i+1]*getHeight());
+                        for(int j=2;j<8;j+=2)polygon.lineTo(corridor[i+j]*getWidth(),corridor[i+j+1]*getHeight());polygon.close();
+                        paint.setColor(0x4032d8ca);paint.setStyle(android.graphics.Paint.Style.FILL);c.drawPath(polygon,paint);
+                        paint.setColor(teal);paint.setStrokeWidth(1.5f);paint.setStyle(android.graphics.Paint.Style.STROKE);c.drawPath(polygon,paint);
+                    }
+                }
                 paint.setColor(teal); paint.setStrokeWidth(2*getResources().getDisplayMetrics().density);
                 paint.setTextSize(13*getResources().getDisplayMetrics().scaledDensity);
                 for(int i=0;i<pts.length;i+=2){
@@ -263,7 +275,7 @@ public final class ArMeasureActivity extends Activity {
         root.addView(metrics);
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER);
         Button undoButton=arButton("↶\nZurück","Rückgängig",()->undo=true,false);
-        captureButton=arButton("+","Punkt setzen",()->{if(!pointDecisionPending)capture=true;},true);
+        captureButton=arButton("+","Punkt setzen",()->{if(!pointDecisionPending){if(!draftBlocked&&guidedTrenchStep<0&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&stakeTarget==null&&!Double.isFinite(routeWidth))routeWidthDialog(true);else capture=true;}},true);
         captureButton.setTextSize(34);
         android.graphics.drawable.GradientDrawable round=new android.graphics.drawable.GradientDrawable();round.setShape(android.graphics.drawable.GradientDrawable.OVAL);round.setColor(0xff102326);round.setStroke(dpAr(2),teal);
         captureButton.setBackground(round);
@@ -297,11 +309,20 @@ public final class ArMeasureActivity extends Activity {
     private void arMenu(String title,String[] names,Runnable... actions){
         new android.app.AlertDialog.Builder(this).setTitle(title).setItems(names,(d,w)->actions[w].run()).setNegativeButton("Schließen",null).show();
     }
+    private void routeWidthDialog(boolean start){
+        EditText input=new EditText(this);input.setSingleLine(true);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        input.setText(String.format(Locale.GERMANY,"%.2f",Double.isFinite(routeWidth)?routeWidth:0.40));
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Trassenbreite (m)").setMessage("Breite der Trasse für die AR-Darstellung eingeben.").setView(input).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
+            try{double value=Double.parseDouble(input.getText().toString().replace(',','.'));if(!Double.isFinite(value)||value<=0||value>100)throw new IllegalArgumentException();routeWidth=value;dialog.dismiss();if(start)capture=true;}
+            catch(Exception e){input.setError("Gültige Breite zwischen 0 und 100 m eingeben");}
+        }));dialog.show();
+    }
     private void contextMeasureInput(){
         if(draftBlocked){beginRegistration();return;}
         if(guidedTrenchStep>=0){showTrenchModeMenu();return;}
         if(activeUtilityId!=null||pendingFitting!=null||coverTarget!=null){utilityDialog();return;}
-        controlDialog();
+        arMenu("Maße",new String[]{"Trassenbreite eingeben","Kontrollmaß"},()->routeWidthDialog(false),()->controlDialog());
     }
     private void showModePicker(){
         String[] titles={"Trasse","Grabenprofil","Leitungen","Höhe","Fläche","Referenzpunkte","Absteckung"};
@@ -1613,7 +1634,7 @@ public final class ArMeasureActivity extends Activity {
                 Frame frame=controller.frame(texture,rotation,width,height);
                 background.draw(frame);
                 ArMeasure m=controller.measurement();
-                if(reset&&!pointDecisionPending){reset=false;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
+                if(reset&&!pointDecisionPending){reset=false;routeWidth=Double.NaN;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
                 if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked&&!m.isInterrupted())m.undo();}
                 boolean hitFailed=false;
                 if(capture){capture=false;if(draftBlocked){captureRegistration(frame,width,height);}else if(guidedTrenchStep>=0){captureGuidedTrench(frame,width,height,m);}else if(coverTarget!=null){
@@ -1665,6 +1686,20 @@ public final class ArMeasureActivity extends Activity {
                 }
                 projected=draftBlocked?new float[0]:project(frame,m,m.points());
                 java.util.List<ArMeasure.Point> routeForDisplay=m.points();
+                java.util.ArrayList<ArMeasure.Point> edges=new java.util.ArrayList<>();
+                if(!draftBlocked&&Double.isFinite(routeWidth)){
+                    double half=routeWidth/(2*m.scale());
+                    for(int j=1;j<routeForDisplay.size();j++){
+                        ArMeasure.Point a=routeForDisplay.get(j-1),b=routeForDisplay.get(j);
+                        double dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<0.0001)continue;
+                        double nx=-dz/len*half,nz=dx/len*half;
+                        edges.add(new ArMeasure.Point(a.x+nx,a.y,a.z+nz));
+                        edges.add(new ArMeasure.Point(b.x+nx,b.y,b.z+nz));
+                        edges.add(new ArMeasure.Point(b.x-nx,b.y,b.z-nz));
+                        edges.add(new ArMeasure.Point(a.x-nx,a.y,a.z-nz));
+                    }
+                }
+                corridorProjected=project(frame,m,edges);
                 String[] distances=new String[routeForDisplay.size()];
                 if(distances.length>0)distances[0]="";
                 for(int i=1;i<distances.length;i++)distances[i]=String.format(Locale.GERMANY,"%.2f m",routeForDisplay.get(i-1).horizontalTo(routeForDisplay.get(i))*m.scale());
