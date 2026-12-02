@@ -1187,9 +1187,36 @@ public final class ArMeasureActivity extends Activity {
             }).setNegativeButton("Abbrechen",null).show();
         }).setNegativeButton("Abbrechen",null).show();
     }
+    private volatile boolean snapUtilityToRoute=true;
+    // Snap only horizontally and only inside the measured corridor; retain observed elevation.
+    private boolean captureUtilityAlongRoute(Frame frame,ArMeasure m,String id,float x,float y){
+        if(!snapUtilityToRoute||m.points().size()<2)return controller.captureUtility(frame,x,y,id);
+        if(m.isInterrupted())return false;
+        ArMeasure.Point live=controller.observe(frame,x,y);
+        if(live==null)return false;
+        ArMeasure.Point hit=controller.projectPoint(live);
+        java.util.List<ArMeasure.Point> route=m.points();
+        double best=Double.POSITIVE_INFINITY,bx=hit.x,bz=hit.z;
+        for(int i=1;i<route.size();i++){
+            ArMeasure.Point a=route.get(i-1),b=route.get(i);
+            double dx=b.x-a.x,dz=b.z-a.z,n=dx*dx+dz*dz;
+            if(n<1e-10)continue;
+            double t=((hit.x-a.x)*dx+(hit.z-a.z)*dz)/n;
+            if(t<0||t>1)continue;
+            double px=a.x+t*dx,pz=a.z+t*dz,dist=Math.hypot(hit.x-px,hit.z-pz)*m.scale();
+            double corridor=i-1<segmentWidths.size()?segmentWidths.get(i-1):routeWidth;
+            if(Double.isFinite(corridor)&&dist<=corridor/2&&dist<best){best=dist;bx=px;bz=pz;}
+        }
+        if(!Double.isFinite(best)){
+            runOnUiThread(()->Toast.makeText(this,"Punkt außerhalb der Trasse – freie Verlegung wählen oder innerhalb der Trasse anvisieren.",Toast.LENGTH_SHORT).show());
+            return false;
+        }
+        return m.appendUtilityPoint(id,new ArMeasure.Point(bx,hit.y,bz));
+    }
     private void selectUtility(ArMeasure.UtilityLine line){
         new android.app.AlertDialog.Builder(this).setTitle(line.name)
-            .setItems(new String[]{"Weiter messen","Formstück / Verbindung setzen","Verbindungen anzeigen","Leitung löschen","Leitungsachse schätzen"},(d,w)->{
+            .setItems(new String[]{"Weiter messen","Formstück / Verbindung setzen","Verbindungen anzeigen","Leitung löschen","Leitungsachse schätzen","Verlegeart wählen"},(d,w)->{
+                if(w==5){new android.app.AlertDialog.Builder(this).setTitle("Verlegeart").setSingleChoiceItems(new String[]{"Innerhalb der Trasse (Achse)","Freie Verlegung"},snapUtilityToRoute?0:1,(choice,index)->{snapUtilityToRoute=index==0;activeUtilityId=line.id;pendingFitting=null;choice.dismiss();}).setNegativeButton("Abbrechen",null).show();return;}
                 if(w==4){showEstimatedPipeAxis(line);return;}
                 if(w==1){chooseFitting(line);return;}
                 if(w==2){showUtilityFittings(line);return;}
@@ -2027,7 +2054,7 @@ public final class ArMeasureActivity extends Activity {
                     PendingFitting f=pendingFitting;
                     if(controller.captureFitting(frame,width/2f,height/2f,f.lineId,f.key,f.label,f.depth)){pendingFitting=null;runOnUiThread(()->Toast.makeText(ArMeasureActivity.this,Double.isFinite(f.depth)?"Vermutete Verbindung gespeichert.":"Verbindung gemessen.",Toast.LENGTH_SHORT).show());}else hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
                 }else if(!pointDecisionPending&&activeUtilityId!=null){
-                    if(!controller.captureUtility(frame,width/2f,height/2f,activeUtilityId))hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
+                    if(!captureUtilityAlongRoute(frame,m,activeUtilityId,width/2f,height/2f))hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
                 }else if(!pointDecisionPending){
                     java.util.List<ArMeasure.Point> route=m.points();
                     hitFailed=!controller.capture(frame,width/2f,height/2f,true);
