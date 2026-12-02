@@ -58,6 +58,9 @@ public final class ArMeasureActivity extends Activity {
     private volatile double insertionTolerance=0.30;
     private volatile String[] routeNames=new String[0],helperNames=new String[0],objectNames=new String[0],referenceNames=new String[0];
     private volatile boolean showReferences=true;
+    private volatile boolean showRoutePoints=true;
+    private volatile String[] routeDistances=new String[0];
+    private volatile String routeDirection="";
     private volatile float[] registrationProjected=new float[0];
     private volatile String[] registrationLabels=new String[0];
     private volatile boolean showHelpers=true;
@@ -108,7 +111,7 @@ public final class ArMeasureActivity extends Activity {
         View reticle=new View(this) {
             private final android.graphics.Paint paint=new android.graphics.Paint(3);
             @Override protected void onDraw(android.graphics.Canvas c) {
-                float[] pts=projected;
+                float[] pts=showRoutePoints?projected:new float[0];
                 paint.setColor(teal); paint.setStrokeWidth(2*getResources().getDisplayMetrics().density);
                 paint.setTextSize(13*getResources().getDisplayMetrics().scaledDensity);
                 for(int i=0;i<pts.length;i+=2){
@@ -117,10 +120,21 @@ public final class ArMeasureActivity extends Activity {
                     if(i>=2&&Float.isFinite(pts[i-2])&&Float.isFinite(pts[i-1])){
                         paint.setStyle(android.graphics.Paint.Style.STROKE);
                         c.drawLine(pts[i-2]*getWidth(),pts[i-1]*getHeight(),px,py,paint);
+                        String[] distances=routeDistances;
+                        if(i/2<distances.length){
+                            paint.setStyle(android.graphics.Paint.Style.FILL);
+                            float mx=(pts[i-2]*getWidth()+px)/2,my=(pts[i-1]*getHeight()+py)/2;
+                            String label=distances[i/2];
+                            c.drawText(label,mx-paint.measureText(label)/2,my-12,paint);
+                        }
                     }
                     paint.setStyle(android.graphics.Paint.Style.FILL);
                     c.drawCircle(px,py,5*getResources().getDisplayMetrics().density,paint);
                     String[] labels=routeNames;c.drawText(i/2<labels.length?labels[i/2]:"P"+(i/2+1),px+8,py-8,paint);
+                }
+                if(showRoutePoints&&!draftBlocked&&!routeDirection.isEmpty()){
+                    paint.setStyle(android.graphics.Paint.Style.FILL);paint.setColor(teal);
+                    c.drawText(routeDirection,12*getResources().getDisplayMetrics().density,28*getResources().getDisplayMetrics().density,paint);
                 }
                 drawExtra(c,helperProjected,0xffeeb64e,"H",showHelpers);
                 drawExtra(c,objectProjected,0xffa99aff,"O",true);
@@ -295,8 +309,8 @@ public final class ArMeasureActivity extends Activity {
             ()->{if(!draftBlocked){showExistingUtilities=!showExistingUtilities;markerOverlay.invalidate();}else Toast.makeText(this,"Zuerst Referenzpunkte registrieren.",Toast.LENGTH_SHORT).show();},()->showInventoryArchive(),()->chooseStakeTarget(),()->showCoverHistory());
     }
     private void showArMore(){
-        arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Fortsetzen","Kontrollmaß","Toleranz","Messstatus","Schließen"},
-            ()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->finish());
+        arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Fortsetzen","Kontrollmaß","Toleranz",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","Schließen"},
+            ()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->finish());
     }
     private void newArDraft(){
         new android.app.AlertDialog.Builder(this).setTitle("Neues AR-Aufmaß?").setMessage("Der gespeicherte AR-Entwurf wird gelöscht. Die Projektzeichnung bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Neu",(d,w)->{if(draftStore.clear()){draftBlocked=false;lastSavedDraft="";reset=true;}else Toast.makeText(this,"Entwurf konnte nicht gelöscht werden.",Toast.LENGTH_LONG).show();}).show();
@@ -1593,6 +1607,19 @@ public final class ArMeasureActivity extends Activity {
                     registrationProjected=projectPoints(frame,m,registrationHits,true);
                 }
                 projected=draftBlocked?new float[0]:project(frame,m,m.points());
+                java.util.List<ArMeasure.Point> routeForDisplay=m.points();
+                String[] distances=new String[routeForDisplay.size()];
+                if(distances.length>0)distances[0]="";
+                for(int i=1;i<distances.length;i++)distances[i]=String.format(Locale.GERMANY,"%.2f m",routeForDisplay.get(i-1).horizontalTo(routeForDisplay.get(i))*m.scale());
+                routeDistances=distances;
+                routeDirection="";
+                if(!draftBlocked&&!m.isInterrupted()&&frame.getCamera().getTrackingState()==TrackingState.TRACKING&&projected.length>=2&&!Float.isFinite(projected[projected.length-2])){
+                    ArMeasure.Point last=controller.cameraPoint(routeForDisplay.get(routeForDisplay.size()-1));
+                    float[] local=frame.getCamera().getPose().inverse().transformPoint(new float[]{(float)last.x,(float)last.y,(float)last.z});
+                    double bearing=Math.toDegrees(Math.atan2(local[0],-local[2]));
+                    String arrow=Math.abs(bearing)>150?"↶ Umdrehen":bearing>12?"→ Rechts":bearing< -12?"← Links":local[1]>0?"↑ Oben":"↓ Unten";
+                    routeDirection="Letzter Punkt: "+arrow;
+                }
                 helperProjected=draftBlocked?new float[0]:project(frame,m,m.helpers());
                 objectProjected=draftBlocked?new float[0]:project(frame,m,m.objects());
                 referenceProjected=draftBlocked?new float[0]:project(frame,m,m.references());
