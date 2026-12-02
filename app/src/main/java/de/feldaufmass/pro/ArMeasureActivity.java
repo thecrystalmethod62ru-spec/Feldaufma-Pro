@@ -3338,7 +3338,7 @@ public final class ArMeasureActivity extends Activity {
                     for(int i=0;i<arTabs.size();i++){Button tab=arTabs.get(i);tab.setTextColor(i==selected?teal:0xffeeeeee);tab.invalidate();}
                 });}
                 if(accept&&!pointDecisionPending&&!draftBlocked){
-                    if(!controller.spatialReady()){accept=false;runOnUiThread(()->Toast.makeText(this,"Position noch nicht stabil – Aufmaß bleibt gespeichert.",Toast.LENGTH_SHORT).show());return;}
+                    if(!controller.spatialReady()){accept=false;runOnUiThread(()->Toast.makeText(ArMeasureActivity.this,"Position noch nicht stabil – Aufmaß bleibt gespeichert.",Toast.LENGTH_SHORT).show());return;}
                     accept=false;
                     if(!m.isInterrupted() && m.points().size()>=2 && m.horizontalLength()>0){
                         double[] xyz=new double[m.points().size()*3]; int i=0;
