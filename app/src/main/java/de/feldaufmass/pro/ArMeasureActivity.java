@@ -2108,10 +2108,13 @@ public final class ArMeasureActivity extends Activity {
                     if(dim.round){
                         dimensionLabels.add(String.format(java.util.Locale.GERMANY,showDepth?"Ø %.2f m · T %.2f m":"Ø %.2f m",dim.length,dim.depth));
                         double radius=dim.length/(2*m.scale());
-                        ArMeasure.Point[] ring=new ArMeasure.Point[32],base=new ArMeasure.Point[32];
-                        for(int j=0;j<32;j++){double a=2*Math.PI*j/32;double x=center.x+radius*Math.cos(a),z=center.z+radius*Math.sin(a);ring[j]=new ArMeasure.Point(x,center.y,z);base[j]=new ArMeasure.Point(x,center.y-dim.depth/m.scale(),z);}
-                        footprints.add(ring[0]);footprints.add(ring[8]);footprints.add(ring[16]);footprints.add(ring[24]);
-                        for(int j=0;j<32;j++){int k=(j+1)%32;roundEdges.add(ring[j]);roundEdges.add(ring[k]);if(showDepth&&dim.depth>0){faces.add(ring[j]);faces.add(ring[k]);faces.add(base[k]);faces.add(base[j]);}}
+                        int qualityLevel=arQuality();
+                        int segments=qualityLevel==0?8:qualityLevel==1?16:32;
+                        boolean drawSides=showDepth&&dim.depth>0&&qualityLevel>0;
+                        ArMeasure.Point[] ring=new ArMeasure.Point[segments],base=drawSides?new ArMeasure.Point[segments]:null;
+                        for(int j=0;j<segments;j++){double a=2*Math.PI*j/segments;double x=center.x+radius*Math.cos(a),z=center.z+radius*Math.sin(a);ring[j]=new ArMeasure.Point(x,center.y,z);if(drawSides)base[j]=new ArMeasure.Point(x,center.y-dim.depth/m.scale(),z);}
+                        footprints.add(ring[0]);footprints.add(ring[segments/4]);footprints.add(ring[segments/2]);footprints.add(ring[3*segments/4]);
+                        for(int j=0;j<segments;j++){int k=(j+1)%segments;roundEdges.add(ring[j]);roundEdges.add(ring[k]);if(drawSides){faces.add(ring[j]);faces.add(ring[k]);faces.add(base[k]);faces.add(base[j]);}}
                         continue;
                     }
                     dimensionLabels.add(String.format(java.util.Locale.GERMANY,showDepth?"%.2f × %.2f m · T %.2f m":"%.2f × %.2f m",dim.length,dim.width,dim.depth));
@@ -2123,7 +2126,7 @@ public final class ArMeasureActivity extends Activity {
                         top[j]=new ArMeasure.Point(x,center.y,z);bottom[j]=new ArMeasure.Point(x,center.y-dim.depth,z);footprints.add(top[j]);
                     }
                     if(showDepth&&dim.depth>0){
-                        for(int j=0;j<4;j++){int k=(j+1)%4;faces.add(top[j]);faces.add(top[k]);faces.add(bottom[k]);faces.add(bottom[j]);}
+                        if(arQuality()>0){for(int j=0;j<4;j++){int k=(j+1)%4;faces.add(top[j]);faces.add(top[k]);faces.add(bottom[k]);faces.add(bottom[j]);}}
                         java.util.Collections.addAll(faces,bottom);
                     }
                 }
