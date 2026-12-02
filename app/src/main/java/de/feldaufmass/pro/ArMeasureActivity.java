@@ -688,6 +688,7 @@ public final class ArMeasureActivity extends Activity {
         }));dialog.show();
     }
     private void routeDimensionsDialog(){
+        if(draftBlocked||pointDecisionPending)return;
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
         EditText breadth=new EditText(this),depth=new EditText(this);
         String[] labels={"Breite (m)","Tiefe (m)"};EditText[] fields={breadth,depth};
@@ -722,9 +723,19 @@ public final class ArMeasureActivity extends Activity {
         }
         android.widget.RadioGroup scope=new android.widget.RadioGroup(this);
         android.widget.RadioButton next=new android.widget.RadioButton(this),all=new android.widget.RadioButton(this);
-        next.setId(View.generateViewId());all.setId(View.generateViewId());next.setText("Nächster Abschnitt");all.setText("Gesamte Trasse");scope.addView(next);scope.addView(all);scope.check(next.getId());panel.addView(scope);
-        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Trassenmaße").setView(panel).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
-        dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
+        next.setId(View.generateViewId());all.setId(View.generateViewId());next.setText("Nächster Abschnitt");all.setText("Gesamte Trasse");next.setTextColor(teal);all.setTextColor(teal);scope.addView(next);scope.addView(all);scope.check(next.getId());panel.addView(scope);
+        panel.setBackgroundColor(0xff080b0c);
+        for(EditText field:fields){field.setTextColor(0xffeeeeee);field.setSingleLine(true);}
+        for(int i=0;i<panel.getChildCount();i++){View child=panel.getChildAt(i);if(child instanceof TextView&&!(child instanceof EditText))((TextView)child).setTextColor(0xffeeeeee);}
+        android.app.Dialog dialog=new android.app.Dialog(this);
+        LinearLayout sheet=new LinearLayout(this);sheet.setOrientation(LinearLayout.VERTICAL);sheet.setBackgroundColor(0xff080b0c);
+        TextView title=new TextView(this);title.setText("Grabenprofil · Schnell einstellen");title.setTextColor(teal);title.setTextSize(16);title.setPadding(dpAr(20),dpAr(10),dpAr(20),dpAr(4));sheet.addView(title);
+        android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);sheet.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout buttons=new LinearLayout(this);sheet.addView(buttons);
+        buttons.addView(arButton("Abbrechen","Änderungen verwerfen",()->dialog.dismiss(),false),new LinearLayout.LayoutParams(0,dpAr(48),1));
+        Button apply=arButton("Übernehmen","Grabenmaße übernehmen",()->{},true);buttons.addView(apply,new LinearLayout.LayoutParams(0,dpAr(48),1));
+        dialog.setContentView(sheet);
+        apply.setOnClickListener(v->{
             try{double w=Double.parseDouble(breadth.getText().toString().replace(',','.')),h=Double.parseDouble(depth.getText().toString().replace(',','.'));
                 if(!Double.isFinite(w)||!Double.isFinite(h)||w<=0||w>100||h<0||h>100)throw new IllegalArgumentException();
                 boolean whole=scope.getCheckedRadioButtonId()==all.getId();
@@ -733,7 +744,11 @@ public final class ArMeasureActivity extends Activity {
                     m.nextRouteWidth=w;m.nextRouteDepth=h;m.routeWidths.clear();m.routeWidths.addAll(segmentWidths);m.routeDepths.clear();m.routeDepths.addAll(segmentDepths);if(m.hasObservations())saveDraftIfChanged(m);
                 });dialog.dismiss();
             }catch(IllegalArgumentException ex){depth.setError("Gültige Maße eingeben");}
-        }));dialog.show();
+        });
+        dialog.show();
+        android.view.Window window=dialog.getWindow();
+        if(window!=null){window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.setGravity(Gravity.BOTTOM);window.setLayout(-1,Math.min(dpAr(480),(int)(getResources().getDisplayMetrics().heightPixels*.62f)));window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
+
     }
     private void contextMeasureInput(){
         if(draftBlocked){beginRegistration();return;}
