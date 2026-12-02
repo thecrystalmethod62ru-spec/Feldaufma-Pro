@@ -66,6 +66,8 @@ public final class ArMeasureActivity extends Activity {
     private volatile int widthStep=0;
     private ArMeasure.Point widthFirst;
     private volatile float[] corridorProjected=new float[0];
+    private volatile boolean showDepth=false;
+    private volatile float[] depthProjected=new float[0];
     private volatile String[] routeDistances=new String[0];
     private volatile String routeDirection="";
     private volatile float[] registrationProjected=new float[0];
@@ -152,6 +154,17 @@ public final class ArMeasureActivity extends Activity {
                 if(showRoutePoints&&!draftBlocked&&!routeDirection.isEmpty()){
                     paint.setStyle(android.graphics.Paint.Style.FILL);paint.setColor(teal);
                     c.drawText(routeDirection,12*getResources().getDisplayMetrics().density,28*getResources().getDisplayMetrics().density,paint);
+                }
+                if(showDepth&&!draftBlocked){
+                    float[] dp=depthProjected;
+                    paint.setColor(teal);paint.setStyle(android.graphics.Paint.Style.STROKE);
+                    paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{6,4},0));
+                    for(int i=0;i+7<dp.length;i+=8){
+                        boolean valid=true;for(int j=0;j<8;j++)valid&=Float.isFinite(dp[i+j]);if(!valid)continue;
+                        android.graphics.Path p=new android.graphics.Path();p.moveTo(dp[i]*getWidth(),dp[i+1]*getHeight());
+                        for(int j=2;j<8;j+=2)p.lineTo(dp[i+j]*getWidth(),dp[i+j+1]*getHeight());p.close();c.drawPath(p,paint);
+                    }
+                    paint.setPathEffect(null);paint.setStyle(android.graphics.Paint.Style.FILL);
                 }
                 drawExtra(c,helperProjected,0xffeeb64e,"H",showHelpers);
                 drawExtra(c,objectProjected,0xffa99aff,"O",true);
@@ -267,6 +280,10 @@ public final class ArMeasureActivity extends Activity {
         modePicker=arButton("Trasse messen ▾","Messmodus auswählen",()->showModePicker(),true);
         FrameLayout.LayoutParams modeParams=new FrameLayout.LayoutParams(dpAr(166),dpAr(44),Gravity.TOP|Gravity.START);
         modeParams.setMargins(dpAr(8),dpAr(8),0,0);preview.addView(modePicker,modeParams);
+        Button depthButton=arButton("Tiefe: Aus","Tiefenanzeige umschalten",()->{showDepth=!showDepth;markerOverlay.invalidate();},false);
+        depthButton.setOnClickListener(v->{showDepth=!showDepth;depthButton.setText(showDepth?"Tiefe: Ein":"Tiefe: Aus");markerOverlay.invalidate();});
+        FrameLayout.LayoutParams depthParams=new FrameLayout.LayoutParams(dpAr(108),dpAr(44),Gravity.TOP|Gravity.END);
+        depthParams.setMargins(0,dpAr(8),dpAr(8),0);preview.addView(depthButton,depthParams);
         pointListButton=arButton("Punkte: 0 · Liste","Punkteliste öffnen",()->showRoutePointList(),true);
         FrameLayout.LayoutParams listParams=new FrameLayout.LayoutParams(dpAr(150),dpAr(44),Gravity.BOTTOM|Gravity.START);
         listParams.setMargins(dpAr(8),0,0,dpAr(8));preview.addView(pointListButton,listParams);
@@ -1757,6 +1774,12 @@ public final class ArMeasureActivity extends Activity {
                     }
                 }
                 corridorProjected=projectPoints(frame,m,edges,false,true);
+                java.util.ArrayList<ArMeasure.Point> depthEdges=new java.util.ArrayList<>();
+                if(showDepth&&!draftBlocked)for(ArMeasure.Point[] p:trenchSections){
+                    boolean valid=true;for(ArMeasure.Point q:p)if(!containsPoint(m,q))valid=false;
+                    if(valid){depthEdges.add(p[0]);depthEdges.add(p[1]);depthEdges.add(p[3]);depthEdges.add(p[2]);}
+                }
+                depthProjected=projectPoints(frame,m,depthEdges,false,true);
                 String[] distances=new String[routeForDisplay.size()];
                 if(distances.length>0)distances[0]="";
                 for(int i=1;i<distances.length;i++)distances[i]=String.format(Locale.GERMANY,"%.2f m",routeForDisplay.get(i-1).horizontalTo(routeForDisplay.get(i))*m.scale());
