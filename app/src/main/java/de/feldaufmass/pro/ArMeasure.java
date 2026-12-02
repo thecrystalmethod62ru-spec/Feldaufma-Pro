@@ -7,15 +7,18 @@ import java.util.List;
 /** Local AR coordinates in metres, Y up. Measurements are provisional. */
 final class ArMeasure {
     static final class Point {
-        final double x, y, z;
+        final double x, y, z, rawY;
+        final boolean heightFixed;
         final String id;
         Point(double x, double y, double z) { this(x,y,z,java.util.UUID.randomUUID().toString()); }
-        Point(double x,double y,double z,String id){
+        Point(double x,double y,double z,String id){this(x,y,z,id,y,false);}
+        Point(double x,double y,double z,String id,double rawY,boolean heightFixed){
             if(id==null||id.isEmpty())throw new IllegalArgumentException("Punkt-ID fehlt");
             this.id=id;
             if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z))
                 throw new IllegalArgumentException("Ungültiger AR-Punkt");
-            this.x=x; this.y=y; this.z=z;
+            if(!Double.isFinite(rawY))throw new IllegalArgumentException("Ungültige AR-Höhe");
+            this.x=x; this.y=y; this.z=z; this.rawY=rawY; this.heightFixed=heightFixed;
         }
         double horizontalTo(Point p) { return Math.hypot(p.x-x,p.z-z); }
         double spatialTo(Point p) { return Math.hypot(horizontalTo(p),p.y-y); }
@@ -118,6 +121,10 @@ final class ArMeasure {
     }
     private final List<Point> points = new ArrayList<>();
     private boolean interrupted;
+    private boolean heightFixEnabled;
+    boolean heightFixEnabled(){return heightFixEnabled;}
+    void setHeightFixEnabled(boolean enabled){heightFixEnabled=enabled;}
+    private Point routeHeight(Point p){return heightFixEnabled&&!points.isEmpty()?new Point(p.x,points.get(points.size()-1).y,p.z,p.id,p.rawY,true):p;}
     private double scale=1, controlMeasured=0, controlReference=0;
     double nextRouteWidth=Double.NaN;
     double nextRouteDepth=0;
@@ -202,7 +209,7 @@ final class ArMeasure {
         if(interrupted||index<0||type==PointType.HILFSPUNKT||type==null)return false;
         List<Point> target=listFor(type);
         if(targetIndex<0||targetIndex>target.size())return false;
-        helpers.remove(index);target.add(targetIndex,point);return true;
+        helpers.remove(index);Point resolved=type==PointType.TRASSENPUNKT&&targetIndex==points.size()?routeHeight(point):point;target.add(targetIndex,resolved);String label=names.remove(point);if(label!=null)names.put(resolved,label);return true;
     }
     boolean cancelCapturedPoint(Point point){
         if(helpers.isEmpty()||helpers.get(helpers.size()-1)!=point||past.isEmpty())return false;
@@ -232,13 +239,13 @@ final class ArMeasure {
     void add(Point point, boolean tracking) {
         if (!tracking || interrupted) throw new IllegalStateException("AR-Tracking unterbrochen");
         if (point == null) throw new IllegalArgumentException("Punkt fehlt");
-        checkpoint(); points.add(point);
+        checkpoint(); points.add(routeHeight(point));
     }
     void trackingLost() { interrupted=true; }
     boolean isInterrupted() { return interrupted; }
     /** Only the session controller may call this after validated registration. */
     void registrationConfirmed(){interrupted=false;past.clear();future.clear();}
-    void reset() { objectDimensions.clear();nextRouteWidth=Double.NaN;routeWidths.clear();nextRouteDepth=0;routeDepths.clear();points.clear(); helpers.clear(); objects.clear(); references.clear(); utilities.clear(); fittings.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
+    void reset() { heightFixEnabled=false;objectDimensions.clear();nextRouteWidth=Double.NaN;routeWidths.clear();nextRouteDepth=0;routeDepths.clear();points.clear(); helpers.clear(); objects.clear(); references.clear(); utilities.clear(); fittings.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
     boolean undo() {
         if (past.isEmpty()) return false;
         future.push(new Snapshot()); past.pop().restore(); return true;
@@ -265,7 +272,7 @@ final class ArMeasure {
             org.json.JSONArray rows=new org.json.JSONArray();
             for(Point p:listFor(type)){
                 org.json.JSONObject row=new org.json.JSONObject();
-                row.put("id",p.id);row.put("x",p.x);row.put("y",p.y);row.put("z",p.z);
+                row.put("id",p.id);row.put("x",p.x);row.put("y",p.y);row.put("z",p.z);row.put("rawY",p.rawY);row.put("heightFixed",p.heightFixed);
                 if(names.containsKey(p))row.put("name",names.get(p));
                 ObjectDimensions dim=objects.contains(p)?objectDimensions.get(p.id):null;
                 if(dim!=null)row.put("dimensions",new org.json.JSONObject().put("length",dim.length).put("width",dim.width).put("depth",dim.depth).put("rotation",dim.rotation).put("round",dim.round));
@@ -300,7 +307,7 @@ final class ArMeasure {
             if(rows==null)continue;
             for(int i=0;i<rows.length();i++){
                 org.json.JSONObject row=rows.getJSONObject(i);
-                Point p=new Point(row.getDouble("x"),row.getDouble("y"),row.getDouble("z"),row.optString("id",java.util.UUID.randomUUID().toString()));
+                Point p=new Point(row.getDouble("x"),row.getDouble("y"),row.getDouble("z"),row.optString("id",java.util.UUID.randomUUID().toString()),row.optDouble("rawY",row.getDouble("y")),row.optBoolean("heightFixed",false));
                 parsed.listFor(type).add(p);
                 String name=row.optString("name","");
                 if(!name.isEmpty())parsed.names.put(p,name);
