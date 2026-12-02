@@ -64,6 +64,7 @@ final class ArSessionController implements AutoCloseable {
         session.setCameraTextureName(texture);
         session.setDisplayGeometry(rotation,width,height);
         Frame frame = session.update();
+        latestTrackingCameraPose=frame.getCamera().getTrackingState()==TrackingState.TRACKING?frame.getCamera().getPose():null;
         // An empty measurement must not be held hostage by a stale anchor.
         // Keep registered frames and any real observations intact.
         if(!measure.hasObservations()&&registration==null&&!measure.isInterrupted()
@@ -368,6 +369,7 @@ final class ArSessionController implements AutoCloseable {
         clearWorkspaceAnchor();registration=next;measure.registrationConfirmed();recovering=false;recoveredSince=0;recoveryBaseline=null;
         return true;
     }
+    private Pose latestTrackingCameraPose;
     private HostCloudAnchorFuture cloudHostFuture;
     private long cloudHostGeneration;
     void cancelCloudHost(){
@@ -377,6 +379,10 @@ final class ArSessionController implements AutoCloseable {
     interface CloudHostResult { void complete(String id, Pose originalPose, Anchor.CloudAnchorState state); }
     boolean hostWorkspaceAnchor(CloudHostResult callback){
         if(cloudHostFuture!=null||callback==null||session==null||!resumed||!spatialReady()||registration!=null||workspaceAnchor==null||initialAnchorPose==null||!measure.hasObservations())return false;
+        if(latestTrackingCameraPose==null)return false;
+        try{
+            if(session.estimateFeatureMapQualityForHosting(latestTrackingCameraPose)!=Session.FeatureMapQuality.GOOD)return false;
+        }catch(RuntimeException e){return false;}
         final Pose original=initialAnchorPose;
         final Anchor anchor=workspaceAnchor;
         try{
