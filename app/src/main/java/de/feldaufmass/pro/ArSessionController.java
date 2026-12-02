@@ -63,6 +63,27 @@ final class ArSessionController implements AutoCloseable {
         return frame;
     }
     private ArRegistration registration;
+    private Anchor workspaceAnchor;
+    private Pose initialAnchorPose;
+    private void clearWorkspaceAnchor(){
+        if(workspaceAnchor!=null)workspaceAnchor.detach();
+        workspaceAnchor=null;initialAnchorPose=null;
+    }
+    private void ensureWorkspaceAnchor(Pose pose){
+        if(workspaceAnchor==null&&registration==null){
+            try{workspaceAnchor=session.createAnchor(Pose.makeTranslation(pose.tx(),pose.ty(),pose.tz()));initialAnchorPose=workspaceAnchor.getPose();}
+            catch(RuntimeException ignored){clearWorkspaceAnchor();}
+        }
+    }
+    private ArMeasure.Point transformPoint(Pose transform,ArMeasure.Point p){
+        float[] v=transform.transformPoint(new float[]{(float)p.x,(float)p.y,(float)p.z});
+        return new ArMeasure.Point(v[0],v[1],v[2]);
+    }
+    private Pose workspaceCorrection(){
+        if(workspaceAnchor==null||initialAnchorPose==null)return null;
+        return workspaceAnchor.getPose().compose(initialAnchorPose.inverse());
+    }
+
     /** Capture control observations without mutating saved project geometry. */
     ArMeasure.Point observe(Frame frame,float x,float y) {
         if (!resumed || frame.getCamera().getTrackingState()!=TrackingState.TRACKING) return null;
@@ -72,6 +93,7 @@ final class ArSessionController implements AutoCloseable {
             if (t instanceof Plane && !((Plane)t).isPoseInPolygon(hit.getHitPose())) continue;
             if (!(t instanceof Plane) && !(t instanceof DepthPoint)) continue;
             Pose p=hit.getHitPose();
+            if(!measure.hasObservations()&&!measure.isInterrupted())ensureWorkspaceAnchor(p);
             return new ArMeasure.Point(p.tx(),p.ty(),p.tz());
         }
         return null;
@@ -81,28 +103,34 @@ final class ArSessionController implements AutoCloseable {
         if(measure.isInterrupted())return false;
         ArMeasure.Point point=observe(frame,x,y);
         if(point==null)return false;
-        if(registration!=null)point=registration.map(point);
+        point=projectPoint(point);
         if(helper)measure.addHelper(point,true);else measure.add(point,true);
         return true;
     }
     boolean captureUtility(Frame frame,float x,float y,String id){
         if(measure.isInterrupted())return false;
         ArMeasure.Point point=observe(frame,x,y);if(point==null)return false;
-        if(registration!=null)point=registration.map(point);
+        point=projectPoint(point);
         return measure.appendUtilityPoint(id,point);
     }
     boolean captureFitting(Frame frame,float x,float y,String lineId,String key,String label,double depth){
         if(measure.isInterrupted()||measure.utilities().stream().noneMatch(l->l.id.equals(lineId)))return false;
         ArMeasure.Point point=observe(frame,x,y);if(point==null)return false;
-        if(registration!=null)point=registration.map(point);
+        point=projectPoint(point);
         if(Double.isFinite(depth)){
             if(depth<=0)return false;
             measure.addFitting(lineId,key,label,ArMeasure.LocationQuality.VERMUTET,new ArMeasure.Point(point.x,point.y-depth,point.z),String.format(java.util.Locale.GERMANY,"AR-Geländeoberfläche; geschätzte Tiefe %.3f m",depth));
         }else measure.addFitting(lineId,key,label,ArMeasure.LocationQuality.GEMESSEN,point,"AR-Sichtmessung (Oberfläche)");return true;
     }
-    ArMeasure.Point projectPoint(ArMeasure.Point live){return registration==null?live:registration.map(live);}
+    ArMeasure.Point projectPoint(ArMeasure.Point live){
+        if(registration!=null)return registration.map(live);
+        Pose correction=workspaceCorrection();
+        return correction==null?live:transformPoint(correction.inverse(),live);
+    }
     ArMeasure.Point cameraPoint(ArMeasure.Point saved){
-        return registration==null?saved:registration.inverse(saved);
+        if(registration!=null)return registration.inverse(saved);
+        Pose correction=workspaceCorrection();
+        return correction==null?saved:transformPoint(correction,saved);
     }
     boolean restoreRegistered(ArMeasure saved,ArMeasure.Point[] reference,ArMeasure.Point[] observed,double tolerance) throws org.json.JSONException {
         if(!resumed||saved==null||!saved.hasObservations()||!saved.isInterrupted()||reference==null||reference.length<3)return false;
@@ -121,14 +149,14 @@ final class ArSessionController implements AutoCloseable {
         ArRegistration next=ArRegistration.fit(reference,observed);
         if(!next.within(tolerance))return false;
         measure.restoreDraft(saved.draft());
-        registration=next;measure.registrationConfirmed();
+        clearWorkspaceAnchor();registration=next;measure.registrationConfirmed();
         return true;
     }
-    void resetMeasurement(){registration=null;measure.reset();}
+    void resetMeasurement(){clearWorkspaceAnchor();registration=null;measure.reset();}
     ArMeasure measurement() { return measure; }
     @Override public void close() {
         pause();
-        if (session!=null) { session.close(); session=null; }
         resetMeasurement();
+        if (session!=null) { session.close(); session=null; }
     }
 }
