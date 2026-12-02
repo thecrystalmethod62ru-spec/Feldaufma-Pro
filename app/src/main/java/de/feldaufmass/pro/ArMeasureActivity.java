@@ -48,7 +48,7 @@ public final class ArMeasureActivity extends Activity {
         FittingOverlay(ArMeasure.UtilityFitting fitting,float[] point){this.fitting=fitting;this.point=point;}
     }
     private volatile java.util.List<FittingOverlay> fittingOverlays=java.util.Collections.emptyList();
-    private ArMeasure savedForRegistration;
+    private volatile ArMeasure savedForRegistration;
     private final java.util.ArrayList<ArMeasure.Point> registrationRefs=new java.util.ArrayList<>(), registrationHits=new java.util.ArrayList<>();
     private volatile ArMeasure.Point requestedReference;
     private volatile boolean registrationPending;
@@ -99,6 +99,7 @@ public final class ArMeasureActivity extends Activity {
         draftStore=new ArDraftStore(this,projectId);
         if(state!=null)pendingPhotoId=state.getString("pendingReferencePhoto");
         draftBlocked=draftStore.exists();
+        if(draftBlocked)try{savedForRegistration=draftStore.load();}catch(Exception e){registrationMessage="Entwurf nicht lesbar – Daten bleiben geschützt";}
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(0xff080b0c);
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
@@ -2021,17 +2022,18 @@ public final class ArMeasureActivity extends Activity {
                 if(!draftBlocked&&guidedTrenchStep>=0&&guidedTrenchStep<4)message="Grabenprofil "+(guidedTrenchStep+1)+"/4: "+TRENCH_STEPS[guidedTrenchStep]+" anvisieren und + drücken | "+quality;
                 if(diameterTarget!=null&&!draftBlocked)message=objectDepthMeasurement?(diameterFirst==null?"Tiefe 1/2: Oberkante anvisieren":"Tiefe 2/2: Boden anvisieren"):rectangleMeasurement?(diameterFirst==null?"Objekt 1/3: erste Ecke":rectangleSecond==null?"Objekt 2/3: zweite Ecke":"Objekt 3/3: benachbarte dritte Ecke"):(diameterFirst==null?"Durchmesser 1/2: ersten Rand anvisieren":"Durchmesser 2/2: gegenüberliegenden Rand anvisieren");
                 else if(widthStep>0&&!draftBlocked)message=widthStep==1?"Breite 1/2: linken Grabenrand anvisieren":"Breite 2/2: rechten Grabenrand anvisieren";
-                final String displayMessage=message;
+                final String displayMessage=draftBlocked&&savedForRegistration!=null?"Entwurf gespeichert · "+message:message;
                 String mode=draftBlocked?"Registrierung":guidedTrenchStep>=0?"Grabenprofil":coverTarget!=null?"Überdeckung":pendingFitting!=null?"Formstück":activeUtilityId!=null?"Leitung":stakeTarget!=null?"Absteckung":"Trasse";
-                java.util.List<ArMeasure.Point> metricPoints=m.points();
-                double total=m.correctedHorizontalLength();
+                ArMeasure metricModel=draftBlocked&&savedForRegistration!=null?savedForRegistration:m;
+                java.util.List<ArMeasure.Point> metricPoints=metricModel.points();
+                double total=metricModel.correctedHorizontalLength();
                 if(activeUtilityId!=null)for(ArMeasure.UtilityLine line:m.utilities())if(line.id.equals(activeUtilityId)){metricPoints=line.vertices;total=line.spatialLength(m.scale());break;}
-                boolean metricValid=!draftBlocked&&!m.isInterrupted()&&frame.getCamera().getTrackingState()==TrackingState.TRACKING;
+                boolean metricValid=(draftBlocked&&savedForRegistration!=null)||(!draftBlocked&&!m.isInterrupted()&&frame.getCamera().getTrackingState()==TrackingState.TRACKING);
                 String totalText=metricValid?String.format(Locale.GERMANY,"%.2f m",total):"—";
                 String lastText="—";
                 if(metricValid&&metricPoints.size()>=2){
                     ArMeasure.Point a=metricPoints.get(metricPoints.size()-2),b=metricPoints.get(metricPoints.size()-1);
-                    double d=a.horizontalTo(b)*m.scale();
+                    double d=a.horizontalTo(b)*metricModel.scale();
                     if(activeUtilityId!=null)d=Math.hypot(d,a.y-b.y);
                     lastText=String.format(Locale.GERMANY,"%.2f m",d);
                 }
@@ -2041,7 +2043,7 @@ public final class ArMeasureActivity extends Activity {
                 String signature=message+"|"+mode+"|"+totalText+"|"+lastText;
                 if(!signature.equals(previous)){previous=signature;runOnUiThread(()->{
                     status.setText(displayMessage);modeLabel.setText(activeMode);lengthLabel.setText(activeTotal);segmentLabel.setText(activeLast);
-                    modePicker.setText(("Trasse".equals(activeMode)?"Trasse messen":activeMode)+" ▾");pointListButton.setText("Punkte: "+pointCount+" · Liste");
+                    modePicker.setText(("Trasse".equals(activeMode)?"Trasse messen":activeMode)+" ▾");pointListButton.setText((draftBlocked?"Gespeichert: ":"Punkte: ")+pointCount+" · Liste");
                     captureLabel.setText(captureHint);captureButton.setContentDescription(captureHint);
                     measureInputButton.setText("Registrierung".equals(activeMode)?"◎\nReferenz":"Grabenprofil".equals(activeMode)?"⊔\nGrabenprofil":"Leitung".equals(activeMode)||"Formstück".equals(activeMode)||"Überdeckung".equals(activeMode)?"═\nLeitung":"✎\nKontrollmaß");
                     int selected="Registrierung".equals(activeMode)?2:"Leitung".equals(activeMode)||"Formstück".equals(activeMode)?1:"Überdeckung".equals(activeMode)||"Absteckung".equals(activeMode)?3:0;
