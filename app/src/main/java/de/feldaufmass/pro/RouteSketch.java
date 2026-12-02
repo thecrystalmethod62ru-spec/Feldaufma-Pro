@@ -1255,8 +1255,20 @@ final class RouteSketch extends View {
     PointF center=screenPoint(point);float dx=after.x-before.x,dy=after.y-before.y,len=(float)Math.hypot(dx,dy);if(len<=0)continue;
     center.x-=dy/len*offset;center.y+=dx/len*offset;
     canvas.save();canvas.translate(center.x,center.y);canvas.rotate((float)Math.toDegrees(Math.atan2(dy,dx)));
-    p.setStyle(Paint.Style.FILL);p.setColor(darkPalette()?Color.BLACK:Color.WHITE);canvas.drawRect(-5*density,-3*density,5*density,3*density,p);
-    p.setStyle(Paint.Style.STROKE);p.setColor(utilityColor(u));p.setStrokeWidth(density);canvas.drawRect(-5*density,-3*density,5*density,3*density,p);canvas.restore();
+    String part=joint.name.toLowerCase(Locale.ROOT);
+    p.setStyle(Paint.Style.FILL);p.setColor(darkPalette()?Color.BLACK:Color.WHITE);
+    if(part.contains("muffe"))canvas.drawRoundRect(-6*density,-3*density,6*density,3*density,density,density,p);
+    else canvas.drawRect(-5*density,-4*density,5*density,4*density,p);
+    p.setStyle(Paint.Style.STROKE);p.setColor(utilityColor(u));p.setStrokeWidth(density);
+    if(part.contains("muffe")){
+     canvas.drawRoundRect(-6*density,-3*density,6*density,3*density,density,density,p);
+     canvas.drawLine(-3*density,-3*density,-3*density,3*density,p);
+     canvas.drawLine(3*density,-3*density,3*density,3*density,p);
+    }else{
+     canvas.drawRect(-5*density,-4*density,5*density,4*density,p);
+     canvas.drawLine(-5*density,0,5*density,0,p);
+    }
+    canvas.restore();
    }
   }
  }
