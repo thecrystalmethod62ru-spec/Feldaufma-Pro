@@ -48,7 +48,7 @@ final class ArSessionController implements AutoCloseable {
         if (session != null && resumed) {
             // A lifecycle pause retains this same ARCore session and its coordinate frame.
             // Only a terminal tracking loss requires re-registration.
-            session.pause(); resumed=false;
+            session.pause(); resumed=false;aimSamples.clear();
         }
     }
     Frame frame(int texture, int rotation, int width, int height)
@@ -62,6 +62,7 @@ final class ArSessionController implements AutoCloseable {
                 && measure.hasObservations()) measure.trackingLost();
         if(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()==TrackingState.STOPPED&&measure.hasObservations())measure.trackingLost();
         updateAnchorConsistency();
+        updateAim(frame,width/2f,height/2f);
         return frame;
     }
     private ArRegistration registration;
@@ -102,7 +103,7 @@ final class ArSessionController implements AutoCloseable {
     }
     private void clearWorkspaceAnchor(){
         for(CheckAnchor check:checkAnchors)check.anchor.detach();
-        checkAnchors.clear();anchorDisagreement=false;
+        checkAnchors.clear();anchorDisagreement=false;aimSamples.clear();
         if(workspaceAnchor!=null)workspaceAnchor.detach();
         workspaceAnchor=null;initialAnchorPose=null;lastWorkspaceCorrection=null;
     }
@@ -122,6 +123,32 @@ final class ArSessionController implements AutoCloseable {
             lastWorkspaceCorrection=workspaceAnchor.getPose().compose(initialAnchorPose.inverse());
         return lastWorkspaceCorrection;
     }
+
+    private static final long AIM_WINDOW_NS=350_000_000L;
+    private static final double AIM_SPREAD_M=0.035;
+    private final java.util.ArrayDeque<AimSample> aimSamples=new java.util.ArrayDeque<>();
+    private static final class AimSample {
+        final long time; final ArMeasure.Point point;
+        AimSample(long time,ArMeasure.Point point){this.time=time;this.point=point;}
+    }
+    private void updateAim(Frame frame,float x,float y){
+        ArMeasure.Point hit=observe(frame,x,y,false);
+        if(hit==null){aimSamples.clear();return;}
+        long now=frame.getTimestamp();
+        if(now<=0)return;
+        if(!aimSamples.isEmpty()&&now<=aimSamples.getLast().time)return;
+        aimSamples.addLast(new AimSample(now,projectPoint(hit)));
+        while(!aimSamples.isEmpty()&&now-aimSamples.getFirst().time>AIM_WINDOW_NS)aimSamples.removeFirst();
+        while(aimSamples.size()>32)aimSamples.removeFirst();
+    }
+    private ArMeasure.Point stableAim(){
+        if(aimSamples.size()<4||aimSamples.getLast().time-aimSamples.getFirst().time<150_000_000L)return null;
+        double x=0,y=0,z=0;for(AimSample s:aimSamples){x+=s.point.x;y+=s.point.y;z+=s.point.z;}
+        int n=aimSamples.size();x/=n;y/=n;z/=n;
+        for(AimSample s:aimSamples){double dx=s.point.x-x,dy=s.point.y-y,dz=s.point.z-z;if(dx*dx+dy*dy+dz*dz>AIM_SPREAD_M*AIM_SPREAD_M)return null;}
+        return new ArMeasure.Point(x,y,z);
+    }
+    boolean aimStable(){return stableAim()!=null;}
 
     /** Capture control observations without mutating saved project geometry. */
     ArMeasure.Point observe(Frame frame,float x,float y) {
@@ -148,9 +175,14 @@ final class ArSessionController implements AutoCloseable {
     boolean capture(Frame frame,float x,float y) { return capture(frame,x,y,false); }
     boolean capture(Frame frame,float x,float y,boolean helper) {
         if(measure.isInterrupted())return false;
+        ArMeasure.Point stable=stableAim();
+        if(stable==null)return false;
         ArMeasure.Point point=observe(frame,x,y);
         if(point==null)return false;
         point=projectPoint(point);
+        double dx=point.x-stable.x,dy=point.y-stable.y,dz=point.z-stable.z;
+        if(dx*dx+dy*dy+dz*dz>AIM_SPREAD_M*AIM_SPREAD_M)return false;
+        point=stable;
         if(helper)measure.addHelper(point,true);else measure.add(point,true);
         return true;
     }
