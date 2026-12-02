@@ -80,7 +80,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile float[] roundObjectEdges=new float[0];
     private volatile String[] objectDimensionLabels=new String[0];
     private volatile float[] objectFootprints=new float[0], objectDepthFaces=new float[0];
-    private volatile String[] routeDistances=new String[0];
+    private volatile String[] routeDistances=new String[0],routeDepthLabels=new String[0];
     private volatile String routeDirection="";
     private volatile float[] registrationProjected=new float[0];
     private volatile String[] registrationLabels=new String[0];
@@ -164,6 +164,12 @@ public final class ArMeasureActivity extends Activity {
                             float mx=(pts[i-2]*getWidth()+px)/2,my=(pts[i-1]*getHeight()+py)/2;
                             String label=distances[i/2];
                             c.drawText(label,mx-paint.measureText(label)/2,my-12,paint);
+                            String[] depths=routeDepthLabels;
+                            if(showDepth&&i/2<depths.length&&!depths[i/2].isEmpty()){
+                                String depth=depths[i/2];float tw=paint.measureText(depth),baseline=my+paint.getTextSize()+4;
+                                paint.setColor(0xcc101617);c.drawRoundRect(mx-tw/2-5,baseline-paint.getTextSize(),mx+tw/2+5,baseline+4,4,4,paint);
+                                paint.setColor(teal);c.drawText(depth,mx-tw/2,baseline,paint);
+                            }
                         }
                     }
                     paint.setStyle(android.graphics.Paint.Style.FILL);
@@ -1968,6 +1974,12 @@ public final class ArMeasureActivity extends Activity {
                 if(distances.length>0)distances[0]="";
                 for(int i=1;i<distances.length;i++)distances[i]=String.format(Locale.GERMANY,"%.2f m",routeForDisplay.get(i-1).horizontalTo(routeForDisplay.get(i))*m.scale());
                 routeDistances=distances;
+                String[] depthLabels=new String[routeForDisplay.size()];java.util.Arrays.fill(depthLabels,"");
+                if(!draftBlocked)for(int j=1;j<depthLabels.length;j++){
+                    double h=j-1<segmentDepths.size()?segmentDepths.get(j-1):routeDepth;
+                    if(h>0)depthLabels[j]=String.format(Locale.GERMANY,"Tiefe %.2f m",h);
+                }
+                routeDepthLabels=depthLabels;
                 routeDirection="";
                 if(!draftBlocked&&!m.isInterrupted()&&frame.getCamera().getTrackingState()==TrackingState.TRACKING&&projected.length>=2&&!Float.isFinite(projected[projected.length-2])){
                     ArMeasure.Point last=controller.cameraPoint(routeForDisplay.get(routeForDisplay.size()-1));
