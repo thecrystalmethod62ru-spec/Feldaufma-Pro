@@ -38,7 +38,7 @@ final class ArCameraBackground {
         if(ok[0]==0) throw new IllegalStateException(GLES20.glGetProgramInfoLog(program));
         return texture;
     }
-    private static int shader(int type,String source) {
+    static int shader(int type,String source) {
         int id=GLES20.glCreateShader(type);
         GLES20.glShaderSource(id,source); GLES20.glCompileShader(id);
         int[] ok=new int[1]; GLES20.glGetShaderiv(id,GLES20.GL_COMPILE_STATUS,ok,0);

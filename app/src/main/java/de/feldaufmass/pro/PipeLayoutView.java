@@ -64,7 +64,7 @@ public final class PipeLayoutView extends View {
         for(int i=0;i<=index;i++)if(isCable(pipes.get(i))==cable)count++;
         return (cable?"K":"R")+count;
     }
-    private static boolean isCable(PipeLayout.Pipe pipe){
+    static boolean isCable(PipeLayout.Pipe pipe){
         String n=pipe.name.toLowerCase(java.util.Locale.ROOT);
         return n.contains("kabel")||n.contains("glasfaser")||n.contains("telekommunikation")||n.contains("nayy")||n.contains("nyy");
     }

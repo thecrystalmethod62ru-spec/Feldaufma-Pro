@@ -2279,7 +2279,7 @@ public class MainActivity extends Activity {
     try{
      for(PipeLayout.Pipe pipe:fullCross.profilePipes()){
       org.json.JSONObject item=new org.json.JSONObject();
-      item.put("name",pipe.name).put("offset",pipe.offset).put("diameter",pipe.diameter).put("bedding",pipe.bedding).put("soleId",pipe.soleId==null?"":pipe.soleId);
+      item.put("cable",PipeLayoutView.isCable(pipe)).put("name",pipe.name).put("offset",pipe.offset).put("diameter",pipe.diameter).put("bedding",pipe.bedding).put("soleId",pipe.soleId==null?"":pipe.soleId);
       plannedUtilities.put(item);
      }
     }catch(org.json.JSONException ex){notice("Leitungsprofil konnte nicht übertragen werden.");return;}

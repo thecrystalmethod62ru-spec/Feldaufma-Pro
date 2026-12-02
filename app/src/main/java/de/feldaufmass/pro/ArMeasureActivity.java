@@ -90,6 +90,19 @@ public final class ArMeasureActivity extends Activity {
     private volatile ArMeasure.Point coverTarget;
     private volatile float[] stakeProjected=new float[0];
     private volatile double[] stakeGuidance=new double[0];
+    private final java.util.List<ProfileUtility> profileUtilities=new java.util.ArrayList<>();
+    private static final class ProfileUtility {
+        final double offset, radius, axisHeight;
+        final boolean cable;
+
+        ProfileUtility(org.json.JSONObject item) throws org.json.JSONException {
+            offset=item.getDouble("offset");
+            radius=item.getDouble("diameter")/2;
+            axisHeight=item.getDouble("bedding")+radius;
+            cable=item.optBoolean("cable");
+        }
+    }
+
     private boolean installRequested;
     private volatile boolean active;
     private volatile boolean capture, undo, reset, accept;
@@ -103,6 +116,14 @@ public final class ArMeasureActivity extends Activity {
         double plannedDepth=getIntent().getDoubleExtra("ar_profile_depth",Double.NaN);
         if(Double.isFinite(plannedWidth)&&plannedWidth>0&&plannedWidth<=100&&Double.isFinite(plannedDepth)&&plannedDepth>0&&plannedDepth<=100){
             routeWidth=plannedWidth;routeDepth=plannedDepth;showDepth=true;
+            String payload=getIntent().getStringExtra("ar_profile_utilities");
+            if(payload!=null)try{
+                org.json.JSONArray items=new org.json.JSONArray(payload);
+                for(int i=0;i<items.length();i++)profileUtilities.add(new ProfileUtility(items.getJSONObject(i)));
+            }catch(org.json.JSONException e){
+                profileUtilities.clear();
+                Toast.makeText(this,"Profil-Leitungen konnten nicht geladen werden.",Toast.LENGTH_LONG).show();
+            }
         }
         draftStore=new ArDraftStore(this,projectId);
         if(state!=null)pendingPhotoId=state.getString("pendingReferencePhoto");
@@ -463,7 +484,7 @@ public final class ArMeasureActivity extends Activity {
         if(activeUtilityId!=null||pendingFitting!=null||coverTarget!=null){utilityDialog();return;}
         arMenu("Maße",new String[]{"Trassenmaße bearbeiten","Breite mit AR messen","Kontrollmaß"},()->routeDimensionsDialog(),()->routeWidthChoice(false),()->controlDialog());
     }
-    private boolean showCableLayer=true,showPipeLayer=true,showFittingLayer=true,showDimensionLayer=true;
+    private volatile boolean showCableLayer=true,showPipeLayer=true,showFittingLayer=true,showDimensionLayer=true;
     private Button tiefbauTab,leitungenTab;
     private boolean utilityWorkMode;
     private void setArWorkMode(boolean utilities){
@@ -1815,12 +1836,13 @@ public final class ArMeasureActivity extends Activity {
         controller.close(); super.onDestroy();
     }
     private final class Renderer implements GLSurfaceView.Renderer {
+        private final ArProfileTube tubes=new ArProfileTube();
         private final ArCameraBackground background=new ArCameraBackground();
         private int texture,width,height;
 
         private final float[] view=new float[16],projection=new float[16],vp=new float[16],world=new float[4],clip=new float[4];
         private String previous="";
-        public void onSurfaceCreated(GL10 gl,EGLConfig config) { texture=background.create(); }
+        public void onSurfaceCreated(GL10 gl,EGLConfig config) { texture=background.create();if(!profileUtilities.isEmpty())tubes.create(); }
         public void onSurfaceChanged(GL10 gl,int w,int h) { width=w;height=h;GLES20.glViewport(0,0,w,h); }
         private String[] labels(ArMeasure m,java.util.List<ArMeasure.Point> points,String prefix){
             String[] out=new String[points.size()];
@@ -2059,6 +2081,14 @@ public final class ArMeasureActivity extends Activity {
                         double offset=half/Math.max(0.5,dot);
                         nx[j]=mx*offset;nz[j]=mz*offset;
                     }
+                    boolean drawUtilities=!profileUtilities.isEmpty()&&!m.isInterrupted()
+                            &&frame.getCamera().getTrackingState()==TrackingState.TRACKING;
+                    if(drawUtilities){
+                        frame.getCamera().getViewMatrix(view,0);
+                        frame.getCamera().getProjectionMatrix(projection,0,.05f,200f);
+                        android.opengl.Matrix.multiplyMM(vp,0,projection,0,view,0);
+                        tubes.begin(vp);
+                    }
                     for(int j=1;j<count;j++){
                         ArMeasure.Point a=routeForDisplay.get(j-1),b=routeForDisplay.get(j);
                         if(a.horizontalTo(b)<0.0001)continue;
@@ -2071,6 +2101,14 @@ public final class ArMeasureActivity extends Activity {
                         edges.add(new ArMeasure.Point(b.x-nx[j]*f1,b.y,b.z-nz[j]*f1));
                         edges.add(new ArMeasure.Point(a.x-nx[j-1]*f0,a.y,a.z-nz[j-1]*f0));
                         double h=segmentDepths.get(j-1)/m.scale();
+                        if(drawUtilities)for(ProfileUtility utility:profileUtilities){
+                            if(utility.cable?!showCableLayer:!showPipeLayer)continue;
+                            double y=utility.axisHeight/m.scale()-h;
+                            double shift=2*utility.offset;
+                            ArMeasure.Point start=new ArMeasure.Point(a.x+nx[j-1]*shift/startBase,a.y+y,a.z+nz[j-1]*shift/startBase);
+                            ArMeasure.Point end=new ArMeasure.Point(b.x+nx[j]*shift/endBase,b.y+y,b.z+nz[j]*shift/endBase);
+                            tubes.draw(controller.cameraPoint(start),controller.cameraPoint(end),utility.radius/m.scale(),utility.cable);
+                        }
                         if(showDepth&&h>0){
                             ArMeasure.Point[] top=new ArMeasure.Point[4],bottom=new ArMeasure.Point[4];
                             for(int k=0;k<4;k++){top[k]=edges.get(edges.size()-4+k);bottom[k]=new ArMeasure.Point(top[k].x,top[k].y-h,top[k].z);}
@@ -2078,6 +2116,7 @@ public final class ArMeasureActivity extends Activity {
                             if(arQuality()>0){for(int k=0;k<4;k++){int n=(k+1)%4;java.util.Collections.addAll(routeDepthFaces,top[k],top[n],bottom[n],bottom[k]);}}
                         }
                     }
+                    if(drawUtilities)tubes.end();
                 }
                 corridorProjected=clipCorridor(frame,m,edges);
                 routeDepthProjected=clipCorridor(frame,m,routeDepthFaces);
