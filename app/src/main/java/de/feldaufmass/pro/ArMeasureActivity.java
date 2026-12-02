@@ -39,8 +39,8 @@ public final class ArMeasureActivity extends Activity {
     }
     private volatile PendingFitting pendingFitting;
     private static final class UtilityOverlay {
-        final String id,label,kind; final float[] points;
-        UtilityOverlay(ArMeasure.UtilityLine line,float[] points){this.id=line.id;this.label=line.name;this.kind=line.kind;this.points=points;}
+        final String id,label,kind; final float[] points, widths;
+        UtilityOverlay(ArMeasure.UtilityLine line,float[] points,float[] widths){this.id=line.id;this.label=line.name;this.kind=line.kind;this.points=points;this.widths=widths;}
     }
     private volatile java.util.List<UtilityOverlay> utilityOverlays=java.util.Collections.emptyList();
     private static final class FittingOverlay {
@@ -245,7 +245,12 @@ public final class ArMeasureActivity extends Activity {
                         if(!Float.isFinite(v[i])||!Float.isFinite(v[i+1]))continue;
                         float px=v[i]*getWidth(),py=v[i+1]*getHeight();
                         paint.setStyle(android.graphics.Paint.Style.STROKE);
-                        if(i>=2&&Float.isFinite(v[i-2])&&Float.isFinite(v[i-1]))c.drawLine(v[i-2]*getWidth(),v[i-1]*getHeight(),px,py,paint);
+                        if(i>=2&&Float.isFinite(v[i-2])&&Float.isFinite(v[i-1])){
+                            float physical=(line.widths[i/2]+line.widths[i/2-1])*.5f*getHeight();
+                            paint.setStrokeWidth(physical>0?Math.max(1f,physical):(selected?3:1.5f)*getResources().getDisplayMetrics().density);
+                            c.drawLine(v[i-2]*getWidth(),v[i-1]*getHeight(),px,py,paint);
+                        }
+                        paint.setStrokeWidth((selected?3:1.5f)*getResources().getDisplayMetrics().density);
                         c.drawCircle(px,py,4*getResources().getDisplayMetrics().density,paint);
                         if(!labelled){paint.setStyle(android.graphics.Paint.Style.FILL);c.drawText(line.label,px+8,py-12,paint);labelled=true;}
                     }
@@ -1813,6 +1818,20 @@ public final class ArMeasureActivity extends Activity {
         private float[] project(Frame frame,ArMeasure m,java.util.List<ArMeasure.Point> points) {
             return projectPoints(frame,m,points,false);
         }
+        private float[] utilityScreenWidths(Frame frame,ArMeasure m,ArMeasure.UtilityLine line){
+            float[] widths=new float[line.vertices.size()];
+            double diameter=utilityDiameterMetres(line);
+            if(!Double.isFinite(diameter)||diameter<=0)return widths;
+            float[] cameraView=new float[16],cameraProjection=new float[16],cameraSpace=new float[4];
+            frame.getCamera().getViewMatrix(cameraView,0);
+            frame.getCamera().getProjectionMatrix(cameraProjection,0,.05f,200f);
+            for(int i=0;i<widths.length;i++){
+                ArMeasure.Point p=controller.cameraPoint(line.vertices.get(i));
+                android.opengl.Matrix.multiplyMV(cameraSpace,0,cameraView,0,new float[]{(float)p.x,(float)p.y,(float)p.z,1},0);
+                if(cameraSpace[2]<-.05f)widths[i]=(float)(diameter*Math.abs(cameraProjection[5])/(2*-cameraSpace[2]));
+            }
+            return widths;
+        }
         private float[] projectPoints(Frame frame,ArMeasure m,java.util.List<ArMeasure.Point> points,boolean liveCoordinates) {
             return projectPoints(frame,m,points,liveCoordinates,false);
         }
@@ -2107,7 +2126,7 @@ public final class ArMeasureActivity extends Activity {
                     }
                 }
                 java.util.ArrayList<UtilityOverlay> lines=new java.util.ArrayList<>();
-                if(!draftBlocked&&!m.isInterrupted())for(ArMeasure.UtilityLine line:m.utilities())lines.add(new UtilityOverlay(line,project(frame,m,line.vertices)));
+                if(!draftBlocked&&!m.isInterrupted())for(ArMeasure.UtilityLine line:m.utilities())lines.add(new UtilityOverlay(line,project(frame,m,line.vertices),utilityScreenWidths(frame,m,line)));
                 utilityOverlays=java.util.Collections.unmodifiableList(lines);
                 axisProjected=new float[0];
                 ArMeasure.UtilityLine axisLine=confirmedAxisLine;
