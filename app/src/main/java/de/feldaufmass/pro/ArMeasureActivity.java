@@ -66,6 +66,8 @@ public final class ArMeasureActivity extends Activity {
     private volatile int widthStep=0;
     private volatile ArMeasure.Point diameterTarget;
     private ArMeasure.Point diameterFirst;
+    private ArMeasure.Point rectangleSecond;
+    private volatile boolean rectangleMeasurement;
     private ArMeasure.Point widthFirst;
     private volatile float[] corridorProjected=new float[0];
     private volatile boolean showDepth=false;
@@ -849,7 +851,7 @@ public final class ArMeasureActivity extends Activity {
             for(int i:new int[]{1,3}){captions[i].setVisibility(circular?View.GONE:View.VISIBLE);fields[i].setVisibility(circular?View.GONE:View.VISIBLE);}
         });
         geometry.check(old!=null&&old.round?round.getId():rectangular.getId());
-        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Objektmaße bearbeiten").setView(panel).setNeutralButton("Ø mit AR messen",(d,w)->surface.queueEvent(()->{diameterFirst=null;diameterTarget=point;})).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",null).create();
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Objektmaße bearbeiten").setView(panel).setNeutralButton("Mit AR messen",(d,w)->{boolean rect=geometry.getCheckedRadioButtonId()!=round.getId();surface.queueEvent(()->{diameterFirst=null;rectangleSecond=null;rectangleMeasurement=rect;diameterTarget=point;});}).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",null).create();
         dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
             try{boolean circular=geometry.getCheckedRadioButtonId()==round.getId();double[] a=new double[4];for(int i=0;i<4;i++){if(circular&&(i==1||i==3))continue;a[i]=Double.parseDouble(fields[i].getText().toString().replace(',','.'));}
                 ArMeasure.ObjectDimensions dim=new ArMeasure.ObjectDimensions(a[0],circular?a[0]:a[1],a[2],a[3],circular);
@@ -1723,13 +1725,28 @@ public final class ArMeasureActivity extends Activity {
                 Frame frame=controller.frame(texture,rotation,width,height);
                 background.draw(frame);
                 ArMeasure m=controller.measurement();
-                if(reset&&!pointDecisionPending){reset=false;segmentWidths.clear();routeWidth=Double.NaN;widthStep=0;widthFirst=null;diameterTarget=null;diameterFirst=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
+                if(reset&&!pointDecisionPending){reset=false;segmentWidths.clear();routeWidth=Double.NaN;widthStep=0;widthFirst=null;diameterTarget=null;diameterFirst=null;rectangleSecond=null;rectangleMeasurement=false;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
                 if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked&&!m.isInterrupted()){m.undo();while(segmentWidths.size()>Math.max(0,m.points().size()-1))segmentWidths.remove(segmentWidths.size()-1);}}
                 boolean hitFailed=false;
                 if(capture){capture=false;if(diameterTarget!=null&&!draftBlocked){
                     ArMeasure.Point hit=controller.observe(frame,width/2f,height/2f);
                     if(hit==null||m.isInterrupted())hitFailed=true;
                     else if(diameterFirst==null)diameterFirst=hit;
+                    else if(rectangleMeasurement&&rectangleSecond==null)rectangleSecond=hit;
+                    else if(rectangleMeasurement){
+                        ArMeasure.Point a=controller.projectPoint(diameterFirst),b=controller.projectPoint(rectangleSecond),c=controller.projectPoint(hit);
+                        double dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
+                        double across=len>0?(-(c.x-b.x)*dz+(c.z-b.z)*dx)/len:0;
+                        double along=len>0?((c.x-b.x)*dx+(c.z-b.z)*dz)/len:0;
+                        ArMeasure.Point target=diameterTarget;
+                        diameterTarget=null;diameterFirst=null;rectangleSecond=null;rectangleMeasurement=false;
+                        if(len*m.scale()>=.01&&Math.abs(across)*m.scale()>=.01&&Math.abs(along)<=Math.max(.05,Math.abs(across)*.2)){
+                            ArMeasure.Point center=new ArMeasure.Point((a.x+b.x)/2-dz/len*across/2,(a.y+b.y+c.y)/3,(a.z+b.z)/2+dx/len*across/2);
+                            ArMeasure.ObjectDimensions old=m.objectDimensions(target);
+                            ArMeasure.ObjectDimensions measured=new ArMeasure.ObjectDimensions(len*m.scale(),Math.abs(across)*m.scale(),old==null?0:old.depth,Math.toDegrees(Math.atan2(dz,dx)),false);
+                            runOnUiThread(()->{if(active&&!isFinishing())objectDimensionsDialog(target,measured,center);});
+                        }else {hitFailed=true;runOnUiThread(()->Toast.makeText(ArMeasureActivity.this,"Eckpunkte nicht rechtwinklig – erneut messen.",Toast.LENGTH_LONG).show());}
+                    }
                     else{
                         double diameter=diameterFirst.horizontalTo(hit)*m.scale();
                         ArMeasure.Point center=controller.projectPoint(new ArMeasure.Point((diameterFirst.x+hit.x)/2,(diameterFirst.y+hit.y)/2,(diameterFirst.z+hit.z)/2));
@@ -1959,7 +1976,7 @@ public final class ArMeasureActivity extends Activity {
                 else if(!draftBlocked&&!lastSavedDraft.isEmpty())message+=" | Gespeichert";
                 if(!draftBlocked)message+=stakeHint;
                 if(!draftBlocked&&guidedTrenchStep>=0&&guidedTrenchStep<4)message="Grabenprofil "+(guidedTrenchStep+1)+"/4: "+TRENCH_STEPS[guidedTrenchStep]+" anvisieren und + drücken | "+quality;
-                if(diameterTarget!=null&&!draftBlocked)message=diameterFirst==null?"Durchmesser 1/2: ersten Rand anvisieren":"Durchmesser 2/2: gegenüberliegenden Rand anvisieren";
+                if(diameterTarget!=null&&!draftBlocked)message=rectangleMeasurement?(diameterFirst==null?"Objekt 1/3: erste Ecke":rectangleSecond==null?"Objekt 2/3: zweite Ecke":"Objekt 3/3: benachbarte dritte Ecke"):(diameterFirst==null?"Durchmesser 1/2: ersten Rand anvisieren":"Durchmesser 2/2: gegenüberliegenden Rand anvisieren");
                 else if(widthStep>0&&!draftBlocked)message=widthStep==1?"Breite 1/2: linken Grabenrand anvisieren":"Breite 2/2: rechten Grabenrand anvisieren";
                 final String displayMessage=message;
                 String mode=draftBlocked?"Registrierung":guidedTrenchStep>=0?"Grabenprofil":coverTarget!=null?"Überdeckung":pendingFitting!=null?"Formstück":activeUtilityId!=null?"Leitung":stakeTarget!=null?"Absteckung":"Trasse";
@@ -1977,7 +1994,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 final String activeMode=mode,activeTotal=totalText,activeLast=lastText;
                 final int pointCount=metricPoints.size();
-                final String captureHint=diameterTarget!=null?"Schachtrand setzen":widthStep==1?"Linken Rand setzen":widthStep==2?"Rechten Rand setzen":draftBlocked?"Referenzpunkt setzen":guidedTrenchStep>=0&&guidedTrenchStep<4?TRENCH_STEPS[guidedTrenchStep]+" erfassen":pendingFitting!=null?"Verbindung setzen":coverTarget!=null?"Überdeckung messen":activeUtilityId!=null?"Leitungspunkt setzen":stakeTarget!=null?"Punkt erfassen":"Punkt setzen";
+                final String captureHint=diameterTarget!=null?(rectangleMeasurement?"Eckpunkt setzen":"Schachtrand setzen"):widthStep==1?"Linken Rand setzen":widthStep==2?"Rechten Rand setzen":draftBlocked?"Referenzpunkt setzen":guidedTrenchStep>=0&&guidedTrenchStep<4?TRENCH_STEPS[guidedTrenchStep]+" erfassen":pendingFitting!=null?"Verbindung setzen":coverTarget!=null?"Überdeckung messen":activeUtilityId!=null?"Leitungspunkt setzen":stakeTarget!=null?"Punkt erfassen":"Punkt setzen";
                 String signature=message+"|"+mode+"|"+totalText+"|"+lastText;
                 if(!signature.equals(previous)){previous=signature;runOnUiThread(()->{
                     status.setText(displayMessage);modeLabel.setText(activeMode);lengthLabel.setText(activeTotal);segmentLabel.setText(activeLast);
