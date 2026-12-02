@@ -2439,6 +2439,7 @@ public class MainActivity extends Activity {
        intent.putExtra("ar_cut_right",Double.isFinite(right)&&right>=0?right:fallback);
       }
       SteppedTrenchGeometry geometry=SteppedProfileCodec.read(row);
+      if(selectedSection[0]>=0)intent.putExtra("ar_selected_profile",row.toString()).putExtra("ar_section_from",range[0]).putExtra("ar_section_to",range[1]).putExtra("ar_section_surface",surfaceName);
       for(int j=0;j<geometry.soles.size();j++){
        SteppedTrenchGeometry.Sole sole=geometry.soles.get(j);
        double bottom=geometry.maxDepth()-sole.depth;
