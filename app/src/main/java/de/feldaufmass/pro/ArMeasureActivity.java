@@ -1609,6 +1609,9 @@ public final class ArMeasureActivity extends Activity {
             return projectPoints(frame,m,points,false);
         }
         private float[] projectPoints(Frame frame,ArMeasure m,java.util.List<ArMeasure.Point> points,boolean liveCoordinates) {
+            return projectPoints(frame,m,points,liveCoordinates,false);
+        }
+        private float[] projectPoints(Frame frame,ArMeasure m,java.util.List<ArMeasure.Point> points,boolean liveCoordinates,boolean allowOutside) {
             float[] out=new float[points.size()*2];
             java.util.Arrays.fill(out,Float.NaN);
             if((liveCoordinates||!m.isInterrupted())&&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
@@ -1619,7 +1622,7 @@ public final class ArMeasureActivity extends Activity {
                     ArMeasure.Point p=liveCoordinates?points.get(i):controller.cameraPoint(points.get(i));
                     world[0]=(float)p.x;world[1]=(float)p.y;world[2]=(float)p.z;world[3]=1;
                     android.opengl.Matrix.multiplyMV(clip,0,vp,0,world,0);
-                    if(clip[3]>0.05f&&Math.abs(clip[0])<=clip[3]&&Math.abs(clip[1])<=clip[3]&&Math.abs(clip[2])<=clip[3]){
+                    if(clip[3]>0.05f&&(allowOutside||(Math.abs(clip[0])<=clip[3]&&Math.abs(clip[1])<=clip[3]))&&Math.abs(clip[2])<=clip[3]){
                         out[i*2]=(1+clip[0]/clip[3])*0.5f;
                         out[i*2+1]=(1-clip[1]/clip[3])*0.5f;
                     }
@@ -1699,7 +1702,7 @@ public final class ArMeasureActivity extends Activity {
                         edges.add(new ArMeasure.Point(a.x-nx,a.y,a.z-nz));
                     }
                 }
-                corridorProjected=project(frame,m,edges);
+                corridorProjected=projectPoints(frame,m,edges,false,true);
                 String[] distances=new String[routeForDisplay.size()];
                 if(distances.length>0)distances[0]="";
                 for(int i=1;i<distances.length;i++)distances[i]=String.format(Locale.GERMANY,"%.2f m",routeForDisplay.get(i-1).horizontalTo(routeForDisplay.get(i))*m.scale());
