@@ -64,7 +64,10 @@ public final class ArMeasureActivity extends Activity {
     private volatile double routeWidth=Double.NaN;
     private volatile double routeDepth=0;
     private volatile boolean captureAtSole;
-    private volatile float[] widthReticle=new float[0];
+    private volatile float[] widthReticle=new float[0],cutReticle=new float[0];
+    private double cutLeft,cutRight;
+    private volatile boolean showCutLayer=true;
+    private volatile java.util.List<float[]> cutProjected=java.util.Collections.emptyList();
     private volatile String widthReticleLabel="";
 
     private final java.util.ArrayList<Double> segmentDepths=new java.util.ArrayList<>();
@@ -139,6 +142,7 @@ public final class ArMeasureActivity extends Activity {
         super.onCreate(state);
         String projectId=getIntent().getStringExtra("ar_project_id");
         if(projectId==null||projectId.isEmpty()){Toast.makeText(this,"Projekt fehlt.",Toast.LENGTH_LONG).show();finish();return;}
+        cutLeft=Math.max(0,getIntent().getDoubleExtra("ar_cut_left",0));cutRight=Math.max(0,getIntent().getDoubleExtra("ar_cut_right",0));
         double plannedWidth=getIntent().getDoubleExtra("ar_profile_width",Double.NaN);
         double plannedDepth=getIntent().getDoubleExtra("ar_profile_depth",Double.NaN);
         if(Double.isFinite(plannedWidth)&&plannedWidth>0&&plannedWidth<=100&&Double.isFinite(plannedDepth)&&plannedDepth>0&&plannedDepth<=100){
@@ -214,6 +218,13 @@ public final class ArMeasureActivity extends Activity {
                         paint.setColor(0x4032d8ca);paint.setStyle(android.graphics.Paint.Style.FILL);c.drawPath(polygon,paint);
                         paint.setColor(teal);paint.setStrokeWidth(1.5f);paint.setStyle(android.graphics.Paint.Style.STROKE);c.drawPath(polygon,paint);
                     }
+                }
+                if(showCutLayer&&!draftBlocked)for(float[] face:cutProjected){
+                    if(face.length<6)continue;
+                    android.graphics.Path polygon=new android.graphics.Path();polygon.moveTo(face[0]*getWidth(),face[1]*getHeight());
+                    for(int j=2;j<face.length;j+=2)polygon.lineTo(face[j]*getWidth(),face[j+1]*getHeight());polygon.close();
+                    paint.setStyle(android.graphics.Paint.Style.FILL);paint.setColor(0x35ffb547);c.drawPath(polygon,paint);
+                    paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(dpAr(2));paint.setColor(0xffffb547);c.drawPath(polygon,paint);
                 }
                 if(!draftBlocked)for(FillFace face:fillProjected){
                     if(face.surface?!showSurfaceLayer:!showFillLayer)continue;
@@ -404,6 +415,13 @@ public final class ArMeasureActivity extends Activity {
                 c.drawCircle(x,y,r,paint);
                 c.drawLine(x-r*1.5f,y,x+r*1.5f,y,paint);
                 c.drawLine(x,y-r*1.5f,x,y+r*1.5f,paint);
+                if(showCutLayer&&!draftBlocked){
+                    paint.setColor(0xffffb547);paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(dpAr(2));
+                    float[] cut=cutReticle;
+                    for(int i=0;i+3<cut.length;i+=4)if(Float.isFinite(cut[i])&&Float.isFinite(cut[i+1])&&Float.isFinite(cut[i+2])&&Float.isFinite(cut[i+3]))c.drawLine(cut[i]*getWidth(),cut[i+1]*getHeight(),cut[i+2]*getWidth(),cut[i+3]*getHeight(),paint);
+                    if(cut.length>0){paint.setStyle(android.graphics.Paint.Style.FILL);paint.setTextSize(dpAr(12));String label=String.format(Locale.GERMANY,"Nachschnitt gesamt %.2f m",routeWidth+cutLeft+cutRight);c.drawText(label,x-paint.measureText(label)/2,y+r*3.7f,paint);}
+                }
+                paint.setColor(teal);paint.setStyle(android.graphics.Paint.Style.STROKE);
                 float[] guide=widthReticle;
                 if(guide.length>=8){
                     paint.setStrokeWidth(dpAr(2));
@@ -604,8 +622,8 @@ public final class ArMeasureActivity extends Activity {
         button.setSelected(selected);
     }
     private void showArLayers(){
-        String[] labels={"Graben / Trasse","Kabel","Rohre","Verbindungen","Maße","Grabenverfüllung","Oberflächen / Oberbau","Bauzustand anzeigen"};
-        boolean[] checked={showRoutePoints,showCableLayer,showPipeLayer,showFittingLayer,showDimensionLayer,showFillLayer,showSurfaceLayer,showConstructionState};
+        String[] labels={"Graben / Trasse","Kabel","Rohre","Verbindungen","Maße","Grabenverfüllung","Oberflächen / Oberbau","Bauzustand anzeigen","Nachschnitt"};
+        boolean[] checked={showRoutePoints,showCableLayer,showPipeLayer,showFittingLayer,showDimensionLayer,showFillLayer,showSurfaceLayer,showConstructionState,showCutLayer};
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),dpAr(8));
         for(int i=0;i<labels.length;i++){
             final int index=i;
@@ -621,7 +639,7 @@ public final class ArMeasureActivity extends Activity {
         android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
         new android.app.AlertDialog.Builder(this).setTitle("Ebenen").setView(scroll)
             .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dialog,which)->{
-                showRoutePoints=checked[0];showCableLayer=checked[1];showPipeLayer=checked[2];showFittingLayer=checked[3];showDimensionLayer=checked[4];showFillLayer=checked[5];showSurfaceLayer=checked[6];showConstructionState=checked[7];fillOpacity=opacity.getProgress()+10;markerOverlay.invalidate();
+                showRoutePoints=checked[0];showCableLayer=checked[1];showPipeLayer=checked[2];showFittingLayer=checked[3];showDimensionLayer=checked[4];showFillLayer=checked[5];showSurfaceLayer=checked[6];showConstructionState=checked[7];showCutLayer=checked[8];fillOpacity=opacity.getProgress()+10;markerOverlay.invalidate();
             }).show();
     }
     private void showModePicker(){
@@ -2239,7 +2257,7 @@ public final class ArMeasureActivity extends Activity {
             return out;
         }
         private void updateWidthReticle(Frame frame,ArMeasure m){
-            widthReticle=new float[0];
+            widthReticle=new float[0];cutReticle=new float[0];
             if(draftBlocked||m.isInterrupted()||controller.workspaceTrackingPaused()||utilityWorkMode||activeUtilityId!=null||constructionCaptureStep>0||guidedTrenchStep>=0||widthStep>0||diameterTarget!=null||pendingFitting!=null||coverTarget!=null||stakeTarget!=null||!Double.isFinite(routeWidth)||routeWidth<=0)return;
             ArMeasure.Point live=controller.previewHit(frame,width/2f,height/2f);
             if(live==null)return;
@@ -2274,6 +2292,16 @@ public final class ArMeasureActivity extends Activity {
             }
             widthReticleLabel=String.format(Locale.GERMANY,"%.2f m",routeWidth);
             widthReticle=projectPoints(frame,m,marks,false,true);
+            if(showCutLayer&&!captureAtSole&&(cutLeft>0||cutRight>0)){
+                java.util.List<ArMeasure.Point> outer=new java.util.ArrayList<>();
+                for(int sign:new int[]{-1,1}){
+                    double extra=(sign<0?cutLeft:cutRight)/m.scale();
+                    if(extra<=0)continue;
+                    double x=center.x-sign*dz*(half+extra),z=center.z+sign*dx*(half+extra);
+                    outer.add(new ArMeasure.Point(x-dx*tick,center.y,z-dz*tick));outer.add(new ArMeasure.Point(x+dx*tick,center.y,z+dz*tick));
+                }
+                cutReticle=projectPoints(frame,m,outer,false,true);
+            }
         }
         private float[] project(Frame frame,ArMeasure m,java.util.List<ArMeasure.Point> points) {
             return projectPoints(frame,m,points,false);
@@ -2487,6 +2515,7 @@ public final class ArMeasureActivity extends Activity {
                 java.util.List<ArMeasure.Point> routeForDisplay=m.points();
                 java.util.ArrayList<ArMeasure.Point> edges=new java.util.ArrayList<>(),routeDepthFaces=new java.util.ArrayList<>();
                 java.util.List<FillFace> fillFaces=new java.util.ArrayList<>();
+                java.util.ArrayList<ArMeasure.Point> cutFaces=new java.util.ArrayList<>();
                 if(!draftBlocked&&Double.isFinite(routeWidth)){
                     int count=routeForDisplay.size();
                     while(segmentWidths.size()>Math.max(0,count-1))segmentWidths.remove(segmentWidths.size()-1);
@@ -2532,6 +2561,14 @@ public final class ArMeasureActivity extends Activity {
                         edges.add(new ArMeasure.Point(b.x+nx[j]*f1,b.y,b.z+nz[j]*f1));
                         edges.add(new ArMeasure.Point(b.x-nx[j]*f1,b.y,b.z-nz[j]*f1));
                         edges.add(new ArMeasure.Point(a.x-nx[j-1]*f0,a.y,a.z-nz[j-1]*f0));
+                        if(showCutLayer)for(int sign:new int[]{-1,1}){
+                            double extra=sign<0?cutLeft:cutRight;if(extra<=0)continue;
+                            double inner=w,outer=w+2*extra;
+                            cutFaces.add(new ArMeasure.Point(a.x+sign*nx[j-1]*inner/startBase,a.y,a.z+sign*nz[j-1]*inner/startBase));
+                            cutFaces.add(new ArMeasure.Point(b.x+sign*nx[j]*inner/endBase,b.y,b.z+sign*nz[j]*inner/endBase));
+                            cutFaces.add(new ArMeasure.Point(b.x+sign*nx[j]*outer/endBase,b.y,b.z+sign*nz[j]*outer/endBase));
+                            cutFaces.add(new ArMeasure.Point(a.x+sign*nx[j-1]*outer/startBase,a.y,a.z+sign*nz[j-1]*outer/startBase));
+                        }
                         double h=segmentDepths.get(j-1)/m.scale();
                         double stationStart=station,stationEnd=station+a.horizontalTo(b)*m.scale();
                         station=stationEnd;
@@ -2593,6 +2630,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 fillProjected=java.util.Collections.unmodifiableList(fillFaces);
                 corridorProjected=clipCorridor(frame,m,edges);
+                cutProjected=clipCorridor(frame,m,cutFaces);
                 routeDepthProjected=clipCorridor(frame,m,routeDepthFaces);
                 java.util.ArrayList<ArMeasure.Point> depthEdges=new java.util.ArrayList<>();
                 if(showDepth&&!draftBlocked)for(ArMeasure.Point[] p:trenchSections){
