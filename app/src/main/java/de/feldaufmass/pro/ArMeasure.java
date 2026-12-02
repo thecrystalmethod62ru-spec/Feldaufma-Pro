@@ -138,9 +138,11 @@ final class ArMeasure {
     private final java.util.ArrayDeque<Snapshot> past=new java.util.ArrayDeque<>(), future=new java.util.ArrayDeque<>();
     static final class ObjectDimensions {
         final double length,width,depth,rotation;
-        ObjectDimensions(double length,double width,double depth,double rotation){
+        final boolean round;
+        ObjectDimensions(double length,double width,double depth,double rotation){this(length,width,depth,rotation,false);}
+        ObjectDimensions(double length,double width,double depth,double rotation,boolean round){
             if(!Double.isFinite(length)||!Double.isFinite(width)||!Double.isFinite(depth)||!Double.isFinite(rotation)||length<=0||width<=0||depth<0)throw new IllegalArgumentException("Ungültige Objektmaße");
-            this.length=length;this.width=width;this.depth=depth;this.rotation=rotation;
+            this.round=round;this.length=length;this.width=round?length:width;this.depth=depth;this.rotation=round?0:rotation;
         }
     }
     private final java.util.HashMap<String,ObjectDimensions> objectDimensions=new java.util.HashMap<>();
@@ -257,7 +259,7 @@ final class ArMeasure {
                 row.put("id",p.id);row.put("x",p.x);row.put("y",p.y);row.put("z",p.z);
                 if(names.containsKey(p))row.put("name",names.get(p));
                 ObjectDimensions dim=objects.contains(p)?objectDimensions.get(p.id):null;
-                if(dim!=null)row.put("dimensions",new org.json.JSONObject().put("length",dim.length).put("width",dim.width).put("depth",dim.depth).put("rotation",dim.rotation));
+                if(dim!=null)row.put("dimensions",new org.json.JSONObject().put("length",dim.length).put("width",dim.width).put("depth",dim.depth).put("rotation",dim.rotation).put("round",dim.round));
                 rows.put(row);
             }
             out.put(type.name(),rows);
@@ -294,7 +296,7 @@ final class ArMeasure {
                 String name=row.optString("name","");
                 if(!name.isEmpty())parsed.names.put(p,name);
                 org.json.JSONObject dim=row.optJSONObject("dimensions");
-                if(dim!=null)parsed.objectDimensions.put(p.id,new ObjectDimensions(dim.getDouble("length"),dim.getDouble("width"),dim.getDouble("depth"),dim.getDouble("rotation")));
+                if(dim!=null)parsed.objectDimensions.put(p.id,new ObjectDimensions(dim.getDouble("length"),dim.getDouble("width"),dim.getDouble("depth"),dim.getDouble("rotation"),dim.optBoolean("round",false)));
             }
         }
         org.json.JSONArray lines=in.optJSONArray("utilities");
