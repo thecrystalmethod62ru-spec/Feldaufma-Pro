@@ -920,7 +920,7 @@ public final class ArMeasureActivity extends Activity {
             ()->heightDialog(),()->areaDialog(),()->showTrenchModeMenu(),()->trenchVolumeDialog(),()->controlDialog());
     }
     private void showArReferences(){
-        arMenu("Referenz",new String[]{"Fortsetzen","Referenzpunkte","Hilfspunkt setzen","Hilfspunkte ein-/ausblenden","Alle Hilfspunkte löschen","Marker scannen","AR-Position sichern"},
+        arMenu("Referenz",new String[]{"Fortsetzen","Referenzpunkte","Hilfspunkt setzen","Hilfspunkte ein-/ausblenden","Alle Hilfspunkte löschen","Marker scannen","Automatische AR-Positionssicherung"},
             ()->beginRegistration(),()->showReferenceList(),()->helperCapture=true,()->{showHelpers=!showHelpers;markerOverlay.invalidate();},
             ()->new android.app.AlertDialog.Builder(this).setTitle("Hilfspunkte löschen?").setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(d,w)->{if(active&&!draftBlocked)surface.queueEvent(()->controller.measurement().clearHelpers());}).show(),()->beginRegistration(true),()->confirmCloudHosting());
     }
@@ -956,24 +956,38 @@ public final class ArMeasureActivity extends Activity {
             if(!started)registrationMessage="Cloud-Referenz nicht verfügbar – manuell fortsetzen";
         }catch(Exception e){registrationMessage="Cloud-Referenz nicht lesbar – manuell fortsetzen";}
     }
+    private boolean cloudConsentPrompted;
+    private long nextCloudHostAttempt;
+    private android.content.SharedPreferences cloudSettings(){
+        return getSharedPreferences("arCloudSettings",MODE_PRIVATE);
+    }
     private void confirmCloudHosting(){
-        if(!active||draftBlocked)return;
-        new android.app.AlertDialog.Builder(this).setTitle("AR-Position sichern")
-            .setMessage("Google ARCore verarbeitet Kameradaten der Umgebung zur räumlichen Wiedererkennung. Die Cloud-Referenz wird für bis zu 365 Tage angefordert. Internet erforderlich. Lokale Messdaten bleiben erhalten.")
-            .setNegativeButton("Nur lokal",null).setPositiveButton("Zustimmen und sichern",(d,w)->surface.queueEvent(()->{
-                if(!active||draftBlocked)return;
-                final int generation=registrationGeneration;
-                boolean started=controller.hostWorkspaceAnchor((id,pose,state)->surface.queueEvent(()->{
-                    if(!active||draftBlocked||generation!=registrationGeneration)return;
-                    boolean ok=false;
-                    try{
-                        if(state==Anchor.CloudAnchorState.SUCCESS)ok=draftStore.saveCloudReference(controller.measurement(),id,pose.getTranslation(),pose.getRotationQuaternion(),System.currentTimeMillis()+365L*86400000L);
-                    }catch(Exception ignored){}
-                    final String message=ok?"AR-Position gesichert":"Cloud-Sicherung fehlgeschlagen: "+state;
-                    runOnUiThread(()->Toast.makeText(this,message,Toast.LENGTH_LONG).show());
-                }));
-                runOnUiThread(()->Toast.makeText(this,started?"Cloud-Sicherung läuft …":"AR-Position noch nicht sicherbar",Toast.LENGTH_LONG).show());
-            })).show();
+        if(!active)return;
+        new android.app.AlertDialog.Builder(this).setTitle("Automatische AR-Positionssicherung")
+            .setMessage("Google ARCore verarbeitet Kameradaten der Umgebung zur räumlichen Wiedererkennung. Internet erforderlich. Lokale Messdaten bleiben erhalten. Die Einstellung kann jederzeit geändert werden.")
+            .setNegativeButton("Nur lokal",(d,w)->cloudSettings().edit().putBoolean("enabled",false).apply())
+            .setPositiveButton("Aktivieren",(d,w)->cloudSettings().edit().putBoolean("enabled",true).apply()).show();
+    }
+    private void maybeHostCloud(){
+        if(!active||draftBlocked||!controller.spatialReady()||!controller.measurement().hasObservations())return;
+        if(!cloudSettings().contains("enabled")){
+            if(!cloudConsentPrompted){cloudConsentPrompted=true;runOnUiThread(()->{if(active&&!isFinishing())confirmCloudHosting();});}
+            return;
+        }
+        if(!cloudSettings().getBoolean("enabled",false))return;
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(now<nextCloudHostAttempt)return;
+        nextCloudHostAttempt=now+60000;
+        try{if(draftStore.loadCloudReference()!=null)return;}catch(Exception e){return;}
+        final int generation=registrationGeneration;
+        controller.hostWorkspaceAnchor((id,pose,state)->surface.queueEvent(()->{
+            if(!active||draftBlocked||generation!=registrationGeneration||!cloudSettings().getBoolean("enabled",false))return;
+            boolean ok=false;
+            try{
+                if(state==Anchor.CloudAnchorState.SUCCESS)ok=draftStore.saveCloudReference(controller.measurement(),id,pose.getTranslation(),pose.getRotationQuaternion(),System.currentTimeMillis()+365L*86400000L);
+            }catch(Exception ignored){}
+            if(ok)runOnUiThread(()->Toast.makeText(this,"AR-Position gesichert",Toast.LENGTH_SHORT).show());
+        }));
     }
     private void showArInventory(){
         arMenu("Bestand",new String[]{"Bestandsansicht ein-/ausblenden","Archiv","Absteckung","Überdeckung – Verlauf"},
@@ -3108,7 +3122,10 @@ public final class ArMeasureActivity extends Activity {
             if(!active || width<=0 || height<=0) return;
             try {
                 Frame frame=controller.frame(texture,rotation,width,height);
-                if(frame.getCamera().getTrackingState()==TrackingState.TRACKING)tryCloudRestore();
+                if(frame.getCamera().getTrackingState()==TrackingState.TRACKING){
+                    if(cloudSettings().getBoolean("enabled",false))tryCloudRestore();
+                    maybeHostCloud();
+                }
                 background.draw(frame);
                 updateRenderQuality();
                 ArMeasure m=controller.measurement();
