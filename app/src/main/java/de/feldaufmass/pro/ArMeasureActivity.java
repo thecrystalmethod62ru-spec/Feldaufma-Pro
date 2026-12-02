@@ -924,6 +924,38 @@ public final class ArMeasureActivity extends Activity {
             ()->beginRegistration(),()->showReferenceList(),()->helperCapture=true,()->{showHelpers=!showHelpers;markerOverlay.invalidate();},
             ()->new android.app.AlertDialog.Builder(this).setTitle("Hilfspunkte löschen?").setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(d,w)->{if(active&&!draftBlocked)surface.queueEvent(()->controller.measurement().clearHelpers());}).show(),()->beginRegistration(true),()->confirmCloudHosting());
     }
+    private boolean cloudRestoreAttempted;
+    private void tryCloudRestore(){
+        if(!active||!draftBlocked||savedForRegistration==null||cloudRestoreAttempted||registrationPending)return;
+        cloudRestoreAttempted=true;
+        try{
+            org.json.JSONObject ref=draftStore.loadCloudReference();
+            if(ref==null)return;
+            org.json.JSONArray t=ref.getJSONArray("translation"),q=ref.getJSONArray("rotation");
+            float[] translation=new float[3],rotation=new float[4];
+            for(int i=0;i<3;i++)translation[i]=(float)t.getDouble(i);
+            for(int i=0;i<4;i++)rotation[i]=(float)q.getDouble(i);
+            Pose original=new Pose(translation,rotation);
+            final int generation=registrationGeneration;
+            registrationMessage="Cloud-Referenz wird gesucht …";
+            boolean started=controller.resolveWorkspaceAnchor(ref.getString("id"),(anchor,state)->surface.queueEvent(()->{
+                boolean applied=false;
+                try{
+                    if(active&&draftBlocked&&generation==registrationGeneration&&state==Anchor.CloudAnchorState.SUCCESS&&controller.applyResolvedWorkspace(savedForRegistration,anchor,original)){
+                        applied=true;
+                        restoreTrenchSections(controller.measurement());
+                        restoreRouteDimensions(controller.measurement());
+                        draftBlocked=false;markerRegistration=false;registrationMessage="";lastSavedDraft="";accept=false;
+                    }
+                }catch(Exception ignored){}
+                finally{
+                    if(!applied&&anchor!=null)anchor.detach();
+                    if(!applied&&generation==registrationGeneration)registrationMessage="Cloud-Referenz nicht verfügbar – manuell fortsetzen";
+                }
+            }));
+            if(!started)registrationMessage="Cloud-Referenz nicht verfügbar – manuell fortsetzen";
+        }catch(Exception e){registrationMessage="Cloud-Referenz nicht lesbar – manuell fortsetzen";}
+    }
     private void confirmCloudHosting(){
         if(!active||draftBlocked)return;
         new android.app.AlertDialog.Builder(this).setTitle("AR-Position sichern")
@@ -1212,6 +1244,7 @@ public final class ArMeasureActivity extends Activity {
                     if(draftSaveFailed){runOnUiThread(()->Toast.makeText(this,"Entwurf konnte nicht gespeichert werden.",Toast.LENGTH_LONG).show());return;}
                     current.trackingLost();
                 }
+                controller.cancelCloudResolve();cloudRestoreAttempted=true;
                 draftBlocked=true;registrationGeneration++;
                 requestedReference=null;registrationPending=false;registrationRefs.clear();registrationHits.clear();
                 accept=false;capture=false;helperCapture=false;undo=false;
@@ -3075,6 +3108,7 @@ public final class ArMeasureActivity extends Activity {
             if(!active || width<=0 || height<=0) return;
             try {
                 Frame frame=controller.frame(texture,rotation,width,height);
+                if(frame.getCamera().getTrackingState()==TrackingState.TRACKING)tryCloudRestore();
                 background.draw(frame);
                 updateRenderQuality();
                 ArMeasure m=controller.measurement();
