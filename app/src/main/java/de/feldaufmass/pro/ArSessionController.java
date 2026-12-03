@@ -413,7 +413,12 @@ final class ArSessionController implements AutoCloseable {
     boolean hostWorkspaceAnchor(CloudHostResult callback){
         cloudHostDiagnostic="";
         if(cloudHostFuture!=null){cloudHostDiagnostic="Cloud-Sicherung läuft";return false;}
-        if(callback==null||session==null||!resumed||latestTrackingCameraPose==null||workspaceTrackingPaused()||measure.isInterrupted()||workspaceAnchor==null||initialAnchorPose==null||!measure.hasObservations()){cloudHostDiagnostic="AR-Referenz noch nicht bereit";return false;}
+        if(callback==null||session==null||!resumed){cloudHostDiagnostic="AR-Sitzung nicht bereit";return false;}
+        if(latestTrackingCameraPose==null){cloudHostDiagnostic="Kamera-Tracking fehlt";return false;}
+        if(measure.isInterrupted()){cloudHostDiagnostic="Messung unterbrochen";return false;}
+        if(workspaceAnchor==null||initialAnchorPose==null){cloudHostDiagnostic="Lokaler Referenzanker fehlt";return false;}
+        if(workspaceTrackingPaused()){cloudHostDiagnostic="Referenzanker-Tracking pausiert";return false;}
+        if(!measure.hasObservations()){cloudHostDiagnostic="Noch keine Messpunkte";return false;}
         if(latestTrackingCameraPose==null)return false;
         try{
             Session.FeatureMapQuality quality=session.estimateFeatureMapQualityForHosting(latestTrackingCameraPose);
