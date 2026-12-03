@@ -962,19 +962,22 @@ public final class ArMeasureActivity extends Activity {
     private int cloudRestoreFailures;
     private long nextCloudNetworkCheck;
     private boolean cloudNetworkAvailable;
-    private void tryCloudRestore(){
-        if(!active||!draftBlocked||savedForRegistration==null||cloudRestoreAttempted||registrationPending)return;
-        long now=android.os.SystemClock.elapsedRealtime();
+    private void refreshCloudNetwork(long now){
         if(now>=nextCloudNetworkCheck){
             nextCloudNetworkCheck=now+1000L;
             try{
                 android.net.ConnectivityManager cm=(android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
                 android.net.NetworkCapabilities caps=cm==null?null:cm.getNetworkCapabilities(cm.getActiveNetwork());
                 boolean online=caps!=null&&caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
-                if(online&&!cloudNetworkAvailable){nextCloudRestoreAttempt=0;cloudRestoreFailures=0;}
+                if(online&&!cloudNetworkAvailable){nextCloudRestoreAttempt=0;cloudRestoreFailures=0;if(!cloudSavePending)nextCloudHostAttempt=0;}
                 cloudNetworkAvailable=online;
             }catch(RuntimeException e){cloudNetworkAvailable=true;}
         }
+    }
+    private void tryCloudRestore(){
+        if(!active||!draftBlocked||savedForRegistration==null||cloudRestoreAttempted||registrationPending)return;
+        long now=android.os.SystemClock.elapsedRealtime();
+        refreshCloudNetwork(now);
         if(!cloudNetworkAvailable){cloudStatus="AR-Referenz wartet auf Internet";return;}
         if(now<nextCloudRestoreAttempt)return;
         cloudRestoreAttempted=true;
@@ -1061,6 +1064,8 @@ public final class ArMeasureActivity extends Activity {
         if(now<nextCloudHostAttempt)return;
         nextCloudHostAttempt=now+5000;
         try{if(draftStore.loadCloudReference()!=null){cloudStatus="AR-Position gesichert";cloudLastFailure="";return;}}catch(Exception e){cloudStatus="Cloud-Referenz nicht lesbar";return;}
+        refreshCloudNetwork(now);
+        if(!cloudNetworkAvailable){cloudStatus="Cloud aktiv · wartet auf Internet";return;}
         final int generation=registrationGeneration;
         boolean started=controller.hostWorkspaceAnchor((id,pose,state)->surface.queueEvent(()->{
             if(!active||draftBlocked||generation!=registrationGeneration||!cloudSettings().getBoolean("enabled",false)){cloudSavePending=false;nextCloudHostAttempt=0;return;}
