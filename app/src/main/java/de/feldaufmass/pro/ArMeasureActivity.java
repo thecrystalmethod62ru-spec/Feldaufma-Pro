@@ -1036,7 +1036,7 @@ public final class ArMeasureActivity extends Activity {
         try{if(draftStore.loadCloudReference()!=null){cloudStatus="AR-Position gesichert";return;}}catch(Exception e){cloudStatus="Cloud-Referenz nicht lesbar";return;}
         final int generation=registrationGeneration;
         boolean started=controller.hostWorkspaceAnchor((id,pose,state)->surface.queueEvent(()->{
-            if(!active||draftBlocked||generation!=registrationGeneration||!cloudSettings().getBoolean("enabled",false))return;
+            if(!active||draftBlocked||generation!=registrationGeneration||!cloudSettings().getBoolean("enabled",false)){cloudSavePending=false;nextCloudHostAttempt=0;return;}
             boolean ok=false;
             try{
                 if(state==Anchor.CloudAnchorState.SUCCESS)ok=draftStore.saveCloudReference(controller.measurement(),id,pose.getTranslation(),pose.getRotationQuaternion(),System.currentTimeMillis()+365L*86400000L);
@@ -3014,6 +3014,7 @@ public final class ArMeasureActivity extends Activity {
         }
         capture=undo=reset=accept=helperCapture=false;
         registrationGeneration++;requestedReference=null;registrationPending=false;
+        cloudSavePending=false;nextCloudHostAttempt=0;
         pendingFitting=null;
         super.onPause();
     }
