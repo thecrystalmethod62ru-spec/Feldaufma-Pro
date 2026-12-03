@@ -1051,7 +1051,7 @@ public final class ArMeasureActivity extends Activity {
             cloudSavePending=false;
             if(!ok)nextCloudHostAttempt=android.os.SystemClock.elapsedRealtime()+5000;
         }));
-        cloudStatus=started?"AR-Position wird gesichert …":"AR-Referenz fehlt · "+controller.cloudFeatureQualityLabel()+" · Umgebung weiter scannen";
+        cloudStatus=started?"AR-Position wird gesichert …":"AR-Referenz fehlt · "+controller.cloudHostDiagnostic()+" · Umgebung weiter scannen";
         if(started){cloudSavePending=true;nextCloudHostAttempt=now+60000;}
     }
     private void showArInventory(){
