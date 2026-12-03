@@ -879,6 +879,7 @@ public final class ArMeasureActivity extends Activity {
         if(draftBlocked){
             capture=false;referenceCapture=false;helperCapture=false;
             referenceMode=references;
+            if(references)showReferences=true;
             refreshReferenceModeButtons();
             if(markerOverlay!=null)markerOverlay.invalidate();
             return;
