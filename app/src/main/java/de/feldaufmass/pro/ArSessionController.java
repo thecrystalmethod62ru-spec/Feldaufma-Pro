@@ -404,7 +404,7 @@ final class ArSessionController implements AutoCloseable {
     boolean hostWorkspaceAnchor(CloudHostResult callback){
         cloudHostDiagnostic="";
         if(cloudHostFuture!=null){cloudHostDiagnostic="Cloud-Sicherung läuft";return false;}
-        if(callback==null||session==null||!resumed||!spatialReady()||workspaceAnchor==null||initialAnchorPose==null||!measure.hasObservations()){cloudHostDiagnostic="AR-Referenz noch nicht bereit";return false;}
+        if(callback==null||session==null||!resumed||latestTrackingCameraPose==null||workspaceTrackingPaused()||measure.isInterrupted()||workspaceAnchor==null||initialAnchorPose==null||!measure.hasObservations()){cloudHostDiagnostic="AR-Referenz noch nicht bereit";return false;}
         if(latestTrackingCameraPose==null)return false;
         try{
             Session.FeatureMapQuality quality=session.estimateFeatureMapQualityForHosting(latestTrackingCameraPose);
