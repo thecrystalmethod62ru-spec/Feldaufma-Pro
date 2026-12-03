@@ -1667,7 +1667,7 @@ public final class ArMeasureActivity extends Activity {
                         styled.setSpan(new android.text.style.ForegroundColorSpan(color),0,label.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         choices[i]=styled;
                     }
-                    new android.app.AlertDialog.Builder(this).setTitle("Referenzmessung korrigieren")
+                    android.app.AlertDialog.Builder retryDialog=new android.app.AlertDialog.Builder(this).setTitle("Referenzmessung korrigieren")
                         .setItems(choices,(d,index)->surface.queueEvent(()->{
                             if(retryGeneration!=registrationGeneration||!active)return;
                             registrationRefs.remove(index);registrationHits.remove(index);
@@ -1675,8 +1675,17 @@ public final class ArMeasureActivity extends Activity {
                             requestedReference=refs[index];
                             registrationMessage="Gewählten Referenzpunkt erneut anvisieren und + drücken";
                         }))
+                        .setNeutralButton("Weiterer Punkt",(d,w)->surface.queueEvent(()->{
+                            if(retryGeneration!=registrationGeneration||!active)return;
+                            registrationPending=false;
+                            runOnUiThread(()->{if(retryGeneration==registrationGeneration)chooseRegistrationReference();});
+                        }))
                         .setNegativeButton("Neu beginnen",(d,w)->cancelManualRegistration(retryGeneration))
-                        .setOnCancelListener(d->cancelManualRegistration(retryGeneration)).show();
+                        .setOnCancelListener(d->cancelManualRegistration(retryGeneration));
+                    boolean extra=false;
+                    if(!markerRegistration&&refs.length<4)for(ArMeasure.Point p:savedForRegistration.references())if(!registrationRefs.contains(p)&&refs[0].horizontalTo(p)>=ArRegistration.MIN_BASELINE){extra=true;break;}
+                    if(!extra)retryDialog.setNeutralButton(null,null);
+                    retryDialog.show();
                 });
                 return;
             }
@@ -1706,14 +1715,14 @@ public final class ArMeasureActivity extends Activity {
                 });
                 android.app.AlertDialog.Builder registrationDialog=new android.app.AlertDialog.Builder(this).setTitle("Registrierung prüfen");
                 if(refs.length==1)registrationDialog.setView(yawPanel);
-                if(refs.length==2&&!markerRegistration){
+                if(refs.length>=2&&refs.length<4&&!markerRegistration){
                     boolean thirdAvailable=false;
                     for(ArMeasure.Point p:savedForRegistration.references())if(!registrationRefs.contains(p)&&refs[0].horizontalTo(p)>=ArRegistration.MIN_BASELINE){thirdAvailable=true;break;}
-                    if(thirdAvailable)registrationDialog.setNeutralButton("3. Punkt messen",(d,w)->{
+                    if(thirdAvailable)registrationDialog.setNeutralButton((refs.length+1)+". Punkt messen",(d,w)->{
                         surface.queueEvent(()->{
                             if(generation!=registrationGeneration||!draftBlocked||!active)return;
                             registrationPending=false;
-                            registrationMessage="Dritten Referenzpunkt auswählen";
+                            registrationMessage="Weiteren Referenzpunkt auswählen";
                             runOnUiThread(()->{if(generation==registrationGeneration)chooseRegistrationReference();});
                         });
                     });
