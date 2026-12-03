@@ -386,13 +386,17 @@ final class ArSessionController implements AutoCloseable {
             return "Scanqualität: unzureichend";
         }catch(RuntimeException e){return "Scanqualität nicht verfügbar";}
     }
+    private String cloudHostDiagnostic="";
+    String cloudHostDiagnostic(){return cloudHostDiagnostic.isEmpty()?cloudFeatureQualityLabel():cloudHostDiagnostic;}
     boolean hostWorkspaceAnchor(CloudHostResult callback){
-        if(cloudHostFuture!=null||callback==null||session==null||!resumed||!spatialReady()||registration!=null||workspaceAnchor==null||initialAnchorPose==null||!measure.hasObservations())return false;
+        cloudHostDiagnostic="";
+        if(cloudHostFuture!=null){cloudHostDiagnostic="Cloud-Sicherung läuft";return false;}
+        if(callback==null||session==null||!resumed||!spatialReady()||registration!=null||workspaceAnchor==null||initialAnchorPose==null||!measure.hasObservations()){cloudHostDiagnostic="AR-Referenz noch nicht bereit";return false;}
         if(latestTrackingCameraPose==null)return false;
         try{
             Session.FeatureMapQuality quality=session.estimateFeatureMapQualityForHosting(latestTrackingCameraPose);
             if(quality!=Session.FeatureMapQuality.GOOD&&quality!=Session.FeatureMapQuality.SUFFICIENT)return false;
-        }catch(RuntimeException e){return false;}
+        }catch(RuntimeException e){cloudHostDiagnostic=e.getClass().getSimpleName();return false;}
         final Pose original=initialAnchorPose;
         final Anchor anchor=workspaceAnchor;
         try{
