@@ -980,7 +980,7 @@ public final class ArMeasureActivity extends Activity {
         cloudRestoreAttempted=true;
         try{
             org.json.JSONObject ref=draftStore.loadCloudReference();
-            if(ref==null){cloudStatus="Keine Cloud-Referenz gespeichert";offerRecoveryPlan();return;}
+            if(ref==null){cloudStatus="Cloud aktiv · keine Referenz gespeichert · zuerst manuell registrieren";offerRecoveryPlan();return;}
             org.json.JSONArray t=ref.getJSONArray("translation"),q=ref.getJSONArray("rotation");
             float[] translation=new float[3],rotation=new float[4];
             for(int i=0;i<3;i++)translation[i]=(float)t.getDouble(i);
@@ -1016,6 +1016,7 @@ public final class ArMeasureActivity extends Activity {
         if(cloudRestoreFailures>=3)offerRecoveryPlan();
     }
     private volatile String cloudStatus="";
+    private volatile String cloudLastFailure="";
     private volatile boolean cloudSavePending;
     private void requestArExit(){
         boolean needsCloudReference=false;
@@ -1048,7 +1049,7 @@ public final class ArMeasureActivity extends Activity {
             if(!cloudConsentPrompted){cloudConsentPrompted=true;runOnUiThread(()->{if(active&&!isFinishing())confirmCloudHosting();});}
             return;
         }
-        if(!cloudSettings().getBoolean("enabled",false)){cloudStatus="Nur lokal gespeichert";return;}
+        if(!cloudSettings().getBoolean("enabled",false)){cloudStatus="Cloud deaktiviert · nur lokal gespeichert";return;}
         if(draftBlocked||!controller.measurement().hasObservations())return;
         long now=android.os.SystemClock.elapsedRealtime();
         if(cloudSavePending){
@@ -1059,7 +1060,7 @@ public final class ArMeasureActivity extends Activity {
         }
         if(now<nextCloudHostAttempt)return;
         nextCloudHostAttempt=now+5000;
-        try{if(draftStore.loadCloudReference()!=null){cloudStatus="AR-Position gesichert";return;}}catch(Exception e){cloudStatus="Cloud-Referenz nicht lesbar";return;}
+        try{if(draftStore.loadCloudReference()!=null){cloudStatus="AR-Position gesichert";cloudLastFailure="";return;}}catch(Exception e){cloudStatus="Cloud-Referenz nicht lesbar";return;}
         final int generation=registrationGeneration;
         boolean started=controller.hostWorkspaceAnchor((id,pose,state)->surface.queueEvent(()->{
             if(!active||draftBlocked||generation!=registrationGeneration||!cloudSettings().getBoolean("enabled",false)){cloudSavePending=false;nextCloudHostAttempt=0;return;}
@@ -1069,9 +1070,11 @@ public final class ArMeasureActivity extends Activity {
             }catch(Exception ignored){}
             cloudStatus=ok?"AR-Position gesichert":(state==Anchor.CloudAnchorState.SUCCESS?"AR-Referenz konnte lokal nicht gespeichert werden":"AR-Referenz: "+state);
             cloudSavePending=false;
+            cloudLastFailure=ok?"":cloudStatus;
             if(!ok)nextCloudHostAttempt=android.os.SystemClock.elapsedRealtime()+5000;
         }));
-        cloudStatus=started?"AR-Position wird gesichert …":"AR-Referenz fehlt · "+controller.cloudHostDiagnostic()+" · Umgebung weiter scannen";
+        cloudStatus=started?"Cloud aktiv · AR-Position wird gesichert …":"Cloud aktiv · "+controller.cloudHostDiagnostic()+" · Umgebung weiter scannen";
+        if(!cloudLastFailure.isEmpty())cloudStatus+=" | Letzter Fehler: "+cloudLastFailure;
         if(started){cloudSavePending=true;nextCloudHostAttempt=now+60000;}
     }
     private void showArInventory(){
