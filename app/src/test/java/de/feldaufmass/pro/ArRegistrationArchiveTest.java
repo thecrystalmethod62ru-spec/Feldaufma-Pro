@@ -25,7 +25,7 @@ public class ArRegistrationArchiveTest {
     }
     @Test(expected=IllegalArgumentException.class)
     public void shortBaselineRejected(){
-        ArMeasure.Point[] points={p(0,0,0),p(.5,0,0),p(0,0,.5)};
+        ArMeasure.Point[] points={p(0,0,0),p(.20,0,0),p(0,0,.20)};
         ArRegistration.fit(points,points);
     }
     @Test public void inconsistentReferenceSpacingRejected(){
