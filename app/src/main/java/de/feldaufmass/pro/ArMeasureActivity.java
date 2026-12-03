@@ -3186,6 +3186,8 @@ public final class ArMeasureActivity extends Activity {
             }else{slowWindows=0;fastWindows=0;}
         }
         private long nextDraftAutosave;
+        private final java.util.ArrayList<ArMeasure.Point> edges=new java.util.ArrayList<>(),routeDepthFaces=new java.util.ArrayList<>(),cutFaces=new java.util.ArrayList<>(),pavingFaces=new java.util.ArrayList<>();
+        private final java.util.List<FillFace> fillFaces=new java.util.ArrayList<>();
         private double[] routeNormalX=new double[0],routeNormalZ=new double[0];
         public void onDrawFrame(GL10 gl) {
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
@@ -3336,9 +3338,7 @@ public final class ArMeasureActivity extends Activity {
                 updateWidthReticle(frame,m);
                 projected=draftBlocked?new float[0]:project(frame,m,m.points());
                 java.util.List<ArMeasure.Point> routeForDisplay=m.points();
-                java.util.ArrayList<ArMeasure.Point> edges=new java.util.ArrayList<>(),routeDepthFaces=new java.util.ArrayList<>();
-                java.util.List<FillFace> fillFaces=new java.util.ArrayList<>();
-                java.util.ArrayList<ArMeasure.Point> cutFaces=new java.util.ArrayList<>(),pavingFaces=new java.util.ArrayList<>();
+                edges.clear();routeDepthFaces.clear();fillFaces.clear();cutFaces.clear();pavingFaces.clear();
                 if(!draftBlocked&&Double.isFinite(routeWidth)){
                     int count=routeForDisplay.size();
                     while(segmentWidths.size()>Math.max(0,count-1))segmentWidths.remove(segmentWidths.size()-1);
