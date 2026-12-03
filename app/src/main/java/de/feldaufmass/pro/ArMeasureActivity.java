@@ -1121,6 +1121,8 @@ public final class ArMeasureActivity extends Activity {
     private boolean cloudConsentPrompted;
     private long nextCloudHostAttempt;
     private long nextScanQualityUpdate;
+    private long insufficientScanSince;
+    private static final long SCAN_GUIDANCE_TIMEOUT_MS=15000L;
     private String liveScanQuality="";
     private android.content.SharedPreferences cloudSettings(){
         return getSharedPreferences("arCloudSettings",MODE_PRIVATE);
@@ -1179,7 +1181,14 @@ public final class ArMeasureActivity extends Activity {
         }));
         cloudStatus=started?"Cloud aktiv · AR-Position wird gesichert …":"Cloud aktiv · "+controller.cloudHostDiagnostic()+" · Umgebung weiter scannen";
         if(!cloudLastFailure.isEmpty())cloudStatus+=" | Letzter Fehler: "+cloudLastFailure;
-        if(started){cloudSavePending=true;nextCloudHostAttempt=now+60000;}
+        if(started){insufficientScanSince=0;cloudSavePending=true;nextCloudHostAttempt=now+60000;}
+        else if(cloudStatus.startsWith("Cloud aktiv · Scanqualität: unzureichend")){
+            if(insufficientScanSince==0)insufficientScanSince=now;
+            if(now-insufficientScanSince>=SCAN_GUIDANCE_TIMEOUT_MS){
+                cloudStatus="Cloud aktiv · Scanqualität: unzureichend · Lokal weiterarbeiten oder Umgebung weiter scannen";
+                nextCloudHostAttempt=now+15000L;
+            }
+        }else insufficientScanSince=0;
     }
     private void showArInventory(){
         arMenu("Bestand",new String[]{"Bestandsansicht ein-/ausblenden","Archiv","Absteckung","Überdeckung – Verlauf"},
