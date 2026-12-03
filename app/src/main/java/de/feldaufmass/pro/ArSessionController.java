@@ -354,6 +354,10 @@ final class ArSessionController implements AutoCloseable {
         return correction==null?saved:transformPoint(correction,saved);
     }
     boolean restoreRegistered(ArMeasure saved,ArMeasure.Point[] reference,ArMeasure.Point[] observed,double tolerance) throws org.json.JSONException {
+        return restoreRegistered(saved,reference,observed,tolerance,0);
+    }
+    boolean restoreRegistered(ArMeasure saved,ArMeasure.Point[] reference,ArMeasure.Point[] observed,double tolerance,double yawRadians) throws org.json.JSONException {
+        if(!Double.isFinite(yawRadians))return false;
         if(!resumed||saved==null||!saved.hasObservations()||!saved.isInterrupted()||reference==null||reference.length<1)return false;
         java.util.List<ArMeasure.Point> known=new java.util.ArrayList<>(saved.points());
         known.addAll(saved.helpers());known.addAll(saved.objects());known.addAll(saved.references());
@@ -372,7 +376,7 @@ final class ArSessionController implements AutoCloseable {
             spread=Math.max(spread,Math.abs(dx*(reference[i].z-reference[0].z)-dz*(reference[i].x-reference[0].x))/baseline);
         if(reference.length>=3&&spread<0.5)return false;
         }
-        ArRegistration next=reference.length==1?ArRegistration.single(reference[0],observed[0]):ArRegistration.fit(reference,observed);
+        ArRegistration next=reference.length==1?ArRegistration.single(reference[0],observed[0],yawRadians):ArRegistration.fit(reference,observed);
         if(!next.within(tolerance))return false;
         // Keep the fitted project frame on a trackable, hostable ARCore anchor.
         ArMeasure.Point origin=observed[0];
