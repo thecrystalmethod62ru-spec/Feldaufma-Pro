@@ -3391,16 +3391,17 @@ public final class ArMeasureActivity extends Activity {
                         edges.add(new ArMeasure.Point(a.x-nx[j-1]*f0,a.y,a.z-nz[j-1]*f0));
                         String segmentSurface=m.segmentSurface(j-1,pavingSurface?"Pflaster":"Asphalt");
                         boolean segmentPaving="Pflaster".equals(segmentSurface);
-                        if((segmentPaving&&showPavingLayer)||("Asphalt".equals(segmentSurface)&&showCutLayer))for(int sign:new int[]{-1,1}){
-                            java.util.ArrayList<ArMeasure.Point> surfaceFaces=segmentPaving?pavingFaces:cutFaces;
+                        if((segmentPaving&&showPavingLayer)||("Asphalt".equals(segmentSurface)&&showCutLayer)){
                             double[] cut=m.segmentCut(j-1,cutLeft,cutRight);
+                            for(int sign=-1;sign<=1;sign+=2){
+                            java.util.ArrayList<ArMeasure.Point> surfaceFaces=segmentPaving?pavingFaces:cutFaces;
                             double extra=sign<0?cut[0]:cut[1];if(extra<=0)continue;
                             double inner=w,outer=w+2*extra;
                             surfaceFaces.add(new ArMeasure.Point(a.x+sign*nx[j-1]*inner/startBase,a.y,a.z+sign*nz[j-1]*inner/startBase));
                             surfaceFaces.add(new ArMeasure.Point(b.x+sign*nx[j]*inner/endBase,b.y,b.z+sign*nz[j]*inner/endBase));
                             surfaceFaces.add(new ArMeasure.Point(b.x+sign*nx[j]*outer/endBase,b.y,b.z+sign*nz[j]*outer/endBase));
                             surfaceFaces.add(new ArMeasure.Point(a.x+sign*nx[j-1]*outer/startBase,a.y,a.z+sign*nz[j-1]*outer/startBase));
-                        }
+                        }}
                         double h=segmentDepths.get(j-1)/m.scale();
                         double stationStart=station,stationEnd=station+a.horizontalTo(b)*m.scale();
                         station=stationEnd;
