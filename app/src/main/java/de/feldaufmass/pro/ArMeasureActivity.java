@@ -245,7 +245,7 @@ public final class ArMeasureActivity extends Activity {
             v.setPadding(safe.left,safe.top,safe.right,safe.bottom);return insets;
         });
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
-        Button back=arButton("‹","Zurück",()->finish(),false);
+        Button back=arButton("‹","Zurück",()->requestArExit(),false);
         header.addView(back,new LinearLayout.LayoutParams(dpAr(48),dpAr(44)));
         TextView title=new TextView(this);title.setText("AR-Aufmaß");title.setTextSize(19);title.setTextColor(0xffeeeeee);
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
@@ -1002,6 +1002,14 @@ public final class ArMeasureActivity extends Activity {
         registrationMessage="Cloud-Referenz: erneuter Versuch in "+(delay/1000)+" s · manuell fortsetzen möglich";
     }
     private volatile String cloudStatus="";
+    private volatile boolean cloudSavePending;
+    private void requestArExit(){
+        if(!cloudSavePending){finish();return;}
+        new android.app.AlertDialog.Builder(this).setTitle("AR-Position noch nicht gesichert")
+            .setMessage("Die Messdaten bleiben lokal gespeichert. Warten Sie auf die Cloud-Sicherung, um die Trasse später automatisch wiederzufinden.")
+            .setNegativeButton("Weiter warten",null).setPositiveButton("Trotzdem verlassen",(d,w)->finish()).show();
+    }
+    @Override public void onBackPressed(){requestArExit();}
     private boolean cloudConsentPrompted;
     private long nextCloudHostAttempt;
     private android.content.SharedPreferences cloudSettings(){
@@ -1034,10 +1042,11 @@ public final class ArMeasureActivity extends Activity {
                 if(state==Anchor.CloudAnchorState.SUCCESS)ok=draftStore.saveCloudReference(controller.measurement(),id,pose.getTranslation(),pose.getRotationQuaternion(),System.currentTimeMillis()+365L*86400000L);
             }catch(Exception ignored){}
             cloudStatus=ok?"AR-Position gesichert":(state==Anchor.CloudAnchorState.SUCCESS?"AR-Referenz konnte lokal nicht gespeichert werden":"AR-Referenz: "+state);
+            cloudSavePending=false;
             if(!ok)nextCloudHostAttempt=android.os.SystemClock.elapsedRealtime()+5000;
         }));
         cloudStatus=started?"AR-Position wird gesichert …":"AR-Referenz fehlt · Umgebung weiter scannen";
-        if(started)nextCloudHostAttempt=now+60000;
+        if(started){cloudSavePending=true;nextCloudHostAttempt=now+60000;}
     }
     private void showArInventory(){
         arMenu("Bestand",new String[]{"Bestandsansicht ein-/ausblenden","Archiv","Absteckung","Überdeckung – Verlauf"},
@@ -1045,7 +1054,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private void showArMore(){
         arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Fortsetzen","Kontrollmaß","Toleranz",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","Schließen"},
-            ()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->finish());
+            ()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->requestArExit());
     }
     private void newArDraft(){
         new android.app.AlertDialog.Builder(this).setTitle("Neues AR-Aufmaß?").setMessage("Der gespeicherte AR-Entwurf wird gelöscht. Die Projektzeichnung bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Neu",(d,w)->{if(draftStore.clear()){draftBlocked=false;lastSavedDraft="";reset=true;}else Toast.makeText(this,"Entwurf konnte nicht gelöscht werden.",Toast.LENGTH_LONG).show();}).show();
