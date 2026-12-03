@@ -1657,10 +1657,16 @@ public final class ArMeasureActivity extends Activity {
                 registrationMessage=String.format(Locale.GERMANY,"Referenzabweichung %.2f m – zu groß (max. 0,30 m)",result.maxError);
                 runOnUiThread(()->{
                     if(!active||isFinishing()||retryGeneration!=registrationGeneration)return;
-                    String[] choices=new String[refs.length];
+                    CharSequence[] choices=new CharSequence[refs.length];
                     double[] errors=new double[refs.length];int worst=0;
                     for(int i=0;i<refs.length;i++){errors[i]=result.map(hits[i]).spatialTo(refs[i]);if(errors[i]>errors[worst])worst=i;}
-                    for(int i=0;i<refs.length;i++)choices[i]=String.format(Locale.GERMANY,"Referenz %d · %.1f cm%s – erneut messen",i+1,errors[i]*100,i==worst?" · größte Abweichung":"");
+                    for(int i=0;i<refs.length;i++){
+                        String label=String.format(Locale.GERMANY,"Referenz %d · %.1f cm%s – erneut messen",i+1,errors[i]*100,i==worst?" · größte Abweichung":"");
+                        android.text.SpannableString styled=new android.text.SpannableString(label);
+                        int color=errors[i]<=.03?0xff66bb6a:errors[i]<=.10?0xffffb74d:0xffff5252;
+                        styled.setSpan(new android.text.style.ForegroundColorSpan(color),0,label.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        choices[i]=styled;
+                    }
                     new android.app.AlertDialog.Builder(this).setTitle("Referenzmessung korrigieren")
                         .setItems(choices,(d,index)->surface.queueEvent(()->{
                             if(retryGeneration!=registrationGeneration||!active)return;
