@@ -354,20 +354,23 @@ final class ArSessionController implements AutoCloseable {
         return correction==null?saved:transformPoint(correction,saved);
     }
     boolean restoreRegistered(ArMeasure saved,ArMeasure.Point[] reference,ArMeasure.Point[] observed,double tolerance) throws org.json.JSONException {
-        if(!resumed||saved==null||!saved.hasObservations()||!saved.isInterrupted()||reference==null||reference.length<3)return false;
+        if(!resumed||saved==null||!saved.hasObservations()||!saved.isInterrupted()||reference==null||reference.length<1)return false;
         java.util.List<ArMeasure.Point> known=new java.util.ArrayList<>(saved.points());
         known.addAll(saved.helpers());known.addAll(saved.objects());known.addAll(saved.references());
         java.util.Set<ArMeasure.Point> used=new java.util.HashSet<>();
         for(ArMeasure.Point p:reference)if(!known.contains(p)||!used.add(p))return false;
-        // Reject nearly collinear saved controls: a third independent reference is required.
+        if(reference.length==1&&(known.size()!=1||!saved.utilities().isEmpty()||!saved.fittings().isEmpty()))return false;
+        if(reference.length>=2){
+        // Validate baseline and independent third control when present.
         double baseline=reference[0].horizontalTo(reference[1]);
         if(baseline<ArRegistration.MIN_BASELINE)return false;
         double dx=reference[1].x-reference[0].x,dz=reference[1].z-reference[0].z;
         double spread=0;
         for(int i=2;i<reference.length;i++)
             spread=Math.max(spread,Math.abs(dx*(reference[i].z-reference[0].z)-dz*(reference[i].x-reference[0].x))/baseline);
-        if(spread<0.5)return false;
-        ArRegistration next=ArRegistration.fit(reference,observed);
+        if(reference.length>=3&&spread<0.5)return false;
+        }
+        ArRegistration next=reference.length==1?ArRegistration.single(reference[0],observed[0]):ArRegistration.fit(reference,observed);
         if(!next.within(tolerance))return false;
         // Keep the fitted project frame on a trackable, hostable ARCore anchor.
         ArMeasure.Point origin=observed[0];
