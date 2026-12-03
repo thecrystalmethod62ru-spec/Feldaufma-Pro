@@ -1250,6 +1250,42 @@ public final class ArMeasureActivity extends Activity {
             runOnUiThread(()->{if(active&&!isFinishing())Toast.makeText(this,ok?(id==null?"Marker gelöst":"Marker zugeordnet"):"Marker-ID bereits vergeben oder Referenzpunkt nicht verfügbar",Toast.LENGTH_LONG).show();});
         });
     }
+    private void saveAutomaticReferencePhoto(Frame frame,ArMeasure.Point ref,int width,int height){
+        try(android.media.Image image=frame.acquireCameraImage()){
+            int w=image.getWidth(),h=image.getHeight();
+            android.media.Image.Plane[] planes=image.getPlanes();
+            byte[] nv21=new byte[w*h*3/2];
+            for(int plane=0;plane<3;plane++){
+                java.nio.ByteBuffer buffer=planes[plane].getBuffer();
+                int start=buffer.position(),row=planes[plane].getRowStride(),pixel=planes[plane].getPixelStride();
+                int pw=plane==0?w:w/2,ph=plane==0?h:h/2;
+                for(int y=0;y<ph;y++)for(int x=0;x<pw;x++){
+                    int dest=plane==0?y*w+x:w*h+y*w+2*x+(plane==1?1:0);
+                    nv21[dest]=buffer.get(start+y*row+x*pixel);
+                }
+            }
+            java.io.ByteArrayOutputStream raw=new java.io.ByteArrayOutputStream();
+            if(!new android.graphics.YuvImage(nv21,android.graphics.ImageFormat.NV21,w,h,null).compressToJpeg(new android.graphics.Rect(0,0,w,h),85,raw))throw new IllegalStateException();
+            byte[] data=raw.toByteArray();
+            android.graphics.Bitmap decoded=android.graphics.BitmapFactory.decodeByteArray(data,0,data.length);
+            if(decoded==null)throw new IllegalStateException();
+            android.graphics.Bitmap bitmap=decoded.copy(android.graphics.Bitmap.Config.ARGB_8888,true);
+            decoded.recycle();
+            try{
+                float[] target=new float[2];
+                frame.transformCoordinates2d(Coordinates2d.VIEW,new float[]{width/2f,height/2f},Coordinates2d.IMAGE_PIXELS,target);
+                android.graphics.Canvas canvas=new android.graphics.Canvas(bitmap);
+                android.graphics.Paint paint=new android.graphics.Paint(3);
+                paint.setColor(0xffffb74d);paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(Math.max(3,w/240f));
+                float radius=Math.max(14,w/45f);
+                canvas.drawCircle(target[0],target[1],radius,paint);
+                canvas.drawLine(target[0]-radius*1.5f,target[1],target[0]+radius*1.5f,target[1],paint);
+                canvas.drawLine(target[0],target[1]-radius*1.5f,target[0],target[1]+radius*1.5f,paint);
+                java.io.ByteArrayOutputStream marked=new java.io.ByteArrayOutputStream();
+                if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,85,marked)||!draftStore.savePhoto(ref.id,marked.toByteArray()))throw new IllegalStateException();
+            }finally{bitmap.recycle();}
+        }catch(Exception e){runOnUiThread(()->Toast.makeText(this,"Referenzpunkt gespeichert, Foto nicht verfügbar.",Toast.LENGTH_SHORT).show());}
+    }
     private void captureReferencePhoto(ArMeasure.Point ref,String name){
         if(!active||draftBlocked||pendingPhotoId!=null)return;
         new android.app.AlertDialog.Builder(this).setTitle("Fotoreferenz – "+name)
@@ -3535,6 +3571,7 @@ public final class ArMeasureActivity extends Activity {
                         ArMeasure.Point ref=captured.get(captured.size()-1);
                         if(m.resolveCapturedPoint(ref,ArMeasure.PointType.REFERENZPUNKT,m.references().size())){
                             showReferences=true;saveDraftIfChanged(m);
+                            saveAutomaticReferencePhoto(frame,ref,width,height);
                         }else m.cancelCapturedPoint(ref);
                     }else hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
                 }
