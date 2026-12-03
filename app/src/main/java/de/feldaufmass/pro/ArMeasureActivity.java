@@ -1727,10 +1727,38 @@ public final class ArMeasureActivity extends Activity {
                         });
                     });
                 }
-                registrationDialog
+                final android.widget.LinearLayout[] reviewHolder=new android.widget.LinearLayout[1];
+                if(refs.length>=2&&!markerRegistration){
+                    android.widget.LinearLayout reviewPanel=new android.widget.LinearLayout(this);
+                    reviewPanel.setOrientation(android.widget.LinearLayout.VERTICAL);
+                    reviewPanel.setPadding(dpAr(20),dpAr(8),dpAr(20),dpAr(8));
+                    android.widget.TextView summary=new android.widget.TextView(this);
+                    summary.setText(String.format(Locale.GERMANY,"%d Referenzpunkte gemessen · Max. Abweichung %.1f cm",refs.length,result.maxError*100));
+                    reviewPanel.addView(summary);
+                    android.widget.Button retry=new android.widget.Button(this);
+                    retry.setText("Punkt erneut messen");
+                    reviewPanel.addView(retry);
+                    registrationDialog.setView(reviewPanel);
+                    retry.setOnClickListener(v->{
+                        android.content.DialogInterface current=(android.content.DialogInterface)reviewPanel.getTag();
+                        String[] labels=new String[refs.length];
+                        for(int i=0;i<refs.length;i++)labels[i]=String.format(Locale.GERMANY,"Referenz %d · %.1f cm",i+1,result.map(hits[i]).spatialTo(refs[i])*100);
+                        new android.app.AlertDialog.Builder(this).setTitle("Punkt erneut messen").setItems(labels,(d,index)->{
+                            current.dismiss();
+                            surface.queueEvent(()->{
+                                if(generation!=registrationGeneration||!active)return;
+                                registrationRefs.remove(index);registrationHits.remove(index);
+                                registrationPending=false;requestedReference=refs[index];
+                                registrationMessage="Gewählten Referenzpunkt erneut anvisieren und + drücken";
+                            });
+                        }).setNegativeButton("Zurück",null).show();
+                    });
+                    reviewHolder[0]=reviewPanel;
+                }
+                android.app.AlertDialog review=registrationDialog
                     .setMessage((refs.length>=2&&refs[0].horizontalTo(refs[1])<2.0?"Kurze Referenzbasis: erhöhte Richtungsunsicherheit. Kontrollmessung erforderlich.\n\n":"")+String.format(Locale.GERMANY,refs.length==1?"Einzelpunkt: Nur die Position wird angepasst. Die Richtung ist nicht überprüft; die Trasse kann verdreht sein. Nur als vorläufige Orientierung übernehmen.":refs.length==2?"Zwei Punkte: Restabweichung %.2f m. Keine unabhängige Kontrolle. Kontrollmessung empfohlen.":"Max. Abweichung: %.2f m. Nur bei eindeutig wiedergefundenen Punkten übernehmen. AR bleibt eine Schätzung.",result.maxError))
                     .setNegativeButton("Abbrechen",(d,w)->cancelManualRegistration(generation))
-                    .setPositiveButton("Übernehmen",(d,w)->{
+                    .setPositiveButton(refs.length==1?"Übernehmen":"Registrierung abschließen",(d,w)->{
                         double degrees=0;
                         if(refs.length==1){try{degrees=Double.parseDouble(yawInput.getText().toString().trim().replace(',','.'));if(!Double.isFinite(degrees)||Math.abs(degrees)>180)throw new NumberFormatException();}catch(NumberFormatException e){cancelManualRegistration(generation);Toast.makeText(this,"Drehwinkel zwischen -180 und 180 Grad eingeben.",Toast.LENGTH_LONG).show();return;}}
                         final double yawRadians=-Math.toRadians(degrees);
@@ -1749,6 +1777,7 @@ public final class ArMeasureActivity extends Activity {
                         }catch(Exception e){registrationMessage="Registrierung fehlgeschlagen";}
                         finally{registrationPending=false;}
                     });}).setOnCancelListener(d->cancelManualRegistration(generation)).show();
+                if(reviewHolder[0]!=null)reviewHolder[0].setTag(review);
             });
         }catch(Exception e){registrationMessage="Referenzgeometrie ungültig – Fortsetzen erneut wählen";}
     }
