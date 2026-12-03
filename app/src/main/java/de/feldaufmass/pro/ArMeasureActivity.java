@@ -994,7 +994,7 @@ public final class ArMeasureActivity extends Activity {
                 }
             }));
             if(!started)scheduleCloudRestoreRetry();
-        }catch(Exception e){registrationMessage="Cloud-Referenz nicht lesbar – manuell fortsetzen";}
+        }catch(Exception e){cloudStatus="Cloud-Referenz nicht lesbar: "+e.getClass().getSimpleName();android.util.Log.w("Feldaufmass","Cloud reference restore failed",e);scheduleCloudRestoreRetry();}
     }
     private void scheduleCloudRestoreRetry(){
         cloudRestoreFailures=Math.min(cloudRestoreFailures+1,4);
