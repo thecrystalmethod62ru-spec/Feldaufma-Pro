@@ -393,10 +393,12 @@ final class ArSessionController implements AutoCloseable {
     }
     private Pose latestTrackingCameraPose;
     private HostCloudAnchorFuture cloudHostFuture;
+    private Anchor cloudHostingAnchor;
     private long cloudHostGeneration;
     void cancelCloudHost(){
         cloudHostGeneration++;
         if(cloudHostFuture!=null){cloudHostFuture.cancel();cloudHostFuture=null;}
+        if(cloudHostingAnchor!=null){cloudHostingAnchor.detach();cloudHostingAnchor=null;}
     }
     interface CloudHostResult { void complete(String id, Pose originalPose, Anchor.CloudAnchorState state); }
     String cloudFeatureQualityLabel(){
@@ -424,17 +426,23 @@ final class ArSessionController implements AutoCloseable {
             Session.FeatureMapQuality quality=session.estimateFeatureMapQualityForHosting(latestTrackingCameraPose);
             if(quality!=Session.FeatureMapQuality.GOOD&&quality!=Session.FeatureMapQuality.SUFFICIENT){cloudHostDiagnostic="Scanqualität: unzureichend · feste Umgebung aus verschiedenen Blickwinkeln erfassen";return false;}
         }catch(RuntimeException e){cloudHostDiagnostic=e.getClass().getSimpleName();return false;}
-        final Pose original=initialAnchorPose;
-        final Anchor anchor=workspaceAnchor;
         try{
+            Pose correction=workspaceCorrection();
+            if(correction==null){cloudHostDiagnostic="Projektkoordinaten nicht verfügbar";return false;}
+            // Host near the current mapped view, independently of the first route point.
+            Pose candidate=latestTrackingCameraPose.compose(Pose.makeTranslation(0f,0f,-1f));
+            cloudHostingAnchor=session.createAnchor(candidate);
+            final Anchor anchor=cloudHostingAnchor;
+            final Pose original=correction.inverse().compose(anchor.getPose());
             final long generation=++cloudHostGeneration;
             cloudHostFuture=session.hostCloudAnchorAsync(anchor,365,(id,state)->{
                 if(generation!=cloudHostGeneration)return;
                 cloudHostFuture=null;
+                if(cloudHostingAnchor==anchor){anchor.detach();cloudHostingAnchor=null;}
                 callback.complete(id,original,state);
             });
             return true;
-        }catch(RuntimeException e){cloudHostDiagnostic="Cloud-Hosting: "+e.getClass().getSimpleName();android.util.Log.w("Feldaufmass","Cloud anchor hosting failed",e);return false;}
+        }catch(RuntimeException e){cancelCloudHost();cloudHostDiagnostic="Cloud-Hosting: "+e.getClass().getSimpleName();android.util.Log.w("Feldaufmass","Cloud anchor hosting failed",e);return false;}
     }
     interface CloudResolveResult { void complete(Anchor anchor, Anchor.CloudAnchorState state); }
     private ResolveCloudAnchorFuture cloudResolveFuture;
