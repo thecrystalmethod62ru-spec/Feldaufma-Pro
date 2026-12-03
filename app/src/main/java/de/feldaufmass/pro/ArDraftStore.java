@@ -13,6 +13,25 @@ final class ArDraftStore {
         preferences=context.getSharedPreferences("legacy".equals(projectId)?"MainActivity":"project_"+projectId,Context.MODE_PRIVATE);
     }
     private static final String CLOUD_KEY="arCloudReferenceV1";
+    private static final String POINT_CLOUD_KEY="arPointCloudReferencesV1";
+    JSONObject loadPointCloudReference(String pointId) throws org.json.JSONException {
+        JSONObject all=new JSONObject(preferences.getString(POINT_CLOUD_KEY,"{}"));
+        JSONObject ref=all.optJSONObject(pointId);
+        return ref!=null&&ref.optLong("expiresAt")>System.currentTimeMillis()?ref:null;
+    }
+    boolean savePointCloudReference(ArMeasure measure,String pointId,String anchorId,float[] translation,float[] rotation,long expiresAt) throws org.json.JSONException {
+        if(measure==null||measure.isInterrupted()||pointId==null||anchorId==null||anchorId.trim().isEmpty()||translation==null||translation.length!=3||rotation==null||rotation.length!=4||expiresAt<=System.currentTimeMillis())return false;
+        if(!measure.references().stream().anyMatch(p->pointId.equals(p.id)))return false;
+        org.json.JSONArray t=new org.json.JSONArray(),q=new org.json.JSONArray();
+        double norm=0;
+        for(float v:translation){if(!Float.isFinite(v))return false;t.put((double)v);}
+        for(float v:rotation){if(!Float.isFinite(v))return false;q.put((double)v);norm+=v*v;}
+        if(Math.abs(norm-1)>0.01)return false;
+        JSONObject all=new JSONObject(preferences.getString(POINT_CLOUD_KEY,"{}"));
+        all.put(pointId,new JSONObject().put("id",anchorId).put("translation",t).put("rotation",q).put("expiresAt",expiresAt));
+        return preferences.edit().putString(KEY,measure.draft().toString()).putString(POINT_CLOUD_KEY,all.toString()).commit();
+    }
+
     boolean saveCloudReference(ArMeasure measure, String anchorId, float[] translation, float[] rotation, long expiresAt) throws org.json.JSONException {
         if(measure==null||!measure.hasObservations()||measure.isInterrupted()||anchorId==null||anchorId.trim().isEmpty()||translation==null||translation.length!=3||rotation==null||rotation.length!=4||expiresAt<=System.currentTimeMillis())return false;
         org.json.JSONArray t=new org.json.JSONArray(), q=new org.json.JSONArray();
