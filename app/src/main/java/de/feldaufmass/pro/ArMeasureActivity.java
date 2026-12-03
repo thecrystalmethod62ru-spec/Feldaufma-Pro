@@ -983,8 +983,11 @@ public final class ArMeasureActivity extends Activity {
         }
     }
     private void tryCloudRestore(){
-        if(!active||!draftBlocked||savedForRegistration==null||registrationPending)return;
+        if(!active||!draftBlocked||savedForRegistration==null||registrationPending||cloudRestoreStopped)return;
         long now=android.os.SystemClock.elapsedRealtime();
+        if(cloudRestoreAttempted&&cloudResolveDeadline==0)return;
+        if(cloudRestoreStarted==0)cloudRestoreStarted=now;
+        if(now-cloudRestoreStarted>=30000L){stopCloudRestore();return;}
         if(cloudRestoreAttempted){
             if(cloudResolveDeadline>0&&now>=cloudResolveDeadline){cloudResolveTicket++;controller.cancelCloudResolve();cloudStatus="Cloud-Referenz: Zeitüberschreitung";scheduleCloudRestoreRetry();}
             return;
@@ -1012,7 +1015,7 @@ public final class ArMeasureActivity extends Activity {
             final int generation=registrationGeneration;
             registrationMessage="Cloud-Referenz "+(cloudRestoreCursor%candidates.size()+1)+"/"+candidates.size()+" wird gesucht …";
             final long ticket=++cloudResolveTicket;
-            cloudResolveDeadline=now+30000L;
+            cloudResolveDeadline=Math.min(cloudRestoreStarted+30000L,now+Math.max(3000L,30000L/candidates.size()));
             boolean started=controller.resolveWorkspaceAnchor(ref.getString("id"),(anchor,state)->surface.queueEvent(()->{
                 if(ticket!=cloudResolveTicket){if(anchor!=null)anchor.detach();return;}
                 cloudResolveDeadline=0;
@@ -1035,11 +1038,22 @@ public final class ArMeasureActivity extends Activity {
         }catch(Exception e){cloudStatus="Cloud-Referenz nicht lesbar: "+e.getClass().getSimpleName();android.util.Log.w("Feldaufmass","Cloud reference restore failed",e);scheduleCloudRestoreRetry();}
     }
     private int cloudRestoreCursor;
+    private long cloudRestoreStarted;
+    private boolean cloudRestoreStopped;
+    private void resetCloudRestoreBudget(){cloudRestoreStarted=0;cloudRestoreStopped=false;cloudRestoreCursor=0;cloudResolveDeadline=0;}
+    private void stopCloudRestore(){
+        cloudRestoreStopped=true;cloudRestoreAttempted=true;cloudResolveDeadline=0;cloudResolveTicket++;
+        controller.cancelCloudResolve();
+        cloudStatus="Automatische Suche beendet";
+        registrationMessage="Position nicht gefunden · Manuell ausrichten";
+        offerRecoveryPlan();
+    }
     private void scheduleCloudRestoreRetry(){
         cloudRestoreCursor=(cloudRestoreCursor+1)%1000000;
         cloudResolveDeadline=0;
         cloudRestoreFailures=Math.min(cloudRestoreFailures+1,4);
-        long delay=cloudRestoreFailures==1?2000L:cloudRestoreFailures==2?5000L:cloudRestoreFailures==3?10000L:15000L;
+        if(cloudRestoreStarted>0&&android.os.SystemClock.elapsedRealtime()-cloudRestoreStarted>=30000L){stopCloudRestore();return;}
+        long delay=500L;
         nextCloudRestoreAttempt=android.os.SystemClock.elapsedRealtime()+delay;
         cloudRestoreAttempted=false;
         registrationMessage="Cloud-Referenz: erneuter Versuch in "+(delay/1000)+" s · manuell fortsetzen möglich";
@@ -1396,7 +1410,7 @@ public final class ArMeasureActivity extends Activity {
                     if(draftSaveFailed){runOnUiThread(()->Toast.makeText(this,"Entwurf konnte nicht gespeichert werden.",Toast.LENGTH_LONG).show());return;}
                     current.trackingLost();
                 }
-                controller.cancelCloudResolve();cloudRestoreAttempted=true;
+                controller.cancelCloudResolve();cloudResolveTicket++;cloudResolveDeadline=0;cloudRestoreStopped=true;cloudRestoreAttempted=true;
                 draftBlocked=true;registrationGeneration++;
                 requestedReference=null;registrationPending=false;registrationRefs.clear();registrationHits.clear();
                 accept=false;capture=false;helperCapture=false;referenceCapture=false;undo=false;
@@ -1417,7 +1431,7 @@ public final class ArMeasureActivity extends Activity {
             if(!active||!draftBlocked||generation!=registrationGeneration)return;
             registrationGeneration++;requestedReference=null;registrationPending=false;
             markerRegistration=false;registrationRefs.clear();registrationHits.clear();
-            cloudRestoreAttempted=false;nextCloudRestoreAttempt=0;cloudRestoreFailures=0;
+            resetCloudRestoreBudget();cloudRestoreAttempted=false;nextCloudRestoreAttempt=0;cloudRestoreFailures=0;
             registrationMessage="Registrierung abgebrochen – Entwurf geschützt";
         });
     }
@@ -3145,7 +3159,7 @@ public final class ArMeasureActivity extends Activity {
             if(!draftBlocked&&current.hasObservations())saveDraftIfChanged(current);
             controller.cancelCloudResolve();
             controller.cancelCloudHost();
-            cloudRestoreAttempted=false;
+            resetCloudRestoreBudget();cloudRestoreAttempted=false;
             nextCloudRestoreAttempt=0;
             controller.pause();
         }
@@ -3347,13 +3361,14 @@ public final class ArMeasureActivity extends Activity {
                             if(saved!=null&&saved.hasObservations()){
                                 savedForRegistration=saved;draftBlocked=true;
                                 registrationGeneration++;controller.cancelCloudHost();cloudSavePending=false;
-                                cloudRestoreAttempted=false;nextCloudRestoreAttempt=0;cloudRestoreFailures=0;
+                                resetCloudRestoreBudget();cloudRestoreAttempted=false;nextCloudRestoreAttempt=0;cloudRestoreFailures=0;
                                 registrationMessage="Trasse gespeichert – Position wird wiederhergestellt";
                                 if(!cloudSettings().getBoolean("enabled",false))offerRecoveryPlan();
                             }
                         }catch(Exception e){android.util.Log.w("Feldaufmass","AR recovery draft load failed",e);}
                     }
                 }
+                if(draftBlocked&&cloudSettings().getBoolean("enabled",false)&&!cloudRestoreStopped&&cloudRestoreStarted>0&&recoveryNow-cloudRestoreStarted>=30000L)stopCloudRestore();
                 if(frame.getCamera().getTrackingState()==TrackingState.TRACKING){
                     if(cloudSettings().getBoolean("enabled",false))tryCloudRestore();
                     else if(draftBlocked)cloudStatus="Cloud deaktiviert · manuelle Wiederherstellung erforderlich";
