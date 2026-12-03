@@ -12,7 +12,7 @@ android { namespace 'de.feldaufmass.pro'; compileSdk 35
    debug { signingConfig signingConfigs.debug }
  }
  defaultConfig { testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
- applicationId 'de.feldaufmass.pro'; minSdk 26; targetSdk 35; versionCode (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger(); versionName '0.1' }
+ applicationId 'de.feldaufmass.pro'; minSdk 26; targetSdk 35; versionCode = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger(); versionName '0.1' }
 }
 
 dependencies { implementation "com.google.mlkit:translate:17.0.3"
