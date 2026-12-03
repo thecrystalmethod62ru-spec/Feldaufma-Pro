@@ -619,6 +619,7 @@ public final class ArMeasureActivity extends Activity {
         LinearLayout referenceActions=new LinearLayout(this);
         referenceActions.addView(arButton("Referenzpunkte verwalten","Referenzpunktliste öffnen",()->showReferenceList(),false),new LinearLayout.LayoutParams(0,dpAr(36),1));
         referenceActions.addView(arButton("Referenzübersicht","Referenzpunkte in Draufsicht",()->showReferenceOverview(),false),new LinearLayout.LayoutParams(0,dpAr(36),1));
+        referenceActions.addView(arButton("Trasse ausrichten","Trassenlage korrigieren",()->showRouteAlignment(),true),new LinearLayout.LayoutParams(0,dpAr(36),1));
         root.addView(referenceActions);
         root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
         root.addView(workModes);
@@ -744,6 +745,64 @@ public final class ArMeasureActivity extends Activity {
             try{double value=Double.parseDouble(input.getText().toString().replace(',','.'));if(!Double.isFinite(value)||value<=0||value>100)throw new IllegalArgumentException();routeWidth=value;dialog.dismiss();if(start)capture=true;}
             catch(Exception e){input.setError("Gültige Breite zwischen 0 und 100 m eingeben");}
         }));dialog.show();
+    }
+    private void showRouteAlignment(){
+        if(draftBlocked||pointDecisionPending||!controller.spatialReady()||controller.measurement().points().isEmpty()){
+            Toast.makeText(this,"Zuerst Trasse wiederfinden.",Toast.LENGTH_SHORT).show();return;
+        }
+        final ArRegistration previous=controller.routeCorrection();
+        final ArMeasure.Point pivot=controller.measurement().points().get(0);
+        final double[] values={0,0,0,0};
+        if(previous!=null){
+            ArMeasure.Point moved=previous.map(pivot);
+            values[0]=(moved.x-pivot.x)*100;values[1]=(moved.z-pivot.z)*100;
+            values[2]=(moved.y-pivot.y)*100;values[3]=Math.toDegrees(Math.atan2(previous.sin,previous.cos));
+        }
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dpAr(12),dpAr(4),dpAr(12),dpAr(4));panel.setBackgroundColor(0xff080b0c);
+        String[] names={"X (cm)","Y (cm)","Höhe (cm)","Drehung (°)"};
+        int[] limits={200,200,100,180};
+        EditText[] fields=new EditText[4];
+        Runnable preview=()->controller.setRouteCorrection(ArRegistration.projectCorrection(values[0]/100,values[2]/100,values[1]/100,Math.toRadians(values[3]),pivot.x,pivot.z));
+        for(int i=0;i<4;i++){
+            final int index=i;
+            LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
+            TextView label=new TextView(this);label.setText(names[i]);label.setTextColor(teal);row.addView(label,new LinearLayout.LayoutParams(dpAr(90),-2));
+            android.widget.SeekBar slider=new android.widget.SeekBar(this);slider.setMax(limits[i]*2);
+            slider.setProgressTintList(android.content.res.ColorStateList.valueOf(teal));
+            slider.setProgress((int)Math.max(0,Math.min(limits[i]*2,Math.round(values[i])+limits[i])));
+            row.addView(slider,new LinearLayout.LayoutParams(0,-2,1));
+            EditText field=new EditText(this);fields[i]=field;field.setSingleLine(true);field.setTextColor(0xffeeeeee);
+            field.setInputType( android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_SIGNED|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            field.setText(String.format(Locale.GERMANY,"%.1f",values[i]));row.addView(field,new LinearLayout.LayoutParams(dpAr(80),-2));panel.addView(row);
+            slider.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
+                public void onStartTrackingTouch(android.widget.SeekBar b){}
+                public void onStopTrackingTouch(android.widget.SeekBar b){}
+                public void onProgressChanged(android.widget.SeekBar b,int p,boolean user){if(user)field.setText(String.valueOf(p-limits[index]));}
+            });
+            field.addTextChangedListener(new android.text.TextWatcher(){
+                public void beforeTextChanged(CharSequence s,int a,int c,int f){}
+                public void afterTextChanged(android.text.Editable e){}
+                public void onTextChanged(CharSequence s,int a,int b,int c){
+                    try{double v=Double.parseDouble(s.toString().replace(',','.'));if(!Double.isFinite(v)||Math.abs(v)>limits[index])throw new IllegalArgumentException();values[index]=v;field.setError(null);slider.setProgress((int)Math.round(v)+limits[index]);preview.run();}catch(RuntimeException e){field.setError("Ungültiger Wert");}
+                }
+            });
+        }
+        final boolean[] accepted={false};
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Trasse ausrichten").setView(panel).setNegativeButton("Abbrechen",null).setNeutralButton("Zurücksetzen",null).setPositiveButton("Übernehmen",null).create();
+        dialog.setOnDismissListener(d->{if(!accepted[0])controller.setRouteCorrection(previous);});
+        dialog.setOnShowListener(d->{
+            dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            dialog.getWindow().setGravity(Gravity.BOTTOM);
+            dialog.getButton(-3).setOnClickListener(v->{for(EditText field:fields)field.setText("0");});
+            dialog.getButton(-1).setOnClickListener(v->{
+                for(EditText field:fields)if(field.getError()!=null)return;
+                try{
+                    if(!draftStore.saveRouteCorrection(values[0]/100,values[2]/100,values[1]/100,Math.toRadians(values[3]),pivot.x,pivot.z))throw new IllegalStateException();
+                    preview.run();accepted[0]=true;dialog.dismiss();
+                }catch(Exception e){Toast.makeText(this,"Korrektur konnte nicht gespeichert werden.",Toast.LENGTH_LONG).show();}
+            });
+        });dialog.show();
     }
     private void routeDimensionsDialog(){
         if(draftBlocked||pointDecisionPending)return;
