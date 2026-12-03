@@ -361,13 +361,20 @@ final class ArSessionController implements AutoCloseable {
             measure.addFitting(lineId,key,label,ArMeasure.LocationQuality.VERMUTET,new ArMeasure.Point(point.x,point.y-depth,point.z),String.format(java.util.Locale.GERMANY,"AR-Geländeoberfläche; geschätzte Tiefe %.3f m",depth));
         }else measure.addFitting(lineId,key,label,ArMeasure.LocationQuality.GEMESSEN,point,"AR-Sichtmessung (Oberfläche)");return true;
     }
-    ArMeasure.Point projectPoint(ArMeasure.Point live){
+    // Reference coordinates remain independent of manual route alignment.
+    ArMeasure.Point referenceProjectPoint(ArMeasure.Point live){
         Pose correction=workspaceCorrection();
         return correction==null?live:transformPoint(correction.inverse(),live);
     }
-    ArMeasure.Point cameraPoint(ArMeasure.Point saved){
+    ArMeasure.Point referenceCameraPoint(ArMeasure.Point saved){
         Pose correction=workspaceCorrection();
         return correction==null?saved:transformPoint(correction,saved);
+    }
+    ArMeasure.Point projectPoint(ArMeasure.Point live){
+        return referenceProjectPoint(live);
+    }
+    ArMeasure.Point cameraPoint(ArMeasure.Point saved){
+        return referenceCameraPoint(saved);
     }
     boolean restoreRegistered(ArMeasure saved,ArMeasure.Point[] reference,ArMeasure.Point[] observed,double tolerance) throws org.json.JSONException {
         return restoreRegistered(saved,reference,observed,tolerance,0);
