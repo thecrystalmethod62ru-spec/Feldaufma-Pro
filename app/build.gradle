@@ -35,7 +35,7 @@ dependencies {
 dependencies { testImplementation 'junit:junit:4.13.2'; testImplementation 'org.json:json:20240303' }
 
 // Optional on-device AR measurement.
-dependencies { implementation 'com.google.ar:core:1.48.0' }
+dependencies { implementation 'com.google.ar:core:1.48.0'; implementation 'com.google.android.gms:play-services-auth:21.2.0' }
 
 // On-device fiducial detection (AprilTag tag36h11).
 dependencies { implementation 'org.opencv:opencv:4.10.0' }
