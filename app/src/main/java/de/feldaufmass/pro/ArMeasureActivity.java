@@ -3395,9 +3395,12 @@ public final class ArMeasureActivity extends Activity {
                         if(drawUtilities)for(ProfileUtility utility:segmentUtilities(m,j-1)){
                             if(utility.cable?!showCableLayer:!showPipeLayer)continue;
                             double y=utility.axisHeight/m.scale()-h;
-                            double shift=2*utility.offset;
-                            ArMeasure.Point start=new ArMeasure.Point(a.x+nx[j-1]*shift/startBase,a.y+y,a.z+nz[j-1]*shift/startBase);
-                            ArMeasure.Point end=new ArMeasure.Point(b.x+nx[j]*shift/endBase,b.y+y,b.z+nz[j]*shift/endBase);
+                            double shift=utility.offset/m.scale();
+                            double length=a.horizontalTo(b);
+                            double ux=-(b.z-a.z)/length,uz=(b.x-a.x)/length;
+                            // Independent axis offset: trench width and corner clipping must not distort pipe endpoints.
+                            ArMeasure.Point start=new ArMeasure.Point(a.x+ux*shift,a.y+y,a.z+uz*shift);
+                            ArMeasure.Point end=new ArMeasure.Point(b.x+ux*shift,b.y+y,b.z+uz*shift);
                             tubes.draw(controller.cameraPoint(start),controller.cameraPoint(end),utility.radius/m.scale(),utility.cable);
                         }
                         if(showDepth&&h>0){
