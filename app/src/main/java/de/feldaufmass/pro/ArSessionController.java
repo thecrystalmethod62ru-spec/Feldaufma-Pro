@@ -79,6 +79,15 @@ final class ArSessionController implements AutoCloseable {
             }catch(RuntimeException e){diagnosticFeatureCount=-1;}
         }
         latestTrackingCameraPose=frame.getCamera().getTrackingState()==TrackingState.TRACKING?frame.getCamera().getPose():null;
+        if(latestTrackingCameraPose!=null){
+            if(diagnosticStart==0)diagnosticStart=diagnosticNow;
+            if(diagnosticLastPose==null)diagnosticLastPose=latestTrackingCameraPose;
+            float dx=latestTrackingCameraPose.tx()-diagnosticLastPose.tx();
+            float dy=latestTrackingCameraPose.ty()-diagnosticLastPose.ty();
+            float dz=latestTrackingCameraPose.tz()-diagnosticLastPose.tz();
+            double step=Math.sqrt(dx*dx+dy*dy+dz*dz);
+            if(step>=.05){if(step<1.0)diagnosticTravel+=step;diagnosticLastPose=latestTrackingCameraPose;}
+        }else diagnosticLastPose=null;
         // An empty measurement must not be held hostage by a stale anchor.
         // Keep registered frames and any real observations intact.
         if(!measure.hasObservations()&&!measure.isInterrupted()
@@ -409,6 +418,9 @@ final class ArSessionController implements AutoCloseable {
     }
     interface CloudHostResult { void complete(String id, Pose originalPose, Anchor.CloudAnchorState state); }
     private long nextDiagnosticSample;
+    private long diagnosticStart;
+    private Pose diagnosticLastPose;
+    private double diagnosticTravel;
     private int diagnosticFeatureCount=-1;
     String cloudFeatureQualityLabel(){
         if(session==null||!resumed||latestTrackingCameraPose==null)return "Tracking abwarten";
@@ -416,7 +428,7 @@ final class ArSessionController implements AutoCloseable {
             Session.FeatureMapQuality quality=session.estimateFeatureMapQualityForHosting(latestTrackingCameraPose);
             if(quality==Session.FeatureMapQuality.GOOD)return "Scanqualität: gut";
             if(quality==Session.FeatureMapQuality.SUFFICIENT)return "Scanqualität: ausreichend";
-            return "Scanqualität: unzureichend · Merkmale: "+(diagnosticFeatureCount<0?"—":String.valueOf(diagnosticFeatureCount));
+            return "Scanqualität: unzureichend · Merkmale: "+(diagnosticFeatureCount<0?"—":String.valueOf(diagnosticFeatureCount))+String.format(java.util.Locale.GERMANY," · Weg: %.1f m · %d s",diagnosticTravel,diagnosticStart==0?0:(android.os.SystemClock.elapsedRealtime()-diagnosticStart)/1000);
         }catch(RuntimeException e){return "Scanqualität nicht verfügbar";}
     }
     private String cloudHostDiagnostic="";
