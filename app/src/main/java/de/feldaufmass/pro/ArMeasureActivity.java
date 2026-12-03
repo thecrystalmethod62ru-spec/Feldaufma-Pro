@@ -1422,7 +1422,7 @@ public final class ArMeasureActivity extends Activity {
         if(registrationRefs.size()<registrationTarget()){if(markerRegistration){registrationMessage="Marker "+(registrationRefs.size()+1)+"/3 anvisieren und + drücken";}else{final int generation=registrationGeneration;runOnUiThread(()->{if(generation==registrationGeneration)chooseRegistrationReference();});}return;}
         try{
             ArMeasure.Point[] refs=registrationRefs.toArray(new ArMeasure.Point[0]),hits=registrationHits.toArray(new ArMeasure.Point[0]);
-            ArRegistration result=ArRegistration.fit(refs,hits);
+            ArRegistration result=refs.length==1?ArRegistration.single(refs[0],hits[0]):ArRegistration.fit(refs,hits);
             if(!result.within(.30)){registrationMessage=String.format(Locale.GERMANY,"Referenzabweichung %.2f m – zu groß (max. 0,30 m). Fortsetzen erneut wählen.",result.maxError);return;}
             registrationPending=true;final int generation=registrationGeneration;
             runOnUiThread(()->{
