@@ -958,6 +958,8 @@ public final class ArMeasureActivity extends Activity {
             ()->new android.app.AlertDialog.Builder(this).setTitle("Hilfspunkte löschen?").setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(d,w)->{if(active&&!draftBlocked)surface.queueEvent(()->controller.measurement().clearHelpers());}).show(),()->beginRegistration(true),()->confirmCloudHosting());
     }
     private boolean cloudRestoreAttempted;
+    private long cloudResolveDeadline;
+    private long cloudResolveTicket;
     private long nextCloudRestoreAttempt;
     private int cloudRestoreFailures;
     private long nextCloudNetworkCheck;
@@ -975,8 +977,12 @@ public final class ArMeasureActivity extends Activity {
         }
     }
     private void tryCloudRestore(){
-        if(!active||!draftBlocked||savedForRegistration==null||cloudRestoreAttempted||registrationPending)return;
+        if(!active||!draftBlocked||savedForRegistration==null||registrationPending)return;
         long now=android.os.SystemClock.elapsedRealtime();
+        if(cloudRestoreAttempted){
+            if(cloudResolveDeadline>0&&now>=cloudResolveDeadline){cloudResolveTicket++;controller.cancelCloudResolve();cloudStatus="Cloud-Referenz: Zeitüberschreitung";scheduleCloudRestoreRetry();}
+            return;
+        }
         refreshCloudNetwork(now);
         if(!cloudNetworkAvailable){cloudStatus="AR-Referenz wartet auf Internet";return;}
         if(now<nextCloudRestoreAttempt)return;
@@ -991,7 +997,11 @@ public final class ArMeasureActivity extends Activity {
             Pose original=new Pose(translation,rotation);
             final int generation=registrationGeneration;
             registrationMessage="Cloud-Referenz wird gesucht …";
+            final long ticket=++cloudResolveTicket;
+            cloudResolveDeadline=now+30000L;
             boolean started=controller.resolveWorkspaceAnchor(ref.getString("id"),(anchor,state)->surface.queueEvent(()->{
+                if(ticket!=cloudResolveTicket){if(anchor!=null)anchor.detach();return;}
+                cloudResolveDeadline=0;
                 boolean applied=false;
                 try{
                     if(active&&draftBlocked&&generation==registrationGeneration&&state==Anchor.CloudAnchorState.SUCCESS&&controller.applyResolvedWorkspace(savedForRegistration,anchor,original)){
@@ -1011,6 +1021,7 @@ public final class ArMeasureActivity extends Activity {
         }catch(Exception e){cloudStatus="Cloud-Referenz nicht lesbar: "+e.getClass().getSimpleName();android.util.Log.w("Feldaufmass","Cloud reference restore failed",e);scheduleCloudRestoreRetry();}
     }
     private void scheduleCloudRestoreRetry(){
+        cloudResolveDeadline=0;
         cloudRestoreFailures=Math.min(cloudRestoreFailures+1,4);
         long delay=cloudRestoreFailures==1?2000L:cloudRestoreFailures==2?5000L:cloudRestoreFailures==3?10000L:15000L;
         nextCloudRestoreAttempt=android.os.SystemClock.elapsedRealtime()+delay;
