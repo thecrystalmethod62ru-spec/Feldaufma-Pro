@@ -73,6 +73,8 @@ public final class ArMeasureActivity extends Activity {
     private final java.util.ArrayList<ArMeasure.Point> registrationRefs=new java.util.ArrayList<>(), registrationHits=new java.util.ArrayList<>();
     private volatile ArMeasure.Point requestedReference;
     private volatile boolean registrationPending;
+    private volatile ArRegistration recoveryPreview;
+    private volatile float[] recoveryProjected=new float[0];
     private volatile boolean markerRegistration;
     private final ArAprilTagDetector markerDetector=new ArAprilTagDetector();
     private volatile int registrationGeneration;
@@ -280,6 +282,13 @@ public final class ArMeasureActivity extends Activity {
             private final android.graphics.Paint paint=new android.graphics.Paint(3);
             @Override protected void onDraw(android.graphics.Canvas c) {
                 float[] pts=showRoutePoints?projected:new float[0];
+                if(draftBlocked&&registrationPending){
+                    float[] ghost=recoveryProjected;
+                    paint.setColor(teal);paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(dpAr(2));
+                    paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{dpAr(8),dpAr(5)},0));
+                    for(int i=2;i<ghost.length;i+=2)if(Float.isFinite(ghost[i-2])&&Float.isFinite(ghost[i-1])&&Float.isFinite(ghost[i])&&Float.isFinite(ghost[i+1]))c.drawLine(ghost[i-2]*getWidth(),ghost[i-1]*getHeight(),ghost[i]*getWidth(),ghost[i+1]*getHeight(),paint);
+                    paint.setPathEffect(null);
+                }
                 if(showRoutePoints&&!draftBlocked){
                     if(showDepth)for(float[] face:routeDepthProjected){
                         if(face.length<6)continue;
@@ -1432,6 +1441,7 @@ public final class ArMeasureActivity extends Activity {
             ArMeasure.Point[] refs=registrationRefs.toArray(new ArMeasure.Point[0]),hits=registrationHits.toArray(new ArMeasure.Point[0]);
             ArRegistration result=refs.length==1?ArRegistration.single(refs[0],hits[0]):ArRegistration.fit(refs,hits);
             if(!result.within(.30)){registrationMessage=String.format(Locale.GERMANY,"Referenzabweichung %.2f m – zu groß (max. 0,30 m). Fortsetzen erneut wählen.",result.maxError);return;}
+            recoveryPreview=refs.length==1?result:null;
             registrationPending=true;final int generation=registrationGeneration;
             runOnUiThread(()->{
                 if(!active||isFinishing()||generation!=registrationGeneration)return;
@@ -1440,6 +1450,11 @@ public final class ArMeasureActivity extends Activity {
                 final android.widget.EditText yawInput=new android.widget.EditText(this);
                 yawInput.setSingleLine(true);yawInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_SIGNED|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
                 yawInput.setText("0");
+                if(refs.length==1)yawInput.addTextChangedListener(new android.text.TextWatcher(){
+                    public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+                    public void onTextChanged(CharSequence s,int start,int before,int count){try{double d=Double.parseDouble(s.toString().trim().replace(',','.'));if(Double.isFinite(d)&&Math.abs(d)<=180&&generation==registrationGeneration)recoveryPreview=ArRegistration.single(refs[0],hits[0],-Math.toRadians(d));}catch(NumberFormatException ignored){}}
+                    public void afterTextChanged(android.text.Editable e){}
+                });
                 final android.widget.LinearLayout yawPanel=new android.widget.LinearLayout(this);
                 yawPanel.setOrientation(android.widget.LinearLayout.VERTICAL);
                 yawPanel.setPadding(dpAr(20),0,dpAr(20),0);
@@ -3421,6 +3436,12 @@ public final class ArMeasureActivity extends Activity {
                 }
                 updateWidthReticle(frame,m);
                 projected=draftBlocked?new float[0]:project(frame,m,m.points());
+                ArRegistration ghostTransform=recoveryPreview;
+                if(draftBlocked&&registrationPending&&ghostTransform!=null&&savedForRegistration!=null){
+                    java.util.ArrayList<ArMeasure.Point> ghost=new java.util.ArrayList<>();
+                    for(ArMeasure.Point p:savedForRegistration.points())ghost.add(ghostTransform.inverse(p));
+                    recoveryProjected=projectPoints(frame,m,ghost,true,true);
+                }else{recoveryProjected=new float[0];recoveryPreview=null;}
                 java.util.List<ArMeasure.Point> routeForDisplay=m.points();
                 edges.clear();routeDepthFaces.clear();fillFaces.clear();cutFaces.clear();pavingFaces.clear();
                 if(!draftBlocked&&Double.isFinite(routeWidth)){
