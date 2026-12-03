@@ -1038,7 +1038,7 @@ public final class ArMeasureActivity extends Activity {
             return;
         }
         if(!cloudSettings().getBoolean("enabled",false)){cloudStatus="Nur lokal gespeichert";return;}
-        if(draftBlocked||!controller.spatialReady()||!controller.measurement().hasObservations())return;
+        if(draftBlocked||!controller.measurement().hasObservations())return;
         long now=android.os.SystemClock.elapsedRealtime();
         if(now<nextCloudHostAttempt)return;
         nextCloudHostAttempt=now+5000;
