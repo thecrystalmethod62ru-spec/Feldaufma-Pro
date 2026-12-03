@@ -17,6 +17,13 @@ final class ArSessionController implements AutoCloseable {
     private static final double RECOVERY_TRANSLATION_M=0.03;
     private static final double RECOVERY_ROTATION_RAD=Math.toRadians(2);
     boolean spatialReady(){return resumed&&latestTrackingCameraPose!=null&&!recovering&&!workspaceTrackingPaused()&&!measure.isInterrupted();}
+    String recoveryDiagnostic(){
+        if(anchorDisagreement)return "Ankerabweichung";
+        if(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()!=TrackingState.TRACKING)return "Referenzanker: "+workspaceAnchor.getTrackingState();
+        if(recovering)return "Ankerkorrektur wird stabilisiert";
+        if(latestTrackingCameraPose==null)return "Kamera-Tracking fehlt";
+        return "AR-Position bereit";
+    }
     private final ArMeasure measure = new ArMeasure();
 
     static ArCoreApk.Availability availability(Activity activity) {
