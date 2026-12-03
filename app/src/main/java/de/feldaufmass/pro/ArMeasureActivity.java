@@ -969,6 +969,7 @@ public final class ArMeasureActivity extends Activity {
                         restoreTrenchSections(controller.measurement());
                         restoreRouteDimensions(controller.measurement());
                         draftBlocked=false;markerRegistration=false;registrationMessage="";lastSavedDraft="";accept=false;
+                        cloudRestoreFailures=0;nextCloudRestoreAttempt=0;cloudStatus="AR-Position wiederhergestellt";
                     }
                 }catch(Exception ignored){}
                 finally{
@@ -980,11 +981,11 @@ public final class ArMeasureActivity extends Activity {
         }catch(Exception e){registrationMessage="Cloud-Referenz nicht lesbar – manuell fortsetzen";}
     }
     private void scheduleCloudRestoreRetry(){
-        cloudRestoreFailures++;
-        if(cloudRestoreFailures>=3){registrationMessage="Cloud-Referenz nicht verfügbar – manuell fortsetzen";return;}
-        nextCloudRestoreAttempt=android.os.SystemClock.elapsedRealtime()+15000;
+        cloudRestoreFailures=Math.min(cloudRestoreFailures+1,4);
+        long delay=Math.min(120000L,15000L << (cloudRestoreFailures-1));
+        nextCloudRestoreAttempt=android.os.SystemClock.elapsedRealtime()+delay;
         cloudRestoreAttempted=false;
-        registrationMessage="Cloud-Referenz: erneuter Versuch in 15 s";
+        registrationMessage="Cloud-Referenz: erneuter Versuch in "+(delay/1000)+" s · manuell fortsetzen möglich";
     }
     private volatile String cloudStatus="";
     private boolean cloudConsentPrompted;
