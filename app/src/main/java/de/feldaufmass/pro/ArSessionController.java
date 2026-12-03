@@ -16,7 +16,7 @@ final class ArSessionController implements AutoCloseable {
     private Pose recoveryBaseline;
     private static final double RECOVERY_TRANSLATION_M=0.03;
     private static final double RECOVERY_ROTATION_RAD=Math.toRadians(2);
-    boolean spatialReady(){return !recovering&&!workspaceTrackingPaused()&&!measure.isInterrupted();}
+    boolean spatialReady(){return resumed&&latestTrackingCameraPose!=null&&!recovering&&!workspaceTrackingPaused()&&!measure.isInterrupted();}
     private final ArMeasure measure = new ArMeasure();
 
     static ArCoreApk.Availability availability(Activity activity) {
@@ -55,7 +55,7 @@ final class ArSessionController implements AutoCloseable {
         if (session != null && resumed) {
             // A lifecycle pause retains this same ARCore session and its coordinate frame.
             // Only a terminal tracking loss requires re-registration.
-            session.pause(); resumed=false;aimSamples.clear();resetMotion();recovering=measure.hasObservations();recoveredSince=0;recoveryBaseline=null;
+            session.pause(); resumed=false;latestTrackingCameraPose=null;aimSamples.clear();resetMotion();recovering=measure.hasObservations();recoveredSince=0;recoveryBaseline=null;
         }
     }
     Frame frame(int texture, int rotation, int width, int height)
@@ -397,10 +397,13 @@ final class ArSessionController implements AutoCloseable {
     }
     interface CloudResolveResult { void complete(Anchor anchor, Anchor.CloudAnchorState state); }
     private ResolveCloudAnchorFuture cloudResolveFuture;
+    private long cloudResolveGeneration;
     boolean resolveWorkspaceAnchor(String id, CloudResolveResult callback){
         if(session==null||!resumed||id==null||id.trim().isEmpty()||callback==null||cloudResolveFuture!=null)return false;
         try{
+            final long generation=++cloudResolveGeneration;
             cloudResolveFuture=session.resolveCloudAnchorAsync(id,(anchor,state)->{
+                if(generation!=cloudResolveGeneration){if(anchor!=null)anchor.detach();return;}
                 cloudResolveFuture=null;
                 callback.complete(anchor,state);
             });
@@ -419,6 +422,7 @@ final class ArSessionController implements AutoCloseable {
         return true;
     }
     void cancelCloudResolve(){
+        cloudResolveGeneration++;
         if(cloudResolveFuture!=null){cloudResolveFuture.cancel();cloudResolveFuture=null;}
     }
     void resetMeasurement(){cancelCloudHost();cancelCloudResolve();clearWorkspaceAnchor();registration=null;measure.reset();recovering=false;recoveredSince=0;recoveryBaseline=null;}
