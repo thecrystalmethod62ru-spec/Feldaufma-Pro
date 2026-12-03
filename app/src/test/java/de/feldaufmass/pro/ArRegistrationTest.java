@@ -34,8 +34,12 @@ public class ArRegistrationTest {
     }
     @Test(expected=IllegalArgumentException.class)
     public void shortBaselineRejected(){
-        ArRegistration.fit(new ArMeasure.Point[]{p(0,0,0),p(1,0,0)},
-            new ArMeasure.Point[]{p(0,0,0),p(1,0,0)});
+        ArRegistration.fit(new ArMeasure.Point[]{p(0,0,0),p(.29,0,0)},
+            new ArMeasure.Point[]{p(0,0,0),p(.29,0,0)});
+    }
+    @Test public void shortValidBaselineAccepted(){
+        ArMeasure.Point[] points={p(0,0,0),p(.30,0,0)};
+        assertTrue(ArRegistration.fit(points,points).within(.001));
     }
     @Test public void thirdReferenceExposesWrongCorrespondence(){
         ArRegistration r=ArRegistration.fit(
