@@ -47,6 +47,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile boolean helperCapture, pointDecisionPending;
     private volatile boolean referenceCapture;
     private volatile boolean referenceMode;
+    private Button routeModeButton, referenceModeButton;
     private ArDraftStore draftStore;
     private static final int REFERENCE_PHOTO_REQUEST=7421;
     private String pendingPhotoId;
@@ -602,9 +603,15 @@ public final class ArMeasureActivity extends Activity {
         FrameLayout.LayoutParams listParams=new FrameLayout.LayoutParams(dpAr(150),dpAr(44),Gravity.BOTTOM|Gravity.START);
         listParams.setMargins(dpAr(8),0,0,dpAr(8));preview.addView(pointListButton,listParams);
         LinearLayout referenceBar=new LinearLayout(this);
-        referenceBar.addView(arButton("Referenzpunkte","Referenzpunkte verwalten",()->showReferenceList(),false),new LinearLayout.LayoutParams(0,dpAr(44),1));
+        routeModeButton=arButton("Trasse","Trassenmodus aktivieren",()->selectReferenceMode(false),true);
+        referenceModeButton=arButton("Referenzpunkte","Referenzpunktmodus aktivieren",()->selectReferenceMode(true),false);
+        referenceBar.addView(routeModeButton,new LinearLayout.LayoutParams(0,dpAr(44),1));
+        referenceBar.addView(referenceModeButton,new LinearLayout.LayoutParams(0,dpAr(44),1));
+        referenceModeButton.setOnLongClickListener(v->{showReferenceList();return true;});
+        refreshReferenceModeButtons();
         referenceBar.addView(arButton("Manuell ausrichten","Manuelle Registrierung starten",()->beginRegistration(),true),new LinearLayout.LayoutParams(0,dpAr(44),1));
         root.addView(referenceBar);
+        root.addView(arButton("Referenzpunkte verwalten","Referenzpunktliste öffnen",()->showReferenceList(),false),new LinearLayout.LayoutParams(-1,dpAr(36)));
         root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
         root.addView(workModes);
         final float[] modeDown={0};
@@ -867,6 +874,26 @@ public final class ArMeasureActivity extends Activity {
             ()->{setArWorkMode(false);areaDialog();});
     }
     private boolean utilityWorkMode;
+    private void selectReferenceMode(boolean references){
+        if(pointDecisionPending)return;
+        if(draftBlocked){if(references)showReferenceList();else showSavedRouteRecovery();return;}
+        capture=false;referenceCapture=false;helperCapture=false;
+        referenceMode=references;
+        if(references)showReferences=true;
+        else setArWorkMode(false);
+        refreshReferenceModeButtons();
+        if(markerOverlay!=null)markerOverlay.invalidate();
+    }
+    private void refreshReferenceModeButtons(){
+        updateWorkTab(routeModeButton,!referenceMode);
+        updateWorkTab(referenceModeButton,referenceMode);
+        if(referenceModeButton!=null&&referenceMode){
+            referenceModeButton.setTextColor(0xffffb74d);
+            android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+            bg.setColor(0xff302316);bg.setCornerRadius(dpAr(6));bg.setStroke(dpAr(1),0xffffb74d);
+            referenceModeButton.setBackground(bg);
+        }
+    }
     private void setArWorkMode(boolean utilities){
         if(pointDecisionPending||draftBlocked)return;
         selectedObjectKind=null;updateWorkTab(objekteTab,false);
@@ -1162,7 +1189,7 @@ public final class ArMeasureActivity extends Activity {
                     android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(this).setTitle("Referenzpunkte")
                         .setNeutralButton(showReferences?"Ausblenden":"Einblenden",(d,w)->{showReferences=!showReferences;markerOverlay.invalidate();})
                         .setNegativeButton("Schließen",null);
-                    if(!draftBlocked)dialog.setPositiveButton(referenceMode?"Punktmodus beenden":"Referenzpunkt setzen",(d,w)->{if(active&&!pointDecisionPending&&!draftBlocked){referenceMode=!referenceMode;referenceCapture=false;capture=false;showReferences=true;}});
+                    if(!draftBlocked)dialog.setPositiveButton(referenceMode?"Punktmodus beenden":"Referenzpunkt setzen",(d,w)->{if(active&&!pointDecisionPending&&!draftBlocked){selectReferenceMode(!referenceMode);}});
                     if(labels.length==0)dialog.setMessage("Punktmodus starten, danach festen Punkt mit dem Fadenkreuz anvisieren und + drücken. Zum Beenden Referenzpunkte erneut öffnen.");
                     else dialog.setItems(labels,(d,w)->{
                         if(draftBlocked){showReferencePhoto(refs.get(w),labels[w]);return;}
@@ -3875,6 +3902,7 @@ public final class ArMeasureActivity extends Activity {
                 if(!signature.equals(previous)){previous=signature;runOnUiThread(()->{
                     updateArText(status,displayMessage);updateArText(modeLabel,activeMode);updateArText(lengthLabel,activeTotal);updateArText(segmentLabel,activeLast);
                     updateArText(modePicker,draftBlocked?"Trasse wiederfinden ▾":(selectedObjectKind!=null?selectedObjectKind:"Trasse".equals(activeMode)?"Trasse messen":activeMode)+" ▾");updateArText(pointListButton,(draftBlocked?"Gespeichert: ":"Punkte: ")+pointCount+" · Liste");
+                    if(routeModeButton!=null&&routeModeButton.isSelected()==referenceMode)refreshReferenceModeButtons();
                     updateArText(captureLabel,captureHint);if(!android.text.TextUtils.equals(captureButton.getContentDescription(),captureHint))captureButton.setContentDescription(captureHint);
                     measureInputButton.setText("Registrierung".equals(activeMode)?"◎\nReferenz":"Grabenprofil".equals(activeMode)?"⊔\nGrabenprofil":"Leitung".equals(activeMode)||"Formstück".equals(activeMode)||"Überdeckung".equals(activeMode)?"═\nLeitung":"✎\nKontrollmaß");
                     int selected="Registrierung".equals(activeMode)?2:"Leitung".equals(activeMode)||"Formstück".equals(activeMode)?1:"Überdeckung".equals(activeMode)||"Absteckung".equals(activeMode)?3:0;
