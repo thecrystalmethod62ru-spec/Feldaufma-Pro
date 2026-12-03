@@ -46,6 +46,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile float[] helperProjected = new float[0], objectProjected = new float[0], referenceProjected = new float[0];
     private volatile boolean helperCapture, pointDecisionPending;
     private volatile boolean referenceCapture;
+    private volatile boolean referenceMode;
     private ArDraftStore draftStore;
     private static final int REFERENCE_PHOTO_REQUEST=7421;
     private String pendingPhotoId;
@@ -642,7 +643,7 @@ public final class ArMeasureActivity extends Activity {
         root.addView(elevationRow,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER);
         Button undoButton=arButton("↶\nZurück","Rückgängig",()->undo=true,false);
-        captureButton=arButton("+","Punkt setzen",()->{if(!pointDecisionPending){if(selectedObjectKind!=null&&!draftBlocked){capture=true;return;}if(constructionCaptureStep>0){capture=true;return;}if(utilityWorkMode&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&!draftBlocked){utilityDialog();return;}if(!draftBlocked&&guidedTrenchStep<0&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&stakeTarget==null&&widthStep==0&&diameterTarget==null&&!Double.isFinite(routeWidth))routeWidthChoice(true);else capture=true;}},true);
+        captureButton=arButton("+","Punkt setzen",()->{if(!pointDecisionPending){if(referenceMode&&!draftBlocked){referenceCapture=true;return;}if(selectedObjectKind!=null&&!draftBlocked){capture=true;return;}if(constructionCaptureStep>0){capture=true;return;}if(utilityWorkMode&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&!draftBlocked){utilityDialog();return;}if(!draftBlocked&&guidedTrenchStep<0&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&stakeTarget==null&&widthStep==0&&diameterTarget==null&&!Double.isFinite(routeWidth))routeWidthChoice(true);else capture=true;}},true);
         captureButton.setTextSize(34);
         installCaptureWheel();
 
@@ -1161,8 +1162,8 @@ public final class ArMeasureActivity extends Activity {
                     android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(this).setTitle("Referenzpunkte")
                         .setNeutralButton(showReferences?"Ausblenden":"Einblenden",(d,w)->{showReferences=!showReferences;markerOverlay.invalidate();})
                         .setNegativeButton("Schließen",null);
-                    if(!draftBlocked)dialog.setPositiveButton("Referenzpunkt setzen",(d,w)->{if(active&&!pointDecisionPending&&!draftBlocked){referenceCapture=true;}});
-                    if(labels.length==0)dialog.setMessage("Festen Punkt mit dem Fadenkreuz anvisieren und Referenzpunkt setzen wählen.");
+                    if(!draftBlocked)dialog.setPositiveButton(referenceMode?"Punktmodus beenden":"Referenzpunkt setzen",(d,w)->{if(active&&!pointDecisionPending&&!draftBlocked){referenceMode=!referenceMode;referenceCapture=false;capture=false;showReferences=true;}});
+                    if(labels.length==0)dialog.setMessage("Punktmodus starten, danach festen Punkt mit dem Fadenkreuz anvisieren und + drücken. Zum Beenden Referenzpunkte erneut öffnen.");
                     else dialog.setItems(labels,(d,w)->{
                         if(draftBlocked){showReferencePhoto(refs.get(w),labels[w]);return;}
                         editReference(refs.get(w),labels[w]);
@@ -1353,7 +1354,7 @@ public final class ArMeasureActivity extends Activity {
                         if(!draftStore.restoreInventory(index))throw new IllegalStateException("Archiv konnte nicht wiederhergestellt werden");
                         draftBlocked=true;
                         routeMenuGeneration++;
-        capture=undo=reset=accept=helperCapture=referenceCapture=false;
+        capture=undo=reset=accept=helperCapture=referenceCapture=referenceMode=false;
                         pendingFitting=null;activeUtilityId=null;lastSavedDraft="";
                         runOnUiThread(()->{if(active&&!isFinishing())beginRegistration();});
                     }catch(Exception e){runOnUiThread(()->Toast.makeText(this,"Archiv konnte nicht wiederhergestellt werden.",Toast.LENGTH_LONG).show());}
@@ -1413,7 +1414,7 @@ public final class ArMeasureActivity extends Activity {
                 controller.cancelCloudResolve();cloudResolveTicket++;cloudResolveDeadline=0;cloudRestoreStopped=true;cloudRestoreAttempted=true;
                 draftBlocked=true;registrationGeneration++;
                 requestedReference=null;registrationPending=false;registrationRefs.clear();registrationHits.clear();
-                accept=false;capture=false;helperCapture=false;referenceCapture=false;undo=false;
+                accept=false;capture=false;helperCapture=false;referenceCapture=false;referenceMode=false;undo=false;
                 savedForRegistration=draftStore.load();
                 if(savedForRegistration==null)throw new IllegalStateException("Kein Entwurf");
                 markerRegistration=false;
@@ -3163,7 +3164,7 @@ public final class ArMeasureActivity extends Activity {
             nextCloudRestoreAttempt=0;
             controller.pause();
         }
-        capture=undo=reset=accept=helperCapture=referenceCapture=false;
+        capture=undo=reset=accept=helperCapture=referenceCapture=referenceMode=false;
         registrationGeneration++;requestedReference=null;registrationPending=false;
         markerRegistration=false;registrationRefs.clear();registrationHits.clear();
         if(draftBlocked&&savedForRegistration!=null)registrationMessage="";
@@ -3869,7 +3870,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 final String activeMode=mode,activeTotal=totalText,activeLast=lastText;
                 final int pointCount=metricPoints.size();
-                final String captureHint=selectedObjectKind!=null&&!draftBlocked?selectedObjectKind+" setzen":constructionCaptureStep==1?"Anfang erfassen":constructionCaptureStep==2?"Ende erfassen":diameterTarget!=null?(objectDepthMeasurement?"Höhenpunkt setzen":rectangleMeasurement?"Eckpunkt setzen":"Schachtrand setzen"):widthStep==1?"Linken Rand setzen":widthStep==2?"Rechten Rand setzen":draftBlocked?"Referenzpunkt setzen":guidedTrenchStep>=0&&guidedTrenchStep<4?TRENCH_STEPS[guidedTrenchStep]+" erfassen":pendingFitting!=null?"Verbindung setzen":coverTarget!=null?"Überdeckung messen":activeUtilityId!=null?"Leitungspunkt setzen":stakeTarget!=null?"Punkt erfassen":captureAtSole?"Sohlpunkt setzen":"GOK-Punkt setzen";
+                final String captureHint=referenceMode&&!draftBlocked?"Referenzpunkt R"+(m.references().size()+1)+" setzen":selectedObjectKind!=null&&!draftBlocked?selectedObjectKind+" setzen":constructionCaptureStep==1?"Anfang erfassen":constructionCaptureStep==2?"Ende erfassen":diameterTarget!=null?(objectDepthMeasurement?"Höhenpunkt setzen":rectangleMeasurement?"Eckpunkt setzen":"Schachtrand setzen"):widthStep==1?"Linken Rand setzen":widthStep==2?"Rechten Rand setzen":draftBlocked?"Referenzpunkt setzen":guidedTrenchStep>=0&&guidedTrenchStep<4?TRENCH_STEPS[guidedTrenchStep]+" erfassen":pendingFitting!=null?"Verbindung setzen":coverTarget!=null?"Überdeckung messen":activeUtilityId!=null?"Leitungspunkt setzen":stakeTarget!=null?"Punkt erfassen":captureAtSole?"Sohlpunkt setzen":"GOK-Punkt setzen";
                 String signature=displayMessage+"|"+mode+"|"+totalText+"|"+lastText+"|"+captureHint;
                 if(!signature.equals(previous)){previous=signature;runOnUiThread(()->{
                     updateArText(status,displayMessage);updateArText(modeLabel,activeMode);updateArText(lengthLabel,activeTotal);updateArText(segmentLabel,activeLast);
