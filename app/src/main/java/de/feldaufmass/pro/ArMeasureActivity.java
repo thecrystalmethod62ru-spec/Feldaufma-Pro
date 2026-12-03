@@ -3660,7 +3660,7 @@ public final class ArMeasureActivity extends Activity {
                 else if(controller.anchorDisagreement())quality="Ankerabweichung – Messung pausiert. Status antippen → Fortsetzen";
                 else if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)
                     quality="Tracking pausiert – Kamera langsam auf bereits erfasste Umgebung richten";
-                else if(!controller.spatialReady())quality="Position wird stabilisiert – bekannte Umgebung anvisieren";
+                else if(!controller.spatialReady())quality=controller.recoveryDiagnostic()+" – bekannte Umgebung anvisieren";
                 else if(!aimReady)quality="Ziel stabilisieren – Kamera ruhig halten";
                 else if(hitFailed)quality="Messung nicht übernommen – Eingaben prüfen";
                 else quality="Ziel stabil – Genauigkeit ungeprüft";
