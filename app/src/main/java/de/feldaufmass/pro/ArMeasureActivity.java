@@ -3368,7 +3368,10 @@ public final class ArMeasureActivity extends Activity {
                         }catch(Exception e){android.util.Log.w("Feldaufmass","AR recovery draft load failed",e);}
                     }
                 }
-                if(draftBlocked&&cloudSettings().getBoolean("enabled",false)&&!cloudRestoreStopped&&cloudRestoreStarted>0&&recoveryNow-cloudRestoreStarted>=30000L)stopCloudRestore();
+                if(draftBlocked&&savedForRegistration!=null&&cloudSettings().getBoolean("enabled",false)&&!cloudRestoreStopped){
+                    if(cloudRestoreStarted==0&&!cloudRestoreAttempted)cloudRestoreStarted=recoveryNow;
+                    if(cloudRestoreStarted>0&&recoveryNow-cloudRestoreStarted>=30000L)stopCloudRestore();
+                }
                 if(frame.getCamera().getTrackingState()==TrackingState.TRACKING){
                     if(cloudSettings().getBoolean("enabled",false))tryCloudRestore();
                     else if(draftBlocked)cloudStatus="Cloud deaktiviert · manuelle Wiederherstellung erforderlich";
