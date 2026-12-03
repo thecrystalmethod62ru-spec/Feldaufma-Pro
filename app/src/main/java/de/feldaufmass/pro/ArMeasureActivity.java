@@ -3589,7 +3589,7 @@ public final class ArMeasureActivity extends Activity {
                 if(!draftBlocked&&guidedTrenchStep>=0&&guidedTrenchStep<4)message="Grabenprofil "+(guidedTrenchStep+1)+"/4: "+TRENCH_STEPS[guidedTrenchStep]+" anvisieren und + drücken | "+quality;
                 if(diameterTarget!=null&&!draftBlocked)message=objectDepthMeasurement?(diameterFirst==null?"Tiefe 1/2: Oberkante anvisieren":"Tiefe 2/2: Boden anvisieren"):rectangleMeasurement?(diameterFirst==null?"Objekt 1/3: erste Ecke":rectangleSecond==null?"Objekt 2/3: zweite Ecke":"Objekt 3/3: benachbarte dritte Ecke"):(diameterFirst==null?"Durchmesser 1/2: ersten Rand anvisieren":"Durchmesser 2/2: gegenüberliegenden Rand anvisieren");
                 else if(widthStep>0&&!draftBlocked)message=widthStep==1?"Breite 1/2: linken Grabenrand anvisieren":"Breite 2/2: rechten Grabenrand anvisieren";
-                final String displayMessage=draftBlocked&&savedForRegistration!=null?"Entwurf gespeichert · "+message:message+(cloudStatus.isEmpty()?"":" | "+cloudStatus);
+                final String displayMessage=(draftBlocked&&savedForRegistration!=null?"Entwurf gespeichert · "+message:message)+(cloudStatus.isEmpty()?"":" | "+cloudStatus);
                 String mode=draftBlocked?"Registrierung":guidedTrenchStep>=0?"Grabenprofil":coverTarget!=null?"Überdeckung":pendingFitting!=null?"Formstück":activeUtilityId!=null?"Leitung":stakeTarget!=null?"Absteckung":"Trasse";
                 ArMeasure metricModel=draftBlocked&&savedForRegistration!=null?savedForRegistration:m;
                 java.util.List<ArMeasure.Point> metricPoints=metricModel.points();
