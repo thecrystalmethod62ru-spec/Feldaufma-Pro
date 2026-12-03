@@ -12,6 +12,28 @@ final class ArDraftStore {
         if(projectId==null||projectId.isEmpty())throw new IllegalArgumentException("Projekt fehlt");
         preferences=context.getSharedPreferences("legacy".equals(projectId)?"MainActivity":"project_"+projectId,Context.MODE_PRIVATE);
     }
+    private static final String ROUTE_CORRECTION_KEY="arRouteCorrectionV1";
+    /** Rigid correction expressed in the saved project frame, not camera coordinates. */
+    boolean saveRouteCorrection(double dx,double dy,double dz,double yaw,double pivotX,double pivotZ) throws org.json.JSONException {
+        if(!exists())return false;
+        for(double v:new double[]{dx,dy,dz,yaw,pivotX,pivotZ})
+            if(!Double.isFinite(v))return false;
+        JSONObject correction=new JSONObject().put("dx",dx).put("dy",dy).put("dz",dz)
+            .put("yaw",yaw).put("pivotX",pivotX).put("pivotZ",pivotZ);
+        return preferences.edit().putString(ROUTE_CORRECTION_KEY,correction.toString()).commit();
+    }
+    JSONObject loadRouteCorrection() throws org.json.JSONException {
+        if(!exists())return null;
+        String raw=preferences.getString(ROUTE_CORRECTION_KEY,null);
+        if(raw==null)return null;
+        JSONObject correction=new JSONObject(raw);
+        for(String key:new String[]{"dx","dy","dz","yaw","pivotX","pivotZ"})
+            if(!Double.isFinite(correction.getDouble(key)))throw new org.json.JSONException("Ungültige Trassenkorrektur");
+        return correction;
+    }
+    boolean clearRouteCorrection(){
+        return preferences.edit().remove(ROUTE_CORRECTION_KEY).commit();
+    }
     private static final String CLOUD_KEY="arCloudReferenceV1";
     private static final String POINT_CLOUD_KEY="arPointCloudReferencesV1";
     JSONObject loadPointCloudReference(String pointId) throws org.json.JSONException {
