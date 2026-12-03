@@ -1004,9 +1004,15 @@ public final class ArMeasureActivity extends Activity {
     private volatile String cloudStatus="";
     private volatile boolean cloudSavePending;
     private void requestArExit(){
-        if(!cloudSavePending){finish();return;}
+        boolean needsCloudReference=false;
+        if(cloudSettings().getBoolean("enabled",false)&&!draftBlocked){
+            try{
+                needsCloudReference=controller.measurement().hasObservations()&&draftStore.loadCloudReference()==null;
+            }catch(Exception e){needsCloudReference=true;}
+        }
+        if(!cloudSavePending&&!needsCloudReference){finish();return;}
         new android.app.AlertDialog.Builder(this).setTitle("AR-Position noch nicht gesichert")
-            .setMessage("Die Messdaten bleiben lokal gespeichert. Warten Sie auf die Cloud-Sicherung, um die Trasse später automatisch wiederzufinden.")
+            .setMessage("Die Messdaten bleiben lokal gespeichert. Scannen Sie die feste Umgebung weiter, bis AR-Position gesichert angezeigt wird. Ohne Cloud-Referenz ist eine manuelle Wiederherstellung erforderlich.")
             .setNegativeButton("Weiter warten",null).setPositiveButton("Trotzdem verlassen",(d,w)->finish()).show();
     }
     @Override public void onBackPressed(){requestArExit();}
