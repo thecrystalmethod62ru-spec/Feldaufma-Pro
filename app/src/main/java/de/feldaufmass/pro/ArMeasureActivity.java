@@ -1421,7 +1421,7 @@ public final class ArMeasureActivity extends Activity {
         };
         panel.addView(plan,new LinearLayout.LayoutParams(-1,dpAr(180)));
         int count=points.size()+saved.helpers().size()+saved.objects().size()+saved.references().size();
-        TextView hint=new TextView(this);hint.setText(count==0?"Keine gespeicherten Bezugspunkte.":count==1?"Einzelpunkt vor Ort erneut messen. Richtung bleibt unbestimmt.":count==2?"Zwei bekannte Punkte vor Ort erneut messen (mindestens 2 m Abstand).":"Drei bekannte, nicht auf einer Geraden liegende Punkte vor Ort erneut messen.");panel.addView(hint);
+        TextView hint=new TextView(this);hint.setText(count==0?"Keine gespeicherten Bezugspunkte.":count==1?"Einzelpunkt vor Ort erneut messen. Richtung bleibt unbestimmt.":count==2?"Zwei bekannte Punkte vor Ort erneut messen (mindestens 0,30 m Abstand).":"Drei bekannte, nicht auf einer Geraden liegende Punkte vor Ort erneut messen.");panel.addView(hint);
         android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Trasse wiederfinden").setView(panel).setNegativeButton("Schließen",null).setPositiveButton("Position wiederherstellen",(d,w)->beginRegistration()).create();
         dialog.show();dialog.getButton(-1).setEnabled(count>=1&&active);
     }
@@ -1457,7 +1457,7 @@ public final class ArMeasureActivity extends Activity {
                     if(count<3){registrationMessage="Mindestens drei zugeordnete Marker erforderlich – manuell fortsetzen";return;}
                     if(!markerDetector.initialize()){registrationMessage="Marker-Erkennung nicht verfügbar – manuell fortsetzen";return;}
                     markerRegistration=true;registrationMessage="Marker 1/3 anvisieren und + drücken";
-                }else{registrationMessage="Referenzpunkt und Richtungspunkt auswählen (mind. 2 m Abstand)";runOnUiThread(this::chooseRegistrationReference);}
+                }else{registrationMessage="Referenzpunkt und Richtungspunkt auswählen (mind. 0,30 m Abstand)";runOnUiThread(this::chooseRegistrationReference);}
             }catch(Exception e){registrationMessage="Entwurf nicht lesbar – Daten bleiben geschützt";}
         });
     }
@@ -1480,11 +1480,12 @@ public final class ArMeasureActivity extends Activity {
         for(int g=0;g<groups.size();g++)for(int i=0;i<groups.get(g).size();i++){
             ArMeasure.Point p=groups.get(g).get(i);
             if(!registrationRefs.contains(p)&&(markerRegistration||registrationRefs.isEmpty()||registrationRefs.get(0).horizontalTo(p)>=ArRegistration.MIN_BASELINE)){options.add(p);String label=savedForRegistration.name(p,prefixes[g]+(i+1));
+                if(!registrationRefs.isEmpty()){double distance=registrationRefs.get(0).horizontalTo(p);label+=String.format(Locale.GERMANY," · %.2f m%s",distance,distance<2.0?" · geringe Genauigkeit":"");}
                 try{if(draftStore.loadPhoto(p.id)!=null)label+=" · Foto";}catch(Exception ignored){}
                 labels.add(label);}
         }
-        if(options.isEmpty()){registrationMessage="Kein weiterer Referenzpunkt mit mindestens 2 m Abstand – Registrierung erneut starten";return;}
-        new android.app.AlertDialog.Builder(this).setTitle(registrationRefs.isEmpty()?"Referenzpunkt auswählen":"Richtungspunkt auswählen (mind. 2 m Abstand)")
+        if(options.isEmpty()){registrationMessage="Kein weiterer Referenzpunkt mit mindestens 0,30 m Abstand – Registrierung erneut starten";return;}
+        new android.app.AlertDialog.Builder(this).setTitle(registrationRefs.isEmpty()?"Referenzpunkt auswählen":"Richtungspunkt auswählen (mind. 0,30 m Abstand)")
             .setItems(labels.toArray(new String[0]),(d,w)->{
                 if(generation!=registrationGeneration||!draftBlocked||!active)return;
                 confirmRegistrationReference(options.get(w),labels.get(w),generation);
@@ -1568,7 +1569,7 @@ public final class ArMeasureActivity extends Activity {
                 android.app.AlertDialog.Builder registrationDialog=new android.app.AlertDialog.Builder(this).setTitle("Registrierung prüfen");
                 if(refs.length==1)registrationDialog.setView(yawPanel);
                 registrationDialog
-                    .setMessage(String.format(Locale.GERMANY,refs.length==1?"Einzelpunkt: Nur die Position wird angepasst. Die Richtung ist nicht überprüft; die Trasse kann verdreht sein. Nur als vorläufige Orientierung übernehmen.":refs.length==2?"Zwei Punkte: Restabweichung %.2f m. Keine unabhängige Kontrolle. Kontrollmessung empfohlen.":"Max. Abweichung: %.2f m. Nur bei eindeutig wiedergefundenen Punkten übernehmen. AR bleibt eine Schätzung.",result.maxError))
+                    .setMessage((refs.length>=2&&refs[0].horizontalTo(refs[1])<2.0?"Kurze Referenzbasis: erhöhte Richtungsunsicherheit. Kontrollmessung erforderlich.\n\n":"")+String.format(Locale.GERMANY,refs.length==1?"Einzelpunkt: Nur die Position wird angepasst. Die Richtung ist nicht überprüft; die Trasse kann verdreht sein. Nur als vorläufige Orientierung übernehmen.":refs.length==2?"Zwei Punkte: Restabweichung %.2f m. Keine unabhängige Kontrolle. Kontrollmessung empfohlen.":"Max. Abweichung: %.2f m. Nur bei eindeutig wiedergefundenen Punkten übernehmen. AR bleibt eine Schätzung.",result.maxError))
                     .setNegativeButton("Abbrechen",(d,w)->cancelManualRegistration(generation))
                     .setPositiveButton("Übernehmen",(d,w)->{
                         double degrees=0;
