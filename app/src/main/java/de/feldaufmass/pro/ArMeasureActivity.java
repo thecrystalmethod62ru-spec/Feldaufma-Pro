@@ -78,6 +78,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile boolean registrationPending;
     private volatile ArRegistration recoveryPreview;
     private volatile float[] recoveryProjected=new float[0];
+    private volatile float[] recoveryReferenceProjected=new float[0];
     private volatile java.util.List<float[]> recoveryDetails=java.util.Collections.emptyList();
     private volatile boolean markerRegistration;
     private final ArAprilTagDetector markerDetector=new ArAprilTagDetector();
@@ -286,13 +287,17 @@ public final class ArMeasureActivity extends Activity {
             private final android.graphics.Paint paint=new android.graphics.Paint(3);
             @Override protected void onDraw(android.graphics.Canvas c) {
                 float[] pts=showRoutePoints?projected:new float[0];
-                if(draftBlocked&&registrationPending){
+                if(draftBlocked&&recoveryPreview!=null){
                     float[] ghost=recoveryProjected;
                     paint.setColor(teal);paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(dpAr(2));
                     paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{dpAr(8),dpAr(5)},0));
                     for(int i=2;i<ghost.length;i+=2)if(Float.isFinite(ghost[i-2])&&Float.isFinite(ghost[i-1])&&Float.isFinite(ghost[i])&&Float.isFinite(ghost[i+1]))c.drawLine(ghost[i-2]*getWidth(),ghost[i-1]*getHeight(),ghost[i]*getWidth(),ghost[i+1]*getHeight(),paint);
                     for(float[] detail:recoveryDetails)for(int i=2;i<detail.length;i+=2)if(Float.isFinite(detail[i-2])&&Float.isFinite(detail[i-1])&&Float.isFinite(detail[i])&&Float.isFinite(detail[i+1]))c.drawLine(detail[i-2]*getWidth(),detail[i-1]*getHeight(),detail[i]*getWidth(),detail[i+1]*getHeight(),paint);
                     paint.setPathEffect(null);
+                    paint.setColor(0xffffb74d);paint.setTextSize(dpAr(12));
+                    float[] rp=recoveryReferenceProjected;
+                    for(int i=0;i+1<rp.length;i+=2)if(Float.isFinite(rp[i])&&Float.isFinite(rp[i+1])){float x=rp[i]*getWidth(),y=rp[i+1]*getHeight();c.drawCircle(x,y,dpAr(8),paint);paint.setStyle(android.graphics.Paint.Style.FILL);c.drawText("R"+(i/2+1)+" ~",x+dpAr(10),y,paint);paint.setStyle(android.graphics.Paint.Style.STROKE);}
+                    paint.setStyle(android.graphics.Paint.Style.FILL);c.drawText("Position geschätzt – Richtung prüfen",dpAr(12),dpAr(24),paint);
                 }
                 if(showRoutePoints&&!draftBlocked){
                     if(showDepth)for(float[] face:routeDepthProjected){
@@ -1622,13 +1627,14 @@ public final class ArMeasureActivity extends Activity {
     }
     private void recordRegistrationHit(ArMeasure.Point reference,ArMeasure.Point hit){
         registrationRefs.add(reference);registrationHits.add(hit);
+        if(registrationRefs.size()==1&&!markerRegistration)recoveryPreview=ArRegistration.single(reference,hit);
         if(registrationRefs.size()<registrationTarget()){if(markerRegistration){registrationMessage="Marker "+(registrationRefs.size()+1)+"/3 anvisieren und + drücken";}else{final int generation=registrationGeneration;runOnUiThread(()->{if(generation==registrationGeneration)chooseRegistrationReference();});}return;}
         try{
             ArMeasure.Point[] refs=registrationRefs.toArray(new ArMeasure.Point[0]),hits=registrationHits.toArray(new ArMeasure.Point[0]);
             ArRegistration result=refs.length==1?ArRegistration.single(refs[0],hits[0]):ArRegistration.fit(refs,hits);
             if(!result.within(.30)){registrationMessage=String.format(Locale.GERMANY,"Referenzabweichung %.2f m – zu groß (max. 0,30 m). Fortsetzen erneut wählen.",result.maxError);return;}
             registrationPending=true;
-            recoveryPreview=refs.length==1?result:null;final int generation=registrationGeneration;
+            recoveryPreview=result;final int generation=registrationGeneration;
             runOnUiThread(()->{
                 if(!active||isFinishing()||generation!=registrationGeneration)return;
                 final android.widget.SeekBar yawSlider=new android.widget.SeekBar(this);
@@ -3649,12 +3655,15 @@ public final class ArMeasureActivity extends Activity {
                 updateWidthReticle(frame,m);
                 projected=draftBlocked?new float[0]:project(frame,m,m.points());
                 ArRegistration ghostTransform=recoveryPreview;
-                if(draftBlocked&&registrationPending&&ghostTransform!=null&&savedForRegistration!=null){
+                if(draftBlocked&&ghostTransform!=null&&savedForRegistration!=null&&!registrationHits.isEmpty()){
                     java.util.ArrayList<ArMeasure.Point> ghost=new java.util.ArrayList<>();
                     for(ArMeasure.Point p:savedForRegistration.points())ghost.add(ghostTransform.inverse(p));
                     recoveryProjected=projectPoints(frame,m,ghost,true,true);
                     java.util.ArrayList<float[]> details=new java.util.ArrayList<>();
                     ArMeasure saved=savedForRegistration;
+                    java.util.ArrayList<ArMeasure.Point> ghostRefs=new java.util.ArrayList<>();
+                    for(ArMeasure.Point p:saved.references())ghostRefs.add(ghostTransform.inverse(p));
+                    recoveryReferenceProjected=projectPoints(frame,m,ghostRefs,true,true);
                     for(int i=1;i<saved.points().size();i++){
                         ArMeasure.Point a=saved.points().get(i-1),b=saved.points().get(i);
                         double dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
@@ -3669,7 +3678,7 @@ public final class ArMeasureActivity extends Activity {
                         details.add(projectPoints(frame,m,vertices,true,true));
                     }
                     recoveryDetails=java.util.Collections.unmodifiableList(details);
-                }else{recoveryProjected=new float[0];recoveryDetails=java.util.Collections.emptyList();recoveryPreview=null;}
+                }else{recoveryProjected=new float[0];recoveryReferenceProjected=new float[0];recoveryDetails=java.util.Collections.emptyList();recoveryPreview=null;}
                 java.util.List<ArMeasure.Point> routeForDisplay=m.points();
                 edges.clear();routeDepthFaces.clear();fillFaces.clear();cutFaces.clear();pavingFaces.clear();
                 if(!draftBlocked&&Double.isFinite(routeWidth)){
