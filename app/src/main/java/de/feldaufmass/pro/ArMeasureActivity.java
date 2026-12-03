@@ -3185,6 +3185,7 @@ public final class ArMeasureActivity extends Activity {
                 if(++fastWindows>=5){effectiveArQuality=Math.min(requested,effectiveArQuality+1);fastWindows=0;}
             }else{slowWindows=0;fastWindows=0;}
         }
+        private long nextDraftAutosave;
         public void onDrawFrame(GL10 gl) {
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
             if(!active || width<=0 || height<=0) return;
@@ -3310,7 +3311,11 @@ public final class ArMeasureActivity extends Activity {
                         while(segmentDepths.size()<m.points().size()-1)segmentDepths.add(routeDepth);
                         m.nextRouteDepth=routeDepth;m.routeDepths.clear();m.routeDepths.addAll(segmentDepths);
                         m.nextRouteWidth=routeWidth;m.routeWidths.clear();m.routeWidths.addAll(segmentWidths);
-                        saveDraftIfChanged(m);
+                        long saveNow=android.os.SystemClock.elapsedRealtime();
+                        if(saveNow>=nextDraftAutosave){
+                            nextDraftAutosave=saveNow+250L;
+                            saveDraftIfChanged(m);
+                        }
                     }
                     else if(!lastSavedDraft.isEmpty()){
                         if(draftStore.clear()){lastSavedDraft="";draftSaveFailed=false;}
