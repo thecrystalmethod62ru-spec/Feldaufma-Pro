@@ -4111,7 +4111,18 @@ public final class ArMeasureActivity extends Activity {
                 final String captureHint=draftBlocked?"Referenzpunkt zur Registrierung setzen":referenceMode?"Referenzpunkt R"+(m.references().size()+1)+" setzen":selectedObjectKind!=null&&!draftBlocked?selectedObjectKind+" setzen":constructionCaptureStep==1?"Anfang erfassen":constructionCaptureStep==2?"Ende erfassen":diameterTarget!=null?(objectDepthMeasurement?"Höhenpunkt setzen":rectangleMeasurement?"Eckpunkt setzen":"Schachtrand setzen"):widthStep==1?"Linken Rand setzen":widthStep==2?"Rechten Rand setzen":draftBlocked?"Referenzpunkt setzen":guidedTrenchStep>=0&&guidedTrenchStep<4?TRENCH_STEPS[guidedTrenchStep]+" erfassen":pendingFitting!=null?"Verbindung setzen":coverTarget!=null?"Überdeckung messen":activeUtilityId!=null?"Leitungspunkt setzen":stakeTarget!=null?"Punkt erfassen":captureAtSole?"Sohlpunkt setzen":"GOK-Punkt setzen";
                 String signature=displayMessage+"|"+mode+"|"+totalText+"|"+lastText+"|"+captureHint;
                 if(!signature.equals(previous)){previous=signature;runOnUiThread(()->{
-                    updateArText(status,displayMessage);updateArText(modeLabel,activeMode);updateArText(lengthLabel,activeTotal);updateArText(segmentLabel,activeLast);
+                    updateArText(status,displayMessage);
+                    int scanIndex=displayMessage.indexOf("Scanqualität:");
+                    if(scanIndex>=0){
+                        int end=displayMessage.indexOf(" | ",scanIndex);
+                        if(end<0)end=displayMessage.length();
+                        String scanText=displayMessage.substring(scanIndex,end);
+                        int scanColor=scanText.contains("unzureichend")?0xffff5252:scanText.contains("ausreichend")?0xffffb74d:scanText.contains("gut")?0xff66bb6a:0xffb0bec5;
+                        android.text.SpannableString styledStatus=new android.text.SpannableString(displayMessage);
+                        styledStatus.setSpan(new android.text.style.ForegroundColorSpan(scanColor),scanIndex,end,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        status.setText(styledStatus);
+                    }
+                    updateArText(modeLabel,activeMode);updateArText(lengthLabel,activeTotal);updateArText(segmentLabel,activeLast);
                     updateArText(modePicker,draftBlocked?"Trasse wiederfinden ▾":("Referenzpunkte".equals(activeMode)?"Referenzpunkte":selectedObjectKind!=null?selectedObjectKind:"Trasse".equals(activeMode)?"Trasse messen":activeMode)+" ▾");updateArText(pointListButton,(draftBlocked?"Gespeichert: ":"Punkte: ")+pointCount+" · Liste");
                     if(routeModeButton!=null&&routeModeButton.isSelected()==referenceMode)refreshReferenceModeButtons();
                     updateArText(captureLabel,captureHint);if(!android.text.TextUtils.equals(captureButton.getContentDescription(),captureHint))captureButton.setContentDescription(captureHint);
