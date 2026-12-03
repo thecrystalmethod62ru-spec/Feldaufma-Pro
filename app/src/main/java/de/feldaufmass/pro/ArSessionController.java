@@ -71,6 +71,13 @@ final class ArSessionController implements AutoCloseable {
         session.setCameraTextureName(texture);
         session.setDisplayGeometry(rotation,width,height);
         Frame frame = session.update();
+        long diagnosticNow=android.os.SystemClock.elapsedRealtime();
+        if(diagnosticNow>=nextDiagnosticSample){
+            nextDiagnosticSample=diagnosticNow+1000L;
+            try(com.google.ar.core.PointCloud cloud=frame.acquirePointCloud()){
+                diagnosticFeatureCount=cloud.getPoints().remaining()/4;
+            }catch(RuntimeException e){diagnosticFeatureCount=-1;}
+        }
         latestTrackingCameraPose=frame.getCamera().getTrackingState()==TrackingState.TRACKING?frame.getCamera().getPose():null;
         // An empty measurement must not be held hostage by a stale anchor.
         // Keep registered frames and any real observations intact.
@@ -401,13 +408,15 @@ final class ArSessionController implements AutoCloseable {
         if(cloudHostingAnchor!=null){cloudHostingAnchor.detach();cloudHostingAnchor=null;}
     }
     interface CloudHostResult { void complete(String id, Pose originalPose, Anchor.CloudAnchorState state); }
+    private long nextDiagnosticSample;
+    private int diagnosticFeatureCount=-1;
     String cloudFeatureQualityLabel(){
         if(session==null||!resumed||latestTrackingCameraPose==null)return "Tracking abwarten";
         try{
             Session.FeatureMapQuality quality=session.estimateFeatureMapQualityForHosting(latestTrackingCameraPose);
             if(quality==Session.FeatureMapQuality.GOOD)return "Scanqualität: gut";
             if(quality==Session.FeatureMapQuality.SUFFICIENT)return "Scanqualität: ausreichend";
-            return "Scanqualität: unzureichend";
+            return "Scanqualität: unzureichend · Merkmale: "+(diagnosticFeatureCount<0?"—":String.valueOf(diagnosticFeatureCount));
         }catch(RuntimeException e){return "Scanqualität nicht verfügbar";}
     }
     private String cloudHostDiagnostic="";
