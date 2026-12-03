@@ -231,7 +231,7 @@ public final class ArMeasureActivity extends Activity {
                 restoreTrenchSections(cached);
                 applySelectedProfile(cached,incoming);
                 getIntent().putExtras(defaults);
-            }catch(Exception e){controller.close();controller=null;}
+            }catch(Exception e){android.util.Log.w("Feldaufmass","Parked AR session rejected",e);controller.close();controller=null;draftBlocked=draftStore.exists();}
         }
         if(controller==null)controller=new ArSessionController();
         if(draftBlocked)try{savedForRegistration=draftStore.load();}catch(Exception e){registrationMessage="Entwurf nicht lesbar – Daten bleiben geschützt";}
@@ -3032,7 +3032,7 @@ public final class ArMeasureActivity extends Activity {
         if(controller!=null){
             ArMeasure current=controller.measurement();
             if(isFinishing()&&!draftBlocked&&!draftSaveFailed&&!pointDecisionPending&&current.hasObservations()&&!current.isInterrupted()&&sessionProject!=null&&draftStore.exists()){
-                try{if(current.draft().toString().equals(lastSavedDraft))park(sessionProject,controller,getIntent().getExtras()==null?new android.os.Bundle():new android.os.Bundle(getIntent().getExtras()));else controller.close();}
+                try{saveDraftIfChanged(current); if(!draftSaveFailed&&current.draft().toString().equals(lastSavedDraft))park(sessionProject,controller,getIntent().getExtras()==null?new android.os.Bundle():new android.os.Bundle(getIntent().getExtras()));else {android.util.Log.w("Feldaufmass","AR session not parked: draft mismatch");controller.close();}}
                 catch(Exception e){controller.close();}
             }else controller.close();
         }
