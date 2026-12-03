@@ -1120,6 +1120,8 @@ public final class ArMeasureActivity extends Activity {
     @Override public void onBackPressed(){requestArExit();}
     private boolean cloudConsentPrompted;
     private long nextCloudHostAttempt;
+    private long nextScanQualityUpdate;
+    private String liveScanQuality="";
     private android.content.SharedPreferences cloudSettings(){
         return getSharedPreferences("arCloudSettings",MODE_PRIVATE);
     }
@@ -4080,6 +4082,15 @@ public final class ArMeasureActivity extends Activity {
                 if(!draftBlocked&&guidedTrenchStep>=0&&guidedTrenchStep<4)message="Grabenprofil "+(guidedTrenchStep+1)+"/4: "+TRENCH_STEPS[guidedTrenchStep]+" anvisieren und + drücken | "+quality;
                 if(diameterTarget!=null&&!draftBlocked)message=objectDepthMeasurement?(diameterFirst==null?"Tiefe 1/2: Oberkante anvisieren":"Tiefe 2/2: Boden anvisieren"):rectangleMeasurement?(diameterFirst==null?"Objekt 1/3: erste Ecke":rectangleSecond==null?"Objekt 2/3: zweite Ecke":"Objekt 3/3: benachbarte dritte Ecke"):(diameterFirst==null?"Durchmesser 1/2: ersten Rand anvisieren":"Durchmesser 2/2: gegenüberliegenden Rand anvisieren");
                 else if(widthStep>0&&!draftBlocked)message=widthStep==1?"Breite 1/2: linken Grabenrand anvisieren":"Breite 2/2: rechten Grabenrand anvisieren";
+                long scanNow=android.os.SystemClock.elapsedRealtime();
+                if(!draftBlocked&&!cloudSavePending&&cloudStatus.startsWith("Cloud aktiv · Scanqualität")){
+                    if(scanNow>=nextScanQualityUpdate){
+                        nextScanQualityUpdate=scanNow+1000L;
+                        liveScanQuality=controller.cloudFeatureQualityLabel();
+                        if(liveScanQuality.equals("Scanqualität: gut")||liveScanQuality.equals("Scanqualität: ausreichend"))nextCloudHostAttempt=0;
+                    }
+                    cloudStatus="Cloud aktiv · "+liveScanQuality;
+                }else{nextScanQualityUpdate=0;liveScanQuality="";}
                 final String displayMessage=(draftBlocked&&savedForRegistration!=null?"Entwurf gespeichert · "+message:message)+(cloudStatus.isEmpty()?"":" | "+cloudStatus);
                 String mode=draftBlocked?"Registrierung":referenceMode?"Referenzpunkte":guidedTrenchStep>=0?"Grabenprofil":coverTarget!=null?"Überdeckung":pendingFitting!=null?"Formstück":activeUtilityId!=null?"Leitung":stakeTarget!=null?"Absteckung":"Trasse";
                 ArMeasure metricModel=draftBlocked&&savedForRegistration!=null?savedForRegistration:m;
