@@ -945,12 +945,15 @@ public final class ArMeasureActivity extends Activity {
             ()->new android.app.AlertDialog.Builder(this).setTitle("Hilfspunkte löschen?").setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(d,w)->{if(active&&!draftBlocked)surface.queueEvent(()->controller.measurement().clearHelpers());}).show(),()->beginRegistration(true),()->confirmCloudHosting());
     }
     private boolean cloudRestoreAttempted;
+    private long nextCloudRestoreAttempt;
+    private int cloudRestoreFailures;
     private void tryCloudRestore(){
         if(!active||!draftBlocked||savedForRegistration==null||cloudRestoreAttempted||registrationPending)return;
+        if(android.os.SystemClock.elapsedRealtime()<nextCloudRestoreAttempt)return;
         cloudRestoreAttempted=true;
         try{
             org.json.JSONObject ref=draftStore.loadCloudReference();
-            if(ref==null)return;
+            if(ref==null){cloudStatus="Keine Cloud-Referenz gespeichert";return;}
             org.json.JSONArray t=ref.getJSONArray("translation"),q=ref.getJSONArray("rotation");
             float[] translation=new float[3],rotation=new float[4];
             for(int i=0;i<3;i++)translation[i]=(float)t.getDouble(i);
@@ -970,11 +973,18 @@ public final class ArMeasureActivity extends Activity {
                 }catch(Exception ignored){}
                 finally{
                     if(!applied&&anchor!=null)anchor.detach();
-                    if(!applied&&generation==registrationGeneration)registrationMessage="Cloud-Referenz nicht verfügbar – manuell fortsetzen";
+                    if(!applied&&generation==registrationGeneration){cloudStatus="Cloud-Referenz: "+state;scheduleCloudRestoreRetry();}
                 }
             }));
-            if(!started)registrationMessage="Cloud-Referenz nicht verfügbar – manuell fortsetzen";
+            if(!started)scheduleCloudRestoreRetry();
         }catch(Exception e){registrationMessage="Cloud-Referenz nicht lesbar – manuell fortsetzen";}
+    }
+    private void scheduleCloudRestoreRetry(){
+        cloudRestoreFailures++;
+        if(cloudRestoreFailures>=3){registrationMessage="Cloud-Referenz nicht verfügbar – manuell fortsetzen";return;}
+        nextCloudRestoreAttempt=android.os.SystemClock.elapsedRealtime()+15000;
+        cloudRestoreAttempted=false;
+        registrationMessage="Cloud-Referenz: erneuter Versuch in 15 s";
     }
     private volatile String cloudStatus="";
     private boolean cloudConsentPrompted;
