@@ -23,6 +23,19 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Configure persistent debug signing
+        env:
+          AR_DEBUG_KEYSTORE_B64: ${{ secrets.AR_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$AR_DEBUG_KEYSTORE_B64" ]; then
+            umask 077
+            mkdir -p "$HOME/.android"
+            printf '%s' "$AR_DEBUG_KEYSTORE_B64" | base64 --decode > "$HOME/.android/debug.keystore"
+            keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+            echo "Persistent debug signing configured"
+          else
+            echo "::warning::Persistent debug keystore not configured; APK certificate may change"
+          fi
       - name: Run JVM regression tests
         run: gradle :app:testDebugUnitTest --stacktrace
       - name: Upload JVM test reports
