@@ -75,6 +75,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile boolean registrationPending;
     private volatile ArRegistration recoveryPreview;
     private volatile float[] recoveryProjected=new float[0];
+    private volatile java.util.List<float[]> recoveryDetails=java.util.Collections.emptyList();
     private volatile boolean markerRegistration;
     private final ArAprilTagDetector markerDetector=new ArAprilTagDetector();
     private volatile int registrationGeneration;
@@ -287,6 +288,7 @@ public final class ArMeasureActivity extends Activity {
                     paint.setColor(teal);paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(dpAr(2));
                     paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{dpAr(8),dpAr(5)},0));
                     for(int i=2;i<ghost.length;i+=2)if(Float.isFinite(ghost[i-2])&&Float.isFinite(ghost[i-1])&&Float.isFinite(ghost[i])&&Float.isFinite(ghost[i+1]))c.drawLine(ghost[i-2]*getWidth(),ghost[i-1]*getHeight(),ghost[i]*getWidth(),ghost[i+1]*getHeight(),paint);
+                    for(float[] detail:recoveryDetails)for(int i=2;i<detail.length;i+=2)if(Float.isFinite(detail[i-2])&&Float.isFinite(detail[i-1])&&Float.isFinite(detail[i])&&Float.isFinite(detail[i+1]))c.drawLine(detail[i-2]*getWidth(),detail[i-1]*getHeight(),detail[i]*getWidth(),detail[i+1]*getHeight(),paint);
                     paint.setPathEffect(null);
                 }
                 if(showRoutePoints&&!draftBlocked){
@@ -3441,7 +3443,23 @@ public final class ArMeasureActivity extends Activity {
                     java.util.ArrayList<ArMeasure.Point> ghost=new java.util.ArrayList<>();
                     for(ArMeasure.Point p:savedForRegistration.points())ghost.add(ghostTransform.inverse(p));
                     recoveryProjected=projectPoints(frame,m,ghost,true,true);
-                }else{recoveryProjected=new float[0];recoveryPreview=null;}
+                    java.util.ArrayList<float[]> details=new java.util.ArrayList<>();
+                    ArMeasure saved=savedForRegistration;
+                    for(int i=1;i<saved.points().size();i++){
+                        ArMeasure.Point a=saved.points().get(i-1),b=saved.points().get(i);
+                        double dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
+                        double width=i-1<saved.routeWidths.size()?saved.routeWidths.get(i-1):saved.nextRouteWidth;
+                        if(len<1e-6||!Double.isFinite(width)||width<=0||saved.scale()<=0)continue;
+                        double x=-dz/len*width/(2*saved.scale()),z=dx/len*width/(2*saved.scale());
+                        for(int side:new int[]{-1,1})details.add(projectPoints(frame,m,java.util.Arrays.asList(ghostTransform.inverse(new ArMeasure.Point(a.x+side*x,a.y,a.z+side*z)),ghostTransform.inverse(new ArMeasure.Point(b.x+side*x,b.y,b.z+side*z))),true,true));
+                    }
+                    for(ArMeasure.UtilityLine line:saved.utilities()){
+                        java.util.ArrayList<ArMeasure.Point> vertices=new java.util.ArrayList<>();
+                        for(ArMeasure.Point p:line.vertices)vertices.add(ghostTransform.inverse(p));
+                        details.add(projectPoints(frame,m,vertices,true,true));
+                    }
+                    recoveryDetails=java.util.Collections.unmodifiableList(details);
+                }else{recoveryProjected=new float[0];recoveryDetails=java.util.Collections.emptyList();recoveryPreview=null;}
                 java.util.List<ArMeasure.Point> routeForDisplay=m.points();
                 edges.clear();routeDepthFaces.clear();fillFaces.clear();cutFaces.clear();pavingFaces.clear();
                 if(!draftBlocked&&Double.isFinite(routeWidth)){
