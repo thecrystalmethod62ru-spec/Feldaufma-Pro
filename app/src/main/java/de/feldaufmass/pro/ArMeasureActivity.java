@@ -4098,7 +4098,7 @@ public final class ArMeasureActivity extends Activity {
                         liveScanQuality=controller.cloudFeatureQualityLabel();
                         if(liveScanQuality.equals("Scanqualität: gut")||liveScanQuality.equals("Scanqualität: ausreichend"))nextCloudHostAttempt=0;
                     }
-                    cloudStatus="Cloud aktiv · "+liveScanQuality;
+                    cloudStatus="Cloud aktiv · "+liveScanQuality+(insufficientScanSince!=0&&scanNow-insufficientScanSince>=SCAN_GUIDANCE_TIMEOUT_MS&&liveScanQuality.startsWith("Scanqualität: unzureichend")?" · Lokal weiterarbeiten möglich":"");
                 }else{nextScanQualityUpdate=0;liveScanQuality="";}
                 final String displayMessage=(draftBlocked&&savedForRegistration!=null?"Entwurf gespeichert · "+message:message)+(cloudStatus.isEmpty()?"":" | "+cloudStatus);
                 String mode=draftBlocked?"Registrierung":referenceMode?"Referenzpunkte":guidedTrenchStep>=0?"Grabenprofil":coverTarget!=null?"Überdeckung":pendingFitting!=null?"Formstück":activeUtilityId!=null?"Leitung":stakeTarget!=null?"Absteckung":"Trasse";
