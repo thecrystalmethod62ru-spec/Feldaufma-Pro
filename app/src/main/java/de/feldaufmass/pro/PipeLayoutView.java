@@ -200,10 +200,41 @@ public final class PipeLayoutView extends View {
                 annotations.finishDrag(action!=MotionEvent.ACTION_UP);
                 if(action==MotionEvent.ACTION_UP&&!dimensionSection.isEmpty())getContext().getSharedPreferences("profile_dimension_positions",Context.MODE_PRIVATE).edit().putString(dimensionSection,annotations.positions()).apply();
             }
+            if(!dimensionMoving&&action==MotionEvent.ACTION_UP&&Math.hypot(dx,dy)<=android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop())editPipeDimension(dimensionCandidate);
             dimensionCandidate=null;dimensionMoving=false;invalidate();
             if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);
         }
         return true;
+    }
+    private void editPipeDimension(String key){
+        if(move==null||key==null)return;
+        int index=-1;String kind="";
+        for(int i=0;i<pipes.size();i++)for(String suffix:new String[]{"left","right","cover"}){
+            if(key.equals(pipeDimensionKey(i)+":"+suffix)&&(index<0||i==selectedPipe)){index=i;kind=suffix;}
+        }
+        if(index<0)return;
+        final int target=index;final String axis=kind;final PipeLayout.Pipe old=pipes.get(index);
+        final String section=dimensionSection;
+        if(old.fixed){android.widget.Toast.makeText(getContext(),"Position zuerst entsperren.",android.widget.Toast.LENGTH_SHORT).show();return;}
+        double current=axis.equals("left")?width/2+old.offset-old.diameter/2:axis.equals("right")?width/2-old.offset-old.diameter/2:depth-old.bedding-old.diameter;
+        android.widget.EditText field=new android.widget.EditText(getContext());
+        field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        field.setText(String.format(java.util.Locale.GERMANY,"%.3f",current));field.setSelectAllOnFocus(true);
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(getContext()).setTitle(old.name+" · "+(axis.equals("left")?"Abstand links":axis.equals("right")?"Abstand rechts":"Überdeckung")+" (m)").setView(field).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+        dialog.setOnShowListener(d->{field.requestFocus();field.selectAll();dialog.getButton(-1).setOnClickListener(v->{
+            try{
+                double value=Double.parseDouble(field.getText().toString().trim().replace(',','.'));
+                if(!Double.isFinite(value)||value<0||!section.equals(dimensionSection)||target>=pipes.size()||pipes.get(target)!=old)throw new IllegalArgumentException();
+                double x=old.offset,bed=old.bedding;
+                if(axis.equals("left"))x=value-width/2+old.diameter/2;
+                else if(axis.equals("right"))x=width/2-old.diameter/2-value;
+                else bed=depth-old.diameter-value;
+                if(bed<0||!containsProfileCircle(x,bed+old.diameter/2,old.diameter/2))throw new IllegalArgumentException();
+                move.move(target,x,bed);dialog.dismiss();
+            }catch(RuntimeException ex){field.setError("Maß außerhalb des Profils oder Profil geändert");}
+        });});
+        dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        dialog.show();
     }
     private boolean holdOpened;
     private android.graphics.Path touchTrench;
