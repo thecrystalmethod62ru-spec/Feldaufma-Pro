@@ -45,6 +45,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile float[] projected = new float[0];
     private volatile float[] helperProjected = new float[0], objectProjected = new float[0], referenceProjected = new float[0];
     private volatile boolean helperCapture, pointDecisionPending;
+    private volatile boolean referenceCapture;
     private ArDraftStore draftStore;
     private static final int REFERENCE_PHOTO_REQUEST=7421;
     private String pendingPhotoId;
@@ -599,6 +600,10 @@ public final class ArMeasureActivity extends Activity {
         pointListButton=arButton("Punkte: 0 · Liste","Punkteliste öffnen",()->showRoutePointList(),true);
         FrameLayout.LayoutParams listParams=new FrameLayout.LayoutParams(dpAr(150),dpAr(44),Gravity.BOTTOM|Gravity.START);
         listParams.setMargins(dpAr(8),0,0,dpAr(8));preview.addView(pointListButton,listParams);
+        LinearLayout referenceBar=new LinearLayout(this);
+        referenceBar.addView(arButton("Referenzpunkte","Referenzpunkte verwalten",()->showReferenceList(),false),new LinearLayout.LayoutParams(0,dpAr(44),1));
+        referenceBar.addView(arButton("Manuell ausrichten","Manuelle Registrierung starten",()->beginRegistration(),true),new LinearLayout.LayoutParams(0,dpAr(44),1));
+        root.addView(referenceBar);
         root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
         root.addView(workModes);
         final float[] modeDown={0};
@@ -1119,7 +1124,8 @@ public final class ArMeasureActivity extends Activity {
                     android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(this).setTitle("Referenzpunkte")
                         .setNeutralButton(showReferences?"Ausblenden":"Einblenden",(d,w)->{showReferences=!showReferences;markerOverlay.invalidate();})
                         .setNegativeButton("Schließen",null);
-                    if(labels.length==0)dialog.setMessage("Noch keine Referenzpunkte. Einen Messpunkt lange drücken und als Referenzpunkt speichern.");
+                    if(!draftBlocked)dialog.setPositiveButton("Referenzpunkt setzen",(d,w)->{if(active&&!pointDecisionPending&&!draftBlocked){referenceCapture=true;}});
+                    if(labels.length==0)dialog.setMessage("Festen Punkt mit dem Fadenkreuz anvisieren und Referenzpunkt setzen wählen.");
                     else dialog.setItems(labels,(d,w)->{
                         if(draftBlocked){showReferencePhoto(refs.get(w),labels[w]);return;}
                         editReference(refs.get(w),labels[w]);
@@ -1310,7 +1316,7 @@ public final class ArMeasureActivity extends Activity {
                         if(!draftStore.restoreInventory(index))throw new IllegalStateException("Archiv konnte nicht wiederhergestellt werden");
                         draftBlocked=true;
                         routeMenuGeneration++;
-        capture=undo=reset=accept=helperCapture=false;
+        capture=undo=reset=accept=helperCapture=referenceCapture=false;
                         pendingFitting=null;activeUtilityId=null;lastSavedDraft="";
                         runOnUiThread(()->{if(active&&!isFinishing())beginRegistration();});
                     }catch(Exception e){runOnUiThread(()->Toast.makeText(this,"Archiv konnte nicht wiederhergestellt werden.",Toast.LENGTH_LONG).show());}
@@ -1370,7 +1376,7 @@ public final class ArMeasureActivity extends Activity {
                 controller.cancelCloudResolve();cloudRestoreAttempted=true;
                 draftBlocked=true;registrationGeneration++;
                 requestedReference=null;registrationPending=false;registrationRefs.clear();registrationHits.clear();
-                accept=false;capture=false;helperCapture=false;undo=false;
+                accept=false;capture=false;helperCapture=false;referenceCapture=false;undo=false;
                 savedForRegistration=draftStore.load();
                 if(savedForRegistration==null)throw new IllegalStateException("Kein Entwurf");
                 markerRegistration=false;
@@ -3120,7 +3126,7 @@ public final class ArMeasureActivity extends Activity {
             nextCloudRestoreAttempt=0;
             controller.pause();
         }
-        capture=undo=reset=accept=helperCapture=false;
+        capture=undo=reset=accept=helperCapture=referenceCapture=false;
         registrationGeneration++;requestedReference=null;registrationPending=false;
         markerRegistration=false;registrationRefs.clear();registrationHits.clear();
         if(draftBlocked&&savedForRegistration!=null)registrationMessage="";
@@ -3435,6 +3441,16 @@ public final class ArMeasureActivity extends Activity {
                     else{hitWarningUntil=0;java.util.List<ArMeasure.Point> helpers=m.helpers();offerInsertion(m,helpers.get(helpers.size()-1),route);}
                 }}
                 hitFailed=android.os.SystemClock.elapsedRealtime()<hitWarningUntil;
+                if(referenceCapture&&!pointDecisionPending){
+                    referenceCapture=false;
+                    if(!draftBlocked&&!m.isInterrupted()&&controller.capture(frame,width/2f,height/2f,true)){
+                        java.util.List<ArMeasure.Point> captured=m.helpers();
+                        ArMeasure.Point ref=captured.get(captured.size()-1);
+                        if(m.resolveCapturedPoint(ref,ArMeasure.PointType.REFERENZPUNKT,m.references().size())){
+                            showReferences=true;saveDraftIfChanged(m);
+                        }else m.cancelCapturedPoint(ref);
+                    }else hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
+                }
                 if(helperCapture&&!pointDecisionPending){helperCapture=false;if(!draftBlocked&&!controller.capture(frame,width/2f,height/2f,true))hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}
                 if(!draftBlocked&&!pointDecisionPending){
                     if(m.hasObservations()){
