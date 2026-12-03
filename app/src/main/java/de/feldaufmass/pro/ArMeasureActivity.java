@@ -3301,6 +3301,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 if(frame.getCamera().getTrackingState()==TrackingState.TRACKING){
                     if(cloudSettings().getBoolean("enabled",false))tryCloudRestore();
+                    else if(draftBlocked)cloudStatus="Cloud deaktiviert · manuelle Wiederherstellung erforderlich";
                     maybeHostCloud();
                 }
                 background.draw(frame);
@@ -3786,7 +3787,7 @@ public final class ArMeasureActivity extends Activity {
                 final String activeMode=mode,activeTotal=totalText,activeLast=lastText;
                 final int pointCount=metricPoints.size();
                 final String captureHint=selectedObjectKind!=null&&!draftBlocked?selectedObjectKind+" setzen":constructionCaptureStep==1?"Anfang erfassen":constructionCaptureStep==2?"Ende erfassen":diameterTarget!=null?(objectDepthMeasurement?"Höhenpunkt setzen":rectangleMeasurement?"Eckpunkt setzen":"Schachtrand setzen"):widthStep==1?"Linken Rand setzen":widthStep==2?"Rechten Rand setzen":draftBlocked?"Referenzpunkt setzen":guidedTrenchStep>=0&&guidedTrenchStep<4?TRENCH_STEPS[guidedTrenchStep]+" erfassen":pendingFitting!=null?"Verbindung setzen":coverTarget!=null?"Überdeckung messen":activeUtilityId!=null?"Leitungspunkt setzen":stakeTarget!=null?"Punkt erfassen":captureAtSole?"Sohlpunkt setzen":"GOK-Punkt setzen";
-                String signature=message+"|"+mode+"|"+totalText+"|"+lastText+"|"+captureHint;
+                String signature=displayMessage+"|"+mode+"|"+totalText+"|"+lastText+"|"+captureHint;
                 if(!signature.equals(previous)){previous=signature;runOnUiThread(()->{
                     updateArText(status,displayMessage);updateArText(modeLabel,activeMode);updateArText(lengthLabel,activeTotal);updateArText(segmentLabel,activeLast);
                     updateArText(modePicker,draftBlocked?"Trasse wiederfinden ▾":(selectedObjectKind!=null?selectedObjectKind:"Trasse".equals(activeMode)?"Trasse messen":activeMode)+" ▾");updateArText(pointListButton,(draftBlocked?"Gespeichert: ":"Punkte: ")+pointCount+" · Liste");
