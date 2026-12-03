@@ -377,6 +377,15 @@ final class ArSessionController implements AutoCloseable {
         if(cloudHostFuture!=null){cloudHostFuture.cancel();cloudHostFuture=null;}
     }
     interface CloudHostResult { void complete(String id, Pose originalPose, Anchor.CloudAnchorState state); }
+    String cloudFeatureQualityLabel(){
+        if(session==null||!resumed||latestTrackingCameraPose==null)return "Tracking abwarten";
+        try{
+            Session.FeatureMapQuality quality=session.estimateFeatureMapQualityForHosting(latestTrackingCameraPose);
+            if(quality==Session.FeatureMapQuality.GOOD)return "Scanqualität: gut";
+            if(quality==Session.FeatureMapQuality.SUFFICIENT)return "Scanqualität: ausreichend";
+            return "Scanqualität: unzureichend";
+        }catch(RuntimeException e){return "Scanqualität nicht verfügbar";}
+    }
     boolean hostWorkspaceAnchor(CloudHostResult callback){
         if(cloudHostFuture!=null||callback==null||session==null||!resumed||!spatialReady()||registration!=null||workspaceAnchor==null||initialAnchorPose==null||!measure.hasObservations())return false;
         if(latestTrackingCameraPose==null)return false;
