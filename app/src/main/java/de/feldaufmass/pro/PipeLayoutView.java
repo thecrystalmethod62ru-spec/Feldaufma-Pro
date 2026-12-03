@@ -212,15 +212,20 @@ public final class PipeLayoutView extends View {
         for(int i=0;i<pipes.size();i++)for(String suffix:new String[]{"left","right","cover"}){
             if(key.equals(pipeDimensionKey(i)+":"+suffix)&&(index<0||i==selectedPipe)){index=i;kind=suffix;}
         }
+        int other=-1;
+        if(index<0&&selectedPipe>=0&&selectedPipe<pipes.size()){
+            for(int j=0;j<pipes.size();j++)if(j!=selectedPipe&&key.equals("gap:"+pipeDimensionKey(Math.min(selectedPipe,j))+":"+pipeDimensionKey(Math.max(selectedPipe,j)))){index=selectedPipe;other=j;kind="gap";break;}
+        }
         if(index<0)return;
+        final PipeLayout.Pipe reference=other<0?null:pipes.get(other);
         final int target=index;final String axis=kind;final PipeLayout.Pipe old=pipes.get(index);
         final String section=dimensionSection;
         if(old.fixed){android.widget.Toast.makeText(getContext(),"Position zuerst entsperren.",android.widget.Toast.LENGTH_SHORT).show();return;}
-        double current=axis.equals("left")?width/2+old.offset-old.diameter/2:axis.equals("right")?width/2-old.offset-old.diameter/2:depth-old.bedding-old.diameter;
+        double current=reference!=null?Math.hypot(old.offset-reference.offset,old.centerHeight()-reference.centerHeight())-(old.diameter+reference.diameter)/2:axis.equals("left")?width/2+old.offset-old.diameter/2:axis.equals("right")?width/2-old.offset-old.diameter/2:depth-old.bedding-old.diameter;
         android.widget.EditText field=new android.widget.EditText(getContext());
         field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
         field.setText(String.format(java.util.Locale.GERMANY,"%.3f",current));field.setSelectAllOnFocus(true);
-        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(getContext()).setTitle(old.name+" · "+(axis.equals("left")?"Abstand links":axis.equals("right")?"Abstand rechts":"Überdeckung")+" (m)").setView(field).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(getContext()).setTitle(old.name+" · "+(axis.equals("left")?"Abstand links":axis.equals("right")?"Abstand rechts":axis.equals("gap")?"Leitungsabstand":"Überdeckung")+" (m)").setView(field).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
         dialog.setOnShowListener(d->{field.requestFocus();field.selectAll();dialog.getButton(-1).setOnClickListener(v->{
             try{
                 double value=Double.parseDouble(field.getText().toString().trim().replace(',','.'));
@@ -228,7 +233,13 @@ public final class PipeLayoutView extends View {
                 double x=old.offset,bed=old.bedding;
                 if(axis.equals("left"))x=value-width/2+old.diameter/2;
                 else if(axis.equals("right"))x=width/2-old.diameter/2-value;
-                else bed=depth-old.diameter-value;
+                else if(reference!=null){
+                    double dx=old.offset-reference.offset,dy=old.centerHeight()-reference.centerHeight(),distance=Math.hypot(dx,dy);
+                    if(distance<1e-8||!pipes.contains(reference))throw new IllegalArgumentException();
+                    double next=value+(old.diameter+reference.diameter)/2;
+                    x=reference.offset+dx/distance*next;
+                    bed=reference.centerHeight()+dy/distance*next-old.diameter/2;
+                }else bed=depth-old.diameter-value;
                 if(bed<0||!containsProfileCircle(x,bed+old.diameter/2,old.diameter/2))throw new IllegalArgumentException();
                 move.move(target,x,bed);dialog.dismiss();
             }catch(RuntimeException ex){field.setError("Maß außerhalb des Profils oder Profil geändert");}
