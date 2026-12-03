@@ -413,7 +413,7 @@ final class ArSessionController implements AutoCloseable {
                 callback.complete(id,original,state);
             });
             return true;
-        }catch(RuntimeException e){return false;}
+        }catch(RuntimeException e){cloudHostDiagnostic="Cloud-Hosting: "+e.getClass().getSimpleName();android.util.Log.w("Feldaufmass","Cloud anchor hosting failed",e);return false;}
     }
     interface CloudResolveResult { void complete(Anchor anchor, Anchor.CloudAnchorState state); }
     private ResolveCloudAnchorFuture cloudResolveFuture;
