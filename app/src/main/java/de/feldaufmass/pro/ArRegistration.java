@@ -15,6 +15,20 @@ final class ArRegistration {
         double x=p.x-tx,z=p.z-tz;
         return new ArMeasure.Point(cos*x+sin*z,p.y-ty,-sin*x+cos*z);
     }
+    /** Move the rendered project in live AR coordinates, rotating about a live pivot.
+     * Original project points remain unchanged. Errors are unknown after manual adjustment.
+     */
+    ArRegistration adjusted(ArMeasure.Point pivot,double dx,double dy,double dz,double yaw){
+        if(pivot==null)throw new IllegalArgumentException("Drehpunkt fehlt");
+        for(double v:new double[]{dx,dy,dz,yaw})
+            if(!Double.isFinite(v))throw new IllegalArgumentException("Ungültige Korrektur");
+        double c=Math.cos(yaw),s=Math.sin(yaw);
+        double ax=pivot.x+dx-c*pivot.x+s*pivot.z;
+        double az=pivot.z+dz-s*pivot.x-c*pivot.z;
+        double nc=cos*c+sin*s,ns=sin*c-cos*s;
+        return new ArRegistration(nc,ns,tx-nc*ax+ns*az,ty-dy,tz-ns*ax-nc*az,
+            Double.NaN,Double.NaN);
+    }
     boolean within(double tolerance){
         return Double.isFinite(tolerance)&&tolerance>0&&maxError<=tolerance;
     }
