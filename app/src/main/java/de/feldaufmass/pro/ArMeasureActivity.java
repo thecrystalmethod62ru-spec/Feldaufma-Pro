@@ -969,7 +969,7 @@ public final class ArMeasureActivity extends Activity {
         cloudRestoreAttempted=true;
         try{
             org.json.JSONObject ref=draftStore.loadCloudReference();
-            if(ref==null){cloudStatus="Keine Cloud-Referenz gespeichert";return;}
+            if(ref==null){cloudStatus="Keine Cloud-Referenz gespeichert";offerRecoveryPlan();return;}
             org.json.JSONArray t=ref.getJSONArray("translation"),q=ref.getJSONArray("rotation");
             float[] translation=new float[3],rotation=new float[4];
             for(int i=0;i<3;i++)translation[i]=(float)t.getDouble(i);
@@ -1002,6 +1002,7 @@ public final class ArMeasureActivity extends Activity {
         nextCloudRestoreAttempt=android.os.SystemClock.elapsedRealtime()+delay;
         cloudRestoreAttempted=false;
         registrationMessage="Cloud-Referenz: erneuter Versuch in "+(delay/1000)+" s · manuell fortsetzen möglich";
+        if(cloudRestoreFailures>=3)offerRecoveryPlan();
     }
     private volatile String cloudStatus="";
     private volatile boolean cloudSavePending;
@@ -2991,6 +2992,13 @@ public final class ArMeasureActivity extends Activity {
         startSession();
     }
     private boolean recoveryPlanShown;
+    private void offerRecoveryPlan(){
+        runOnUiThread(()->{
+            if(!active||isFinishing()||recoveryPlanShown||!draftBlocked||savedForRegistration==null)return;
+            recoveryPlanShown=true;
+            showSavedRouteRecovery();
+        });
+    }
     private void startSession() {
         if(active || isFinishing()) return;
         try {
