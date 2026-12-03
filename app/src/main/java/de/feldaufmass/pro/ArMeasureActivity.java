@@ -243,6 +243,15 @@ public final class ArMeasureActivity extends Activity {
             }catch(Exception e){android.util.Log.w("Feldaufmass","Parked AR session rejected",e);controller.close();controller=null;draftBlocked=draftStore.exists();}
         }
         if(controller==null)controller=new ArSessionController();
+        try{
+            org.json.JSONObject correction=draftStore.loadRouteCorrection();
+            if(correction!=null)controller.setRouteCorrection(ArRegistration.projectCorrection(
+                correction.getDouble("dx"),correction.getDouble("dy"),correction.getDouble("dz"),
+                correction.getDouble("yaw"),correction.getDouble("pivotX"),correction.getDouble("pivotZ")));
+        }catch(Exception e){
+            android.util.Log.w("Feldaufmass","Route correction could not be restored",e);
+            Toast.makeText(this,"Trassenkorrektur konnte nicht geladen werden.",Toast.LENGTH_LONG).show();
+        }
         if(draftBlocked)try{savedForRegistration=draftStore.load();}catch(Exception e){registrationMessage="Entwurf nicht lesbar – Daten bleiben geschützt";}
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(0xff080b0c);
@@ -3683,7 +3692,7 @@ public final class ArMeasureActivity extends Activity {
                 background.draw(frame);
                 updateRenderQuality();
                 ArMeasure m=controller.measurement();
-                if(reset&&!pointDecisionPending){reset=false;constructionCaptureStep=0;nextConstructionState=ArConstructionState.State.UNKNOWN;nextConstructionHeight=0;segmentDepths.clear();segmentWidths.clear();widthStep=0;widthFirst=null;diameterTarget=null;diameterFirst=null;rectangleSecond=null;rectangleMeasurement=false;objectDepthMeasurement=false;depthMeasurementDimensions=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();m.nextRouteWidth=routeWidth;m.nextRouteDepth=routeDepth;guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
+                if(reset&&!pointDecisionPending){reset=false;constructionCaptureStep=0;nextConstructionState=ArConstructionState.State.UNKNOWN;nextConstructionHeight=0;segmentDepths.clear();segmentWidths.clear();widthStep=0;widthFirst=null;diameterTarget=null;diameterFirst=null;rectangleSecond=null;rectangleMeasurement=false;objectDepthMeasurement=false;depthMeasurementDimensions=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();draftStore.clearRouteCorrection();m.nextRouteWidth=routeWidth;m.nextRouteDepth=routeDepth;guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
                 if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked&&!m.isInterrupted()){if(m.undo()){double previousWidth=routeWidth,previousDepth=routeDepth;restoreRouteDimensions(m);if(m.points().isEmpty()){if(!Double.isFinite(routeWidth)&&Double.isFinite(previousWidth))routeWidth=previousWidth;if(routeDepth<=0&&previousDepth>0)routeDepth=previousDepth;m.nextRouteWidth=routeWidth;m.nextRouteDepth=routeDepth;}}}}
                 boolean hitFailed=false;
                 if(capture){capture=false;if(selectedObjectKind!=null&&!draftBlocked&&!pointDecisionPending){
