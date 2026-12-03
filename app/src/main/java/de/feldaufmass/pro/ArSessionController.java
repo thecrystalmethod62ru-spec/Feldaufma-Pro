@@ -370,11 +370,17 @@ final class ArSessionController implements AutoCloseable {
         Pose correction=workspaceCorrection();
         return correction==null?saved:transformPoint(correction,saved);
     }
+    private volatile ArRegistration routeCorrection;
+    void setRouteCorrection(ArRegistration correction){routeCorrection=correction;}
+    ArRegistration routeCorrection(){return routeCorrection;}
     ArMeasure.Point projectPoint(ArMeasure.Point live){
-        return referenceProjectPoint(live);
+        ArMeasure.Point raw=referenceProjectPoint(live);
+        ArRegistration correction=routeCorrection;
+        return correction==null?raw:correction.inverse(raw);
     }
     ArMeasure.Point cameraPoint(ArMeasure.Point saved){
-        return referenceCameraPoint(saved);
+        ArRegistration correction=routeCorrection;
+        return referenceCameraPoint(correction==null?saved:correction.map(saved));
     }
     boolean restoreRegistered(ArMeasure saved,ArMeasure.Point[] reference,ArMeasure.Point[] observed,double tolerance) throws org.json.JSONException {
         return restoreRegistered(saved,reference,observed,tolerance,0);
@@ -516,7 +522,7 @@ final class ArSessionController implements AutoCloseable {
         cloudResolveGeneration++;
         if(cloudResolveFuture!=null){cloudResolveFuture.cancel();cloudResolveFuture=null;}
     }
-    void resetMeasurement(){cancelCloudHost();cancelCloudResolve();clearWorkspaceAnchor();measure.reset();recovering=false;recoveredSince=0;recoveryBaseline=null;}
+    void resetMeasurement(){routeCorrection=null;cancelCloudHost();cancelCloudResolve();clearWorkspaceAnchor();measure.reset();recovering=false;recoveredSince=0;recoveryBaseline=null;}
     ArMeasure measurement() { return measure; }
     @Override public void close() {
         pause();
