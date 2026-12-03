@@ -3186,6 +3186,7 @@ public final class ArMeasureActivity extends Activity {
             }else{slowWindows=0;fastWindows=0;}
         }
         private long nextDraftAutosave;
+        private double[] routeNormalX=new double[0],routeNormalZ=new double[0];
         public void onDrawFrame(GL10 gl) {
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
             if(!active || width<=0 || height<=0) return;
@@ -3344,7 +3345,8 @@ public final class ArMeasureActivity extends Activity {
                     while(segmentWidths.size()<count-1)segmentWidths.add(routeWidth);
                     while(segmentDepths.size()>Math.max(0,count-1))segmentDepths.remove(segmentDepths.size()-1);
                     while(segmentDepths.size()<count-1)segmentDepths.add(routeDepth);
-                    double[] nx=new double[count],nz=new double[count];
+                    if(routeNormalX.length<count){routeNormalX=new double[count];routeNormalZ=new double[count];}
+                    double[] nx=routeNormalX,nz=routeNormalZ;
                     for(int j=0;j<count;j++){
                         double before=segmentWidths.isEmpty()?routeWidth:segmentWidths.get(Math.max(0,j-1));
                         double after=segmentWidths.isEmpty()?routeWidth:segmentWidths.get(Math.min(j,segmentWidths.size()-1));
