@@ -1543,6 +1543,7 @@ public final class ArMeasureActivity extends Activity {
                     if(draftSaveFailed){runOnUiThread(()->Toast.makeText(this,"Entwurf konnte nicht gespeichert werden.",Toast.LENGTH_LONG).show());return;}
                     current.trackingLost();
                 }
+                controller.cancelCloudHost();cloudSavePending=false;nextCloudHostAttempt=0;insufficientScanSince=0;
                 controller.cancelCloudResolve();cloudResolveTicket++;cloudResolveDeadline=0;cloudRestoreStopped=true;cloudRestoreAttempted=true;
                 draftBlocked=true;registrationGeneration++;
                 requestedReference=null;registrationPending=false;registrationRefs.clear();registrationHits.clear();
