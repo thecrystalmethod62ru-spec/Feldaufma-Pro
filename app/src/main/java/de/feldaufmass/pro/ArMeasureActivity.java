@@ -1318,8 +1318,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private int registrationTarget(){
         if(markerRegistration||savedForRegistration==null)return 3;
-        int n=savedForRegistration.points().size()+savedForRegistration.helpers().size()+savedForRegistration.objects().size()+savedForRegistration.references().size();
-        return Math.max(1,Math.min(3,n));
+        return 1;
     }
     private void beginRegistration(){beginRegistration(false);}
     private void beginRegistration(boolean markers){
@@ -1437,7 +1436,7 @@ public final class ArMeasureActivity extends Activity {
             runOnUiThread(()->{
                 if(!active||isFinishing()||generation!=registrationGeneration)return;
                 new android.app.AlertDialog.Builder(this).setTitle("Registrierung prüfen")
-                    .setMessage(String.format(Locale.GERMANY,refs.length==1?"Einzelpunkt: Richtung und Genauigkeit nicht überprüfbar. Nur bei eindeutig wiedergefundenem Punkt übernehmen.":refs.length==2?"Zwei Punkte: Restabweichung %.2f m. Keine unabhängige Kontrolle. Kontrollmessung empfohlen.":"Max. Abweichung: %.2f m. Nur bei eindeutig wiedergefundenen Punkten übernehmen. AR bleibt eine Schätzung.",result.maxError))
+                    .setMessage(String.format(Locale.GERMANY,refs.length==1?"Einzelpunkt: Nur die Position wird angepasst. Die Richtung ist nicht überprüft; die Trasse kann verdreht sein. Nur als vorläufige Orientierung übernehmen.":refs.length==2?"Zwei Punkte: Restabweichung %.2f m. Keine unabhängige Kontrolle. Kontrollmessung empfohlen.":"Max. Abweichung: %.2f m. Nur bei eindeutig wiedergefundenen Punkten übernehmen. AR bleibt eine Schätzung.",result.maxError))
                     .setNegativeButton("Abbrechen",(d,w)->cancelManualRegistration(generation))
                     .setPositiveButton("Übernehmen",(d,w)->surface.queueEvent(()->{
                         try{
