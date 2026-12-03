@@ -18,6 +18,9 @@ final class ArRegistration {
     boolean within(double tolerance){
         return Double.isFinite(tolerance)&&tolerance>0&&maxError<=tolerance;
     }
+    static ArRegistration single(ArMeasure.Point saved,ArMeasure.Point observed){
+        return new ArRegistration(1,0,saved.x-observed.x,saved.y-observed.y,saved.z-observed.z,0,0);
+    }
     static ArRegistration fit(ArMeasure.Point[] saved,ArMeasure.Point[] observed){
         if(saved==null||observed==null||saved.length!=observed.length||saved.length<2)
             throw new IllegalArgumentException("Mindestens zwei Referenzpunkte erforderlich");
