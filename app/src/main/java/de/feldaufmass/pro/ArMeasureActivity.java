@@ -1080,20 +1080,33 @@ public final class ArMeasureActivity extends Activity {
         }
         if(now<nextCloudHostAttempt)return;
         nextCloudHostAttempt=now+5000;
-        try{if(draftStore.loadCloudReference()!=null){cloudStatus="AR-Position gesichert";cloudLastFailure="";return;}}catch(Exception e){cloudStatus="Cloud-Referenz nicht lesbar";return;}
+        ArMeasure.Point pendingReference=null;
+        try{
+            for(ArMeasure.Point ref:controller.measurement().references()){
+                if(draftStore.loadPointCloudReference(ref.id)==null){pendingReference=ref;break;}
+            }
+            if(pendingReference==null&&draftStore.loadCloudReference()!=null){cloudStatus="AR-Position gesichert";cloudLastFailure="";return;}
+        }catch(Exception e){cloudStatus="Cloud-Referenz nicht lesbar";return;}
+        final ArMeasure.Point hostingReference=pendingReference;
         refreshCloudNetwork(now);
         if(!cloudNetworkAvailable){cloudStatus="Cloud aktiv · wartet auf Internet";return;}
         final int generation=registrationGeneration;
-        boolean started=controller.hostWorkspaceAnchor((id,pose,state)->surface.queueEvent(()->{
+        boolean started=controller.hostReferenceAnchor(hostingReference,(id,pose,state)->surface.queueEvent(()->{
             if(!active||draftBlocked||generation!=registrationGeneration||!cloudSettings().getBoolean("enabled",false)){cloudSavePending=false;nextCloudHostAttempt=0;return;}
             boolean ok=false;
             try{
-                if(state==Anchor.CloudAnchorState.SUCCESS)ok=draftStore.saveCloudReference(controller.measurement(),id,pose.getTranslation(),pose.getRotationQuaternion(),System.currentTimeMillis()+365L*86400000L);
+                if(state==Anchor.CloudAnchorState.SUCCESS){
+                    long expiry=System.currentTimeMillis()+365L*86400000L;
+                    if(hostingReference!=null){
+                        ok=draftStore.savePointCloudReference(controller.measurement(),hostingReference.id,id,pose.getTranslation(),pose.getRotationQuaternion(),expiry);
+                        if(ok&&draftStore.loadCloudReference()==null)ok=draftStore.saveCloudReference(controller.measurement(),id,pose.getTranslation(),pose.getRotationQuaternion(),expiry);
+                    }else ok=draftStore.saveCloudReference(controller.measurement(),id,pose.getTranslation(),pose.getRotationQuaternion(),expiry);
+                }
             }catch(Exception ignored){}
             cloudStatus=ok?"AR-Position gesichert":(state==Anchor.CloudAnchorState.SUCCESS?"AR-Referenz konnte lokal nicht gespeichert werden":"AR-Referenz: "+state);
             cloudSavePending=false;
             cloudLastFailure=ok?"":cloudStatus;
-            if(!ok)nextCloudHostAttempt=android.os.SystemClock.elapsedRealtime()+5000;
+            nextCloudHostAttempt=android.os.SystemClock.elapsedRealtime()+(ok?1000:5000);
         }));
         cloudStatus=started?"Cloud aktiv · AR-Position wird gesichert …":"Cloud aktiv · "+controller.cloudHostDiagnostic()+" · Umgebung weiter scannen";
         if(!cloudLastFailure.isEmpty())cloudStatus+=" | Letzter Fehler: "+cloudLastFailure;
