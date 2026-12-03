@@ -117,7 +117,7 @@ public final class PipeLayoutView extends View {
             }
             return true;
         }
-        if(a==MotionEvent.ACTION_MOVE&&dragged<0&&!dimensionMoving&&Math.hypot(e.getX()-startX,e.getY()-startY)>android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()){
+        if(a==MotionEvent.ACTION_MOVE&&dragged<0&&dimensionCandidate==null&&!dimensionMoving&&Math.hypot(e.getX()-startX,e.getY()-startY)>android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()){
             cancelObjectDrag();viewportGesture=true;lastGestureX=e.getX();lastGestureY=e.getY();
             viewPanX+=e.getX()-startX;viewPanY+=e.getY()-startY;
             constrainViewport();invalidate();return true;
@@ -815,8 +815,9 @@ public final class PipeLayoutView extends View {
     @Override public boolean onTouchEvent(MotionEvent event){
 
         if(solePreview!=null)return true;
+        // A dimension owns its entire single-finger gesture, including small finger drift.
+        if(compactLabels&&!viewportGesture&&!resetPressed&&handleDimensionTouch(event))return true;
         if(viewportTouch(event))return true;
-        if(compactLabels&&handleDimensionTouch(event))return true;
         int action=event.getActionMasked();
         if(holdOpened&&action!=MotionEvent.ACTION_DOWN){RadialMenu.forwardHold(this,event);if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){holdOpened=false;dragged=-1;original=null;moving=false;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);}return true;}
         if(action==MotionEvent.ACTION_MOVE){
