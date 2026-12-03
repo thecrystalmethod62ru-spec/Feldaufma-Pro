@@ -1560,7 +1560,7 @@ public final class ArMeasureActivity extends Activity {
         for(int g=0;g<groups.size();g++)for(int i=0;i<groups.get(g).size();i++){
             ArMeasure.Point p=groups.get(g).get(i);
             if(!registrationRefs.contains(p)&&(markerRegistration||registrationRefs.isEmpty()||registrationRefs.get(0).horizontalTo(p)>=ArRegistration.MIN_BASELINE)){options.add(p);String label=savedForRegistration.name(p,prefixes[g]+(i+1));
-                if(!registrationRefs.isEmpty()){double distance=registrationRefs.get(0).horizontalTo(p);label+=String.format(Locale.GERMANY," · %.2f m%s",distance,distance<2.0?" · geringe Genauigkeit":"");}
+                if(!registrationRefs.isEmpty()){double distance=registrationRefs.get(0).horizontalTo(p);label+=String.format(Locale.GERMANY," · %.2f m%s",distance,distance<2.0?" · kurze Basis":"");}
                 try{if(draftStore.loadPhoto(p.id)!=null)label+=" · Foto";}catch(Exception ignored){}
                 labels.add(label);}
         }
@@ -1659,6 +1659,18 @@ public final class ArMeasureActivity extends Activity {
                 });
                 android.app.AlertDialog.Builder registrationDialog=new android.app.AlertDialog.Builder(this).setTitle("Registrierung prüfen");
                 if(refs.length==1)registrationDialog.setView(yawPanel);
+                if(refs.length==2&&!markerRegistration){
+                    boolean thirdAvailable=false;
+                    for(ArMeasure.Point p:savedForRegistration.references())if(!registrationRefs.contains(p)&&refs[0].horizontalTo(p)>=ArRegistration.MIN_BASELINE){thirdAvailable=true;break;}
+                    if(thirdAvailable)registrationDialog.setNeutralButton("3. Punkt messen",(d,w)->{
+                        surface.queueEvent(()->{
+                            if(generation!=registrationGeneration||!draftBlocked||!active)return;
+                            registrationPending=false;
+                            registrationMessage="Dritten Referenzpunkt auswählen";
+                            runOnUiThread(()->{if(generation==registrationGeneration)chooseRegistrationReference();});
+                        });
+                    });
+                }
                 registrationDialog
                     .setMessage((refs.length>=2&&refs[0].horizontalTo(refs[1])<2.0?"Kurze Referenzbasis: erhöhte Richtungsunsicherheit. Kontrollmessung erforderlich.\n\n":"")+String.format(Locale.GERMANY,refs.length==1?"Einzelpunkt: Nur die Position wird angepasst. Die Richtung ist nicht überprüft; die Trasse kann verdreht sein. Nur als vorläufige Orientierung übernehmen.":refs.length==2?"Zwei Punkte: Restabweichung %.2f m. Keine unabhängige Kontrolle. Kontrollmessung empfohlen.":"Max. Abweichung: %.2f m. Nur bei eindeutig wiedergefundenen Punkten übernehmen. AR bleibt eine Schätzung.",result.maxError))
                     .setNegativeButton("Abbrechen",(d,w)->cancelManualRegistration(generation))
