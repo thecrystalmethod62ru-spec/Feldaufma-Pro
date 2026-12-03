@@ -19,17 +19,20 @@ public final class ArMeasureActivity extends Activity {
     private static String parkedProject;
     private static android.os.Bundle parkedProfileDefaults;
     private static final android.os.Handler SESSION_CACHE=new android.os.Handler(android.os.Looper.getMainLooper());
+    private static final Runnable EXPIRE_SESSION=ArMeasureActivity::discardParked;
     private static void discardParked(){
+        SESSION_CACHE.removeCallbacks(EXPIRE_SESSION);
         if(parkedController!=null)parkedController.close();
         parkedController=null;parkedProject=null;parkedProfileDefaults=null;
     }
     private static ArSessionController takeParked(String project,boolean draftExists){
         if(!draftExists||!project.equals(parkedProject)){discardParked();return null;}
+        SESSION_CACHE.removeCallbacks(EXPIRE_SESSION);
         ArSessionController result=parkedController;parkedController=null;parkedProject=null;return result;
     }
     private static void park(String project,ArSessionController value,android.os.Bundle defaults){
         discardParked();parkedProject=project;parkedController=value;parkedProfileDefaults=defaults;
-        SESSION_CACHE.postDelayed(()->{if(parkedController==value)discardParked();},10*60*1000L);
+        SESSION_CACHE.postDelayed(EXPIRE_SESSION,10*60*1000L);
     }
     private GLSurfaceView surface;
     private TextView status;
@@ -221,9 +224,8 @@ public final class ArMeasureActivity extends Activity {
         if(controller!=null){
             ArMeasure cached=controller.measurement();
             try{
-                ArMeasure disk=draftStore.load();
                 // Only reuse a live coordinate frame if the persisted geometry agrees.
-                if(disk==null||!cached.draft().toString().equals(disk.draft().toString())||cached.isInterrupted())throw new IllegalStateException("Entwurf geändert");
+                if(!draftStore.matchesDraft(cached)||cached.isInterrupted())throw new IllegalStateException("Entwurf geändert");
                 draftBlocked=false;lastSavedDraft=cached.draft().toString();
                 segmentWidths.addAll(cached.routeWidths);segmentDepths.addAll(cached.routeDepths);
                 if(!Double.isFinite(routeWidth))routeWidth=cached.nextRouteWidth;
@@ -2988,6 +2990,7 @@ public final class ArMeasureActivity extends Activity {
         }
         startSession();
     }
+    private boolean recoveryPlanShown;
     private void startSession() {
         if(active || isFinishing()) return;
         try {
@@ -2999,7 +3002,13 @@ public final class ArMeasureActivity extends Activity {
             }
             controller.open(this); controller.resume();
             rotation=getWindowManager().getDefaultDisplay().getRotation();
+            boolean showPlan=false;
+            if(draftBlocked&&!recoveryPlanShown&&savedForRegistration!=null){
+                try{showPlan=!cloudSettings().getBoolean("enabled",false)||draftStore.loadCloudReference()==null;}
+                catch(org.json.JSONException e){showPlan=true;}
+            }
             active=true; surface.onResume();
+            if(showPlan){recoveryPlanShown=true;showSavedRouteRecovery();}
         } catch(Exception e) { status.setText("AR nicht verfügbar: "+e.getClass().getSimpleName()); }
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
@@ -3016,10 +3025,16 @@ public final class ArMeasureActivity extends Activity {
             surface.onPause();
             ArMeasure current=controller.measurement();
             if(!draftBlocked&&current.hasObservations())saveDraftIfChanged(current);
+            controller.cancelCloudResolve();
+            controller.cancelCloudHost();
+            cloudRestoreAttempted=false;
+            nextCloudRestoreAttempt=0;
             controller.pause();
         }
         capture=undo=reset=accept=helperCapture=false;
         registrationGeneration++;requestedReference=null;registrationPending=false;
+        markerRegistration=false;registrationRefs.clear();registrationHits.clear();
+        if(draftBlocked&&savedForRegistration!=null)registrationMessage="";
         cloudSavePending=false;nextCloudHostAttempt=0;
         pendingFitting=null;
         super.onPause();
@@ -3031,7 +3046,7 @@ public final class ArMeasureActivity extends Activity {
     @Override protected void onDestroy() {
         if(controller!=null){
             ArMeasure current=controller.measurement();
-            if(isFinishing()&&!draftBlocked&&!draftSaveFailed&&!pointDecisionPending&&current.hasObservations()&&!current.isInterrupted()&&sessionProject!=null&&draftStore.exists()){
+            if((isFinishing()||isChangingConfigurations())&&!draftBlocked&&!draftSaveFailed&&!pointDecisionPending&&current.hasObservations()&&!current.isInterrupted()&&sessionProject!=null&&draftStore.exists()){
                 try{saveDraftIfChanged(current); if(!draftSaveFailed&&current.draft().toString().equals(lastSavedDraft))park(sessionProject,controller,getIntent().getExtras()==null?new android.os.Bundle():new android.os.Bundle(getIntent().getExtras()));else {android.util.Log.w("Feldaufmass","AR session not parked: draft mismatch");controller.close();}}
                 catch(Exception e){controller.close();}
             }else controller.close();

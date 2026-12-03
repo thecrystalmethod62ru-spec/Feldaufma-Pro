@@ -67,7 +67,7 @@ final class ArSessionController implements AutoCloseable {
         latestTrackingCameraPose=frame.getCamera().getTrackingState()==TrackingState.TRACKING?frame.getCamera().getPose():null;
         // An empty measurement must not be held hostage by a stale anchor.
         // Keep registered frames and any real observations intact.
-        if(!measure.hasObservations()&&registration==null&&!measure.isInterrupted()
+        if(!measure.hasObservations()&&!measure.isInterrupted()
                 &&(recovering||workspaceTrackingPaused())){
             clearWorkspaceAnchor();
             recovering=false;recoveredSince=0;recoveryBaseline=null;
@@ -80,7 +80,7 @@ final class ArSessionController implements AutoCloseable {
         // corroborated and compatible with the last trusted project transform.
         if(frame.getCamera().getTrackingState()==TrackingState.TRACKING&&measure.hasObservations()
                 &&workspaceAnchor!=null&&workspaceAnchor.getTrackingState()!=TrackingState.TRACKING
-                &&registration==null&&!measure.isInterrupted())tryLocalRecovery(frame);
+                &&!measure.isInterrupted())tryLocalRecovery(frame);
         if(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()==TrackingState.STOPPED&&measure.hasObservations())measure.trackingLost();
         if(measure.hasObservations()&&(frame.getCamera().getTrackingState()!=TrackingState.TRACKING||workspaceTrackingPaused())){recovering=true;recoveredSince=0;recoveryBaseline=null;}
         else if(recovering){
@@ -95,7 +95,6 @@ final class ArSessionController implements AutoCloseable {
         updateAim(frame,width/2f,height/2f);
         return frame;
     }
-    private ArRegistration registration;
     private Anchor workspaceAnchor;
     private Pose initialAnchorPose;
     private Pose lastWorkspaceCorrection;
@@ -166,7 +165,7 @@ final class ArSessionController implements AutoCloseable {
         updateAnchorConsistency();
     }
     private void addCheckAnchor(Pose hit){
-        if(workspaceAnchor==null||workspaceTrackingPaused()||registration!=null)return;
+        if(workspaceAnchor==null||workspaceTrackingPaused())return;
         Pose correction=workspaceCorrection();if(correction==null)return;
         Pose original=correction.inverse().compose(Pose.makeTranslation(hit.tx(),hit.ty(),hit.tz()));
         if(initialAnchorPose==null||distanceSquared(original,initialAnchorPose)<ANCHOR_SPACING_M*ANCHOR_SPACING_M)return;
@@ -205,7 +204,7 @@ final class ArSessionController implements AutoCloseable {
         workspaceAnchor=null;initialAnchorPose=null;lastWorkspaceCorrection=null;
     }
     private void ensureWorkspaceAnchor(Pose pose){
-        if(workspaceAnchor==null&&registration==null){
+        if(workspaceAnchor==null){
             try{workspaceAnchor=session.createAnchor(Pose.makeTranslation(pose.tx(),pose.ty(),pose.tz()));initialAnchorPose=workspaceAnchor.getPose();}
             catch(RuntimeException ignored){clearWorkspaceAnchor();}
         }
@@ -301,7 +300,7 @@ final class ArSessionController implements AutoCloseable {
             if (t instanceof Plane && !((Plane)t).isPoseInPolygon(hit.getHitPose())) continue;
             if (!(t instanceof Plane) && !(t instanceof DepthPoint)) continue;
             Pose p=hit.getHitPose();
-            if(createAnchor&&workspaceAnchor==null&&registration==null&&!measure.isInterrupted()&&!measure.hasObservations()){
+            if(createAnchor&&workspaceAnchor==null&&!measure.isInterrupted()&&!measure.hasObservations()){
                 ensureWorkspaceAnchor(p);
                 if(workspaceAnchor==null||workspaceTrackingPaused())return null;
             }
@@ -340,12 +339,10 @@ final class ArSessionController implements AutoCloseable {
         }else measure.addFitting(lineId,key,label,ArMeasure.LocationQuality.GEMESSEN,point,"AR-Sichtmessung (Oberfläche)");return true;
     }
     ArMeasure.Point projectPoint(ArMeasure.Point live){
-        if(registration!=null)return registration.map(live);
         Pose correction=workspaceCorrection();
         return correction==null?live:transformPoint(correction.inverse(),live);
     }
     ArMeasure.Point cameraPoint(ArMeasure.Point saved){
-        if(registration!=null)return registration.inverse(saved);
         Pose correction=workspaceCorrection();
         return correction==null?saved:transformPoint(correction,saved);
     }
@@ -365,8 +362,17 @@ final class ArSessionController implements AutoCloseable {
         if(spread<0.5)return false;
         ArRegistration next=ArRegistration.fit(reference,observed);
         if(!next.within(tolerance))return false;
-        measure.restoreDraft(saved.draft());
-        clearWorkspaceAnchor();registration=next;measure.registrationConfirmed();recovering=false;recoveredSince=0;recoveryBaseline=null;
+        // Keep the fitted project frame on a trackable, hostable ARCore anchor.
+        ArMeasure.Point origin=observed[0];
+        Anchor anchor=session.createAnchor(Pose.makeTranslation((float)origin.x,(float)origin.y,(float)origin.z));
+        try{
+            double halfYaw=-Math.atan2(next.sin,next.cos)/2;
+            Pose liveToProject=new Pose(new float[]{(float)next.tx,(float)next.ty,(float)next.tz},
+                    new float[]{0,(float)Math.sin(halfYaw),0,(float)Math.cos(halfYaw)});
+            Pose projectAnchor=liveToProject.compose(anchor.getPose());
+            if(!applyResolvedWorkspace(saved,anchor,projectAnchor))return false;
+            anchor=null;
+        }finally{if(anchor!=null)anchor.detach();}
         return true;
     }
     private Pose latestTrackingCameraPose;
@@ -391,7 +397,7 @@ final class ArSessionController implements AutoCloseable {
     boolean hostWorkspaceAnchor(CloudHostResult callback){
         cloudHostDiagnostic="";
         if(cloudHostFuture!=null){cloudHostDiagnostic="Cloud-Sicherung läuft";return false;}
-        if(callback==null||session==null||!resumed||!spatialReady()||registration!=null||workspaceAnchor==null||initialAnchorPose==null||!measure.hasObservations()){cloudHostDiagnostic="AR-Referenz noch nicht bereit";return false;}
+        if(callback==null||session==null||!resumed||!spatialReady()||workspaceAnchor==null||initialAnchorPose==null||!measure.hasObservations()){cloudHostDiagnostic="AR-Referenz noch nicht bereit";return false;}
         if(latestTrackingCameraPose==null)return false;
         try{
             Session.FeatureMapQuality quality=session.estimateFeatureMapQualityForHosting(latestTrackingCameraPose);
@@ -428,7 +434,7 @@ final class ArSessionController implements AutoCloseable {
         if(!resumed||saved==null||!saved.hasObservations()||anchor==null||originalPose==null||anchor.getTrackingState()!=TrackingState.TRACKING)return false;
         if(measure.hasObservations()&&!measure.isInterrupted())return false;
         measure.restoreDraft(saved.draft());
-        clearWorkspaceAnchor();registration=null;
+        clearWorkspaceAnchor();
         workspaceAnchor=anchor;initialAnchorPose=originalPose;
         lastWorkspaceCorrection=anchor.getPose().compose(originalPose.inverse());
         measure.registrationConfirmed();
@@ -439,7 +445,7 @@ final class ArSessionController implements AutoCloseable {
         cloudResolveGeneration++;
         if(cloudResolveFuture!=null){cloudResolveFuture.cancel();cloudResolveFuture=null;}
     }
-    void resetMeasurement(){cancelCloudHost();cancelCloudResolve();clearWorkspaceAnchor();registration=null;measure.reset();recovering=false;recoveredSince=0;recoveryBaseline=null;}
+    void resetMeasurement(){cancelCloudHost();cancelCloudResolve();clearWorkspaceAnchor();measure.reset();recovering=false;recoveredSince=0;recoveryBaseline=null;}
     ArMeasure measurement() { return measure; }
     @Override public void close() {
         pause();

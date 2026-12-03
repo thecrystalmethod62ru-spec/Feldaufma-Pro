@@ -31,6 +31,10 @@ final class ArDraftStore {
         return reference.getLong("expiresAt")>System.currentTimeMillis()?reference:null;
     }
     boolean clearCloudReference(){return preferences.edit().remove(CLOUD_KEY).commit();}
+    boolean matchesDraft(ArMeasure measure) throws org.json.JSONException {
+        String raw=preferences.getString(KEY,null);
+        return raw!=null&&sameJson(new JSONObject(raw),measure.draft());
+    }
     boolean exists(){return preferences.contains(KEY);}
     boolean save(ArMeasure measure) throws org.json.JSONException {
         if(!measure.hasObservations())return false;
@@ -145,7 +149,7 @@ final class ArDraftStore {
         snapshots.put(candidate.put("time",System.currentTimeMillis()));
         return preferences.edit().putString(INVENTORY_KEY,snapshots.toString()).commit();
     }
-    private static boolean sameJson(Object a,Object b) throws org.json.JSONException {
+    static boolean sameJson(Object a,Object b) throws org.json.JSONException {
         if(a instanceof JSONObject&&b instanceof JSONObject){
             JSONObject x=(JSONObject)a,y=(JSONObject)b;
             if(x.length()!=y.length())return false;
@@ -159,6 +163,8 @@ final class ArDraftStore {
             for(int i=0;i<x.length();i++)if(!sameJson(x.get(i),y.get(i)))return false;
             return true;
         }
+        if(a instanceof Number&&b instanceof Number)
+            return ((Number)a).doubleValue()==((Number)b).doubleValue();
         return java.util.Objects.equals(a,b);
     }
     org.json.JSONArray loadInventory() throws org.json.JSONException {
