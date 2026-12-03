@@ -994,7 +994,15 @@ public final class ArMeasureActivity extends Activity {
         if(now<nextCloudRestoreAttempt)return;
         cloudRestoreAttempted=true;
         try{
-            org.json.JSONObject ref=draftStore.loadCloudReference();
+            java.util.List<org.json.JSONObject> candidates=new java.util.ArrayList<>();
+            java.util.Set<String> ids=new java.util.HashSet<>();
+            org.json.JSONObject legacy=draftStore.loadCloudReference();
+            if(legacy!=null&&ids.add(legacy.getString("id")))candidates.add(legacy);
+            for(ArMeasure.Point point:savedForRegistration.references()){
+                org.json.JSONObject candidate=draftStore.loadPointCloudReference(point.id);
+                if(candidate!=null&&ids.add(candidate.getString("id")))candidates.add(candidate);
+            }
+            org.json.JSONObject ref=candidates.isEmpty()?null:candidates.get(cloudRestoreCursor%candidates.size());
             if(ref==null){cloudStatus="Cloud aktiv · keine Referenz gespeichert · zuerst manuell registrieren";offerRecoveryPlan();return;}
             org.json.JSONArray t=ref.getJSONArray("translation"),q=ref.getJSONArray("rotation");
             float[] translation=new float[3],rotation=new float[4];
@@ -1002,7 +1010,7 @@ public final class ArMeasureActivity extends Activity {
             for(int i=0;i<4;i++)rotation[i]=(float)q.getDouble(i);
             Pose original=new Pose(translation,rotation);
             final int generation=registrationGeneration;
-            registrationMessage="Cloud-Referenz wird gesucht …";
+            registrationMessage="Cloud-Referenz "+(cloudRestoreCursor%candidates.size()+1)+"/"+candidates.size()+" wird gesucht …";
             final long ticket=++cloudResolveTicket;
             cloudResolveDeadline=now+30000L;
             boolean started=controller.resolveWorkspaceAnchor(ref.getString("id"),(anchor,state)->surface.queueEvent(()->{
@@ -1015,7 +1023,7 @@ public final class ArMeasureActivity extends Activity {
                         restoreTrenchSections(controller.measurement());
                         restoreRouteDimensions(controller.measurement());
                         draftBlocked=false;markerRegistration=false;registrationMessage="";lastSavedDraft="";accept=false;
-                        cloudRestoreFailures=0;nextCloudRestoreAttempt=0;cloudStatus="AR-Position wiederhergestellt";
+                        cloudRestoreCursor=0;cloudRestoreFailures=0;nextCloudRestoreAttempt=0;cloudStatus="AR-Position wiederhergestellt";
                     }
                 }catch(Exception ignored){}
                 finally{
@@ -1026,7 +1034,9 @@ public final class ArMeasureActivity extends Activity {
             if(!started)scheduleCloudRestoreRetry();
         }catch(Exception e){cloudStatus="Cloud-Referenz nicht lesbar: "+e.getClass().getSimpleName();android.util.Log.w("Feldaufmass","Cloud reference restore failed",e);scheduleCloudRestoreRetry();}
     }
+    private int cloudRestoreCursor;
     private void scheduleCloudRestoreRetry(){
+        cloudRestoreCursor=(cloudRestoreCursor+1)%1000000;
         cloudResolveDeadline=0;
         cloudRestoreFailures=Math.min(cloudRestoreFailures+1,4);
         long delay=cloudRestoreFailures==1?2000L:cloudRestoreFailures==2?5000L:cloudRestoreFailures==3?10000L:15000L;
