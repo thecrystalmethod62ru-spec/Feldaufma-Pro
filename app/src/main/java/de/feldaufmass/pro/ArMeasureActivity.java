@@ -1306,9 +1306,14 @@ public final class ArMeasureActivity extends Activity {
         };
         panel.addView(plan,new LinearLayout.LayoutParams(-1,dpAr(180)));
         int count=points.size()+saved.helpers().size()+saved.objects().size()+saved.references().size();
-        TextView hint=new TextView(this);hint.setText(count<3?"Weniger als drei gespeicherte Bezugspunkte. Eine eindeutige räumliche Registrierung ist noch nicht möglich.":"Für die Wiederherstellung drei bekannte, nicht auf einer Geraden liegende Punkte vor Ort erneut messen.");panel.addView(hint);
+        TextView hint=new TextView(this);hint.setText(count==0?"Keine gespeicherten Bezugspunkte.":count==1?"Einzelpunkt vor Ort erneut messen. Richtung bleibt unbestimmt.":count==2?"Zwei bekannte Punkte vor Ort erneut messen (mindestens 2 m Abstand).":"Drei bekannte, nicht auf einer Geraden liegende Punkte vor Ort erneut messen.");panel.addView(hint);
         android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Trasse wiederfinden").setView(panel).setNegativeButton("Schließen",null).setPositiveButton("Position wiederherstellen",(d,w)->beginRegistration()).create();
-        dialog.show();dialog.getButton(-1).setEnabled(count>=3&&active);
+        dialog.show();dialog.getButton(-1).setEnabled(count>=1&&active);
+    }
+    private int registrationTarget(){
+        if(markerRegistration||savedForRegistration==null)return 3;
+        int n=savedForRegistration.points().size()+savedForRegistration.helpers().size()+savedForRegistration.objects().size()+savedForRegistration.references().size();
+        return Math.max(1,Math.min(3,n));
     }
     private void beginRegistration(){beginRegistration(false);}
     private void beginRegistration(boolean markers){
@@ -1338,7 +1343,7 @@ public final class ArMeasureActivity extends Activity {
                     if(count<3){registrationMessage="Mindestens drei zugeordnete Marker erforderlich – manuell fortsetzen";return;}
                     if(!markerDetector.initialize()){registrationMessage="Marker-Erkennung nicht verfügbar – manuell fortsetzen";return;}
                     markerRegistration=true;registrationMessage="Marker 1/3 anvisieren und + drücken";
-                }else{registrationMessage="Drei bekannte Punkte auswählen";runOnUiThread(this::chooseRegistrationReference);}
+                }else{registrationMessage=registrationTarget()+" bekannte Punkte auswählen";runOnUiThread(this::chooseRegistrationReference);}
             }catch(Exception e){registrationMessage="Entwurf nicht lesbar – Daten bleiben geschützt";}
         });
     }
@@ -1356,7 +1361,7 @@ public final class ArMeasureActivity extends Activity {
                 labels.add(label);}
         }
         if(options.isEmpty()){registrationMessage="Nicht genügend Referenzpunkte";return;}
-        new android.app.AlertDialog.Builder(this).setTitle("Referenzpunkt "+(registrationRefs.size()+1)+" von 3")
+        new android.app.AlertDialog.Builder(this).setTitle("Referenzpunkt "+(registrationRefs.size()+1)+" von "+registrationTarget())
             .setItems(labels.toArray(new String[0]),(d,w)->{
                 if(generation!=registrationGeneration||!draftBlocked||!active)return;
                 confirmRegistrationReference(options.get(w),labels.get(w),generation);
@@ -1408,7 +1413,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private void recordRegistrationHit(ArMeasure.Point reference,ArMeasure.Point hit){
         registrationRefs.add(reference);registrationHits.add(hit);
-        if(registrationRefs.size()<3){if(markerRegistration){registrationMessage="Marker "+(registrationRefs.size()+1)+"/3 anvisieren und + drücken";}else{final int generation=registrationGeneration;runOnUiThread(()->{if(generation==registrationGeneration)chooseRegistrationReference();});}return;}
+        if(registrationRefs.size()<registrationTarget()){if(markerRegistration){registrationMessage="Marker "+(registrationRefs.size()+1)+"/3 anvisieren und + drücken";}else{final int generation=registrationGeneration;runOnUiThread(()->{if(generation==registrationGeneration)chooseRegistrationReference();});}return;}
         try{
             ArMeasure.Point[] refs=registrationRefs.toArray(new ArMeasure.Point[0]),hits=registrationHits.toArray(new ArMeasure.Point[0]);
             ArRegistration result=ArRegistration.fit(refs,hits);
@@ -1417,7 +1422,7 @@ public final class ArMeasureActivity extends Activity {
             runOnUiThread(()->{
                 if(!active||isFinishing()||generation!=registrationGeneration)return;
                 new android.app.AlertDialog.Builder(this).setTitle("Registrierung prüfen")
-                    .setMessage(String.format(Locale.GERMANY,"Max. Abweichung: %.2f m. Nur bei eindeutig wiedergefundenen Punkten übernehmen. AR bleibt eine Schätzung.",result.maxError))
+                    .setMessage(String.format(Locale.GERMANY,refs.length==1?"Einzelpunkt: Richtung und Genauigkeit nicht überprüfbar. Nur bei eindeutig wiedergefundenem Punkt übernehmen.":refs.length==2?"Zwei Punkte: Restabweichung %.2f m. Keine unabhängige Kontrolle. Kontrollmessung empfohlen.":"Max. Abweichung: %.2f m. Nur bei eindeutig wiedergefundenen Punkten übernehmen. AR bleibt eine Schätzung.",result.maxError))
                     .setNegativeButton("Abbrechen",(d,w)->{registrationPending=false;registrationMessage="Registrierung abgebrochen";})
                     .setPositiveButton("Übernehmen",(d,w)->surface.queueEvent(()->{
                         try{
