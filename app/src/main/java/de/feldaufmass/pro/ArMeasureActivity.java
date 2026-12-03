@@ -957,6 +957,7 @@ public final class ArMeasureActivity extends Activity {
             ()->beginRegistration(),()->showReferenceList(),()->helperCapture=true,()->{showHelpers=!showHelpers;markerOverlay.invalidate();},
             ()->new android.app.AlertDialog.Builder(this).setTitle("Hilfspunkte löschen?").setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(d,w)->{if(active&&!draftBlocked)surface.queueEvent(()->controller.measurement().clearHelpers());}).show(),()->beginRegistration(true),()->confirmCloudHosting());
     }
+    private long pausedAnchorSince;
     private boolean cloudRestoreAttempted;
     private long cloudResolveDeadline;
     private long cloudResolveTicket;
@@ -1357,7 +1358,7 @@ public final class ArMeasureActivity extends Activity {
             try{
                 ArMeasure current=controller.measurement();
                 if(!draftBlocked&&!current.isInterrupted()){
-                    if(!controller.anchorDisagreement()||!current.hasObservations()){
+                    if(!controller.workspaceTrackingPaused()||!current.hasObservations()){
                         runOnUiThread(()->Toast.makeText(this,"Kein unterbrochenes Aufmaß vorhanden.",Toast.LENGTH_SHORT).show());return;
                     }
                     // A persistent anchor conflict also needs explicit re-registration.
@@ -3300,6 +3301,15 @@ public final class ArMeasureActivity extends Activity {
             try {
                 Frame frame=controller.frame(texture,rotation,width,height);
                 ArMeasure interrupted=controller.measurement();
+                long recoveryNow=android.os.SystemClock.elapsedRealtime();
+                if(!draftBlocked&&interrupted.hasObservations()&&!interrupted.isInterrupted()
+                        &&frame.getCamera().getTrackingState()==TrackingState.TRACKING&&controller.workspaceTrackingPaused()){
+                    if(pausedAnchorSince==0)pausedAnchorSince=recoveryNow;
+                    if(recoveryNow-pausedAnchorSince>=5000L){
+                        saveDraftIfChanged(interrupted);
+                        if(!draftSaveFailed)interrupted.trackingLost();
+                    }
+                }else pausedAnchorSince=0;
                 if(!draftBlocked&&interrupted.isInterrupted()&&interrupted.hasObservations()){
                     saveDraftIfChanged(interrupted);
                     if(!draftSaveFailed){
