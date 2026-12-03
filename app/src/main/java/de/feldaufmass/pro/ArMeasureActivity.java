@@ -3219,6 +3219,22 @@ public final class ArMeasureActivity extends Activity {
             if(!active || width<=0 || height<=0) return;
             try {
                 Frame frame=controller.frame(texture,rotation,width,height);
+                ArMeasure interrupted=controller.measurement();
+                if(!draftBlocked&&interrupted.isInterrupted()&&interrupted.hasObservations()){
+                    saveDraftIfChanged(interrupted);
+                    if(!draftSaveFailed){
+                        try{
+                            ArMeasure saved=draftStore.load();
+                            if(saved!=null&&saved.hasObservations()){
+                                savedForRegistration=saved;draftBlocked=true;
+                                registrationGeneration++;controller.cancelCloudHost();cloudSavePending=false;
+                                cloudRestoreAttempted=false;nextCloudRestoreAttempt=0;cloudRestoreFailures=0;
+                                registrationMessage="Trasse gespeichert – Position wird wiederhergestellt";
+                                if(!cloudSettings().getBoolean("enabled",false))offerRecoveryPlan();
+                            }
+                        }catch(Exception e){android.util.Log.w("Feldaufmass","AR recovery draft load failed",e);}
+                    }
+                }
                 if(frame.getCamera().getTrackingState()==TrackingState.TRACKING){
                     if(cloudSettings().getBoolean("enabled",false))tryCloudRestore();
                     maybeHostCloud();
