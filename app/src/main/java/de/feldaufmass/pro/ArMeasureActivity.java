@@ -1349,7 +1349,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private int registrationTarget(){
         if(markerRegistration||savedForRegistration==null)return 3;
-        return 1;
+        return 2;
     }
     private void beginRegistration(){beginRegistration(false);}
     private void beginRegistration(boolean markers){
@@ -1379,7 +1379,7 @@ public final class ArMeasureActivity extends Activity {
                     if(count<3){registrationMessage="Mindestens drei zugeordnete Marker erforderlich – manuell fortsetzen";return;}
                     if(!markerDetector.initialize()){registrationMessage="Marker-Erkennung nicht verfügbar – manuell fortsetzen";return;}
                     markerRegistration=true;registrationMessage="Marker 1/3 anvisieren und + drücken";
-                }else{registrationMessage=registrationTarget()+" bekannte Punkte auswählen";runOnUiThread(this::chooseRegistrationReference);}
+                }else{registrationMessage="Referenzpunkt und Richtungspunkt auswählen (mind. 2 m Abstand)";runOnUiThread(this::chooseRegistrationReference);}
             }catch(Exception e){registrationMessage="Entwurf nicht lesbar – Daten bleiben geschützt";}
         });
     }
@@ -1401,12 +1401,12 @@ public final class ArMeasureActivity extends Activity {
         String[] prefixes={"P","H","O","R"};
         for(int g=0;g<groups.size();g++)for(int i=0;i<groups.get(g).size();i++){
             ArMeasure.Point p=groups.get(g).get(i);
-            if(!registrationRefs.contains(p)){options.add(p);String label=savedForRegistration.name(p,prefixes[g]+(i+1));
+            if(!registrationRefs.contains(p)&&(markerRegistration||registrationRefs.isEmpty()||registrationRefs.get(0).horizontalTo(p)>=ArRegistration.MIN_BASELINE)){options.add(p);String label=savedForRegistration.name(p,prefixes[g]+(i+1));
                 try{if(draftStore.loadPhoto(p.id)!=null)label+=" · Foto";}catch(Exception ignored){}
                 labels.add(label);}
         }
-        if(options.isEmpty()){registrationMessage="Nicht genügend Referenzpunkte";return;}
-        new android.app.AlertDialog.Builder(this).setTitle("Referenzpunkt "+(registrationRefs.size()+1)+" von "+registrationTarget())
+        if(options.isEmpty()){registrationMessage="Kein weiterer Referenzpunkt mit mindestens 2 m Abstand – Registrierung erneut starten";return;}
+        new android.app.AlertDialog.Builder(this).setTitle(registrationRefs.isEmpty()?"Referenzpunkt auswählen":"Richtungspunkt auswählen (mind. 2 m Abstand)")
             .setItems(labels.toArray(new String[0]),(d,w)->{
                 if(generation!=registrationGeneration||!draftBlocked||!active)return;
                 confirmRegistrationReference(options.get(w),labels.get(w),generation);
