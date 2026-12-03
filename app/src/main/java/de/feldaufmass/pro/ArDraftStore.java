@@ -141,6 +141,8 @@ final class ArDraftStore {
         // Avoid duplicate snapshots when the entire measurement and its attachments are unchanged.
         JSONObject candidate=new JSONObject().put("draft",measure.draft()).put("referencePhotos",photos)
                 .put("trenchSections",new org.json.JSONArray(loadSections())).put("sectionCorrections",corrections).put("controlHistory",loadControlHistory()).put("coverObservations",loadCoverObservations());
+        JSONObject cloudReference=loadCloudReference();
+        if(cloudReference!=null)candidate.put("cloudReference",cloudReference);
         if(snapshots.length()>0){
             JSONObject last=new JSONObject(snapshots.getJSONObject(snapshots.length()-1).toString());
             last.remove("time");
@@ -185,6 +187,11 @@ final class ArDraftStore {
             if(key.startsWith("arReferencePhoto:")||key.startsWith("arSectionCorrection:"))editor.remove(key);
         }
         editor.remove(CLOUD_KEY).putString(KEY,draft.toString());
+        JSONObject archivedReference=row.optJSONObject("cloudReference");
+        if(archivedReference!=null&&archivedReference.optLong("expiresAt",0)>System.currentTimeMillis()
+                &&!archivedReference.optString("id","").trim().isEmpty()){
+            editor.putString(CLOUD_KEY,archivedReference.toString());
+        }
         org.json.JSONArray sections=row.optJSONArray("trenchSections"), controls=row.optJSONArray("controlHistory");
         editor.putString("arTrenchSectionsV1",sections==null?"[]":sections.toString());
         editor.putString("arControlHistoryV1",controls==null?"[]":controls.toString());
