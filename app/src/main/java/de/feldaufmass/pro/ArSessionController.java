@@ -283,7 +283,7 @@ final class ArSessionController implements AutoCloseable {
         long now=frame.getTimestamp();
         if(now<=0)return;
         if(!aimSamples.isEmpty()&&now<=aimSamples.getLast().time)return;
-        aimSamples.addLast(new AimSample(now,projectPoint(hit)));
+        aimSamples.addLast(new AimSample(now,referenceProjectPoint(hit)));
         while(!aimSamples.isEmpty()&&now-aimSamples.getFirst().time>AIM_WINDOW_NS)aimSamples.removeFirst();
         while(aimSamples.size()>32)aimSamples.removeFirst();
     }
@@ -343,11 +343,12 @@ final class ArSessionController implements AutoCloseable {
         if(stable==null)return false;
         ArMeasure.Point point=observe(frame,x,y);
         if(point==null)return false;
-        point=projectPoint(point);
+        point=referenceProjectPoint(point);
         double dx=point.x-stable.x,dy=point.y-stable.y,dz=point.z-stable.z;
         if(dx*dx+dy*dy+dz*dz>AIM_SPREAD_M*AIM_SPREAD_M)return false;
         ArRegistration correction=routeCorrection;
-        point=reference&&correction!=null?correction.map(stable):stable;
+        // Stable samples stay in the reference frame even while route alignment changes.
+        point=!reference&&correction!=null?correction.inverse(stable):stable;
         if(helper)measure.addHelper(point,true);else measure.add(point,true);
         return true;
     }
