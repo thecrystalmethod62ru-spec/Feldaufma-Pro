@@ -3309,6 +3309,12 @@ public final class ArMeasureActivity extends Activity {
                         mx/=l;mz/=l;
                         double dot=mx*bx+mz*bz;
                         double offset=half/Math.max(0.5,dot);
+                        // Limit longitudinal miter extension on short segments to prevent folded faces.
+                        if(j>0&&j+1<count){
+                            double shortest=Math.min(p.horizontalTo(routeForDisplay.get(j-1)),p.horizontalTo(routeForDisplay.get(j+1)));
+                            double longitudinal=Math.sqrt(Math.max(0,offset*offset-half*half));
+                            if(longitudinal>shortest*0.45)offset=Math.hypot(half,shortest*0.45);
+                        }
                         nx[j]=mx*offset;nz[j]=mz*offset;
                     }
                     boolean drawUtilities=controller.spatialReady()
