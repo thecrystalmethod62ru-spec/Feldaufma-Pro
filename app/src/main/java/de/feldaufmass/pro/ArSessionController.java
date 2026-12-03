@@ -422,7 +422,7 @@ final class ArSessionController implements AutoCloseable {
         if(latestTrackingCameraPose==null)return false;
         try{
             Session.FeatureMapQuality quality=session.estimateFeatureMapQualityForHosting(latestTrackingCameraPose);
-            if(quality!=Session.FeatureMapQuality.GOOD&&quality!=Session.FeatureMapQuality.SUFFICIENT)android.util.Log.w("Feldaufmass","Attempting cloud hosting with low feature map quality; localization may be unreliable");
+            if(quality!=Session.FeatureMapQuality.GOOD&&quality!=Session.FeatureMapQuality.SUFFICIENT){cloudHostDiagnostic="Scanqualität: unzureichend · feste Umgebung aus verschiedenen Blickwinkeln erfassen";return false;}
         }catch(RuntimeException e){cloudHostDiagnostic=e.getClass().getSimpleName();return false;}
         final Pose original=initialAnchorPose;
         final Anchor anchor=workspaceAnchor;
