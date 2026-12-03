@@ -381,7 +381,8 @@ final class ArSessionController implements AutoCloseable {
         if(cloudHostFuture!=null||callback==null||session==null||!resumed||!spatialReady()||registration!=null||workspaceAnchor==null||initialAnchorPose==null||!measure.hasObservations())return false;
         if(latestTrackingCameraPose==null)return false;
         try{
-            if(session.estimateFeatureMapQualityForHosting(latestTrackingCameraPose)!=Session.FeatureMapQuality.GOOD)return false;
+            Session.FeatureMapQuality quality=session.estimateFeatureMapQualityForHosting(latestTrackingCameraPose);
+            if(quality!=Session.FeatureMapQuality.GOOD&&quality!=Session.FeatureMapQuality.SUFFICIENT)return false;
         }catch(RuntimeException e){return false;}
         final Pose original=initialAnchorPose;
         final Anchor anchor=workspaceAnchor;
