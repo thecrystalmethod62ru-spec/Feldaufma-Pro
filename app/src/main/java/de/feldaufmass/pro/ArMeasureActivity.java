@@ -947,9 +947,23 @@ public final class ArMeasureActivity extends Activity {
     private boolean cloudRestoreAttempted;
     private long nextCloudRestoreAttempt;
     private int cloudRestoreFailures;
+    private long nextCloudNetworkCheck;
+    private boolean cloudNetworkAvailable;
     private void tryCloudRestore(){
         if(!active||!draftBlocked||savedForRegistration==null||cloudRestoreAttempted||registrationPending)return;
-        if(android.os.SystemClock.elapsedRealtime()<nextCloudRestoreAttempt)return;
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(now>=nextCloudNetworkCheck){
+            nextCloudNetworkCheck=now+1000L;
+            try{
+                android.net.ConnectivityManager cm=(android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+                android.net.NetworkCapabilities caps=cm==null?null:cm.getNetworkCapabilities(cm.getActiveNetwork());
+                boolean online=caps!=null&&caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+                if(online&&!cloudNetworkAvailable){nextCloudRestoreAttempt=0;cloudRestoreFailures=0;}
+                cloudNetworkAvailable=online;
+            }catch(RuntimeException e){cloudNetworkAvailable=true;}
+        }
+        if(!cloudNetworkAvailable){cloudStatus="AR-Referenz wartet auf Internet";return;}
+        if(now<nextCloudRestoreAttempt)return;
         cloudRestoreAttempted=true;
         try{
             org.json.JSONObject ref=draftStore.loadCloudReference();
