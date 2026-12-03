@@ -34,6 +34,8 @@ jobs:
           if-no-files-found: warn
       - id: apk_build
         run: gradle :app:assembleDebug --stacktrace
+      - name: Report APK signing certificate
+        run: "$ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs app/build/outputs/apk/debug/app-debug.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: Feldaufmass-Pro-v0.1
