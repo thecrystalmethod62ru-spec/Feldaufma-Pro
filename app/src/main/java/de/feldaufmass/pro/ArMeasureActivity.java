@@ -1443,8 +1443,8 @@ public final class ArMeasureActivity extends Activity {
             ArMeasure.Point[] refs=registrationRefs.toArray(new ArMeasure.Point[0]),hits=registrationHits.toArray(new ArMeasure.Point[0]);
             ArRegistration result=refs.length==1?ArRegistration.single(refs[0],hits[0]):ArRegistration.fit(refs,hits);
             if(!result.within(.30)){registrationMessage=String.format(Locale.GERMANY,"Referenzabweichung %.2f m – zu groß (max. 0,30 m). Fortsetzen erneut wählen.",result.maxError);return;}
-            recoveryPreview=refs.length==1?result:null;
-            registrationPending=true;final int generation=registrationGeneration;
+            registrationPending=true;
+            recoveryPreview=refs.length==1?result:null;final int generation=registrationGeneration;
             runOnUiThread(()->{
                 if(!active||isFinishing()||generation!=registrationGeneration)return;
                 final android.widget.SeekBar yawSlider=new android.widget.SeekBar(this);
@@ -1485,7 +1485,8 @@ public final class ArMeasureActivity extends Activity {
                                 cloudStatus="AR-Referenz wird neu gesichert";
                                 restoreTrenchSections(controller.measurement());
                                 routeDepth=savedForRegistration.nextRouteDepth;segmentDepths.clear();segmentDepths.addAll(savedForRegistration.routeDepths);routeWidth=savedForRegistration.nextRouteWidth;segmentWidths.clear();segmentWidths.addAll(savedForRegistration.routeWidths);
-                                draftBlocked=false;markerRegistration=false;registrationMessage="";registrationError=result.maxError;lastSavedDraft="";accept=false;
+                                draftBlocked=false;markerRegistration=false;registrationMessage="";registrationError=refs.length==1?Double.NaN:result.maxError;lastSavedDraft="";accept=false;
+                                saveDraftIfChanged(controller.measurement());
                             }else registrationMessage="Registrierung abgelehnt – Geometrie oder Abweichung prüfen";
                         }catch(Exception e){registrationMessage="Registrierung fehlgeschlagen";}
                         finally{registrationPending=false;}
