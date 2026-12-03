@@ -1484,6 +1484,16 @@ public final class ArMeasureActivity extends Activity {
                 try{if(draftStore.loadPhoto(p.id)!=null)label+=" · Foto";}catch(Exception ignored){}
                 labels.add(label);}
         }
+        if(!registrationRefs.isEmpty()&&!options.isEmpty()){
+            ArMeasure.Point origin=registrationRefs.get(0);
+            for(int i=0;i<options.size();i++){
+                int best=i;
+                for(int j=i+1;j<options.size();j++)if(origin.horizontalTo(options.get(j))>origin.horizontalTo(options.get(best)))best=j;
+                java.util.Collections.swap(options,i,best);
+                java.util.Collections.swap(labels,i,best);
+            }
+            labels.set(0,labels.get(0)+" · empfohlen");
+        }
         if(options.isEmpty()){registrationMessage="Kein weiterer Referenzpunkt mit mindestens 0,30 m Abstand – Registrierung erneut starten";return;}
         new android.app.AlertDialog.Builder(this).setTitle(registrationRefs.isEmpty()?"Referenzpunkt auswählen":"Richtungspunkt auswählen (mind. 0,30 m Abstand)")
             .setItems(labels.toArray(new String[0]),(d,w)->{
