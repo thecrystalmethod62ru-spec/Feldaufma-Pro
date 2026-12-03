@@ -614,7 +614,7 @@ public final class ArMeasureActivity extends Activity {
         referenceBar.addView(referenceModeButton,new LinearLayout.LayoutParams(0,dpAr(44),1));
         referenceModeButton.setOnLongClickListener(v->{showReferenceList();return true;});
         refreshReferenceModeButtons();
-        referenceBar.addView(arButton("Manuell ausrichten","Manuelle Registrierung starten",()->beginRegistration(),true),new LinearLayout.LayoutParams(0,dpAr(44),1));
+        referenceBar.addView(arButton("Manuell ausrichten","Manuelle Registrierung starten",()->confirmManualAlignment(),true),new LinearLayout.LayoutParams(0,dpAr(44),1));
         root.addView(referenceBar);
         LinearLayout referenceActions=new LinearLayout(this);
         referenceActions.addView(arButton("Referenzpunkte verwalten","Referenzpunktliste öffnen",()->showReferenceList(),false),new LinearLayout.LayoutParams(0,dpAr(36),1));
@@ -1521,13 +1521,20 @@ public final class ArMeasureActivity extends Activity {
         return 2;
     }
     private void beginRegistration(){beginRegistration(false);}
-    private void beginRegistration(boolean markers){
+    private void confirmManualAlignment(){
+        if(draftBlocked){beginRegistration();return;}
+        new android.app.AlertDialog.Builder(this).setTitle("Manuell ausrichten")
+            .setMessage("Das aktuelle Aufmaß wird lokal gespeichert. Anschließend wird die Position anhand der Referenzpunkte neu ausgerichtet.")
+            .setNegativeButton("Abbrechen",null).setPositiveButton("Ausrichten",(d,w)->beginRegistration(false,true)).show();
+    }
+    private void beginRegistration(boolean markers){beginRegistration(markers,false);}
+    private void beginRegistration(boolean markers,boolean force){
         if(!active)return;
         surface.queueEvent(()->{
             try{
                 ArMeasure current=controller.measurement();
                 if(!draftBlocked&&!current.isInterrupted()){
-                    if(!controller.workspaceTrackingPaused()||!current.hasObservations()){
+                    if((!force&&!controller.workspaceTrackingPaused())||!current.hasObservations()){
                         runOnUiThread(()->Toast.makeText(this,"Kein unterbrochenes Aufmaß vorhanden.",Toast.LENGTH_SHORT).show());return;
                     }
                     // A persistent anchor conflict also needs explicit re-registration.
