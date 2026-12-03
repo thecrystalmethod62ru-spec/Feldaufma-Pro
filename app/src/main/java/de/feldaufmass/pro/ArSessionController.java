@@ -334,6 +334,10 @@ final class ArSessionController implements AutoCloseable {
     }
     boolean capture(Frame frame,float x,float y) { return capture(frame,x,y,false); }
     boolean capture(Frame frame,float x,float y,boolean helper) {
+        return captureInternal(frame,x,y,helper,false);
+    }
+    boolean captureReference(Frame frame,float x,float y){return captureInternal(frame,x,y,true,true);}
+    private boolean captureInternal(Frame frame,float x,float y,boolean helper,boolean reference) {
         if(measure.isInterrupted())return false;
         ArMeasure.Point stable=stableAim();
         if(stable==null)return false;
@@ -342,7 +346,8 @@ final class ArSessionController implements AutoCloseable {
         point=projectPoint(point);
         double dx=point.x-stable.x,dy=point.y-stable.y,dz=point.z-stable.z;
         if(dx*dx+dy*dy+dz*dz>AIM_SPREAD_M*AIM_SPREAD_M)return false;
-        point=stable;
+        ArRegistration correction=routeCorrection;
+        point=reference&&correction!=null?correction.map(stable):stable;
         if(helper)measure.addHelper(point,true);else measure.add(point,true);
         return true;
     }
