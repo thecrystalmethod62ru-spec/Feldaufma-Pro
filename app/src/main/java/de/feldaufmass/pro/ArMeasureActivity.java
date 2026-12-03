@@ -1434,6 +1434,9 @@ public final class ArMeasureActivity extends Activity {
                         try{
                             if(generation!=registrationGeneration||!active)return;
                             if(controller.restoreRegistered(savedForRegistration,refs,hits,.30)){
+                                controller.cancelCloudHost();cloudSavePending=false;nextCloudHostAttempt=0;
+                                if(!draftStore.clearCloudReference())android.util.Log.w("Feldaufmass","Could not invalidate previous cloud reference");
+                                cloudStatus="AR-Referenz wird neu gesichert";
                                 restoreTrenchSections(controller.measurement());
                                 routeDepth=savedForRegistration.nextRouteDepth;segmentDepths.clear();segmentDepths.addAll(savedForRegistration.routeDepths);routeWidth=savedForRegistration.nextRouteWidth;segmentWidths.clear();segmentWidths.addAll(savedForRegistration.routeWidths);
                                 draftBlocked=false;markerRegistration=false;registrationMessage="";registrationError=result.maxError;lastSavedDraft="";accept=false;
