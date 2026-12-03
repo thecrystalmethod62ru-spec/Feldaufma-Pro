@@ -418,6 +418,7 @@ final class ArSessionController implements AutoCloseable {
     }
     interface CloudHostResult { void complete(String id, Pose originalPose, Anchor.CloudAnchorState state); }
     private long nextDiagnosticSample;
+    private int scanPoor,scanSufficient,scanGood;
     private long diagnosticStart;
     private Pose diagnosticLastPose;
     private double diagnosticTravel;
@@ -426,9 +427,12 @@ final class ArSessionController implements AutoCloseable {
         if(session==null||!resumed||latestTrackingCameraPose==null)return "Tracking abwarten";
         try{
             Session.FeatureMapQuality quality=session.estimateFeatureMapQualityForHosting(latestTrackingCameraPose);
+            if(quality==Session.FeatureMapQuality.GOOD)scanGood++;
+            else if(quality==Session.FeatureMapQuality.SUFFICIENT)scanSufficient++;
+            else scanPoor++;
             if(quality==Session.FeatureMapQuality.GOOD)return "Scanqualität: gut";
             if(quality==Session.FeatureMapQuality.SUFFICIENT)return "Scanqualität: ausreichend";
-            return "Scanqualität: unzureichend · Merkmale: "+(diagnosticFeatureCount<0?"—":String.valueOf(diagnosticFeatureCount))+String.format(java.util.Locale.GERMANY," · Weg: %.1f m · %d s",diagnosticTravel,diagnosticStart==0?0:(android.os.SystemClock.elapsedRealtime()-diagnosticStart)/1000);
+            return "Scanqualität: unzureichend · Merkmale: "+(diagnosticFeatureCount<0?"—":String.valueOf(diagnosticFeatureCount))+String.format(java.util.Locale.GERMANY," · Weg: %.1f m · %d s",diagnosticTravel,diagnosticStart==0?0:(android.os.SystemClock.elapsedRealtime()-diagnosticStart)/1000)+" · U/A/G: "+scanPoor+"/"+scanSufficient+"/"+scanGood;
         }catch(RuntimeException e){return "Scanqualität nicht verfügbar";}
     }
     private String cloudHostDiagnostic="";
