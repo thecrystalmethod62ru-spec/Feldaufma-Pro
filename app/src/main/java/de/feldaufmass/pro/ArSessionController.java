@@ -88,7 +88,7 @@ final class ArSessionController implements AutoCloseable {
             Pose correction=workspaceCorrection();
             boolean changed=correction!=null&&(recoveryBaseline==null||distanceSquared(correction,recoveryBaseline)>RECOVERY_TRANSLATION_M*RECOVERY_TRANSLATION_M||rotationDifference(correction,recoveryBaseline)>RECOVERY_ROTATION_RAD);
             if(now<=0||changed||recoveredSince==0||now<recoveredSince){recoveredSince=now;recoveryBaseline=correction;}
-            if(now>0&&now-recoveredSince>=800_000_000L){recovering=false;recoveredSince=0;recoveryBaseline=null;}
+            if(now>0&&now-recoveredSince>=400_000_000L){recovering=false;recoveredSince=0;recoveryBaseline=null;}
         }
         updateAnchorRange(frame);
         updateCameraMotion(frame);
