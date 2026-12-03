@@ -1435,13 +1435,34 @@ public final class ArMeasureActivity extends Activity {
             registrationPending=true;final int generation=registrationGeneration;
             runOnUiThread(()->{
                 if(!active||isFinishing()||generation!=registrationGeneration)return;
-                new android.app.AlertDialog.Builder(this).setTitle("Registrierung prüfen")
+                final android.widget.SeekBar yawSlider=new android.widget.SeekBar(this);
+                yawSlider.setMax(360);yawSlider.setProgress(180);
+                final android.widget.EditText yawInput=new android.widget.EditText(this);
+                yawInput.setSingleLine(true);yawInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_SIGNED|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+                yawInput.setText("0");
+                final android.widget.LinearLayout yawPanel=new android.widget.LinearLayout(this);
+                yawPanel.setOrientation(android.widget.LinearLayout.VERTICAL);
+                yawPanel.setPadding(dpAr(20),0,dpAr(20),0);
+                android.widget.TextView yawLabel=new android.widget.TextView(this);yawLabel.setText("Drehwinkel (°)");
+                yawPanel.addView(yawLabel);yawPanel.addView(yawSlider);yawPanel.addView(yawInput);
+                yawSlider.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
+                    public void onProgressChanged(android.widget.SeekBar bar,int progress,boolean fromUser){if(fromUser)yawInput.setText(Integer.toString(progress-180));}
+                    public void onStartTrackingTouch(android.widget.SeekBar bar){}
+                    public void onStopTrackingTouch(android.widget.SeekBar bar){}
+                });
+                android.app.AlertDialog.Builder registrationDialog=new android.app.AlertDialog.Builder(this).setTitle("Registrierung prüfen");
+                if(refs.length==1)registrationDialog.setView(yawPanel);
+                registrationDialog
                     .setMessage(String.format(Locale.GERMANY,refs.length==1?"Einzelpunkt: Nur die Position wird angepasst. Die Richtung ist nicht überprüft; die Trasse kann verdreht sein. Nur als vorläufige Orientierung übernehmen.":refs.length==2?"Zwei Punkte: Restabweichung %.2f m. Keine unabhängige Kontrolle. Kontrollmessung empfohlen.":"Max. Abweichung: %.2f m. Nur bei eindeutig wiedergefundenen Punkten übernehmen. AR bleibt eine Schätzung.",result.maxError))
                     .setNegativeButton("Abbrechen",(d,w)->cancelManualRegistration(generation))
-                    .setPositiveButton("Übernehmen",(d,w)->surface.queueEvent(()->{
+                    .setPositiveButton("Übernehmen",(d,w)->{
+                        double degrees=0;
+                        if(refs.length==1){try{degrees=Double.parseDouble(yawInput.getText().toString().trim().replace(',','.'));if(!Double.isFinite(degrees)||Math.abs(degrees)>180)throw new NumberFormatException();}catch(NumberFormatException e){cancelManualRegistration(generation);Toast.makeText(this,"Drehwinkel zwischen -180 und 180 Grad eingeben.",Toast.LENGTH_LONG).show();return;}}
+                        final double yawRadians=-Math.toRadians(degrees);
+                        surface.queueEvent(()->{
                         try{
                             if(generation!=registrationGeneration||!active)return;
-                            if(controller.restoreRegistered(savedForRegistration,refs,hits,.30)){
+                            if(controller.restoreRegistered(savedForRegistration,refs,hits,.30,yawRadians)){
                                 controller.cancelCloudHost();cloudSavePending=false;nextCloudHostAttempt=0;
                                 if(!draftStore.clearCloudReference())android.util.Log.w("Feldaufmass","Could not invalidate previous cloud reference");
                                 cloudStatus="AR-Referenz wird neu gesichert";
@@ -1451,7 +1472,7 @@ public final class ArMeasureActivity extends Activity {
                             }else registrationMessage="Registrierung abgelehnt – Geometrie oder Abweichung prüfen";
                         }catch(Exception e){registrationMessage="Registrierung fehlgeschlagen";}
                         finally{registrationPending=false;}
-                    })).setOnCancelListener(d->cancelManualRegistration(generation)).show();
+                    });}).setOnCancelListener(d->cancelManualRegistration(generation)).show();
             });
         }catch(Exception e){registrationMessage="Referenzgeometrie ungültig – Fortsetzen erneut wählen";}
     }
