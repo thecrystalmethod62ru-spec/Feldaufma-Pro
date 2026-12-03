@@ -2,7 +2,7 @@ package de.feldaufmass.pro;
 
 /** Rigid gravity-aligned registration, mapping a new AR session into saved raw coordinates. */
 final class ArRegistration {
-    static final double MIN_BASELINE=2.0;
+    static final double MIN_BASELINE=0.30;
     final double cos,sin,tx,ty,tz,rms,maxError;
     private ArRegistration(double cos,double sin,double tx,double ty,double tz,double rms,double maxError){
         this.cos=cos;this.sin=sin;this.tx=tx;this.ty=ty;this.tz=tz;this.rms=rms;this.maxError=maxError;
