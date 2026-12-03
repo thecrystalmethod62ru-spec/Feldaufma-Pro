@@ -1000,12 +1000,13 @@ public final class ArMeasureActivity extends Activity {
             .setPositiveButton("Aktivieren",(d,w)->cloudSettings().edit().putBoolean("enabled",true).apply()).show();
     }
     private void maybeHostCloud(){
-        if(!active||draftBlocked||!controller.spatialReady()||!controller.measurement().hasObservations())return;
+        if(!active)return;
         if(!cloudSettings().contains("enabled")){
             if(!cloudConsentPrompted){cloudConsentPrompted=true;runOnUiThread(()->{if(active&&!isFinishing())confirmCloudHosting();});}
             return;
         }
         if(!cloudSettings().getBoolean("enabled",false)){cloudStatus="Nur lokal gespeichert";return;}
+        if(draftBlocked||!controller.spatialReady()||!controller.measurement().hasObservations())return;
         long now=android.os.SystemClock.elapsedRealtime();
         if(now<nextCloudHostAttempt)return;
         nextCloudHostAttempt=now+5000;
@@ -1017,9 +1018,10 @@ public final class ArMeasureActivity extends Activity {
             try{
                 if(state==Anchor.CloudAnchorState.SUCCESS)ok=draftStore.saveCloudReference(controller.measurement(),id,pose.getTranslation(),pose.getRotationQuaternion(),System.currentTimeMillis()+365L*86400000L);
             }catch(Exception ignored){}
-            cloudStatus=ok?"AR-Position gesichert":"Nur lokal gespeichert · "+state;
+            cloudStatus=ok?"AR-Position gesichert":(state==Anchor.CloudAnchorState.SUCCESS?"AR-Referenz konnte lokal nicht gespeichert werden":"AR-Referenz: "+state);
+            if(!ok)nextCloudHostAttempt=android.os.SystemClock.elapsedRealtime()+5000;
         }));
-        cloudStatus=started?"AR-Position wird gesichert …":"Nur lokal gespeichert · Umgebung erfassen";
+        cloudStatus=started?"AR-Position wird gesichert …":"AR-Referenz fehlt · Umgebung weiter scannen";
         if(started)nextCloudHostAttempt=now+60000;
     }
     private void showArInventory(){
