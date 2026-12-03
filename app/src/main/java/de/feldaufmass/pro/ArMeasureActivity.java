@@ -1008,7 +1008,7 @@ public final class ArMeasureActivity extends Activity {
         if(!cloudSettings().getBoolean("enabled",false)){cloudStatus="Nur lokal gespeichert";return;}
         long now=android.os.SystemClock.elapsedRealtime();
         if(now<nextCloudHostAttempt)return;
-        nextCloudHostAttempt=now+60000;
+        nextCloudHostAttempt=now+5000;
         try{if(draftStore.loadCloudReference()!=null){cloudStatus="AR-Position gesichert";return;}}catch(Exception e){cloudStatus="Cloud-Referenz nicht lesbar";return;}
         final int generation=registrationGeneration;
         boolean started=controller.hostWorkspaceAnchor((id,pose,state)->surface.queueEvent(()->{
@@ -1020,6 +1020,7 @@ public final class ArMeasureActivity extends Activity {
             cloudStatus=ok?"AR-Position gesichert":"Nur lokal gespeichert · "+state;
         }));
         cloudStatus=started?"AR-Position wird gesichert …":"Nur lokal gespeichert · Umgebung erfassen";
+        if(started)nextCloudHostAttempt=now+60000;
     }
     private void showArInventory(){
         arMenu("Bestand",new String[]{"Bestandsansicht ein-/ausblenden","Archiv","Absteckung","Überdeckung – Verlauf"},
