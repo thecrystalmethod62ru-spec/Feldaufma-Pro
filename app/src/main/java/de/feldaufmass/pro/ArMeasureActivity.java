@@ -1651,7 +1651,27 @@ public final class ArMeasureActivity extends Activity {
         try{
             ArMeasure.Point[] refs=registrationRefs.toArray(new ArMeasure.Point[0]),hits=registrationHits.toArray(new ArMeasure.Point[0]);
             ArRegistration result=refs.length==1?ArRegistration.single(refs[0],hits[0]):ArRegistration.fit(refs,hits);
-            if(!result.within(.30)){registrationMessage=String.format(Locale.GERMANY,"Referenzabweichung %.2f m – zu groß (max. 0,30 m). Fortsetzen erneut wählen.",result.maxError);return;}
+            if(!result.within(.30)){
+                registrationPending=true;
+                final int retryGeneration=registrationGeneration;
+                registrationMessage=String.format(Locale.GERMANY,"Referenzabweichung %.2f m – zu groß (max. 0,30 m)",result.maxError);
+                runOnUiThread(()->{
+                    if(!active||isFinishing()||retryGeneration!=registrationGeneration)return;
+                    String[] choices=new String[refs.length];
+                    for(int i=0;i<refs.length;i++)choices[i]="Referenz "+(i+1)+" erneut messen";
+                    new android.app.AlertDialog.Builder(this).setTitle("Referenzmessung korrigieren")
+                        .setItems(choices,(d,index)->surface.queueEvent(()->{
+                            if(retryGeneration!=registrationGeneration||!active)return;
+                            registrationRefs.remove(index);registrationHits.remove(index);
+                            registrationPending=false;
+                            requestedReference=refs[index];
+                            registrationMessage="Gewählten Referenzpunkt erneut anvisieren und + drücken";
+                        }))
+                        .setNegativeButton("Neu beginnen",(d,w)->cancelManualRegistration(retryGeneration))
+                        .setOnCancelListener(d->cancelManualRegistration(retryGeneration)).show();
+                });
+                return;
+            }
             registrationPending=true;
             recoveryPreview=result;final int generation=registrationGeneration;
             runOnUiThread(()->{
