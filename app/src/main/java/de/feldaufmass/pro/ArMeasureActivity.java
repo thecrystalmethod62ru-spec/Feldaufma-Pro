@@ -1038,8 +1038,14 @@ public final class ArMeasureActivity extends Activity {
             return;
         }
         if(!cloudSettings().getBoolean("enabled",false)){cloudStatus="Nur lokal gespeichert";return;}
-        if(draftBlocked||!controller.measurement().hasObservations()||cloudSavePending)return;
+        if(draftBlocked||!controller.measurement().hasObservations())return;
         long now=android.os.SystemClock.elapsedRealtime();
+        if(cloudSavePending){
+            if(now<nextCloudHostAttempt)return;
+            controller.cancelCloudHost();cloudSavePending=false;
+            cloudStatus="Cloud-Referenz: Zeitüberschreitung – neuer Versuch";
+            nextCloudHostAttempt=now+2000L;return;
+        }
         if(now<nextCloudHostAttempt)return;
         nextCloudHostAttempt=now+5000;
         try{if(draftStore.loadCloudReference()!=null){cloudStatus="AR-Position gesichert";return;}}catch(Exception e){cloudStatus="Cloud-Referenz nicht lesbar";return;}
