@@ -3309,8 +3309,10 @@ public final class ArMeasureActivity extends Activity {
                         }
                         while(segmentDepths.size()>Math.max(0,m.points().size()-1))segmentDepths.remove(segmentDepths.size()-1);
                         while(segmentDepths.size()<m.points().size()-1)segmentDepths.add(routeDepth);
-                        m.nextRouteDepth=routeDepth;m.routeDepths.clear();m.routeDepths.addAll(segmentDepths);
-                        m.nextRouteWidth=routeWidth;m.routeWidths.clear();m.routeWidths.addAll(segmentWidths);
+                        m.nextRouteDepth=routeDepth;
+                        if(!m.routeDepths.equals(segmentDepths)){m.routeDepths.clear();m.routeDepths.addAll(segmentDepths);}
+                        m.nextRouteWidth=routeWidth;
+                        if(!m.routeWidths.equals(segmentWidths)){m.routeWidths.clear();m.routeWidths.addAll(segmentWidths);}
                         long saveNow=android.os.SystemClock.elapsedRealtime();
                         if(saveNow>=nextDraftAutosave){
                             nextDraftAutosave=saveNow+250L;
