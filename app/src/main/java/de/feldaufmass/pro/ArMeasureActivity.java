@@ -3518,7 +3518,8 @@ public final class ArMeasureActivity extends Activity {
                 frame.getCamera().getProjectionMatrix(projection,0,0.05f,200f);
                 android.opengl.Matrix.multiplyMM(vp,0,projection,0,view,0);
                 for(int i=0;i<points.size();i++){
-                    ArMeasure.Point p=liveCoordinates?points.get(i):controller.cameraPoint(points.get(i));
+                    ArMeasure.Point original=points.get(i);
+                    ArMeasure.Point p=liveCoordinates?original:m.references().contains(original)?controller.referenceCameraPoint(original):controller.cameraPoint(original);
                     world[0]=(float)p.x;world[1]=(float)p.y;world[2]=(float)p.z;world[3]=1;
                     android.opengl.Matrix.multiplyMV(clip,0,vp,0,world,0);
                     if(clip[3]>0.05f&&(allowOutside||(Math.abs(clip[0])<=clip[3]&&Math.abs(clip[1])<=clip[3]))&&Math.abs(clip[2])<=clip[3]){
@@ -3727,7 +3728,7 @@ public final class ArMeasureActivity extends Activity {
                 hitFailed=android.os.SystemClock.elapsedRealtime()<hitWarningUntil;
                 if(referenceCapture&&!pointDecisionPending){
                     referenceCapture=false;
-                    if(!draftBlocked&&!m.isInterrupted()&&controller.capture(frame,width/2f,height/2f,true)){
+                    if(!draftBlocked&&!m.isInterrupted()&&controller.captureReference(frame,width/2f,height/2f)){
                         java.util.List<ArMeasure.Point> captured=m.helpers();
                         ArMeasure.Point ref=captured.get(captured.size()-1);
                         if(m.resolveCapturedPoint(ref,ArMeasure.PointType.REFERENZPUNKT,m.references().size())){
