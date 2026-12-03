@@ -29,6 +29,14 @@ final class ArRegistration {
         return new ArRegistration(nc,ns,tx-nc*ax+ns*az,ty-dy,tz-ns*ax-nc*az,
             Double.NaN,Double.NaN);
     }
+    /** Forward rigid correction in the persistent project frame. */
+    static ArRegistration projectCorrection(double dx,double dy,double dz,double yaw,double pivotX,double pivotZ){
+        for(double v:new double[]{dx,dy,dz,yaw,pivotX,pivotZ})
+            if(!Double.isFinite(v))throw new IllegalArgumentException("Ungültige Korrektur");
+        double c=Math.cos(yaw),s=Math.sin(yaw);
+        return new ArRegistration(c,s,pivotX+dx-c*pivotX+s*pivotZ,dy,
+            pivotZ+dz-s*pivotX-c*pivotZ,Double.NaN,Double.NaN);
+    }
     boolean within(double tolerance){
         return Double.isFinite(tolerance)&&tolerance>0&&maxError<=tolerance;
     }
