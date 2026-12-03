@@ -1353,6 +1353,15 @@ public final class ArMeasureActivity extends Activity {
             }catch(Exception e){registrationMessage="Entwurf nicht lesbar – Daten bleiben geschützt";}
         });
     }
+    private void cancelManualRegistration(int generation){
+        surface.queueEvent(()->{
+            if(!active||!draftBlocked||generation!=registrationGeneration)return;
+            registrationGeneration++;requestedReference=null;registrationPending=false;
+            markerRegistration=false;registrationRefs.clear();registrationHits.clear();
+            cloudRestoreAttempted=false;nextCloudRestoreAttempt=0;cloudRestoreFailures=0;
+            registrationMessage="Registrierung abgebrochen – Entwurf geschützt";
+        });
+    }
     private void chooseRegistrationReference(){
         if(!active||isFinishing()||!draftBlocked||savedForRegistration==null)return;
         final int generation=registrationGeneration;
@@ -1371,7 +1380,7 @@ public final class ArMeasureActivity extends Activity {
             .setItems(labels.toArray(new String[0]),(d,w)->{
                 if(generation!=registrationGeneration||!draftBlocked||!active)return;
                 confirmRegistrationReference(options.get(w),labels.get(w),generation);
-            }).setNegativeButton("Abbrechen",(d,w)->registrationMessage="Registrierung abgebrochen – Entwurf geschützt").show();
+            }).setNegativeButton("Abbrechen",(d,w)->cancelManualRegistration(generation)).setOnCancelListener(d->cancelManualRegistration(generation)).show();
     }
     private void confirmRegistrationReference(ArMeasure.Point ref,String name,int generation){
         Runnable arm=()->{
@@ -1389,7 +1398,7 @@ public final class ArMeasureActivity extends Activity {
         new android.app.AlertDialog.Builder(this).setTitle("Fotoreferenz – "+name).setView(image)
             .setPositiveButton("Punkt anvisieren",(d,w)->arm.run())
             .setNegativeButton("Andere wählen",(d,w)->{if(generation==registrationGeneration)chooseRegistrationReference();})
-            .setOnCancelListener(d->{if(generation==registrationGeneration)registrationMessage="Referenz auswählen – Fortsetzen";}).show();
+            .setOnCancelListener(d->cancelManualRegistration(generation)).show();
     }
     private void captureRegistration(Frame frame,int width,int height){
         if(markerRegistration){captureMarkerRegistration(frame,width,height);return;}
@@ -1429,7 +1438,7 @@ public final class ArMeasureActivity extends Activity {
                 if(!active||isFinishing()||generation!=registrationGeneration)return;
                 new android.app.AlertDialog.Builder(this).setTitle("Registrierung prüfen")
                     .setMessage(String.format(Locale.GERMANY,refs.length==1?"Einzelpunkt: Richtung und Genauigkeit nicht überprüfbar. Nur bei eindeutig wiedergefundenem Punkt übernehmen.":refs.length==2?"Zwei Punkte: Restabweichung %.2f m. Keine unabhängige Kontrolle. Kontrollmessung empfohlen.":"Max. Abweichung: %.2f m. Nur bei eindeutig wiedergefundenen Punkten übernehmen. AR bleibt eine Schätzung.",result.maxError))
-                    .setNegativeButton("Abbrechen",(d,w)->{registrationPending=false;registrationMessage="Registrierung abgebrochen";})
+                    .setNegativeButton("Abbrechen",(d,w)->cancelManualRegistration(generation))
                     .setPositiveButton("Übernehmen",(d,w)->surface.queueEvent(()->{
                         try{
                             if(generation!=registrationGeneration||!active)return;
@@ -1443,7 +1452,7 @@ public final class ArMeasureActivity extends Activity {
                             }else registrationMessage="Registrierung abgelehnt – Geometrie oder Abweichung prüfen";
                         }catch(Exception e){registrationMessage="Registrierung fehlgeschlagen";}
                         finally{registrationPending=false;}
-                    })).setOnCancelListener(d->registrationPending=false).show();
+                    })).setOnCancelListener(d->cancelManualRegistration(generation)).show();
             });
         }catch(Exception e){registrationMessage="Referenzgeometrie ungültig – Fortsetzen erneut wählen";}
     }
