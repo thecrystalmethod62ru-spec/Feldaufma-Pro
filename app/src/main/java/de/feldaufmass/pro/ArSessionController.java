@@ -413,6 +413,12 @@ final class ArSessionController implements AutoCloseable {
     private long cloudHostGeneration;
     void cancelCloudHost(){
         cloudHostGeneration++;
+        nextDiagnosticSample=0;
+        diagnosticStart=0;
+        diagnosticLastPose=null;
+        diagnosticTravel=0;
+        diagnosticFeatureCount=-1;
+        scanPoor=scanSufficient=scanGood=0;
         if(cloudHostFuture!=null){cloudHostFuture.cancel();cloudHostFuture=null;}
         if(cloudHostingAnchor!=null){cloudHostingAnchor.detach();cloudHostingAnchor=null;}
     }
