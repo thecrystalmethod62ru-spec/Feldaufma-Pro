@@ -359,7 +359,9 @@ final class ArSessionController implements AutoCloseable {
         known.addAll(saved.helpers());known.addAll(saved.objects());known.addAll(saved.references());
         java.util.Set<ArMeasure.Point> used=new java.util.HashSet<>();
         for(ArMeasure.Point p:reference)if(!known.contains(p)||!used.add(p))return false;
-        if(reference.length==1&&(known.size()!=1||!saved.utilities().isEmpty()||!saved.fittings().isEmpty()))return false;
+        if(observed==null||observed.length!=reference.length)return false;
+        for(ArMeasure.Point p:observed)if(p==null)return false;
+        // Single-point recovery translates the entire saved project; yaw remains unverified.
         if(reference.length>=2){
         // Validate baseline and independent third control when present.
         double baseline=reference[0].horizontalTo(reference[1]);
