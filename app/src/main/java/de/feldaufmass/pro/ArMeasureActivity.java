@@ -3186,6 +3186,8 @@ public final class ArMeasureActivity extends Activity {
             }else{slowWindows=0;fastWindows=0;}
         }
         private long nextDraftAutosave;
+        private final java.util.ArrayList<ArMeasure.Point> footprints=new java.util.ArrayList<>(),faces=new java.util.ArrayList<>(),roundEdges=new java.util.ArrayList<>();
+        private final java.util.ArrayList<String> dimensionLabels=new java.util.ArrayList<>();
         private final java.util.ArrayList<ArMeasure.Point> edges=new java.util.ArrayList<>(),routeDepthFaces=new java.util.ArrayList<>(),cutFaces=new java.util.ArrayList<>(),pavingFaces=new java.util.ArrayList<>();
         private final java.util.List<FillFace> fillFaces=new java.util.ArrayList<>();
         private double[] routeNormalX=new double[0],routeNormalZ=new double[0];
@@ -3505,9 +3507,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 helperProjected=draftBlocked?new float[0]:project(frame,m,m.helpers());
                 objectProjected=draftBlocked?new float[0]:project(frame,m,m.objects());
-                java.util.ArrayList<ArMeasure.Point> footprints=new java.util.ArrayList<>(),faces=new java.util.ArrayList<>();
-                java.util.ArrayList<ArMeasure.Point> roundEdges=new java.util.ArrayList<>();
-                java.util.ArrayList<String> dimensionLabels=new java.util.ArrayList<>();
+                footprints.clear();faces.clear();roundEdges.clear();dimensionLabels.clear();
                 if(!draftBlocked)for(ArMeasure.Point center:m.objects()){
                     ArMeasure.ObjectDimensions dim=m.objectDimensions(center);if(dim==null)continue;
                     if(dim.round){
