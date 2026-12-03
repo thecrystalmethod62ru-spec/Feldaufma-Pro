@@ -982,7 +982,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private void scheduleCloudRestoreRetry(){
         cloudRestoreFailures=Math.min(cloudRestoreFailures+1,4);
-        long delay=Math.min(120000L,15000L << (cloudRestoreFailures-1));
+        long delay=cloudRestoreFailures==1?2000L:cloudRestoreFailures==2?5000L:cloudRestoreFailures==3?10000L:15000L;
         nextCloudRestoreAttempt=android.os.SystemClock.elapsedRealtime()+delay;
         cloudRestoreAttempted=false;
         registrationMessage="Cloud-Referenz: erneuter Versuch in "+(delay/1000)+" s · manuell fortsetzen möglich";
