@@ -611,7 +611,10 @@ public final class ArMeasureActivity extends Activity {
         refreshReferenceModeButtons();
         referenceBar.addView(arButton("Manuell ausrichten","Manuelle Registrierung starten",()->beginRegistration(),true),new LinearLayout.LayoutParams(0,dpAr(44),1));
         root.addView(referenceBar);
-        root.addView(arButton("Referenzpunkte verwalten","Referenzpunktliste öffnen",()->showReferenceList(),false),new LinearLayout.LayoutParams(-1,dpAr(36)));
+        LinearLayout referenceActions=new LinearLayout(this);
+        referenceActions.addView(arButton("Referenzpunkte verwalten","Referenzpunktliste öffnen",()->showReferenceList(),false),new LinearLayout.LayoutParams(0,dpAr(36),1));
+        referenceActions.addView(arButton("Referenzübersicht","Referenzpunkte in Draufsicht",()->showReferenceOverview(),false),new LinearLayout.LayoutParams(0,dpAr(36),1));
+        root.addView(referenceActions);
         root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
         root.addView(workModes);
         final float[] modeDown={0};
@@ -1181,6 +1184,42 @@ public final class ArMeasureActivity extends Activity {
     }
     private void newArDraft(){
         new android.app.AlertDialog.Builder(this).setTitle("Neues AR-Aufmaß?").setMessage("Der gespeicherte AR-Entwurf wird gelöscht. Die Projektzeichnung bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Neu",(d,w)->{if(draftStore.clear()){draftBlocked=false;lastSavedDraft="";reset=true;}else Toast.makeText(this,"Entwurf konnte nicht gelöscht werden.",Toast.LENGTH_LONG).show();}).show();
+    }
+    private void showReferenceOverview(){
+        if(!active)return;
+        surface.queueEvent(()->{
+            try{
+                ArMeasure m=draftBlocked?draftStore.load():controller.measurement();
+                if(m==null)return;
+                java.util.List<ArMeasure.Point> route=m.points(),refs=m.references();
+                java.util.ArrayList<ArMeasure.Point> all=new java.util.ArrayList<>(route);all.addAll(refs);
+                String[] names=new String[refs.size()];
+                for(int i=0;i<refs.size();i++)names[i]=m.name(refs.get(i),"R"+(i+1));
+                runOnUiThread(()->{
+                    if(!active||isFinishing())return;
+                    LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+                    android.view.View plan=new android.view.View(this){
+                        final android.graphics.Paint paint=new android.graphics.Paint(3);
+                        @Override protected void onDraw(android.graphics.Canvas canvas){
+                            super.onDraw(canvas);canvas.drawColor(0xff080b0c);
+                            if(all.isEmpty())return;
+                            double minX=all.get(0).x,maxX=minX,minZ=all.get(0).z,maxZ=minZ;
+                            for(ArMeasure.Point p:all){minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minZ=Math.min(minZ,p.z);maxZ=Math.max(maxZ,p.z);}
+                            double scale=Math.min(Math.max(1,getWidth()-dpAr(64))/Math.max(.1,maxX-minX),Math.max(1,getHeight()-dpAr(64))/Math.max(.1,maxZ-minZ));
+                            double cx=(minX+maxX)/2,cz=(minZ+maxZ)/2;
+                            paint.setColor(teal);paint.setStrokeWidth(dpAr(2));
+                            for(int i=1;i<route.size();i++){ArMeasure.Point a=route.get(i-1),b=route.get(i);canvas.drawLine((float)(getWidth()/2.0+(a.x-cx)*scale),(float)(getHeight()/2.0+(a.z-cz)*scale),(float)(getWidth()/2.0+(b.x-cx)*scale),(float)(getHeight()/2.0+(b.z-cz)*scale),paint);}
+                            for(ArMeasure.Point p:route)canvas.drawCircle((float)(getWidth()/2.0+(p.x-cx)*scale),(float)(getHeight()/2.0+(p.z-cz)*scale),dpAr(3),paint);
+                            paint.setColor(0xffffb74d);paint.setTextSize(dpAr(12));
+                            for(int i=0;i<refs.size();i++){ArMeasure.Point p=refs.get(i);float x=(float)(getWidth()/2.0+(p.x-cx)*scale),y=(float)(getHeight()/2.0+(p.z-cz)*scale);canvas.drawCircle(x,y,dpAr(5),paint);canvas.drawText(names[i],x+dpAr(7),y-dpAr(7),paint);}
+                        }
+                    };
+                    panel.addView(plan,new LinearLayout.LayoutParams(-1,dpAr(240)));
+                    TextView hint=new TextView(this);hint.setText("Draufsicht · Türkis: Trasse · Orange: Referenzpunkte. Keine Live-Position.");panel.addView(hint);
+                    new android.app.AlertDialog.Builder(this).setTitle("Referenzübersicht").setView(panel).setNegativeButton("Schließen",null).setPositiveButton("Referenzpunkte",(d,w)->showReferenceList()).show();
+                });
+            }catch(Exception e){runOnUiThread(()->Toast.makeText(this,"Referenzübersicht nicht verfügbar.",Toast.LENGTH_SHORT).show());}
+        });
     }
     private void showReferenceList(){
         if(!active)return;
