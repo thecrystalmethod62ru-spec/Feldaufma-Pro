@@ -19,7 +19,13 @@ final class ArRegistration {
         return Double.isFinite(tolerance)&&tolerance>0&&maxError<=tolerance;
     }
     static ArRegistration single(ArMeasure.Point saved,ArMeasure.Point observed){
-        return new ArRegistration(1,0,saved.x-observed.x,saved.y-observed.y,saved.z-observed.z,0,0);
+        return single(saved,observed,0);
+    }
+    /** Rotate live coordinates about the matched reference, without changing project dimensions. */
+    static ArRegistration single(ArMeasure.Point saved,ArMeasure.Point observed,double yawRadians){
+        if(saved==null||observed==null||!Double.isFinite(yawRadians))throw new IllegalArgumentException("Ungültige Referenz");
+        double c=Math.cos(yawRadians),s=Math.sin(yawRadians);
+        return new ArRegistration(c,s,saved.x-c*observed.x+s*observed.z,saved.y-observed.y,saved.z-s*observed.x-c*observed.z,0,0);
     }
     static ArRegistration fit(ArMeasure.Point[] saved,ArMeasure.Point[] observed){
         if(saved==null||observed==null||saved.length!=observed.length||saved.length<2)
