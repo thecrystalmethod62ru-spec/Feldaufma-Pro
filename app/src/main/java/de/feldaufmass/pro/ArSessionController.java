@@ -413,6 +413,9 @@ final class ArSessionController implements AutoCloseable {
     private String cloudHostDiagnostic="";
     String cloudHostDiagnostic(){return cloudHostDiagnostic.isEmpty()?cloudFeatureQualityLabel():cloudHostDiagnostic;}
     boolean hostWorkspaceAnchor(CloudHostResult callback){
+        return hostReferenceAnchor(null,callback);
+    }
+    boolean hostReferenceAnchor(ArMeasure.Point reference,CloudHostResult callback){
         cloudHostDiagnostic="";
         if(cloudHostFuture!=null){cloudHostDiagnostic="Cloud-Sicherung läuft";return false;}
         if(callback==null||session==null||!resumed){cloudHostDiagnostic="AR-Sitzung nicht bereit";return false;}
@@ -430,7 +433,8 @@ final class ArSessionController implements AutoCloseable {
             Pose correction=workspaceCorrection();
             if(correction==null){cloudHostDiagnostic="Projektkoordinaten nicht verfügbar";return false;}
             // Host near the current mapped view, independently of the first route point.
-            Pose candidate=latestTrackingCameraPose.compose(Pose.makeTranslation(0f,0f,-1f));
+            Pose candidate=reference==null?latestTrackingCameraPose.compose(Pose.makeTranslation(0f,0f,-1f)):
+                correction.compose(Pose.makeTranslation((float)reference.x,(float)reference.y,(float)reference.z));
             cloudHostingAnchor=session.createAnchor(candidate);
             final Anchor anchor=cloudHostingAnchor;
             final Pose original=correction.inverse().compose(anchor.getPose());
