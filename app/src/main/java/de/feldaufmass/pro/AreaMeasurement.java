@@ -7,7 +7,9 @@ import java.util.UUID;
 
 /** Project-local planar area, coordinates and thicknesses in metres. */
 public final class AreaMeasurement {
-    public final String id = UUID.randomUUID().toString();
+    public final String id;
+    public AreaMeasurement() { this(UUID.randomUUID().toString()); }
+    private AreaMeasurement(String id) { this.id = id; }
     public String name = "Fläche";
     private double excavationDepth;
     private final List<Point> boundary = new ArrayList<>();
@@ -66,6 +68,33 @@ public final class AreaMeasurement {
             sum += Math.hypot(a.x-b.x, a.y-b.y);
         }
         return sum;
+    }
+
+    public org.json.JSONObject toJson() throws org.json.JSONException {
+        org.json.JSONObject out = new org.json.JSONObject();
+        out.put("id", id).put("name", name).put("depth", excavationDepth);
+        org.json.JSONArray points = new org.json.JSONArray();
+        for (Point p : boundary) points.put(new org.json.JSONArray().put(p.x).put(p.y));
+        org.json.JSONArray materials = new org.json.JSONArray();
+        for (Layer l : layers) materials.put(new org.json.JSONObject().put("material", l.material).put("thickness", l.thickness));
+        return out.put("boundary", points).put("layers", materials);
+    }
+
+    public static AreaMeasurement fromJson(org.json.JSONObject in) throws org.json.JSONException {
+        AreaMeasurement area = new AreaMeasurement(in.getString("id"));
+        area.name = in.getString("name");
+        area.setExcavationDepth(in.getDouble("depth"));
+        org.json.JSONArray points = in.getJSONArray("boundary");
+        for (int i = 0; i < points.length(); i++) {
+            org.json.JSONArray p = points.getJSONArray(i);
+            area.addPoint(p.getDouble(0), p.getDouble(1));
+        }
+        org.json.JSONArray materials = in.getJSONArray("layers");
+        for (int i = 0; i < materials.length(); i++) {
+            org.json.JSONObject l = materials.getJSONObject(i);
+            area.addLayer(l.getString("material"), l.getDouble("thickness"));
+        }
+        return area;
     }
 
     public double excavationVolume() { return area() * excavationDepth; }
