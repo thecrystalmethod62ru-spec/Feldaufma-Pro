@@ -1,0 +1,78 @@
+package de.feldaufmass.pro;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
+
+/** Project-local planar area, coordinates and thicknesses in metres. */
+public final class AreaMeasurement {
+    public final String id = UUID.randomUUID().toString();
+    public String name = "Fläche";
+    private double excavationDepth;
+    private final List<Point> boundary = new ArrayList<>();
+    private final List<Layer> layers = new ArrayList<>();
+
+    public static final class Point {
+        public final double x, y;
+        public Point(double x, double y) {
+            if (!Double.isFinite(x) || !Double.isFinite(y))
+                throw new IllegalArgumentException("Ungültige Koordinaten");
+            this.x = x; this.y = y;
+        }
+    }
+
+    public static final class Layer {
+        public final String material;
+        public final double thickness;
+        public Layer(String material, double thickness) {
+            if (material == null || material.trim().isEmpty())
+                throw new IllegalArgumentException("Material fehlt");
+            this.material = material;
+            this.thickness = nonnegative(thickness);
+        }
+    }
+
+    private static double nonnegative(double value) {
+        if (!Double.isFinite(value) || value < 0)
+            throw new IllegalArgumentException("Ungültiges Maß");
+        return value;
+    }
+
+    public void setExcavationDepth(double depth) { excavationDepth = nonnegative(depth); }
+    public double getExcavationDepth() { return excavationDepth; }
+    public void addPoint(double x, double y) { boundary.add(new Point(x, y)); }
+    public void addLayer(String material, double thickness) { layers.add(new Layer(material, thickness)); }
+    public List<Point> getBoundary() { return Collections.unmodifiableList(boundary); }
+    public List<Layer> getLayers() { return Collections.unmodifiableList(layers); }
+
+    /** Horizontal area of a simple, non-self-intersecting closed polygon. */
+    public double area() {
+        if (boundary.size() < 3) return 0;
+        double sum = 0;
+        Point origin = boundary.get(0);
+        for (int i = 0; i < boundary.size(); i++) {
+            Point a = boundary.get(i), b = boundary.get((i + 1) % boundary.size());
+            sum += (a.x-origin.x)*(b.y-origin.y)-(b.x-origin.x)*(a.y-origin.y);
+        }
+        return Math.abs(sum) / 2;
+    }
+
+    public double perimeter() {
+        if (boundary.size() < 3) return 0;
+        double sum = 0;
+        for (int i = 0; i < boundary.size(); i++) {
+            Point a = boundary.get(i), b = boundary.get((i + 1) % boundary.size());
+            sum += Math.hypot(a.x-b.x, a.y-b.y);
+        }
+        return sum;
+    }
+
+    public double excavationVolume() { return area() * excavationDepth; }
+    public double layerVolume(int index) { return area() * layers.get(index).thickness; }
+    public double totalThickness() {
+        double sum = 0;
+        for (Layer layer : layers) sum += layer.thickness;
+        return sum;
+    }
+}
