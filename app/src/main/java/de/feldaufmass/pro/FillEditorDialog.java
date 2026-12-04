@@ -142,7 +142,7 @@ final class FillEditorDialog {
   }
   void move(int from,int to){List<FillLayerOrder.Layer> next=FillLayerOrder.move(rows,from,to);rows.clear();rows.addAll(next);rebuild();}
   void chooseMaterial(java.util.function.Consumer<String> accept){
-   String[] names={"Sand","Sandbettung","Sandabdeckung","Kies","Schotter","Verfüllboden","Flüssigboden","Recyclingmaterial","Frostschutzmaterial","Eigenes Material"};
+   String[] names={"Sand","Sandbettung","Sandabdeckung","Kies","Schotter","Verfüllboden","Flüssigboden","Recyclingmaterial","Frostschutzmaterial","Asphalt","Pflaster","Mutterboden","Frostschutzschicht (FSS)","Schottertragschicht (STS)","Eigenes Material"};
    CadPanels.choose(body,"Material auswählen",names,false,true,i->{
     if(i<names.length-1){accept.accept(names[i]);return;}
     EditText field=new EditText(context);field.setSingleLine(true);field.setHint("Materialbezeichnung");
