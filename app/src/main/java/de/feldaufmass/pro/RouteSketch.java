@@ -1643,6 +1643,36 @@ final class RouteSketch extends View {
   java.util.ArrayList<android.graphics.RectF> objectLabelBounds=new java.util.ArrayList<>();
   if(layerVisible(LAYER_OBJECTS))for(SingleObject o:singleObjects){
    float x=left()+scale()*o.point.x,y=top()+scale()*o.point.y;
+   if(o.tiefbau!=null&&o.type.toLowerCase(java.util.Locale.ROOT).startsWith("hausanschluss")){
+    double length=o.tiefbau.optDouble("length",Double.NaN),width=o.tiefbau.optDouble("width",Double.NaN);
+    double rotation=o.tiefbau.optDouble("rotation",0),depth=o.tiefbau.optDouble("depth",Double.NaN);
+    double metresPerUnit=uniformMetresPerUnit();
+    if(!Double.isFinite(metresPerUnit)){
+     double best=Double.POSITIVE_INFINITY;
+     for(int i=1;i<vertices.size();i++){
+      Vertex a=vertices.get(i-1),b=vertices.get(i);
+      double dx=b.point.x-a.point.x,dy=b.point.y-a.point.y,n2=dx*dx+dy*dy;
+      if(n2<1e-12||!Double.isFinite(b.metres)||b.metres<=0)continue;
+      double t=Math.max(0,Math.min(1,((o.point.x-a.point.x)*dx+(o.point.y-a.point.y)*dy)/n2));
+      double px=a.point.x+t*dx,py=a.point.y+t*dy,d2=(px-o.point.x)*(px-o.point.x)+(py-o.point.y)*(py-o.point.y);
+      if(d2<best){best=d2;metresPerUnit=b.metres/Math.sqrt(n2);}
+     }
+    }
+    if(Double.isFinite(metresPerUnit)&&metresPerUnit>0&&Double.isFinite(length)&&length>0&&Double.isFinite(width)&&width>0){
+     float halfL=(float)(length*scale()/(2*metresPerUnit)),halfW=(float)(width*scale()/(2*metresPerUnit));
+     if(Float.isFinite(halfL)&&Float.isFinite(halfW)){
+      c.save();c.rotate((float)rotation,x,y);
+      android.graphics.Paint pit=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+      pit.setColor(0x44ffb6c1);pit.setStyle(android.graphics.Paint.Style.FILL);
+      if(o.tiefbau.optBoolean("round",false))c.drawOval(x-halfL,y-halfW,x+halfL,y+halfW,pit);
+      else c.drawRect(x-halfL,y-halfW,x+halfL,y+halfW,pit);
+      pit.setColor(0xffffb6c1);pit.setStyle(android.graphics.Paint.Style.STROKE);pit.setStrokeWidth(2*density);
+      if(o.tiefbau.optBoolean("round",false))c.drawOval(x-halfL,y-halfW,x+halfL,y+halfW,pit);
+      else c.drawRect(x-halfL,y-halfW,x+halfL,y+halfW,pit);
+      c.restore();
+     }
+    }
+   }
    paint.setColor(darkPalette()?0xffffb267:0xff884208);paint.setTextSize(13*density);
    c.drawCircle(x,y,5*density,paint);
    boolean review=o.arFitting!=null&&o.arFitting.optBoolean("geometryReviewRequired",false);
