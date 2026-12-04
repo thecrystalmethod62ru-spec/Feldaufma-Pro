@@ -9281,7 +9281,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    layers.add(new FillLayerOrder.Layer("fss","Frostschutzschicht (FSS)",.15,false));
    layers.add(new FillLayerOrder.Layer("sts","Schottertragschicht (STS)",.15,false));
    double asphalt=surface==null?Double.NaN:surface.optDouble("topThickness");
-   if(!Double.isFinite(asphalt)||asphalt<=0){try{asphalt=number(asphaltInput);}catch(Exception ignored){}}
+   if((!Double.isFinite(asphalt)||asphalt<=0)&&type.equals(covering)){try{asphalt=number(asphaltInput);}catch(Exception ignored){}}
    if(Double.isFinite(asphalt)&&asphalt>0)layers.add(new FillLayerOrder.Layer("asphalt","Asphalt",asphalt,false));
   }else if(isStoneSurface(type)){
    double thickness=surface==null?Double.NaN:surface.optDouble("topThickness");
