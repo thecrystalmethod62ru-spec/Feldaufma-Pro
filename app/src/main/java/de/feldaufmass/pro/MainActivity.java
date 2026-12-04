@@ -2073,7 +2073,7 @@ public class MainActivity extends Activity {
      }).show();
    }catch(Exception ex){notice("Profilübertragung: "+ex.getMessage());}
   };
-  Runnable openProfileFill=()->showCombinedFillMenu(()->openHeldProfileFill(route,selectedSection[0],refreshFullProfile,updateFloatingCross,-1,null,profileLayout));
+  Runnable openProfileFill=()->openHeldProfileFill(route,selectedSection[0],refreshFullProfile,updateFloatingCross,-1,null,profileLayout);
   profileLayout.fillButton.setEnabled(true);
   profileLayout.fillButton.setOnClickListener(v->openProfileFill.run());
    profileLayout.fullButtons[2].setText("Verfüllung & Oberbau");
@@ -9376,7 +9376,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
       }catch(org.json.JSONException ex){throw new IllegalStateException("Schichtaufbau konnte nicht gespeichert werden",ex);}
      });
      if(preferredMaterial!=null)FillEditorDialog.showMaterial(this,initial,geometry,soleIndex,range[1]-range[0],preferredMaterial,saveLayers);
-     else if(layout!=null)FillEditorDialog.showEmbedded(this,layout,initial,sole.depth,saveLayers);
+     else if(layout!=null)FillEditorDialog.showEmbedded(this,layout,initial,sole.depth,saveLayers,this::openBelagsDetails);
      else FillEditorDialog.show(this,initial,sole.depth,saveLayers);
     }catch(Exception ex){notice("Grabenverfüllung: "+ex.getMessage());}
    };
