@@ -64,7 +64,11 @@ final class FillEditorDialog {
   new StackEditor(context,initial,depth,preferredMaterial,save).show();
  }
  static void showEmbedded(Context context,ProfilePageLayout layout,List<FillLayerOrder.Layer> initial,double depth,Save save){
+  showEmbedded(context,layout,initial,depth,save,null);
+ }
+ static void showEmbedded(Context context,ProfilePageLayout layout,List<FillLayerOrder.Layer> initial,double depth,Save save,Runnable surface){
   StackEditor editor=new StackEditor(context,initial,depth,null,save);
+  if(surface!=null){Button settings=new Button(context);CadPanels.frameless(settings);settings.setText("Oberbau · Belagsdetails");settings.setAllCaps(false);settings.setOnClickListener(v->{new AlertDialog.Builder(context).setTitle("Belagsdetails öffnen?").setMessage("Nicht übernommene Schichtänderungen werden verworfen.").setNegativeButton("Abbrechen",null).setPositiveButton("Öffnen",(d,i)->{if(layout!=null)layout.closeContextEditor();if(editor.dialog!=null)editor.dialog.dismiss();surface.run();}).show();});editor.body.addView(settings,1);}
   editor.rebuild();
   if(layout==null||!layout.showFillEditor(editor.body,()->save.save(FillLayerOrder.resolve(editor.read(),depth)))){
    editor.show();
