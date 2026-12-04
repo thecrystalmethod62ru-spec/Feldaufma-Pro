@@ -2788,6 +2788,35 @@ public class MainActivity extends Activity {
   Runnable refreshObjects=()->{route.setTrenchWidth(w);route.setStationLayers(draftObjects,segments);route.invalidate();};
   Runnable openObjects=()->showEditorObjects(route,draftObjects,refreshObjects);
   route.singleObjectSelected=(position,existing)->{
+   if(existing!=null&&existing.tiefbau!=null&&existing.type.toLowerCase(java.util.Locale.ROOT).startsWith("hausanschluss")){
+    org.json.JSONObject pit=existing.tiefbau;
+    android.widget.LinearLayout fields=new android.widget.LinearLayout(this);
+    fields.setOrientation(android.widget.LinearLayout.VERTICAL);
+    int pad=(int)(16*getResources().getDisplayMetrics().density);fields.setPadding(pad,pad,pad,pad);
+    String[] labels={"Länge (m)","Breite (m)","Tiefe (m)","Drehwinkel (°)"};
+    String[] keys={"length","width","depth","rotation"};
+    android.widget.EditText[] edits=new android.widget.EditText[4];
+    for(int i=0;i<4;i++){
+     android.widget.EditText input=new android.widget.EditText(this);
+     input.setSingleLine(true);input.setHint(labels[i]);
+     input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL|android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+     input.setText(String.format(java.util.Locale.GERMANY,"%.2f",pit.optDouble(keys[i],i==0?1:i==1?.4:0)));
+     fields.addView(input);edits[i]=input;
+    }
+    android.widget.CheckBox round=new android.widget.CheckBox(this);round.setText("Ovale Baugrube");round.setChecked(pit.optBoolean("round",false));fields.addView(round);
+    android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Hausanschluss · Baugrube")
+     .setView(fields).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+    dialog.setOnShowListener(ignored->dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+     double[] values=new double[5];
+     try{
+      for(int i=0;i<4;i++)values[i]=Double.parseDouble(edits[i].getText().toString().trim().replace(',','.'));
+     }catch(NumberFormatException ex){notice("Bitte gültige Maße eingeben.");return;}
+     if(!Double.isFinite(values[0])||values[0]<=0||!Double.isFinite(values[1])||values[1]<=0||!Double.isFinite(values[2])||values[2]<0||!Double.isFinite(values[3])){notice("Länge und Breite müssen positiv, Tiefe mindestens 0 sein.");return;}
+     values[4]=round.isChecked()?1:0;existing.setTiefbau(values,0);
+     route.changed.run();route.invalidate();dialog.dismiss();
+    }));
+    dialog.show();return;
+   }
    if(existing!=null&&existing.arFitting!=null){
     org.json.JSONObject info=existing.arFitting;
     boolean linked=false;
