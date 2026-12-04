@@ -6390,7 +6390,7 @@ public class MainActivity extends Activity {
   ui.fullCross.setProfileHold((index,x,y,offset,axisHeight)->RadialMenu.showWithSymbol(ui.fullCross,new android.graphics.PointF(x,y),index==-2?"▤":"○",
    new RadialMenu.Action("↔","Grabenmaße",()->ui.profileEdit.performClick()),
    new RadialMenu.Action("○","Leitungen / Kabel",()->editUtilities()),
-   new RadialMenu.Action("▤","Verfüllung & Oberbau",()->showCombinedFillMenu(()->showProfilePanel("Schichtaufbau",buildPanel))),
+   new RadialMenu.Action("▤","Verfüllung & Oberbau",()->showProfilePanel("Verfüllung & Oberbau",buildPanel)),
    new RadialMenu.Action("▤","Abschnittsprofil",()->editRoute(false,false,true)),
    new RadialMenu.Action("×","Abbrechen",()->{})));
   ui.bindDimensionSliders((w,d)->{width.setText(String.format(java.util.Locale.GERMANY,"%.2f",w));depth.setText(String.format(java.util.Locale.GERMANY,"%.2f",d));refreshProfileDraft();saveDraft();refreshMainProfileLayout();});
@@ -6401,7 +6401,7 @@ public class MainActivity extends Activity {
   ui.fullButtons[0].setOnClickListener(v->showProfilePanel("Schichtaufbau",buildPanel));
   ui.fullButtons[1].setOnClickListener(v->showProfilePanel("Leitungen",pipeDetails));
   ui.fullButtons[2].setText("Verfüllung & Oberbau");
-  ui.fullButtons[2].setOnClickListener(v->showCombinedFillMenu(()->showProfilePanel("Schichtaufbau",buildPanel)));
+  ui.fullButtons[2].setOnClickListener(v->showProfilePanel("Verfüllung & Oberbau",buildPanel));
   ui.fullButtons[3].setOnClickListener(v->{if(length.length()>0){if(calculate())showPage(quantityPage);}else notice("Bitte zuerst die Trassenlänge eingeben.");});
   Button advanced=new Button(this);styleEditorButton(advanced,false);advanced.setText("Längsschnitt / Verbau");ui.profileInfo.addView(advanced);advanced.setOnClickListener(v->showProfilePanel("Weitere Profiloptionen",optionsPanel));
   Button details=new Button(this);styleEditorButton(details,false);details.setText("Oberflächenaufbau");ui.profileInfo.addView(details);details.setOnClickListener(v->showProfilePanel("Schichtaufbau",buildPanel));
