@@ -45,6 +45,18 @@ public final class AreaMeasurement {
     public double getExcavationDepth() { return excavationDepth; }
     public void addPoint(double x, double y) { boundary.add(new Point(x, y)); }
     public void addLayer(String material, double thickness) { layers.add(new Layer(material, thickness)); }
+    public void setPoint(int index, double x, double y) { boundary.set(index, new Point(x, y)); }
+    public void insertPoint(int index, double x, double y) { boundary.add(index, new Point(x, y)); }
+    public void removePoint(int index) { boundary.remove(index); }
+    public void setLayer(int index, String material, double thickness) {
+        layers.set(index, new Layer(material, thickness));
+    }
+    public void removeLayer(int index) { layers.remove(index); }
+    public void moveLayer(int from, int to) {
+        if (from < 0 || from >= layers.size() || to < 0 || to >= layers.size())
+            throw new IndexOutOfBoundsException("Ungültige Schicht");
+        if (from != to) layers.add(to, layers.remove(from));
+    }
     public List<Point> getBoundary() { return Collections.unmodifiableList(boundary); }
     public List<Layer> getLayers() { return Collections.unmodifiableList(layers); }
 
