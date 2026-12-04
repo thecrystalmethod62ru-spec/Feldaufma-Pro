@@ -9283,6 +9283,13 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    double asphalt=surface==null?Double.NaN:surface.optDouble("topThickness");
    if(!Double.isFinite(asphalt)||asphalt<=0){try{asphalt=number(asphaltInput);}catch(Exception ignored){}}
    if(Double.isFinite(asphalt)&&asphalt>0)layers.add(new FillLayerOrder.Layer("asphalt","Asphalt",asphalt,false));
+  }else if(isStoneSurface(type)){
+   double thickness=surface==null?Double.NaN:surface.optDouble("topThickness");
+   if(!Double.isFinite(thickness)||thickness<=0)thickness=type.equals(covering)?topThickness:Double.NaN;
+   double baseLayer=surface==null?Double.NaN:surface.optDouble("baseThickness");
+   if(!Double.isFinite(baseLayer)||baseLayer<=0)baseLayer=type.equals(covering)?base:Double.NaN;
+   if(Double.isFinite(baseLayer)&&baseLayer>0)layers.add(new FillLayerOrder.Layer("sts","Schottertragschicht (STS)",baseLayer,false));
+   if(Double.isFinite(thickness)&&thickness>0)layers.add(new FillLayerOrder.Layer("surface",type,thickness,false));
   }
   return FillSectionCodec.resolveForSole(row,geometry,sole,layers);
  }
