@@ -16,9 +16,16 @@ final class ArRouteAlignment {
  }
 
  double[] map(double x,double z) {
+  double[] p=mapUnbounded(x,z);
+  if(p[0]<0||p[0]>1||p[1]<0||p[1]>1)throw new IllegalArgumentException("AR-Trasse außerhalb der Zeichenfläche");
+  return p;
+ }
+
+ /** Map into sketch space before fitting the combined geometry to the viewport. */
+ double[] mapUnbounded(double x,double z) {
   double dx=(x-originX)*factor,dz=(z-originZ)*factor;
   double u=anchorX+dx*cos-dz*sin,v=anchorY+dx*sin+dz*cos;
-  if(!Double.isFinite(u)||!Double.isFinite(v)||u<0||u>1||v<0||v>1)
+  if(!Double.isFinite(u)||!Double.isFinite(v))
    throw new IllegalArgumentException("AR-Trasse außerhalb der Zeichenfläche");
   return new double[]{u,v};
  }
