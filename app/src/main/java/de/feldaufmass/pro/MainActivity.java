@@ -2073,7 +2073,7 @@ public class MainActivity extends Activity {
      }).show();
    }catch(Exception ex){notice("Profilübertragung: "+ex.getMessage());}
   };
-  Runnable openProfileFill=()->openHeldProfileFill(route,selectedSection[0],refreshFullProfile,updateFloatingCross,-1,null,profileLayout);
+  Runnable openProfileFill=()->showCombinedFillMenu(()->openHeldProfileFill(route,selectedSection[0],refreshFullProfile,updateFloatingCross,-1,null,profileLayout));
   profileLayout.fillButton.setEnabled(true);
   profileLayout.fillButton.setOnClickListener(v->openProfileFill.run());
   fullCross.setMaterialTap((sole,material)->openHeldProfileFill(route,selectedSection[0],refreshFullProfile,updateFloatingCross,sole,material,profileLayout));
@@ -2333,12 +2333,11 @@ public class MainActivity extends Activity {
     Runnable addLeft=()->{if(section!=selectedSection[0]){notice("Abschnitt erneut auswählen.");return;}openProfileSoleEditor(profileLayout,fullCross,route,section,()->selectedSection[0],refreshFullProfile,updateFloatingCross,true);};
     Runnable addRight=()->{if(section!=selectedSection[0]){notice("Abschnitt erneut auswählen.");return;}openProfileSoleEditor(profileLayout,fullCross,route,section,()->selectedSection[0],refreshFullProfile,updateFloatingCross,false);};
     RadialMenu.showWithSymbol(fullCross,new android.graphics.PointF(x,y),"▤",
-     new RadialMenu.Action("▤","Graben\nverfüllung",openProfileFill),
+     new RadialMenu.Action("▤","Verfüllung & Oberbau",openProfileFill),
      new RadialMenu.Action("→","Grabensohle rechts",addRight),
      new RadialMenu.Action("×","Abbrechen",()->{}),
      new RadialMenu.Action("←","Grabensohle links",addLeft),
      new RadialMenu.Action("↔","Grabenmaße",()->profileLayout.profileEdit.performClick()),
-     new RadialMenu.Action("▱","Oberbau",()->profileLayout.fullButtons[2].performClick()),
      new RadialMenu.Action("⇥","Profil übertragen",transferProfile));
     return;
    }
@@ -2350,7 +2349,7 @@ public class MainActivity extends Activity {
      new RadialMenu.Action("↔","Grabenmaße",()->profileLayout.profileEdit.performClick()),
      new RadialMenu.Action("○","Rohrleitung",()->notice("Bitte zuerst einen vermessenen Abschnitt auswählen.")),
      new RadialMenu.Action("≋","Kabel",()->notice("Bitte zuerst einen vermessenen Abschnitt auswählen.")),
-     new RadialMenu.Action("▤","Grabenverfüllung",openProfileFill),
+     new RadialMenu.Action("▤","Verfüllung & Oberbau",openProfileFill),
      new RadialMenu.Action("×","Abbrechen",()->{}));
     return;
    }
@@ -3139,6 +3138,9 @@ public class MainActivity extends Activity {
   belagsToggle.setText(expanded?"Belagsdetails ausblenden ▴":"Belagsdetails anzeigen ▾");
  }
 
+ void showCombinedFillMenu(Runnable fill){
+  new android.app.AlertDialog.Builder(this).setTitle("Verfüllung & Oberbau").setItems(new String[]{"Verfüllung bearbeiten","Oberbau bearbeiten"},(d,i)->{if(i==0)fill.run();else openBelagsDetails();}).setNegativeButton("Schließen",null).show();
+ }
  void openBelagsDetails(){
   setBelagsExpanded(true);
   showPage(measurePage);
@@ -6386,7 +6388,7 @@ public class MainActivity extends Activity {
   ui.fullCross.setProfileHold((index,x,y,offset,axisHeight)->RadialMenu.showWithSymbol(ui.fullCross,new android.graphics.PointF(x,y),index==-2?"▤":"○",
    new RadialMenu.Action("↔","Grabenmaße",()->ui.profileEdit.performClick()),
    new RadialMenu.Action("○","Leitungen / Kabel",()->editUtilities()),
-   new RadialMenu.Action("▱","Oberbau",()->openBelagsDetails()),
+   new RadialMenu.Action("▤","Verfüllung & Oberbau",()->showCombinedFillMenu(()->showProfilePanel("Schichtaufbau",buildPanel))),
    new RadialMenu.Action("▤","Abschnittsprofil",()->editRoute(false,false,true)),
    new RadialMenu.Action("×","Abbrechen",()->{})));
   ui.bindDimensionSliders((w,d)->{width.setText(String.format(java.util.Locale.GERMANY,"%.2f",w));depth.setText(String.format(java.util.Locale.GERMANY,"%.2f",d));refreshProfileDraft();saveDraft();refreshMainProfileLayout();});
