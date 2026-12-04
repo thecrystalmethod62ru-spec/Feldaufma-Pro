@@ -3704,7 +3704,8 @@ public final class ArMeasureActivity extends Activity {
                             int number=m.objects().size()+1;
                             if(m.resolveNamedObject(point,kind+" "+number)){
                                 hitWarningUntil=0;
-                                runOnUiThread(()->Toast.makeText(ArMeasureActivity.this,kind+" gespeichert",Toast.LENGTH_SHORT).show());
+                                saveDraftIfChanged(m);
+                                runOnUiThread(()->{if(!active||isFinishing())return;if("Hausanschluss".equals(kind))objectDimensionsDialog(point,null);else Toast.makeText(ArMeasureActivity.this,kind+" gespeichert",Toast.LENGTH_SHORT).show();});
                             }else {m.cancelCapturedPoint(point);hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}
                         }
                     }else hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
