@@ -7499,11 +7499,12 @@ public class MainActivity extends Activity {
    for(java.util.Map.Entry<String,Double> e:q.total.entrySet())total.merge(e.getKey(),e.getValue(),Double::sum);
   }
   if(!configured)return "";
-  StringBuilder report=new StringBuilder("\n\nGrabenverfüllung · geometrische Mengen · konfigurierte Abschnitte");
+  StringBuilder report=new StringBuilder("\n\nVerfüllung & Oberbau · geometrische Mengen · konfigurierte Abschnitte");
   report.append(detail).append("\n\nMaterial gesamt");
   for(java.util.Map.Entry<String,Double> e:total.entrySet())report.append(String.format(java.util.Locale.GERMANY,"\n%s: brutto %.3f m³ · netto%s %.3f m³",e.getKey(),e.getValue(),unresolved>0?" vorläufig":"",netTotal.getOrDefault(e.getKey(),0.0)));
   if(unresolved>0)report.append("\nLeitungsabzug unvollständig: "+unresolved+" nicht eindeutig zuordenbare Leitungen.");
   report.append("\nGeometrischer Abzug; vertragliche Abrechnungsregeln nicht berücksichtigt.");
+  report.append("\nOberbauschichten im Schichtaufbau sind bereits enthalten. Überlappende Belagsmengen nicht zusätzlich addieren; Nachschnitt und Mehrbreiten separat prüfen.");
   if(unassigned>1e-8)report.append(String.format(java.util.Locale.GERMANY,"\nNicht zugeordnet: %.3f m³",unassigned));
   return report.toString();
  }
