@@ -60,8 +60,38 @@ public final class AreaMeasurement {
     public List<Point> getBoundary() { return Collections.unmodifiableList(boundary); }
     public List<Layer> getLayers() { return Collections.unmodifiableList(layers); }
 
+    private static double cross(Point a, Point b, Point c) {
+        return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+    }
+    private static boolean onSegment(Point a, Point b, Point p) {
+        return Math.abs(cross(a,b,p)) <= 1e-9
+            && p.x >= Math.min(a.x,b.x)-1e-9 && p.x <= Math.max(a.x,b.x)+1e-9
+            && p.y >= Math.min(a.y,b.y)-1e-9 && p.y <= Math.max(a.y,b.y)+1e-9;
+    }
+    private static boolean intersects(Point a, Point b, Point c, Point d) {
+        double u=cross(a,b,c), v=cross(a,b,d), w=cross(c,d,a), z=cross(c,d,b);
+        return (((u>0 && v<0)||(u<0 && v>0)) && ((w>0 && z<0)||(w<0 && z>0)))
+            || onSegment(a,b,c) || onSegment(a,b,d) || onSegment(c,d,a) || onSegment(c,d,b);
+    }
+    public boolean isValidBoundary() {
+        int n=boundary.size();
+        if (n<3) return false;
+        for (int i=0;i<n;i++) {
+            Point a=boundary.get(i), b=boundary.get((i+1)%n);
+            if (Math.hypot(a.x-b.x,a.y-b.y)<0.001) return false;
+            for (int j=i+1;j<n;j++) {
+                if (j==i+1 || (i==0 && j==n-1)) continue;
+                if (intersects(a,b,boundary.get(j),boundary.get((j+1)%n))) return false;
+            }
+        }
+        double value=rawArea();
+        return Double.isFinite(value) && value>=0.000001;
+    }
+
     /** Horizontal area of a simple, non-self-intersecting closed polygon. */
-    public double area() {
+    public double area() { return isValidBoundary() ? rawArea() : 0; }
+
+    private double rawArea() {
         if (boundary.size() < 3) return 0;
         double sum = 0;
         Point origin = boundary.get(0);
@@ -73,7 +103,7 @@ public final class AreaMeasurement {
     }
 
     public double perimeter() {
-        if (boundary.size() < 3) return 0;
+        if (!isValidBoundary()) return 0;
         double sum = 0;
         for (int i = 0; i < boundary.size(); i++) {
             Point a = boundary.get(i), b = boundary.get((i + 1) % boundary.size());
