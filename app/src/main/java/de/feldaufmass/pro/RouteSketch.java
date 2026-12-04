@@ -48,12 +48,19 @@ final class RouteSketch extends View {
   final PointF point;
   String type;
   JSONObject arFitting;
+  JSONObject tiefbau;
+  void setTiefbau(double[] values,int index){
+   int n=index*5;if(values==null||n<0||n+4>=values.length)return;
+   for(int i=0;i<5;i++)if(!Double.isFinite(values[n+i]))return;
+   if(values[n]<=0||values[n+1]<=0||values[n+2]<0)return;
+   try{tiefbau=new JSONObject().put("length",values[n]).put("width",values[n+1]).put("depth",values[n+2]).put("rotation",values[n+3]).put("round",values[n+4]==1);}catch(JSONException ignored){}
+  }
   SingleObject(PointF point,String type){this.point=point;this.type=type;}
   static SingleObject decode(org.json.JSONObject row)throws JSONException{
    double x=row.getDouble("x"),y=row.getDouble("y");String type=row.getString("singleObject").trim();
    if(!Double.isFinite(x)||!Double.isFinite(y)||x<0||x>1||y<0||y>1||type.isEmpty())throw new JSONException("Ungültiges Einzelobjekt");
    SingleObject result=new SingleObject(new PointF((float)x,(float)y),type);
-   result.arFitting=row.optJSONObject("arFitting");return result;
+   result.arFitting=row.optJSONObject("arFitting");result.tiefbau=row.optJSONObject("tiefbau");return result;
   }
  }
  final ArrayList<SingleObject> singleObjects=new ArrayList<>();
@@ -339,6 +346,7 @@ final class RouteSketch extends View {
    for(SingleObject o:singleObjects){
     JSONObject row=new JSONObject().put("singleObject",o.type).put("x",(double)o.point.x).put("y",(double)o.point.y);
     if(o.arFitting!=null)row.put("arFitting",o.arFitting);
+    if(o.tiefbau!=null)row.put("tiefbau",o.tiefbau);
     rows.put(row);
    }
    if(arUtilitySketch.length()>0)rows.put(new JSONObject().put("arUtilitySketch",arUtilitySketch));
