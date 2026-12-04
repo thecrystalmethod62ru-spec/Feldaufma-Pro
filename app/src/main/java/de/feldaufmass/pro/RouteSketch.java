@@ -399,6 +399,36 @@ final class RouteSketch extends View {
   for(int i=1;i<vertices.size();i++)total+=vertices.get(i).metres;
   return total;
  }
+ /** Fit imported geometry using one similarity transform; measured lengths stay unchanged. */
+ void fitImportedGeometry(){
+  double minX=0,minY=0,maxX=1,maxY=1;
+  for(Vertex v:vertices){minX=Math.min(minX,v.point.x);minY=Math.min(minY,v.point.y);maxX=Math.max(maxX,v.point.x);maxY=Math.max(maxY,v.point.y);}
+  for(SingleObject o:singleObjects){minX=Math.min(minX,o.point.x);minY=Math.min(minY,o.point.y);maxX=Math.max(maxX,o.point.x);maxY=Math.max(maxY,o.point.y);}
+  for(int i=0;i<arUtilitySketch.length();i++){
+   JSONObject line=arUtilitySketch.optJSONObject(i);JSONArray pts=line==null?null:line.optJSONArray("points");if(pts==null)continue;
+   for(int j=0;j<pts.length();j++){JSONArray p=pts.optJSONArray(j);if(p==null)continue;double x=p.optDouble(0),y=p.optDouble(1);minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);}
+  }
+  if(minX>=0&&minY>=0&&maxX<=1&&maxY<=1)return;
+  double factor=.8/Math.max(maxX-minX,maxY-minY),cx=(minX+maxX)/2,cy=(minY+maxY)/2;
+  if(!Double.isFinite(factor)||factor<=0)throw new IllegalArgumentException("Ungültige Zeichnungskoordinaten");
+  try{
+   for(Vertex v:vertices){
+    v.point.set((float)(.5+(v.point.x-cx)*factor),(float)(.5+(v.point.y-cy)*factor));
+    if(v.gpsUndo!=null&&v.gpsUndo.length()==5){v.gpsUndo.put(0,.5+(v.gpsUndo.getDouble(0)-cx)*factor);v.gpsUndo.put(1,.5+(v.gpsUndo.getDouble(1)-cy)*factor);}
+   }
+   for(SingleObject o:singleObjects){
+    o.point.set((float)(.5+(o.point.x-cx)*factor),(float)(.5+(o.point.y-cy)*factor));
+    if(o.arFitting!=null&&o.arFitting.has("originalSketchX")&&o.arFitting.has("originalSketchY")){
+     o.arFitting.put("originalSketchX",.5+(o.arFitting.getDouble("originalSketchX")-cx)*factor);
+     o.arFitting.put("originalSketchY",.5+(o.arFitting.getDouble("originalSketchY")-cy)*factor);
+    }
+   }
+   for(int i=0;i<arUtilitySketch.length();i++){
+    JSONObject line=arUtilitySketch.optJSONObject(i);JSONArray pts=line==null?null:line.optJSONArray("points");if(pts==null)continue;
+    for(int j=0;j<pts.length();j++){JSONArray p=pts.getJSONArray(j);p.put(0,.5+(p.getDouble(0)-cx)*factor);p.put(1,.5+(p.getDouble(1)-cy)*factor);}
+   }
+  }catch(JSONException ex){throw new IllegalArgumentException("Ungültige Zeichnungsdaten",ex);}
+ }
  double uniformMetresPerUnit(){
   if(vertices.size()<2)return Double.NaN;
   double factor=Double.NaN;
