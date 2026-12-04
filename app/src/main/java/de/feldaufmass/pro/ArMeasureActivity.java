@@ -124,6 +124,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile float[] depthProjected=new float[0];
     private volatile float[] roundObjectEdges=new float[0];
     private volatile String[] objectDimensionLabels=new String[0];
+    private volatile int[] objectFootprintColors=new int[0],objectFaceColors=new int[0],objectRingColors=new int[0];
     private volatile float[] objectFootprints=new float[0], objectDepthFaces=new float[0];
     private volatile String[] routeDistances=new String[0],routeDepthLabels=new String[0];
     private volatile String routeDirection="";
@@ -414,9 +415,9 @@ public final class ArMeasureActivity extends Activity {
                 if(!draftBlocked){
                     float[] fpShapes=objectFootprints.clone();String[] shapeLabels=objectDimensionLabels;
                     for(int i=0;i<shapeLabels.length&&i*8+7<fpShapes.length;i++)if(shapeLabels[i].startsWith("Ø"))java.util.Arrays.fill(fpShapes,i*8,i*8+8,Float.NaN);
-                    drawObjectFaces(c,fpShapes);
+                    drawObjectFaces(c,fpShapes,objectFootprintColors);
                     float[] rings=roundObjectEdges;paint.setColor(0xffffb547);paint.setStrokeWidth(1.5f);
-                    for(int i=0;i+3<rings.length;i+=4)if(Float.isFinite(rings[i])&&Float.isFinite(rings[i+1])&&Float.isFinite(rings[i+2])&&Float.isFinite(rings[i+3]))c.drawLine(rings[i]*getWidth(),rings[i+1]*getHeight(),rings[i+2]*getWidth(),rings[i+3]*getHeight(),paint);
+                    for(int i=0;i+3<rings.length;i+=4)if(Float.isFinite(rings[i])&&Float.isFinite(rings[i+1])&&Float.isFinite(rings[i+2])&&Float.isFinite(rings[i+3])){paint.setColor(i/4<objectRingColors.length?objectRingColors[i/4]:0xffffb547);c.drawLine(rings[i]*getWidth(),rings[i+1]*getHeight(),rings[i+2]*getWidth(),rings[i+3]*getHeight(),paint);}
                     float[] fp=objectFootprints;String[] labels=objectDimensionLabels;
                     for(int i=0;showDimensionLayer&&i+7<fp.length&&i/8<labels.length;i+=8){
                         float x=(fp[i]+fp[i+4])*getWidth()/2,y=(fp[i+1]+fp[i+5])*getHeight()/2;
@@ -424,9 +425,9 @@ public final class ArMeasureActivity extends Activity {
                         String label=labels[i/8];paint.setTextSize(13*getResources().getDisplayMetrics().scaledDensity);
                         float w=paint.measureText(label);paint.setStyle(android.graphics.Paint.Style.FILL);paint.setColor(0xdd101515);
                         c.drawRoundRect(x-w/2-5,y+8,x+w/2+5,y+paint.getTextSize()+16,5,5,paint);
-                        paint.setColor(0xffffb547);c.drawText(label,x-w/2,y+paint.getTextSize()+10,paint);
+                        paint.setColor(i/8<objectFootprintColors.length?objectFootprintColors[i/8]:0xffffb547);c.drawText(label,x-w/2,y+paint.getTextSize()+10,paint);
                     }
-                    if(showDepth)drawObjectFaces(c,objectDepthFaces);
+                    if(showDepth)drawObjectFaces(c,objectDepthFaces,objectFaceColors);
                 }
                 drawExtra(c,objectProjected,0xffffb547,"O",true);
                 drawExtra(c,referenceProjected,0xff78dca0,"R",showReferences);
@@ -545,13 +546,14 @@ public final class ArMeasureActivity extends Activity {
                     String label=widthReticleLabel;c.drawText(label,x-paint.measureText(label)/2,y+r*2.7f,paint);
                 }
             }
-            private void drawObjectFaces(android.graphics.Canvas c,float[] coords){
+            private void drawObjectFaces(android.graphics.Canvas c,float[] coords,int[] colors){
                 for(int i=0;i+7<coords.length;i+=8){
                     boolean valid=true;for(int j=0;j<8;j++)valid&=Float.isFinite(coords[i+j]);if(!valid)continue;
                     android.graphics.Path p=new android.graphics.Path();p.moveTo(coords[i]*getWidth(),coords[i+1]*getHeight());
                     for(int j=2;j<8;j+=2)p.lineTo(coords[i+j]*getWidth(),coords[i+j+1]*getHeight());p.close();
-                    paint.setColor(0x40ffb547);paint.setStyle(android.graphics.Paint.Style.FILL);c.drawPath(p,paint);
-                    paint.setColor(0xffffb547);paint.setStrokeWidth(1.5f);paint.setStyle(android.graphics.Paint.Style.STROKE);c.drawPath(p,paint);
+                    int color=i/8<colors.length?colors[i/8]:0xffffb547;
+                    paint.setColor((color&0x00ffffff)|0x40000000);paint.setStyle(android.graphics.Paint.Style.FILL);c.drawPath(p,paint);
+                    paint.setColor(color);paint.setStrokeWidth(1.5f);paint.setStyle(android.graphics.Paint.Style.STROKE);c.drawPath(p,paint);
                 }
                 paint.setStyle(android.graphics.Paint.Style.FILL);
             }
@@ -561,6 +563,7 @@ public final class ArMeasureActivity extends Activity {
                 for(int i=0;i<pts.length;i+=2){
                     if(!Float.isFinite(pts[i])||!Float.isFinite(pts[i+1]))continue;
                     float x=pts[i]*getWidth(),y=pts[i+1]*getHeight();
+                    paint.setColor(prefix.equals("O")&&i/2<objectNames.length&&objectNames[i/2].startsWith("Hausanschluss")?0xffffb6c1:color);
                     c.drawCircle(x,y,7*getResources().getDisplayMetrics().density,paint);
                     paint.setStyle(android.graphics.Paint.Style.FILL);
                     String[] labels=prefix.equals("H")?helperNames:prefix.equals("R")?referenceNames:objectNames;c.drawText(i/2<labels.length?labels[i/2]:prefix+(i/2+1),x+8,y-8,paint);
@@ -4034,8 +4037,10 @@ public final class ArMeasureActivity extends Activity {
                 helperProjected=draftBlocked?new float[0]:project(frame,m,m.helpers());
                 objectProjected=draftBlocked?new float[0]:project(frame,m,m.objects());
                 footprints.clear();faces.clear();roundEdges.clear();dimensionLabels.clear();
+                java.util.ArrayList<Integer> fpColors=new java.util.ArrayList<>(),faceColors=new java.util.ArrayList<>(),ringColors=new java.util.ArrayList<>();
                 if(!draftBlocked)for(ArMeasure.Point center:m.objects()){
                     ArMeasure.ObjectDimensions dim=m.objectDimensions(center);if(dim==null)continue;
+                    int objectColor=m.name(center,"").startsWith("Hausanschluss")?0xffffb6c1:0xffffb547;fpColors.add(objectColor);
                     if(dim.round){
                         dimensionLabels.add(String.format(java.util.Locale.GERMANY,showDepth?"Ø %.2f m · T %.2f m":"Ø %.2f m",dim.length,dim.depth));
                         double radius=dim.length/(2*m.scale());
@@ -4045,7 +4050,7 @@ public final class ArMeasureActivity extends Activity {
                         ArMeasure.Point[] ring=new ArMeasure.Point[segments],base=drawSides?new ArMeasure.Point[segments]:null;
                         for(int j=0;j<segments;j++){double a=2*Math.PI*j/segments;double x=center.x+radius*Math.cos(a),z=center.z+radius*Math.sin(a);ring[j]=new ArMeasure.Point(x,center.y,z);if(drawSides)base[j]=new ArMeasure.Point(x,center.y-dim.depth/m.scale(),z);}
                         footprints.add(ring[0]);footprints.add(ring[segments/4]);footprints.add(ring[segments/2]);footprints.add(ring[3*segments/4]);
-                        for(int j=0;j<segments;j++){int k=(j+1)%segments;roundEdges.add(ring[j]);roundEdges.add(ring[k]);if(drawSides){faces.add(ring[j]);faces.add(ring[k]);faces.add(base[k]);faces.add(base[j]);}}
+                        for(int j=0;j<segments;j++){int k=(j+1)%segments;roundEdges.add(ring[j]);roundEdges.add(ring[k]);ringColors.add(objectColor);if(drawSides){faceColors.add(objectColor);faces.add(ring[j]);faces.add(ring[k]);faces.add(base[k]);faces.add(base[j]);}}
                         continue;
                     }
                     dimensionLabels.add(String.format(java.util.Locale.GERMANY,showDepth?"%.2f × %.2f m · T %.2f m":"%.2f × %.2f m",dim.length,dim.width,dim.depth));
@@ -4057,10 +4062,11 @@ public final class ArMeasureActivity extends Activity {
                         top[j]=new ArMeasure.Point(x,center.y,z);bottom[j]=new ArMeasure.Point(x,center.y-dim.depth,z);footprints.add(top[j]);
                     }
                     if(showDepth&&dim.depth>0){
-                        if(arQuality()>0){for(int j=0;j<4;j++){int k=(j+1)%4;faces.add(top[j]);faces.add(top[k]);faces.add(bottom[k]);faces.add(bottom[j]);}}
-                        java.util.Collections.addAll(faces,bottom);
+                        if(arQuality()>0){for(int j=0;j<4;j++){int k=(j+1)%4;faceColors.add(objectColor);faces.add(top[j]);faces.add(top[k]);faces.add(bottom[k]);faces.add(bottom[j]);}}
+                        java.util.Collections.addAll(faces,bottom);faceColors.add(objectColor);
                     }
                 }
+                objectFootprintColors=fpColors.stream().mapToInt(Integer::intValue).toArray();objectFaceColors=faceColors.stream().mapToInt(Integer::intValue).toArray();objectRingColors=ringColors.stream().mapToInt(Integer::intValue).toArray();
                 roundObjectEdges=projectPoints(frame,m,roundEdges,false,true);
                 objectDimensionLabels=dimensionLabels.toArray(new String[0]);
                 objectFootprints=projectPoints(frame,m,footprints,false,true);
