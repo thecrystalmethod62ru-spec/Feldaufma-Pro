@@ -4234,6 +4234,8 @@ public final class ArMeasureActivity extends Activity {
                         for(int j=0;j<routeLabels.length;j++)routeLabels[j]=m.name(m.points().get(j),"");
                         double[] objectXyz=new double[m.objects().size()*3];
                         String[] objectLabels=new String[m.objects().size()];
+                        final double[] objectDimensions=new double[m.objects().size()*5];java.util.Arrays.fill(objectDimensions,Double.NaN);
+                        for(int j=0;j<m.objects().size();j++){ArMeasure.ObjectDimensions d=m.objectDimensions(m.objects().get(j));if(d!=null){int n=j*5;objectDimensions[n]=d.length;objectDimensions[n+1]=d.width;objectDimensions[n+2]=d.depth;objectDimensions[n+3]=d.rotation;objectDimensions[n+4]=d.round?1:0;}}
                         int k=0;
                         for(ArMeasure.Point p:m.objects()){objectLabels[k/3]=m.name(p,"Objektpunkt "+(k/3+1));objectXyz[k++]=p.x;objectXyz[k++]=p.y;objectXyz[k++]=p.z;}
                         boolean archived;
@@ -4250,7 +4252,7 @@ public final class ArMeasureActivity extends Activity {
                         final String[] importedSurfaces=new String[importedWidths.length],importedProfiles=new String[importedWidths.length];
                         for(int j=0;j<importedProfiles.length;j++)importedProfiles[j]=m.segmentProfile(j);
                         for(int j=0;j<importedWidths.length;j++){double[] cut=m.segmentCut(j,cutLeft,cutRight);importedCutLeft[j]=cut[0];importedCutRight[j]=cut[1];importedSurfaces[j]=m.segmentSurface(j,pavingSurface?"Pflaster":(cutLeft>0||cutRight>0?"Asphalt":"Unbekannt"));}
-                        runOnUiThread(()->{setResult(RESULT_OK,new Intent().putExtra("ar_segment_profiles",importedProfiles).putExtra("ar_surface_values",importedSurfaces).putExtra("ar_cut_left_values",importedCutLeft).putExtra("ar_cut_right_values",importedCutRight).putExtra("ar_planning_profile",getIntent().getStringExtra("ar_planning_profile")).putExtra("ar_depths",importedDepths).putExtra("ar_widths",importedWidths).putExtra("ar_points",xyz).putExtra("ar_scale",scale).putExtra("ar_names",routeLabels).putExtra("ar_objects",objectXyz).putExtra("ar_object_names",objectLabels));finish();});
+                        runOnUiThread(()->{setResult(RESULT_OK,new Intent().putExtra("ar_segment_profiles",importedProfiles).putExtra("ar_surface_values",importedSurfaces).putExtra("ar_cut_left_values",importedCutLeft).putExtra("ar_cut_right_values",importedCutRight).putExtra("ar_planning_profile",getIntent().getStringExtra("ar_planning_profile")).putExtra("ar_depths",importedDepths).putExtra("ar_widths",importedWidths).putExtra("ar_points",xyz).putExtra("ar_scale",scale).putExtra("ar_names",routeLabels).putExtra("ar_objects",objectXyz).putExtra("ar_object_names",objectLabels).putExtra("ar_object_dimensions",objectDimensions));finish();});
                     }else{
                         runOnUiThread(()->{if(active&&!isFinishing())new android.app.AlertDialog.Builder(ArMeasureActivity.this).setTitle("Aufmaß nicht übernehmbar").setMessage(m.isInterrupted()?"Tracking verloren. Bitte eine neue Messung beginnen.":"Mindestens zwei Trassenpunkte mit positivem horizontalen Abstand erforderlich.").setPositiveButton("OK",null).show();});
                     }
