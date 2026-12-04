@@ -3140,9 +3140,6 @@ public class MainActivity extends Activity {
   belagsToggle.setText(expanded?"Belagsdetails ausblenden ▴":"Belagsdetails anzeigen ▾");
  }
 
- void showCombinedFillMenu(Runnable fill){
-  new android.app.AlertDialog.Builder(this).setTitle("Verfüllung & Oberbau").setItems(new String[]{"Verfüllung bearbeiten","Oberbau bearbeiten"},(d,i)->{if(i==0)fill.run();else openBelagsDetails();}).setNegativeButton("Schließen",null).show();
- }
  void openBelagsDetails(){
   setBelagsExpanded(true);
   showPage(measurePage);
