@@ -1685,6 +1685,16 @@ final class RouteSketch extends View {
     }
    }
    String objectLabel=o.type+(missingLine?" · Leitung fehlt":review?" · Lage prüfen":"");
+   if(o.tiefbau!=null&&o.type.toLowerCase(java.util.Locale.ROOT).startsWith("hausanschluss")){
+    double l=o.tiefbau.optDouble("length",Double.NaN),w=o.tiefbau.optDouble("width",Double.NaN),d=o.tiefbau.optDouble("depth",Double.NaN);
+    if(Double.isFinite(l)&&l>0&&Double.isFinite(w)&&w>0){
+     objectLabel+=String.format(java.util.Locale.GERMANY," · %.2f × %.2f m",l,w);
+     if(Double.isFinite(d)&&d>=0){
+      double volume=l*w*d*(o.tiefbau.optBoolean("round",false)?Math.PI/4:1);
+      objectLabel+=String.format(java.util.Locale.GERMANY," · T %.2f m · %.2f m³",d,volume);
+     }
+    }
+   }
    if(darkEditor&&!printPlan){
     float width=paint.measureText(objectLabel),pad=3*density;
     float tx=x+8*density,ty=y-7*density;
