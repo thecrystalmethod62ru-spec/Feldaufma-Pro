@@ -352,6 +352,19 @@ public class MainActivity extends Activity {
   LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(16),dp(8),dp(16),dp(8));
   EditText name=new EditText(this);name.setHint("Bezeichnung");name.setText(area.name);form.addView(name);
   EditText depth=new EditText(this);depth.setHint("Aushubtiefe (m)");depth.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);depth.setText(Double.toString(area.getExcavationDepth()));form.addView(depth);
+  form.addView(sheetText("Flächengrenze · Projektkoordinaten (m)",16,true));
+  LinearLayout pointRows=new LinearLayout(this);pointRows.setOrientation(LinearLayout.VERTICAL);form.addView(pointRows);
+  java.util.ArrayList<EditText[]> pointFields=new java.util.ArrayList<>();
+  java.util.function.BiConsumer<String,String> addPointRow=(x,y)->{
+   LinearLayout row=new LinearLayout(this);
+   EditText px=new EditText(this);px.setHint("X (m)");px.setText(x);
+   EditText py=new EditText(this);py.setHint("Y (m)");py.setText(y);
+   for(EditText field:new EditText[]{px,py}){field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL|android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);row.addView(field,new LinearLayout.LayoutParams(0,-2,1));}
+   EditText[] pair={px,py};pointFields.add(pair);
+   Button remove=new Button(this);remove.setText("−");row.addView(remove);remove.setOnClickListener(v->{pointFields.remove(pair);pointRows.removeView(row);});pointRows.addView(row);
+  };
+  for(AreaMeasurement.Point point:area.getBoundary())addPointRow.accept(Double.toString(point.x),Double.toString(point.y));
+  actionButtonSingle(form,"+ Grenzpunkt hinzufügen",()->addPointRow.accept("",""));
   form.addView(sheetText("Schichtenaufbau",16,true));
   LinearLayout layerRows=new LinearLayout(this);layerRows.setOrientation(LinearLayout.VERTICAL);form.addView(layerRows);
   java.util.ArrayList<EditText[]> layerFields=new java.util.ArrayList<>();
@@ -370,8 +383,10 @@ public class MainActivity extends Activity {
    if(!project.equals(activeProject)){notice("Projekt wurde gewechselt.");return;}
    try{
     String title=name.getText().toString().trim();if(title.isEmpty())throw new IllegalArgumentException();
-    AreaMeasurement edited=AreaMeasurement.fromJson(area.toJson().put("layers",new org.json.JSONArray()));
+    AreaMeasurement edited=AreaMeasurement.fromJson(area.toJson().put("layers",new org.json.JSONArray()).put("boundary",new org.json.JSONArray()));
     edited.setExcavationDepth(Double.parseDouble(depth.getText().toString().trim().replace(',','.')));edited.name=title;
+    for(EditText[] pair:pointFields)edited.addPoint(Double.parseDouble(pair[0].getText().toString().trim().replace(',','.')),Double.parseDouble(pair[1].getText().toString().trim().replace(',','.')));
+    if(!pointFields.isEmpty()&&(pointFields.size()<3||edited.area()<=0)){notice("Mindestens drei gültige Grenzpunkte erforderlich.");return;}
     for(EditText[] pair:layerFields)edited.addLayer(pair[0].getText().toString().trim(),Double.parseDouble(pair[1].getText().toString().trim().replace(',','.'))/100.0);
     java.util.List<AreaMeasurement> updated=new java.util.ArrayList<>(areas);
     int index=updated.indexOf(area);if(index<0)updated.add(edited);else updated.set(index,edited);
