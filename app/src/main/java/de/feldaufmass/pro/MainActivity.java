@@ -7862,7 +7862,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
  }
  String surfaceVolumeReport()throws Exception{
   if(segments.length()==0)return "Keine Oberflächenabschnitte vorhanden.";
-   StringBuilder report=new StringBuilder("Vorberechnung – abschnittsbezogene Schichtstärken\n\n");
+   StringBuilder report=new StringBuilder("Oberbau · separate Kontrollberechnung\nNicht mit den Mengen aus Verfüllung & Oberbau summieren.\n\n");
    java.util.TreeMap<String,Double> totals=new java.util.TreeMap<>();
    for(int i=0;i<segments.length();i++){
     org.json.JSONObject row=segments.getJSONObject(i);
