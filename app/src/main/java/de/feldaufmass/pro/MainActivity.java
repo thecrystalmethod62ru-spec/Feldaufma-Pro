@@ -8703,6 +8703,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    if(i>0){double d=Math.hypot(xyz[i]-xyz[i-3],xyz[i+2]-xyz[i-1])*scale;if(!Double.isFinite(d)||d<=0){notice("AR-Strecke enthält ungültige Abschnitte.");return;}total+=d;}
   }
   double[] arObjects=data.getDoubleArrayExtra("ar_objects");
+  final double[] arObjectDimensions=data.getDoubleArrayExtra("ar_object_dimensions");
   String[] arNames=data.getStringArrayExtra("ar_names"),arObjectNames=data.getStringArrayExtra("ar_object_names");
   if(arObjects==null)arObjects=new double[0];
   if(arObjects.length%3!=0)return;
@@ -8780,7 +8781,8 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
       for(int k=0;k<extensionObjects.length;k+=3){
        double[] p=alignment.mapUnbounded(extensionObjects[k],extensionObjects[k+2]);
        String name=arObjectNames!=null&&k/3<arObjectNames.length&&arObjectNames[k/3]!=null&&!arObjectNames[k/3].trim().isEmpty()?arObjectNames[k/3]:"Objektpunkt "+(k/3+1);
-       merged.singleObjects.add(new RouteSketch.SingleObject(new android.graphics.PointF((float)p[0],(float)p[1]),name));
+       RouteSketch.SingleObject importedObject=new RouteSketch.SingleObject(new android.graphics.PointF((float)p[0],(float)p[1]),name);
+       importedObject.setTiefbau(arObjectDimensions,k/3);merged.singleObjects.add(importedObject);
       }
       if(extensionDraft!=null)for(ArMeasure.UtilityLine line:extensionDraft.utilities()){
        if(line.vertices.size()<2)continue;
@@ -8912,7 +8914,8 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   for(int i=0;i<arObjects.length;i+=3){
    float x=(float)(.5+(arObjects[i]-(minX+maxX)/2)*.8/span),y=(float)(.5+(arObjects[i+2]-(minZ+maxZ)/2)*.8/span);
    String name=arObjectNames!=null&&i/3<arObjectNames.length&&arObjectNames[i/3]!=null&&!arObjectNames[i/3].trim().isEmpty()?arObjectNames[i/3]:"Objektpunkt "+(i/3+1);
-   route.singleObjects.add(new RouteSketch.SingleObject(new android.graphics.PointF(x,y),name));
+   RouteSketch.SingleObject importedObject=new RouteSketch.SingleObject(new android.graphics.PointF(x,y),name);
+   importedObject.setTiefbau(arObjectDimensions,i/3);route.singleObjects.add(importedObject);
   }
   int importedLines=0;
   if(fittingDraft!=null)try{
