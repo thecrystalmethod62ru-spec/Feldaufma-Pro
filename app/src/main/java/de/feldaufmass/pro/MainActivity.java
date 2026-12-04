@@ -333,6 +333,39 @@ public class MainActivity extends Activity {
   int selected=Math.max(0,Math.min(3,prefs.getInt("ar_quality",2)));
   new android.app.AlertDialog.Builder(this).setTitle("Leistung & AR").setSingleChoiceItems(modes,selected,(d,w)->prefs.edit().putInt("ar_quality",w).apply()).setPositiveButton("Schließen",null).show();
  }
+ void showAreaMeasurements(){
+  final String project=activeProject;
+  final AreaMeasurementStore store=new AreaMeasurementStore(projectStorage(project));
+  try{
+   java.util.List<AreaMeasurement> areas=store.load();
+   LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
+   ScrollView scroll=new ScrollView(this);scroll.addView(form);
+   android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Flächenaufmaß").setView(scroll).setNegativeButton("Schließen",null).create();
+   for(AreaMeasurement area:areas){
+    Button b=actionButtonSingle(form,area.name+" · "+String.format(java.util.Locale.GERMANY,"%.2f m²",area.area()),()->{dialog.dismiss();editAreaMeasurement(project,store,areas,area);});b.setAllCaps(false);
+   }
+   actionButtonSingle(form,"+ Neue Fläche",()->{dialog.dismiss();editAreaMeasurement(project,store,areas,new AreaMeasurement());});
+   dialog.show();
+  }catch(Exception e){notice("Flächen konnten nicht geladen werden.");}
+ }
+ void editAreaMeasurement(String project,AreaMeasurementStore store,java.util.List<AreaMeasurement> areas,AreaMeasurement area){
+  LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(16),dp(8),dp(16),dp(8));
+  EditText name=new EditText(this);name.setHint("Bezeichnung");name.setText(area.name);form.addView(name);
+  EditText depth=new EditText(this);depth.setHint("Aushubtiefe (m)");depth.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);depth.setText(Double.toString(area.getExcavationDepth()));form.addView(depth);
+  ScrollView scroll=new ScrollView(this);scroll.addView(form);
+  android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Flächenprofil").setView(scroll).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",null).create();
+  dialog.setOnShowListener(v->dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(b->{
+   if(!project.equals(activeProject)){notice("Projekt wurde gewechselt.");return;}
+   try{
+    String title=name.getText().toString().trim();if(title.isEmpty())throw new IllegalArgumentException();
+    area.setExcavationDepth(Double.parseDouble(depth.getText().toString().trim().replace(',','.')));area.name=title;
+    if(!areas.contains(area))areas.add(area);
+    if(!store.save(areas)){notice("Speichern fehlgeschlagen.");return;}
+    dialog.dismiss();showAreaMeasurements();
+   }catch(Exception e){notice("Bitte gültige Angaben eingeben.");}
+  }));
+  dialog.show();
+ }
  void showProjectStart(){
   LinearLayout start=page();start.setGravity(Gravity.TOP);start.setBackgroundColor(Color.BLACK);start.setPadding(dp(20),dp(16),dp(20),dp(12));setContentView(start);fitSystemPanels(start);
   ScrollView scroll=WorkspaceStyle.scroll(this);scroll.setFillViewport(true);start.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -5791,6 +5824,7 @@ public class MainActivity extends Activity {
   overviewAction(tools,"Objekte","objects",()->showPage(objectPage));
   overviewAction(tools,"Sprachassistent","document",()->showPage(voicePage));
   overviewAction(tools,"Bluetooth-Messgerät (Test)","ruler",()->testBleMeasure());
+  overviewAction(tools,"Flächenaufmaß","layers",()->showAreaMeasurements());
   overviewAction(tools,"AR-Aufmaß (Beta)","ruler",()->startActivityForResult(new android.content.Intent(this,ArMeasureActivity.class).putExtra("ar_project_id",activeProject),7419));
   overviewAction(tools,"Tiefbau – Maßstäbliche Vorschau","ruler",()->showMetricRoute());
  }
