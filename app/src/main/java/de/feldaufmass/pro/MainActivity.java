@@ -352,15 +352,30 @@ public class MainActivity extends Activity {
   LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(16),dp(8),dp(16),dp(8));
   EditText name=new EditText(this);name.setHint("Bezeichnung");name.setText(area.name);form.addView(name);
   EditText depth=new EditText(this);depth.setHint("Aushubtiefe (m)");depth.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);depth.setText(Double.toString(area.getExcavationDepth()));form.addView(depth);
+  form.addView(sheetText("Schichtenaufbau",16,true));
+  LinearLayout layerRows=new LinearLayout(this);layerRows.setOrientation(LinearLayout.VERTICAL);form.addView(layerRows);
+  java.util.ArrayList<EditText[]> layerFields=new java.util.ArrayList<>();
+  java.util.function.BiConsumer<String,String> addLayerRow=(material,thickness)->{
+   LinearLayout row=new LinearLayout(this);
+   EditText mat=new EditText(this);mat.setHint("Material");mat.setText(material);row.addView(mat,new LinearLayout.LayoutParams(0,-2,2));
+   EditText thick=new EditText(this);thick.setHint("cm");thick.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);thick.setText(thickness);row.addView(thick,new LinearLayout.LayoutParams(0,-2,1));
+   EditText[] pair={mat,thick};layerFields.add(pair);
+   Button remove=new Button(this);remove.setText("−");row.addView(remove);remove.setOnClickListener(v->{layerFields.remove(pair);layerRows.removeView(row);});layerRows.addView(row);
+  };
+  for(AreaMeasurement.Layer layer:area.getLayers())addLayerRow.accept(layer.material,Double.toString(layer.thickness*100));
+  actionButtonSingle(form,"+ Schicht hinzufügen",()->addLayerRow.accept("",""));
   ScrollView scroll=new ScrollView(this);scroll.addView(form);
   android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Flächenprofil").setView(scroll).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",null).create();
   dialog.setOnShowListener(v->dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(b->{
    if(!project.equals(activeProject)){notice("Projekt wurde gewechselt.");return;}
    try{
     String title=name.getText().toString().trim();if(title.isEmpty())throw new IllegalArgumentException();
-    area.setExcavationDepth(Double.parseDouble(depth.getText().toString().trim().replace(',','.')));area.name=title;
-    if(!areas.contains(area))areas.add(area);
-    if(!store.save(areas)){notice("Speichern fehlgeschlagen.");return;}
+    AreaMeasurement edited=AreaMeasurement.fromJson(area.toJson().put("layers",new org.json.JSONArray()));
+    edited.setExcavationDepth(Double.parseDouble(depth.getText().toString().trim().replace(',','.')));edited.name=title;
+    for(EditText[] pair:layerFields)edited.addLayer(pair[0].getText().toString().trim(),Double.parseDouble(pair[1].getText().toString().trim().replace(',','.'))/100.0);
+    java.util.List<AreaMeasurement> updated=new java.util.ArrayList<>(areas);
+    int index=updated.indexOf(area);if(index<0)updated.add(edited);else updated.set(index,edited);
+    if(!store.save(updated)){notice("Speichern fehlgeschlagen.");return;}
     dialog.dismiss();showAreaMeasurements();
    }catch(Exception e){notice("Bitte gültige Angaben eingeben.");}
   }));
