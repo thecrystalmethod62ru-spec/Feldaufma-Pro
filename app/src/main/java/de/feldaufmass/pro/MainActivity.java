@@ -2076,6 +2076,8 @@ public class MainActivity extends Activity {
   Runnable openProfileFill=()->showCombinedFillMenu(()->openHeldProfileFill(route,selectedSection[0],refreshFullProfile,updateFloatingCross,-1,null,profileLayout));
   profileLayout.fillButton.setEnabled(true);
   profileLayout.fillButton.setOnClickListener(v->openProfileFill.run());
+   profileLayout.fullButtons[2].setText("Verfüllung & Oberbau");
+   profileLayout.fullButtons[2].setOnClickListener(v->openProfileFill.run());
   fullCross.setMaterialTap((sole,material)->openHeldProfileFill(route,selectedSection[0],refreshFullProfile,updateFloatingCross,sole,material,profileLayout));
   class ProfileUtilityPicker {
    double coordinate(EditText field){return Double.parseDouble(field.getText().toString().trim().replace(',','.'))/100.0;}
@@ -6398,7 +6400,8 @@ public class MainActivity extends Activity {
   ui.applyProfile.setOnClickListener(v->{if(length.length()>0){if(calculate())notice("Querschnitt übernommen.");}else{refreshProfileDraft();if(saveDraft())notice("Profilentwurf gespeichert.");}refreshMainProfileLayout();});
   ui.fullButtons[0].setOnClickListener(v->showProfilePanel("Schichtaufbau",buildPanel));
   ui.fullButtons[1].setOnClickListener(v->showProfilePanel("Leitungen",pipeDetails));
-  ui.fullButtons[2].setOnClickListener(v->openBelagsDetails());
+  ui.fullButtons[2].setText("Verfüllung & Oberbau");
+  ui.fullButtons[2].setOnClickListener(v->showCombinedFillMenu(()->showProfilePanel("Schichtaufbau",buildPanel)));
   ui.fullButtons[3].setOnClickListener(v->{if(length.length()>0){if(calculate())showPage(quantityPage);}else notice("Bitte zuerst die Trassenlänge eingeben.");});
   Button advanced=new Button(this);styleEditorButton(advanced,false);advanced.setText("Längsschnitt / Verbau");ui.profileInfo.addView(advanced);advanced.setOnClickListener(v->showProfilePanel("Weitere Profiloptionen",optionsPanel));
   Button details=new Button(this);styleEditorButton(details,false);details.setText("Oberflächenaufbau");ui.profileInfo.addView(details);details.setOnClickListener(v->showProfilePanel("Schichtaufbau",buildPanel));
