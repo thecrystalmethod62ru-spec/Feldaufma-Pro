@@ -111,7 +111,12 @@ final class FillSectionCodec {
     throw new IllegalArgumentException("Mehrere Grabensohlen: Schichtaufbau je Sohle erforderlich");
    SteppedTrenchGeometry g=SteppedProfileCodec.read(row);
    List<FillLayerOrder.Layer> resolved=resolveForSole(row,g,g.soles.get(0),e.getValue());
-   row.put(KEY,encode(resolved));
+   JSONArray encoded=encode(resolved);
+   row.put(KEY,encoded);
+   JSONObject stored=row.optJSONObject(SOLE_KEY);
+   if(stored==null)stored=new JSONObject();
+   stored.put(g.soles.get(0).id,encoded);
+   row.put(SOLE_KEY,stored);
   }
   return next;
  }
