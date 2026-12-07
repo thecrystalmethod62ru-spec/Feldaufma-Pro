@@ -435,6 +435,21 @@ public class MainActivity extends Activity {
   };
   for(AreaMeasurement.Layer layer:area.getLayers())addLayerRow.accept(layer.material,Double.toString(layer.thickness*100));
   actionButtonSingle(form,"+ Schicht hinzufügen",()->addLayerRow.accept("",""));
+  actionButtonSingle(form,"Schichtenaufbau aus Vorlage",()->{
+   String[] names={"Asphaltfläche","Pflasterfläche","Baustraße","Gehweg"};
+   String[][] materials={{"Frostschutzschicht","Schottertragschicht","Asphalttragschicht","Asphaltbinderschicht","Asphaltdeckschicht"},{"Frostschutzschicht","Schottertragschicht","Pflasterbettung","Pflaster"},{"Frostschutzschicht","Schottertragschicht"},{"Frostschutzschicht","Schottertragschicht","Pflasterbettung","Gehwegplatten"}};
+   int[][] thickness={{15,15,10,6,4},{15,15,4,8},{20,20},{15,10,4,6}};
+   android.app.AlertDialog picker=new android.app.AlertDialog.Builder(this).setTitle("Beispielaufbau auswählen").setItems(names,(d,k)->{
+    Runnable apply=()->{
+     layerFields.clear();layerRows.removeAllViews();
+     for(int j=0;j<materials[k].length;j++)addLayerRow.accept(materials[k][j],Integer.toString(thickness[k][j]));
+    };
+    String info="Beispielwerte, keine verbindliche Bauvorgabe. Aushubtiefe bleibt unverändert. Schichtdicken bitte projektbezogen prüfen.";
+    android.app.AlertDialog confirm=new android.app.AlertDialog.Builder(this).setTitle("Schichtenaufbau ersetzen?").setMessage(info).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(x,y)->apply.run()).create();
+    confirm.show();CadPanels.styleAlert(confirm);
+   }).setNegativeButton("Abbrechen",null).create();
+   picker.show();CadPanels.styleAlert(picker);
+  });
   Runnable previewAction=new Runnable(){public void run(){
    try{
     AreaMeasurement preview=new AreaMeasurement();
