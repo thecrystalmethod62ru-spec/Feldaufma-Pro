@@ -1175,6 +1175,42 @@ public class MainActivity extends Activity {
   if(!prefs.getBoolean("utilitySheetsMigrated:"+activeProject,false)){mask|=RouteSketch.LAYER_SCHACHTSCHEINE;prefs.edit().putInt(activeProject,mask).putBoolean("utilitySheetsMigrated:"+activeProject,true).apply();}
   return mask;
  }
+ void showAreaDrawingOverview(String project){
+  try{
+   java.util.List<AreaMeasurement> areas=new AreaMeasurementStore(projectStorage(project)).load();
+   java.util.List<AreaMeasurement> valid=new java.util.ArrayList<>();for(AreaMeasurement a:areas)if(a.isValidBoundary())valid.add(a);
+   if(valid.isEmpty()){notice("Keine gültigen Flächengrenzen vorhanden.");return;}
+   LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(12),dp(8),dp(12),dp(8));body.setBackgroundColor(Color.BLACK);
+   body.addView(sheetText("Projektkoordinaten in Metern · ohne Lagebezug zur Trassenskizze",12,false));
+   View plan=new View(this){
+    final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+    @Override protected void onDraw(Canvas canvas){
+     super.onDraw(canvas);
+     double minX=Double.POSITIVE_INFINITY,minY=minX,maxX=Double.NEGATIVE_INFINITY,maxY=maxX;
+     for(AreaMeasurement a:valid)for(AreaMeasurement.Point pt:a.getBoundary()){minX=Math.min(minX,pt.x);maxX=Math.max(maxX,pt.x);minY=Math.min(minY,pt.y);maxY=Math.max(maxY,pt.y);}
+     double scale=Math.min(Math.max(1,getWidth()-dp(48))/Math.max(.001,maxX-minX),Math.max(1,getHeight()-dp(48))/Math.max(.001,maxY-minY));
+     if(!Double.isFinite(scale)||scale<=0)return;
+     double cx=minX+(maxX-minX)/2,cy=minY+(maxY-minY)/2;
+     int[] colors={0xff26d9d0,0xffeab54d,0xffa6a0ed,0xff82c887,0xffe29baf};
+     int i=0;
+     for(AreaMeasurement a:valid){
+      int color=colors[i%colors.length];Path shape=new Path();int j=0;float tx=0,ty=0;
+      for(AreaMeasurement.Point pt:a.getBoundary()){
+       float x=(float)(getWidth()/2.0+(pt.x-cx)*scale),y=(float)(getHeight()/2.0-(pt.y-cy)*scale);
+       if(j++==0){shape.moveTo(x,y);tx=x;ty=y;}else shape.lineTo(x,y);
+      }
+      shape.close();pen.setStyle(Paint.Style.FILL);pen.setColor((color&0xffffff)|0x33000000);canvas.drawPath(shape,pen);
+      pen.setStyle(Paint.Style.STROKE);pen.setColor(color);pen.setStrokeWidth(dp(2));canvas.drawPath(shape,pen);
+      pen.setStyle(Paint.Style.FILL);pen.setTextSize(dp(12));canvas.drawText(Integer.toString(++i),tx+dp(4),ty-dp(5),pen);
+     }
+    }
+   };plan.setContentDescription("Maßstäbliche Übersicht aller gültigen Flächen");body.addView(plan,new LinearLayout.LayoutParams(-1,dp(280)));
+   int i=0;for(AreaMeasurement a:valid)body.addView(sheetText(String.format(java.util.Locale.GERMANY,"%d · %s · %.2f m²",++i,a.name,a.area()),14,false));
+   if(valid.size()!=areas.size())body.addView(sheetText("Flächen ohne gültige Grenze sind nicht dargestellt.",12,false));
+   ScrollView scroll=new ScrollView(this);scroll.addView(body);
+   android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Flächenaufmaß · Lageübersicht").setView(scroll).setPositiveButton("Schließen",null).create();dialog.show();CadPanels.styleAlert(dialog);
+  }catch(Exception ex){notice("Flächenübersicht konnte nicht geladen werden.");}
+ }
  void showDrawingLayers(){showDrawingLayers(null);}
  void showDrawingLayers(RouteSketch editorRoute){
   final String project=activeProject;
@@ -1185,6 +1221,10 @@ public class MainActivity extends Activity {
   for(int j=0;j<labels.length;j++)checked[j]=(current&masks[j])!=0;
   LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(dp(16),dp(8),dp(16),dp(8));panel.setBackgroundColor(Color.BLACK);
   final android.app.AlertDialog[] dialog={null};
+  overviewAction(panel,"Flächenaufmaß · Lageübersicht","layers",()->{
+   if(!project.equals(activeProject)){notice("Projekt geändert.");return;}
+   showAreaDrawingOverview(project);
+  });
   overviewAction(panel,"Schachtscheine","map",()->{
    if(!project.equals(activeProject)){notice("Projekt geändert.");return;}
    int mask=0;for(int j=0;j<checked.length;j++)if(checked[j])mask|=masks[j];apply.accept(mask);
