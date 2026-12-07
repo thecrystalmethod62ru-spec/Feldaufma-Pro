@@ -9382,7 +9382,10 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        String saved=store.sectionSnapshot();
        Runnable redraw=()->{refresh.run();floating.run();route.invalidate();refreshMainQuantities();};
        redraw.run();
-       if(!snapshot.equals(saved))showSavedFillHistory(store,snapshot,saved,redraw);
+       if(!snapshot.equals(saved)){
+        rememberSavedFillHistory(chosen,snapshot,saved);
+        showSavedFillHistory(store,snapshot,saved,redraw);
+       }
        else notice("Grabenverfüllung unverändert.");
       }catch(org.json.JSONException ex){throw new IllegalStateException("Schichtaufbau konnte nicht gespeichert werden",ex);}
      });
@@ -9391,7 +9394,17 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
      else FillEditorDialog.show(this,initial,sole.depth,saveLayers);
     }catch(Exception ex){notice("Grabenverfüllung: "+ex.getMessage());}
    };
-   if(preferredSole>=0&&preferredSole<geometry.soles.size()){editSole.accept(preferredSole);}
+   JSONObject previousFill=savedFillHistory(chosen,snapshot);
+   if(previousFill!=null&&preferredSole<0){
+    String[] choices=new String[geometry.soles.size()+1];
+    for(int j=0;j<geometry.soles.size();j++)choices[j]=String.format(java.util.Locale.GERMANY,"Sohle %d · %.2f m breit · %.2f m tief",j+1,geometry.soles.get(j).width,geometry.soles.get(j).depth);
+    choices[choices.length-1]="Letzte gespeicherte Änderung · Verlauf";
+    new android.app.AlertDialog.Builder(this).setTitle("Grabenverfüllung").setItems(choices,(dialog,index)->{
+     if(index<geometry.soles.size())editSole.accept(index);
+     else showSavedFillHistory(store,previousFill.optString("before"),previousFill.optString("after"),()->{refresh.run();floating.run();route.invalidate();refreshMainQuantities();});
+    }).setNegativeButton("Abbrechen",null).show();
+   }
+   else if(preferredSole>=0&&preferredSole<geometry.soles.size()){editSole.accept(preferredSole);}
    else if(geometry.soles.size()==1){editSole.accept(0);}
    else{
     String[] choices=new String[geometry.soles.size()];
@@ -9404,12 +9417,29 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    }
   }catch(Exception ex){notice("Grabenverfüllung: "+ex.getMessage());}
  }
+ String savedFillHistoryKey(int chosen){return chosen<0?"plannedFillHistoryV1":"sectionFillHistoryV1";}
+ void rememberSavedFillHistory(int chosen,String before,String after)throws org.json.JSONException{
+  JSONObject entry=new JSONObject().put("project",String.valueOf(activeProject)).put("before",before).put("after",after);
+  if(!getPreferences(0).edit().putString(savedFillHistoryKey(chosen),entry.toString()).commit())notice("Schichtaufbau gespeichert; Verlauf konnte nicht gespeichert werden.");
+ }
+ JSONObject savedFillHistory(int chosen,String current){
+  try{
+   JSONObject entry=new JSONObject(getPreferences(0).getString(savedFillHistoryKey(chosen),"{}"));
+   if(!String.valueOf(activeProject).equals(entry.optString("project")))return null;
+   return current.equals(entry.optString("before"))||current.equals(entry.optString("after"))?entry:null;
+  }catch(Exception ex){return null;}
+ }
  void showSavedFillHistory(PipeLayoutStore store,String before,String after,Runnable redraw){
   final Object project=activeProject;
   final boolean[] applied={true};
+  try{
+   String current=store.sectionSnapshot();
+   if(!current.equals(before)&&!current.equals(after)){notice("Profil wurde inzwischen geändert.");return;}
+   applied[0]=current.equals(after);
+  }catch(Exception ex){notice("Profilverlauf konnte nicht geladen werden.");return;}
   android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
-   .setTitle("Grabenverfüllung gespeichert").setMessage("Alle ausgewählten Abschnitte wurden gemeinsam gespeichert.")
-   .setNegativeButton("Rückgängig",null).setPositiveButton("Fertig",null).create();
+   .setTitle(applied[0]?"Grabenverfüllung gespeichert":"Änderung rückgängig").setMessage("Alle ausgewählten Abschnitte wurden gemeinsam gespeichert.")
+   .setNegativeButton(applied[0]?"Rückgängig":"Wiederholen",null).setPositiveButton("Fertig",null).create();
   dialog.show();CadPanels.styleAlert(dialog);
   dialog.getButton(-2).setOnClickListener(v->{
    try{
