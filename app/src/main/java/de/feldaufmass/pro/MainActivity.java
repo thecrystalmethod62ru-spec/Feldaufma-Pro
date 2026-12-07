@@ -539,7 +539,7 @@ public class MainActivity extends Activity {
   class BoundaryView extends View{
    final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
    double cx,cy,spanX,spanY,scale,zoom=1;
-   boolean navigating=false,multiTouch=false;
+   boolean navigating=false,multiTouch=false,showLengths=true;
    float lastX,lastY;
    final ScaleGestureDetector pinch;
    int selected=-1,mode=0;
@@ -583,6 +583,22 @@ public class MainActivity extends Activity {
    float sx(double x){return (float)(getWidth()/2.0+(x-cx)*scale);}
    float sy(double y){return (float)(getHeight()/2.0-(y-cy)*scale);}
    void update(){info.setText(draft.isValidBoundary()?String.format(java.util.Locale.GERMANY,"Fläche: %.2f m² · Umfang: %.2f m",draft.area(),draft.perimeter()):"Ungültige Grenze · Überschneidung oder zu kurze Kante");invalidate();}
+   void editCoordinates(int index){
+    AreaMeasurement.Point old=draft.getBoundary().get(index);
+    LinearLayout fields=new LinearLayout(MainActivity.this);fields.setOrientation(LinearLayout.VERTICAL);fields.setPadding(dp(16),dp(8),dp(16),dp(8));
+    EditText x=new EditText(MainActivity.this),y=new EditText(MainActivity.this);
+    String[] names={"X (m)","Y (m)"};EditText[] inputs={x,y};double[] values={old.x,old.y};
+    for(int i=0;i<2;i++){fields.addView(sheetText(names[i],12,false));inputs[i].setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL|android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);inputs[i].setText(Double.toString(values[i]));fields.addView(inputs[i]);}
+    android.app.AlertDialog edit=new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Grenzpunkt P"+(index+1)).setView(fields).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+    edit.setOnShowListener(v->edit.getButton(-1).setOnClickListener(btn->{
+     try{
+      double nx=Double.parseDouble(x.getText().toString().trim().replace(',','.')),ny=Double.parseDouble(y.getText().toString().trim().replace(',','.'));
+      java.util.List<AreaMeasurement.Point> before=snapshot();draft.setPoint(index,nx,ny);
+      if(!draft.isValidBoundary()){draft.setPoint(index,old.x,old.y);notice("Koordinaten ergeben eine ungültige Flächengrenze.");return;}
+      record(before);update();edit.dismiss();
+     }catch(Exception ex){notice("Bitte gültige Koordinaten eingeben.");}
+    }));edit.show();CadPanels.styleAlert(edit);
+   }
    @Override protected void onDraw(Canvas canvas){
     super.onDraw(canvas);
     boolean valid=draft.isValidBoundary();int color=valid?0xff26d9d0:0xffff7777;
@@ -590,6 +606,24 @@ public class MainActivity extends Activity {
     for(AreaMeasurement.Point pt:draft.getBoundary()){if(i++==0)polygon.moveTo(sx(pt.x),sy(pt.y));else polygon.lineTo(sx(pt.x),sy(pt.y));}polygon.close();
     pen.setStyle(Paint.Style.FILL);pen.setColor(valid?0x3326d9d0:0x33ff7777);canvas.drawPath(polygon,pen);
     pen.setStyle(Paint.Style.STROKE);pen.setColor(color);pen.setStrokeWidth(dp(2));canvas.drawPath(polygon,pen);
+    if(showLengths){
+     java.util.List<AreaMeasurement.Point> pts=draft.getBoundary();
+     pen.setTextSize(dp(11));pen.setTextAlign(Paint.Align.CENTER);
+     for(int j=0;j<pts.size();j++){
+      AreaMeasurement.Point a=pts.get(j),b=pts.get((j+1)%pts.size());
+      float ax=sx(a.x),ay=sy(a.y),bx=sx(b.x),by=sy(b.y);
+      double length=Math.hypot(a.x-b.x,a.y-b.y);
+      String label=String.format(java.util.Locale.GERMANY,"%.2f m",length);
+      double screenLength=Math.hypot(bx-ax,by-ay);
+      if(screenLength<pen.measureText(label)+dp(12))continue;
+      float mx=(ax+bx)/2,my=(ay+by)/2;
+      if(mx<dp(28)||mx>getWidth()-dp(28)||my<dp(12)||my>getHeight()-dp(12))continue;
+      float angle=(float)Math.toDegrees(Math.atan2(by-ay,bx-ax));if(angle>90)angle-=180;if(angle< -90)angle+=180;
+      canvas.save();canvas.translate(mx,my);canvas.rotate(angle);
+      pen.setStyle(Paint.Style.FILL);pen.setColor(Color.BLACK);float half=pen.measureText(label)/2+dp(3);canvas.drawRect(-half,-dp(14),half,dp(1),pen);
+      pen.setColor(0xffd5e0e0);canvas.drawText(label,0,-dp(3),pen);canvas.restore();
+     }pen.setTextAlign(Paint.Align.LEFT);
+    }
     pen.setStyle(Paint.Style.FILL);pen.setTextSize(dp(12));i=0;
     for(AreaMeasurement.Point pt:draft.getBoundary()){float x=sx(pt.x),y=sy(pt.y);pen.setColor(i==selected?Color.WHITE:color);canvas.drawCircle(x,y,dp(6),pen);canvas.drawText(Integer.toString(++i),x+dp(9),y-dp(8),pen);}
    }
@@ -642,6 +676,7 @@ public class MainActivity extends Activity {
        if(!draft.isValidBoundary()){draft.insertPoint(index,old.x,old.y);notice("Löschen würde eine ungültige Grenze erzeugen.");}
        record(before);selected=-1;update();return true;
       }
+      if(mode==4){int index=selected;selected=-1;post(()->editCoordinates(index));invalidate();return true;}
       dragBefore=snapshot();dragStart=draft.getBoundary().get(selected);dragTouchX=x;dragTouchY=y;getParent().requestDisallowInterceptTouchEvent(true);invalidate();return true;
      case MotionEvent.ACTION_MOVE:
       if(selected<0||scale<=0)return false;
@@ -664,6 +699,13 @@ public class MainActivity extends Activity {
    final int mode=j;Button button=new Button(this);button.setText(labels[j]);button.setAllCaps(false);modeButtons[j]=button;
    modes.addView(button,new LinearLayout.LayoutParams(0,-2,1));button.setOnClickListener(v->{view.mode=mode;view.selected=-1;for(int k=0;k<modeButtons.length;k++)modeButtons[k].setEnabled(k!=mode);view.invalidate();});
   }modeButtons[0].setEnabled(false);
+  LinearLayout precisionRow=new LinearLayout(this);body.addView(precisionRow);
+  Button coords=new Button(this);coords.setText("X/Y bearbeiten");coords.setAllCaps(false);precisionRow.addView(coords,new LinearLayout.LayoutParams(0,-2,1));
+  coords.setOnClickListener(v->{
+   view.mode=4;view.selected=-1;for(Button button:modeButtons)button.setEnabled(true);coords.setEnabled(false);notice("Grenzpunkt für Koordinateneingabe antippen.");view.invalidate();
+  });
+  for(Button button:modeButtons)button.setOnTouchListener((v,event)->{if(event.getActionMasked()==MotionEvent.ACTION_UP)coords.setEnabled(true);return false;});
+  CheckBox lengths=new CheckBox(this);lengths.setText("Kantenlängen");lengths.setChecked(true);lengths.setTextColor(Color.WHITE);precisionRow.addView(lengths,new LinearLayout.LayoutParams(0,-2,1));lengths.setOnCheckedChangeListener((v,checked)->{view.showLengths=checked;view.invalidate();});
   actionButtonSingle(body,"Ansicht einpassen",()->view.fit());
   LinearLayout historyRow=new LinearLayout(this);body.addView(historyRow);
   for(int j=0;j<2;j++){final boolean backward=j==0;Button button=new Button(this);button.setText(backward?"Rückgängig":"Wiederholen");button.setAllCaps(false);historyButtons[j]=button;historyRow.addView(button,new LinearLayout.LayoutParams(0,-2,1));button.setOnClickListener(v->view.historyMove(backward));}
