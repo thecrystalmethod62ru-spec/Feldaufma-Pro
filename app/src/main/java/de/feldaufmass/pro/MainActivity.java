@@ -426,16 +426,17 @@ public class MainActivity extends Activity {
   };
   for(AreaMeasurement.Layer layer:area.getLayers())addLayerRow.accept(layer.material,Double.toString(layer.thickness*100));
   actionButtonSingle(form,"+ Schicht hinzufügen",()->addLayerRow.accept("",""));
-  actionButtonSingle(form,"Querschnitt · Vorschau",()->{
+  Runnable previewAction=new Runnable(){public void run(){
    try{
     AreaMeasurement preview=new AreaMeasurement();
     preview.setExcavationDepth(Double.parseDouble(depth.getText().toString().trim().replace(',','.')));
     for(EditText[] pair:pointFields)preview.addPoint(Double.parseDouble(pair[0].getText().toString().trim().replace(',','.')),Double.parseDouble(pair[1].getText().toString().trim().replace(',','.')));
     for(EditText[] pair:layerFields)preview.addLayer(pair[0].getText().toString().trim(),Double.parseDouble(pair[1].getText().toString().trim().replace(',','.'))/100.0);
     if(!pointFields.isEmpty()&&!preview.isValidBoundary()){notice("Ungültige Flächengrenze.");return;}
-    showAreaProfilePreview(preview);
+    showAreaProfilePreview(preview,layerFields,this);
    }catch(Exception ex){notice("Bitte gültige Maße und Schichten eingeben.");}
-  });
+  }};
+  actionButtonSingle(form,"Querschnitt · Vorschau",previewAction);
   ScrollView scroll=new ScrollView(this);scroll.addView(form);
   android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Flächenprofil").setView(scroll).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",null).create();
   dialog.setOnShowListener(v->dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(b->{
@@ -460,11 +461,11 @@ public class MainActivity extends Activity {
   }));
   dialog.show();
  }
- void showAreaProfilePreview(AreaMeasurement area){
+ void showAreaProfilePreview(AreaMeasurement area, java.util.ArrayList<EditText[]> layerFields, Runnable reopen){
   LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(12),dp(16),dp(12));body.setBackgroundColor(Color.BLACK);
   java.util.Locale locale=java.util.Locale.GERMANY;
   body.addView(sheetText(String.format(locale,"Fläche: %.2f m² · Aushub: %.2f m³",area.area(),area.excavationVolume()),14,true));
-  body.addView(sheetText("Schichten von unten nach oben · schematisch",12,false));
+  body.addView(sheetText("Schichten von unten nach oben · Dicke antippen",12,false));
   final int[] colors={0xffad9465,0xff677e83,0xff786e5e,0xff46515a,0xff82947a};
   View drawing=new View(this){
    final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -488,17 +489,33 @@ public class MainActivity extends Activity {
    }
   };
   drawing.setContentDescription("Schematischer Schichtenquerschnitt mit Geländeoberkante");body.addView(drawing,new LinearLayout.LayoutParams(-1,dp(180)));
+  final android.app.AlertDialog[] current={null};
   int i=0;
   for(AreaMeasurement.Layer layer:area.getLayers()){
    TextView item=sheetText(String.format(locale,"%s · %.1f cm · %.2f m³",layer.material,layer.thickness*100,area.layerVolume(i)),14,false);
+   final int index=i;
    item.setTextColor(colors[i++%colors.length]);body.addView(item);
+   item.setOnClickListener(v->{
+    EditText input=new EditText(this);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);input.setText(Double.toString(layer.thickness*100));input.selectAll();
+    android.app.AlertDialog edit=new android.app.AlertDialog.Builder(this).setTitle(layer.material+" · Dicke (cm)").setView(input).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+    edit.setOnShowListener(w->edit.getButton(-1).setOnClickListener(btn->{
+     try{
+      double cm=Double.parseDouble(input.getText().toString().trim().replace(',','.'));
+      if(!Double.isFinite(cm)||cm<=0||index>=layerFields.size())throw new IllegalArgumentException();
+      AreaMeasurement check=new AreaMeasurement();check.addLayer(layer.material,cm/100.0);
+      layerFields.get(index)[1].setText(Double.toString(cm));
+      edit.dismiss();current[0].dismiss();reopen.run();
+     }catch(Exception ex){notice("Bitte eine gültige positive Schichtdicke eingeben.");}
+    }));
+    edit.show();CadPanels.styleAlert(edit);
+   });
   }
   double diff=area.totalThickness()-area.getExcavationDepth();
   body.addView(sheetText(String.format(locale,"Schichtdicke gesamt: %.1f cm",area.totalThickness()*100),14,true));
   if(Math.abs(diff)>0.0001)body.addView(sheetText(String.format(locale,diff>0?"Aufbau über GOK: %.1f cm":"Resttiefe bis GOK: %.1f cm",Math.abs(diff)*100),14,false));
   if(!area.isValidBoundary())body.addView(sheetText("Keine Flächengrenze definiert; Volumen noch nicht berechenbar.",12,false));
   ScrollView scroll=new ScrollView(this);scroll.addView(body);
-  android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Flächenprofil · Vorschau").setView(scroll).setPositiveButton("Schließen",null).create();dialog.show();CadPanels.styleAlert(dialog);
+  android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Flächenprofil · Vorschau").setView(scroll).setPositiveButton("Schließen",null).create();current[0]=dialog;dialog.show();CadPanels.styleAlert(dialog);
  }
  void showProjectStart(){
   LinearLayout start=page();start.setGravity(Gravity.TOP);start.setBackgroundColor(Color.BLACK);start.setPadding(dp(20),dp(16),dp(20),dp(12));setContentView(start);fitSystemPanels(start);
