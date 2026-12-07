@@ -25,7 +25,9 @@ final class FillSectionCodec {
   int index=geometry.soles.indexOf(sole);
   double left=-geometry.bottomWidth()/2+geometry.soleStart(index),right=left+sole.width;
   double crown=0;
-  for(PipeLayout.Pipe pipe:PipeLayoutStore.decode(row.getJSONArray("pipes").toString())){
+  // Legacy sections without a pipe list still support earthwork-only layers.
+  JSONArray pipes=row.has("pipes")&&!row.isNull("pipes")?row.getJSONArray("pipes"):new JSONArray();
+  for(PipeLayout.Pipe pipe:PipeLayoutStore.decode(pipes.toString())){
    boolean belongs=pipe.soleId!=null?sole.id.equals(pipe.soleId):pipe.offset>=left&&(index==geometry.soles.size()-1?pipe.offset<=right:pipe.offset<right);
    if(belongs)crown=Math.max(crown,sole.depth-geometry.maxDepth()+pipe.bedding+pipe.diameter);
   }
@@ -82,7 +84,10 @@ final class FillSectionCodec {
    else row.remove(KEY);
   }else if(row.has(KEY)){
    if(geometry.soles.size()!=1)throw new IllegalArgumentException("Schichtaufbau vor Änderung der Sohlenanzahl zuordnen.");
-   row.put(KEY,encode(resolveForSole(row,geometry,geometry.soles.get(0),read(row))));
+   SteppedTrenchGeometry.Sole sole=geometry.soles.get(0);
+   JSONArray encoded=encode(resolveForSole(row,geometry,sole,read(row)));
+   row.put(KEY,encoded);
+   row.put(SOLE_KEY,new JSONObject().put(sole.id,encoded));
   }
  }
  static JSONArray encode(List<FillLayerOrder.Layer> layers)throws JSONException{
