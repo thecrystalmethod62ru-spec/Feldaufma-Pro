@@ -343,10 +343,38 @@ public class MainActivity extends Activity {
    android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Flächenaufmaß").setView(scroll).setNegativeButton("Schließen",null).create();
    for(AreaMeasurement area:areas){
     Button b=actionButtonSingle(form,area.name+" · "+String.format(java.util.Locale.GERMANY,"%.2f m²",area.area()),()->{dialog.dismiss();editAreaMeasurement(project,store,areas,area);});b.setAllCaps(false);
+    b.setOnLongClickListener(v->{
+     if(!project.equals(activeProject)){notice("Projekt wurde gewechselt.");return true;}
+     android.app.AlertDialog menu=new android.app.AlertDialog.Builder(this).setTitle(area.name).setItems(new String[]{"Bearbeiten","Als Vorlage kopieren","Löschen"},(d,w)->{
+      if(!project.equals(activeProject)){notice("Projekt wurde gewechselt.");return;}
+      if(w==0){dialog.dismiss();editAreaMeasurement(project,store,areas,area);}
+      else if(w==1){
+       AreaMeasurement copy=new AreaMeasurement();copy.name=area.name+" (Kopie)";copy.setExcavationDepth(area.getExcavationDepth());
+       for(AreaMeasurement.Layer layer:area.getLayers())copy.addLayer(layer.material,layer.thickness);
+       dialog.dismiss();editAreaMeasurement(project,store,areas,copy);
+      }else{
+       android.app.AlertDialog confirm=new android.app.AlertDialog.Builder(this).setTitle("Fläche löschen?").setMessage(area.name+" wird aus diesem Projekt entfernt.").setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(dd,ww)->{
+        if(!project.equals(activeProject)){notice("Projekt wurde gewechselt.");return;}
+        try{
+         java.util.List<AreaMeasurement> current=store.load();
+         boolean removed=current.removeIf(item->item.id.equals(area.id)&&sameAreaMeasurement(item,area));
+         if(!removed){notice("Fläche wurde inzwischen geändert.");return;}
+         if(!store.save(current)){notice("Löschen fehlgeschlagen.");return;}
+         recordProjectEvent("Fläche gelöscht · "+area.name);
+         refreshMainQuantities();dialog.dismiss();showAreaMeasurements();
+        }catch(Exception ex){notice("Fläche konnte nicht gelöscht werden.");}
+       }).create();confirm.show();CadPanels.styleAlert(confirm);
+      }
+     }).setNegativeButton("Abbrechen",null).create();menu.show();CadPanels.styleAlert(menu);return true;
+    });
    }
+   if(!areas.isEmpty())form.addView(sheetText("Fläche lange drücken: bearbeiten, als Vorlage kopieren oder löschen.",12,false));
    actionButtonSingle(form,"+ Neue Fläche",()->{dialog.dismiss();editAreaMeasurement(project,store,areas,new AreaMeasurement());});
    dialog.show();
   }catch(Exception e){notice("Flächen konnten nicht geladen werden.");}
+ }
+ boolean sameAreaMeasurement(AreaMeasurement a,AreaMeasurement b){
+  try{return a.toJson().toString().equals(b.toJson().toString());}catch(Exception ex){return false;}
  }
  void editAreaMeasurement(String project,AreaMeasurementStore store,java.util.List<AreaMeasurement> areas,AreaMeasurement area){
   LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(16),dp(8),dp(16),dp(8));
@@ -409,8 +437,11 @@ public class MainActivity extends Activity {
     for(EditText[] pair:pointFields)edited.addPoint(Double.parseDouble(pair[0].getText().toString().trim().replace(',','.')),Double.parseDouble(pair[1].getText().toString().trim().replace(',','.')));
     if(!pointFields.isEmpty()&&(pointFields.size()<3||edited.area()<=0)){notice("Mindestens drei gültige Grenzpunkte erforderlich.");return;}
     for(EditText[] pair:layerFields)edited.addLayer(pair[0].getText().toString().trim(),Double.parseDouble(pair[1].getText().toString().trim().replace(',','.'))/100.0);
-    java.util.List<AreaMeasurement> updated=new java.util.ArrayList<>(areas);
-    int index=updated.indexOf(area);if(index<0)updated.add(edited);else updated.set(index,edited);
+    java.util.List<AreaMeasurement> updated=store.load();
+    int index=-1;for(int i=0;i<updated.size();i++)if(updated.get(i).id.equals(area.id)){index=i;break;}
+    boolean existed=areas.stream().anyMatch(item->item.id.equals(area.id));
+    if(existed&&(index<0||!sameAreaMeasurement(updated.get(index),area))||!existed&&index>=0){notice("Fläche wurde inzwischen geändert.");return;}
+    if(index<0)updated.add(edited);else updated.set(index,edited);
     if(!store.save(updated)){notice("Speichern fehlgeschlagen.");return;}
     recordProjectEvent("Flächenprofil gespeichert · "+edited.name);
     refreshMainQuantities();
