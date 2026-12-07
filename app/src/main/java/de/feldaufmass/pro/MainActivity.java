@@ -420,6 +420,15 @@ public class MainActivity extends Activity {
   java.util.function.BiConsumer<String,String> addLayerRow=(material,thickness)->{
    LinearLayout row=new LinearLayout(this);
    EditText mat=new EditText(this);mat.setHint("Material");mat.setText(material);row.addView(mat,new LinearLayout.LayoutParams(0,-2,2));
+   Button catalog=new Button(this);catalog.setText("▾");catalog.setContentDescription("Materialkatalog öffnen");row.addView(catalog,new LinearLayout.LayoutParams(dp(44),-2));
+   catalog.setOnClickListener(v->{
+    java.util.LinkedHashSet<String> materials=new java.util.LinkedHashSet<>();
+    java.util.Collections.addAll(materials,"Sand","Kies","Schotter","Schottertragschicht","Frostschutzschicht","Mineralgemisch","Splitt","Verfüllboden","Mutterboden","Beton","Asphalttragschicht","Asphaltbinderschicht","Asphaltdeckschicht","Pflasterbettung");
+    for(String surface:surfaceCatalog())if(!"Unbekannt".equals(surface))materials.add(surface);
+    String[] choices=materials.toArray(new String[0]);
+    android.app.AlertDialog picker=new android.app.AlertDialog.Builder(this).setTitle("Material auswählen").setItems(choices,(d,k)->mat.setText(choices[k])).setNegativeButton("Abbrechen",null).create();
+    picker.show();CadPanels.styleAlert(picker);
+   });
    EditText thick=new EditText(this);thick.setHint("cm");thick.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);thick.setText(thickness);row.addView(thick,new LinearLayout.LayoutParams(0,-2,1));
    EditText[] pair={mat,thick};layerFields.add(pair);
    Button remove=new Button(this);remove.setText("−");row.addView(remove);remove.setOnClickListener(v->{layerFields.remove(pair);layerRows.removeView(row);});layerRows.addView(row);
