@@ -415,6 +415,7 @@ public class MainActivity extends Activity {
    rectangle.show();CadPanels.styleAlert(rectangle);
   });
   form.addView(sheetText("Schichtenaufbau",16,true));
+  form.addView(sheetText("Reihenfolge: von unten nach oben. ↕ zum Verschieben.",12,false));
   LinearLayout layerRows=new LinearLayout(this);layerRows.setOrientation(LinearLayout.VERTICAL);form.addView(layerRows);
   java.util.ArrayList<EditText[]> layerFields=new java.util.ArrayList<>();
   java.util.function.BiConsumer<String,String> addLayerRow=(material,thickness)->{
@@ -431,7 +432,23 @@ public class MainActivity extends Activity {
    });
    EditText thick=new EditText(this);thick.setHint("cm");thick.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);thick.setText(thickness);row.addView(thick,new LinearLayout.LayoutParams(0,-2,1));
    EditText[] pair={mat,thick};layerFields.add(pair);
-   Button remove=new Button(this);remove.setText("−");row.addView(remove);remove.setOnClickListener(v->{layerFields.remove(pair);layerRows.removeView(row);});layerRows.addView(row);
+   Button order=new Button(this);order.setText("↕");order.setContentDescription("Schicht verschieben");row.addView(order,new LinearLayout.LayoutParams(dp(42),-2));
+   order.setOnClickListener(v->{
+    int index=layerFields.indexOf(pair);if(index<0)return;
+    java.util.ArrayList<String> options=new java.util.ArrayList<>();
+    java.util.ArrayList<Integer> targets=new java.util.ArrayList<>();
+    if(index>0){options.add("Eine Position nach unten");targets.add(index-1);}
+    if(index+1<layerFields.size()){options.add("Eine Position nach oben");targets.add(index+1);}
+    if(options.isEmpty()){notice("Nur eine Schicht vorhanden.");return;}
+    android.app.AlertDialog move=new android.app.AlertDialog.Builder(this).setTitle("Schicht verschieben · "+mat.getText()).setItems(options.toArray(new String[0]),(d,k)->{
+     int from=layerFields.indexOf(pair),to=targets.get(k);
+     if(from!=index||to<0||to>=layerFields.size()||layerRows.indexOfChild(row)!=from)return;
+     layerFields.remove(from);layerFields.add(to,pair);
+     layerRows.removeView(row);layerRows.addView(row,to);
+    }).setNegativeButton("Abbrechen",null).create();
+    move.show();CadPanels.styleAlert(move);
+   });
+   Button remove=new Button(this);remove.setText("−");row.addView(remove,new LinearLayout.LayoutParams(dp(42),-2));remove.setOnClickListener(v->{layerFields.remove(pair);layerRows.removeView(row);});layerRows.addView(row);
   };
   for(AreaMeasurement.Layer layer:area.getLayers())addLayerRow.accept(layer.material,Double.toString(layer.thickness*100));
   actionButtonSingle(form,"+ Schicht hinzufügen",()->addLayerRow.accept("",""));
