@@ -8593,6 +8593,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
     if(route.vertices.size()>1||l>0)next=appendLongitudinalPdf(pdf,next,route);
     next=appendSectionProfilesPdf(pdf,next,route);
    }
+   if(scope!=PdfScope.DATA)next=appendAreaOverviewPdf(pdf,next);
    next=appendAreaProfilesPdf(pdf,next,scope);
    if(scope!=PdfScope.DRAWINGS){
     next=appendProjectInformation(pdf,next,route);
@@ -8609,6 +8610,41 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    }
    notice("PDF gespeichert.");
   }catch(Exception e){notice("PDF konnte nicht gespeichert werden.");}finally{pdf.close();}
+ }
+ int appendAreaOverviewPdf(android.graphics.pdf.PdfDocument pdf,int next)throws Exception{
+  java.util.List<AreaMeasurement> areas=new AreaMeasurementStore(projectStorage(activeProject)).load();
+  java.util.List<AreaMeasurement> valid=new java.util.ArrayList<>();
+  double minX=Double.POSITIVE_INFINITY,minY=minX,maxX=Double.NEGATIVE_INFINITY,maxY=maxX;
+  for(AreaMeasurement a:areas)if(a.isValidBoundary()){
+   valid.add(a);double[] b=areaBounds(a);minX=Math.min(minX,b[0]);minY=Math.min(minY,b[1]);maxX=Math.max(maxX,b[2]);maxY=Math.max(maxY,b[3]);
+  }
+  if(valid.isEmpty())return next;
+  double scale=Math.min(730/Math.max(.001,maxX-minX),620/Math.max(.001,maxY-minY));
+  for(int first=0;first<valid.size();first+=24){
+   android.graphics.pdf.PdfDocument.Page page=pdf.startPage(new android.graphics.pdf.PdfDocument.PageInfo.Builder(1191,842,next++).create());
+   try{
+    Canvas c=page.getCanvas();Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(Color.BLACK);p.setTextSize(24);
+    c.drawText("Flächenaufmaß · Lageübersicht",36,45,p);p.setTextSize(14);
+    c.drawText("Projektkoordinaten in Metern · ohne Lagebezug zur Trassenskizze",36,75,p);
+    int[] colors={0xff176c70,0xffa66b12,0xff6354a5,0xff367d43,0xffa64b72};
+    for(int i=0;i<valid.size();i++){
+     AreaMeasurement a=valid.get(i);Path shape=new Path();int j=0;float tx=0,ty=0;
+     for(AreaMeasurement.Point pt:a.getBoundary()){
+      float x=(float)(55+(pt.x-minX)*scale),y=(float)(740-(pt.y-minY)*scale);
+      if(j++==0){shape.moveTo(x,y);tx=x;ty=y;}else shape.lineTo(x,y);
+     }
+     shape.close();int color=colors[i%colors.length];p.setColor((color&0xffffff)|0x33000000);c.drawPath(shape,p);
+     p.setColor(color);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f);c.drawPath(shape,p);p.setStyle(Paint.Style.FILL);
+     c.drawText(Integer.toString(i+1),tx+3,ty-4,p);
+     if(i>=first&&i<first+24){
+      int y=125+(i-first)*25;String label=String.format(java.util.Locale.GERMANY,"%d · %s · %.2f m²",i+1,a.name,a.area());
+      int end=p.breakText(label,true,330,null);c.drawText(label.substring(0,end),820,y,p);
+     }
+    }
+    p.setColor(Color.BLACK);c.drawText("Schematisch · gemeinsamer Maßstab aller Flächen",36,800,p);
+   }finally{pdf.finishPage(page);}
+  }
+  return next;
  }
  int appendAreaProfilesPdf(android.graphics.pdf.PdfDocument pdf,int next,PdfScope scope) throws org.json.JSONException{
   java.util.Locale locale=java.util.Locale.GERMANY;
