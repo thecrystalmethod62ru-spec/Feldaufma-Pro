@@ -435,6 +435,21 @@ public class MainActivity extends Activity {
   };
   for(AreaMeasurement.Layer layer:area.getLayers())addLayerRow.accept(layer.material,Double.toString(layer.thickness*100));
   actionButtonSingle(form,"+ Schicht hinzufügen",()->addLayerRow.accept("",""));
+  actionButtonSingle(form,"Aushubtiefe an Schichten anpassen",()->{
+   try{
+    if(layerFields.isEmpty()){notice("Bitte zuerst Schichten hinzufügen.");return;}
+    java.math.BigDecimal total=java.math.BigDecimal.ZERO;
+    for(EditText[] pair:layerFields){
+     java.math.BigDecimal cm=new java.math.BigDecimal(pair[1].getText().toString().trim().replace(',','.'));
+     if(cm.signum()<=0||!Double.isFinite(cm.doubleValue()))throw new IllegalArgumentException();
+     total=total.add(cm);
+    }
+    String meters=total.movePointLeft(2).stripTrailingZeros().toPlainString();
+    AreaMeasurement check=new AreaMeasurement();check.setExcavationDepth(Double.parseDouble(meters));
+    android.app.AlertDialog confirm=new android.app.AlertDialog.Builder(this).setTitle("Aushubtiefe anpassen?").setMessage("Neue Aushubtiefe: "+meters.replace('.',',')+" m. Die Schichtdicken bleiben unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,k)->depth.setText(meters)).create();
+    confirm.show();CadPanels.styleAlert(confirm);
+   }catch(Exception ex){notice("Bitte gültige Schichtdicken eingeben.");}
+  });
   actionButtonSingle(form,"Schichtenaufbau aus Vorlage",()->{
    String[] names={"Asphaltfläche","Pflasterfläche","Baustraße","Gehweg"};
    String[][] materials={{"Frostschutzschicht","Schottertragschicht","Asphalttragschicht","Asphaltbinderschicht","Asphaltdeckschicht"},{"Frostschutzschicht","Schottertragschicht","Pflasterbettung","Pflaster"},{"Frostschutzschicht","Schottertragschicht"},{"Frostschutzschicht","Schottertragschicht","Pflasterbettung","Gehwegplatten"}};
