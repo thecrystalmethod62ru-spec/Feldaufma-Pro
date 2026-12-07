@@ -75,7 +75,8 @@ final class FillSectionCodec {
   if(stored!=null){
    JSONObject next=new JSONObject();
    for(SteppedTrenchGeometry.Sole sole:geometry.soles){
-    if(!stored.has(sole.id))continue;
+    // A legacy single-sole stack may coexist with a partially migrated map.
+    if(!stored.has(sole.id)&&!(geometry.soles.size()==1&&row.has(KEY)))continue;
     List<FillLayerOrder.Layer> layers=readSole(row,sole.id);
     next.put(sole.id,encode(layers));
    }
