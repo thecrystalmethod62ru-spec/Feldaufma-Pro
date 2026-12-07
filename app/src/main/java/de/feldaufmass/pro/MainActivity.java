@@ -365,6 +365,27 @@ public class MainActivity extends Activity {
   };
   for(AreaMeasurement.Point point:area.getBoundary())addPointRow.accept(Double.toString(point.x),Double.toString(point.y));
   actionButtonSingle(form,"+ Grenzpunkt hinzufügen",()->addPointRow.accept("",""));
+  actionButtonSingle(form,"Rechteck aus Maßen",()->{
+   LinearLayout dims=new LinearLayout(this);dims.setOrientation(LinearLayout.VERTICAL);dims.setPadding(dp(16),dp(8),dp(16),dp(8));
+   EditText[] fields=new EditText[4];String[] hints={"Start X (m)","Start Y (m)","Länge (m)","Breite (m)"};
+   for(int i=0;i<fields.length;i++){
+    EditText f=new EditText(this);f.setHint(hints[i]);f.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL|(i<2?android.text.InputType.TYPE_NUMBER_FLAG_SIGNED:0));fields[i]=f;dims.addView(f);
+    if(i<2)f.setText("0");
+   }
+   android.app.AlertDialog rectangle=new android.app.AlertDialog.Builder(this).setTitle("Rechteck · Grenzpunkte ersetzen").setView(dims).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+   rectangle.setOnShowListener(v->rectangle.getButton(-1).setOnClickListener(btn->{
+    try{
+     double[] n=new double[4];for(int i=0;i<4;i++){n[i]=Double.parseDouble(fields[i].getText().toString().trim().replace(',','.'));if(!Double.isFinite(n[i]))throw new IllegalArgumentException();}
+     if(n[2]<.001||n[3]<.001||!Double.isFinite(n[0]+n[2])||!Double.isFinite(n[1]+n[3]))throw new IllegalArgumentException();
+     AreaMeasurement check=new AreaMeasurement();check.addPoint(n[0],n[1]);check.addPoint(n[0]+n[2],n[1]);check.addPoint(n[0]+n[2],n[1]+n[3]);check.addPoint(n[0],n[1]+n[3]);
+     if(!check.isValidBoundary())throw new IllegalArgumentException();
+     pointFields.clear();pointRows.removeAllViews();
+     for(AreaMeasurement.Point pt:check.getBoundary())addPointRow.accept(Double.toString(pt.x),Double.toString(pt.y));
+     rectangle.dismiss();
+    }catch(Exception ex){notice("Bitte gültige Koordinaten und positive Maße eingeben.");}
+   }));
+   rectangle.show();CadPanels.styleAlert(rectangle);
+  });
   form.addView(sheetText("Schichtenaufbau",16,true));
   LinearLayout layerRows=new LinearLayout(this);layerRows.setOrientation(LinearLayout.VERTICAL);form.addView(layerRows);
   java.util.ArrayList<EditText[]> layerFields=new java.util.ArrayList<>();
@@ -391,6 +412,8 @@ public class MainActivity extends Activity {
     java.util.List<AreaMeasurement> updated=new java.util.ArrayList<>(areas);
     int index=updated.indexOf(area);if(index<0)updated.add(edited);else updated.set(index,edited);
     if(!store.save(updated)){notice("Speichern fehlgeschlagen.");return;}
+    recordProjectEvent("Flächenprofil gespeichert · "+edited.name);
+    refreshMainQuantities();
     dialog.dismiss();showAreaMeasurements();
    }catch(Exception e){notice("Bitte gültige Angaben eingeben.");}
   }));
