@@ -47,7 +47,7 @@ public class MainActivity extends Activity {
   java.security.MessageDigest md=java.security.MessageDigest.getInstance("SHA-256");
   org.json.JSONArray values=new org.json.JSONArray();
   for(String key:new java.util.TreeSet<>(snapshot.keySet())){
-   if(key.equals("lastAutosave")||key.equals("routeUndo")||key.equals("routeRedo")||key.equals("routeHistoryHead")||key.equals("routeProfileSnapshots"))continue;
+   if(key.equals("lastAutosave")||key.equals("routeUndo")||key.equals("routeRedo")||key.equals("routeHistoryHead")||key.equals("routeProfileSnapshots")||key.equals("plannedFillHistoryV1")||key.equals("sectionFillHistoryV1"))continue;
    Object value=snapshot.get(key);values.put(new org.json.JSONArray().put(key).put(value.getClass().getSimpleName()).put(value));
   }
   StringBuilder hex=new StringBuilder();for(byte b:md.digest(values.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)))hex.append(String.format(java.util.Locale.ROOT,"%02x",b&255));return hex.toString();
@@ -246,7 +246,7 @@ public class MainActivity extends Activity {
  void writeProjectBackup(java.io.File target,java.util.Map<String,?> snapshot)throws Exception{
   org.json.JSONObject fields=new org.json.JSONObject();
   for(java.util.Map.Entry<String,?> e:snapshot.entrySet()){
-   if(e.getKey().equals("routeUndo")||e.getKey().equals("routeRedo")||e.getKey().equals("routeHistoryHead")||e.getKey().equals("routeProfileSnapshots"))continue;
+   if(e.getKey().equals("routeUndo")||e.getKey().equals("routeRedo")||e.getKey().equals("routeHistoryHead")||e.getKey().equals("routeProfileSnapshots")||e.getKey().equals("plannedFillHistoryV1")||e.getKey().equals("sectionFillHistoryV1"))continue;
    Object v=e.getValue();
    if(!(v instanceof String||v instanceof Boolean||v instanceof Integer||v instanceof Long||v instanceof Float))throw new java.io.IOException("Nicht unterstützter Datentyp");
    fields.put(e.getKey(),new org.json.JSONObject().put("type",v.getClass().getSimpleName()).put("value",v));
@@ -9384,6 +9384,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        redraw.run();
        if(!snapshot.equals(saved)){
         rememberSavedFillHistory(chosen,snapshot,saved);
+        recordProjectEvent("Verfüllung & Oberbau geändert · "+batch.size()+" Abschnitte");
         showSavedFillHistory(store,chosen,redraw);
        }
        else notice("Grabenverfüllung unverändert.");
@@ -9482,6 +9483,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
     cursor[0]=next;entry.put("cursor",next);
     if(!persistSavedFillHistory(chosen,entry))notice("Profil wiederhergestellt; Verlauf konnte nicht gespeichert werden.");
     update.run();redraw.run();
+    recordProjectEvent(direction<0?"Verfüllung rückgängig":"Verfüllung wiederholt");
    }catch(Exception ex){notice("Profilverlauf konnte nicht wiederhergestellt werden: "+ex.getMessage());}
   };
   dialog.getButton(-2).setOnClickListener(v->move.accept(-1));
