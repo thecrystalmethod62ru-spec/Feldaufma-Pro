@@ -531,14 +531,17 @@ public class MainActivity extends Activity {
  void editAreaBoundaryGraphic(AreaMeasurement draft,java.util.function.Consumer<java.util.List<AreaMeasurement.Point>> apply){
   LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(12),dp(8),dp(12),dp(8));body.setBackgroundColor(Color.BLACK);
   TextView info=sheetText("",14,true);body.addView(info);
-  body.addView(sheetText("Punkte ziehen · X/Y in Projektkoordinaten · Übernehmen speichert nur den Entwurf",12,false));
+  body.addView(sheetText("Punkte ziehen · Zwei Finger: Zoom · Ansicht: verschieben · Übernehmen speichert nur den Entwurf",12,false));
   final java.util.List<AreaMeasurement.Point> original=new java.util.ArrayList<>(draft.getBoundary());
   final java.util.ArrayDeque<java.util.List<AreaMeasurement.Point>> undo=new java.util.ArrayDeque<>(),redo=new java.util.ArrayDeque<>();
   final Button[] historyButtons=new Button[2];
   final Runnable updateHistory=()->{if(historyButtons[0]!=null)historyButtons[0].setEnabled(!undo.isEmpty());if(historyButtons[1]!=null)historyButtons[1].setEnabled(!redo.isEmpty());};
   class BoundaryView extends View{
    final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
-   double cx,cy,spanX,spanY,scale;
+   double cx,cy,spanX,spanY,scale,zoom=1;
+   boolean navigating=false,multiTouch=false;
+   float lastX,lastY;
+   final ScaleGestureDetector pinch;
    int selected=-1,mode=0;
    AreaMeasurement.Point dragStart;
    java.util.List<AreaMeasurement.Point> dragBefore;
@@ -557,13 +560,25 @@ public class MainActivity extends Activity {
     push(target,snapshot());restore(source.removeLast());updateHistory.run();
    }
    float dragTouchX,dragTouchY;
-   BoundaryView(){super(MainActivity.this);setContentDescription("Flächengrenze mit verschiebbaren Punkten");fit();}
+   BoundaryView(){
+    super(MainActivity.this);setContentDescription("Flächengrenze mit verschiebbaren Punkten und Zoom");
+    pinch=new ScaleGestureDetector(MainActivity.this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
+     @Override public boolean onScale(ScaleGestureDetector detector){
+      float x=detector.getFocusX(),y=detector.getFocusY();
+      if(scale<=0||!Double.isFinite(scale))return false;
+      double wx=cx+(x-getWidth()/2.0)/scale,wy=cy-(y-getHeight()/2.0)/scale;
+      double next=Math.max(.5,Math.min(32,zoom*detector.getScaleFactor()));
+      if(!Double.isFinite(next))return false;
+      zoom=next;resize();cx=wx-(x-getWidth()/2.0)/scale;cy=wy+(y-getHeight()/2.0)/scale;invalidate();return true;
+     }
+    });pinch.setQuickScaleEnabled(false);fit();
+   }
    void fit(){
     double minX=Double.POSITIVE_INFINITY,maxX=Double.NEGATIVE_INFINITY,minY=minX,maxY=maxX;
     for(AreaMeasurement.Point pt:draft.getBoundary()){minX=Math.min(minX,pt.x);maxX=Math.max(maxX,pt.x);minY=Math.min(minY,pt.y);maxY=Math.max(maxY,pt.y);}
-    cx=minX+(maxX-minX)/2;cy=minY+(maxY-minY)/2;spanX=Math.max(.1,maxX-minX);spanY=Math.max(.1,maxY-minY);resize();invalidate();
+    cx=minX+(maxX-minX)/2;cy=minY+(maxY-minY)/2;spanX=Math.max(.1,maxX-minX);spanY=Math.max(.1,maxY-minY);zoom=1;resize();invalidate();
    }
-   void resize(){scale=Math.min(Math.max(1,getWidth()-dp(64))/spanX,Math.max(1,getHeight()-dp(64))/spanY);}
+   void resize(){scale=Math.min(Math.max(1,getWidth()-dp(64))/spanX,Math.max(1,getHeight()-dp(64))/spanY)*zoom;}
    @Override protected void onSizeChanged(int w,int h,int ow,int oh){resize();}
    float sx(double x){return (float)(getWidth()/2.0+(x-cx)*scale);}
    float sy(double y){return (float)(getHeight()/2.0-(y-cy)*scale);}
@@ -580,7 +595,24 @@ public class MainActivity extends Activity {
    }
    @Override public boolean onTouchEvent(MotionEvent event){
     float x=event.getX(),y=event.getY();
-    if(mode!=0&&event.getActionMasked()!=MotionEvent.ACTION_DOWN)return true;
+    int action=event.getActionMasked();
+    if(action==MotionEvent.ACTION_DOWN){multiTouch=false;navigating=false;lastX=x;lastY=y;getParent().requestDisallowInterceptTouchEvent(true);}
+    if(action==MotionEvent.ACTION_POINTER_DOWN){
+     if(!multiTouch&&selected>=0&&dragStart!=null){draft.setPoint(selected,dragStart.x,dragStart.y);selected=-1;dragBefore=null;update();}
+     multiTouch=true;navigating=false;
+    }
+    pinch.onTouchEvent(event);
+    if(multiTouch){
+     if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){multiTouch=false;getParent().requestDisallowInterceptTouchEvent(false);}
+     return true;
+    }
+    if(mode==3||navigating){
+     if(action==MotionEvent.ACTION_DOWN){navigating=true;return true;}
+     if(action==MotionEvent.ACTION_MOVE&&scale>0){cx-=(x-lastX)/scale;cy+=(y-lastY)/scale;lastX=x;lastY=y;invalidate();}
+     if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){navigating=false;getParent().requestDisallowInterceptTouchEvent(false);}
+     return true;
+    }
+    if(mode!=0&&action!=MotionEvent.ACTION_DOWN){if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)getParent().requestDisallowInterceptTouchEvent(false);return true;}
     switch(event.getActionMasked()){
      case MotionEvent.ACTION_DOWN:
       if(mode==1){
@@ -602,7 +634,7 @@ public class MainActivity extends Activity {
       }
       selected=-1;double best=dp(28);int i=0;
       for(AreaMeasurement.Point pt:draft.getBoundary()){double distance=Math.hypot(x-sx(pt.x),y-sy(pt.y));if(distance<best){best=distance;selected=i;}i++;}
-      if(selected<0)return false;
+      if(selected<0){if(mode==0)navigating=true;return true;}
       if(mode==2){
        if(draft.getBoundary().size()<=3){notice("Mindestens drei Grenzpunkte erforderlich.");selected=-1;return true;}
        int index=selected;AreaMeasurement.Point old=draft.getBoundary().get(index);
@@ -627,10 +659,10 @@ public class MainActivity extends Activity {
   }
   BoundaryView view=new BoundaryView();body.addView(view,new LinearLayout.LayoutParams(-1,dp(300)));view.update();
   LinearLayout modes=new LinearLayout(this);body.addView(modes);
-  String[] labels={"Ziehen","+ Punkt","− Punkt"};Button[] modeButtons=new Button[3];
-  for(int j=0;j<3;j++){
+  String[] labels={"Ziehen","+ Punkt","− Punkt","Ansicht"};Button[] modeButtons=new Button[labels.length];
+  for(int j=0;j<labels.length;j++){
    final int mode=j;Button button=new Button(this);button.setText(labels[j]);button.setAllCaps(false);modeButtons[j]=button;
-   modes.addView(button,new LinearLayout.LayoutParams(0,-2,1));button.setOnClickListener(v->{view.mode=mode;view.selected=-1;for(int k=0;k<3;k++)modeButtons[k].setEnabled(k!=mode);view.invalidate();});
+   modes.addView(button,new LinearLayout.LayoutParams(0,-2,1));button.setOnClickListener(v->{view.mode=mode;view.selected=-1;for(int k=0;k<modeButtons.length;k++)modeButtons[k].setEnabled(k!=mode);view.invalidate();});
   }modeButtons[0].setEnabled(false);
   actionButtonSingle(body,"Ansicht einpassen",()->view.fit());
   LinearLayout historyRow=new LinearLayout(this);body.addView(historyRow);
