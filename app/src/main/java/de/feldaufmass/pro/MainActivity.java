@@ -535,7 +535,23 @@ public class MainActivity extends Activity {
   for(AreaMeasurement.Layer layer:area.getLayers()){
    TextView item=sheetText(String.format(locale,"%s · %.1f cm · %.2f m³",layer.material,layer.thickness*100,area.layerVolume(i)),14,false);
    final int index=i;
-   item.setTextColor(colors[i++%colors.length]);body.addView(item);layerItems.add(item);
+   item.setTextColor(colors[i++%colors.length]);layerItems.add(item);
+   LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER_VERTICAL);
+   controls.addView(item,new LinearLayout.LayoutParams(0,-2,1));
+   for(int direction:new int[]{-1,1}){
+    int target=index+direction;
+    Button move=new Button(this);move.setText(direction<0?"↑":"↓");move.setContentDescription(direction<0?"Schicht in Liste nach oben":"Schicht in Liste nach unten");move.setEnabled(target>=0&&target<layerFields.size());
+    controls.addView(move,new LinearLayout.LayoutParams(dp(44),-2));
+    move.setOnClickListener(v->{
+     if(target<0||target>=layerFields.size())return;
+     EditText[] first=layerFields.get(index),second=layerFields.get(target);
+     String material=first[0].getText().toString(),thickness=first[1].getText().toString();
+     first[0].setText(second[0].getText().toString());first[1].setText(second[1].getText().toString());
+     second[0].setText(material);second[1].setText(thickness);
+     current[0].dismiss();reopen.run();
+    });
+   }
+   body.addView(controls);
    item.setOnClickListener(v->{
     EditText input=new EditText(this);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);input.setText(Double.toString(layer.thickness*100));input.selectAll();
     android.app.AlertDialog edit=new android.app.AlertDialog.Builder(this).setTitle(layer.material+" · Dicke (cm)").setView(input).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
