@@ -8184,6 +8184,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
     if(route.vertices.size()>1||l>0)next=appendLongitudinalPdf(pdf,next,route);
     next=appendSectionProfilesPdf(pdf,next,route);
    }
+   next=appendAreaProfilesPdf(pdf,next,scope);
    if(scope!=PdfScope.DRAWINGS){
     next=appendProjectInformation(pdf,next,route);
     org.json.JSONArray daily=dailyReports();
@@ -8199,6 +8200,45 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    }
    notice("PDF gespeichert.");
   }catch(Exception e){notice("PDF konnte nicht gespeichert werden.");}finally{pdf.close();}
+ }
+ int appendAreaProfilesPdf(android.graphics.pdf.PdfDocument pdf,int next,PdfScope scope){
+  java.util.Locale locale=java.util.Locale.GERMANY;
+  for(AreaMeasurement area:new AreaMeasurementStore(projectStorage(activeProject)).load()){
+   int offset=0;boolean first=true;
+   java.util.List<AreaMeasurement.Layer> layers=new java.util.ArrayList<>(area.getLayers());
+   do{
+    android.graphics.pdf.PdfDocument.Page page=pdf.startPage(new android.graphics.pdf.PdfDocument.PageInfo.Builder(1191,842,next++).create());
+    Canvas cv=page.getCanvas();Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);pen.setColor(Color.BLACK);pen.setTextSize(22);
+    cv.drawText("Flächenaufmaß · "+area.name,36,45,pen);pen.setTextSize(14);
+    cv.drawText(String.format(locale,"Fläche: %.2f m² | Aushubtiefe: %.2f m | Aushub: %.2f m³",area.area(),area.getExcavationDepth(),area.excavationVolume()),36,75,pen);
+    if(!area.isValidBoundary())cv.drawText("Keine gültige Flächengrenze – Mengen nicht abrechenbar.",36,98,pen);
+    int y=125;
+    if(first&&scope!=PdfScope.DATA){
+     java.util.List<AreaMeasurement.Point> pts=new java.util.ArrayList<>(area.getBoundary());
+     if(area.isValidBoundary()){
+      double minX=Double.POSITIVE_INFINITY,minY=minX,maxX=Double.NEGATIVE_INFINITY,maxY=maxX;
+      for(AreaMeasurement.Point pt:pts){minX=Math.min(minX,pt.x);maxX=Math.max(maxX,pt.x);minY=Math.min(minY,pt.y);maxY=Math.max(maxY,pt.y);}
+      double factor= Math.min(480/Math.max(.001,maxX-minX),250/Math.max(.001,maxY-minY));
+      android.graphics.Path shape=new android.graphics.Path();int i=0;
+      for(AreaMeasurement.Point pt:pts){float x=(float)(50+(pt.x-minX)*factor),py=(float)(390-(pt.y-minY)*factor);if(i++==0)shape.moveTo(x,py);else shape.lineTo(x,py);}
+      shape.close();pen.setColor(0xffd9eeee);cv.drawPath(shape,pen);pen.setStyle(Paint.Style.STROKE);pen.setColor(0xff176c70);cv.drawPath(shape,pen);pen.setStyle(Paint.Style.FILL);
+     }
+     double scale=Math.max(area.getExcavationDepth(),area.totalThickness());
+     if(scale>0&&Double.isFinite(scale)){
+      float bottom=390;int i=0;int[] colors={0xffad9465,0xff677e83,0xff786e5e,0xff46515a,0xff82947a};
+      for(AreaMeasurement.Layer layer:layers){float top=(float)(bottom-layer.thickness*250/scale);pen.setColor(colors[i++%colors.length]);cv.drawRect(650,top,1050,bottom,pen);bottom=top;}
+      float ground=(float)(390-area.getExcavationDepth()*250/scale);pen.setColor(0xff176c70);cv.drawLine(630,ground,1080,ground,pen);cv.drawText("GOK",1085,ground,pen);
+     }
+     pen.setColor(Color.BLACK);cv.drawText("Flächengrenze · schematisch",36,120,pen);cv.drawText("Querschnitt · schematisch",650,120,pen);y=435;
+    }
+    pen.setColor(Color.BLACK);cv.drawText("Material (unten nach oben)",36,y,pen);cv.drawText("Dicke (cm)",740,y,pen);cv.drawText("Volumen (m³)",950,y,pen);y+=25;
+    while(offset<layers.size()&&y<790){
+     AreaMeasurement.Layer layer=layers.get(offset);int end=pen.breakText(layer.material,true,680,null);cv.drawText(layer.material.substring(0,end),36,y,pen);cv.drawText(String.format(locale,"%.2f",layer.thickness*100),740,y,pen);cv.drawText(String.format(locale,"%.3f",area.layerVolume(offset)),950,y,pen);offset++;y+=22;
+    }
+    pdf.finishPage(page);first=false;
+   }while(offset<layers.size());
+  }
+  return next;
  }
  int appendSectionProfilesPdf(android.graphics.pdf.PdfDocument pdf,int next,RouteSketch route)throws Exception{
   org.json.JSONArray profiles=new PipeLayoutStore(getPreferences(0)).sections();
