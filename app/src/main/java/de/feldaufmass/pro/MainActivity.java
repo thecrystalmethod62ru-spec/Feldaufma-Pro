@@ -9379,7 +9379,11 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
         batch.put(index,java.util.Collections.singletonMap(targetSole.id,layers));
        }
        store.saveSoleFillLayers(batch,snapshot);
-       refresh.run();floating.run();route.invalidate();refreshMainQuantities();notice("Grabenverfüllung gespeichert.");
+       String saved=store.sectionSnapshot();
+       Runnable redraw=()->{refresh.run();floating.run();route.invalidate();refreshMainQuantities();};
+       redraw.run();
+       if(!snapshot.equals(saved))showSavedFillHistory(store,snapshot,saved,redraw);
+       else notice("Grabenverfüllung unverändert.");
       }catch(org.json.JSONException ex){throw new IllegalStateException("Schichtaufbau konnte nicht gespeichert werden",ex);}
      });
      if(preferredMaterial!=null)FillEditorDialog.showMaterial(this,initial,geometry,soleIndex,range[1]-range[0],preferredMaterial,saveLayers);
@@ -9399,6 +9403,25 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
      .setItems(choices,(dialog,index)->editSole.accept(index)).setNegativeButton("Abbrechen",null).show();
    }
   }catch(Exception ex){notice("Grabenverfüllung: "+ex.getMessage());}
+ }
+ void showSavedFillHistory(PipeLayoutStore store,String before,String after,Runnable redraw){
+  final Object project=activeProject;
+  final boolean[] applied={true};
+  android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
+   .setTitle("Grabenverfüllung gespeichert").setMessage("Alle ausgewählten Abschnitte wurden gemeinsam gespeichert.")
+   .setNegativeButton("Rückgängig",null).setPositiveButton("Fertig",null).create();
+  dialog.show();CadPanels.styleAlert(dialog);
+  dialog.getButton(-2).setOnClickListener(v->{
+   try{
+    if(!java.util.Objects.equals(project,activeProject)||!store.restoreSectionSnapshot(applied[0]?after:before,applied[0]?before:after)){
+     dialog.dismiss();notice("Profil wurde inzwischen geändert. Verlauf nicht angewendet.");return;
+    }
+    applied[0]=!applied[0];
+    dialog.setTitle(applied[0]?"Grabenverfüllung gespeichert":"Änderung rückgängig");
+    dialog.getButton(-2).setText(applied[0]?"Rückgängig":"Wiederholen");
+    redraw.run();
+   }catch(Exception ex){notice("Profilverlauf konnte nicht wiederhergestellt werden: "+ex.getMessage());}
+  });
  }
  void openFreeUtilityDrawing(RouteSketch route){
   if(route.hasUnresolvedStationedUtilities()){notice("Vorhandene Leitungen zuerst prüfen.");return;}
