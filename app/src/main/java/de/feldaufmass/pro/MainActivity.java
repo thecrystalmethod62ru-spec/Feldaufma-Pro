@@ -8631,6 +8631,25 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
       android.graphics.Path shape=new android.graphics.Path();int i=0;
       for(AreaMeasurement.Point pt:pts){float x=(float)(50+(pt.x-minX)*factor),py=(float)(390-(pt.y-minY)*factor);if(i++==0)shape.moveTo(x,py);else shape.lineTo(x,py);}
       shape.close();pen.setColor(0xffd9eeee);cv.drawPath(shape,pen);pen.setStyle(Paint.Style.STROKE);pen.setColor(0xff176c70);cv.drawPath(shape,pen);pen.setStyle(Paint.Style.FILL);
+      pen.setTextSize(10);
+      for(int k=0;k<pts.size();k++){
+       AreaMeasurement.Point a=pts.get(k),b=pts.get((k+1)%pts.size());
+       float ax=(float)(50+(a.x-minX)*factor),ay=(float)(390-(a.y-minY)*factor);
+       float bx=(float)(50+(b.x-minX)*factor),by=(float)(390-(b.y-minY)*factor);
+       cv.drawCircle(ax,ay,2.5f,pen);
+       cv.drawText("P"+(k+1),ax+4,ay-5,pen);
+       String length=String.format(locale,"%.2f m",Math.hypot(b.x-a.x,b.y-a.y));
+       float mx=(ax+bx)/2,my=(ay+by)/2;
+       cv.save();cv.translate(mx,my);
+       double angle=Math.toDegrees(Math.atan2(by-ay,bx-ax));
+       if(angle>90)angle-=180;if(angle<-90)angle+=180;
+       cv.rotate((float)angle);
+       float tw=pen.measureText(length);
+       pen.setColor(Color.WHITE);cv.drawRect(-tw/2-2,-12,tw/2+2,0,pen);
+       pen.setColor(0xff176c70);cv.drawText(length,-tw/2,-2,pen);cv.restore();
+      }
+      pen.setTextSize(14);
+
      }
      double scale=Math.max(area.getExcavationDepth(),area.totalThickness());
      if(scale>0&&Double.isFinite(scale)){
