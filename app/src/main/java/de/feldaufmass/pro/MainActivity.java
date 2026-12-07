@@ -1087,7 +1087,8 @@ public class MainActivity extends Activity {
    for(int i=0;i<incoming.length();i++){
     JSONObject l=incoming.getJSONObject(i);
     String id=l.optString("soleId","");
-    if(!stacks.containsKey(id)){
+    if(!id.isEmpty()&&!stacks.containsKey(id))throw new IllegalArgumentException("AR-Verfüllschicht: unbekannte Grabensohle "+id);
+    if(id.isEmpty()){
      id="";
      for(int j=0;j<geometry.soles.size();j++){
       SteppedTrenchGeometry.Sole sole=geometry.soles.get(j);
@@ -7481,7 +7482,8 @@ public class MainActivity extends Activity {
    java.util.Map<String,java.util.List<FillLayerOrder.Layer>> stacks=new java.util.LinkedHashMap<>();
    for(SteppedTrenchGeometry.Sole sole:geometry.soles)stacks.put(sole.id,FillSectionCodec.readSole(row,sole.id));
    FillMaterialQuantities.Result q=FillMaterialQuantities.calculate(geometry,stacks,to-from);
-   FillNetQuantities.Result net=FillNetQuantities.calculateStationed(geometry,stacks,PipeLayoutStore.decode(row.getJSONArray("pipes").toString()),from,to,utilities);
+   JSONArray pipes=row.has("pipes")&&!row.isNull("pipes")?row.getJSONArray("pipes"):new JSONArray();
+   FillNetQuantities.Result net=FillNetQuantities.calculateStationed(geometry,stacks,PipeLayoutStore.decode(pipes.toString()),from,to,utilities);
    unresolved+=net.unresolved.size();
    for(java.util.Map.Entry<String,Double> e:net.total.entrySet())netTotal.merge(e.getKey(),e.getValue(),Double::sum);
    configured=true;unassigned+=q.unassignedVolume;
