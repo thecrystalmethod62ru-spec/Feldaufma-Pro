@@ -395,17 +395,22 @@ public class MainActivity extends Activity {
    for(java.util.Map.Entry<String,Double> item:materials.entrySet())body.addView(sheetText(String.format(locale,"%s · %.3f m³",item.getKey(),item.getValue()),14,false));
    body.addView(sheetText("Einzelflächen",16,true));
    for(AreaMeasurement area:valid)body.addView(sheetText(String.format(locale,"%s · %.2f m² · %.2f m³ Aushub",area.name,area.area(),area.excavationVolume()),14,false));
-   // Conservative geometric review: overlapping bounding boxes are candidates, not proven overlaps.
+   // Bounding boxes prefilter polygon intersection checks.
    java.util.List<String> candidates=new java.util.ArrayList<>();
    for(int i=0;i<valid.size();i++)for(int j=i+1;j<valid.size();j++){
     AreaMeasurement a=valid.get(i),b=valid.get(j);
     double[] x=areaBounds(a),y=areaBounds(b);
-    if(Math.min(x[2],y[2])-Math.max(x[0],y[0])>1e-9&&Math.min(x[3],y[3])-Math.max(x[1],y[1])>1e-9)candidates.add(a.name+" / "+b.name);
+    if(Math.min(x[2],y[2])-Math.max(x[0],y[0])>1e-9&&Math.min(x[3],y[3])-Math.max(x[1],y[1])>1e-9){
+     try{
+      double overlap=AreaOverlap.squareMetres(a,b);
+      if(overlap>0.0001)candidates.add(String.format(locale,"%s / %s · ca. %.4f m²",a.name,b.name,overlap));
+     }catch(RuntimeException ex){candidates.add(a.name+" / "+b.name+" · Prüfung nicht möglich");}
+    }
    }
    if(!candidates.isEmpty()){
     TextView warning=sheetText("Mögliche Überschneidungen · vor Abrechnung prüfen",14,true);warning.setTextColor(0xffffb267);body.addView(warning);
     for(String pair:candidates)body.addView(sheetText(pair,12,false));
-    body.addView(sheetText("Prüfung der Umgrenzungsrechtecke; auch getrennte Polygone können gemeldet werden. Keine automatische Mengenkorrektur.",12,false));
+    body.addView(sheetText("Polygonprüfung mit näherungsweiser Flächenberechnung. Keine automatische Mengenkorrektur.",12,false));
    }
    ScrollView scroll=new ScrollView(this);scroll.addView(body);android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Mengen · Flächenaufmaß").setView(scroll).setPositiveButton("Schließen",null).create();dialog.show();CadPanels.styleAlert(dialog);
   }catch(Exception ex){notice("Flächenmengen konnten nicht geladen werden.");}
