@@ -83,6 +83,7 @@ final class FillEditorDialog {
   final Map<String,TextView> autoValues=new LinkedHashMap<>();
   final LinearLayout body,list;final TextView summary;final ScrollView scroll;
   AlertDialog dialog;
+  String editingLayer;
   StackEditor(Context c,List<FillLayerOrder.Layer> initial,double d,String preferred,Save save){
    context=c;depth=d;this.save=save;this.preferred=preferred;rows.addAll(initial);
    body=new LinearLayout(c);body.setOrientation(1);body.setBackgroundColor(Color.BLACK);body.setPadding(dp(16),dp(10),dp(16),dp(10));
@@ -119,14 +120,25 @@ final class FillEditorDialog {
     summary.setTextColor(0xff28d5c7);summary.setText("Grabentiefe: "+cm(depth)+" cm  ·  Rest: "+cm(Math.max(0,depth-used))+" cm");
    }catch(IllegalArgumentException ex){summary.setTextColor(0xffff8a80);summary.setText("Schichtdicken prüfen · Grabentiefe "+cm(depth)+" cm");}
   }
+  void recordThickness(String id){
+   try{
+    List<FillLayerOrder.Layer> next=read();
+    boolean changed=false;
+    for(int i=0;i<rows.size();i++)if(Math.abs(rows.get(i).thickness-next.get(i).thickness)>1e-9&&!rows.get(i).automatic){changed=true;break;}
+    if(!changed)return;
+    if(!id.equals(editingLayer)){checkpoint();editingLayer=id;}
+    rows.clear();rows.addAll(next);updateHistory();
+   }catch(IllegalArgumentException ignored){/* Incomplete input remains editable. */}
+  }
   void updateHistory(){back.setEnabled(!undo.isEmpty());forward.setEnabled(!redo.isEmpty());}
-  void checkpoint(){undo.push(new ArrayList<>(rows));if(undo.size()>50)undo.removeLast();redo.clear();updateHistory();}
+  void checkpoint(){editingLayer=null;undo.push(new ArrayList<>(rows));if(undo.size()>50)undo.removeLast();redo.clear();updateHistory();}
   void restore(ArrayDeque<List<FillLayerOrder.Layer>> source,ArrayDeque<List<FillLayerOrder.Layer>> target){
-   if(source.isEmpty()||!capture())return;
+   if(source.isEmpty())return;
+   capture();editingLayer=null;
    target.push(new ArrayList<>(rows));rows.clear();rows.addAll(source.pop());rebuild();updateHistory();
   }
   void rebuild(){
-   list.removeAllViews();inputs.clear();autoValues.clear();
+   editingLayer=null;list.removeAllViews();inputs.clear();autoValues.clear();
    for(int i=rows.size()-1;i>=0;i--){
     final int index=i;FillLayerOrder.Layer layer=rows.get(i);
     LinearLayout row=new LinearLayout(context);row.setGravity(android.view.Gravity.CENTER_VERTICAL);row.setPadding(0,dp(5),0,dp(5));
@@ -138,7 +150,8 @@ final class FillEditorDialog {
     else{
      EditText input=new EditText(context);input.setSingleLine(true);input.setTextSize(13);input.setTextColor(Color.WHITE);input.setInputType(8194);input.setText(cm(layer.thickness));input.setSelectAllOnFocus(true);
      row.addView(input,new LinearLayout.LayoutParams(dp(82),-2));inputs.put(layer.id,input);
-     input.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){preview();}public void afterTextChanged(android.text.Editable e){}});
+     input.setOnFocusChangeListener((v,focused)->{if(!focused&&layer.id.equals(editingLayer))editingLayer=null;});
+     input.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){recordThickness(layer.id);preview();}public void afterTextChanged(android.text.Editable e){}});
     }
     Button more=new Button(context);CadPanels.frameless(more);more.setText("⋮");more.setTextColor(0xff28d5c7);more.setContentDescription(layer.material+" bearbeiten");more.setMinWidth(0);more.setMinimumWidth(0);more.setPadding(0,0,0,0);more.setOnClickListener(v->options(index));row.addView(more,new LinearLayout.LayoutParams(dp(40),dp(40)));
     list.addView(row);ViewRule(list);
