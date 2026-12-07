@@ -433,7 +433,7 @@ public class MainActivity extends Activity {
     for(EditText[] pair:pointFields)preview.addPoint(Double.parseDouble(pair[0].getText().toString().trim().replace(',','.')),Double.parseDouble(pair[1].getText().toString().trim().replace(',','.')));
     for(EditText[] pair:layerFields)preview.addLayer(pair[0].getText().toString().trim(),Double.parseDouble(pair[1].getText().toString().trim().replace(',','.'))/100.0);
     if(!pointFields.isEmpty()&&!preview.isValidBoundary()){notice("Ungültige Flächengrenze.");return;}
-    showAreaProfilePreview(preview,layerFields,this);
+    showAreaProfilePreview(preview,layerFields,depth,this);
    }catch(Exception ex){notice("Bitte gültige Maße und Schichten eingeben.");}
   }};
   actionButtonSingle(form,"Querschnitt · Vorschau",previewAction);
@@ -461,7 +461,7 @@ public class MainActivity extends Activity {
   }));
   dialog.show();
  }
- void showAreaProfilePreview(AreaMeasurement area, java.util.ArrayList<EditText[]> layerFields, Runnable reopen){
+ void showAreaProfilePreview(AreaMeasurement area, java.util.ArrayList<EditText[]> layerFields, EditText depthField, Runnable reopen){
   LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(12),dp(16),dp(12));body.setBackgroundColor(Color.BLACK);
   java.util.Locale locale=java.util.Locale.GERMANY;
   body.addView(sheetText(String.format(locale,"Fläche: %.2f m² · Aushub: %.2f m³",area.area(),area.excavationVolume()),14,true));
@@ -497,9 +497,25 @@ public class MainActivity extends Activity {
     canvas.save();canvas.rotate(-90,dimX-dp(4),(ground+bottom)/2);paint.setTextAlign(Paint.Align.CENTER);canvas.drawText(String.format(locale,"%.1f cm",area.getExcavationDepth()*100),dimX-dp(4),(ground+bottom)/2,paint);paint.setTextAlign(Paint.Align.LEFT);canvas.restore();
    }
   };
+  final android.app.AlertDialog[] current={null};
+  Runnable editDepth=()->{
+   EditText input=new EditText(this);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);input.setText(Double.toString(area.getExcavationDepth()*100));input.selectAll();
+   android.app.AlertDialog edit=new android.app.AlertDialog.Builder(this).setTitle("Aushubtiefe (cm)").setView(input).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+   edit.setOnShowListener(w->edit.getButton(-1).setOnClickListener(btn->{
+    try{
+     double cm=Double.parseDouble(input.getText().toString().trim().replace(',','.'));
+     if(!Double.isFinite(cm)||cm<0)throw new IllegalArgumentException();
+     AreaMeasurement check=new AreaMeasurement();check.setExcavationDepth(cm/100.0);
+     depthField.setText(Double.toString(cm/100.0));
+     edit.dismiss();current[0].dismiss();reopen.run();
+    }catch(Exception ex){notice("Bitte eine gültige Aushubtiefe eingeben.");}
+   }));
+   edit.show();CadPanels.styleAlert(edit);
+  };
   drawing.setOnTouchListener((v,event)->{
    if(event.getAction()==android.view.MotionEvent.ACTION_DOWN)return true;
    if(event.getAction()!=android.view.MotionEvent.ACTION_UP)return true;
+   if(event.getX()>=drawing.getWidth()-dp(36)){editDepth.run();return true;}
    double scale=Math.max(area.getExcavationDepth(),area.totalThickness());
    float top=dp(12),bottom=drawing.getHeight()-dp(12);
    if(!Double.isFinite(scale)||scale<=0||bottom<=top||event.getX()<dp(12)||event.getX()>drawing.getWidth()-dp(96))return true;
@@ -514,7 +530,7 @@ public class MainActivity extends Activity {
    return true;
   });
   drawing.setContentDescription("Schematischer Schichtenquerschnitt mit Geländeoberkante");body.addView(drawing,new LinearLayout.LayoutParams(-1,dp(240)));
-  final android.app.AlertDialog[] current={null};
+  actionButtonSingle(body,"Aushubtiefe ändern",editDepth);
   int i=0;
   for(AreaMeasurement.Layer layer:area.getLayers()){
    TextView item=sheetText(String.format(locale,"%s · %.1f cm · %.2f m³",layer.material,layer.thickness*100,area.layerVolume(i)),14,false);
@@ -537,6 +553,7 @@ public class MainActivity extends Activity {
   }
   double diff=area.totalThickness()-area.getExcavationDepth();
   body.addView(sheetText(String.format(locale,"Schichtdicke gesamt: %.1f cm",area.totalThickness()*100),14,true));
+  if(Math.abs(diff)<=0.0001)body.addView(sheetText("Schichtenaufbau entspricht der Aushubtiefe.",12,false));
   if(Math.abs(diff)>0.0001)body.addView(sheetText(String.format(locale,diff>0?"Aufbau über GOK: %.1f cm":"Resttiefe bis GOK: %.1f cm",Math.abs(diff)*100),14,false));
   if(!area.isValidBoundary())body.addView(sheetText("Keine Flächengrenze definiert; Volumen noch nicht berechenbar.",12,false));
   ScrollView scroll=new ScrollView(this);scroll.addView(body);
