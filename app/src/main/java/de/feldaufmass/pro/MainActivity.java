@@ -533,11 +533,29 @@ public class MainActivity extends Activity {
   TextView info=sheetText("",14,true);body.addView(info);
   body.addView(sheetText("Punkte ziehen · X/Y in Projektkoordinaten · Übernehmen speichert nur den Entwurf",12,false));
   final java.util.List<AreaMeasurement.Point> original=new java.util.ArrayList<>(draft.getBoundary());
+  final java.util.ArrayDeque<java.util.List<AreaMeasurement.Point>> undo=new java.util.ArrayDeque<>(),redo=new java.util.ArrayDeque<>();
+  final Button[] historyButtons=new Button[2];
+  final Runnable updateHistory=()->{if(historyButtons[0]!=null)historyButtons[0].setEnabled(!undo.isEmpty());if(historyButtons[1]!=null)historyButtons[1].setEnabled(!redo.isEmpty());};
   class BoundaryView extends View{
    final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
    double cx,cy,spanX,spanY,scale;
    int selected=-1,mode=0;
    AreaMeasurement.Point dragStart;
+   java.util.List<AreaMeasurement.Point> dragBefore;
+   java.util.List<AreaMeasurement.Point> snapshot(){return new java.util.ArrayList<>(draft.getBoundary());}
+   boolean same(java.util.List<AreaMeasurement.Point> a,java.util.List<AreaMeasurement.Point> b){
+    if(a.size()!=b.size())return false;
+    for(int i=0;i<a.size();i++)if(a.get(i).x!=b.get(i).x||a.get(i).y!=b.get(i).y)return false;
+    return true;
+   }
+   void push(java.util.ArrayDeque<java.util.List<AreaMeasurement.Point>> stack,java.util.List<AreaMeasurement.Point> state){stack.addLast(state);if(stack.size()>50)stack.removeFirst();}
+   void record(java.util.List<AreaMeasurement.Point> before){if(before!=null&&!same(before,snapshot())){push(undo,before);redo.clear();}updateHistory.run();}
+   void restore(java.util.List<AreaMeasurement.Point> state){while(!draft.getBoundary().isEmpty())draft.removePoint(draft.getBoundary().size()-1);for(AreaMeasurement.Point pt:state)draft.addPoint(pt.x,pt.y);selected=-1;dragBefore=null;fit();update();}
+   void historyMove(boolean backward){
+    java.util.ArrayDeque<java.util.List<AreaMeasurement.Point>> source=backward?undo:redo,target=backward?redo:undo;
+    if(source.isEmpty())return;
+    push(target,snapshot());restore(source.removeLast());updateHistory.run();
+   }
    float dragTouchX,dragTouchY;
    BoundaryView(){super(MainActivity.this);setContentDescription("Flächengrenze mit verschiebbaren Punkten");fit();}
    void fit(){
@@ -580,7 +598,7 @@ public class MainActivity extends Activity {
        AreaMeasurement.Point a=pts.get(edge),b=pts.get((edge+1)%pts.size());
        double nx=a.x+(b.x-a.x)*bestT,ny=a.y+(b.y-a.y)*bestT;
        if(Math.hypot(nx-a.x,ny-a.y)<.001||Math.hypot(nx-b.x,ny-b.y)<.001){notice("Punkt liegt zu nah an einer Ecke.");return true;}
-       draft.insertPoint(edge+1,nx,ny);update();return true;
+       java.util.List<AreaMeasurement.Point> before=snapshot();draft.insertPoint(edge+1,nx,ny);record(before);update();return true;
       }
       selected=-1;double best=dp(28);int i=0;
       for(AreaMeasurement.Point pt:draft.getBoundary()){double distance=Math.hypot(x-sx(pt.x),y-sy(pt.y));if(distance<best){best=distance;selected=i;}i++;}
@@ -588,20 +606,20 @@ public class MainActivity extends Activity {
       if(mode==2){
        if(draft.getBoundary().size()<=3){notice("Mindestens drei Grenzpunkte erforderlich.");selected=-1;return true;}
        int index=selected;AreaMeasurement.Point old=draft.getBoundary().get(index);
-       draft.removePoint(index);
+       java.util.List<AreaMeasurement.Point> before=snapshot();draft.removePoint(index);
        if(!draft.isValidBoundary()){draft.insertPoint(index,old.x,old.y);notice("Löschen würde eine ungültige Grenze erzeugen.");}
-       selected=-1;update();return true;
+       record(before);selected=-1;update();return true;
       }
-      dragStart=draft.getBoundary().get(selected);dragTouchX=x;dragTouchY=y;getParent().requestDisallowInterceptTouchEvent(true);invalidate();return true;
+      dragBefore=snapshot();dragStart=draft.getBoundary().get(selected);dragTouchX=x;dragTouchY=y;getParent().requestDisallowInterceptTouchEvent(true);invalidate();return true;
      case MotionEvent.ACTION_MOVE:
       if(selected<0||scale<=0)return false;
       double nx=dragStart.x+(x-dragTouchX)/scale,ny=dragStart.y-(y-dragTouchY)/scale;
       if(Double.isFinite(nx)&&Double.isFinite(ny)){draft.setPoint(selected,nx,ny);update();}return true;
      case MotionEvent.ACTION_CANCEL:
       if(selected>=0&&dragStart!=null)draft.setPoint(selected,dragStart.x,dragStart.y);
-      selected=-1;getParent().requestDisallowInterceptTouchEvent(false);update();return true;
+      dragBefore=null;selected=-1;getParent().requestDisallowInterceptTouchEvent(false);update();return true;
      case MotionEvent.ACTION_UP:
-      selected=-1;getParent().requestDisallowInterceptTouchEvent(false);update();performClick();return true;
+      record(dragBefore);dragBefore=null;selected=-1;getParent().requestDisallowInterceptTouchEvent(false);update();performClick();return true;
      default:return true;
     }
    }
@@ -615,7 +633,10 @@ public class MainActivity extends Activity {
    modes.addView(button,new LinearLayout.LayoutParams(0,-2,1));button.setOnClickListener(v->{view.mode=mode;view.selected=-1;for(int k=0;k<3;k++)modeButtons[k].setEnabled(k!=mode);view.invalidate();});
   }modeButtons[0].setEnabled(false);
   actionButtonSingle(body,"Ansicht einpassen",()->view.fit());
-  actionButtonSingle(body,"Grenze zurücksetzen",()->{while(!draft.getBoundary().isEmpty())draft.removePoint(draft.getBoundary().size()-1);for(AreaMeasurement.Point pt:original)draft.addPoint(pt.x,pt.y);view.fit();view.update();});
+  LinearLayout historyRow=new LinearLayout(this);body.addView(historyRow);
+  for(int j=0;j<2;j++){final boolean backward=j==0;Button button=new Button(this);button.setText(backward?"Rückgängig":"Wiederholen");button.setAllCaps(false);historyButtons[j]=button;historyRow.addView(button,new LinearLayout.LayoutParams(0,-2,1));button.setOnClickListener(v->view.historyMove(backward));}
+  updateHistory.run();
+  actionButtonSingle(body,"Grenze zurücksetzen",()->{java.util.List<AreaMeasurement.Point> before=view.snapshot();view.restore(original);view.record(before);});
   android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Flächengrenze bearbeiten").setView(body).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
   dialog.setOnShowListener(v->dialog.getButton(-1).setOnClickListener(btn->{
    if(!draft.isValidBoundary()){notice("Bitte eine gültige Flächengrenze herstellen.");return;}
