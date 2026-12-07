@@ -77,6 +77,8 @@ final class FillEditorDialog {
  private static final class StackEditor {
   final Context context;final double depth;final Save save;final String preferred;
   final List<FillLayerOrder.Layer> rows=new ArrayList<>();
+  final ArrayDeque<List<FillLayerOrder.Layer>> undo=new ArrayDeque<>(),redo=new ArrayDeque<>();
+  final Button back,forward;
   final Map<String,EditText> inputs=new LinkedHashMap<>();
   final Map<String,TextView> autoValues=new LinkedHashMap<>();
   final LinearLayout body,list;final TextView summary;final ScrollView scroll;
@@ -85,6 +87,11 @@ final class FillEditorDialog {
    context=c;depth=d;this.save=save;this.preferred=preferred;rows.addAll(initial);
    body=new LinearLayout(c);body.setOrientation(1);body.setBackgroundColor(Color.BLACK);body.setPadding(dp(16),dp(10),dp(16),dp(10));
    summary=text("",13,0xff28d5c7);body.addView(summary);
+   LinearLayout history=new LinearLayout(c);body.addView(history);
+   back=new Button(c);forward=new Button(c);CadPanels.frameless(back);CadPanels.frameless(forward);
+   back.setText("↶");forward.setText("↷");back.setContentDescription("Schichtänderung rückgängig");forward.setContentDescription("Schichtänderung wiederholen");
+   history.addView(back,new LinearLayout.LayoutParams(0,-2,1));history.addView(forward,new LinearLayout.LayoutParams(0,-2,1));
+   back.setOnClickListener(v->restore(undo,redo));forward.setOnClickListener(v->restore(redo,undo));updateHistory();
    list=new LinearLayout(c);list.setOrientation(1);body.addView(list);
    Button add=new Button(c);add.setAllCaps(false);add.setText("+ Schicht hinzufügen");CadPanels.frameless(add);add.setTextColor(0xff28d5c7);add.setOnClickListener(v->addMaterial());body.addView(add);
    scroll=new ScrollView(c);
@@ -112,6 +119,12 @@ final class FillEditorDialog {
     summary.setTextColor(0xff28d5c7);summary.setText("Grabentiefe: "+cm(depth)+" cm  ·  Rest: "+cm(Math.max(0,depth-used))+" cm");
    }catch(IllegalArgumentException ex){summary.setTextColor(0xffff8a80);summary.setText("Schichtdicken prüfen · Grabentiefe "+cm(depth)+" cm");}
   }
+  void updateHistory(){back.setEnabled(!undo.isEmpty());forward.setEnabled(!redo.isEmpty());}
+  void checkpoint(){undo.push(new ArrayList<>(rows));if(undo.size()>50)undo.removeLast();redo.clear();updateHistory();}
+  void restore(ArrayDeque<List<FillLayerOrder.Layer>> source,ArrayDeque<List<FillLayerOrder.Layer>> target){
+   if(source.isEmpty()||!capture())return;
+   target.push(new ArrayList<>(rows));rows.clear();rows.addAll(source.pop());rebuild();updateHistory();
+  }
   void rebuild(){
    list.removeAllViews();inputs.clear();autoValues.clear();
    for(int i=rows.size()-1;i>=0;i--){
@@ -138,13 +151,13 @@ final class FillEditorDialog {
    FillLayerOrder.Layer l=rows.get(index);List<String> labels=new ArrayList<>();List<Runnable> actions=new ArrayList<>();
    if(index+1<rows.size()){labels.add("Nach oben verschieben");actions.add(()->move(index,index+1));}
    if(index>0){labels.add("Nach unten verschieben");actions.add(()->move(index,index-1));}
-   labels.add("Material ändern");actions.add(()->chooseMaterial(name->{rows.set(index,new FillLayerOrder.Layer("sandCoverAuto".equals(l.id)&&!name.equals(l.material)?java.util.UUID.randomUUID().toString():l.id,name,l.thickness,l.automatic));rebuild();}));
-   if(l.automatic){labels.add("Feste Schichtdicke");actions.add(()->{try{double h=FillLayerOrder.resolve(rows,depth).get(index).thickness;rows.set(index,new FillLayerOrder.Layer(l.id,l.material,h,false));rebuild();}catch(IllegalArgumentException ex){preview();}});}
-   else if(!"sandCoverAuto".equals(l.id)&&rows.stream().noneMatch(x->x.automatic)){labels.add("Resthöhe automatisch");actions.add(()->{rows.set(index,new FillLayerOrder.Layer(l.id,l.material,0,true));rebuild();});}
-   labels.add("Schicht entfernen");actions.add(()->{rows.remove(index);rebuild();});
+   labels.add("Material ändern");actions.add(()->chooseMaterial(name->{checkpoint();rows.set(index,new FillLayerOrder.Layer("sandCoverAuto".equals(l.id)&&!name.equals(l.material)?java.util.UUID.randomUUID().toString():l.id,name,l.thickness,l.automatic));rebuild();}));
+   if(l.automatic){labels.add("Feste Schichtdicke");actions.add(()->{try{double h=FillLayerOrder.resolve(rows,depth).get(index).thickness;checkpoint();rows.set(index,new FillLayerOrder.Layer(l.id,l.material,h,false));rebuild();}catch(IllegalArgumentException ex){preview();}});}
+   else if(!"sandCoverAuto".equals(l.id)&&rows.stream().noneMatch(x->x.automatic)){labels.add("Resthöhe automatisch");actions.add(()->{checkpoint();rows.set(index,new FillLayerOrder.Layer(l.id,l.material,0,true));rebuild();});}
+   labels.add("Schicht entfernen");actions.add(()->{checkpoint();rows.remove(index);rebuild();});
    CadPanels.choose(body,l.material,labels.toArray(new String[0]),false,false,n->actions.get(n).run());
   }
-  void move(int from,int to){List<FillLayerOrder.Layer> next=FillLayerOrder.move(rows,from,to);rows.clear();rows.addAll(next);rebuild();}
+  void move(int from,int to){checkpoint();List<FillLayerOrder.Layer> next=FillLayerOrder.move(rows,from,to);rows.clear();rows.addAll(next);rebuild();}
   void chooseMaterial(java.util.function.Consumer<String> accept){
    String[] names={"Sand","Sandbettung","Sandabdeckung","Kies","Schotter","Verfüllboden","Flüssigboden","Recyclingmaterial","Frostschutzmaterial","Asphalt","Pflaster","Mutterboden","Frostschutzschicht (FSS)","Schottertragschicht (STS)","Eigenes Material"};
    CadPanels.choose(body,"Material auswählen",names,false,true,i->{
@@ -164,7 +177,7 @@ final class FillEditorDialog {
      if(!Double.isFinite(h)||h<=0)throw new IllegalArgumentException();
      FillLayerOrder.Layer layer=new FillLayerOrder.Layer(java.util.UUID.randomUUID().toString(),name,h,false);
      int at=rows.size();for(int i=rows.size()-1;i>=0;i--)if(rows.get(i).automatic){at=i;break;}
-     rows.add(at,layer);rebuild();add.dismiss();
+     checkpoint();rows.add(at,layer);rebuild();add.dismiss();
     }catch(IllegalArgumentException ex){field.setError("Gültige Schichtdicke eingeben");}});
    });
   }
