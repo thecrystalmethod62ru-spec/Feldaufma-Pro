@@ -583,6 +583,26 @@ public class MainActivity extends Activity {
    float sx(double x){return (float)(getWidth()/2.0+(x-cx)*scale);}
    float sy(double y){return (float)(getHeight()/2.0-(y-cy)*scale);}
    void update(){info.setText(draft.isValidBoundary()?String.format(java.util.Locale.GERMANY,"Fläche: %.2f m² · Umfang: %.2f m",draft.area(),draft.perimeter()):"Ungültige Grenze · Überschneidung oder zu kurze Kante");invalidate();}
+   void editEdgeLength(int index){
+    int end=(index+1)%draft.getBoundary().size();
+    AreaMeasurement.Point a=draft.getBoundary().get(index),b=draft.getBoundary().get(end);
+    double length=Math.hypot(b.x-a.x,b.y-a.y);
+    if(length<.001||!Double.isFinite(length)){notice("Ungültige Kante.");return;}
+    LinearLayout fields=new LinearLayout(MainActivity.this);fields.setOrientation(LinearLayout.VERTICAL);fields.setPadding(dp(16),dp(8),dp(16),dp(8));
+    fields.addView(sheetText("P"+(index+1)+" bleibt fest. P"+(end+1)+" wird entlang der Kante verschoben. Angrenzende Kanten können sich ändern.",14,false));
+    EditText input=new EditText(MainActivity.this);input.setHint("Länge (m)");input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);input.setText(Double.toString(length));fields.addView(input);
+    android.app.AlertDialog edit=new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Kantenlänge · P"+(index+1)+" – P"+(end+1)).setView(fields).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+    edit.setOnShowListener(v->edit.getButton(-1).setOnClickListener(btn->{
+     try{
+      double value=Double.parseDouble(input.getText().toString().trim().replace(',','.'));
+      if(!Double.isFinite(value)||value<.001)throw new IllegalArgumentException();
+      double nx=a.x+(b.x-a.x)/length*value,ny=a.y+(b.y-a.y)/length*value;
+      java.util.List<AreaMeasurement.Point> before=snapshot();draft.setPoint(end,nx,ny);
+      if(!draft.isValidBoundary()){draft.setPoint(end,b.x,b.y);notice("Länge ergibt eine ungültige Flächengrenze.");return;}
+      record(before);update();edit.dismiss();
+     }catch(Exception ex){notice("Bitte eine gültige positive Länge eingeben.");}
+    }));edit.show();CadPanels.styleAlert(edit);
+   }
    void editCoordinates(int index){
     AreaMeasurement.Point old=draft.getBoundary().get(index);
     LinearLayout fields=new LinearLayout(MainActivity.this);fields.setOrientation(LinearLayout.VERTICAL);fields.setPadding(dp(16),dp(8),dp(16),dp(8));
@@ -649,7 +669,7 @@ public class MainActivity extends Activity {
     if(mode!=0&&action!=MotionEvent.ACTION_DOWN){if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)getParent().requestDisallowInterceptTouchEvent(false);return true;}
     switch(event.getActionMasked()){
      case MotionEvent.ACTION_DOWN:
-      if(mode==1){
+      if(mode==1||mode==5){
        int edge=-1;double bestEdge=dp(24),bestT=0;
        java.util.List<AreaMeasurement.Point> pts=draft.getBoundary();
        for(int j=0;j<pts.size();j++){
@@ -661,6 +681,7 @@ public class MainActivity extends Activity {
         if(dist<bestEdge&&t>0&&t<1){edge=j;bestEdge=dist;bestT=t;}
        }
        if(edge<0){notice("Bitte eine Kante antippen.");return true;}
+       if(mode==5){final int index=edge;post(()->editEdgeLength(index));return true;}
        AreaMeasurement.Point a=pts.get(edge),b=pts.get((edge+1)%pts.size());
        double nx=a.x+(b.x-a.x)*bestT,ny=a.y+(b.y-a.y)*bestT;
        if(Math.hypot(nx-a.x,ny-a.y)<.001||Math.hypot(nx-b.x,ny-b.y)<.001){notice("Punkt liegt zu nah an einer Ecke.");return true;}
@@ -694,18 +715,21 @@ public class MainActivity extends Activity {
   }
   BoundaryView view=new BoundaryView();body.addView(view,new LinearLayout.LayoutParams(-1,dp(300)));view.update();
   LinearLayout modes=new LinearLayout(this);body.addView(modes);
+  Button[] precisionButtons=new Button[2];
   String[] labels={"Ziehen","+ Punkt","− Punkt","Ansicht"};Button[] modeButtons=new Button[labels.length];
   for(int j=0;j<labels.length;j++){
    final int mode=j;Button button=new Button(this);button.setText(labels[j]);button.setAllCaps(false);modeButtons[j]=button;
-   modes.addView(button,new LinearLayout.LayoutParams(0,-2,1));button.setOnClickListener(v->{view.mode=mode;view.selected=-1;for(int k=0;k<modeButtons.length;k++)modeButtons[k].setEnabled(k!=mode);view.invalidate();});
+   modes.addView(button,new LinearLayout.LayoutParams(0,-2,1));button.setOnClickListener(v->{view.mode=mode;view.selected=-1;for(int k=0;k<modeButtons.length;k++)modeButtons[k].setEnabled(k!=mode);for(Button b:precisionButtons)if(b!=null)b.setEnabled(true);view.invalidate();});
   }modeButtons[0].setEnabled(false);
   LinearLayout precisionRow=new LinearLayout(this);body.addView(precisionRow);
   Button coords=new Button(this);coords.setText("X/Y bearbeiten");coords.setAllCaps(false);precisionRow.addView(coords,new LinearLayout.LayoutParams(0,-2,1));
   coords.setOnClickListener(v->{
-   view.mode=4;view.selected=-1;for(Button button:modeButtons)button.setEnabled(true);coords.setEnabled(false);notice("Grenzpunkt für Koordinateneingabe antippen.");view.invalidate();
+   view.mode=4;view.selected=-1;for(Button button:modeButtons)button.setEnabled(true);coords.setEnabled(false);if(precisionButtons[1]!=null)precisionButtons[1].setEnabled(true);notice("Grenzpunkt für Koordinateneingabe antippen.");view.invalidate();
   });
-  for(Button button:modeButtons)button.setOnTouchListener((v,event)->{if(event.getActionMasked()==MotionEvent.ACTION_UP)coords.setEnabled(true);return false;});
-  CheckBox lengths=new CheckBox(this);lengths.setText("Kantenlängen");lengths.setChecked(true);lengths.setTextColor(Color.WHITE);precisionRow.addView(lengths,new LinearLayout.LayoutParams(0,-2,1));lengths.setOnCheckedChangeListener((v,checked)->{view.showLengths=checked;view.invalidate();});
+  precisionButtons[0]=coords;
+  Button edgeLength=new Button(this);edgeLength.setText("Länge ändern");edgeLength.setAllCaps(false);precisionRow.addView(edgeLength,new LinearLayout.LayoutParams(0,-2,1));precisionButtons[1]=edgeLength;
+  edgeLength.setOnClickListener(v->{view.mode=5;view.selected=-1;for(Button button:modeButtons)button.setEnabled(true);coords.setEnabled(true);edgeLength.setEnabled(false);notice("Kante oder Maßzahl antippen.");view.invalidate();});
+  CheckBox lengths=new CheckBox(this);lengths.setText("Kantenlängen anzeigen");lengths.setChecked(true);lengths.setTextColor(Color.WHITE);body.addView(lengths,new LinearLayout.LayoutParams(-1,-2));lengths.setOnCheckedChangeListener((v,checked)->{view.showLengths=checked;view.invalidate();});
   actionButtonSingle(body,"Ansicht einpassen",()->view.fit());
   LinearLayout historyRow=new LinearLayout(this);body.addView(historyRow);
   for(int j=0;j<2;j++){final boolean backward=j==0;Button button=new Button(this);button.setText(backward?"Rückgängig":"Wiederholen");button.setAllCaps(false);historyButtons[j]=button;historyRow.addView(button,new LinearLayout.LayoutParams(0,-2,1));button.setOnClickListener(v->view.historyMove(backward));}
