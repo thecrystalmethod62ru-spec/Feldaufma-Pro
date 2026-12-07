@@ -8163,6 +8163,26 @@ public class MainActivity extends Activity {
   return String.format(java.util.Locale.GERMANY,"\n\nKabelsysteme · stationierte Profillängen\nSystemlänge: %.2f m\nGesamtkabellänge (3 Phasen): %.2f m",systemMetres,cableMetres)
    +(incomplete?"\nUnvollständige Kabelsysteme – Teilmenge.":"");
  }
+ String projectAreaQuantityReport() throws Exception{
+  java.util.List<AreaMeasurement> areas=new AreaMeasurementStore(projectStorage(activeProject)).load();
+  if(areas.isEmpty())return "";
+  java.util.Locale locale=java.util.Locale.GERMANY;
+  StringBuilder report=new StringBuilder("\n\nFlächenaufmaß · separate Bruttomengen");
+  java.util.Map<String,Double> materials=new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+  double surface=0,excavation=0;int invalid=0;
+  for(AreaMeasurement area:areas){
+   if(!area.isValidBoundary()){invalid++;continue;}
+   double size=area.area(),volume=area.excavationVolume();
+   surface+=size;excavation+=volume;
+   report.append(String.format(locale,"\n%s: %.2f m² · Tiefe %.2f m · Aushub %.2f m³",area.name,size,area.getExcavationDepth(),volume));
+   for(AreaMeasurement.Layer layer:area.getLayers())materials.merge(layer.material.trim(),size*layer.thickness,Double::sum);
+  }
+  report.append(String.format(locale,"\nSumme Flächen: %.2f m²\nSumme Aushub: %.2f m³",surface,excavation));
+  for(java.util.Map.Entry<String,Double> item:materials.entrySet())report.append(String.format(locale,"\n%s: %.3f m³",item.getKey(),item.getValue()));
+  if(invalid>0)report.append("\nUngültige Flächen nicht berücksichtigt: ").append(invalid);
+  report.append("\nKeine Verrechnung mit Trassen oder überlappenden Flächen. Vor Abrechnung prüfen.");
+  return report.toString();
+ }
  void refreshMainQuantities(){
   if(result==null)return;
   String basic="Trassenmaße fehlen";
@@ -8189,6 +8209,8 @@ public class MainActivity extends Activity {
   try{basic+=ArUtilityQuantities.report(new ArDraftStore(this,activeProject).load());}catch(Exception ex){basic+="\nAR-Leitungsmengen nicht verfügbar – Entwurf prüfen.";}
   try{basic+=cableSystemQuantityReport(new PipeLayoutStore(getPreferences(0)).sections(),l);}catch(Exception ex){basic+="\nKabelsystemmengen nicht verfügbar – Abschnittsprofile prüfen.";}
   basic+=arArchivedTrenchReport();
+  try{basic+=projectAreaQuantityReport();}catch(Exception ex){basic+="\nFlächenmengen nicht verfügbar – Flächenaufmaß prüfen.";}
+
   result.setText(basic+routeLengthWarning(measured)+(overlap.isEmpty()?"":"\n"+overlap));
   if(shoringQuantities!=null)shoringQuantities.setText(shoringReport());
  }
