@@ -536,7 +536,7 @@ public class MainActivity extends Activity {
   class BoundaryView extends View{
    final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
    double cx,cy,spanX,spanY,scale;
-   int selected=-1;
+   int selected=-1,mode=0;
    AreaMeasurement.Point dragStart;
    float dragTouchX,dragTouchY;
    BoundaryView(){super(MainActivity.this);setContentDescription("Flächengrenze mit verschiebbaren Punkten");fit();}
@@ -562,11 +562,37 @@ public class MainActivity extends Activity {
    }
    @Override public boolean onTouchEvent(MotionEvent event){
     float x=event.getX(),y=event.getY();
+    if(mode!=0&&event.getActionMasked()!=MotionEvent.ACTION_DOWN)return true;
     switch(event.getActionMasked()){
      case MotionEvent.ACTION_DOWN:
+      if(mode==1){
+       int edge=-1;double bestEdge=dp(24),bestT=0;
+       java.util.List<AreaMeasurement.Point> pts=draft.getBoundary();
+       for(int j=0;j<pts.size();j++){
+        AreaMeasurement.Point a=pts.get(j),b=pts.get((j+1)%pts.size());
+        double ax=sx(a.x),ay=sy(a.y),dx=sx(b.x)-ax,dy=sy(b.y)-ay,len=dx*dx+dy*dy;
+        if(len<=0)continue;
+        double t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/len));
+        double dist=Math.hypot(x-ax-t*dx,y-ay-t*dy);
+        if(dist<bestEdge&&t>0&&t<1){edge=j;bestEdge=dist;bestT=t;}
+       }
+       if(edge<0){notice("Bitte eine Kante antippen.");return true;}
+       AreaMeasurement.Point a=pts.get(edge),b=pts.get((edge+1)%pts.size());
+       double nx=a.x+(b.x-a.x)*bestT,ny=a.y+(b.y-a.y)*bestT;
+       if(Math.hypot(nx-a.x,ny-a.y)<.001||Math.hypot(nx-b.x,ny-b.y)<.001){notice("Punkt liegt zu nah an einer Ecke.");return true;}
+       draft.insertPoint(edge+1,nx,ny);update();return true;
+      }
       selected=-1;double best=dp(28);int i=0;
       for(AreaMeasurement.Point pt:draft.getBoundary()){double distance=Math.hypot(x-sx(pt.x),y-sy(pt.y));if(distance<best){best=distance;selected=i;}i++;}
-      if(selected<0)return false;dragStart=draft.getBoundary().get(selected);dragTouchX=x;dragTouchY=y;getParent().requestDisallowInterceptTouchEvent(true);invalidate();return true;
+      if(selected<0)return false;
+      if(mode==2){
+       if(draft.getBoundary().size()<=3){notice("Mindestens drei Grenzpunkte erforderlich.");selected=-1;return true;}
+       int index=selected;AreaMeasurement.Point old=draft.getBoundary().get(index);
+       draft.removePoint(index);
+       if(!draft.isValidBoundary()){draft.insertPoint(index,old.x,old.y);notice("Löschen würde eine ungültige Grenze erzeugen.");}
+       selected=-1;update();return true;
+      }
+      dragStart=draft.getBoundary().get(selected);dragTouchX=x;dragTouchY=y;getParent().requestDisallowInterceptTouchEvent(true);invalidate();return true;
      case MotionEvent.ACTION_MOVE:
       if(selected<0||scale<=0)return false;
       double nx=dragStart.x+(x-dragTouchX)/scale,ny=dragStart.y-(y-dragTouchY)/scale;
@@ -582,8 +608,14 @@ public class MainActivity extends Activity {
    @Override public boolean performClick(){super.performClick();return true;}
   }
   BoundaryView view=new BoundaryView();body.addView(view,new LinearLayout.LayoutParams(-1,dp(300)));view.update();
+  LinearLayout modes=new LinearLayout(this);body.addView(modes);
+  String[] labels={"Ziehen","+ Punkt","− Punkt"};Button[] modeButtons=new Button[3];
+  for(int j=0;j<3;j++){
+   final int mode=j;Button button=new Button(this);button.setText(labels[j]);button.setAllCaps(false);modeButtons[j]=button;
+   modes.addView(button,new LinearLayout.LayoutParams(0,-2,1));button.setOnClickListener(v->{view.mode=mode;view.selected=-1;for(int k=0;k<3;k++)modeButtons[k].setEnabled(k!=mode);view.invalidate();});
+  }modeButtons[0].setEnabled(false);
   actionButtonSingle(body,"Ansicht einpassen",()->view.fit());
-  actionButtonSingle(body,"Grenze zurücksetzen",()->{for(int i=0;i<original.size();i++){AreaMeasurement.Point pt=original.get(i);draft.setPoint(i,pt.x,pt.y);}view.fit();view.update();});
+  actionButtonSingle(body,"Grenze zurücksetzen",()->{while(!draft.getBoundary().isEmpty())draft.removePoint(draft.getBoundary().size()-1);for(AreaMeasurement.Point pt:original)draft.addPoint(pt.x,pt.y);view.fit();view.update();});
   android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Flächengrenze bearbeiten").setView(body).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
   dialog.setOnShowListener(v->dialog.getButton(-1).setOnClickListener(btn->{
    if(!draft.isValidBoundary()){notice("Bitte eine gültige Flächengrenze herstellen.");return;}
@@ -8291,7 +8323,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    notice("PDF gespeichert.");
   }catch(Exception e){notice("PDF konnte nicht gespeichert werden.");}finally{pdf.close();}
  }
- int appendAreaProfilesPdf(android.graphics.pdf.PdfDocument pdf,int next,PdfScope scope){
+ int appendAreaProfilesPdf(android.graphics.pdf.PdfDocument pdf,int next,PdfScope scope) throws org.json.JSONException{
   java.util.Locale locale=java.util.Locale.GERMANY;
   for(AreaMeasurement area:new AreaMeasurementStore(projectStorage(activeProject)).load()){
    int offset=0;boolean first=true;
