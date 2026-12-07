@@ -414,6 +414,17 @@ public class MainActivity extends Activity {
    }));
    rectangle.show();CadPanels.styleAlert(rectangle);
   });
+  actionButtonSingle(form,"Grenzpunkte grafisch bearbeiten",()->{
+   try{
+    AreaMeasurement draft=new AreaMeasurement();
+    for(EditText[] pair:pointFields)draft.addPoint(Double.parseDouble(pair[0].getText().toString().trim().replace(',','.')),Double.parseDouble(pair[1].getText().toString().trim().replace(',','.')));
+    if(!draft.isValidBoundary()){notice("Zuerst mindestens drei gültige Grenzpunkte anlegen.");return;}
+    editAreaBoundaryGraphic(draft,points->{
+     pointFields.clear();pointRows.removeAllViews();
+     for(AreaMeasurement.Point pt:points)addPointRow.accept(Double.toString(pt.x),Double.toString(pt.y));
+    });
+   }catch(Exception ex){notice("Bitte gültige Grenzpunkte eingeben.");}
+  });
   form.addView(sheetText("Schichtenaufbau",16,true));
   form.addView(sheetText("Reihenfolge: von unten nach oben. ↕ zum Verschieben.",12,false));
   LinearLayout layerRows=new LinearLayout(this);layerRows.setOrientation(LinearLayout.VERTICAL);form.addView(layerRows);
@@ -516,6 +527,67 @@ public class MainActivity extends Activity {
    }catch(Exception e){notice("Bitte gültige Angaben eingeben.");}
   }));
   dialog.show();
+ }
+ void editAreaBoundaryGraphic(AreaMeasurement draft,java.util.function.Consumer<java.util.List<AreaMeasurement.Point>> apply){
+  LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(12),dp(8),dp(12),dp(8));body.setBackgroundColor(Color.BLACK);
+  TextView info=sheetText("",14,true);body.addView(info);
+  body.addView(sheetText("Punkte ziehen · X/Y in Projektkoordinaten · Übernehmen speichert nur den Entwurf",12,false));
+  final java.util.List<AreaMeasurement.Point> original=new java.util.ArrayList<>(draft.getBoundary());
+  class BoundaryView extends View{
+   final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+   double cx,cy,spanX,spanY,scale;
+   int selected=-1;
+   AreaMeasurement.Point dragStart;
+   BoundaryView(){super(MainActivity.this);setContentDescription("Flächengrenze mit verschiebbaren Punkten");fit();}
+   void fit(){
+    double minX=Double.POSITIVE_INFINITY,maxX=Double.NEGATIVE_INFINITY,minY=minX,maxY=maxX;
+    for(AreaMeasurement.Point pt:draft.getBoundary()){minX=Math.min(minX,pt.x);maxX=Math.max(maxX,pt.x);minY=Math.min(minY,pt.y);maxY=Math.max(maxY,pt.y);}
+    cx=minX+(maxX-minX)/2;cy=minY+(maxY-minY)/2;spanX=Math.max(.1,maxX-minX);spanY=Math.max(.1,maxY-minY);resize();invalidate();
+   }
+   void resize(){scale=Math.min(Math.max(1,getWidth()-dp(64))/spanX,Math.max(1,getHeight()-dp(64))/spanY);}
+   @Override protected void onSizeChanged(int w,int h,int ow,int oh){resize();}
+   float sx(double x){return (float)(getWidth()/2.0+(x-cx)*scale);}
+   float sy(double y){return (float)(getHeight()/2.0-(y-cy)*scale);}
+   void update(){info.setText(draft.isValidBoundary()?String.format(java.util.Locale.GERMANY,"Fläche: %.2f m² · Umfang: %.2f m",draft.area(),draft.perimeter()):"Ungültige Grenze · Überschneidung oder zu kurze Kante");invalidate();}
+   @Override protected void onDraw(Canvas canvas){
+    super.onDraw(canvas);
+    boolean valid=draft.isValidBoundary();int color=valid?0xff26d9d0:0xffff7777;
+    Path polygon=new Path();int i=0;
+    for(AreaMeasurement.Point pt:draft.getBoundary()){if(i++==0)polygon.moveTo(sx(pt.x),sy(pt.y));else polygon.lineTo(sx(pt.x),sy(pt.y));}polygon.close();
+    pen.setStyle(Paint.Style.FILL);pen.setColor(valid?0x3326d9d0:0x33ff7777);canvas.drawPath(polygon,pen);
+    pen.setStyle(Paint.Style.STROKE);pen.setColor(color);pen.setStrokeWidth(dp(2));canvas.drawPath(polygon,pen);
+    pen.setStyle(Paint.Style.FILL);pen.setTextSize(dp(12));i=0;
+    for(AreaMeasurement.Point pt:draft.getBoundary()){float x=sx(pt.x),y=sy(pt.y);pen.setColor(i==selected?Color.WHITE:color);canvas.drawCircle(x,y,dp(6),pen);canvas.drawText(Integer.toString(++i),x+dp(9),y-dp(8),pen);}
+   }
+   @Override public boolean onTouchEvent(MotionEvent event){
+    float x=event.getX(),y=event.getY();
+    switch(event.getActionMasked()){
+     case MotionEvent.ACTION_DOWN:
+      selected=-1;double best=dp(28);int i=0;
+      for(AreaMeasurement.Point pt:draft.getBoundary()){double distance=Math.hypot(x-sx(pt.x),y-sy(pt.y));if(distance<best){best=distance;selected=i;}i++;}
+      if(selected<0)return false;dragStart=draft.getBoundary().get(selected);getParent().requestDisallowInterceptTouchEvent(true);invalidate();return true;
+     case MotionEvent.ACTION_MOVE:
+      if(selected<0||scale<=0)return false;
+      double nx=cx+(x-getWidth()/2.0)/scale,ny=cy-(y-getHeight()/2.0)/scale;
+      if(Double.isFinite(nx)&&Double.isFinite(ny)){draft.setPoint(selected,nx,ny);update();}return true;
+     case MotionEvent.ACTION_CANCEL:
+      if(selected>=0&&dragStart!=null)draft.setPoint(selected,dragStart.x,dragStart.y);
+      selected=-1;getParent().requestDisallowInterceptTouchEvent(false);update();return true;
+     case MotionEvent.ACTION_UP:
+      selected=-1;getParent().requestDisallowInterceptTouchEvent(false);update();performClick();return true;
+     default:return true;
+    }
+   }
+   @Override public boolean performClick(){super.performClick();return true;}
+  }
+  BoundaryView view=new BoundaryView();body.addView(view,new LinearLayout.LayoutParams(-1,dp(300)));view.update();
+  actionButtonSingle(body,"Ansicht einpassen",()->view.fit());
+  actionButtonSingle(body,"Grenze zurücksetzen",()->{for(int i=0;i<original.size();i++){AreaMeasurement.Point pt=original.get(i);draft.setPoint(i,pt.x,pt.y);}view.fit();view.update();});
+  android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Flächengrenze bearbeiten").setView(body).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+  dialog.setOnShowListener(v->dialog.getButton(-1).setOnClickListener(btn->{
+   if(!draft.isValidBoundary()){notice("Bitte eine gültige Flächengrenze herstellen.");return;}
+   apply.accept(new java.util.ArrayList<>(draft.getBoundary()));dialog.dismiss();
+  }));dialog.show();CadPanels.styleAlert(dialog);
  }
  void showAreaProfilePreview(AreaMeasurement area, java.util.ArrayList<EditText[]> layerFields, EditText depthField, Runnable reopen){
   LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(12),dp(16),dp(12));body.setBackgroundColor(Color.BLACK);
