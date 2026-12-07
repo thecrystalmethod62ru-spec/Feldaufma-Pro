@@ -369,9 +369,51 @@ public class MainActivity extends Activity {
     });
    }
    if(!areas.isEmpty())form.addView(sheetText("Fläche lange drücken: bearbeiten, als Vorlage kopieren oder löschen.",12,false));
+   if(!areas.isEmpty())actionButtonSingle(form,"Mengen · alle Flächen",()->showAreaQuantitySummary(project));
    actionButtonSingle(form,"+ Neue Fläche",()->{dialog.dismiss();editAreaMeasurement(project,store,areas,new AreaMeasurement());});
    dialog.show();
   }catch(Exception e){notice("Flächen konnten nicht geladen werden.");}
+ }
+ void showAreaQuantitySummary(String project){
+  if(!project.equals(activeProject)){notice("Projekt geändert.");return;}
+  try{
+   java.util.List<AreaMeasurement> areas=new AreaMeasurementStore(projectStorage(project)).load(),valid=new java.util.ArrayList<>();
+   java.util.Locale locale=java.util.Locale.GERMANY;
+   java.util.Map<String,Double> materials=new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+   double surface=0,excavation=0,perimeter=0;int omitted=0;
+   for(AreaMeasurement area:areas){
+    if(!area.isValidBoundary()){omitted++;continue;}
+    valid.add(area);double size=area.area();surface+=size;excavation+=size*area.getExcavationDepth();perimeter+=area.perimeter();
+    for(AreaMeasurement.Layer layer:area.getLayers())materials.merge(layer.material.trim(),size*layer.thickness,Double::sum);
+   }
+   LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(8),dp(16),dp(8));body.setBackgroundColor(Color.BLACK);
+   body.addView(sheetText("Bruttosummen · einzelne Flächen addiert, keine geometrische Vereinigung",12,false));
+   body.addView(sheetText(String.format(locale,"%d gültige Flächen · %.2f m²",valid.size(),surface),18,true));
+   body.addView(sheetText(String.format(locale,"Aushub: %.2f m³ · Einzelumfänge: %.2f m",excavation,perimeter),14,true));
+   if(omitted>0)body.addView(sheetText(omitted+" Flächen ohne gültige Grenze nicht berücksichtigt.",12,false));
+   body.addView(sheetText("Materialvolumen",16,true));
+   for(java.util.Map.Entry<String,Double> item:materials.entrySet())body.addView(sheetText(String.format(locale,"%s · %.3f m³",item.getKey(),item.getValue()),14,false));
+   body.addView(sheetText("Einzelflächen",16,true));
+   for(AreaMeasurement area:valid)body.addView(sheetText(String.format(locale,"%s · %.2f m² · %.2f m³ Aushub",area.name,area.area(),area.excavationVolume()),14,false));
+   // Conservative geometric review: overlapping bounding boxes are candidates, not proven overlaps.
+   java.util.List<String> candidates=new java.util.ArrayList<>();
+   for(int i=0;i<valid.size();i++)for(int j=i+1;j<valid.size();j++){
+    AreaMeasurement a=valid.get(i),b=valid.get(j);
+    double[] x=areaBounds(a),y=areaBounds(b);
+    if(Math.min(x[2],y[2])-Math.max(x[0],y[0])>1e-9&&Math.min(x[3],y[3])-Math.max(x[1],y[1])>1e-9)candidates.add(a.name+" / "+b.name);
+   }
+   if(!candidates.isEmpty()){
+    TextView warning=sheetText("Mögliche Überschneidungen · vor Abrechnung prüfen",14,true);warning.setTextColor(0xffffb267);body.addView(warning);
+    for(String pair:candidates)body.addView(sheetText(pair,12,false));
+    body.addView(sheetText("Prüfung der Umgrenzungsrechtecke; auch getrennte Polygone können gemeldet werden. Keine automatische Mengenkorrektur.",12,false));
+   }
+   ScrollView scroll=new ScrollView(this);scroll.addView(body);android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Mengen · Flächenaufmaß").setView(scroll).setPositiveButton("Schließen",null).create();dialog.show();CadPanels.styleAlert(dialog);
+  }catch(Exception ex){notice("Flächenmengen konnten nicht geladen werden.");}
+ }
+ double[] areaBounds(AreaMeasurement area){
+  double[] box={Double.POSITIVE_INFINITY,Double.POSITIVE_INFINITY,Double.NEGATIVE_INFINITY,Double.NEGATIVE_INFINITY};
+  for(AreaMeasurement.Point pt:area.getBoundary()){box[0]=Math.min(box[0],pt.x);box[1]=Math.min(box[1],pt.y);box[2]=Math.max(box[2],pt.x);box[3]=Math.max(box[3],pt.y);}
+  return box;
  }
  boolean sameAreaMeasurement(AreaMeasurement a,AreaMeasurement b){
   try{return a.toJson().toString().equals(b.toJson().toString());}catch(Exception ex){return false;}
