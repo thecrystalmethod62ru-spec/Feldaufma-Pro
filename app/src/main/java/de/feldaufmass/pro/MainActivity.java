@@ -465,7 +465,7 @@ public class MainActivity extends Activity {
   LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(12),dp(16),dp(12));body.setBackgroundColor(Color.BLACK);
   java.util.Locale locale=java.util.Locale.GERMANY;
   body.addView(sheetText(String.format(locale,"Fläche: %.2f m² · Aushub: %.2f m³",area.area(),area.excavationVolume()),14,true));
-  body.addView(sheetText("Schichten von unten nach oben · Dicke antippen",12,false));
+  body.addView(sheetText("Schichten von unten nach oben · Maße in cm · Schicht antippen",12,false));
   final int[] colors={0xffad9465,0xff677e83,0xff786e5e,0xff46515a,0xff82947a};
   final java.util.ArrayList<TextView> layerItems=new java.util.ArrayList<>();
   View drawing=new View(this){
@@ -474,7 +474,7 @@ public class MainActivity extends Activity {
     super.onDraw(canvas);
     double scale=Math.max(area.getExcavationDepth(),area.totalThickness());
     if(!Double.isFinite(scale)||scale<=0)return;
-    float left=dp(12),right=getWidth()-dp(48),top=dp(12),bottom=getHeight()-dp(12);
+    float left=dp(12),right=getWidth()-dp(96),top=dp(12),bottom=getHeight()-dp(12);
     if(right<=left||bottom<=top)return;
     double factor=(bottom-top)/scale;
     float y=bottom;int i=0;
@@ -482,11 +482,19 @@ public class MainActivity extends Activity {
      float next=(float)(y-layer.thickness*factor);
      paint.setStyle(Paint.Style.FILL);paint.setColor(colors[i++%colors.length]);canvas.drawRect(left,next,right,y,paint);
      paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1));paint.setColor(0xff171b1c);canvas.drawRect(left,next,right,y,paint);
+     if(y-next>=dp(16)){
+      paint.setColor(0xffd5e0e0);paint.setStrokeWidth(dp(1));
+      float x=right+dp(8);canvas.drawLine(x,next,x,y,paint);canvas.drawLine(x-dp(3),next,x+dp(3),next,paint);canvas.drawLine(x-dp(3),y,x+dp(3),y,paint);
+      paint.setStyle(Paint.Style.FILL);paint.setTextSize(dp(10));canvas.drawText(String.format(locale,"%.1f",layer.thickness*100),x+dp(5),(next+y)/2+dp(3),paint);
+     }
      y=next;
     }
     float ground=(float)(bottom-area.getExcavationDepth()*factor);
     paint.setStyle(Paint.Style.STROKE);paint.setColor(0xff26d9d0);paint.setStrokeWidth(dp(2));canvas.drawLine(left,ground,right+dp(12),ground,paint);
-    paint.setStyle(Paint.Style.FILL);paint.setTextSize(dp(10));canvas.drawText("GOK",right+dp(14),ground+dp(4),paint);
+    paint.setStyle(Paint.Style.FILL);paint.setTextSize(dp(10));canvas.drawText("GOK",left,ground-dp(3),paint);
+    float dimX=getWidth()-dp(13);
+    paint.setColor(0xff26d9d0);paint.setStrokeWidth(dp(1));canvas.drawLine(dimX,ground,dimX,bottom,paint);canvas.drawLine(dimX-dp(4),ground,dimX+dp(4),ground,paint);canvas.drawLine(dimX-dp(4),bottom,dimX+dp(4),bottom,paint);
+    canvas.save();canvas.rotate(-90,dimX-dp(4),(ground+bottom)/2);paint.setTextAlign(Paint.Align.CENTER);canvas.drawText(String.format(locale,"%.1f cm",area.getExcavationDepth()*100),dimX-dp(4),(ground+bottom)/2,paint);paint.setTextAlign(Paint.Align.LEFT);canvas.restore();
    }
   };
   drawing.setOnTouchListener((v,event)->{
@@ -494,7 +502,7 @@ public class MainActivity extends Activity {
    if(event.getAction()!=android.view.MotionEvent.ACTION_UP)return true;
    double scale=Math.max(area.getExcavationDepth(),area.totalThickness());
    float top=dp(12),bottom=drawing.getHeight()-dp(12);
-   if(!Double.isFinite(scale)||scale<=0||bottom<=top||event.getX()<dp(12)||event.getX()>drawing.getWidth()-dp(48))return true;
+   if(!Double.isFinite(scale)||scale<=0||bottom<=top||event.getX()<dp(12)||event.getX()>drawing.getWidth()-dp(96))return true;
    double height=(bottom-event.getY())*scale/(bottom-top),sum=0;
    if(height<0)return true;
    int index=0;
@@ -505,7 +513,7 @@ public class MainActivity extends Activity {
    }
    return true;
   });
-  drawing.setContentDescription("Schematischer Schichtenquerschnitt mit Geländeoberkante");body.addView(drawing,new LinearLayout.LayoutParams(-1,dp(180)));
+  drawing.setContentDescription("Schematischer Schichtenquerschnitt mit Geländeoberkante");body.addView(drawing,new LinearLayout.LayoutParams(-1,dp(240)));
   final android.app.AlertDialog[] current={null};
   int i=0;
   for(AreaMeasurement.Layer layer:area.getLayers()){
