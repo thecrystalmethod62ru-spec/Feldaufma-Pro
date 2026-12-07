@@ -9384,7 +9384,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        redraw.run();
        if(!snapshot.equals(saved)){
         rememberSavedFillHistory(chosen,snapshot,saved);
-        showSavedFillHistory(store,snapshot,saved,redraw);
+        showSavedFillHistory(store,chosen,redraw);
        }
        else notice("Grabenverfüllung unverändert.");
       }catch(org.json.JSONException ex){throw new IllegalStateException("Schichtaufbau konnte nicht gespeichert werden",ex);}
@@ -9398,10 +9398,10 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    if(previousFill!=null&&preferredSole<0){
     String[] choices=new String[geometry.soles.size()+1];
     for(int j=0;j<geometry.soles.size();j++)choices[j]=String.format(java.util.Locale.GERMANY,"Sohle %d · %.2f m breit · %.2f m tief",j+1,geometry.soles.get(j).width,geometry.soles.get(j).depth);
-    choices[choices.length-1]="Letzte gespeicherte Änderung · Verlauf";
+    choices[choices.length-1]="Gespeicherte Änderungen · Verlauf";
     new android.app.AlertDialog.Builder(this).setTitle("Grabenverfüllung").setItems(choices,(dialog,index)->{
      if(index<geometry.soles.size())editSole.accept(index);
-     else showSavedFillHistory(store,previousFill.optString("before"),previousFill.optString("after"),()->{refresh.run();floating.run();route.invalidate();refreshMainQuantities();});
+     else showSavedFillHistory(store,chosen,()->{refresh.run();floating.run();route.invalidate();refreshMainQuantities();});
     }).setNegativeButton("Abbrechen",null).show();
    }
    else if(preferredSole>=0&&preferredSole<geometry.soles.size()){editSole.accept(preferredSole);}
@@ -9418,40 +9418,75 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   }catch(Exception ex){notice("Grabenverfüllung: "+ex.getMessage());}
  }
  String savedFillHistoryKey(int chosen){return chosen<0?"plannedFillHistoryV1":"sectionFillHistoryV1";}
- void rememberSavedFillHistory(int chosen,String before,String after)throws org.json.JSONException{
-  JSONObject entry=new JSONObject().put("project",String.valueOf(activeProject)).put("before",before).put("after",after);
-  if(!getPreferences(0).edit().putString(savedFillHistoryKey(chosen),entry.toString()).commit())notice("Schichtaufbau gespeichert; Verlauf konnte nicht gespeichert werden.");
- }
  JSONObject savedFillHistory(int chosen,String current){
   try{
    JSONObject entry=new JSONObject(getPreferences(0).getString(savedFillHistoryKey(chosen),"{}"));
    if(!String.valueOf(activeProject).equals(entry.optString("project")))return null;
-   return current.equals(entry.optString("before"))||current.equals(entry.optString("after"))?entry:null;
+   JSONArray states=entry.optJSONArray("states");
+   if(states==null){
+    if(!entry.has("before")||!entry.has("after"))return null;
+    states=new JSONArray().put(entry.getString("before")).put(entry.getString("after"));
+   }
+   int cursor=entry.optInt("cursor",states.length()-1);
+   if(cursor<0||cursor>=states.length())return null;
+   // Recover the old one-step format, or a history cursor after a failed preference write.
+   if(!current.equals(states.getString(cursor))){
+    int match=-1;
+    for(int i=0;i<states.length();i++)if(current.equals(states.getString(i))){if(match>=0)return null;match=i;}
+    if(match<0)return null;
+    cursor=match;
+   }
+   return new JSONObject().put("project",String.valueOf(activeProject)).put("states",states).put("cursor",cursor);
   }catch(Exception ex){return null;}
  }
- void showSavedFillHistory(PipeLayoutStore store,String before,String after,Runnable redraw){
+ boolean persistSavedFillHistory(int chosen,JSONObject entry){
+  return getPreferences(0).edit().putString(savedFillHistoryKey(chosen),entry.toString()).commit();
+ }
+ void rememberSavedFillHistory(int chosen,String before,String after)throws org.json.JSONException{
+  JSONObject old=savedFillHistory(chosen,before);
+  JSONArray states=new JSONArray();
+  if(old!=null){
+   JSONArray prior=old.getJSONArray("states");int cursor=old.getInt("cursor");
+   for(int i=Math.max(0,cursor-49);i<=cursor;i++)states.put(prior.getString(i));
+  }else states.put(before);
+  states.put(after);
+  JSONObject entry=new JSONObject().put("project",String.valueOf(activeProject)).put("states",states).put("cursor",states.length()-1);
+  if(!persistSavedFillHistory(chosen,entry))notice("Schichtaufbau gespeichert; Verlauf konnte nicht gespeichert werden.");
+ }
+ void showSavedFillHistory(PipeLayoutStore store,int chosen,Runnable redraw){
   final Object project=activeProject;
-  final boolean[] applied={true};
+  final JSONObject entry;
+  final JSONArray states;
+  final int[] cursor={0};
   try{
-   String current=store.sectionSnapshot();
-   if(!current.equals(before)&&!current.equals(after)){notice("Profil wurde inzwischen geändert.");return;}
-   applied[0]=current.equals(after);
+   entry=savedFillHistory(chosen,store.sectionSnapshot());
+   if(entry==null){notice("Profilverlauf nicht verfügbar.");return;}
+   states=entry.getJSONArray("states");cursor[0]=entry.getInt("cursor");
   }catch(Exception ex){notice("Profilverlauf konnte nicht geladen werden.");return;}
   android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
-   .setTitle(applied[0]?"Grabenverfüllung gespeichert":"Änderung rückgängig").setMessage("Alle ausgewählten Abschnitte wurden gemeinsam gespeichert.")
-   .setNegativeButton(applied[0]?"Rückgängig":"Wiederholen",null).setPositiveButton("Fertig",null).create();
+   .setTitle("Grabenverfüllung · Verlauf").setMessage("")
+   .setNegativeButton("Rückgängig",null).setNeutralButton("Wiederholen",null).setPositiveButton("Fertig",null).create();
   dialog.show();CadPanels.styleAlert(dialog);
-  dialog.getButton(-2).setOnClickListener(v->{
+  Runnable update=()->{
+   dialog.setMessage("Änderung "+cursor[0]+" / "+(states.length()-1));
+   dialog.getButton(-2).setEnabled(cursor[0]>0);
+   dialog.getButton(-3).setEnabled(cursor[0]+1<states.length());
+  };
+  java.util.function.IntConsumer move=direction->{
+   int next=cursor[0]+direction;
+   if(next<0||next>=states.length())return;
    try{
-    if(!java.util.Objects.equals(project,activeProject)||!store.restoreSectionSnapshot(applied[0]?after:before,applied[0]?before:after)){
+    if(!java.util.Objects.equals(project,activeProject)||!store.restoreSectionSnapshot(states.getString(cursor[0]),states.getString(next))){
      dialog.dismiss();notice("Profil wurde inzwischen geändert. Verlauf nicht angewendet.");return;
     }
-    applied[0]=!applied[0];
-    dialog.setTitle(applied[0]?"Grabenverfüllung gespeichert":"Änderung rückgängig");
-    dialog.getButton(-2).setText(applied[0]?"Rückgängig":"Wiederholen");
-    redraw.run();
+    cursor[0]=next;entry.put("cursor",next);
+    if(!persistSavedFillHistory(chosen,entry))notice("Profil wiederhergestellt; Verlauf konnte nicht gespeichert werden.");
+    update.run();redraw.run();
    }catch(Exception ex){notice("Profilverlauf konnte nicht wiederhergestellt werden: "+ex.getMessage());}
-  });
+  };
+  dialog.getButton(-2).setOnClickListener(v->move.accept(-1));
+  dialog.getButton(-3).setOnClickListener(v->move.accept(1));
+  update.run();
  }
  void openFreeUtilityDrawing(RouteSketch route){
   if(route.hasUnresolvedStationedUtilities()){notice("Vorhandene Leitungen zuerst prüfen.");return;}
