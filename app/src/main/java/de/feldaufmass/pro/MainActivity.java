@@ -538,6 +538,7 @@ public class MainActivity extends Activity {
    double cx,cy,spanX,spanY,scale;
    int selected=-1;
    AreaMeasurement.Point dragStart;
+   float dragTouchX,dragTouchY;
    BoundaryView(){super(MainActivity.this);setContentDescription("Flächengrenze mit verschiebbaren Punkten");fit();}
    void fit(){
     double minX=Double.POSITIVE_INFINITY,maxX=Double.NEGATIVE_INFINITY,minY=minX,maxY=maxX;
@@ -565,10 +566,10 @@ public class MainActivity extends Activity {
      case MotionEvent.ACTION_DOWN:
       selected=-1;double best=dp(28);int i=0;
       for(AreaMeasurement.Point pt:draft.getBoundary()){double distance=Math.hypot(x-sx(pt.x),y-sy(pt.y));if(distance<best){best=distance;selected=i;}i++;}
-      if(selected<0)return false;dragStart=draft.getBoundary().get(selected);getParent().requestDisallowInterceptTouchEvent(true);invalidate();return true;
+      if(selected<0)return false;dragStart=draft.getBoundary().get(selected);dragTouchX=x;dragTouchY=y;getParent().requestDisallowInterceptTouchEvent(true);invalidate();return true;
      case MotionEvent.ACTION_MOVE:
       if(selected<0||scale<=0)return false;
-      double nx=cx+(x-getWidth()/2.0)/scale,ny=cy-(y-getHeight()/2.0)/scale;
+      double nx=dragStart.x+(x-dragTouchX)/scale,ny=dragStart.y-(y-dragTouchY)/scale;
       if(Double.isFinite(nx)&&Double.isFinite(ny)){draft.setPoint(selected,nx,ny);update();}return true;
      case MotionEvent.ACTION_CANCEL:
       if(selected>=0&&dragStart!=null)draft.setPoint(selected,dragStart.x,dragStart.y);
