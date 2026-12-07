@@ -467,6 +467,7 @@ public class MainActivity extends Activity {
   body.addView(sheetText(String.format(locale,"Fläche: %.2f m² · Aushub: %.2f m³",area.area(),area.excavationVolume()),14,true));
   body.addView(sheetText("Schichten von unten nach oben · Dicke antippen",12,false));
   final int[] colors={0xffad9465,0xff677e83,0xff786e5e,0xff46515a,0xff82947a};
+  final java.util.ArrayList<TextView> layerItems=new java.util.ArrayList<>();
   View drawing=new View(this){
    final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
    @Override protected void onDraw(Canvas canvas){
@@ -488,13 +489,29 @@ public class MainActivity extends Activity {
     paint.setStyle(Paint.Style.FILL);paint.setTextSize(dp(10));canvas.drawText("GOK",right+dp(14),ground+dp(4),paint);
    }
   };
+  drawing.setOnTouchListener((v,event)->{
+   if(event.getAction()==android.view.MotionEvent.ACTION_DOWN)return true;
+   if(event.getAction()!=android.view.MotionEvent.ACTION_UP)return true;
+   double scale=Math.max(area.getExcavationDepth(),area.totalThickness());
+   float top=dp(12),bottom=drawing.getHeight()-dp(12);
+   if(!Double.isFinite(scale)||scale<=0||bottom<=top||event.getX()<dp(12)||event.getX()>drawing.getWidth()-dp(48))return true;
+   double height=(bottom-event.getY())*scale/(bottom-top),sum=0;
+   if(height<0)return true;
+   int index=0;
+   for(AreaMeasurement.Layer layer:area.getLayers()){
+    sum+=layer.thickness;
+    if(height<=sum&&index<layerItems.size()){drawing.performClick();layerItems.get(index).performClick();break;}
+    index++;
+   }
+   return true;
+  });
   drawing.setContentDescription("Schematischer Schichtenquerschnitt mit Geländeoberkante");body.addView(drawing,new LinearLayout.LayoutParams(-1,dp(180)));
   final android.app.AlertDialog[] current={null};
   int i=0;
   for(AreaMeasurement.Layer layer:area.getLayers()){
    TextView item=sheetText(String.format(locale,"%s · %.1f cm · %.2f m³",layer.material,layer.thickness*100,area.layerVolume(i)),14,false);
    final int index=i;
-   item.setTextColor(colors[i++%colors.length]);body.addView(item);
+   item.setTextColor(colors[i++%colors.length]);body.addView(item);layerItems.add(item);
    item.setOnClickListener(v->{
     EditText input=new EditText(this);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);input.setText(Double.toString(layer.thickness*100));input.selectAll();
     android.app.AlertDialog edit=new android.app.AlertDialog.Builder(this).setTitle(layer.material+" · Dicke (cm)").setView(input).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
