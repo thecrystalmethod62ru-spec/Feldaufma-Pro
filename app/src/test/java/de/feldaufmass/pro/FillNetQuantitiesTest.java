@@ -147,4 +147,27 @@ public class FillNetQuantitiesTest {
   assertEquals(1,q.unresolved.size());
   assertEquals(20,q.total.get("Boden"),1e-9);
  }
+
+ @Test public void differentPavementStacksDoNotDoubleCountSharedMaterials(){
+  SteppedTrenchGeometry.Sole a=new SteppedTrenchGeometry.Sole(.4,1);
+  SteppedTrenchGeometry.Sole b=new SteppedTrenchGeometry.Sole(.6,1.2);
+  SteppedTrenchGeometry g=new SteppedTrenchGeometry(Arrays.asList(a,b),90,90);
+  Map<String,List<FillLayerOrder.Layer>> stacks=new LinkedHashMap<>();
+  stacks.put(a.id,Arrays.asList(new FillLayerOrder.Layer("sand","Sand",.3,false),
+   new FillLayerOrder.Layer("rest","Boden",0,true),new FillLayerOrder.Layer("base","Schotter",.15,false),
+   new FillLayerOrder.Layer("surface","Asphalt",.1,false)));
+  stacks.put(b.id,Arrays.asList(new FillLayerOrder.Layer("sand","Sand",.4,false),
+   new FillLayerOrder.Layer("rest","Boden",0,true),new FillLayerOrder.Layer("base","Schotter",.2,false),
+   new FillLayerOrder.Layer("surface","Pflaster",.08,false)));
+  FillMaterialQuantities.Result q=FillMaterialQuantities.calculate(g,stacks,10);
+  assertEquals(3.6,q.total.get("Sand"),1e-9);
+  assertEquals(4.92,q.total.get("Boden"),1e-9);
+  assertEquals(1.8,q.total.get("Schotter"),1e-9);
+  assertEquals(.4,q.total.get("Asphalt"),1e-9);
+  assertEquals(.48,q.total.get("Pflaster"),1e-9);
+  assertEquals(0,q.unassignedVolume,1e-9);
+  assertEquals(g.volume(10),q.total.values().stream().mapToDouble(Double::doubleValue).sum(),1e-9);
+  assertFalse(q.bySole.get(a.id).containsKey("Pflaster"));
+  assertFalse(q.bySole.get(b.id).containsKey("Asphalt"));
+ }
 }
