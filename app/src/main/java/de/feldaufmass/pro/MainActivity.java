@@ -1182,10 +1182,12 @@ public class MainActivity extends Activity {
    if(valid.isEmpty()){notice("Keine gültigen Flächengrenzen vorhanden.");return;}
    LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(12),dp(8),dp(12),dp(8));body.setBackgroundColor(Color.BLACK);
    body.addView(sheetText("Projektkoordinaten in Metern · ohne Lagebezug zur Trassenskizze",12,false));
+   final android.app.AlertDialog[] overview={null};
    View plan=new View(this){
     final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+    final java.util.List<android.graphics.Region> hits=new java.util.ArrayList<>();
     @Override protected void onDraw(Canvas canvas){
-     super.onDraw(canvas);
+     super.onDraw(canvas);hits.clear();
      double minX=Double.POSITIVE_INFINITY,minY=minX,maxX=Double.NEGATIVE_INFINITY,maxY=maxX;
      for(AreaMeasurement a:valid)for(AreaMeasurement.Point pt:a.getBoundary()){minX=Math.min(minX,pt.x);maxX=Math.max(maxX,pt.x);minY=Math.min(minY,pt.y);maxY=Math.max(maxY,pt.y);}
      double scale=Math.min(Math.max(1,getWidth()-dp(48))/Math.max(.001,maxX-minX),Math.max(1,getHeight()-dp(48))/Math.max(.001,maxY-minY));
@@ -1199,17 +1201,74 @@ public class MainActivity extends Activity {
        float x=(float)(getWidth()/2.0+(pt.x-cx)*scale),y=(float)(getHeight()/2.0-(pt.y-cy)*scale);
        if(j++==0){shape.moveTo(x,y);tx=x;ty=y;}else shape.lineTo(x,y);
       }
-      shape.close();pen.setStyle(Paint.Style.FILL);pen.setColor((color&0xffffff)|0x33000000);canvas.drawPath(shape,pen);
+      shape.close();android.graphics.Region hit=new android.graphics.Region();hit.setPath(shape,new android.graphics.Region(0,0,getWidth(),getHeight()));hits.add(hit);pen.setStyle(Paint.Style.FILL);pen.setColor((color&0xffffff)|0x33000000);canvas.drawPath(shape,pen);
       pen.setStyle(Paint.Style.STROKE);pen.setColor(color);pen.setStrokeWidth(dp(2));canvas.drawPath(shape,pen);
       pen.setStyle(Paint.Style.FILL);pen.setTextSize(dp(12));canvas.drawText(Integer.toString(++i),tx+dp(4),ty-dp(5),pen);
      }
     }
+    @Override public boolean onTouchEvent(MotionEvent event){
+     if(event.getActionMasked()==MotionEvent.ACTION_DOWN){downX=event.getX();downY=event.getY();return true;}
+     if(event.getActionMasked()==MotionEvent.ACTION_UP){
+      if(Math.hypot(event.getX()-downX,event.getY()-downY)>dp(12))return true;
+      java.util.List<AreaMeasurement> matches=new java.util.ArrayList<>();
+      for(int j=0;j<hits.size();j++)if(hits.get(j).contains((int)event.getX(),(int)event.getY()))matches.add(valid.get(j));
+      if(matches.size()==1)showAreaOverviewActions(project,matches.get(0),overview[0]);
+      else if(matches.size()>1){
+       String[] names=new String[matches.size()];for(int j=0;j<names.length;j++)names[j]=matches.get(j).name+" · "+String.format(java.util.Locale.GERMANY,"%.2f m²",matches.get(j).area());
+       new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Fläche auswählen").setItems(names,(d,w)->showAreaOverviewActions(project,matches.get(w),overview[0])).setNegativeButton("Abbrechen",null).show();
+      }
+      performClick();return true;
+     }return true;
+    }
+    float downX,downY;
+    @Override public boolean performClick(){super.performClick();return true;}
    };plan.setContentDescription("Maßstäbliche Übersicht aller gültigen Flächen");body.addView(plan,new LinearLayout.LayoutParams(-1,dp(280)));
-   int i=0;for(AreaMeasurement a:valid)body.addView(sheetText(String.format(java.util.Locale.GERMANY,"%d · %s · %.2f m²",++i,a.name,a.area()),14,false));
+   int i=0;for(AreaMeasurement a:valid){Button button=actionButtonSingle(body,String.format(java.util.Locale.GERMANY,"%d · %s · %.2f m²",++i,a.name,a.area()),()->showAreaOverviewActions(project,a,overview[0]));button.setAllCaps(false);}
    if(valid.size()!=areas.size())body.addView(sheetText("Flächen ohne gültige Grenze sind nicht dargestellt.",12,false));
    ScrollView scroll=new ScrollView(this);scroll.addView(body);
-   android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Flächenaufmaß · Lageübersicht").setView(scroll).setPositiveButton("Schließen",null).create();dialog.show();CadPanels.styleAlert(dialog);
+   android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Flächenaufmaß · Lageübersicht").setView(scroll).setPositiveButton("Schließen",null).create();overview[0]=dialog;dialog.show();CadPanels.styleAlert(dialog);
   }catch(Exception ex){notice("Flächenübersicht konnte nicht geladen werden.");}
+ }
+ void showAreaOverviewActions(String project,AreaMeasurement selected,android.app.AlertDialog overview){
+  if(!project.equals(activeProject)){notice("Projekt geändert.");return;}
+  try{
+   AreaMeasurementStore store=new AreaMeasurementStore(projectStorage(project));
+   java.util.List<AreaMeasurement> areas=store.load();
+   AreaMeasurement current=null;for(AreaMeasurement a:areas)if(a.id.equals(selected.id)){current=a;break;}
+   if(current==null||!sameAreaMeasurement(current,selected)){notice("Fläche wurde geändert. Lageübersicht erneut öffnen.");return;}
+   final AreaMeasurement area=current;
+   new android.app.AlertDialog.Builder(this).setTitle(area.name).setItems(new String[]{"Flächenprofil bearbeiten","Querschnitt ansehen","Mengen anzeigen"},(d,w)->{
+    if(!project.equals(activeProject)){notice("Projekt geändert.");return;}
+    if(w==0){if(overview!=null)overview.dismiss();editAreaMeasurement(project,store,areas,area);}
+    else if(w==1)showReadOnlyAreaSection(area);
+    else{
+     StringBuilder report=new StringBuilder(String.format(java.util.Locale.GERMANY,"Fläche: %.2f m²\nUmfang: %.2f m\nAushubtiefe: %.2f m\nAushub: %.2f m³\n",area.area(),area.perimeter(),area.getExcavationDepth(),area.excavationVolume()));
+     for(int i=0;i<area.getLayers().size();i++){AreaMeasurement.Layer layer=area.getLayers().get(i);report.append(String.format(java.util.Locale.GERMANY,"\n%s · %.1f cm: %.2f m³",layer.material,layer.thickness*100,area.layerVolume(i)));}
+     new android.app.AlertDialog.Builder(this).setTitle("Mengen · "+area.name).setMessage(report.toString()).setPositiveButton("Schließen",null).show();
+    }
+   }).setNegativeButton("Abbrechen",null).show();
+  }catch(Exception ex){notice("Fläche konnte nicht geladen werden.");}
+ }
+ void showReadOnlyAreaSection(AreaMeasurement area){
+  LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(8),dp(16),dp(8));body.setBackgroundColor(Color.BLACK);
+  body.addView(sheetText("Gespeicherter Schichtenaufbau · von unten nach oben",12,false));
+  int[] colors={0xffad9465,0xff677e83,0xff786e5e,0xff46515a,0xff82947a};
+  View drawing=new View(this){
+   final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+   @Override protected void onDraw(Canvas canvas){
+    double span=Math.max(area.totalThickness(),area.getExcavationDepth());if(span<=0||!Double.isFinite(span))return;
+    float bottom=getHeight()-dp(16),left=dp(12),right=getWidth()-dp(52);if(right<=left)return;
+    double factor=Math.max(1,bottom-dp(16))/span;float y=bottom;int i=0;
+    for(AreaMeasurement.Layer layer:area.getLayers()){
+     float top=(float)(y-layer.thickness*factor);pen.setStyle(Paint.Style.FILL);pen.setColor(colors[i++%colors.length]);canvas.drawRect(left,top,right,y,pen);
+     pen.setStyle(Paint.Style.STROKE);pen.setStrokeWidth(dp(1));pen.setColor(Color.BLACK);canvas.drawRect(left,top,right,y,pen);y=top;
+    }
+    float ground=(float)(bottom-area.getExcavationDepth()*factor);pen.setStyle(Paint.Style.STROKE);pen.setColor(0xff26d9d0);pen.setStrokeWidth(dp(2));canvas.drawLine(left,ground,right+dp(8),ground,pen);pen.setStyle(Paint.Style.FILL);pen.setTextSize(dp(11));canvas.drawText("GOK",right+dp(10),ground+dp(4),pen);
+   }
+  };body.addView(drawing,new LinearLayout.LayoutParams(-1,dp(180)));
+  int i=0;for(AreaMeasurement.Layer layer:area.getLayers()){TextView item=sheetText(String.format(java.util.Locale.GERMANY,"%s · %.1f cm",layer.material,layer.thickness*100),14,false);item.setTextColor(colors[i++%colors.length]);body.addView(item);}
+  body.addView(sheetText(String.format(java.util.Locale.GERMANY,"Aushubtiefe: %.1f cm · Aufbau: %.1f cm",area.getExcavationDepth()*100,area.totalThickness()*100),14,true));
+  ScrollView scroll=new ScrollView(this);scroll.addView(body);android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Querschnitt · "+area.name).setView(scroll).setPositiveButton("Schließen",null).create();dialog.show();CadPanels.styleAlert(dialog);
  }
  void showDrawingLayers(){showDrawingLayers(null);}
  void showDrawingLayers(RouteSketch editorRoute){
