@@ -148,12 +148,12 @@ public final class ArMeasureActivity extends Activity {
         FillFace(float[] points,int color,boolean surface,int texture){this.points=points;this.color=color;this.surface=surface;this.texture=texture;}
     }
     private static final class ProfileFill {
-        final double bottom,thickness,left,width;final String materialName;final boolean automatic;final int color,texture;final boolean surface;
+        final double bottom,thickness,left,width;final String materialName,soleId;final boolean automatic;final int color,texture;final boolean surface;
         ProfileFill(org.json.JSONObject item)throws org.json.JSONException{
             bottom=item.getDouble("bottom");thickness=item.getDouble("thickness");
             left=item.getDouble("left");width=item.getDouble("width");
             if(!Double.isFinite(bottom)||!Double.isFinite(thickness)||!Double.isFinite(left)||!Double.isFinite(width)||bottom<0||thickness<0||width<=0)throw new org.json.JSONException("Ungültige Verfüllschicht");
-            automatic=item.optBoolean("automatic",false);materialName=item.getString("material");String material=materialName.toLowerCase(java.util.Locale.ROOT);
+            soleId=item.optString("soleId","");automatic=item.optBoolean("automatic",false);materialName=item.getString("material");String material=materialName.toLowerCase(java.util.Locale.ROOT);
             texture=material.contains("pflasterbett")||material.contains("sand")?2:material.contains("pflaster")?1:material.contains("rasen")?3:material.contains("mutterboden")||material.contains("oberboden")||material.contains("boden")?2:material.contains("schotter")||material.contains("frostschutz")?4:0;
             surface=material.contains("asphalt")||material.contains("pflaster")||material.contains("mutterboden")||material.contains("oberboden")||material.contains("rasen")||material.contains("schotter")||material.contains("frostschutz")||material.contains("tragschicht");
             color=material.contains("asphalt")?0x45494b:material.contains("pflasterbett")?0xc6ac78:material.contains("pflaster")?0x858987:material.contains("rasen")?0x596b38:material.contains("mutterboden")||material.contains("oberboden")?0x62462c:material.contains("sand")?0xd8bb78:material.contains("schotter")?0x94999b:material.contains("frost")?0xa49b85:material.contains("beton")?0xaaaaaa:0x896342;
@@ -2301,7 +2301,7 @@ public final class ArMeasureActivity extends Activity {
         double width=sole.width,depth=sole.depth,left=geometry.soleStart(soleIndex)-geometry.bottomWidth()/2;
         java.util.List<ProfileFill> selected=new java.util.ArrayList<>(),otherLayers=new java.util.ArrayList<>();
         for(ProfileFill layer:existing){
-            if(Math.abs(layer.left-left)<1e-6&&Math.abs(layer.width-width)<1e-6)selected.add(layer);else otherLayers.add(layer);
+            if(!layer.soleId.isEmpty()?sole.id.equals(layer.soleId):Math.abs(layer.left-left)<1e-6&&Math.abs(layer.width-width)<1e-6)selected.add(layer);else otherLayers.add(layer);
         }
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
         java.util.ArrayList<String> materials=new java.util.ArrayList<>();
@@ -2338,7 +2338,11 @@ public final class ArMeasureActivity extends Activity {
         dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
             try{
                 org.json.JSONArray fill=new org.json.JSONArray();double bottom=geometry.maxDepth()-depth;
-                for(ProfileFill layer:otherLayers)fill.put(new org.json.JSONObject().put("material",layer.materialName).put("bottom",layer.bottom).put("thickness",layer.thickness).put("automatic",layer.automatic).put("left",layer.left).put("width",layer.width));
+                for(ProfileFill layer:otherLayers){
+                    org.json.JSONObject item=new org.json.JSONObject().put("material",layer.materialName).put("bottom",layer.bottom).put("thickness",layer.thickness).put("automatic",layer.automatic).put("left",layer.left).put("width",layer.width);
+                    if(!layer.soleId.isEmpty())item.put("soleId",layer.soleId);
+                    fill.put(item);
+                }
                 java.util.List<FillLayerOrder.Layer> input=new java.util.ArrayList<>();
                 for(int i=0;i<fields.size();i++){
                     boolean auto=automatic.get(i).isChecked();
