@@ -26,6 +26,8 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     private boolean restored=false;
     private boolean newRouteRequested=false;
     private volatile boolean draftDirty=false;
+    private java.util.ArrayList<float[]> pendingRoute;
+    private static final String DRAFT_KEY="opencv_route_draft_v1";
     private Object backCallback;
     private android.app.AlertDialog exitDialog;
     private boolean discardRecoveryConfirmed=false;
@@ -57,6 +59,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         java.util.ArrayList<float[]> saved=new java.util.ArrayList<>();
         for(float[] p:draftAnchorPose==null?controlDraft:anchorLocalDraft)saved.add(p.clone());
         int count=recovery.finishCapture(saved);
+        discardCheckpoint();
         controlProject=saved;
         if(draftAnchorPose!=null){anchorToMapOrigin=new double[3];anchorToMapRotation=new double[]{1,0,0,0,1,0,0,0,1};}
         newRouteRequested=false;draftDirty=false;
@@ -76,10 +79,8 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         }
     }
     private boolean canSaveRouteOnly(){return anchorToMapOrigin!=null&&anchorToMapRotation!=null&&draftAnchorPose!=null&&anchorLocalDraft.size()>=controlProject.size()&&anchorLocalDraft.size()==controlDraft.size();}
-    private boolean saveRouteOnly() throws Exception {
-        if(!canSaveRouteOnly()){report("Zuerst Referenz speichern oder Position wiederherstellen");return false;}
-        if(!draftDirty){report("Trasse ist bereits gespeichert");return true;}
-        if(controlDraft.size()<controlProject.size())throw new IllegalStateException("Ungültiger Trassenentwurf");
+    private java.util.ArrayList<float[]> buildRouteInMap() {
+        if(!canSaveRouteOnly())throw new IllegalStateException("Ungültiger Trassenentwurf");
         java.util.ArrayList<float[]> saved=new java.util.ArrayList<>();
         for(float[] p:controlProject)saved.add(p.clone());
         if(anchorLocalDraft.size()!=controlDraft.size())throw new IllegalStateException("Ungültige lokale Trasse");
@@ -92,8 +93,44 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
             }
             saved.add(q);
         }
+        return saved;
+    }
+    private void checkpointRoute() throws Exception {
+        java.util.ArrayList<float[]> points=buildRouteInMap();
+        org.json.JSONArray rows=new org.json.JSONArray();
+        for(float[] p:points){org.json.JSONArray row=new org.json.JSONArray();for(float v:p){if(!Float.isFinite(v))throw new java.io.IOException("Ungültiger Punkt");row.put((double)v);}rows.put(row);}
+        org.json.JSONObject data=new org.json.JSONObject();
+        data.put("reference",new LocalReferenceStore(this).fingerprint());data.put("points",rows);
+        if(!getPreferences(0).edit().putString(DRAFT_KEY,data.toString()).commit())throw new java.io.IOException("Entwurf konnte nicht gespeichert werden");
+        pendingRoute=points;
+    }
+    private void loadRouteCheckpoint() throws Exception {
+        pendingRoute=null;
+        String raw=getPreferences(0).getString(DRAFT_KEY,null);if(raw==null)return;
+        org.json.JSONObject data=new org.json.JSONObject(raw);
+        if(!new LocalReferenceStore(this).fingerprint().equals(data.getString("reference")))return;
+        org.json.JSONArray rows=data.getJSONArray("points");
+        if(rows.length()<=controlProject.size()||rows.length()>100)throw new java.io.IOException("Ungültiger Entwurf");
+        java.util.ArrayList<float[]> points=new java.util.ArrayList<>();
+        for(int i=0;i<rows.length();i++){
+            org.json.JSONArray row=rows.getJSONArray(i);if(row.length()!=3)throw new java.io.IOException("Ungültiger Punkt");
+            float[] p=new float[3];for(int j=0;j<3;j++){p[j]=(float)row.getDouble(j);if(!Float.isFinite(p[j]))throw new java.io.IOException("Ungültiger Punkt");}
+            if(i<controlProject.size()&&!java.util.Arrays.equals(p,controlProject.get(i)))throw new java.io.IOException("Entwurf passt nicht zur Trasse");
+            points.add(p);
+        }
+        pendingRoute=points;
+    }
+    private boolean discardCheckpoint(){
+        if(!getPreferences(0).edit().remove(DRAFT_KEY).commit()){report("Entwurf konnte nicht gelöscht werden");return false;}
+        pendingRoute=null;return true;
+    }
+    private boolean saveRouteOnly() throws Exception {
+        if(!canSaveRouteOnly()){report("Zuerst Referenz speichern oder Position wiederherstellen");return false;}
+        if(!draftDirty){report("Trasse ist bereits gespeichert");return true;}
+        java.util.ArrayList<float[]> saved=buildRouteInMap();
         LocalReferenceStore store=new LocalReferenceStore(this);
         try(LocalReferenceLandmarks map=store.load()){store.save(map,saved);}
+        discardCheckpoint();
         controlProject=saved;draftDirty=false;newRouteRequested=false;
         report("Trasse gespeichert · "+saved.size()+" Punkte · Referenz unverändert");
         return true;
@@ -213,7 +250,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         android.app.AlertDialog.Builder builder=new android.app.AlertDialog.Builder(this).setTitle("Ungespeicherte Testtrasse")
             .setMessage(canSave?"Neue Punkte zur gespeicherten Trasse hinzufügen? Die Referenz bleibt unverändert.":"Neue Punkte sind noch nicht gespeichert. Zum Speichern zuerst Referenz speichern wählen.")
             .setNegativeButton("Weiter messen",null)
-            .setNeutralButton("Verwerfen und verlassen",(d,w)->finish());
+            .setNeutralButton("Verwerfen und verlassen",(d,w)->{if(discardCheckpoint())finish();});
         if(canSave)builder.setPositiveButton("Speichern und verlassen",(d,w)->saveAndExit());
         exitDialog=builder.create();exitDialog.show();
     }
@@ -268,10 +305,11 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 java.util.ArrayList<float[]> saved=new LocalReferenceStore(this).readRoute();
                 if(saved!=null)controlProject=saved;
             }catch(java.io.IOException e){controlProject.clear();routeWarning="Referenzdatei beschädigt – neue Testtrasse erforderlich";}
+            if(draftAnchor==null){try{loadRouteCheckpoint();}catch(Exception e){routeWarning="Entwurf nicht lesbar – gespeicherte Referenz bleibt erhalten";}}
             if(session==null)session=LocalReferenceSession.open(this);
             session.resume();
             running=true;surface.onResume();
-            report(waitingForDraftTracking?"Entwurf vorhanden – warte auf lokales Tracking":routeWarning==null?"OpenCV Test · Cloud deaktiviert · Kamera bereit":routeWarning);
+            report(waitingForDraftTracking?"Entwurf vorhanden – warte auf lokales Tracking":pendingRoute!=null?"Entwurf gesichert – Position zum Fortsetzen wählen":routeWarning==null?"OpenCV Test · Cloud deaktiviert · Kamera bereit":routeWarning);
         }catch(Exception e){report("AR nicht verfügbar: "+e.getMessage());}
     }
     @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){
@@ -358,7 +396,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 }
                 report("P"+(index+1)+": Keine Oberfläche am Fadenkreuz – langsam bewegen");return;
             }
-            if((action==2||action==4)&&draftDirty&&!(action==2&&discardRecoveryConfirmed)){
+            if(((action==2||action==4)&&draftDirty&&!(action==2&&discardRecoveryConfirmed))||(action==4&&pendingRoute!=null)){
                 final int confirmedAction=action==2?10:11;
                 runOnUiThread(()->{if(!running||isFinishing())return;
                     new android.app.AlertDialog.Builder(this).setTitle("Ungespeicherte Testtrasse")
@@ -370,7 +408,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
             // Confirmation authorizes replacement, but keep the current draft if recovery fails.
             if(action==10)action=2;
             if(action==11)action=4;
-            if(action==4){clearDraftAnchor();restored=false;newRouteRequested=true;draftDirty=false;checkIndex=0;controlDraft.clear();controlWorld.clear();report("Neue Testtrasse – Punkte setzen; alte Referenz bleibt bis zum Speichern");return;}
+            if(action==4){if(!discardCheckpoint())return;clearDraftAnchor();restored=false;newRouteRequested=true;draftDirty=false;checkIndex=0;controlDraft.clear();controlWorld.clear();report("Neue Testtrasse – Punkte setzen; alte Referenz bleibt bis zum Speichern");return;}
             // A saved route must be restored into the current coordinate system first.
             // Explicitly starting a new test route is the only alternative.
             if((action==3||action==6||action==7||action==8||action==9)&&controlDraft.isEmpty()&&!controlProject.isEmpty()&&!newRouteRequested){
@@ -402,6 +440,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 if(controlDraft.isEmpty())setDraftAnchor(point);
                 anchorLocalDraft.add(draftAnchorPose.inverse().transformPoint(point));
                 restored=false;draftDirty=true;checkIndex=0;controlDraft.add(point);controlWorld=new java.util.ArrayList<>(controlDraft);
+                if(canSaveRouteOnly())try{checkpointRoute();}catch(Exception e){report("Punkt gesetzt · Entwurf nicht gesichert – Trasse speichern");return;}
                 report("Kontrollpunkt "+controlDraft.size()+" gesetzt"+(action==6?" · feste Höhe":action==7?" · manueller Abstand":source)+(canSaveRouteOnly()?" – Trasse speichern":" – Referenz speichern"));return;
             }
             if(recovery==null)recovery=new LocalReferenceRecovery(this);
@@ -422,6 +461,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 if(frame.getTimestamp()==lastRecoveryFrame || now-lastRecoveryAttempt<250){command.compareAndSet(0,2);return;}
                 lastRecoveryAttempt=now;
                 lastRecoveryFrame=frame.getTimestamp();attempts++;
+                java.util.List<float[]> routeToRecover=pendingRoute!=null&&!discardRecoveryConfirmed?pendingRoute:controlProject;
                 LocalReferenceRecovery.Estimate e=recovery.recover(frame);
                 if(e!=null){
                     // Compare the project-to-session transform, not the moving camera pose.
@@ -434,7 +474,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                     }
                     // Compare at the first saved point (or project origin) to avoid
                     // magnifying angular noise at a distant coordinate origin.
-                    float[] pivot=controlProject.isEmpty()?new float[3]:controlProject.get(0);
+                    float[] pivot=routeToRecover.isEmpty()?new float[3]:routeToRecover.get(0);
                     float[] local=new float[3];
                     for(int j=0;j<3;j++)for(int i=0;i<3;i++)local[j]+=r[i*3+j]*(pivot[i]-e.cameraPosition[i]);
                     float[] mapped=camera.transformPoint(local);
@@ -446,8 +486,8 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                     if(previousOffset!=null && previousRotation!=null){
                         // The same angular error can shift a distant endpoint much more than the pivot.
                         double maxShiftSquared=0;
-                        for(int k=-1;k<controlProject.size();k++){
-                            float[] point=k<0?pivot:controlProject.get(k);
+                        for(int k=-1;k<routeToRecover.size();k++){
+                            float[] point=k<0?pivot:routeToRecover.get(k);
                             double distanceSquared=0;
                             for(int j=0;j<3;j++){
                                 double delta=p[j]-previousOffset[j];
@@ -472,7 +512,9 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                     return;
                 }
                 java.util.ArrayList<float[]> recoveredWorld=new java.util.ArrayList<>();
-                for(float[] point:controlProject){float[] local=new float[3];for(int j=0;j<3;j++)for(int i=0;i<3;i++)local[j]+=e.cameraToProjectRotation[i*3+j]*(point[i]-e.cameraPosition[i]);recoveredWorld.add(frame.getCamera().getPose().transformPoint(local));}
+                for(float[] point:routeToRecover){float[] local=new float[3];for(int j=0;j<3;j++)for(int i=0;i<3;i++)local[j]+=e.cameraToProjectRotation[i*3+j]*(point[i]-e.cameraPosition[i]);recoveredWorld.add(frame.getCamera().getPose().transformPoint(local));}
+                boolean recoveredDraft=routeToRecover==pendingRoute;
+                if(discardRecoveryConfirmed&&!discardCheckpoint())return;
                 if(recoveredWorld.isEmpty())clearDraftAnchor();else{setDraftAnchor(recoveredWorld.get(0));linkAnchorToRecoveredMap(frame.getCamera().getPose(),e);}
                 controlWorld=recoveredWorld;
                 // Recovered points are now in this session's world coordinates.
@@ -482,10 +524,10 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                     controlDraft.add(point.clone());
                     anchorLocalDraft.add(draftAnchorPose.inverse().transformPoint(point));
                 }
-                restored=true;newRouteRequested=false;draftDirty=false;checkIndex=0;
+                restored=true;newRouteRequested=false;draftDirty=recoveredDraft;checkIndex=0;
                 resetRecovery();
                 report(String.format(java.util.Locale.GERMANY,
-                    "Position bestätigt: %.3f / %.3f / %.3f m · %d Treffer · %.2f px",
+                    (recoveredDraft?"Entwurf wiederhergestellt: ":"Position bestätigt: ")+"%.3f / %.3f / %.3f m · %d Treffer · %.2f px",
                     e.cameraPosition[0],e.cameraPosition[1],e.cameraPosition[2],e.inliers,e.rmsPixels));
             }
         }catch(com.google.ar.core.exceptions.NotYetAvailableException e){
