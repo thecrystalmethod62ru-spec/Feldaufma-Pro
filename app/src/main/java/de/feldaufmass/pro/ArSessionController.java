@@ -465,10 +465,15 @@ final class ArSessionController implements AutoCloseable {
     private long cloudHostGeneration;
     private String productionScanKey;
     private long productionScanStarted;
+    private CloudHostResult productionHostCallback;
+    private String productionHostedId;
+    private String productionHostFailure="";
+    String productionHostFailure(){return productionHostFailure;}
     boolean productionCloudScanning(){return productionScanKey!=null&&cloudHostFuture==null;}
     void cancelCloudHost(){
         cloudHostGeneration++;
         productionScanKey=null;productionScanStarted=0;probeViewDirections.clear();
+        productionHostCallback=null;productionHostedId=null;
         nextDiagnosticSample=0;
         diagnosticStart=0;
         diagnosticLastPose=null;
@@ -536,17 +541,70 @@ final class ArSessionController implements AutoCloseable {
             if(!scanCloudProbe())return false;
             // Keep the exact scanned anchor; compute its project pose immediately
             // before hosting, in the same frame as the canonical route coordinates.
-            final Anchor anchor=cloudHostingAnchor;
-            final Pose original=correction.inverse().compose(anchor.getPose());
-            final long generation=++cloudHostGeneration;
-            cloudHostFuture=session.hostCloudAnchorAsync(anchor,365,(id,state)->{
-                if(generation!=cloudHostGeneration)return;
-                cloudHostFuture=null;productionScanKey=null;productionScanStarted=0;
-                if(cloudHostingAnchor==anchor){anchor.detach();cloudHostingAnchor=null;}
-                callback.complete(id,original,state);
-            });
+            productionHostFailure="";
+            productionHostCallback=callback;
+            ++cloudHostGeneration;
+            cloudHostFuture=session.hostCloudAnchorAsync(cloudHostingAnchor,365,null);
             return true;
         }catch(RuntimeException e){cancelCloudHost();cloudHostDiagnostic="Cloud-Hosting: "+e.getClass().getSimpleName();android.util.Log.w("Feldaufmass","Cloud anchor hosting failed",e);return false;}
+    }
+    // Poll on the rendering thread. Verify the resolved anchor against the still
+    // tracked original before persisting a reference to a measured route.
+    boolean pollProductionHost(){
+        if(productionHostCallback==null)return false;
+        try{
+            if(cloudHostFuture!=null){
+                if(cloudHostFuture.getState()==FutureState.PENDING)return true;
+                if(cloudHostFuture.getState()!=FutureState.DONE){failProductionHost("Hosting abgebrochen");return false;}
+                Anchor.CloudAnchorState state=cloudHostFuture.getResultCloudAnchorState();
+                if(state!=Anchor.CloudAnchorState.SUCCESS){failProductionHost("Hosting: "+state);return false;}
+                productionHostedId=cloudHostFuture.getResultCloudAnchorId();
+                cloudHostFuture=null;
+                if(productionHostedId==null||productionHostedId.isEmpty()){failProductionHost("Cloud-ID fehlt");return false;}
+                ++cloudResolveGeneration;
+                cloudResolveFuture=session.resolveCloudAnchorAsync(productionHostedId,null);
+                return true;
+            }
+            if(cloudResolveFuture==null){failProductionHost("Kontrollsuche fehlt");return false;}
+            if(cloudResolveFuture.getState()==FutureState.PENDING)return true;
+            if(cloudResolveFuture.getState()!=FutureState.DONE){failProductionHost("Kontrollsuche abgebrochen");return false;}
+            Anchor.CloudAnchorState state=cloudResolveFuture.getResultCloudAnchorState();
+            Anchor resolved=state==Anchor.CloudAnchorState.SUCCESS?cloudResolveFuture.getResultAnchor():null;
+            cloudResolveFuture=null;
+            try{
+                if(resolved==null||resolved.getTrackingState()!=TrackingState.TRACKING||
+                    cloudHostingAnchor==null||cloudHostingAnchor.getTrackingState()!=TrackingState.TRACKING||!spatialReady()){
+                    failProductionHost("Cloud-Kontrolle: "+state+" / Tracking fehlt");return false;
+                }
+                Pose current=workspaceCorrection();
+                if(current==null){failProductionHost("Projektkoordinaten fehlen");return false;}
+                Pose local=cloudHostingAnchor.getPose(), remote=resolved.getPose();
+                Pose projectPose=current.inverse().compose(local);
+                Pose candidate=remote.compose(projectPose.inverse());
+                double max=0;
+                java.util.List<ArMeasure.Point> points=new java.util.ArrayList<>(measure.points());
+                points.addAll(measure.references());points.addAll(measure.helpers());points.addAll(measure.objects());points.addAll(measure.areaCorners);
+                for(ArMeasure.Point p:points){
+                    double error=distanceSquared(Pose.makeTranslation(current.transformPoint(new float[]{(float)p.x,(float)p.y,(float)p.z})),Pose.makeTranslation(candidate.transformPoint(new float[]{(float)p.x,(float)p.y,(float)p.z})));
+                    max=Math.max(max,Math.sqrt(error));
+                }
+                double angle=rotationDifference(local,remote);
+                if(max>.05||angle>Math.toRadians(3)){
+                    failProductionHost(String.format(java.util.Locale.GERMANY,"Cloud-Kontrolle abgelehnt: %.1f cm / %.1f°",max*100,Math.toDegrees(angle)));return false;
+                }
+                // Sample both poses together after hosting and verification. Use
+                // the resolved pose, not the pre-host snapshot, as the cloud frame.
+                Pose original=current.inverse().compose(remote);
+                CloudHostResult callback=productionHostCallback;
+                String id=productionHostedId;
+                cancelCloudHost();
+                callback.complete(id,original,Anchor.CloudAnchorState.SUCCESS);
+                return true;
+            }finally{if(resolved!=null)resolved.detach();}
+        }catch(RuntimeException e){failProductionHost("Cloud-Kontrolle: "+e.getClass().getSimpleName());return false;}
+    }
+    private void failProductionHost(String reason){
+        cancelCloudProbe();productionHostFailure=reason;
     }
     // Explicit isolated probe: no project anchor, no measurement modification.
     boolean cloudOperationPending(){return cloudHostingAnchor!=null||cloudHostFuture!=null||cloudResolveFuture!=null;}

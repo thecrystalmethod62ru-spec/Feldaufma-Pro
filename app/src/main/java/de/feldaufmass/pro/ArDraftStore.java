@@ -71,7 +71,7 @@ final class ArDraftStore {
         JSONObject reference=new JSONObject(raw);
         return reference.getLong("expiresAt")>System.currentTimeMillis()?reference:null;
     }
-    boolean clearCloudReference(){return preferences.edit().remove(CLOUD_KEY).commit();}
+    boolean clearCloudReference(){return preferences.edit().remove(CLOUD_KEY).remove(POINT_CLOUD_KEY).commit();}
     boolean matchesDraft(ArMeasure measure) throws org.json.JSONException {
         String raw=preferences.getString(KEY,null);
         return raw!=null&&sameJson(new JSONObject(raw),measure.draft());
@@ -256,7 +256,7 @@ final class ArDraftStore {
         return editor.commit();
     }
     boolean clear(){
-        SharedPreferences.Editor editor=preferences.edit().remove(KEY).remove(CLOUD_KEY).remove("arTrenchSectionsV1").remove("arControlHistoryV1").remove(COVER_KEY);
+        SharedPreferences.Editor editor=preferences.edit().remove(KEY).remove(CLOUD_KEY).remove(POINT_CLOUD_KEY).remove(ROUTE_CORRECTION_KEY).remove("arTrenchSectionsV1").remove("arControlHistoryV1").remove(COVER_KEY);
         for(String key:preferences.getAll().keySet())if(key.startsWith("arReferencePhoto:")||key.startsWith("arSectionCorrection:"))editor.remove(key);
         return editor.commit();
     }

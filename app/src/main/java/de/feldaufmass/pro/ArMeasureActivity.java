@@ -1229,7 +1229,7 @@ public final class ArMeasureActivity extends Activity {
                         restoreRouteDimensions(controller.measurement());
                         draftBlocked=false;markerRegistration=false;registrationMessage="";lastSavedDraft="";accept=false;
                         applyPendingSelectedProfile(controller.measurement());
-                        cloudRestoreCursor=0;cloudRestoreFailures=0;nextCloudRestoreAttempt=0;cloudStatus="AR-Position wiederhergestellt";
+                        cloudRestoreCursor=0;cloudRestoreFailures=0;nextCloudRestoreAttempt=0;cloudStatus="AR-Position wiederhergestellt · Kontrollmaß erforderlich";
                     }
                 }catch(Exception ignored){}
                 finally{
@@ -1374,12 +1374,16 @@ public final class ArMeasureActivity extends Activity {
             if(!cloudConsentPrompted){cloudConsentPrompted=true;runOnUiThread(()->{if(active&&!isFinishing())confirmCloudHosting();});}
             return;
         }
-        if(!cloudSettings().getBoolean("enabled",false)){if(cloudSavePending||controller.productionCloudScanning()){controller.cancelCloudHost();cloudSavePending=false;}cloudStatus="Cloud deaktiviert · nur lokal gespeichert";return;}
+        if(!cloudSettings().getBoolean("enabled",false)){if(cloudSavePending||controller.productionCloudScanning()){controller.cancelCloudProbe();cloudSavePending=false;}cloudStatus="Cloud deaktiviert · nur lokal gespeichert";return;}
         if(draftBlocked||!controller.measurement().hasObservations()){if(controller.productionCloudScanning())controller.cancelCloudHost();return;}
         long now=android.os.SystemClock.elapsedRealtime();
         if(cloudSavePending){
+            if(!controller.pollProductionHost()){
+                cloudSavePending=false;cloudLastFailure=controller.productionHostFailure();
+                cloudStatus="Cloud-Referenz nicht bestätigt · "+cloudLastFailure;nextCloudHostAttempt=now+5000L;return;
+            }
             if(now<nextCloudHostAttempt)return;
-            controller.cancelCloudHost();cloudSavePending=false;
+            controller.cancelCloudProbe();cloudSavePending=false;
             cloudStatus="Cloud-Referenz: Zeitüberschreitung – neuer Versuch";
             nextCloudHostAttempt=now+2000L;return;
         }
