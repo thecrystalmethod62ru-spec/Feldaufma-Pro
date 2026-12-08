@@ -3568,7 +3568,8 @@ public final class ArMeasureActivity extends Activity {
         new android.app.AlertDialog.Builder(this).setTitle("Fläche bearbeiten").setView(scroll).setPositiveButton("Weiter bearbeiten",null).show();
     }
     private void startAreaCapture(){
-        if(!active||draftBlocked||pointDecisionPending)return;
+        if(!active||pointDecisionPending)return;
+        if(draftBlocked){Toast.makeText(this,"Zuerst die gespeicherte Position wiederherstellen.",Toast.LENGTH_LONG).show();return;}
         setArWorkMode(false);
         areaMode=true;
         updateWorkTab(tiefbauTab,false);updateWorkTab(leitungenTab,false);updateWorkTab(objekteTab,false);updateWorkTab(flaechenTab,true);
@@ -4039,9 +4040,11 @@ public final class ArMeasureActivity extends Activity {
                 if(!draftBlocked&&interrupted.hasObservations()&&!interrupted.isInterrupted()
                         &&frame.getCamera().getTrackingState()==TrackingState.TRACKING&&controller.workspaceTrackingPaused()){
                     if(pausedAnchorSince==0)pausedAnchorSince=recoveryNow;
+                    // A temporarily paused anchor is not a terminal tracking loss.
+                    // Keep the live session and let ARCore recover; STOPPED is handled
+                    // by ArSessionController. Manual registration remains available.
                     if(recoveryNow-pausedAnchorSince>=5000L){
                         saveDraftIfChanged(interrupted);
-                        if(!draftSaveFailed)interrupted.trackingLost();
                     }
                 }else pausedAnchorSince=0;
                 if(!draftBlocked&&interrupted.isInterrupted()&&interrupted.hasObservations()){
@@ -4051,6 +4054,7 @@ public final class ArMeasureActivity extends Activity {
                             ArMeasure saved=draftStore.load();
                             if(saved!=null&&saved.hasObservations()){
                                 savedForRegistration=saved;draftBlocked=true;
+                                areaCapture=false;capture=false;referenceCapture=false;helperCapture=false;
                                 registrationGeneration++;controller.cancelCloudHost();cloudSavePending=false;
                                 resetCloudRestoreBudget();cloudRestoreAttempted=false;nextCloudRestoreAttempt=0;cloudRestoreFailures=0;
                                 registrationMessage="Trasse gespeichert – Position wird wiederhergestellt";
@@ -4543,7 +4547,7 @@ public final class ArMeasureActivity extends Activity {
                 else if(controller.anchorDisagreement())quality="Ankerabweichung – Messung pausiert. Status antippen → Fortsetzen";
                 else if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)
                     quality="Tracking pausiert – Kamera langsam auf bereits erfasste Umgebung richten";
-                else if(!controller.spatialReady())quality=controller.recoveryDiagnostic()+" – bekannte Umgebung anvisieren";
+                else if(!controller.spatialReady())quality=controller.recoveryDiagnostic()+" – bekannte Umgebung anvisieren · manuell ausrichten möglich";
                 else if(!aimReady)quality="Ziel stabilisieren – Kamera ruhig halten";
                 else if(hitFailed)quality="Messung nicht übernommen – Eingaben prüfen";
                 else quality="Ziel stabil – Genauigkeit ungeprüft";
