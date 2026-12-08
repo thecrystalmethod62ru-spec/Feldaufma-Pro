@@ -37,7 +37,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private GLSurfaceView surface;
     private TextView status;
-    private TextView modeLabel, lengthLabel, segmentLabel, dimensionsLabel;
+    private TextView modeLabel, lengthLabel, segmentLabel, dimensionsLabel, lengthCaption, segmentCaption;
     private Button modePicker, pointListButton, captureButton, measureInputButton;
     private TextView captureLabel;
     private final java.util.ArrayList<Button> arTabs=new java.util.ArrayList<>();
@@ -704,6 +704,8 @@ public final class ArMeasureActivity extends Activity {
         modeLabel=new TextView(this);
         lengthLabel=arMetric(metrics,"Gesamtlänge","—");
         segmentLabel=arMetric(metrics,"Letzter Abschnitt","—");
+        lengthCaption=(TextView)((LinearLayout)lengthLabel.getParent()).getChildAt(0);
+        segmentCaption=(TextView)((LinearLayout)segmentLabel.getParent()).getChildAt(0);
         dimensionsLabel=arMetric(metrics,"Breite / Tiefe ✎","—");
         View dimensionsCell=(View)dimensionsLabel.getParent();
         dimensionsCell.setContentDescription("Breite und Tiefe des nächsten Abschnitts bearbeiten");
@@ -1135,25 +1137,26 @@ public final class ArMeasureActivity extends Activity {
     }
     private void showRoutePointList(){
         if(!active)return;
+        final boolean listArea=areaMode&&!draftBlocked;
         surface.queueEvent(()->{
             try{
                 ArMeasure m=draftBlocked?draftStore.load():controller.measurement();
                 if(m==null)return;
-                java.util.List<ArMeasure.Point> points=m.points();
+                java.util.List<ArMeasure.Point> points=listArea?m.areaCorners:m.points();
                 StringBuilder rows=new StringBuilder();
                 for(int i=0;i<points.size();i++){
-                    rows.append(m.name(points.get(i),"P"+(i+1)));
+                    rows.append(listArea?"F"+(i+1):m.name(points.get(i),"P"+(i+1)));
                     if(i>0)rows.append(String.format(Locale.GERMANY,"   ·   %.2f m",points.get(i-1).horizontalTo(points.get(i))*m.scale()));
                     rows.append("\n");
                 }
-                String report=rows.length()==0?"Noch keine Trassenpunkte. Mit + einen Punkt setzen.":rows.toString();
-                runOnUiThread(()->{if(active&&!isFinishing())new android.app.AlertDialog.Builder(this).setTitle("Trassenpunkte").setMessage(report).setPositiveButton("Schließen",null).show();});
+                String report=rows.length()==0?(listArea?"Noch keine Eckpunkte. Mit + einen Eckpunkt setzen.":"Noch keine Trassenpunkte. Mit + einen Punkt setzen."):rows.toString();
+                runOnUiThread(()->{if(active&&!isFinishing())new android.app.AlertDialog.Builder(this).setTitle(listArea?"Flächen-Eckpunkte":"Trassenpunkte").setMessage(report).setPositiveButton("Schließen",null).show();});
             }catch(Exception e){runOnUiThread(()->Toast.makeText(this,"Punkteliste nicht verfügbar.",Toast.LENGTH_SHORT).show());}
         });
     }
     private void showArMeasurement(){
         arMenu("Aufmaß",new String[]{"Trassenmodus","Höhenmessung","Flächenmessung","Grabenvermessung","Aushubvolumen","Kontrollmaß"},
-            ()->{cancelGuidedTrench();pendingFitting=null;activeUtilityId=null;coverTarget=null;stakeTarget=null;Toast.makeText(this,"Trassenmodus aktiv",Toast.LENGTH_SHORT).show();},
+            ()->{if(!draftBlocked&&!pointDecisionPending){setArWorkMode(false);Toast.makeText(this,"Trassenmodus aktiv",Toast.LENGTH_SHORT).show();}},
             ()->heightDialog(),()->areaDialog(),()->showTrenchModeMenu(),()->trenchVolumeDialog(),()->controlDialog());
     }
     private void showArReferences(){
@@ -4623,21 +4626,25 @@ public final class ArMeasureActivity extends Activity {
                 ArMeasure metricModel=draftBlocked&&savedForRegistration!=null?savedForRegistration:m;
                 java.util.List<ArMeasure.Point> metricPoints=metricModel.points();
                 double total=metricModel.correctedHorizontalLength();
-                if(activeUtilityId!=null)for(ArMeasure.UtilityLine line:m.utilities())if(line.id.equals(activeUtilityId)){metricPoints=line.vertices;total=line.spatialLength(m.scale());break;}
+                final boolean areaMetrics="Fläche".equals(mode);
+                if(areaMetrics){
+                    metricPoints=m.areaCorners;total=0;
+                    for(int i=1;i<metricPoints.size();i++)total+=metricPoints.get(i-1).horizontalTo(metricPoints.get(i))*m.scale();
+                }else if(activeUtilityId!=null)for(ArMeasure.UtilityLine line:m.utilities())if(line.id.equals(activeUtilityId)){metricPoints=line.vertices;total=line.spatialLength(m.scale());break;}
                 boolean metricValid=!metricPoints.isEmpty();
                 String totalText=metricValid?String.format(Locale.GERMANY,"%.2f m",total):"—";
                 String lastText="—";
                 if(metricValid&&metricPoints.size()>=2){
                     ArMeasure.Point a=metricPoints.get(metricPoints.size()-2),b=metricPoints.get(metricPoints.size()-1);
                     double d=a.horizontalTo(b)*metricModel.scale();
-                    if(activeUtilityId!=null)d=Math.hypot(d,a.y-b.y);
+                    if(!areaMetrics&&activeUtilityId!=null)d=Math.hypot(d,a.y-b.y);
                     lastText=String.format(Locale.GERMANY,"%.2f m",d);
                 }
                 final String activeMode=mode,activeTotal=totalText,activeLast=lastText;
                 final int pointCount=metricPoints.size();
                 final String captureHint=areaMode&&!draftBlocked?"Fläche · Eckpunkt "+(controller.measurement().areaCorners.size()+1)+" setzen":draftBlocked?"Referenzpunkt zur Registrierung setzen":referenceMode?"Referenzpunkt R"+(m.references().size()+1)+" setzen":selectedObjectKind!=null&&!draftBlocked?selectedObjectKind+" setzen":constructionCaptureStep==1?"Anfang erfassen":constructionCaptureStep==2?"Ende erfassen":diameterTarget!=null?(objectDepthMeasurement?"Höhenpunkt setzen":rectangleMeasurement?"Eckpunkt setzen":"Schachtrand setzen"):widthStep==1?"Linken Rand setzen":widthStep==2?"Rechten Rand setzen":draftBlocked?"Referenzpunkt setzen":guidedTrenchStep>=0&&guidedTrenchStep<4?TRENCH_STEPS[guidedTrenchStep]+" erfassen":pendingFitting!=null?"Verbindung setzen":coverTarget!=null?"Überdeckung messen":activeUtilityId!=null?"Leitungspunkt setzen":stakeTarget!=null?"Punkt erfassen":captureAtSole?"Sohlpunkt setzen":"GOK-Punkt setzen";
                 final String dimensionText=(Double.isFinite(routeWidth)?String.format(Locale.GERMANY,"%.2f",routeWidth):"—")+" / "+String.format(Locale.GERMANY,"%.2f m",routeDepth);
-                String signature=displayMessage+"|"+mode+"|"+totalText+"|"+lastText+"|"+captureHint+"|"+dimensionText;
+                String signature=displayMessage+"|"+mode+"|"+totalText+"|"+lastText+"|"+captureHint+"|"+dimensionText+"|"+pointCount;
                 if(!signature.equals(previous)){previous=signature;runOnUiThread(()->{
                     updateArText(status,displayMessage);
                     int scanIndex=displayMessage.indexOf("Scanqualität:");
@@ -4650,8 +4657,9 @@ public final class ArMeasureActivity extends Activity {
                         styledStatus.setSpan(new android.text.style.ForegroundColorSpan(scanColor),scanIndex,end,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         status.setText(styledStatus);
                     }
+                    updateArText(lengthCaption,areaMetrics?"Konturlänge":"Gesamtlänge");updateArText(segmentCaption,areaMetrics?"Letzte Kante":"Letzter Abschnitt");
                     updateArText(modeLabel,activeMode);updateArText(lengthLabel,activeTotal);updateArText(segmentLabel,activeLast);updateArText(dimensionsLabel,dimensionText);
-                    updateArText(modePicker,draftBlocked?"Trasse wiederfinden ▾":("Referenzpunkte".equals(activeMode)?"Referenzpunkte":selectedObjectKind!=null?selectedObjectKind:"Trasse".equals(activeMode)?"Trasse messen":activeMode)+" ▾");updateArText(pointListButton,(draftBlocked?"Gespeichert: ":"Punkte: ")+pointCount+" · Liste");
+                    updateArText(modePicker,draftBlocked?"Trasse wiederfinden ▾":("Referenzpunkte".equals(activeMode)?"Referenzpunkte":selectedObjectKind!=null?selectedObjectKind:"Trasse".equals(activeMode)?"Trasse messen":activeMode)+" ▾");updateArText(pointListButton,(draftBlocked?"Gespeichert: ":areaMetrics?"Eckpunkte: ":"Punkte: ")+pointCount+" · Liste");
                     if(routeModeButton!=null&&(routeModeButton.isSelected()!=(!referenceMode&&!areaMode)||referenceModeButton.isSelected()!=referenceMode))refreshReferenceModeButtons();
                     refreshAreaActions();
                     updateArText(captureLabel,captureHint);if(!android.text.TextUtils.equals(captureButton.getContentDescription(),captureHint))captureButton.setContentDescription(captureHint);
