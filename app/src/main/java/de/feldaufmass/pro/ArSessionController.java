@@ -475,6 +475,10 @@ final class ArSessionController implements AutoCloseable {
     String productionCheckStatus(){return productionCheckStatus;}
     private String productionHostFailure="";
     String productionHostFailure(){return productionHostFailure;}
+    ArMeasure.Point productionCloudTarget(){
+        if(productionScanKey==null||cloudHostingAnchor==null||cloudHostingAnchor.getTrackingState()!=TrackingState.TRACKING)return null;
+        Pose p=cloudHostingAnchor.getPose();return new ArMeasure.Point(p.tx(),p.ty(),p.tz());
+    }
     boolean productionCloudScanning(){return productionScanKey!=null&&productionHostCallback==null&&cloudHostFuture==null;}
     void cancelCloudHost(){
         cloudHostGeneration++;
@@ -522,7 +526,7 @@ final class ArSessionController implements AutoCloseable {
     }
     boolean hostReferenceAnchor(ArMeasure.Point reference,CloudHostResult callback){
         cloudHostDiagnostic="";
-        if(cloudHostFuture!=null||cloudResolveFuture!=null){cloudHostDiagnostic="Cloud-Operation läuft";return false;}
+        if(cloudHostFuture!=null||cloudResolveFuture!=null||productionHostCallback!=null){cloudHostDiagnostic="Cloud-Operation läuft";return false;}
         if(callback==null||session==null||!resumed){cloudHostDiagnostic="AR-Sitzung nicht bereit";return false;}
         if(latestTrackingCameraPose==null){cloudHostDiagnostic="Kamera-Tracking fehlt";return false;}
         if(measure.isInterrupted()||!measure.hasObservations()||workspaceAnchor==null||initialAnchorPose==null){

@@ -71,6 +71,20 @@ final class ArDraftStore {
         JSONObject reference=new JSONObject(raw);
         return reference.getLong("expiresAt")>System.currentTimeMillis()?reference:null;
     }
+    // Count only distinct IDs separated by at least 1 m from the primary.
+    int cloudCoverage(ArMeasure measure) throws org.json.JSONException {
+        JSONObject primary=loadCloudReference();
+        if(primary==null)return 0;
+        org.json.JSONArray p=primary.getJSONArray("translation");
+        for(ArMeasure.Point point:measure.references()){
+            JSONObject other=loadPointCloudReference(point.id);
+            if(other==null||primary.getString("id").equals(other.getString("id")))continue;
+            org.json.JSONArray q=other.getJSONArray("translation");
+            double x=p.getDouble(0)-q.getDouble(0),y=p.getDouble(1)-q.getDouble(1),z=p.getDouble(2)-q.getDouble(2);
+            if(x*x+y*y+z*z>=1.0)return 2;
+        }
+        return 1;
+    }
     boolean clearCloudReference(){return preferences.edit().remove(CLOUD_KEY).remove(POINT_CLOUD_KEY).commit();}
     boolean matchesDraft(ArMeasure measure) throws org.json.JSONException {
         String raw=preferences.getString(KEY,null);

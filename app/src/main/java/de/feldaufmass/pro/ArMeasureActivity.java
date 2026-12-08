@@ -44,6 +44,7 @@ public final class ArMeasureActivity extends Activity {
     private View markerOverlay;
     private volatile int routeMenuGeneration;
     private volatile float[] projected = new float[0];
+    private volatile float[] cloudTargetProjected=new float[0];
     private volatile float[] helperProjected = new float[0], objectProjected = new float[0], referenceProjected = new float[0];
     private volatile boolean helperCapture, pointDecisionPending;
     private volatile boolean areaMode, areaCapture;
@@ -458,6 +459,15 @@ public final class ArMeasureActivity extends Activity {
                 }
                 drawExtra(c,objectProjected,0xffffb547,"O",true);
                 drawExtra(c,referenceProjected,0xff78dca0,"R",showReferences);
+                float[] targetCloud=cloudTargetProjected;
+                if(!draftBlocked&&targetCloud.length==2&&Float.isFinite(targetCloud[0])&&Float.isFinite(targetCloud[1])){
+                    float cx=targetCloud[0]*getWidth(),cy=targetCloud[1]*getHeight(),density=getResources().getDisplayMetrics().density;
+                    paint.setColor(0xfff6be57);paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(2.5f*density);
+                    c.drawCircle(cx,cy,17*density,paint);
+                    c.drawLine(cx-6*density,cy,cx+6*density,cy,paint);c.drawLine(cx,cy-6*density,cx,cy+6*density,paint);
+                    paint.setStyle(android.graphics.Paint.Style.FILL);paint.setTextSize(12*density);
+                    c.drawText("Cloud-Scan",cx+20*density,cy-8*density,paint);
+                }
                 if(draftBlocked){
                     float[] v=registrationProjected;String[] names=registrationLabels;
                     float d=getResources().getDisplayMetrics().density;
@@ -1400,6 +1410,12 @@ public final class ArMeasureActivity extends Activity {
             .setNegativeButton("Nur lokal",(d,w)->cloudSettings().edit().putBoolean("enabled",false).apply())
             .setPositiveButton("Aktivieren",(d,w)->cloudSettings().edit().putBoolean("enabled",true).apply()).show();
     }
+    private String cloudCoverageStatus() throws org.json.JSONException{
+        int count=draftStore.cloudCoverage(controller.measurement());
+        return count>=2?"AR-Position gesichert · 2/2 Cloud-Referenzen":
+            count==1?"AR-Position gesichert · 1/2 · weiteren festen Referenzpunkt (mind. 1 m Abstand) setzen":
+            "Cloud-Referenz noch nicht gesichert";
+    }
     private void maybeHostCloud(){
         if(!active)return;
         if(!cloudSettings().contains("enabled")){
@@ -1427,7 +1443,7 @@ public final class ArMeasureActivity extends Activity {
             for(ArMeasure.Point ref:controller.measurement().references()){
                 if(draftStore.loadPointCloudReference(ref.id)==null){pendingReference=ref;break;}
             }
-            if(pendingReference==null&&draftStore.loadCloudReference()!=null){if(controller.productionCloudScanning())controller.cancelCloudHost();cloudStatus="AR-Position gesichert";cloudLastFailure="";nextCloudHostAttempt=now+5000L;return;}
+            if(pendingReference==null&&draftStore.loadCloudReference()!=null){if(controller.productionCloudScanning())controller.cancelCloudHost();cloudStatus=cloudCoverageStatus();cloudLastFailure="";nextCloudHostAttempt=now+5000L;return;}
         }catch(Exception e){cloudStatus="Cloud-Referenz nicht lesbar";return;}
         final ArMeasure.Point hostingReference=pendingReference;
         refreshCloudNetwork(now);
@@ -1445,7 +1461,7 @@ public final class ArMeasureActivity extends Activity {
                     }else ok=draftStore.saveCloudReference(controller.measurement(),id,pose.getTranslation(),pose.getRotationQuaternion(),expiry);
                 }
             }catch(Exception ignored){}
-            cloudStatus=ok?"AR-Position gesichert":(state==Anchor.CloudAnchorState.SUCCESS?"AR-Referenz konnte lokal nicht gespeichert werden":"AR-Referenz: "+state);
+            try{cloudStatus=ok?cloudCoverageStatus():(state==Anchor.CloudAnchorState.SUCCESS?"AR-Referenz konnte lokal nicht gespeichert werden":"AR-Referenz: "+state);}catch(Exception e){cloudStatus="Cloud-Referenz gespeichert · Status nicht lesbar";}
             cloudSavePending=false;
             cloudLastFailure=ok?"":cloudStatus;
             nextCloudHostAttempt=android.os.SystemClock.elapsedRealtime()+(ok?1000:5000);
@@ -1517,7 +1533,7 @@ public final class ArMeasureActivity extends Activity {
                 if(m==null)return;
                 java.util.List<ArMeasure.Point> refs=m.references();
                 String[] labels=new String[refs.size()];
-                for(int i=0;i<refs.size();i++){Integer tag=m.referenceMarker(refs.get(i));labels[i]=m.name(refs.get(i),"R"+(i+1))+(tag==null?"":String.format(Locale.GERMANY," · TAG-%03d",tag));}
+                for(int i=0;i<refs.size();i++){Integer tag=m.referenceMarker(refs.get(i));labels[i]=m.name(refs.get(i),"R"+(i+1))+(tag==null?"":String.format(Locale.GERMANY," · TAG-%03d",tag))+(draftStore.loadPointCloudReference(refs.get(i).id)==null?" · Cloud offen":" · Cloud gesichert");}
                 runOnUiThread(()->{
                     if(!active||isFinishing())return;
                     android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(this).setTitle("Referenzpunkte")
@@ -4625,6 +4641,9 @@ public final class ArMeasureActivity extends Activity {
                 objectFootprints=projectPoints(frame,m,footprints,false,true);
                 objectDepthFaces=projectPoints(frame,m,faces,false,true);
                 referenceProjected=draftBlocked?new float[0]:project(frame,m,m.references());
+                ArMeasure.Point cloudTarget=controller.productionCloudTarget();
+                cloudTargetProjected=draftBlocked||cloudTarget==null?new float[0]:
+                    projectPoints(frame,m,java.util.Collections.singletonList(cloudTarget),true);
                 ArMeasure.Point target=stakeTarget;
                 String stakeHint="";
                 stakeGuidance=new double[0];
