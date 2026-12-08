@@ -184,25 +184,6 @@ public final class ArMeasureActivity extends Activity {
         }
     }
 
-    // Clip only the part of a raw observation that is represented by a positioned
-    // profile tube. Observations outside that section remain visible.
-    static double[] coveredUtilityInterval(double px,double pz,double qx,double qz,double[] section){
-        double dx=section[2]-section[0],dz=section[3]-section[1],length=Math.hypot(dx,dz);
-        if(!Double.isFinite(length)||length<1e-8||!Double.isFinite(section[4])||section[4]<=0)return null;
-        double ux=dx/length,uz=dz/length;
-        double x=px-section[0],z=pz-section[1],vx=qx-px,vz=qz-pz;
-        double[] pos={x*ux+z*uz,-x*uz+z*ux},delta={vx*ux+vz*uz,-vx*uz+vz*ux};
-        double[] min={0,-section[4]},max={length,section[4]};
-        double lo=0,hi=1;
-        for(int i=0;i<2;i++){
-            if(!Double.isFinite(pos[i])||!Double.isFinite(delta[i]))return null;
-            if(Math.abs(delta[i])<1e-10){if(pos[i]<min[i]||pos[i]>max[i])return null;continue;}
-            double a=(min[i]-pos[i])/delta[i],b=(max[i]-pos[i])/delta[i];
-            lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b));
-            if(hi-lo<1e-8)return null;
-        }
-        return new double[]{lo,hi};
-    }
     private static ArMeasure.Point interpolateUtility(ArMeasure.Point a,ArMeasure.Point b,double t){
         return new ArMeasure.Point(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t);
     }
@@ -4471,18 +4452,9 @@ public final class ArMeasureActivity extends Activity {
                                 tubes.draw(controller.cameraPoint(start),controller.cameraPoint(end),radius/m.scale(),cable);
                                 continue;
                             }
-                            java.util.List<double[]> covered=new java.util.ArrayList<>();
-                            for(double[] section:sections){
-                                double[] interval=coveredUtilityInterval(a.x,a.z,b.x,b.z,section);
-                                if(interval!=null)covered.add(interval);
+                            for(double[] interval:ArUtilityCoverage.uncovered(a.x,a.z,b.x,b.z,sections)){
+                                tubes.draw(controller.cameraPoint(interpolateUtility(start,end,interval[0])),controller.cameraPoint(interpolateUtility(start,end,interval[1])),radius/m.scale(),cable);
                             }
-                            covered.sort(java.util.Comparator.comparingDouble(interval->interval[0]));
-                            double cursor=0;
-                            for(double[] interval:covered){
-                                if(interval[0]>cursor+1e-8)tubes.draw(controller.cameraPoint(interpolateUtility(start,end,cursor)),controller.cameraPoint(interpolateUtility(start,end,interval[0])),radius/m.scale(),cable);
-                                cursor=Math.max(cursor,interval[1]);
-                            }
-                            if(cursor<1-1e-8)tubes.draw(controller.cameraPoint(interpolateUtility(start,end,cursor)),controller.cameraPoint(end),radius/m.scale(),cable);
                         }
                     }
                     tubes.end();
