@@ -29,6 +29,23 @@ final class ProjectCoordinateTransform {
         return new ProjectCoordinateTransform(sx,sy,tx,ty,Math.cos(angle),Math.sin(angle),residual);
     }
 
+    /** Versioned metric registration snapshot for project persistence. */
+    double[] snapshot() {
+        return new double[]{1,sx,sy,tx,ty,cos,sin,controlResidualMetres};
+    }
+
+    static ProjectCoordinateTransform restore(double[] values) {
+        if(values==null||values.length!=8||values[0]!=1)
+            throw new IllegalArgumentException("Unbekannte Koordinatenregistrierung");
+        for(double v:values)
+            if(!Double.isFinite(v)) throw new IllegalArgumentException("Ungültige Koordinatenregistrierung");
+        double norm=Math.hypot(values[5],values[6]);
+        if(Math.abs(norm-1)>1e-9||values[7]<0)
+            throw new IllegalArgumentException("Ungültige Koordinatenregistrierung");
+        return new ProjectCoordinateTransform(values[1],values[2],values[3],values[4],
+                values[5]/norm,values[6]/norm,values[7]);
+    }
+
     double[] toProject(double x,double y) {
         double a=x-sx,b=y-sy;
         return new double[]{tx+cos*a-sin*b,ty+sin*a+cos*b};
