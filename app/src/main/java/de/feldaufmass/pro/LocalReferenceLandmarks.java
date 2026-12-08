@@ -16,7 +16,7 @@ final class LocalReferenceLandmarks implements AutoCloseable {
     static LocalReferenceLandmarks capture(Frame frame, LocalReferenceFeatures.Sample sample) {
         LocalReferenceLandmarks result=new LocalReferenceLandmarks();
         if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING ||
-           sample.timestamp!=frame.getTimestamp()) return result;
+           Math.abs(sample.timestamp-frame.getTimestamp())>50_000_000L) return result;
         double fx=sample.intrinsics.get(0,0)[0],fy=sample.intrinsics.get(1,1)[0];
         double cx=sample.intrinsics.get(0,2)[0],cy=sample.intrinsics.get(1,2)[0];
         com.google.ar.core.Pose inverse=frame.getCamera().getPose().inverse();
@@ -28,12 +28,12 @@ final class LocalReferenceLandmarks implements AutoCloseable {
             FloatBuffer b=cloud.getPoints();
             while(b.remaining()>=4){
                 float x=b.get(),y=b.get(),z=b.get(),confidence=b.get();
-                if(!Float.isFinite(x)||!Float.isFinite(y)||!Float.isFinite(z)||!Float.isFinite(confidence)||confidence<0.7f)continue;
+                if(!Float.isFinite(x)||!Float.isFinite(y)||!Float.isFinite(z)||!Float.isFinite(confidence)||confidence<0.5f)continue;
                 float[] p=inverse.transformPoint(new float[]{x,y,z});
                 double depth=-p[2];
                 if(depth<0.2||depth>8)continue;
                 double u=fx*p[0]/depth+cx,v=-fy*p[1]/depth+cy;
-                int best=-1;double distance=4;
+                int best=-1;double distance=16;
                 for(int i=0;i<sample.pixels.size();i++){
                     if(used[i])continue;
                     Point pixel=sample.pixels.get(i);
