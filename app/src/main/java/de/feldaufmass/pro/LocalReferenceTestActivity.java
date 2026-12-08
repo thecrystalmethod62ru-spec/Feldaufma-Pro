@@ -19,6 +19,8 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     private java.util.ArrayList<float[]> controlWorld=new java.util.ArrayList<>();
     private volatile float[][] controlScreen=new float[0][];
     private View controlOverlay;
+    private int checkIndex=0;
+    private boolean restored=false;
     private void saveControls(){
         StringBuilder s=new StringBuilder();
         for(float[] p:controlDraft){if(s.length()>0)s.append(";");s.append(p[0]).append(",").append(p[1]).append(",").append(p[2]);}
@@ -96,7 +98,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         FrameLayout cameraBox=new FrameLayout(this);cameraBox.addView(surface,new FrameLayout.LayoutParams(-1,-1));
         controlOverlay=new View(this){final android.graphics.Paint paint=new android.graphics.Paint(3);@Override protected void onDraw(android.graphics.Canvas canvas){paint.setColor(0xff00dddd);paint.setStrokeWidth(3);float x=getWidth()/2f,y=getHeight()/2f;canvas.drawLine(x-12,y,x+12,y,paint);canvas.drawLine(x,y-12,x,y+12,paint);float[][] points=controlScreen;float[] prev=null;paint.setTextSize(24);for(int i=0;i<points.length;i++){float[] p=points[i];if(p==null){prev=null;continue;}float px=(p[0]+1)*getWidth()/2,py=(1-p[1])*getHeight()/2;if(prev!=null)canvas.drawLine((prev[0]+1)*getWidth()/2,(1-prev[1])*getHeight()/2,px,py,paint);paint.setStyle(android.graphics.Paint.Style.STROKE);canvas.drawCircle(px,py,14,paint);paint.setStyle(android.graphics.Paint.Style.FILL);canvas.drawText(String.valueOf(i+1),px+18,py-10,paint);prev=p;}}};cameraBox.addView(controlOverlay,new FrameLayout.LayoutParams(-1,-1));root.addView(cameraBox,new LinearLayout.LayoutParams(-1,0,1));
         loadControls();
-        String[] labels={"Referenz speichern","Position wiederherstellen","Kontrollpunkt setzen","Neue Testtrasse"};
+        String[] labels={"Referenz speichern","Position wiederherstellen","Kontrollpunkt setzen","Neue Testtrasse","Kontrollmessung"};
         for(int i=0;i<labels.length;i++){
             final int action=i+1;
             Button b=new Button(this);b.setText(labels[i]);
@@ -144,7 +146,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         }
     }
     @Override protected void onPause(){
-        running=false;surface.onPause();controlWorld.clear();controlDraft.clear();controlScreen=new float[0][];command.set(0);resetRecovery();if(recovery!=null)recovery.cancelCapture();
+        running=false;surface.onPause();restored=false;checkIndex=0;controlWorld.clear();controlDraft.clear();controlScreen=new float[0][];command.set(0);resetRecovery();if(recovery!=null)recovery.cancelCapture();
         if(session!=null)session.pause();
         cloudStatus.setText("ARCore-Punktwolke: pausiert");
         report("OpenCV Test · Referenz bleibt gespeichert");
@@ -196,8 +198,20 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 }
                 return;
             }
-            if(action==4){controlDraft.clear();controlWorld.clear();report("Neue Testtrasse – Punkte setzen; alte Referenz bleibt bis zum Speichern");return;}
-            if(action==3){for(HitResult hit:frame.hitTest(width/2f,height/2f)){if(hit.getTrackable() instanceof Plane && ((Plane)hit.getTrackable()).isPoseInPolygon(hit.getHitPose())){if(controlDraft.size()>=100){report("Maximal 100 Testpunkte");return;}controlDraft.add(hit.getHitPose().getTranslation());controlWorld=new java.util.ArrayList<>(controlDraft);report("Kontrollpunkt "+controlDraft.size()+" gesetzt – Referenz speichern");return;}}report("Keine Ebene am Fadenkreuz");return;}
+            if(action==5){
+                if(!restored||controlWorld.isEmpty()){report("Zuerst Position wiederherstellen");return;}
+                int index=checkIndex%controlWorld.size();
+                for(HitResult hit:frame.hitTest(width/2f,height/2f)){
+                    if(!(hit.getTrackable() instanceof Plane)||!((Plane)hit.getTrackable()).isPoseInPolygon(hit.getHitPose()))continue;
+                    float[] actual=hit.getHitPose().getTranslation(),expected=controlWorld.get(index);
+                    double dx=100.0*(actual[0]-expected[0]),dy=100.0*(actual[1]-expected[1]),dz=100.0*(actual[2]-expected[2]);
+                    checkIndex=(index+1)%controlWorld.size();
+                    report(String.format(java.util.Locale.GERMANY,"P%d: ΔX %+.1f · ΔY %+.1f · ΔZ %+.1f cm · 3D %.1f cm · Nächster: P%d",index+1,dx,dy,dz,Math.sqrt(dx*dx+dy*dy+dz*dz),checkIndex+1));return;
+                }
+                report("P"+(index+1)+": Keine Ebene am Fadenkreuz – langsam bewegen");return;
+            }
+            if(action==4){restored=false;checkIndex=0;controlDraft.clear();controlWorld.clear();report("Neue Testtrasse – Punkte setzen; alte Referenz bleibt bis zum Speichern");return;}
+            if(action==3){restored=false;checkIndex=0;for(HitResult hit:frame.hitTest(width/2f,height/2f)){if(hit.getTrackable() instanceof Plane && ((Plane)hit.getTrackable()).isPoseInPolygon(hit.getHitPose())){if(controlDraft.size()>=100){report("Maximal 100 Testpunkte");return;}controlDraft.add(hit.getHitPose().getTranslation());controlWorld=new java.util.ArrayList<>(controlDraft);report("Kontrollpunkt "+controlDraft.size()+" gesetzt – Referenz speichern");return;}}report("Keine Ebene am Fadenkreuz");return;}
             if(recovery==null)recovery=new LocalReferenceRecovery(this);
             if(action==1){
                 long now=android.os.SystemClock.elapsedRealtime();
@@ -237,6 +251,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                     return;
                 }
                 controlWorld.clear();for(float[] point:controlProject){float[] local=new float[3];for(int j=0;j<3;j++)for(int i=0;i<3;i++)local[j]+=e.cameraToProjectRotation[i*3+j]*(point[i]-e.cameraPosition[i]);controlWorld.add(frame.getCamera().getPose().transformPoint(local));}
+                restored=true;checkIndex=0;
                 resetRecovery();
                 report(String.format(java.util.Locale.GERMANY,
                     "Position bestätigt: %.3f / %.3f / %.3f m · %d Treffer · %.2f px",
