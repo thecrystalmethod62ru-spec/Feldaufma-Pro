@@ -689,6 +689,7 @@ public final class ArMeasureActivity extends Activity {
         fixHeight.setText("Höhe fixieren");fixHeight.setTextColor(teal);fixHeight.setTextSize(12);
         fixHeight.setContentDescription("Neue Trassenpunkte auf vorheriger Höhe; AR-Originalhöhe bleibt erhalten");
         fixHeight.setOnCheckedChangeListener((button,checked)->{
+            alignmentFixHeight=checked;
             if(surface!=null)surface.queueEvent(()->controller.measurement().setHeightFixEnabled(checked));
         });
         LinearLayout elevationRow=new LinearLayout(this);elevationRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -961,6 +962,13 @@ public final class ArMeasureActivity extends Activity {
             },captureWheelCategory,index->captureWheelCategory=index);
         };
         captureButton.setOnTouchListener((v,event)->{
+            if(alignmentMode){
+                switch(event.getActionMasked()){
+                    case android.view.MotionEvent.ACTION_DOWN: alignmentHeld=true;v.setPressed(true);break;
+                    case android.view.MotionEvent.ACTION_UP: alignmentHeld=false;alignmentRelease=true;v.setPressed(false);break;
+                    case android.view.MotionEvent.ACTION_CANCEL: case android.view.MotionEvent.ACTION_POINTER_DOWN: alignmentHeld=false;alignmentCancel=true;v.setPressed(false);break;
+                }return true;
+            }
             switch(event.getActionMasked()){
                 case android.view.MotionEvent.ACTION_DOWN:
                     if(wheel[0]!=null)wheel[0].finish(null);
@@ -1632,8 +1640,49 @@ public final class ArMeasureActivity extends Activity {
         return 2;
     }
     private void beginRegistration(){beginRegistration(false);}
+    private volatile boolean alignmentMode,alignmentHeld,alignmentRelease,alignmentCancel,alignmentFixHeight;
+    private ArRegistration alignmentBase;
+    private ArMeasure.Point alignmentOrigin,alignmentPivot;
+    private void updateHeldAlignment(Frame frame,int width,int height){
+        if(!alignmentHeld&&!alignmentRelease&&!alignmentCancel)return;
+        if(alignmentCancel||draftBlocked||!controller.spatialReady()||frame.getCamera().getTrackingState()!=TrackingState.TRACKING){
+            if(alignmentOrigin!=null)controller.setRouteCorrection(alignmentBase);
+            alignmentOrigin=null;alignmentHeld=false;alignmentRelease=false;alignmentCancel=false;return;
+        }
+        ArMeasure.Point live=controller.previewHit(frame,width/2f,height/2f);
+        if(live==null){if(alignmentRelease){if(alignmentOrigin!=null)controller.setRouteCorrection(alignmentBase);alignmentOrigin=null;alignmentRelease=false;}return;}
+        if(alignmentOrigin==null){
+            if(!alignmentHeld){alignmentRelease=false;return;}
+            java.util.List<ArMeasure.Point> points=controller.measurement().points();
+            if(points.isEmpty())return;
+            alignmentBase=controller.routeCorrection();
+            alignmentPivot=points.get(0);
+            alignmentOrigin=controller.projectPoint(live);
+            return;
+        }
+        // Convert the live hit into the unchanged project frame, not the moving preview.
+        controller.setRouteCorrection(alignmentBase);
+        ArMeasure.Point target=controller.projectPoint(live);
+        ArMeasure.Point base=alignmentBase==null?alignmentPivot:alignmentBase.map(alignmentPivot);
+        double yaw=alignmentBase==null?0:Math.atan2(alignmentBase.sin,alignmentBase.cos);
+        double dx=base.x-alignmentPivot.x+target.x-alignmentOrigin.x;
+        double dy=base.y-alignmentPivot.y+(alignmentFixHeight?0:target.y-alignmentOrigin.y);
+        double dz=base.z-alignmentPivot.z+target.z-alignmentOrigin.z;
+        controller.setRouteCorrection(ArRegistration.projectCorrection(dx,dy,dz,yaw,alignmentPivot.x,alignmentPivot.z));
+        if(alignmentRelease){
+            try{if(!draftStore.saveRouteCorrection(dx,dy,dz,yaw,alignmentPivot.x,alignmentPivot.z))throw new IllegalStateException();}
+            catch(Exception e){controller.setRouteCorrection(alignmentBase);runOnUiThread(()->Toast.makeText(this,"Korrektur nicht gespeichert.",Toast.LENGTH_LONG).show());}
+            alignmentOrigin=null;alignmentRelease=false;
+        }
+    }
     private void confirmManualAlignment(){
         if(draftBlocked){beginRegistration();return;}
+        if(controller.spatialReady()&&!controller.measurement().points().isEmpty()){
+            alignmentMode=!alignmentMode;
+            if(!alignmentMode)alignmentCancel=true;
+            Toast.makeText(this,alignmentMode?"Ausrichten: Punkt anvisieren, + halten und verschieben":"Ausrichten beendet",Toast.LENGTH_LONG).show();
+            return;
+        }
         new android.app.AlertDialog.Builder(this).setTitle("Manuell ausrichten")
             .setMessage("Das aktuelle Aufmaß wird lokal gespeichert. Anschließend wird die Position anhand der Referenzpunkte neu ausgerichtet.")
             .setNegativeButton("Abbrechen",null).setPositiveButton("Ausrichten",(d,w)->beginRegistration(false,true)).show();
@@ -3839,6 +3888,7 @@ public final class ArMeasureActivity extends Activity {
                     maybeHostCloud();
                 }
                 background.draw(frame);
+                updateHeldAlignment(frame,width,height);
                 updateRenderQuality();
                 ArMeasure m=controller.measurement();
                 if(reset&&!pointDecisionPending){reset=false;constructionCaptureStep=0;nextConstructionState=ArConstructionState.State.UNKNOWN;nextConstructionHeight=0;segmentDepths.clear();segmentWidths.clear();widthStep=0;widthFirst=null;diameterTarget=null;diameterFirst=null;rectangleSecond=null;rectangleMeasurement=false;objectDepthMeasurement=false;depthMeasurementDimensions=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();draftStore.clearRouteCorrection();m.nextRouteWidth=routeWidth;m.nextRouteDepth=routeDepth;guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
