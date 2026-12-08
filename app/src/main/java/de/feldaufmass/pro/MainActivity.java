@@ -9809,8 +9809,24 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
           RouteSketch.Vertex target=updated.vertices.get(k),source=merged.vertices.get(oldCount+k-1);
           target.point.set(source.point.x,source.point.y);
          }
+         int matchedObjects=0;
+         for(RouteSketch.SingleObject target:updated.singleObjects){
+          if(target.arFitting!=null)continue;
+          int existingMatches=0,incomingMatches=0;
+          RouteSketch.SingleObject match=null;
+          for(RouteSketch.SingleObject other:updated.singleObjects)
+           if(other.arFitting==null&&target.type.equals(other.type))existingMatches++;
+          for(int k=oldObjects;k<firstFitting;k++){
+           RouteSketch.SingleObject candidate=merged.singleObjects.get(k);
+           if(target.type.equals(candidate.type)){incomingMatches++;match=candidate;}
+          }
+          if(existingMatches==1&&incomingMatches==1){
+           target.point.set(match.point.x,match.point.y);
+           matchedObjects++;
+          }
+         }
          new android.app.AlertDialog.Builder(this).setTitle("Bestandsgeometrie aktualisieren?")
-          .setMessage("Punkte müssen in gleicher Reihenfolge erfasst sein. Bestehende Maße, Profile und Objekte bleiben erhalten.")
+          .setMessage("Punkte müssen in gleicher Reihenfolge erfasst sein. Bestehende Maße und Profile bleiben erhalten. Eindeutig zugeordnete Objekte: "+matchedObjects+". Nicht eindeutige Objekte bleiben unverändert.")
           .setNegativeButton("Abbrechen",null).setPositiveButton("Aktualisieren",(cd,cw)->{
            if(!java.util.Objects.equals(project,activeProject)||!before.equals(new RouteSketch(this,routeData()).encode())){notice("Projekt oder Trasse wurde geändert.");return;}
            updated.fitImportedGeometry();
