@@ -3276,7 +3276,7 @@ public class MainActivity extends Activity {
      SteppedTrenchGeometry geometry=fullCross.steppedProfile();
      if(geometry!=null)store.saveSteppedSection(range[0],range[1],geometry,pipes);
      else store.saveSectionWithSlope(range[0],range[1],fullCross.profileWidth(),fullCross.profileDepth(),pipes,fullCross.slopeAngle());
-     dialog.dismiss();refreshFullProfile.run();updateFloatingCross.run();route.invalidate();
+     dialog.dismiss();refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();
     }catch(Exception ex){notice("Leitungslage: "+ex.getMessage());}
    });
   });
@@ -3327,13 +3327,19 @@ public class MainActivity extends Activity {
      }
      pipes=moved;
     }else{
-    pipes.set(pipeIndex,new PipeLayout.Pipe(old.name,offset,old.diameter,old.wall,bedding,old.minGap,old.minCover,old.fixed,old.soleId,old.utilityId));
+     double height=bedding+old.diameter/2;
+     if(!Double.isFinite(offset)||!Double.isFinite(bedding)||bedding<0||!fullCross.containsProfileCircle(offset,height,old.diameter/2))
+      throw new IllegalArgumentException("Leitung passt nicht in das Profil.");
+     PipeLayout.Pipe moved=old.withPosition(offset,bedding);
+     for(int j=0;j<pipes.size();j++)if(j!=pipeIndex&&PipeLayout.pairClearance(moved,pipes.get(j))< -1e-9)
+      throw new IllegalArgumentException("Leitung überschneidet eine vorhandene Leitung.");
+     pipes.set(pipeIndex,moved);
     }
     PipeLayoutStore store=profileStore(index);
     SteppedTrenchGeometry geometry=fullCross.steppedProfile();
     if(geometry!=null)store.saveSteppedSection(range[0],range[1],geometry,pipes);
     else store.saveSectionWithSlope(range[0],range[1],fullCross.profileWidth(),fullCross.profileDepth(),pipes,fullCross.slopeAngle());
-    updateFloatingCross.run();route.invalidate();
+    updateFloatingCross.run();route.invalidate();refreshMainQuantities();
    }catch(Exception ex){notice("Leitungslage konnte nicht gespeichert werden: "+ex.getMessage());}
    refreshFullProfile.run();
   });
