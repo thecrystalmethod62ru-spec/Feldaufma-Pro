@@ -993,23 +993,19 @@ public final class ArMeasureActivity extends Activity {
     private boolean utilityWorkMode;
     private void selectReferenceMode(boolean references){
         if(pointDecisionPending)return;
-        if(draftBlocked){
-            capture=false;referenceCapture=false;helperCapture=false;
-            referenceMode=references;
-            if(references)showReferences=true;
-            refreshReferenceModeButtons();
-            if(markerOverlay!=null)markerOverlay.invalidate();
-            return;
-        }
-        capture=false;referenceCapture=false;helperCapture=false;
+        if(!draftBlocked)setArWorkMode(false);
+        capture=false;
+        referenceCapture=false;
+        helperCapture=false;
+        areaCapture=false;
+        areaMode=false;
         referenceMode=references;
         if(references)showReferences=true;
-        else setArWorkMode(false);
         refreshReferenceModeButtons();
         if(markerOverlay!=null)markerOverlay.invalidate();
     }
     private void refreshReferenceModeButtons(){
-        updateWorkTab(routeModeButton,!referenceMode);
+        updateWorkTab(routeModeButton,!referenceMode&&!areaMode);
         updateWorkTab(referenceModeButton,referenceMode);
         if(referenceModeButton!=null&&referenceMode){
             referenceModeButton.setTextColor(0xffffb74d);
@@ -1021,8 +1017,9 @@ public final class ArMeasureActivity extends Activity {
     private void setArWorkMode(boolean utilities){
         if(pointDecisionPending||draftBlocked)return;
         capture=false;referenceCapture=false;helperCapture=false;
-        referenceMode=false;refreshReferenceModeButtons();
+        referenceMode=false;
         areaMode=false;areaCapture=false;
+        refreshReferenceModeButtons();
         selectedObjectKind=null;updateWorkTab(objekteTab,false);
         utilityWorkMode=utilities;
         cancelGuidedTrench();pendingFitting=null;coverTarget=null;stakeTarget=null;
@@ -3262,7 +3259,9 @@ public final class ArMeasureActivity extends Activity {
     }
     private void startAreaCapture(){
         if(!active||draftBlocked||pointDecisionPending)return;
-        setArWorkMode(false);areaMode=true;
+        setArWorkMode(false);
+        areaMode=true;
+        refreshReferenceModeButtons();
         Toast.makeText(this,"Fläche: Eckpunkte mit + erfassen",Toast.LENGTH_SHORT).show();
     }
     private void areaDialog(){
@@ -4279,7 +4278,7 @@ public final class ArMeasureActivity extends Activity {
                     }
                     updateArText(modeLabel,activeMode);updateArText(lengthLabel,activeTotal);updateArText(segmentLabel,activeLast);updateArText(dimensionsLabel,dimensionText);
                     updateArText(modePicker,draftBlocked?"Trasse wiederfinden ▾":("Referenzpunkte".equals(activeMode)?"Referenzpunkte":selectedObjectKind!=null?selectedObjectKind:"Trasse".equals(activeMode)?"Trasse messen":activeMode)+" ▾");updateArText(pointListButton,(draftBlocked?"Gespeichert: ":"Punkte: ")+pointCount+" · Liste");
-                    if(routeModeButton!=null&&routeModeButton.isSelected()==referenceMode)refreshReferenceModeButtons();
+                    if(routeModeButton!=null&&(routeModeButton.isSelected()!=(!referenceMode&&!areaMode)||referenceModeButton.isSelected()!=referenceMode))refreshReferenceModeButtons();
                     if(areaFinishButton!=null)areaFinishButton.setVisibility("Fläche".equals(activeMode)?View.VISIBLE:View.GONE);
                     updateArText(captureLabel,captureHint);if(!android.text.TextUtils.equals(captureButton.getContentDescription(),captureHint))captureButton.setContentDescription(captureHint);
                     measureInputButton.setText("Registrierung".equals(activeMode)?"◎\nReferenz":"Grabenprofil".equals(activeMode)?"⊔\nGrabenprofil":"Leitung".equals(activeMode)||"Formstück".equals(activeMode)||"Überdeckung".equals(activeMode)?"═\nLeitung":"✎\nKontrollmaß");
