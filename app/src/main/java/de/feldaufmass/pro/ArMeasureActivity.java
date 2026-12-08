@@ -1656,8 +1656,16 @@ public final class ArMeasureActivity extends Activity {
             java.util.List<ArMeasure.Point> points=controller.measurement().points();
             if(points.isEmpty())return;
             alignmentBase=controller.routeCorrection();
-            alignmentPivot=points.get(0);
-            alignmentOrigin=controller.projectPoint(live);
+            ArMeasure.Point hit=controller.projectPoint(live);
+            alignmentPivot=null;
+            double nearest=0.25;
+            for(ArMeasure.Point point:points){
+                ArMeasure.Point displayed=alignmentBase==null?point:alignmentBase.map(point);
+                double distance=displayed.spatialTo(hit);
+                if(distance<nearest){nearest=distance;alignmentPivot=point;}
+            }
+            if(alignmentPivot==null)return;
+            alignmentOrigin=hit;
             return;
         }
         // Convert the live hit into the unchanged project frame, not the moving preview.
