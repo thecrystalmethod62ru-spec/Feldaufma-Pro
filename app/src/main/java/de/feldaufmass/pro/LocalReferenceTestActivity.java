@@ -63,7 +63,8 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 if(!running)return;
                 surface.queueEvent(()->{
                     resetRecovery();
-                    commandDeadline=android.os.SystemClock.elapsedRealtime()+15000;
+                    if(recovery!=null)recovery.cancelCapture();
+                    commandDeadline=android.os.SystemClock.elapsedRealtime()+ (action==1?25000:15000);
                     command.set(action);
                 });
             });root.addView(b);
@@ -102,7 +103,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         }
     }
     @Override protected void onPause(){
-        running=false;surface.onPause();command.set(0);resetRecovery();
+        running=false;surface.onPause();command.set(0);resetRecovery();if(recovery!=null)recovery.cancelCapture();
         if(session!=null)session.pause();
         report("OpenCV Test · Referenz bleibt gespeichert");
         super.onPause();
@@ -136,6 +137,8 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
             if(action==0)return;
             if(android.os.SystemClock.elapsedRealtime()>commandDeadline){
                 resetRecovery();
+                if(action==1&&recovery!=null&&recovery.views()>=3){report("Referenz gespeichert: "+recovery.finishCapture()+" Merkmale");return;}
+                if(recovery!=null)recovery.cancelCapture();
                 report("Zeitlimit erreicht – bitte erneut versuchen");
                 return;
             }
@@ -154,12 +157,12 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 long now=android.os.SystemClock.elapsedRealtime();
                 if(now-lastRecoveryAttempt<350){command.compareAndSet(0,1);return;}
                 lastRecoveryAttempt=now;
-                try{report("Referenz gespeichert: "+recovery.save(frame)+" Merkmale");resetRecovery();}
-                catch(IllegalStateException e){
-                    if(e.getMessage()!=null && e.getMessage().startsWith("Zu wenige Referenzmerkmale") && android.os.SystemClock.elapsedRealtime()<commandDeadline){
-                        report("Kamera langsam seitlich bewegen · "+e.getMessage());
-                        command.compareAndSet(0,1);
-                    }else throw e;
+                recovery.collect(frame);
+                if(recovery.views()>=8){
+                    report("Referenz gespeichert: "+recovery.finishCapture()+" Merkmale · 8 Blickwinkel");resetRecovery();
+                }else{
+                    report("Referenz scannen: "+recovery.views()+"/8 · "+recovery.landmarks()+" Merkmale · langsam seitlich bewegen");
+                    command.compareAndSet(0,1);
                 }
             }
             else{
@@ -197,6 +200,6 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 command.compareAndSet(0,action);
                 report("Warte auf Kamerabild – Handy ruhig halten");
             }else{resetRecovery();report("Kamerabild noch nicht verfügbar – erneut versuchen");}
-        }catch(Exception e){command.set(0);resetRecovery();report("Test: "+e.getClass().getSimpleName()+" "+e.getMessage());}
+        }catch(Exception e){command.set(0);resetRecovery();if(recovery!=null)recovery.cancelCapture();report("Test: "+e.getClass().getSimpleName()+" "+e.getMessage());}
     }
 }
