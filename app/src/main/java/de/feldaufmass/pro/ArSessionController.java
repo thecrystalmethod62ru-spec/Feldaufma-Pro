@@ -561,17 +561,18 @@ final class ArSessionController implements AutoCloseable {
             cloudHostDiagnostic="Testpunkt erneut anvisieren · Abstand 0,35–3 m";return false;
         }
         Session.FeatureMapQuality quality=session.estimateFeatureMapQualityForHosting(camera);
-        if(quality!=Session.FeatureMapQuality.INSUFFICIENT){
-            float[] direction={(float)((camera.tx()-target.tx())/distance),(float)((camera.ty()-target.ty())/distance),(float)((camera.tz()-target.tz())/distance)};
-            boolean distinct=true;
-            for(float[] old:probeViewDirections){
-                double dot=old[0]*direction[0]+old[1]*direction[1]+old[2]*direction[2];
-                if(dot>Math.cos(Math.toRadians(15))){distinct=false;break;}
-            }
-            if(distinct&&probeViewDirections.size()<3)probeViewDirections.add(direction);
+        // Geometric view coverage and Google's quality estimate are independent.
+        // This explicit diagnostic may submit a low-quality dataset to obtain the
+        // actual service response; never relax the production hosting policy here.
+        float[] direction={(float)((camera.tx()-target.tx())/distance),(float)((camera.ty()-target.ty())/distance),(float)((camera.tz()-target.tz())/distance)};
+        boolean distinct=true;
+        for(float[] old:probeViewDirections){
+            double dot=old[0]*direction[0]+old[1]*direction[1]+old[2]*direction[2];
+            if(dot>Math.cos(Math.toRadians(15))){distinct=false;break;}
         }
-        cloudHostDiagnostic="Scan: "+quality+" · Blickwinkel "+probeViewDirections.size()+"/3 · seitlich um den Testpunkt bewegen";
-        return probeViewDirections.size()>=3&&quality!=Session.FeatureMapQuality.INSUFFICIENT;
+        if(distinct&&probeViewDirections.size()<3)probeViewDirections.add(direction);
+        cloudHostDiagnostic="Scan: "+quality+" · Blickwinkel "+probeViewDirections.size()+"/3"+cloudGeometryDiagnostic();
+        return probeViewDirections.size()>=3;
     }
     boolean hostCloudProbe(){
         if(cloudHostingAnchor==null||cloudHostingAnchor.getTrackingState()!=TrackingState.TRACKING||cloudOperationPending())return false;
