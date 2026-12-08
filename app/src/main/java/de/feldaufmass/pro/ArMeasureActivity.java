@@ -994,6 +994,8 @@ public final class ArMeasureActivity extends Activity {
     }
     private void setArWorkMode(boolean utilities){
         if(pointDecisionPending||draftBlocked)return;
+        capture=false;referenceCapture=false;helperCapture=false;
+        referenceMode=false;refreshReferenceModeButtons();
         selectedObjectKind=null;updateWorkTab(objekteTab,false);
         utilityWorkMode=utilities;
         cancelGuidedTrench();pendingFitting=null;coverTarget=null;stakeTarget=null;
@@ -1035,8 +1037,8 @@ public final class ArMeasureActivity extends Activity {
         String[] details={"Länge und Verlauf aufnehmen","Breite und Tiefe messen","Rohre und Kabel aufnehmen","Höhenunterschied bestimmen","Fläche aus Messpunkten berechnen","Aufmaß sichern und fortsetzen","Gespeicherte Punkte wiederfinden"};
         String[] symbols={"↗","⊔","═","↕","□","◎","⊕"};
         Runnable[] actions={
-            ()->{cancelGuidedTrench();pendingFitting=null;activeUtilityId=null;coverTarget=null;stakeTarget=null;},
-            ()->showTrenchModeMenu(),()->utilityDialog(),()->heightDialog(),()->areaDialog(),()->showArReferences(),()->chooseStakeTarget()
+            ()->setArWorkMode(false),
+            ()->{setArWorkMode(false);showTrenchModeMenu();},()->{setArWorkMode(true);utilityDialog();},()->{setArWorkMode(false);heightDialog();},()->{setArWorkMode(false);areaDialog();},()->selectReferenceMode(true),()->{setArWorkMode(false);chooseStakeTarget();}
         };
         android.widget.ScrollView scroll=new android.widget.ScrollView(this);
         LinearLayout rows=new LinearLayout(this);rows.setOrientation(LinearLayout.VERTICAL);rows.setPadding(dpAr(12),dpAr(6),dpAr(12),dpAr(6));rows.setBackgroundColor(0xff080b0c);scroll.addView(rows);
