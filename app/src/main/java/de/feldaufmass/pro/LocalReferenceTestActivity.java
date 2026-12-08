@@ -293,16 +293,29 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 lastRecoveryFrame=frame.getTimestamp();attempts++;
                 LocalReferenceRecovery.Estimate e=recovery.recover(frame);
                 if(e!=null){
-                    // Compare recovered camera positions while the phone is held still.
-                    double[] p=e.cameraPosition;
+                    // Compare the project-to-session transform, not the moving camera pose.
+                    // R_world_project = R_world_camera * transpose(R_project_camera).
+                    Pose camera=frame.getCamera().getPose();
+                    double[] r=e.cameraToProjectRotation, alignment=new double[9];
+                    for(int i=0;i<3;i++){
+                        float[] axis=camera.rotateVector(new float[]{(float)r[i*3],(float)r[i*3+1],(float)r[i*3+2]});
+                        for(int j=0;j<3;j++)alignment[j*3+i]=axis[j];
+                    }
+                    // Compare at the first saved point (or project origin) to avoid
+                    // magnifying angular noise at a distant coordinate origin.
+                    float[] pivot=controlProject.isEmpty()?new float[3]:controlProject.get(0);
+                    float[] local=new float[3];
+                    for(int j=0;j<3;j++)for(int i=0;i<3;i++)local[j]+=r[i*3+j]*(pivot[i]-e.cameraPosition[i]);
+                    float[] mapped=camera.transformPoint(local);
+                    double[] p={mapped[0],mapped[1],mapped[2]};
                     double trace=0;
-                    if(previousRotation!=null)for(int j=0;j<9;j++)trace+=previousRotation[j]*e.cameraToProjectRotation[j];
+                    if(previousRotation!=null)for(int j=0;j<9;j++)trace+=previousRotation[j]*alignment[j];
                     double angle=Math.acos(Math.max(-1,Math.min(1,(trace-1)/2)));
                     if(previousOffset!=null && previousRotation!=null && angle<=Math.toRadians(3) && Math.sqrt(Math.pow(p[0]-previousOffset[0],2)+Math.pow(p[1]-previousOffset[1],2)+Math.pow(p[2]-previousOffset[2],2))<=0.05) stableFrames++;
                     else stableFrames=1;
                     if(stableFrames==1){
                         previousOffset=p.clone();
-                        previousRotation=e.cameraToProjectRotation.clone();
+                        previousRotation=alignment;
                     }
                 }else{stableFrames=0;previousOffset=null;previousRotation=null;}
                 if(stableFrames<3){
