@@ -3256,8 +3256,40 @@ public final class ArMeasureActivity extends Activity {
             double[] values=ArArea.compute(areaCorners,controller.measurement().scale());
             areaClosed=true;
             String result=String.format(Locale.GERMANY,"Grundfläche: %.3f m²\nUmfang: %.3f m\n\nVorschau – noch nicht gespeichert.",values[0],values[1]);
-            runOnUiThread(()->new android.app.AlertDialog.Builder(this).setTitle("Fläche").setMessage(result).setPositiveButton("Weiter bearbeiten",null).show());
+            runOnUiThread(()->showAreaDepthPreview(values[0],values[1]));
         }catch(IllegalArgumentException ex){runOnUiThread(()->Toast.makeText(this,ex.getMessage(),Toast.LENGTH_LONG).show());}});
+    }
+    private void showAreaDepthPreview(double area,double perimeter){
+        if(!active||isFinishing()||draftBlocked)return;
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dpAr(20),dpAr(12),dpAr(20),dpAr(12));
+        TextView summary=new TextView(this);
+        summary.setText(String.format(Locale.GERMANY,"Grundfläche: %.3f m² · Umfang: %.3f m",area,perimeter));
+        panel.addView(summary);
+        LinearLayout layers=new LinearLayout(this);layers.setOrientation(LinearLayout.VERTICAL);panel.addView(layers);
+        java.util.ArrayList<EditText> depths=new java.util.ArrayList<>();
+        java.util.ArrayList<EditText> materials=new java.util.ArrayList<>();
+        Runnable addLayer=()->{
+            EditText material=new EditText(this);material.setHint("Material");material.setSingleLine(true);layers.addView(material);materials.add(material);
+            EditText depth=new EditText(this);depth.setHint("Schichtdicke (m)");depth.setInputType(8194);depth.setSingleLine(true);layers.addView(depth);depths.add(depth);
+        };
+        addLayer.run();
+        Button add=arButton("+ Schicht","Weitere Schicht hinzufügen",addLayer,false);panel.addView(add);
+        TextView result=new TextView(this);panel.addView(result);
+        Button calculate=arButton("Volumen berechnen","Schichtvolumen berechnen",()->{
+            double total=0;StringBuilder report=new StringBuilder();
+            for(int i=0;i<depths.size();i++){
+                double depth;
+                try{depth=Double.parseDouble(depths.get(i).getText().toString().trim().replace(',','.'));}catch(NumberFormatException ex){depths.get(i).setError("Schichtdicke eingeben");return;}
+                if(!Double.isFinite(depth)||depth<=0||!Double.isFinite(area*depth)){depths.get(i).setError("Ungültige Schichtdicke");return;}
+                String material=materials.get(i).getText().toString().trim();
+                if(material.isEmpty()){materials.get(i).setError("Material eingeben");return;}
+                total+=area*depth;report.append(String.format(Locale.GERMANY,"%s: %.3f m³\n",material,area*depth));
+            }
+            result.setText(report.toString()+String.format(Locale.GERMANY,"Gesamt: %.3f m³\nVorschau – noch nicht gespeichert.",total));
+        },true);panel.addView(calculate);
+        android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
+        new android.app.AlertDialog.Builder(this).setTitle("Fläche bearbeiten").setView(scroll).setPositiveButton("Weiter bearbeiten",null).show();
     }
     private void startAreaCapture(){
         if(!active||draftBlocked||pointDecisionPending)return;
