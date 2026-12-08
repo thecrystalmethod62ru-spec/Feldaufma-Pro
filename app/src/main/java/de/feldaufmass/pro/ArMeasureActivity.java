@@ -182,7 +182,7 @@ public final class ArMeasureActivity extends Activity {
         PipeLayout.Pipe asPipe() {
             return new PipeLayout.Pipe(name,offset,radius*2,source.optDouble("wall",0),axisHeight-radius,
                 source.optDouble("minGap",0),source.optDouble("minCover",0),source.optBoolean("fixed",false),
-                source.optString("soleId",null),source.optString("utilityId",null));
+                source.optString("soleId",null),source.optString("utilityId",null),key);
         }
         org.json.JSONObject at(double x,double bedding) throws org.json.JSONException {
             return new org.json.JSONObject(source.toString()).put("offset",x).put("bedding",bedding);
@@ -2701,7 +2701,7 @@ public final class ArMeasureActivity extends Activity {
         panel.addView(cross,new LinearLayout.LayoutParams(-1,dpAr(220)));
         java.util.List<PipeLayout.Pipe> pipes=new java.util.ArrayList<>();
         for(ProfileUtility utility:utilities){
-            pipes.add(new PipeLayout.Pipe(utility.name,utility.offset,utility.radius*2,0,utility.axisHeight-utility.radius));
+            pipes.add(utility.asPipe());
         }
         EditText breadth=new EditText(this),depth=new EditText(this);
         String[] labels={"Breite (m)","Tiefe (m)"};EditText[] fields={breadth,depth};
