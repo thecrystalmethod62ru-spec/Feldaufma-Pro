@@ -46,6 +46,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile float[] helperProjected = new float[0], objectProjected = new float[0], referenceProjected = new float[0];
     private volatile boolean helperCapture, pointDecisionPending;
     private volatile boolean areaMode, areaCapture, areaClosed;
+    private volatile boolean showAreaLayer=true;
     private volatile float[] areaProjected=new float[0];
     private Button areaFinishButton;
     private final java.util.ArrayList<ArMeasure.Point> areaCorners=new java.util.ArrayList<>(), areaRedo=new java.util.ArrayList<>();
@@ -213,6 +214,7 @@ public final class ArMeasureActivity extends Activity {
         showDepth=arVisibility.getBoolean("depth",true);
         showExistingUtilities=arVisibility.getBoolean("utilities",true);
         showPipeLayer=arVisibility.getBoolean("pipes",true);
+        showAreaLayer=arVisibility.getBoolean("areas",true);
         showCableLayer=arVisibility.getBoolean("cables",true);
         String suppliedUtilities=defaults.getString("ar_profile_utilities");
         if(suppliedUtilities!=null){
@@ -528,7 +530,7 @@ public final class ArMeasureActivity extends Activity {
                     }
                     paint.setTextSize(13*getResources().getDisplayMetrics().scaledDensity);
                 }
-                if(areaMode&&!draftBlocked){
+                if(showAreaLayer&&!draftBlocked){
                     float[] polygon=areaProjected;
                     android.graphics.Paint ink=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
                     ink.setColor(teal);ink.setStrokeWidth(dpAr(2));ink.setTextSize(dpAr(12));
@@ -1048,8 +1050,8 @@ public final class ArMeasureActivity extends Activity {
         button.setSelected(selected);
     }
     private void showArLayers(){
-        String[] labels={"Graben / Trasse","Kabel","Rohre","Verbindungen","Maße","Grabenverfüllung","Oberflächen / Oberbau","Bauzustand anzeigen","Nachschnitt Asphalt","Pflastermehrbreite"};
-        boolean[] checked={showRoutePoints,showCableLayer,showPipeLayer,showFittingLayer,showDimensionLayer,showFillLayer,showSurfaceLayer,showConstructionState,showCutLayer,showPavingLayer};
+        String[] labels={"Graben / Trasse","Kabel","Rohre","Verbindungen","Maße","Grabenverfüllung","Oberflächen / Oberbau","Bauzustand anzeigen","Nachschnitt Asphalt","Pflastermehrbreite","Flächen"};
+        boolean[] checked={showRoutePoints,showCableLayer,showPipeLayer,showFittingLayer,showDimensionLayer,showFillLayer,showSurfaceLayer,showConstructionState,showCutLayer,showPavingLayer,showAreaLayer};
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),dpAr(8));
         for(int i=0;i<labels.length;i++){
             final int index=i;
@@ -1065,7 +1067,7 @@ public final class ArMeasureActivity extends Activity {
         android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
         new android.app.AlertDialog.Builder(this).setTitle("Ebenen").setView(scroll)
             .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dialog,which)->{
-                showRoutePoints=checked[0];showCableLayer=checked[1];showPipeLayer=checked[2];showFittingLayer=checked[3];showDimensionLayer=checked[4];showFillLayer=checked[5];showSurfaceLayer=checked[6];showConstructionState=checked[7];showCutLayer=checked[8];showPavingLayer=checked[9];fillOpacity=opacity.getProgress()+10;markerOverlay.invalidate();
+                showRoutePoints=checked[0];showCableLayer=checked[1];showPipeLayer=checked[2];showFittingLayer=checked[3];showDimensionLayer=checked[4];showFillLayer=checked[5];showSurfaceLayer=checked[6];showConstructionState=checked[7];showCutLayer=checked[8];showPavingLayer=checked[9];showAreaLayer=checked[10];fillOpacity=opacity.getProgress()+10;markerOverlay.invalidate();
             }).show();
     }
     private void showModePicker(){
@@ -3695,7 +3697,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private android.content.SharedPreferences arVisibility;
     @Override protected void onPause() {
-        if(arVisibility!=null)arVisibility.edit().putBoolean("depth",showDepth).putBoolean("utilities",showExistingUtilities).putBoolean("pipes",showPipeLayer).putBoolean("cables",showCableLayer).apply();
+        if(arVisibility!=null)arVisibility.edit().putBoolean("depth",showDepth).putBoolean("utilities",showExistingUtilities).putBoolean("pipes",showPipeLayer).putBoolean("cables",showCableLayer).putBoolean("areas",showAreaLayer).apply();
         if(controlBle!=null){controlBle.close();controlBle=null;}
         if(active) {
             active=false;
@@ -4255,7 +4257,7 @@ public final class ArMeasureActivity extends Activity {
                     boolean valid=true;for(ArMeasure.Point q:p)if(!containsPoint(m,q))valid=false;
                     if(valid){depthEdges.add(p[0]);depthEdges.add(p[1]);depthEdges.add(p[3]);depthEdges.add(p[2]);}
                 }
-                areaProjected=areaMode&&!draftBlocked?projectPoints(frame,m,areaCorners,false,true):new float[0];
+                areaProjected=showAreaLayer&&!draftBlocked?projectPoints(frame,m,areaCorners,false,true):new float[0];
                 depthProjected=projectPoints(frame,m,depthEdges,false,true);
                 String[] distances=new String[routeForDisplay.size()];
                 if(distances.length>0)distances[0]="";
