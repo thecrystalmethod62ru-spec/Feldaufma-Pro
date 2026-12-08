@@ -1685,6 +1685,10 @@ public final class ArMeasureActivity extends Activity {
         double dz=base.z-alignmentPivot.z+target.z-alignmentOrigin.z;
         controller.setRouteCorrection(ArRegistration.projectCorrection(dx,dy,dz,yaw,alignmentPivot.x,alignmentPivot.z));
         if(alignmentRelease){
+            if(Math.hypot(Math.hypot(target.x-alignmentOrigin.x,target.z-alignmentOrigin.z),alignmentGestureFixHeight?0:target.y-alignmentOrigin.y)<0.005){
+                controller.setRouteCorrection(alignmentBase);
+                alignmentOrigin=null;alignmentRelease=false;return;
+            }
             try{if(!draftStore.saveRouteCorrection(dx,dy,dz,yaw,alignmentPivot.x,alignmentPivot.z))throw new IllegalStateException();}
             catch(Exception e){controller.setRouteCorrection(alignmentBase);runOnUiThread(()->Toast.makeText(this,"Korrektur nicht gespeichert.",Toast.LENGTH_LONG).show());}
             alignmentOrigin=null;alignmentRelease=false;
