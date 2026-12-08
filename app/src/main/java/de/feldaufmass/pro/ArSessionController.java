@@ -352,6 +352,21 @@ final class ArSessionController implements AutoCloseable {
         if(helper)measure.addHelper(point,true);else measure.add(point,true);
         return true;
     }
+    /** Stable area corner in the same saved coordinate frame as route geometry.
+     * Does not append a route point or helper to the measurement.
+     */
+    ArMeasure.Point captureAreaCorner(Frame frame,float x,float y){
+        if(measure.isInterrupted())return null;
+        ArMeasure.Point stable=stableAim();
+        if(stable==null)return null;
+        ArMeasure.Point observed=observe(frame,x,y);
+        if(observed==null)return null;
+        observed=referenceProjectPoint(observed);
+        double dx=observed.x-stable.x,dy=observed.y-stable.y,dz=observed.z-stable.z;
+        if(dx*dx+dy*dy+dz*dz>AIM_SPREAD_M*AIM_SPREAD_M)return null;
+        ArRegistration correction=routeCorrection;
+        return correction==null?stable:correction.inverse(stable);
+    }
     boolean captureUtility(Frame frame,float x,float y,String id){
         if(measure.isInterrupted())return false;
         ArMeasure.Point point=observe(frame,x,y);if(point==null)return false;
