@@ -17,6 +17,8 @@ final class LocalReferenceSession {
         try {
             Config config=session.getConfig();
             config.setCloudAnchorMode(Config.CloudAnchorMode.DISABLED);
+            if(session.isDepthModeSupported(Config.DepthMode.AUTOMATIC))
+                config.setDepthMode(Config.DepthMode.AUTOMATIC);
             session.configure(config);
             configured=true;
             return session;
