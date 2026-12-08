@@ -127,6 +127,57 @@ public final class PipeLayoutView extends View {
     private Selection selection;
     public interface Move { void move(int index,double offset,double bedding); }
     private Move move;
+    interface PendingPlacement { void place(PipeLayout.Pipe pipe,double offset,double bedding,boolean moved); }
+    private PendingPlacement pendingPlacement;
+    private List<PipeLayout.Pipe> pendingUtilities=new ArrayList<>();
+    private PipeLayout.Pipe pendingDrag;
+    private double pendingOffset,pendingBedding;
+    private float pendingStartX,pendingStartY,pendingScale;
+    private boolean pendingMoved;
+    void setPendingPlacement(PendingPlacement callback){pendingPlacement=callback;}
+    void setPendingUtilities(List<PipeLayout.Pipe> utilities){
+        pendingUtilities=new ArrayList<>(utilities);pendingDrag=null;invalidate();
+    }
+    private boolean pendingUtilityTouch(MotionEvent event){
+        int action=event.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){
+            if(pendingPlacement==null||scale<=0)return false;
+            double best=Double.POSITIVE_INFINITY;
+            for(PipeLayout.Pipe pipe:pendingUtilities){
+                double d=Math.hypot(event.getX()-cx-pipe.offset*scale,event.getY()-bottom+pipe.centerHeight()*scale);
+                if(d<=Math.max(pipe.diameter*scale/2,18*getResources().getDisplayMetrics().density)&&d<best){best=d;pendingDrag=pipe;}
+            }
+            if(pendingDrag==null)return false;
+            int confirmed=hit(event.getX(),event.getY());
+            if(confirmed>=0){
+                PipeLayout.Pipe p=pipes.get(confirmed);
+                double distance=Math.hypot(event.getX()-cx-p.offset*scale,event.getY()-bottom+p.centerHeight()*scale);
+                if(distance<best){pendingDrag=null;return false;}
+            }
+            pendingStartX=event.getX();pendingStartY=event.getY();pendingScale=scale;
+            pendingOffset=pendingDrag.offset;pendingBedding=pendingDrag.bedding;pendingMoved=false;
+            if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);
+            return true;
+        }
+        if(pendingDrag==null)return false;
+        if(action==MotionEvent.ACTION_MOVE){
+            float dx=event.getX()-pendingStartX,dy=event.getY()-pendingStartY;
+            if(Math.hypot(dx,dy)>android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop())pendingMoved=true;
+            if(pendingMoved){
+                pendingOffset=Math.round((pendingDrag.offset+dx/pendingScale)*1000)/1000.0;
+                pendingBedding=Math.max(0,Math.round((pendingDrag.bedding-dy/pendingScale)*1000)/1000.0);
+                invalidate();
+            }
+            return true;
+        }
+        if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){
+            PipeLayout.Pipe pipe=pendingDrag;pendingDrag=null;invalidate();
+            if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);
+            if(action==MotionEvent.ACTION_UP&&pendingPlacement!=null)pendingPlacement.place(pipe,pendingOffset,pendingBedding,pendingMoved);
+            return true;
+        }
+        return true;
+    }
     private int dragged=-1, selectedPipe=-1;
     private boolean compactLabels;
     private Runnable legendSelectionChanged;
@@ -325,7 +376,7 @@ public final class PipeLayoutView extends View {
     public void setLayoutData(List<PipeLayout.Pipe> pipes,double width,double depth){
         if(!Double.isFinite(width)||width<=0||!Double.isFinite(depth)||depth<=0)throw new IllegalArgumentException("Ungültige Grabenmaße");
         if(selectedPipe>=0&&(selectedPipe>=pipes.size()||selectedPipe>=this.pipes.size()||!java.util.Objects.equals(this.pipes.get(selectedPipe).utilityId,pipes.get(selectedPipe).utilityId)||!this.pipes.get(selectedPipe).name.equals(pipes.get(selectedPipe).name)))selectedPipe=-1;
-        this.pipes=new ArrayList<>(pipes);this.width=width;this.depth=depth;steppedProfile=null;fillLayers.clear();soleFillLayers.clear();invalidate();
+        this.pipes=new ArrayList<>(pipes);pendingUtilities.clear();pendingDrag=null;this.width=width;this.depth=depth;steppedProfile=null;fillLayers.clear();soleFillLayers.clear();invalidate();
     }
     /** Material names reflect the layers of this cross-section, not project defaults. */
     private String legendSurface="";
@@ -664,6 +715,18 @@ public final class PipeLayoutView extends View {
             else if(technicalSheet)annotations.leader(c,label,x+r,y,right+12*density,y-r-4*density,conflict?0xffff8a80:0xffeeeeee);
             else annotations.drawLabel(c,label,x-p.measureText(label)/2,y-r-4,conflict?0xffff8a80:compactLabels?0xff28d5c7:0xffeeeeee);
         }
+        // Unconfirmed AR locations are visual-only and excluded from profilePipes(),
+        // fill calculations, dimensions and quantity exports until explicitly placed.
+        for(PipeLayout.Pipe pipe:pendingUtilities){
+            double offset=pipe==pendingDrag?pendingOffset:pipe.offset,bedding=pipe==pendingDrag?pendingBedding:pipe.bedding;
+            float x=cx+(float)(offset*scale),y=bottom-(float)((bedding+pipe.diameter/2)*scale),r=(float)(pipe.diameter*scale/2);
+            p.setColor(0x66ffc45c);p.setStyle(Paint.Style.FILL);c.drawCircle(x,y,r,p);
+            p.setColor(0xffffc45c);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.5f,density));
+            p.setPathEffect(new android.graphics.DashPathEffect(new float[]{4*density,3*density},0));
+            c.drawCircle(x,y,r,p);p.setPathEffect(null);p.setStyle(Paint.Style.FILL);
+            String label=(isCable(pipe)?"Kabel":"Rohr")+" · Lage prüfen";
+            annotations.drawLabel(c,label,x-p.measureText(label)/2,y-r-5*density,0xffffc45c);
+        }
         // Dimension the selected pipe while dragging, or the only pipe in the section.
         int selected=dragged>=0?dragged:(selectedPipe>=0?selectedPipe:(!compactLabels&&pipes.size()==1?0:-1));
         if(selected>=0&&selected<pipes.size()){
@@ -815,6 +878,7 @@ public final class PipeLayoutView extends View {
     @Override public boolean onTouchEvent(MotionEvent event){
 
         if(solePreview!=null)return true;
+        if(pendingUtilityTouch(event))return true;
         // A dimension owns its entire single-finger gesture, including small finger drift.
         if(compactLabels&&!viewportGesture&&!resetPressed&&handleDimensionTouch(event))return true;
         if(viewportTouch(event))return true;
