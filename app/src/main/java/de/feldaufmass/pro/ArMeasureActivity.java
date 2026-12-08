@@ -632,6 +632,11 @@ public final class ArMeasureActivity extends Activity {
         referenceActions.addView(arButton("Referenzpunkte verwalten","Referenzpunktliste öffnen",()->showReferenceList(),false),new LinearLayout.LayoutParams(0,dpAr(36),1));
         referenceActions.addView(arButton("Referenzübersicht","Referenzpunkte in Draufsicht",()->showReferenceOverview(),false),new LinearLayout.LayoutParams(0,dpAr(36),1));
         referenceActions.addView(arButton("Trasse ausrichten","Trassenlage korrigieren",()->showRouteAlignment(),true),new LinearLayout.LayoutParams(0,dpAr(36),1));
+        referenceActions.setVisibility(View.GONE);
+        Button referenceTools=arButton("Weitere Referenzwerkzeuge ▾","Weitere Referenzwerkzeuge anzeigen",()->{
+            referenceActions.setVisibility(referenceActions.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);
+        },false);
+        root.addView(referenceTools,new LinearLayout.LayoutParams(-1,dpAr(32)));
         root.addView(referenceActions);
         root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
         root.addView(workModes);
@@ -681,6 +686,7 @@ public final class ArMeasureActivity extends Activity {
         bar.addView(undoButton,new LinearLayout.LayoutParams(0,dpAr(58),1));
         LinearLayout.LayoutParams captureParams=new LinearLayout.LayoutParams(dpAr(64),dpAr(64));captureParams.setMargins(dpAr(12),dpAr(4),dpAr(12),dpAr(4));bar.addView(captureButton,captureParams);
         measureInputButton=arButton("✎\nKontrollmaß","Kontrollmaß eingeben",()->contextMeasureInput(),false);
+        bar.addView(redoButton,new LinearLayout.LayoutParams(0,dpAr(58),1));
         bar.addView(measureInputButton,new LinearLayout.LayoutParams(0,dpAr(58),1));
         root.addView(bar);
         captureLabel=new TextView(this);captureLabel.setText("Punkt setzen");captureLabel.setGravity(Gravity.CENTER);captureLabel.setTextColor(teal);captureLabel.setTextSize(12);root.addView(captureLabel,new LinearLayout.LayoutParams(-1,dpAr(22)));
