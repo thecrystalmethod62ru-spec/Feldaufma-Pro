@@ -291,6 +291,8 @@ public final class ArMeasureActivity extends Activity {
         workModes.addView(leitungenTab,new LinearLayout.LayoutParams(0,dpAr(40),1));
         objekteTab=arButton("Objekte","Objektwerkzeuge öffnen",()->showObjectTools(),false);
         workModes.addView(objekteTab,new LinearLayout.LayoutParams(0,dpAr(40),1));
+        flaechenTab=arButton("Flächen","Flächenaufmaß aktivieren",()->startAreaCapture(),false);
+        workModes.addView(flaechenTab,new LinearLayout.LayoutParams(0,dpAr(40),1));
         // Work modes are placed below the camera for one-handed operation.
         surface=new GLSurfaceView(this); surface.setEGLContextClientVersion(2);
         surface.setPreserveEGLContextOnPause(true);
@@ -923,7 +925,7 @@ public final class ArMeasureActivity extends Activity {
         arMenu("Maße",new String[]{"Trassenmaße bearbeiten","Breite mit AR messen","Kontrollmaß"},()->routeDimensionsDialog(),()->routeWidthChoice(false),()->controlDialog());
     }
     private volatile boolean showCableLayer=true,showPipeLayer=true,showFittingLayer=true,showDimensionLayer=true;
-    private Button tiefbauTab,leitungenTab,objekteTab;
+    private Button tiefbauTab,leitungenTab,objekteTab,flaechenTab;
     private volatile String selectedObjectKind;
     private void selectObjectKind(String kind){
         setArWorkMode(false);
@@ -1020,7 +1022,7 @@ public final class ArMeasureActivity extends Activity {
         referenceMode=false;
         areaMode=false;areaCapture=false;
         refreshReferenceModeButtons();
-        selectedObjectKind=null;updateWorkTab(objekteTab,false);
+        selectedObjectKind=null;updateWorkTab(objekteTab,false);updateWorkTab(flaechenTab,false);
         utilityWorkMode=utilities;
         cancelGuidedTrench();pendingFitting=null;coverTarget=null;stakeTarget=null;
         if(!utilities)activeUtilityId=null;
@@ -3261,6 +3263,7 @@ public final class ArMeasureActivity extends Activity {
         if(!active||draftBlocked||pointDecisionPending)return;
         setArWorkMode(false);
         areaMode=true;
+        updateWorkTab(tiefbauTab,false);updateWorkTab(leitungenTab,false);updateWorkTab(objekteTab,false);updateWorkTab(flaechenTab,true);
         refreshReferenceModeButtons();
         Toast.makeText(this,"Fläche: Eckpunkte mit + erfassen",Toast.LENGTH_SHORT).show();
     }
