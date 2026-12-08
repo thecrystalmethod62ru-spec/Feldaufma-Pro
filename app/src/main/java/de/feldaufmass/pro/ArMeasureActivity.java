@@ -1772,7 +1772,7 @@ public final class ArMeasureActivity extends Activity {
     private void confirmManualAlignment(){
         if(draftBlocked){beginRegistration();return;}
         if(controller.spatialReady()&&!controller.measurement().points().isEmpty()){
-            if(alignmentMode){alignmentMode=false;alignmentCancel=true;return;}
+            if(alignmentMode){alignmentMode=false;alignmentCancel=true;Toast.makeText(this,"Ausrichten beendet.",Toast.LENGTH_SHORT).show();return;}
             new android.app.AlertDialog.Builder(this).setTitle("Manuell ausrichten")
                 .setItems(new String[]{"Frei verschieben","Nur horizontal","Nur Höhe","Höhenkorrektur (cm)"},(dialog,index)->{
                     if(index==3){showNumericHeightCorrection();return;}
