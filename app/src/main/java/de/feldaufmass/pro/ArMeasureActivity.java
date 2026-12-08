@@ -49,7 +49,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile boolean areaMode, areaCapture, areaClosed;
     private volatile boolean showAreaLayer=true;
     private volatile float[] areaProjected=new float[0];
-    private Button areaFinishButton;
+    private Button areaFinishButton, takeMeasurementButton;
     private final java.util.ArrayList<ArMeasure.Point> areaCorners=new java.util.ArrayList<>(), areaRedo=new java.util.ArrayList<>();
     private volatile boolean referenceCapture;
     private volatile boolean referenceMode;
@@ -742,7 +742,7 @@ public final class ArMeasureActivity extends Activity {
         root.addView(bar);
         captureLabel=new TextView(this);captureLabel.setText("Punkt setzen");captureLabel.setGravity(Gravity.CENTER);captureLabel.setTextColor(teal);captureLabel.setTextSize(12);root.addView(captureLabel,new LinearLayout.LayoutParams(-1,dpAr(22)));
         LinearLayout bottom=new LinearLayout(this);bottom.setPadding(dpAr(8),dpAr(3),dpAr(8),dpAr(6));
-        Button take=arButton("Aufmaß übernehmen","Aufmaß übernehmen",()->{if(!draftBlocked)accept=true;else Toast.makeText(this,"Zuerst Registrierung bestätigen.",Toast.LENGTH_SHORT).show();},true);
+        Button take=takeMeasurementButton=arButton("Aufmaß übernehmen","Aufmaß übernehmen",()->{if(!draftBlocked)accept=true;else Toast.makeText(this,"Zuerst Registrierung bestätigen.",Toast.LENGTH_SHORT).show();},true);
         areaFinishButton=arButton("Fläche schließen","Fläche schließen",()->finishAreaPreview(),true);
         areaFinishButton.setVisibility(View.GONE);
         bottom.addView(areaFinishButton,new LinearLayout.LayoutParams(-1,dpAr(44)));
@@ -1037,6 +1037,7 @@ public final class ArMeasureActivity extends Activity {
         helperCapture=false;
         areaCapture=false;
         areaMode=false;
+        refreshAreaActions();
         referenceMode=references;
         if(references)showReferences=true;
         refreshReferenceModeButtons();
@@ -1057,6 +1058,7 @@ public final class ArMeasureActivity extends Activity {
         capture=false;referenceCapture=false;helperCapture=false;
         referenceMode=false;
         areaMode=false;areaCapture=false;
+        refreshAreaActions();
         refreshReferenceModeButtons();
         selectedObjectKind=null;updateWorkTab(objekteTab,false);updateWorkTab(flaechenTab,false);
         utilityWorkMode=utilities;
@@ -3523,13 +3525,25 @@ public final class ArMeasureActivity extends Activity {
         if(!selected.isEmpty())dialog.setNeutralButton("Zurück",(d,w)->{selected.remove(selected.size()-1);chooseTrenchPoint(pts,labels,selected);});
         dialog.show();
     }
+    private void refreshAreaActions(){
+        boolean capturing=areaMode&&!areaClosed&&!draftBlocked;
+        if(areaFinishButton!=null)areaFinishButton.setVisibility(capturing?View.VISIBLE:View.GONE);
+        if(takeMeasurementButton!=null)takeMeasurementButton.setVisibility(capturing?View.GONE:View.VISIBLE);
+    }
     private void finishAreaPreview(){
-        if(!active||!areaMode||draftBlocked)return;
+        if(!active||!areaMode||areaClosed||draftBlocked)return;
         surface.queueEvent(()->{try{
+            if(!areaMode||areaClosed||draftBlocked)return;
             double[] values=ArArea.compute(areaCorners,controller.measurement().scale());
-            areaClosed=true;
-            String result=String.format(Locale.GERMANY,"Grundfläche: %.3f m²\nUmfang: %.3f m\n\nVorschau – noch nicht gespeichert.",values[0],values[1]);
-            runOnUiThread(()->showAreaDepthPreview(values[0],values[1]));
+            areaClosed=true;areaCapture=false;areaMode=false;areaRedo.clear();
+            runOnUiThread(()->{
+                setArWorkMode(false);
+                refreshAreaActions();
+                if(modePicker!=null)modePicker.setText("Trasse messen ▾");
+                if(captureLabel!=null)captureLabel.setText(captureAtSole?"Sohlpunkt setzen":"GOK-Punkt setzen");
+                if(markerOverlay!=null)markerOverlay.invalidate();
+                showAreaDepthPreview(values[0],values[1]);
+            });
         }catch(IllegalArgumentException ex){runOnUiThread(()->Toast.makeText(this,ex.getMessage(),Toast.LENGTH_LONG).show());}});
     }
     private void showAreaDepthPreview(double area,double perimeter){
@@ -3565,16 +3579,28 @@ public final class ArMeasureActivity extends Activity {
             result.setText(report.toString()+String.format(Locale.GERMANY,"Gesamt: %.3f m³\nVorschau – noch nicht gespeichert.",total));
         },true);panel.addView(calculate);
         android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
-        new android.app.AlertDialog.Builder(this).setTitle("Fläche bearbeiten").setView(scroll).setPositiveButton("Weiter bearbeiten",null).show();
+        new android.app.AlertDialog.Builder(this).setTitle("Fläche geschlossen").setView(scroll).setNeutralButton("Eckpunkte bearbeiten",(d,w)->resumeAreaEditing()).setPositiveButton("Fertig",null).show();
+    }
+    private void resumeAreaEditing(){
+        if(!active||draftBlocked||pointDecisionPending)return;
+        setArWorkMode(false);
+        surface.queueEvent(()->{areaClosed=false;areaMode=true;runOnUiThread(()->{
+            updateWorkTab(tiefbauTab,false);updateWorkTab(leitungenTab,false);updateWorkTab(objekteTab,false);updateWorkTab(flaechenTab,true);
+            refreshReferenceModeButtons();refreshAreaActions();
+            Toast.makeText(this,"Fläche: Eckpunkte mit + erfassen",Toast.LENGTH_SHORT).show();
+        });});
     }
     private void startAreaCapture(){
         if(!active||pointDecisionPending)return;
         if(draftBlocked){Toast.makeText(this,"Zuerst die gespeicherte Position wiederherstellen.",Toast.LENGTH_LONG).show();return;}
-        setArWorkMode(false);
-        areaMode=true;
-        updateWorkTab(tiefbauTab,false);updateWorkTab(leitungenTab,false);updateWorkTab(objekteTab,false);updateWorkTab(flaechenTab,true);
-        refreshReferenceModeButtons();
-        Toast.makeText(this,"Fläche: Eckpunkte mit + erfassen",Toast.LENGTH_SHORT).show();
+        if(areaClosed){
+            surface.queueEvent(()->{try{
+                double[] values=ArArea.compute(areaCorners,controller.measurement().scale());
+                runOnUiThread(()->showAreaDepthPreview(values[0],values[1]));
+            }catch(IllegalArgumentException ex){runOnUiThread(()->Toast.makeText(this,ex.getMessage(),Toast.LENGTH_LONG).show());}});
+            return;
+        }
+        resumeAreaEditing();
     }
     private void areaDialog(){
         if(!active||draftBlocked)return;
@@ -4190,7 +4216,7 @@ public final class ArMeasureActivity extends Activity {
                         }else m.cancelCapturedPoint(ref);
                     }else hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
                 }
-                if(areaCapture){areaCapture=false;if(areaMode&&!draftBlocked&&!pointDecisionPending){ArMeasure.Point corner=controller.captureAreaCorner(frame,width/2f,height/2f);if(corner!=null){areaClosed=false;areaCorners.add(corner);areaRedo.clear();}else hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}}
+                if(areaCapture){areaCapture=false;if(areaMode&&!areaClosed&&!draftBlocked&&!pointDecisionPending){ArMeasure.Point corner=controller.captureAreaCorner(frame,width/2f,height/2f);if(corner!=null){areaClosed=false;areaCorners.add(corner);areaRedo.clear();}else hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}}
                 if(helperCapture&&!pointDecisionPending){helperCapture=false;if(!draftBlocked&&!controller.capture(frame,width/2f,height/2f,true))hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}
                 if(!draftBlocked&&!pointDecisionPending){
                     if(m.hasObservations()){
@@ -4613,7 +4639,7 @@ public final class ArMeasureActivity extends Activity {
                     updateArText(modeLabel,activeMode);updateArText(lengthLabel,activeTotal);updateArText(segmentLabel,activeLast);updateArText(dimensionsLabel,dimensionText);
                     updateArText(modePicker,draftBlocked?"Trasse wiederfinden ▾":("Referenzpunkte".equals(activeMode)?"Referenzpunkte":selectedObjectKind!=null?selectedObjectKind:"Trasse".equals(activeMode)?"Trasse messen":activeMode)+" ▾");updateArText(pointListButton,(draftBlocked?"Gespeichert: ":"Punkte: ")+pointCount+" · Liste");
                     if(routeModeButton!=null&&(routeModeButton.isSelected()!=(!referenceMode&&!areaMode)||referenceModeButton.isSelected()!=referenceMode))refreshReferenceModeButtons();
-                    if(areaFinishButton!=null)areaFinishButton.setVisibility("Fläche".equals(activeMode)?View.VISIBLE:View.GONE);
+                    refreshAreaActions();
                     updateArText(captureLabel,captureHint);if(!android.text.TextUtils.equals(captureButton.getContentDescription(),captureHint))captureButton.setContentDescription(captureHint);
                     measureInputButton.setText("Registrierung".equals(activeMode)?"◎\nReferenz":"Grabenprofil".equals(activeMode)?"⊔\nGrabenprofil":"Leitung".equals(activeMode)||"Formstück".equals(activeMode)||"Überdeckung".equals(activeMode)?"═\nLeitung":"✎\nKontrollmaß");
                     int selected="Registrierung".equals(activeMode)?2:"Leitung".equals(activeMode)||"Formstück".equals(activeMode)?1:"Überdeckung".equals(activeMode)||"Absteckung".equals(activeMode)?3:0;
