@@ -13,7 +13,7 @@ import javax.microedition.khronos.opengles.GL10;
 
 public final class LocalReferenceTestActivity extends Activity implements GLSurfaceView.Renderer {
     private GLSurfaceView surface;
-    private TextView status;
+    private TextView status, cloudStatus;
     private Session session;
     private LocalReferenceRecovery recovery;
     private final AtomicInteger command=new AtomicInteger();
@@ -22,15 +22,18 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     private final java.nio.FloatBuffer quad=buffer(new float[]{-1,-1,1,-1,-1,1,1,1});
     private long lastTrackingNotice;
     private long nextCloudDiagnostic;
-    private String cloudDiagnostic="";
+    
     private void sampleCloud(Frame frame){
         long now=android.os.SystemClock.elapsedRealtime();if(now<nextCloudDiagnostic)return;nextCloudDiagnostic=now+1000;
+        String cloudDiagnostic;
         try(PointCloud cloud=frame.acquirePointCloud()){
             java.nio.FloatBuffer b=cloud.getPoints();int n=b.remaining()/4,positive=0,valid=0,invalid=0;float max=0;
             while(b.remaining()>=4){float x=b.get(),y=b.get(),z=b.get(),c=b.get();if(!Float.isFinite(x)||!Float.isFinite(y)||!Float.isFinite(z)||!Float.isFinite(c)){invalid++;continue;}if(c>0)positive++;if(c>=0.5f)valid++;max=Math.max(max,c);}
             int planes=0;for(Plane p:session.getAllTrackables(Plane.class))if(p.getTrackingState()==TrackingState.TRACKING&&p.getSubsumedBy()==null)planes++;
             cloudDiagnostic=String.format(java.util.Locale.GERMANY,"Cloud %d/%d · >0 %d · max %.7f · ungültig %d · Ebenen %d · Δ %d ms",valid,n,positive,max,invalid,planes,(frame.getTimestamp()-cloud.getTimestamp())/1000000L);
         }catch(RuntimeException e){cloudDiagnostic="Cloud: "+e.getClass().getSimpleName();}
+        final String detail=cloudDiagnostic;
+        runOnUiThread(()->{if(running)cloudStatus.setText(detail);});
     }
     private long lastRecoveryFrame;
     private long lastRecoveryAttempt;
@@ -61,6 +64,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         root.setOrientation(LinearLayout.VERTICAL);
         status=new TextView(this);status.setText("OpenCV Test · Cloud deaktiviert");
         root.addView(status);
+        cloudStatus=new TextView(this);cloudStatus.setText("ARCore-Punktwolke: wartet auf Kamera");root.addView(cloudStatus);
         surface=new GLSurfaceView(this);
         surface.setEGLContextClientVersion(2);
         surface.setPreserveEGLContextOnPause(true);
@@ -88,7 +92,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         setContentView(root);
         root.requestApplyInsets();
     }
-    private void report(String s){String detail=cloudDiagnostic;runOnUiThread(()->status.setText(s+(detail.isEmpty()?"":"\n"+detail)));}
+    private void report(String s){runOnUiThread(()->status.setText(s));}
     @Override protected void onResume(){
         super.onResume();
         if(checkSelfPermission(android.Manifest.permission.CAMERA)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
@@ -116,6 +120,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     @Override protected void onPause(){
         running=false;surface.onPause();command.set(0);resetRecovery();if(recovery!=null)recovery.cancelCapture();
         if(session!=null)session.pause();
+        cloudStatus.setText("ARCore-Punktwolke: pausiert");
         report("OpenCV Test · Referenz bleibt gespeichert");
         super.onPause();
     }
