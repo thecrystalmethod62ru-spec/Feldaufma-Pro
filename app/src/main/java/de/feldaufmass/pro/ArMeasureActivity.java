@@ -1712,6 +1712,7 @@ public final class ArMeasureActivity extends Activity {
         double dy=base.y-alignmentPivot.y+(alignmentGestureFixHeight?0:target.y-alignmentOrigin.y);
         double dz=base.z-alignmentPivot.z+(alignmentGestureAxisMode==2?0:target.z-alignmentOrigin.z);
         controller.setRouteCorrection(ArRegistration.projectCorrection(dx,dy,dz,yaw,alignmentPivot.x,alignmentPivot.z));
+        if(alignmentRelease)lastAlignmentHeightDifference=Double.NaN;
         if(alignmentRelease){
             if(Math.hypot(Math.hypot(dx-(base.x-alignmentPivot.x),dz-(base.z-alignmentPivot.z)),dy-(base.y-alignmentPivot.y))<0.005){
                 controller.setRouteCorrection(alignmentBase);
