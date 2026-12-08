@@ -461,12 +461,14 @@ public class MainActivity extends Activity {
    }));
    rectangle.show();CadPanels.styleAlert(rectangle);
   });
+  java.util.concurrent.atomic.AtomicReference<ProjectCoordinateTransform> pendingRegistration = new java.util.concurrent.atomic.AtomicReference<>();
   actionButtonSingle(form,"Fläche über Referenzpunkte ausrichten",()->{
    try{
     AreaMeasurement local=new AreaMeasurement();
     for(EditText[] pair:pointFields)local.addPoint(Double.parseDouble(pair[0].getText().toString().trim().replace(',','.')),Double.parseDouble(pair[1].getText().toString().trim().replace(',','.')));
     if(!local.isValidBoundary()){notice("Zuerst eine gültige Flächengrenze anlegen.");return;}
-    showAreaCoordinateRegistration(local,points->{
+    showAreaCoordinateRegistration(local,(points,registration)->{
+     pendingRegistration.set(registration);
      pointFields.clear();pointRows.removeAllViews();
      for(AreaMeasurement.Point pt:points)addPointRow.accept(Double.toString(pt.x),Double.toString(pt.y));
     });
@@ -578,7 +580,7 @@ public class MainActivity extends Activity {
     boolean existed=areas.stream().anyMatch(item->item.id.equals(area.id));
     if(existed&&(index<0||!sameAreaMeasurement(updated.get(index),area))||!existed&&index>=0){notice("Fläche wurde inzwischen geändert.");return;}
     if(index<0)updated.add(edited);else updated.set(index,edited);
-    if(!store.save(updated)){notice("Speichern fehlgeschlagen.");return;}
+    if(!store.save(updated,pendingRegistration.get())){notice("Speichern fehlgeschlagen.");return;}
     recordProjectEvent("Flächenprofil gespeichert · "+edited.name);
     refreshMainQuantities();
     dialog.dismiss();showAreaMeasurements();
@@ -586,7 +588,7 @@ public class MainActivity extends Activity {
   }));
   dialog.show();
  }
- void showAreaCoordinateRegistration(AreaMeasurement local,java.util.function.Consumer<java.util.List<AreaMeasurement.Point>> apply){
+ void showAreaCoordinateRegistration(AreaMeasurement local,java.util.function.BiConsumer<java.util.List<AreaMeasurement.Point>,ProjectCoordinateTransform> apply){
   LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(8),dp(16),dp(8));
   body.addView(sheetText("Zwei identische Referenzpunkte im lokalen und im Projekt-Koordinatensystem eingeben. Alle Angaben in Metern, Y nach oben. Keine Maßstabsänderung.",14,false));
   EditText[] fields=new EditText[8];
@@ -609,9 +611,9 @@ public class MainActivity extends Activity {
     AreaMeasurement mapped=new AreaMeasurement();
     for(AreaMeasurement.Point p:local.getBoundary()){double[] xy=t.toProject(p.x,p.y);mapped.addPoint(xy[0],xy[1]);}
     if(!mapped.isValidBoundary()||Math.abs(mapped.area()-local.area())>Math.max(.000001,local.area()*1e-8))throw new IllegalArgumentException("Flächengeometrie ungültig");
-    String info=String.format(java.util.Locale.GERMANY,"Referenzabstandsabweichung: %.1f cm\nFläche: %.2f m² → %.2f m²\n\nAlle Grenzpunkte werden in Projektkoordinaten verschoben und gedreht. Schichten und Aushubtiefe bleiben unverändert. Erst Speichern übernimmt die Änderung dauerhaft.",t.controlResidualMetres*100,local.area(),mapped.area());
+    String info=String.format(java.util.Locale.GERMANY,"Referenzabstandsabweichung: %.1f cm\nFläche: %.2f m² → %.2f m²\n\nAlle Grenzpunkte werden in Projektkoordinaten verschoben und gedreht. Schichten und Aushubtiefe bleiben unverändert. Mit Speichern werden die Fläche und die Koordinatenzuordnung für dieses Projekt gespeichert.",t.controlResidualMetres*100,local.area(),mapped.area());
     android.app.AlertDialog confirm=new android.app.AlertDialog.Builder(this).setTitle("Ausrichtung übernehmen?").setMessage(info).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,k)->{
-     apply.accept(new java.util.ArrayList<>(mapped.getBoundary()));registration.dismiss();
+     apply.accept(new java.util.ArrayList<>(mapped.getBoundary()),t);registration.dismiss();
     }).create();
     confirm.show();CadPanels.styleAlert(confirm);
    }catch(Exception ex){notice("Referenzpunkte prüfen: "+(ex instanceof NumberFormatException?"Bitte alle Koordinaten eingeben.":ex.getMessage()));}
