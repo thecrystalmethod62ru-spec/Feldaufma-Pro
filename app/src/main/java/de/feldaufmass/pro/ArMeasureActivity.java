@@ -2129,10 +2129,10 @@ public final class ArMeasureActivity extends Activity {
             for(ArMeasure.UtilityLine line:m.utilities())if(line.vertices.size()>=2)lines.add(line);
             runOnUiThread(()->{
                 if(!active||isFinishing()||draftBlocked)return;
-                if(lines.isEmpty()){Toast.makeText(this,"Keine gemessenen AR-Leitungen.",Toast.LENGTH_SHORT).show();return;}
+                if(lines.isEmpty()){Toast.makeText(this,"Keine gemessenen Leitungen.",Toast.LENGTH_SHORT).show();return;}
                 String[] labels=new String[lines.size()];
                 for(int i=0;i<labels.length;i++)labels[i]=lines.get(i).name+" · "+(i+1);
-                new android.app.AlertDialog.Builder(this).setTitle("AR-Leitung auswählen").setItems(labels,(d,k)->{
+                new android.app.AlertDialog.Builder(this).setTitle("Leitung auswählen").setItems(labels,(d,k)->{
                     ArMeasure.UtilityLine line=lines.get(k);
                     LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
                     EditText lateral=new EditText(this),depth=new EditText(this);
@@ -2149,7 +2149,7 @@ public final class ArMeasureActivity extends Activity {
                                 ArMeasure current=controller.measurement();
                                 boolean ok=!draftBlocked&&current.offsetUtility(line.id,index,startId,endId,x,y);
                                 if(ok)saveDraftIfChanged(current);
-                                runOnUiThread(()->Toast.makeText(this,ok?"AR-Leitung verschoben.":"Verschiebung nicht möglich. Leitung oder Formstücke prüfen.",Toast.LENGTH_LONG).show());
+                                runOnUiThread(()->Toast.makeText(this,ok?"Leitung verschoben.":"Verschiebung nicht möglich. Leitung oder Formstücke prüfen.",Toast.LENGTH_LONG).show());
                             });
                         }catch(Exception ex){lateral.setError("Gültige Verschiebung eingeben");}
                     }));dialog.show();
@@ -2172,7 +2172,7 @@ public final class ArMeasureActivity extends Activity {
             String type=m.segmentSurface(index,pavingSurface?"Pflaster":"Asphalt");
             runOnUiThread(()->{
                 if(!active||isFinishing()||draftBlocked)return;
-                arMenu("Querschnitt · A"+(index+1),new String[]{"Grabenmaße","Grabensohlen","Verfüllung","Leitungen","Oberfläche","AR-Leitung verschieben"},
+                arMenu("Querschnitt · A"+(index+1),new String[]{"Grabenmaße","Grabensohlen","Verfüllung","Leitungen","Oberfläche","Leitung verschieben"},
                     ()->editArSegmentDimensions(index,w,h,startId,endId,fill,utilities,geometry),
                     ()->editArSoles(index,startId,endId,geometry,!fill.isEmpty()||!utilities.isEmpty()),
                     ()->chooseArFillSole(index,startId,endId,geometry,fill),
