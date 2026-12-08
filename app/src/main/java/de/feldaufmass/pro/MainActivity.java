@@ -9742,6 +9742,15 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
       int initialAngle=(int)Math.round((Math.toDegrees(rotation)%360)*10);
       if(initialAngle>1800)initialAngle-=3600;if(initialAngle< -1800)initialAngle+=3600;
       rotationBar.setProgress(initialAngle+1800);previewForm.addView(rotationBar);
+      LinearLayout fineRotation=new LinearLayout(this);
+      previewForm.addView(fineRotation);
+      for(int delta:new int[]{-1,1}){
+       Button fineButton=new Button(this);
+       fineButton.setText(delta<0?"−0,1°":"+0,1°");
+       styleEditorButton(fineButton,false);
+       fineRotation.addView(fineButton,new LinearLayout.LayoutParams(0,dp(40),1));
+       fineButton.setOnClickListener(v->rotationBar.setProgress(Math.max(0,Math.min(rotationBar.getMax(),rotationBar.getProgress()+delta))));
+      }
       final java.util.function.DoubleFunction<String> alignmentLabel=degrees->{
        String label=String.format(java.util.Locale.GERMANY,"Drehwinkel: %.1f°",degrees);
        if(comparison&&oldCount>=2&&coords.length>=6){
