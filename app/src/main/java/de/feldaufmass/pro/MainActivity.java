@@ -2836,6 +2836,23 @@ public class MainActivity extends Activity {
     }
     return new double[]{-fullCross.profileWidth()/2,0,fullCross.profileWidth(),fullCross.profileDepth()};
    }
+   String selectedCatalogKey(boolean cable,String type,String name,double mm){
+    String key=null;
+    if(cable){
+     for(CableCatalog.Entry entry:CableCatalog.selectableEntries()){
+      if(!entry.medium.equals(type)||!entry.designation.equals(name)||(entry.hasCatalogDiameter()&&Math.abs(entry.outerDiameterMm-mm)>1e-6))continue;
+      if(key!=null&&!key.equals(entry.key()))return null;
+      key=entry.key();
+     }
+    }else{
+     for(PipeCatalog.Entry entry:PipeCatalog.entries()){
+      if(!entry.medium.equals(type)||!entry.label().equals(name)||Math.abs(entry.diameter-mm)>1e-6)continue;
+      if(key!=null&&!key.equals(entry.key()))return null;
+      key=entry.key();
+     }
+    }
+    return key;
+   }
    void insertConduitCable(int chosen,double[] range,PipeLayout.Pipe conduit){
     new UtilityCatalogDialog(MainActivity.this,(type,name,material,mm)->{try{
      if(chosen!=selectedSection[0]||!java.util.Arrays.equals(range,editableProfileRange(route,chosen)))throw new IllegalStateException("Abschnitt erneut auswählen.");
@@ -2848,7 +2865,7 @@ public class MainActivity extends Activity {
      if(id!=null&&id.startsWith("schutzrohr:"))for(PipeLayout.Pipe p:next)if(p!=conduit&&id.equals(p.utilityId))throw new IllegalArgumentException("Schutzrohr bereits belegt.");
      if(id==null||!id.startsWith("schutzrohr:"))id="schutzrohr:"+java.util.UUID.randomUUID();
      next.set(index,conduit.withUtilityId(id));
-     next.add(new PipeLayout.Pipe(name,conduit.offset,diameter,0,conduit.centerHeight()-diameter/2,0,0,true,conduit.soleId,id));
+     next.add(new PipeLayout.Pipe(name,conduit.offset,diameter,0,conduit.centerHeight()-diameter/2,0,0,true,conduit.soleId,id,selectedCatalogKey(true,type,name,mm)));
      saveHeldProfile(chosen,fullCross,range,next);refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();
     }catch(Exception ex){notice("Kabel einziehen: "+ex.getMessage());}}).openCables();
    }
@@ -3024,7 +3041,7 @@ public class MainActivity extends Activity {
         soleId=sole.id;
        }
        String phaseName=positions.length==1?name:"Kabel "+name+" · L"+(phase+1);
-       next.add(new PipeLayout.Pipe(phaseName,x,diameter,wall,bedding,0,0,false,soleId,systemId));
+       next.add(new PipeLayout.Pipe(phaseName,x,diameter,wall,bedding,0,0,false,soleId,systemId,selectedCatalogKey(cable,type,name,mm)));
       }
       saveHeldProfile(chosen,fullCross,range,next);fullCross.clearUtilityPreview();refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();
      }catch(Exception ex){throw new IllegalStateException("Leitung: "+ex.getMessage(),ex);}};
