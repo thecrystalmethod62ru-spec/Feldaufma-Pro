@@ -27,7 +27,12 @@ final class LocalReferenceFeatures implements AutoCloseable {
             Image.Plane plane=image.getPlanes()[0];
             ByteBuffer source=plane.getBuffer().duplicate();
             int base=source.position(),stride=plane.getRowStride(),step=plane.getPixelStride();
-            byte[] data=new byte[w*h];
+            if(w<=0||h<=0||stride<=0||step<=0||
+               (long)base+(long)(h-1)*stride+(long)(w-1)*step>=source.limit())
+                throw new IllegalStateException("Ungültiges Kamerabild");
+            if(image.getTimestamp()!=frame.getTimestamp())
+                throw new IllegalStateException("Kamerabild nicht synchron");
+            byte[] data=new byte[Math.multiplyExact(w,h)];
             for(int y=0;y<h;y++){
                 if(step==1){source.position(base+y*stride);source.get(data,y*w,w);}
                 else for(int x=0;x<w;x++)data[y*w+x]=source.get(base+y*stride+x*step);
@@ -43,6 +48,9 @@ final class LocalReferenceFeatures implements AutoCloseable {
                 int[] dimensions=ci.getImageDimensions();
                 if(dimensions[0]!=w||dimensions[1]!=h)throw new IllegalStateException("Camera intrinsics mismatch");
                 float[] f=ci.getFocalLength(),c=ci.getPrincipalPoint();
+                if(!Float.isFinite(f[0])||!Float.isFinite(f[1])||f[0]<=0||f[1]<=0||
+                   !Float.isFinite(c[0])||!Float.isFinite(c[1]))
+                    throw new IllegalStateException("Ungültige Kamerakalibrierung");
                 k.put(0,0,(double)f[0]);k.put(1,1,(double)f[1]);
                 k.put(0,2,(double)c[0]);k.put(1,2,(double)c[1]);
                 List<Point> pixels=new ArrayList<>();
