@@ -20,7 +20,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     private int texture,width,height;
     private int cameraProgram;
     private final java.nio.FloatBuffer quad=buffer(new float[]{-1,-1,1,-1,-1,1,1,1});
-    private final java.nio.FloatBuffer uv=buffer(new float[]{0,0,1,0,0,1,1,1});
+    private long lastTrackingNotice;
     private final java.nio.FloatBuffer transformed=buffer(new float[8]);
     private static java.nio.FloatBuffer buffer(float[] values){java.nio.FloatBuffer b=java.nio.ByteBuffer.allocateDirect(values.length*4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer();b.put(values).position(0);return b;}
     private static int shader(int type,String source){int id=GLES20.glCreateShader(type);GLES20.glShaderSource(id,source);GLES20.glCompileShader(id);int[] ok=new int[1];GLES20.glGetShaderiv(id,GLES20.GL_COMPILE_STATUS,ok,0);if(ok[0]==0)throw new IllegalStateException(GLES20.glGetShaderInfoLog(id));return id;}
@@ -109,6 +109,15 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
             drawCamera(frame);
             int action=command.getAndSet(0);
             if(action==0)return;
+            if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING){
+                command.compareAndSet(0,action);
+                long now=android.os.SystemClock.elapsedRealtime();
+                if(now-lastTrackingNotice>1000){
+                    lastTrackingNotice=now;
+                    report("Tracking noch nicht bereit – Kamera langsam bewegen");
+                }
+                return;
+            }
             if(recovery==null)recovery=new LocalReferenceRecovery(this);
             if(action==1)report("Referenz gespeichert: "+recovery.save(frame)+" Merkmale");
             else{
@@ -117,6 +126,8 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                     "Position: %.3f / %.3f / %.3f m · %d Treffer · %.2f px",
                     e.cameraPosition[0],e.cameraPosition[1],e.cameraPosition[2],e.inliers,e.rmsPixels));
             }
+        }catch(com.google.ar.core.exceptions.NotYetAvailableException e){
+            report("Kamerabild noch nicht verfügbar – erneut versuchen");
         }catch(Exception e){report("Test: "+e.getClass().getSimpleName()+" "+e.getMessage());}
     }
 }
