@@ -63,6 +63,27 @@ public final class PipeLayoutStore {
     void saveSteppedSection(double from,double to,SteppedTrenchGeometry geometry,List<PipeLayout.Pipe> pipes) throws JSONException {
         saveSectionInternal(from,to,geometry.bottomWidth(),geometry.maxDepth(),pipes,null,null,geometry);
     }
+    /** Unpositioned measured utilities belong to the destination section, not its template. */
+    static void retainPendingUtilities(JSONObject previous,JSONObject destination) throws JSONException {
+        destination.remove("pendingArUtilities");
+        if(previous==null)return;
+        JSONArray pending=previous.optJSONArray("pendingArUtilities");
+        if(pending==null)return;
+        JSONArray pipes=destination.optJSONArray("pipes"),remaining=new JSONArray();
+        java.util.Set<String> assigned=new java.util.HashSet<>(),seen=new java.util.HashSet<>();
+        if(pipes!=null)for(int i=0;i<pipes.length();i++){
+            JSONObject pipe=pipes.optJSONObject(i);
+            if(pipe!=null){String id=pipe.optString("utilityId","");if(!id.isEmpty())assigned.add(id);}
+        }
+        for(int i=0;i<pending.length();i++){
+            JSONObject utility=pending.optJSONObject(i);
+            if(utility==null)continue;
+            String id=utility.optString("utilityId","");
+            if(!id.isEmpty()&&!assigned.contains(id)&&seen.add(id))
+                remaining.put(new JSONObject(utility.toString()));
+        }
+        destination.put("pendingArUtilities",remaining);
+    }
     private void saveSectionInternal(double from,double to,double width,double depth,List<PipeLayout.Pipe> pipes,JSONArray surfaces,Double angle,SteppedTrenchGeometry geometry) throws JSONException {
         if(!Double.isFinite(from)||!Double.isFinite(to)||from<0||to<=from||!Double.isFinite(width)||width<=0||!Double.isFinite(depth)||depth<=0)
             throw new IllegalArgumentException("Ungültige Abschnittsmaße");
@@ -85,6 +106,7 @@ public final class PipeLayoutStore {
         }
         if(existing!=null&&existing.has(FillSectionCodec.KEY))row.put(FillSectionCodec.KEY,existing.get(FillSectionCodec.KEY));
         if(existing!=null&&existing.has(FillSectionCodec.SOLE_KEY))row.put(FillSectionCodec.SOLE_KEY,existing.get(FillSectionCodec.SOLE_KEY));
+        retainPendingUtilities(existing,row);
         FillSectionCodec.reconcileGeometry(row);
         next.put(row);
         SharedPreferences.Editor editor=prefs.edit().putString(sectionKey,next.toString());
@@ -186,6 +208,7 @@ public final class PipeLayoutStore {
             JSONObject copy=new JSONObject(source.toString()).put("from",target[0]).put("to",target[1]);
             JSONArray pipes=copy.getJSONArray("pipes");
             for(int i=0;i<pipes.length();i++)pipes.getJSONObject(i).remove("utilityId");
+            retainPendingUtilities(replace<0?null:next.getJSONObject(replace),copy);
             if(replace<0)next.put(copy);else next.put(replace,copy);
         }
         if(!prefs.edit().putString(sectionKey,next.toString()).commit())throw new IllegalStateException("Profilübertragung fehlgeschlagen");
