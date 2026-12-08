@@ -9644,6 +9644,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        RouteSketch.Vertex vertex=new RouteSketch.Vertex(new android.graphics.PointF((float)p[0],(float)p[1]),length);
        vertex.measurementSource="AR";vertex.originalArMetres=length;
        if(names!=null&&k/3<names.length&&names[k/3]!=null)vertex.name=names[k/3];
+       if(extensionDraft!=null)vertex.id=extensionDraft.points().get(k/3).id;
        merged.vertices.add(vertex);
       }
       final java.util.ArrayList<org.json.JSONObject> extensionLines=new java.util.ArrayList<>();
@@ -9848,6 +9849,8 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
          .setMessage("Nur für eine echte Trassenverlängerung. Bei einem erneuten Aufmaß derselben Trasse abbrechen und Bestand abgleichen wählen.")
          .setNegativeButton("Abbrechen",null).setPositiveButton("Verlängern",(confirmDialog,confirmWhich)->{
         if(!java.util.Objects.equals(project,activeProject)||!before.equals(new RouteSketch(this,routeData()).encode())){notice("Projekt oder Trasse wurde geändert.");return;}
+        java.util.HashSet<String> vertexIds=new java.util.HashSet<>();
+        for(RouteSketch.Vertex vertex:merged.vertices)if(!vertexIds.add(vertex.id)){notice("AR-Punkt bereits vorhanden. Bestand abgleichen wählen.");return;}
         for(org.json.JSONObject line:extensionLines)merged.addArUtilitySketch(line);
         merged.fitImportedGeometry();
         if(saveArRouteWithProfiles(merged,oldCount,arWidths,arDepths,data.getStringExtra("ar_planning_profile"),data.getDoubleArrayExtra("ar_cut_left_values"),data.getDoubleArrayExtra("ar_cut_right_values"),data.getStringArrayExtra("ar_surface_values"),data.getStringArrayExtra("ar_segment_profiles"))){refreshRoute();notice("AR-Trasse ergänzt.");}
@@ -9865,6 +9868,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    RouteSketch.Vertex vertex=new RouteSketch.Vertex(new android.graphics.PointF(x,y),metres);
    vertex.measurementSource="AR";vertex.originalArMetres=metres;
    if(arNames!=null&&i/3<arNames.length&&arNames[i/3]!=null)vertex.name=arNames[i/3];
+   if(fittingDraft!=null)vertex.id=fittingDraft.points().get(i/3).id;
    route.vertices.add(vertex);
   }
   for(int i=0;i<arObjects.length;i+=3){
