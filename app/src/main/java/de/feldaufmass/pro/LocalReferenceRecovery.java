@@ -10,9 +10,12 @@ import org.opencv.calib3d.Calib3d;
 final class LocalReferenceRecovery implements AutoCloseable {
     private final LocalReferenceStore store;
     private final LocalReferenceFeatures features;
+    private final LocalReferenceTrace trace;
+    LocalReferenceTrace trace(){return trace;}
     LocalReferenceRecovery(Context context) {
         store=new LocalReferenceStore(context);
         features=new LocalReferenceFeatures();
+        trace=new LocalReferenceTrace(context);
     }
     private LocalReferenceLandmarks pending;
     private com.google.ar.core.Pose lastPose;
@@ -74,6 +77,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
             LocalReferenceFeatures.Sample sample=features.capture(frame)){
             LocalReferenceExperiment.Result pose=LocalReferenceExperiment.solve(
                 map.descriptors,map.points,sample.descriptors,sample.pixels,sample.intrinsics);
+            trace.record(map,sample,frame.getCamera().getPose(),pose,LocalReferenceExperiment.diagnostic());
             if(pose==null)return null;
             Mat rv=new Mat(3,1,CvType.CV_64F), rotation=new Mat();
             try {

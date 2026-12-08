@@ -1,1 +1,1 @@
-<paths xmlns:android="http://schemas.android.com/apk/res/android"><files-path name="site_photos" path="photos/"/></paths>
+<paths xmlns:android="http://schemas.android.com/apk/res/android"><files-path name="site_photos" path="photos/"/><files-path name="opencv_trace" path="opencv_trace/"/></paths>

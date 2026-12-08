@@ -209,7 +209,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         final int[] pointMode={3};
         plus.setOnClickListener(v->{if(fixedHeight.isChecked()){queueAction(8+ (pointMode[0]==7?1:0));}else requestAction(pointMode[0]);});
         plus.setOnLongClickListener(v->{String[] names={"Automatisch","Manueller Abstand"};int[] actions={3,7};new android.app.AlertDialog.Builder(this).setTitle("Messmodus").setItems(names,(d,i)->{pointMode[0]=actions[i];mode.setText("Punkt: "+names[i]);}).show();return true;});
-        menu.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("OpenCV Test").setItems(new String[]{"Trasse speichern","Referenz speichern","Neue Testtrasse","Kontrollmessung"},(d,i)->requestAction(new int[]{12,1,4,5}[i])).show());
+        menu.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("OpenCV Test").setItems(new String[]{"Trasse speichern","Referenz speichern","Neue Testtrasse","Kontrollmessung","Testaufnahme starten","Testaufnahme teilen"},(d,i)->{if(i==4||i==5)traceAction(i==4);else requestAction(new int[]{12,1,4,5}[i]);}).show());
         restore.setOnClickListener(v->requestAction(2));
         root.setOnApplyWindowInsetsListener((v,insets)->{
             android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -257,6 +257,32 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     private void queueAction(int action){
         if(!running)return;
         surface.queueEvent(()->{resetRecovery();discardRecoveryConfirmed=action==10;if(recovery!=null)recovery.cancelCapture();commandDeadline=android.os.SystemClock.elapsedRealtime()+(action==1?25000:15000);command.set(action);});
+    }
+    private void traceAction(boolean start){
+        if(!running){report("Kamera nicht bereit");return;}
+        surface.queueEvent(()->{
+            try{
+                if(recovery==null)recovery=new LocalReferenceRecovery(this);
+                LocalReferenceTrace trace=recovery.trace();
+                if(start){
+                    trace.start();
+                    report("Testaufnahme aktiv · Position wählen · max. 24 Versuche");
+                }else{
+                    trace.stop();
+                    java.io.File file=trace.file();
+                    if(!file.isFile()||file.length()==0){report("Keine Testaufnahme · zuerst Position prüfen");return;}
+                    runOnUiThread(()->{
+                        try{
+                            android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(this,getPackageName()+".photos",file);
+                            android.content.Intent send=new android.content.Intent(android.content.Intent.ACTION_SEND);
+                            send.setType("application/octet-stream");send.putExtra(android.content.Intent.EXTRA_STREAM,uri);
+                            send.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            startActivity(android.content.Intent.createChooser(send,"OpenCV-Testdaten teilen"));
+                        }catch(Exception e){report("Teilen fehlgeschlagen: "+e.getMessage());}
+                    });
+                }
+            }catch(Exception e){report("Testaufnahme: "+e.getMessage());}
+        });
     }
     private void requestAction(int action){
         if(!running)return;

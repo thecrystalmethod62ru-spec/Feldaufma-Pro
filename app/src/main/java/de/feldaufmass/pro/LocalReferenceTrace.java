@@ -1,0 +1,56 @@
+package de.feldaufmass.pro;
+
+import android.content.Context;
+import android.util.Base64;
+import com.google.ar.core.Pose;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import org.json.*;
+import org.opencv.core.*;
+
+/** Explicitly enabled diagnostic recording. No camera images, GPS or cloud uploads. */
+final class LocalReferenceTrace {
+    private static final int LIMIT=24;
+    private final File file;
+    private boolean active;
+    private int frames;
+    LocalReferenceTrace(Context context){file=new File(new File(context.getFilesDir(),"opencv_trace"),"opencv_test.jsonl");}
+    File file(){return file;}
+    void start() throws IOException {
+        File dir=file.getParentFile();
+        if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Testordner fehlt");
+        try(FileOutputStream out=new FileOutputStream(file,false)){out.getFD().sync();}
+        frames=0;active=true;
+    }
+    void stop(){active=false;}
+    private static JSONArray numbers(double[] values) throws JSONException{
+        JSONArray a=new JSONArray();for(double v:values)a.put(v);return a;
+    }
+    private static JSONArray numbers(float[] values) throws JSONException{
+        JSONArray a=new JSONArray();for(float v:values)a.put((double)v);return a;
+    }
+    private static String descriptors(Mat mat){
+        if(mat.empty())return "";
+        if(mat.cols()!=32||mat.type()!=CvType.CV_8UC1||mat.rows()>20000)throw new IllegalArgumentException("Invalid descriptors");
+        byte[] all=new byte[mat.rows()*32],row=new byte[32];
+        for(int i=0;i<mat.rows();i++){mat.get(i,0,row);System.arraycopy(row,0,all,i*32,32);}
+        return Base64.encodeToString(all,Base64.NO_WRAP);
+    }
+    void record(LocalReferenceLandmarks map,LocalReferenceFeatures.Sample sample,Pose camera,LocalReferenceExperiment.Result result,String diagnostic){
+        if(!active)return;
+        try{
+            JSONObject data=new JSONObject();data.put("schema",1);data.put("frame",frames+1);data.put("timestamp_ns",sample.timestamp);
+            JSONArray xyz=new JSONArray();for(Point3 p:map.points)xyz.put(numbers(new double[]{p.x,p.y,p.z}));
+            JSONArray uv=new JSONArray();for(Point p:sample.pixels)uv.put(numbers(new double[]{p.x,p.y}));
+            data.put("landmarks",xyz);data.put("reference_descriptors",descriptors(map.descriptors));
+            data.put("pixels",uv);data.put("current_descriptors",descriptors(sample.descriptors));
+            double[] intrinsics=new double[9];sample.intrinsics.get(0,0,intrinsics);data.put("intrinsics",numbers(intrinsics));
+            data.put("camera_translation",numbers(camera.getTranslation()));data.put("camera_quaternion",numbers(camera.getRotationQuaternion()));
+            data.put("diagnostic",result==null?diagnostic:"PnP accepted");data.put("accepted",result!=null);
+            if(result!=null){data.put("inliers",result.inliers);data.put("matches",result.matches);data.put("rms_px",result.rmsPixels);data.put("rvec",numbers(result.rotationVector));data.put("tvec",numbers(result.translation));}
+            byte[] line=(data.toString()+"\n").getBytes(StandardCharsets.UTF_8);
+            try(FileOutputStream out=new FileOutputStream(file,true)){out.write(line);out.getFD().sync();}
+            if(++frames>=LIMIT)active=false;
+        }catch(Exception ex){active=false;android.util.Log.w("OpenCVTrace","Recording stopped",ex);}
+    }
+}
