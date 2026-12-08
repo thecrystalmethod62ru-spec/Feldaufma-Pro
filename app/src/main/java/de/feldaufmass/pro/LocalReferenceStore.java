@@ -89,5 +89,16 @@ final class LocalReferenceStore {
             ok=true;return map;
         }finally{if(!ok)map.close();}
     }
+    // A draft journal must belong to exactly this saved reference, not a later rescan.
+    synchronized String fingerprint() throws IOException {
+        try {
+            java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
+            try(InputStream in=file.openRead()){
+                byte[] buffer=new byte[8192];int count;
+                while((count=in.read(buffer))!=-1)digest.update(buffer,0,count);
+            }
+            return android.util.Base64.encodeToString(digest.digest(),android.util.Base64.NO_WRAP);
+        }catch(java.security.NoSuchAlgorithmException e){throw new IOException(e);}
+    }
     synchronized void clear(){file.delete();}
 }
