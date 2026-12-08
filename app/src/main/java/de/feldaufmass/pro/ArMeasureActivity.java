@@ -36,7 +36,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private GLSurfaceView surface;
     private TextView status;
-    private TextView modeLabel, lengthLabel, segmentLabel;
+    private TextView modeLabel, lengthLabel, segmentLabel, dimensionsLabel;
     private Button modePicker, pointListButton, captureButton, measureInputButton;
     private TextView captureLabel;
     private final java.util.ArrayList<Button> arTabs=new java.util.ArrayList<>();
@@ -654,6 +654,11 @@ public final class ArMeasureActivity extends Activity {
         modeLabel=new TextView(this);
         lengthLabel=arMetric(metrics,"Gesamtlänge","—");
         segmentLabel=arMetric(metrics,"Letzter Abschnitt","—");
+        dimensionsLabel=arMetric(metrics,"Breite / Tiefe ✎","—");
+        View dimensionsCell=(View)dimensionsLabel.getParent();
+        dimensionsCell.setContentDescription("Breite und Tiefe des nächsten Abschnitts bearbeiten");
+        dimensionsCell.setOnClickListener(v->routeDimensionsDialog());
+        dimensionsCell.setMinimumHeight(dpAr(44));
         root.addView(metrics);
         android.widget.CheckBox fixHeight=new android.widget.CheckBox(this);
         fixHeight.setText("Höhe fixieren");fixHeight.setTextColor(teal);fixHeight.setTextSize(12);
@@ -4213,7 +4218,8 @@ public final class ArMeasureActivity extends Activity {
                 final String activeMode=mode,activeTotal=totalText,activeLast=lastText;
                 final int pointCount=metricPoints.size();
                 final String captureHint=draftBlocked?"Referenzpunkt zur Registrierung setzen":referenceMode?"Referenzpunkt R"+(m.references().size()+1)+" setzen":selectedObjectKind!=null&&!draftBlocked?selectedObjectKind+" setzen":constructionCaptureStep==1?"Anfang erfassen":constructionCaptureStep==2?"Ende erfassen":diameterTarget!=null?(objectDepthMeasurement?"Höhenpunkt setzen":rectangleMeasurement?"Eckpunkt setzen":"Schachtrand setzen"):widthStep==1?"Linken Rand setzen":widthStep==2?"Rechten Rand setzen":draftBlocked?"Referenzpunkt setzen":guidedTrenchStep>=0&&guidedTrenchStep<4?TRENCH_STEPS[guidedTrenchStep]+" erfassen":pendingFitting!=null?"Verbindung setzen":coverTarget!=null?"Überdeckung messen":activeUtilityId!=null?"Leitungspunkt setzen":stakeTarget!=null?"Punkt erfassen":captureAtSole?"Sohlpunkt setzen":"GOK-Punkt setzen";
-                String signature=displayMessage+"|"+mode+"|"+totalText+"|"+lastText+"|"+captureHint;
+                final String dimensionText=(Double.isFinite(routeWidth)?String.format(Locale.GERMANY,"%.2f",routeWidth):"—")+" / "+String.format(Locale.GERMANY,"%.2f m",routeDepth);
+                String signature=displayMessage+"|"+mode+"|"+totalText+"|"+lastText+"|"+captureHint+"|"+dimensionText;
                 if(!signature.equals(previous)){previous=signature;runOnUiThread(()->{
                     updateArText(status,displayMessage);
                     int scanIndex=displayMessage.indexOf("Scanqualität:");
@@ -4226,7 +4232,7 @@ public final class ArMeasureActivity extends Activity {
                         styledStatus.setSpan(new android.text.style.ForegroundColorSpan(scanColor),scanIndex,end,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         status.setText(styledStatus);
                     }
-                    updateArText(modeLabel,activeMode);updateArText(lengthLabel,activeTotal);updateArText(segmentLabel,activeLast);
+                    updateArText(modeLabel,activeMode);updateArText(lengthLabel,activeTotal);updateArText(segmentLabel,activeLast);updateArText(dimensionsLabel,dimensionText);
                     updateArText(modePicker,draftBlocked?"Trasse wiederfinden ▾":("Referenzpunkte".equals(activeMode)?"Referenzpunkte":selectedObjectKind!=null?selectedObjectKind:"Trasse".equals(activeMode)?"Trasse messen":activeMode)+" ▾");updateArText(pointListButton,(draftBlocked?"Gespeichert: ":"Punkte: ")+pointCount+" · Liste");
                     if(routeModeButton!=null&&routeModeButton.isSelected()==referenceMode)refreshReferenceModeButtons();
                     updateArText(captureLabel,captureHint);if(!android.text.TextUtils.equals(captureButton.getContentDescription(),captureHint))captureButton.setContentDescription(captureHint);
