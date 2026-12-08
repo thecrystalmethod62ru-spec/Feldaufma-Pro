@@ -1689,7 +1689,8 @@ public final class ArMeasureActivity extends Activity {
                 controller.setRouteCorrection(alignmentBase);
                 alignmentOrigin=null;alignmentRelease=false;return;
             }
-            try{if(!draftStore.saveRouteCorrection(dx,dy,dz,yaw,alignmentPivot.x,alignmentPivot.z))throw new IllegalStateException();}
+            try{if(!draftStore.saveRouteCorrection(dx,dy,dz,yaw,alignmentPivot.x,alignmentPivot.z))throw new IllegalStateException();
+                runOnUiThread(()->Toast.makeText(this,"Trassenposition gespeichert.",Toast.LENGTH_SHORT).show());}
             catch(Exception e){controller.setRouteCorrection(alignmentBase);runOnUiThread(()->Toast.makeText(this,"Korrektur nicht gespeichert.",Toast.LENGTH_LONG).show());}
             alignmentOrigin=null;alignmentRelease=false;
         }
