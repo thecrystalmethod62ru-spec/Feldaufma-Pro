@@ -26,19 +26,27 @@ final class LocalReferenceExperiment {
            referenceDescriptors.rows()!=landmarks.size() ||
            currentDescriptors.rows()!=currentPixels.size()) return null;
         DescriptorMatcher matcher=DescriptorMatcher.create(DescriptorMatcher.BRUTEFORCE_HAMMING);
-        List<MatOfDMatch> pairs=new ArrayList<>();
+        List<MatOfDMatch> pairs=new ArrayList<>(), reversePairs=new ArrayList<>();
         MatOfPoint3f world=new MatOfPoint3f();
         MatOfPoint2f pixels=new MatOfPoint2f(), projected=new MatOfPoint2f();
         MatOfDouble distortion=new MatOfDouble();
         Mat r=new Mat(), t=new Mat(), inliers=new Mat();
         try {
             matcher.knnMatch(referenceDescriptors,currentDescriptors,pairs,2);
+            matcher.knnMatch(currentDescriptors,referenceDescriptors,reversePairs,2);
+            int[] reverse=new int[currentDescriptors.rows()];
+            java.util.Arrays.fill(reverse,-1);
+            for(MatOfDMatch pair:reversePairs){
+                DMatch[] m=pair.toArray();
+                if(m.length==2 && m[0].distance<0.75*m[1].distance)
+                    reverse[m[0].queryIdx]=m[0].trainIdx;
+            }
             List<Point3> xyz=new ArrayList<>();
             List<Point> uv=new ArrayList<>();
             java.util.Set<Integer> used=new java.util.HashSet<>();
             for(MatOfDMatch pair:pairs) {
                 DMatch[] m=pair.toArray();
-                if(m.length==2 && m[0].distance<0.75*m[1].distance && used.add(m[0].trainIdx)) {
+                if(m.length==2 && m[0].distance<0.75*m[1].distance && reverse[m[0].trainIdx]==m[0].queryIdx && used.add(m[0].trainIdx)) {
                     xyz.add(landmarks.get(m[0].queryIdx));
                     uv.add(currentPixels.get(m[0].trainIdx));
                 }
@@ -95,6 +103,7 @@ final class LocalReferenceExperiment {
             return new Result(rv,tv,inliers.rows(),rms);
         } finally {
             for(MatOfDMatch pair:pairs) pair.release();
+            for(MatOfDMatch pair:reversePairs) pair.release();
             world.release();pixels.release();projected.release();distortion.release();
             r.release();t.release();inliers.release();matcher.clear();
         }
