@@ -46,10 +46,15 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         if(waitingForDraftTracking){waitingForDraftTracking=false;report("Lokaler Entwurf wieder sichtbar · Kontrollpunkt prüfen");}
         return true;
     }
-    private void saveControls(){
-        // The atomic reference file already contains these route coordinates.
-        controlProject=new java.util.ArrayList<>(controlDraft);
+    private Pose worldToReference(){return draftAnchorPose==null?null:draftAnchorPose.inverse();}
+    private int finishReference() throws Exception {
+        Pose transform=worldToReference();
+        java.util.ArrayList<float[]> saved=new java.util.ArrayList<>();
+        for(float[] p:controlDraft)saved.add(transform==null?p.clone():transform.transformPoint(p));
+        int count=recovery.finishCapture(saved);
+        controlProject=saved;
         newRouteRequested=false;draftDirty=false;
+        return count;
     }
     private void loadControls(){
         controlProject.clear();
@@ -245,7 +250,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
             }
             if(android.os.SystemClock.elapsedRealtime()>commandDeadline){
                 resetRecovery();
-                if(action==1&&recovery!=null&&recovery.views()>=3){int n=recovery.finishCapture(controlDraft);saveControls();report("Referenz gespeichert: "+n+" Merkmale · "+controlProject.size()+" Punkte");return;}
+                if(action==1&&recovery!=null&&recovery.views()>=3){int n=finishReference();report("Referenz gespeichert: "+n+" Merkmale · "+controlProject.size()+" Punkte");return;}
                 String reason=action==1&&recovery!=null?" · "+recovery.views()+"/3 Blickwinkel · "+recovery.captureDiagnostic():"";
                 if(recovery!=null)recovery.cancelCapture();
                 report("Zeitlimit erreicht"+reason+" – erneut versuchen");
@@ -323,9 +328,9 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 long now=android.os.SystemClock.elapsedRealtime();
                 if(now-lastRecoveryAttempt<350){command.compareAndSet(0,1);return;}
                 lastRecoveryAttempt=now;
-                recovery.collect(frame);
+                recovery.collect(frame,worldToReference());
                 if(recovery.views()>=8){
-                    int n=recovery.finishCapture(controlDraft);saveControls();report("Referenz gespeichert: "+n+" Merkmale · 8 Blickwinkel · "+controlProject.size()+" Punkte");resetRecovery();
+                    int n=finishReference();report("Referenz gespeichert: "+n+" Merkmale · 8 Blickwinkel · "+controlProject.size()+" Punkte");resetRecovery();
                 }else{
                     report("Referenz scannen: "+recovery.views()+"/8 · "+recovery.landmarks()+" Merkmale\n"+recovery.captureDiagnostic());
                     command.compareAndSet(0,1);
