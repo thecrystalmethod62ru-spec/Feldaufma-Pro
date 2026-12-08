@@ -88,9 +88,9 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         super.onCreate(state);
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        status=new TextView(this);status.setText("OpenCV Test · Cloud deaktiviert");
+        status=new TextView(this);status.setLines(3);status.setEllipsize(android.text.TextUtils.TruncateAt.END);status.setText("OpenCV Test · Cloud deaktiviert");
         root.addView(status);
-        cloudStatus=new TextView(this);cloudStatus.setText("ARCore-Punktwolke: wartet auf Kamera");root.addView(cloudStatus);
+        cloudStatus=new TextView(this);cloudStatus.setLines(2);cloudStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);cloudStatus.setText("ARCore-Punktwolke: wartet auf Kamera");root.addView(cloudStatus);
         surface=new GLSurfaceView(this);
         surface.setEGLContextClientVersion(2);
         surface.setPreserveEGLContextOnPause(true);
