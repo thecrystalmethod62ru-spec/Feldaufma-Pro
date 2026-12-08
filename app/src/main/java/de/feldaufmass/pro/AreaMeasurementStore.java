@@ -29,6 +29,26 @@ public final class AreaMeasurementStore {
         return result;
     }
 
+    /** Append a measured AR contour only with an explicitly verified registration.
+     * AR X/Z coordinates are converted to metric local XY (Y points up).
+     */
+    boolean appendArArea(List<ArMeasure.Point> corners, double scale, String name,
+                         double depth, ProjectCoordinateTransform registration) throws JSONException {
+        if(registration==null)throw new IllegalArgumentException("Koordinatenregistrierung fehlt");
+        ArArea.compute(corners,scale);
+        AreaMeasurement area=new AreaMeasurement();
+        area.name=name==null||name.trim().isEmpty()?"Fläche":name.trim();
+        area.setExcavationDepth(depth);
+        for(ArMeasure.Point corner:corners){
+            double[] xy=registration.toProject(corner.x*scale,-corner.z*scale);
+            area.addPoint(xy[0],xy[1]);
+        }
+        if(!area.isValidBoundary())throw new IllegalArgumentException("Ungültige Flächengrenze");
+        List<AreaMeasurement> areas=load();
+        areas.add(area);
+        return save(areas,registration);
+    }
+
     public boolean save(List<AreaMeasurement> areas) throws JSONException {
         return save(areas, null);
     }
