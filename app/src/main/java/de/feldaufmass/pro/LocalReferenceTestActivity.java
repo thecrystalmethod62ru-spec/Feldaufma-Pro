@@ -75,9 +75,10 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
             for(int j=0;j<3;j++)for(int k=0;k<3;k++)anchorToMapRotation[j*3+i]+=r[j*3+k]*axis[k];
         }
     }
-    private void saveRouteOnly() throws Exception {
-        if(anchorToMapOrigin==null||anchorToMapRotation==null||draftAnchorPose==null){report("Zuerst Referenz speichern oder Position wiederherstellen");return;}
-        if(!draftDirty){report("Trasse ist bereits gespeichert");return;}
+    private boolean canSaveRouteOnly(){return anchorToMapOrigin!=null&&anchorToMapRotation!=null&&draftAnchorPose!=null&&anchorLocalDraft.size()>=controlProject.size()&&anchorLocalDraft.size()==controlDraft.size();}
+    private boolean saveRouteOnly() throws Exception {
+        if(!canSaveRouteOnly()){report("Zuerst Referenz speichern oder Position wiederherstellen");return false;}
+        if(!draftDirty){report("Trasse ist bereits gespeichert");return true;}
         if(controlDraft.size()<controlProject.size())throw new IllegalStateException("Ungültiger Trassenentwurf");
         java.util.ArrayList<float[]> saved=new java.util.ArrayList<>();
         for(float[] p:controlProject)saved.add(p.clone());
@@ -95,6 +96,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         try(LocalReferenceLandmarks map=store.load()){store.save(map,saved);}
         controlProject=saved;draftDirty=false;newRouteRequested=false;
         report("Trasse gespeichert · "+saved.size()+" Punkte · Referenz unverändert");
+        return true;
     }
     private void loadControls(){
         controlProject.clear();
@@ -198,21 +200,31 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     private void requestExit(){
         if(isFinishing()||(exitDialog!=null&&exitDialog.isShowing()))return;
         // Inspect draft state on the same thread that creates points and saves the file.
-        if(!running){showExitConfirmation(draftDirty);return;}
+        if(!running){showExitConfirmation(draftDirty,false);return;}
         surface.queueEvent(()->{
             command.set(0);resetRecovery();if(recovery!=null)recovery.cancelCapture();
-            boolean dirty=draftDirty;
-            runOnUiThread(()->showExitConfirmation(dirty));
+            boolean dirty=draftDirty, canSave=canSaveRouteOnly();
+            runOnUiThread(()->showExitConfirmation(dirty,canSave));
         });
     }
-    private void showExitConfirmation(boolean dirty){
+    private void showExitConfirmation(boolean dirty,boolean canSave){
         if(isFinishing()||isDestroyed()||(exitDialog!=null&&exitDialog.isShowing()))return;
         if(!dirty&&!draftDirty){finish();return;}
-        exitDialog=new android.app.AlertDialog.Builder(this).setTitle("Ungespeicherte Testtrasse")
-            .setMessage("Neue Punkte sind noch nicht gespeichert. Zum Speichern im Menü Trasse speichern oder Referenz speichern wählen.")
+        android.app.AlertDialog.Builder builder=new android.app.AlertDialog.Builder(this).setTitle("Ungespeicherte Testtrasse")
+            .setMessage(canSave?"Neue Punkte zur gespeicherten Trasse hinzufügen? Die Referenz bleibt unverändert.":"Neue Punkte sind noch nicht gespeichert. Zum Speichern zuerst Referenz speichern wählen.")
             .setNegativeButton("Weiter messen",null)
-            .setPositiveButton("Verwerfen und verlassen",(d,w)->finish()).create();
-        exitDialog.show();
+            .setNeutralButton("Verwerfen und verlassen",(d,w)->finish());
+        if(canSave)builder.setPositiveButton("Speichern und verlassen",(d,w)->saveAndExit());
+        exitDialog=builder.create();exitDialog.show();
+    }
+    private void saveAndExit(){
+        if(!running){report("Kamera pausiert – bitte erneut speichern");return;}
+        surface.queueEvent(()->{
+            command.set(0);resetRecovery();if(recovery!=null)recovery.cancelCapture();
+            try{
+                if(saveRouteOnly())runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()&&!draftDirty)finish();});
+            }catch(Exception e){report("Speichern fehlgeschlagen – Entwurf bleibt erhalten: "+e.getMessage());}
+        });
     }
     private void queueAction(int action){
         if(!running)return;
@@ -390,7 +402,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 if(controlDraft.isEmpty())setDraftAnchor(point);
                 anchorLocalDraft.add(draftAnchorPose.inverse().transformPoint(point));
                 restored=false;draftDirty=true;checkIndex=0;controlDraft.add(point);controlWorld=new java.util.ArrayList<>(controlDraft);
-                report("Kontrollpunkt "+controlDraft.size()+" gesetzt"+(action==6?" · feste Höhe":action==7?" · manueller Abstand":source)+" – Referenz speichern");return;
+                report("Kontrollpunkt "+controlDraft.size()+" gesetzt"+(action==6?" · feste Höhe":action==7?" · manueller Abstand":source)+(canSaveRouteOnly()?" – Trasse speichern":" – Referenz speichern"));return;
             }
             if(recovery==null)recovery=new LocalReferenceRecovery(this);
             if(action==1){
