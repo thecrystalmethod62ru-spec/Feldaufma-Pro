@@ -9694,6 +9694,62 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
  i.putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
  try{startActivityForResult(i,410);}catch(android.content.ActivityNotFoundException e){Toast.makeText(this,"Keine Spracherkennung verfügbar.",Toast.LENGTH_LONG).show();}
  }
+ // A returning AR draft with the same stable point IDs is an edit of the existing
+ // route, not a new extension. Only explicitly edited segment utilities are merged.
+ boolean offerExistingArUtilityUpdate(RouteSketch route,ArMeasure draft,android.content.Intent data){
+  if(draft==null||route.vertices.size()!=draft.points().size()||route.vertices.size()<2)return false;
+  for(int i=0;i<route.vertices.size();i++)if(!route.vertices.get(i).id.equals(draft.points().get(i).id))return false;
+  final String[] overrides=data.getStringArrayExtra("ar_segment_profiles");
+  if(overrides==null)return false;
+  final PipeLayoutStore store=new PipeLayoutStore(getPreferences(0));
+  try{
+   String before=store.sectionSnapshot(),original=route.encode(),project=activeProject;
+   JSONArray next=new JSONArray(before);
+   double station=0;
+   int changed=0;
+   for(int i=0;i+1<route.vertices.size();i++){
+    double metres=route.vertices.get(i+1).metres,end=station+metres;
+    if(!Double.isFinite(metres)||metres<=0)throw new IllegalArgumentException("Abschnittslänge fehlt.");
+    if(i<overrides.length&&overrides[i]!=null){
+     JSONObject edit=new JSONObject(overrides[i]);
+     if(edit.has("utilities")){
+      JSONObject row=null;
+      for(int j=0;j<next.length();j++){
+       JSONObject candidate=next.getJSONObject(j);
+       if(Math.abs(candidate.getDouble("from")-station)<.001&&Math.abs(candidate.getDouble("to")-end)<.001){row=candidate;break;}
+      }
+      if(row==null)throw new IllegalArgumentException("Abschnitt A"+(i+1)+" hat kein eindeutiges gespeichertes Profil.");
+      double w=row.getDouble("width"),h=row.getDouble("depth");
+      if(Math.abs(edit.getDouble("width")-w)>.001||Math.abs(edit.getDouble("depth")-h)>.001)
+       throw new IllegalArgumentException("Grabenmaße in A"+(i+1)+" wurden geändert. Profil zuerst abgleichen.");
+      JSONObject update=new JSONObject().put("utilities",edit.getJSONArray("utilities"));
+      JSONObject merged=mergeArProfile(row.toString(),update.toString(),w,h);
+      JSONArray previous=row.getJSONArray("pipes"),incoming=merged.getJSONArray("pipes");
+      if(!previous.toString().equals(incoming.toString())){
+       row.put("pipes",incoming);
+       mergeMeasuredUtilityProfiles(route,i+1,row,w,h);
+       FillSectionCodec.reconcileGeometry(row);
+       changed++;
+      }
+     }
+    }
+    station=end;
+   }
+   if(changed==0)return false;
+   final String proposed=next.toString();
+   final int count=changed;
+   new android.app.AlertDialog.Builder(this).setTitle("Leitungsprofile aktualisieren")
+    .setMessage(count+" vorhandene Abschnitte aktualisieren? Trassenpunkte, Stationen und Oberflächen bleiben unverändert.")
+    .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dialog,which)->{
+     try{
+      if(!java.util.Objects.equals(project,activeProject)||!original.equals(new RouteSketch(this,routeData()).encode())||!store.restoreSectionSnapshot(before,proposed))
+       throw new IllegalStateException("Projekt oder Profil wurde geändert.");
+      refreshRoute();refreshMainQuantities();notice("Leitungsprofile aktualisiert.");
+     }catch(Exception ex){notice("Leitungsprofile nicht übernommen: "+ex.getMessage());}
+    }).show();
+   return true;
+  }catch(Exception ex){notice("Leitungsprofile nicht übernommen: "+ex.getMessage());return true;}
+ }
  void offerArRouteImport(android.content.Intent data){
   final double[] arWidths=data.getDoubleArrayExtra("ar_widths"),arDepths=data.getDoubleArrayExtra("ar_depths");
   double[] xyz=data.getDoubleArrayExtra("ar_points");double scale=data.getDoubleExtra("ar_scale",1);
@@ -9736,6 +9792,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   double span=Math.max(maxX-minX,maxZ-minZ);
   if(!Double.isFinite(total)||!Double.isFinite(span)||span<=0)return;
   RouteSketch route=new RouteSketch(this,routeData());
+  if(offerExistingArUtilityUpdate(route,fittingDraft,data))return;
   if(!route.vertices.isEmpty()){
    double metric=route.uniformMetresPerUnit();
    if(!Double.isFinite(metric)||metric<=0){notice("Einheitlichen Trassenmaßstab herstellen.");return;}
