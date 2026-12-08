@@ -1648,6 +1648,7 @@ public final class ArMeasureActivity extends Activity {
         if(!alignmentHeld&&!alignmentRelease&&!alignmentCancel)return;
         if(alignmentCancel||draftBlocked||!controller.spatialReady()||frame.getCamera().getTrackingState()!=TrackingState.TRACKING){
             if(alignmentOrigin!=null)controller.setRouteCorrection(alignmentBase);
+            if(alignmentOrigin!=null&&!alignmentCancel)runOnUiThread(()->Toast.makeText(this,"Tracking verloren – Ausrichtung verworfen.",Toast.LENGTH_SHORT).show());
             alignmentOrigin=null;alignmentHeld=false;alignmentRelease=false;alignmentCancel=false;return;
         }
         ArMeasure.Point live=controller.previewHit(frame,width/2f,height/2f);
