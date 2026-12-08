@@ -24,9 +24,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     private boolean restored=false;
     private boolean newRouteRequested=false;
     private void saveControls(){
-        StringBuilder s=new StringBuilder();
-        for(float[] p:controlDraft){if(s.length()>0)s.append(";");s.append(p[0]).append(",").append(p[1]).append(",").append(p[2]);}
-        getPreferences(0).edit().putString("controls",s.toString()).remove("control").commit();
+        // The atomic reference file already contains these route coordinates.
         controlProject=new java.util.ArrayList<>(controlDraft);
         newRouteRequested=false;
     }
@@ -147,10 +145,15 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         if(running)return;
         try{
             if(!org.opencv.android.OpenCVLoader.initLocal())throw new IllegalStateException("OpenCV");
+            String routeWarning=null;
+            try{
+                java.util.ArrayList<float[]> saved=new LocalReferenceStore(this).readRoute();
+                if(saved!=null)controlProject=saved;
+            }catch(java.io.IOException e){controlProject.clear();routeWarning="Referenzdatei beschädigt – neue Testtrasse erforderlich";}
             if(session==null)session=LocalReferenceSession.open(this);
             session.resume();
             running=true;surface.onResume();
-            report("OpenCV Test · Cloud deaktiviert · Kamera bereit");
+            report(routeWarning==null?"OpenCV Test · Cloud deaktiviert · Kamera bereit":routeWarning);
         }catch(Exception e){report("AR nicht verfügbar: "+e.getMessage());}
     }
     @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){
@@ -198,7 +201,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
             if(action==0)return;
             if(android.os.SystemClock.elapsedRealtime()>commandDeadline){
                 resetRecovery();
-                if(action==1&&recovery!=null&&recovery.views()>=3){int n=recovery.finishCapture();saveControls();report("Referenz gespeichert: "+n+" Merkmale · "+controlProject.size()+" Punkte");return;}
+                if(action==1&&recovery!=null&&recovery.views()>=3){int n=recovery.finishCapture(controlDraft);saveControls();report("Referenz gespeichert: "+n+" Merkmale · "+controlProject.size()+" Punkte");return;}
                 if(recovery!=null)recovery.cancelCapture();
                 report("Zeitlimit erreicht – bitte erneut versuchen");
                 return;
@@ -264,7 +267,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 lastRecoveryAttempt=now;
                 recovery.collect(frame);
                 if(recovery.views()>=8){
-                    int n=recovery.finishCapture();saveControls();report("Referenz gespeichert: "+n+" Merkmale · 8 Blickwinkel · "+controlProject.size()+" Punkte");resetRecovery();
+                    int n=recovery.finishCapture(controlDraft);saveControls();report("Referenz gespeichert: "+n+" Merkmale · 8 Blickwinkel · "+controlProject.size()+" Punkte");resetRecovery();
                 }else{
                     report("Referenz scannen: "+recovery.views()+"/8 · "+recovery.landmarks()+" Merkmale · langsam seitlich bewegen");
                     command.compareAndSet(0,1);
