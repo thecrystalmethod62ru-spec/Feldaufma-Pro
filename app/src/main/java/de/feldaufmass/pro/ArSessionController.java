@@ -538,7 +538,7 @@ final class ArSessionController implements AutoCloseable {
     }
     // Explicit isolated probe: no project anchor, no measurement modification.
     boolean cloudOperationPending(){return cloudHostFuture!=null||cloudResolveFuture!=null;}
-    boolean hostCloudProbe(CloudHostResult callback){
+    boolean hostCloudProbe(){
         cloudHostDiagnostic="";
         if(cloudOperationPending()||session==null||!resumed||latestTrackingCameraPose==null){cloudHostDiagnostic="Cloud oder Tracking nicht bereit";return false;}
         try{
@@ -548,16 +548,56 @@ final class ArSessionController implements AutoCloseable {
             // Production hosting continues to require sufficient quality.
             final Anchor anchor=session.createAnchor(latestTrackingCameraPose.compose(Pose.makeTranslation(0,0,-1f)));
             cloudHostingAnchor=anchor;
-            final Pose original=anchor.getPose();
-            final long generation=++cloudHostGeneration;
-            cloudHostFuture=session.hostCloudAnchorAsync(anchor,365,(id,state)->{
-                if(generation!=cloudHostGeneration)return;
-                cloudHostFuture=null;
-                if(cloudHostingAnchor==anchor){anchor.detach();cloudHostingAnchor=null;}
-                callback.complete(id,original,state);
-            });
+            ++cloudHostGeneration;
+            cloudHostFuture=session.hostCloudAnchorAsync(anchor,365,null);
             return true;
         }catch(RuntimeException e){cancelCloudHost();cloudHostDiagnostic="Cloud-Test: "+e.getClass().getSimpleName()+" · "+e.getMessage();return false;}
+    }
+    boolean resolveCloudProbe(String id){
+        cloudHostDiagnostic="";
+        if(cloudOperationPending()||session==null||!resumed||latestTrackingCameraPose==null||id==null||id.trim().isEmpty()){cloudHostDiagnostic="Cloud oder Tracking nicht bereit";return false;}
+        try{
+            ++cloudResolveGeneration;
+            cloudResolveFuture=session.resolveCloudAnchorAsync(id,null);
+            return true;
+        }catch(RuntimeException e){cloudHostDiagnostic="Resolve: "+e.getClass().getSimpleName();return false;}
+    }
+    static final class CloudProbeOutcome {
+        final String result,id;
+        CloudProbeOutcome(String result,String id){this.result=result;this.id=id;}
+    }
+    CloudProbeOutcome pollCloudProbe(boolean host){
+        if(host){
+            if(cloudHostFuture==null)return new CloudProbeOutcome("Hosting: keine aktive Operation",null);
+            FutureState state=cloudHostFuture.getState();
+            if(state==FutureState.PENDING)return null;
+            if(state!=FutureState.DONE){cancelCloudHost();return new CloudProbeOutcome("Hosting: "+state,null);}
+            Anchor.CloudAnchorState result=cloudHostFuture.getResultCloudAnchorState();
+            String id=result==Anchor.CloudAnchorState.SUCCESS?cloudHostFuture.getResultCloudAnchorId():null;
+            cancelCloudHost();
+            return new CloudProbeOutcome("Hosting: "+result,id);
+        }
+        if(cloudResolveFuture==null)return new CloudProbeOutcome("Resolve: keine aktive Operation",null);
+        FutureState state=cloudResolveFuture.getState();
+        if(state==FutureState.PENDING)return null;
+        if(state!=FutureState.DONE){cancelCloudResolve();return new CloudProbeOutcome("Resolve: "+state,null);}
+        Anchor.CloudAnchorState result=cloudResolveFuture.getResultCloudAnchorState();
+        Anchor anchor=result==Anchor.CloudAnchorState.SUCCESS?cloudResolveFuture.getResultAnchor():null;
+        String tracking=anchor==null?"kein Anker":anchor.getTrackingState().name();
+        if(anchor!=null)anchor.detach();
+        cloudResolveFuture=null;
+        return new CloudProbeOutcome("Resolve: "+result+" · "+tracking+" · Trasse unverändert",null);
+    }
+    void cancelCloudProbe(){
+        cancelCloudHost();
+        if(cloudResolveFuture!=null){
+            // No callback owns the probe anchor: detach a result that completed during cancellation.
+            if(!cloudResolveFuture.cancel()&&cloudResolveFuture.getState()==FutureState.DONE
+                &&cloudResolveFuture.getResultCloudAnchorState()==Anchor.CloudAnchorState.SUCCESS){
+                Anchor anchor=cloudResolveFuture.getResultAnchor();if(anchor!=null)anchor.detach();
+            }
+            cloudResolveFuture=null;++cloudResolveGeneration;
+        }
     }
     interface CloudResolveResult { void complete(Anchor anchor, Anchor.CloudAnchorState state); }
     private ResolveCloudAnchorFuture cloudResolveFuture;
