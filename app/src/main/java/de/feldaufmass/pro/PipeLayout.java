@@ -10,6 +10,7 @@ public final class PipeLayout {
         public final String name;
         public final String soleId;
         public final String utilityId;
+        public final String catalogKey;
         public final boolean fixed;
         public final double offset, diameter, wall, bedding, minGap, minCover;
         public Pipe(String name,double offset,double diameter,double wall,double bedding){
@@ -25,6 +26,10 @@ public final class PipeLayout {
             this(name,offset,diameter,wall,bedding,minGap,minCover,fixed,soleId,null);
         }
         public Pipe(String name,double offset,double diameter,double wall,double bedding,double minGap,double minCover,boolean fixed,String soleId,String utilityId){
+            this(name,offset,diameter,wall,bedding,minGap,minCover,fixed,soleId,utilityId,null);
+        }
+        public Pipe(String name,double offset,double diameter,double wall,double bedding,double minGap,double minCover,boolean fixed,String soleId,String utilityId,String catalogKey){
+            this.catalogKey=catalogKey==null||catalogKey.trim().isEmpty()?null:catalogKey;
             this.utilityId=utilityId==null||utilityId.trim().isEmpty()?null:utilityId;
             this.soleId=soleId==null||soleId.trim().isEmpty()?null:soleId;
             this.fixed=fixed;
@@ -36,10 +41,10 @@ public final class PipeLayout {
             this.name=name;this.offset=offset;this.diameter=diameter;this.wall=wall;this.bedding=bedding;
         }
         public Pipe withPosition(double offset,double bedding){
-            return new Pipe(name,offset,diameter,wall,bedding,minGap,minCover,fixed,soleId,utilityId);
+            return new Pipe(name,offset,diameter,wall,bedding,minGap,minCover,fixed,soleId,utilityId,catalogKey);
         }
         public Pipe withUtilityId(String id){
-            return new Pipe(name,offset,diameter,wall,bedding,minGap,minCover,fixed,soleId,id);
+            return new Pipe(name,offset,diameter,wall,bedding,minGap,minCover,fixed,soleId,id,catalogKey);
         }
         public double centerHeight(){return bedding+diameter/2;}
         public PipeSection section(double ground,double depth){return new PipeSection(ground,depth,bedding,diameter,wall);}
