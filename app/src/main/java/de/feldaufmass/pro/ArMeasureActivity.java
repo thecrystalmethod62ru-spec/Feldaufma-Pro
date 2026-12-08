@@ -2102,7 +2102,7 @@ public final class ArMeasureActivity extends Activity {
     private void saveDraftIfChanged(ArMeasure m){
         try{
             String json=m.draft().toString();
-            if(json.equals(lastSavedDraft))return;
+            if(json.equals(lastSavedDraft)&&!draftSaveFailed&&draftStore.exists())return;
             if(draftStore.save(m)){lastSavedDraft=json;draftSaveFailed=false;}
             else throw new java.io.IOException("Speichern fehlgeschlagen");
         }catch(Exception e){draftSaveFailed=true;android.util.Log.w("Feldaufmass","AR-Entwurf konnte nicht gespeichert werden",e);}
