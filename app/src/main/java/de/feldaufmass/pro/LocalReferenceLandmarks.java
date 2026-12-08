@@ -22,10 +22,13 @@ final class LocalReferenceLandmarks implements AutoCloseable {
         com.google.ar.core.Pose inverse=frame.getCamera().getPose().inverse();
         boolean[] used=new boolean[sample.pixels.size()];
         try(PointCloud cloud=frame.acquirePointCloud()){
+            // A stale point cloud cannot safely be associated with the current image.
+            long age=frame.getTimestamp()-cloud.getTimestamp();
+            if(age<0 || age>200_000_000L) return result;
             FloatBuffer b=cloud.getPoints();
             while(b.remaining()>=4){
                 float x=b.get(),y=b.get(),z=b.get(),confidence=b.get();
-                if(confidence<0.7f)continue;
+                if(!Float.isFinite(x)||!Float.isFinite(y)||!Float.isFinite(z)||!Float.isFinite(confidence)||confidence<0.7f)continue;
                 float[] p=inverse.transformPoint(new float[]{x,y,z});
                 double depth=-p[2];
                 if(depth<0.2||depth>8)continue;
