@@ -1166,6 +1166,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private long pausedAnchorSince;
     private boolean cloudRestoreAttempted;
+    private static final long CLOUD_RESTORE_BUDGET_MS=90000L;
     private long cloudResolveDeadline;
     private long cloudResolveTicket;
     private long nextCloudRestoreAttempt;
@@ -1189,7 +1190,7 @@ public final class ArMeasureActivity extends Activity {
         long now=android.os.SystemClock.elapsedRealtime();
         if(cloudRestoreAttempted&&cloudResolveDeadline==0)return;
         if(cloudRestoreStarted==0)cloudRestoreStarted=now;
-        if(now-cloudRestoreStarted>=30000L){stopCloudRestore();return;}
+        if(now-cloudRestoreStarted>=CLOUD_RESTORE_BUDGET_MS){stopCloudRestore();return;}
         if(cloudRestoreAttempted){
             if(cloudResolveDeadline>0&&now>=cloudResolveDeadline){cloudResolveTicket++;controller.cancelCloudResolve();cloudStatus="Cloud-Referenz: Zeitüberschreitung";scheduleCloudRestoreRetry();}
             return;
@@ -1207,7 +1208,18 @@ public final class ArMeasureActivity extends Activity {
                 org.json.JSONObject candidate=draftStore.loadPointCloudReference(point.id);
                 if(candidate!=null&&ids.add(candidate.getString("id")))candidates.add(candidate);
             }
-            org.json.JSONObject ref=candidates.isEmpty()?null:candidates.get(cloudRestoreCursor%candidates.size());
+            org.json.JSONObject primary=candidates.isEmpty()?null:candidates.get(0), secondary=null;
+            double farthest=1.0; // metres; nearby duplicate views are not independent controls.
+            if(primary!=null)for(int i=1;i<candidates.size();i++){
+                org.json.JSONObject item=candidates.get(i);
+                org.json.JSONArray p=primary.getJSONArray("translation"),q=item.getJSONArray("translation");
+                double dx=p.getDouble(0)-q.getDouble(0),dy=p.getDouble(1)-q.getDouble(1),dz=p.getDouble(2)-q.getDouble(2);
+                double baseline=Math.sqrt(dx*dx+dy*dy+dz*dz);
+                if(Double.isFinite(baseline)&&baseline>=farthest){farthest=baseline;secondary=item;}
+            }
+            final boolean pair=secondary!=null;
+            final boolean second=pair&&controller.hasStagedCloudRestore();
+            org.json.JSONObject ref=pair?(second?secondary:primary):candidates.isEmpty()?null:candidates.get(cloudRestoreCursor%candidates.size());
             if(ref==null){cloudStatus="Cloud aktiv · keine Referenz gespeichert · zuerst manuell registrieren";offerRecoveryPlan();return;}
             org.json.JSONArray t=ref.getJSONArray("translation"),q=ref.getJSONArray("rotation");
             float[] translation=new float[3],rotation=new float[4];
@@ -1215,26 +1227,45 @@ public final class ArMeasureActivity extends Activity {
             for(int i=0;i<4;i++)rotation[i]=(float)q.getDouble(i);
             Pose original=new Pose(translation,rotation);
             final int generation=registrationGeneration;
-            registrationMessage="Cloud-Referenz "+(cloudRestoreCursor%candidates.size()+1)+"/"+candidates.size()+" wird gesucht …";
+            registrationMessage=pair?"Cloud-Kontrolle "+(second?"2/2":"1/2")+" · Umgebung scannen":"Cloud-Referenz wird gesucht …";
             final long ticket=++cloudResolveTicket;
-            cloudResolveDeadline=Math.min(cloudRestoreStarted+30000L,now+Math.max(3000L,30000L/candidates.size()));
+            cloudResolveDeadline=Math.min(cloudRestoreStarted+CLOUD_RESTORE_BUDGET_MS,now+30000L);
             boolean started=controller.resolveWorkspaceAnchor(ref.getString("id"),(anchor,state)->surface.queueEvent(()->{
                 if(ticket!=cloudResolveTicket){if(anchor!=null)anchor.detach();return;}
                 cloudResolveDeadline=0;
-                boolean applied=false;
+                boolean applied=false,staged=false,rejected=false;
                 try{
-                    if(active&&draftBlocked&&generation==registrationGeneration&&state==Anchor.CloudAnchorState.SUCCESS&&controller.applyResolvedWorkspace(savedForRegistration,anchor,original)){
+                    if(active&&draftBlocked&&generation==registrationGeneration&&state==Anchor.CloudAnchorState.SUCCESS){
+                        if(pair&&!second){
+                            staged=controller.stageCloudRestore(anchor,original);
+                            if(staged){
+                                cloudRestoreAttempted=false;nextCloudRestoreAttempt=0;
+                                registrationMessage="Cloud-Kontrolle 1/2 · zweite Referenz anvisieren";
+                                cloudStatus="Erste Cloud-Referenz gefunden";
+                                return;
+                            }
+                        }else if(second){
+                            String error=controller.verifyStagedCloudRestore(savedForRegistration,anchor,original);
+                            controller.clearStagedCloudRestore();
+                            if(error!=null){
+                                rejected=true;stopCloudRestore();cloudStatus=error;
+                                registrationMessage="Cloud-Kontrolle fehlgeschlagen · manuell ausrichten";
+                                return;
+                            }
+                        }
+                    }
+                    if(active&&draftBlocked&&generation==registrationGeneration&&state==Anchor.CloudAnchorState.SUCCESS&&(!pair||second)&&controller.applyResolvedWorkspace(savedForRegistration,anchor,original)){
                         applied=true;
                         restoreTrenchSections(controller.measurement());
                         restoreRouteDimensions(controller.measurement());
                         draftBlocked=false;markerRegistration=false;registrationMessage="";lastSavedDraft="";accept=false;
                         applyPendingSelectedProfile(controller.measurement());
-                        cloudRestoreCursor=0;cloudRestoreFailures=0;nextCloudRestoreAttempt=0;cloudStatus="AR-Position wiederhergestellt · Kontrollmaß erforderlich";
+                        cloudRestoreCursor=0;cloudRestoreFailures=0;nextCloudRestoreAttempt=0;cloudStatus=pair?"AR-Position wiederhergestellt · 2 Cloud-Referenzen stimmen überein · Kontrollmaß erforderlich":"AR-Position wiederhergestellt · nur 1 Cloud-Referenz · Kontrollmaß erforderlich";
                     }
                 }catch(Exception ignored){}
                 finally{
-                    if(!applied&&anchor!=null)anchor.detach();
-                    if(!applied&&generation==registrationGeneration){cloudStatus="Cloud-Referenz: "+state;scheduleCloudRestoreRetry();}
+                    if(!applied&&!staged&&anchor!=null)anchor.detach();
+                    if(!applied&&!staged&&!rejected&&generation==registrationGeneration){cloudStatus="Cloud-Referenz: "+state;scheduleCloudRestoreRetry();}
                 }
             }));
             if(!started)scheduleCloudRestoreRetry();
@@ -1243,7 +1274,7 @@ public final class ArMeasureActivity extends Activity {
     private int cloudRestoreCursor;
     private long cloudRestoreStarted;
     private boolean cloudRestoreStopped;
-    private void resetCloudRestoreBudget(){cloudRestoreStarted=0;cloudRestoreStopped=false;cloudRestoreCursor=0;cloudResolveDeadline=0;}
+    private void resetCloudRestoreBudget(){controller.clearStagedCloudRestore();cloudRestoreStarted=0;cloudRestoreStopped=false;cloudRestoreCursor=0;cloudResolveDeadline=0;}
     private void stopCloudRestore(){
         cloudRestoreStopped=true;cloudRestoreAttempted=true;cloudResolveDeadline=0;cloudResolveTicket++;
         controller.cancelCloudResolve();
@@ -1252,10 +1283,11 @@ public final class ArMeasureActivity extends Activity {
         offerRecoveryPlan();
     }
     private void scheduleCloudRestoreRetry(){
+        controller.clearStagedCloudRestore();
         cloudRestoreCursor=(cloudRestoreCursor+1)%1000000;
         cloudResolveDeadline=0;
         cloudRestoreFailures=Math.min(cloudRestoreFailures+1,4);
-        if(cloudRestoreStarted>0&&android.os.SystemClock.elapsedRealtime()-cloudRestoreStarted>=30000L){stopCloudRestore();return;}
+        if(cloudRestoreStarted>0&&android.os.SystemClock.elapsedRealtime()-cloudRestoreStarted>=CLOUD_RESTORE_BUDGET_MS){stopCloudRestore();return;}
         long delay=500L;
         nextCloudRestoreAttempt=android.os.SystemClock.elapsedRealtime()+delay;
         cloudRestoreAttempted=false;
@@ -4199,7 +4231,7 @@ public final class ArMeasureActivity extends Activity {
                 updateCloudProbe(recoveryNow);
                 if(!cloudProbePending&&draftBlocked&&savedForRegistration!=null&&cloudSettings().getBoolean("enabled",false)&&!cloudRestoreStopped){
                     if(cloudRestoreStarted==0&&!cloudRestoreAttempted)cloudRestoreStarted=recoveryNow;
-                    if(cloudRestoreStarted>0&&recoveryNow-cloudRestoreStarted>=30000L)stopCloudRestore();
+                    if(cloudRestoreStarted>0&&recoveryNow-cloudRestoreStarted>=CLOUD_RESTORE_BUDGET_MS)stopCloudRestore();
                 }
                 if(!cloudProbePending&&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
                     if(cloudSettings().getBoolean("enabled",false))tryCloudRestore();

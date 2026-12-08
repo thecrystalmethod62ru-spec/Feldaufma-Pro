@@ -717,6 +717,41 @@ final class ArSessionController implements AutoCloseable {
             cloudResolveFuture=null;++cloudResolveGeneration;
         }
     }
+    private Anchor stagedCloudAnchor;
+    private Pose stagedCloudOriginal;
+    boolean hasStagedCloudRestore(){return stagedCloudAnchor!=null;}
+    boolean stageCloudRestore(Anchor anchor,Pose original){
+        if(anchor==null||original==null||anchor.getTrackingState()!=TrackingState.TRACKING)return false;
+        clearStagedCloudRestore();stagedCloudAnchor=anchor;stagedCloudOriginal=original;return true;
+    }
+    void clearStagedCloudRestore(){
+        if(stagedCloudAnchor!=null)stagedCloudAnchor.detach();
+        stagedCloudAnchor=null;stagedCloudOriginal=null;
+    }
+    // Both anchors are still tracked in the same live coordinate system.
+    // Compare the two independently reconstructed project transforms.
+    String verifyStagedCloudRestore(ArMeasure saved,Anchor second,Pose original){
+        if(stagedCloudAnchor==null||stagedCloudOriginal==null||second==null||original==null||
+            stagedCloudAnchor.getTrackingState()!=TrackingState.TRACKING||second.getTrackingState()!=TrackingState.TRACKING)
+            return "Tracking beider Referenzen fehlt";
+        Pose first=stagedCloudAnchor.getPose().compose(stagedCloudOriginal.inverse());
+        Pose next=second.getPose().compose(original.inverse());
+        java.util.List<ArMeasure.Point> points=new java.util.ArrayList<>(saved.points());
+        points.addAll(saved.references());points.addAll(saved.helpers());points.addAll(saved.objects());points.addAll(saved.areaCorners);
+        double max=0;
+        for(ArMeasure.Point p:points){
+            float[] xyz={(float)p.x,(float)p.y,(float)p.z};
+            float[] u=first.transformPoint(xyz),v=next.transformPoint(xyz);
+            max=Math.max(max,ArCloudAgreement.distance(u,v));
+        }
+        // Include both anchor locations, even for an area/utility-only draft.
+        for(Pose p:new Pose[]{stagedCloudOriginal,original})
+            max=Math.max(max,ArCloudAgreement.distance(first.transformPoint(p.getTranslation()),next.transformPoint(p.getTranslation())));
+        double angle=Math.toDegrees(rotationDifference(first,next));
+        if(!ArCloudAgreement.accept(max,angle))
+            return String.format(java.util.Locale.GERMANY,"Cloud-Referenzen widersprechen sich: %.1f cm / %.1f°",max*100,angle);
+        return null;
+    }
     interface CloudResolveResult { void complete(Anchor anchor, Anchor.CloudAnchorState state); }
     private ResolveCloudAnchorFuture cloudResolveFuture;
     private long cloudResolveGeneration;
@@ -744,6 +779,7 @@ final class ArSessionController implements AutoCloseable {
         return true;
     }
     void cancelCloudResolve(){
+        clearStagedCloudRestore();
         cloudResolveGeneration++;
         if(cloudResolveFuture!=null){cloudResolveFuture.cancel();cloudResolveFuture=null;}
     }
