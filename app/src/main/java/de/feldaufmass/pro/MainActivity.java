@@ -9702,6 +9702,18 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   final String[] overrides=data.getStringArrayExtra("ar_segment_profiles");
   if(overrides==null)return false;
   final PipeLayoutStore store=new PipeLayoutStore(getPreferences(0));
+  // Profile edits and newly measured lines can be returned by the same AR session.
+  java.util.Set<String> knownLines=new java.util.HashSet<>(),knownFittings=new java.util.HashSet<>();
+  for(int j=0;j<route.arUtilitySketch.length();j++){
+   JSONObject line=route.arUtilitySketch.optJSONObject(j);
+   if(line!=null)knownLines.add(line.optString("id",""));
+  }
+  for(RouteSketch.SingleObject object:route.singleObjects)
+   if(object.arFitting!=null)knownFittings.add(object.arFitting.optString("id",""));
+  boolean hasNewMeasurements=false;
+  for(ArMeasure.UtilityLine line:draft.utilities())if(line.vertices.size()>=2&&!knownLines.contains(line.id))hasNewMeasurements=true;
+  for(ArMeasure.UtilityFitting fitting:draft.fittings())if(!knownFittings.contains(fitting.id))hasNewMeasurements=true;
+  final boolean importNewMeasurements=hasNewMeasurements;
   try{
    String before=store.sectionSnapshot(),original=route.encode(),project=activeProject;
    JSONArray next=new JSONArray(before);
@@ -9739,18 +9751,20 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    final String proposed=next.toString();
    final int count=changed;
    new android.app.AlertDialog.Builder(this).setTitle("Leitungsprofile aktualisieren")
-    .setMessage(count+" vorhandene Abschnitte aktualisieren? Trassenpunkte, Stationen und Oberflächen bleiben unverändert.")
+    .setMessage(count+" vorhandene Abschnitte aktualisieren? Trassenpunkte, Stationen und Oberflächen bleiben unverändert."+(importNewMeasurements?" Anschließend können neue Leitungen und Formstücke übernommen werden.":""))
     .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dialog,which)->{
      try{
       if(!java.util.Objects.equals(project,activeProject)||!original.equals(new RouteSketch(this,routeData()).encode())||!store.restoreSectionSnapshot(before,proposed))
        throw new IllegalStateException("Projekt oder Profil wurde geändert.");
       refreshRoute();refreshMainQuantities();notice("Leitungsprofile aktualisiert.");
+      if(importNewMeasurements)offerArRouteImport(data,false);
      }catch(Exception ex){notice("Leitungsprofile nicht übernommen: "+ex.getMessage());}
     }).show();
    return true;
   }catch(Exception ex){notice("Leitungsprofile nicht übernommen: "+ex.getMessage());return true;}
  }
- void offerArRouteImport(android.content.Intent data){
+ void offerArRouteImport(android.content.Intent data){offerArRouteImport(data,true);}
+ void offerArRouteImport(android.content.Intent data,boolean updateProfiles){
   final double[] arWidths=data.getDoubleArrayExtra("ar_widths"),arDepths=data.getDoubleArrayExtra("ar_depths");
   double[] xyz=data.getDoubleArrayExtra("ar_points");double scale=data.getDoubleExtra("ar_scale",1);
   if(xyz==null||xyz.length<6||xyz.length%3!=0||!Double.isFinite(scale)||scale<=0)return;
@@ -9792,7 +9806,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   double span=Math.max(maxX-minX,maxZ-minZ);
   if(!Double.isFinite(total)||!Double.isFinite(span)||span<=0)return;
   RouteSketch route=new RouteSketch(this,routeData());
-  if(offerExistingArUtilityUpdate(route,fittingDraft,data))return;
+  if(updateProfiles&&offerExistingArUtilityUpdate(route,fittingDraft,data))return;
   if(!route.vertices.isEmpty()){
    boolean samePointIds=fittingDraft!=null&&route.vertices.size()==fittingDraft.points().size();
    if(samePointIds)for(int k=0;k<route.vertices.size();k++){
