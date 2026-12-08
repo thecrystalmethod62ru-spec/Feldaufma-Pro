@@ -1,0 +1,24 @@
+name: OpenCV Replay Tests
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/replay_opencv.py'
+      - 'tools/test_replay_opencv.py'
+      - '.github/workflows/opencv-replay.yml'
+      - 'app/src/main/java/de/feldaufmass/pro/LocalReference*.java'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install matching OpenCV version
+        run: python -m pip install numpy==1.26.4 opencv-python-headless==4.10.0.84
+      - name: Run synthetic regression tests
+        run: python -m unittest discover -s tools -p test_replay_opencv.py -v
