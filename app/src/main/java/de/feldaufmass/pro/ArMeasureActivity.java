@@ -169,12 +169,17 @@ public final class ArMeasureActivity extends Activity {
         final double offset, radius, axisHeight;
         final boolean cable;
         final String name,key;
+        final org.json.JSONObject source;
 
         ProfileUtility(org.json.JSONObject item) throws org.json.JSONException {
+            source=new org.json.JSONObject(item.toString());
             offset=item.getDouble("offset");
             radius=item.getDouble("diameter")/2;
             axisHeight=item.getDouble("bedding")+radius;
             cable=item.optBoolean("cable");name=item.optString("name",cable?"Kabel":"Rohr");key=item.optString("catalogKey","");
+        }
+        org.json.JSONObject at(double x,double bedding) throws org.json.JSONException {
+            return new org.json.JSONObject(source.toString()).put("offset",x).put("bedding",bedding);
         }
     }
 
@@ -2477,7 +2482,7 @@ public final class ArMeasureActivity extends Activity {
                         try{
                             double x=Double.parseDouble(offset.getText().toString().replace(',','.')),y=Double.parseDouble(bed.getText().toString().replace(',','.'));
                             if(!Double.isFinite(x)||!Double.isFinite(y)||y<0||Math.abs(x)+u.radius>width/2||y+2*u.radius>depth)throw new IllegalArgumentException();
-                            items.set(k,new ProfileUtility(new org.json.JSONObject().put("name",u.name).put("catalogKey",u.key).put("cable",u.cable).put("diameter",u.radius*2).put("offset",x).put("bedding",y)));
+                            items.set(k,new ProfileUtility(u.at(x,y)));
                             refreshRows[0].run();edit.dismiss();
                         }catch(Exception ex){bed.setError("Leitung muss im Profil liegen");}
                     }));edit.show();
@@ -2490,7 +2495,7 @@ public final class ArMeasureActivity extends Activity {
             ProfileUtility u=items.get(k);
             try{
                 if(!Double.isFinite(x)||!Double.isFinite(y)||y<0||Math.abs(x)+u.radius>width/2||y+2*u.radius>depth)throw new IllegalArgumentException();
-                items.set(k,new ProfileUtility(new org.json.JSONObject().put("name",u.name).put("catalogKey",u.key).put("cable",u.cable).put("diameter",u.radius*2).put("offset",x).put("bedding",y)));
+                items.set(k,new ProfileUtility(u.at(x,y)));
                 refreshRows[0].run();cross.setSelectedPipe(k);
             }catch(Exception ex){Toast.makeText(this,"Leitung muss im Profil liegen",Toast.LENGTH_SHORT).show();}
         });
@@ -2511,7 +2516,7 @@ public final class ArMeasureActivity extends Activity {
         new android.app.AlertDialog.Builder(this).setTitle("Leitungen · Segment "+(index+1)).setView(scroll).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,b)->{
             try{
                 org.json.JSONArray utilities=new org.json.JSONArray();
-                for(ProfileUtility u:items)utilities.put(new org.json.JSONObject().put("name",u.name).put("catalogKey",u.key).put("cable",u.cable).put("diameter",u.radius*2).put("offset",u.offset).put("bedding",u.axisHeight-u.radius));
+                for(ProfileUtility u:items)utilities.put(u.at(u.offset,u.axisHeight-u.radius));
                 surface.queueEvent(()->{
                     ArMeasure m=controller.measurement();java.util.List<ArMeasure.Point> p=m.points();
                     if(draftBlocked||m.isInterrupted()||index+1>=p.size()||!p.get(index).id.equals(startId)||!p.get(index+1).id.equals(endId))return;
