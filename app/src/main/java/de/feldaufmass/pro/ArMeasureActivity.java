@@ -15,6 +15,7 @@ import java.util.Locale;
 public final class ArMeasureActivity extends Activity {
     private ArSessionController controller;
     private String sessionProject;
+    private android.os.Bundle pendingSelectedProfile;
     private static ArSessionController parkedController;
     private static String parkedProject;
     private static android.os.Bundle parkedProfileDefaults;
@@ -193,7 +194,12 @@ public final class ArMeasureActivity extends Activity {
         String projectId=getIntent().getStringExtra("ar_project_id");
         if(projectId==null||projectId.isEmpty()){Toast.makeText(this,"Projekt fehlt.",Toast.LENGTH_LONG).show();finish();return;}
         android.os.Bundle incoming=getIntent().getExtras()==null?new android.os.Bundle():new android.os.Bundle(getIntent().getExtras());
-        android.os.Bundle defaults=projectId.equals(parkedProject)&&parkedProfileDefaults!=null&&incoming.containsKey("ar_selected_profile")?new android.os.Bundle(parkedProfileDefaults):incoming;
+        draftStore=new ArDraftStore(this,projectId);
+        boolean selectedSectionUpdate=incoming.containsKey("ar_selected_profile")&&draftStore.exists();
+        pendingSelectedProfile=selectedSectionUpdate?new android.os.Bundle(incoming):null;
+        // A selected section is an update, not the default geometry of every AR segment.
+        android.os.Bundle defaults=selectedSectionUpdate?
+            (projectId.equals(parkedProject)&&parkedProfileDefaults!=null?new android.os.Bundle(parkedProfileDefaults):new android.os.Bundle()):incoming;
         pavingSurface=defaults.getBoolean("ar_paving",false);
         cutLeft=Math.max(0,defaults.getDouble("ar_cut_left",0));cutRight=Math.max(0,defaults.getDouble("ar_cut_right",0));
         double plannedWidth=defaults.getDouble("ar_profile_width",Double.NaN);
@@ -214,7 +220,6 @@ public final class ArMeasureActivity extends Activity {
             org.json.JSONArray items=new org.json.JSONArray(fillPayload);
             for(int i=0;i<items.length();i++)profileFill.add(new ProfileFill(items.getJSONObject(i)));
         }catch(org.json.JSONException ex){profileFill.clear();Toast.makeText(this,"Verfüllprofil konnte nicht geladen werden.",Toast.LENGTH_LONG).show();}
-        draftStore=new ArDraftStore(this,projectId);
         arVisibility=getSharedPreferences("arVisibility:"+projectId,MODE_PRIVATE);
         showDepth=arVisibility.getBoolean("depth",true);
         showExistingUtilities=arVisibility.getBoolean("utilities",true);
@@ -250,8 +255,8 @@ public final class ArMeasureActivity extends Activity {
                 if(!Double.isFinite(routeWidth))routeWidth=cached.nextRouteWidth;
                 if(routeDepth<=0)routeDepth=cached.nextRouteDepth;
                 restoreTrenchSections(cached);
-                applySelectedProfile(cached,incoming);
-                getIntent().putExtras(defaults);
+                applyPendingSelectedProfile(cached);
+                getIntent().replaceExtras(defaults);
             }catch(Exception e){android.util.Log.w("Feldaufmass","Parked AR session rejected",e);controller.close();controller=null;draftBlocked=draftStore.exists();}
         }
         if(controller==null)controller=new ArSessionController();
@@ -745,6 +750,12 @@ public final class ArMeasureActivity extends Activity {
         if(!m.points().isEmpty()||m.nextRouteDepth>0)routeDepth=m.nextRouteDepth;
         if(m.points().isEmpty()){m.nextRouteWidth=routeWidth;m.nextRouteDepth=routeDepth;}
     }
+    private void applyPendingSelectedProfile(ArMeasure m){
+        android.os.Bundle pending=pendingSelectedProfile;
+        if(pending==null)return;
+        pendingSelectedProfile=null;
+        applySelectedProfile(m,pending);
+    }
     private void applySelectedProfile(ArMeasure m,android.os.Bundle incoming){
         String raw=incoming.getString("ar_selected_profile");if(raw==null)return;
         double from=incoming.getDouble("ar_section_from",Double.NaN),to=incoming.getDouble("ar_section_to",Double.NaN);
@@ -756,7 +767,7 @@ public final class ArMeasureActivity extends Activity {
             station=end;
         }
         if(matched<0||matched>=segmentWidths.size()||matched>=segmentDepths.size()){
-            Toast.makeText(this,"Abschnitt nicht eindeutig zugeordnet – AR-Profil unverändert.",Toast.LENGTH_LONG).show();return;
+            runOnUiThread(()->Toast.makeText(this,"Abschnitt nicht eindeutig zugeordnet – AR-Profil unverändert.",Toast.LENGTH_LONG).show());return;
         }
         try{
             org.json.JSONObject row=new org.json.JSONObject(raw);
@@ -770,7 +781,7 @@ public final class ArMeasureActivity extends Activity {
             m.applyProjectSection(matched,row,type,incoming.getDouble("ar_cut_left",0),incoming.getDouble("ar_cut_right",0));
             restoreRouteDimensions(m);
             saveDraftIfChanged(m);
-        }catch(Exception e){Toast.makeText(this,"Abschnittsprofil konnte nicht übernommen werden.",Toast.LENGTH_LONG).show();}
+        }catch(Exception e){runOnUiThread(()->Toast.makeText(this,"Abschnittsprofil konnte nicht übernommen werden.",Toast.LENGTH_LONG).show());}
     }
     private TextView arMetric(LinearLayout row,String caption,String initial){
         LinearLayout col=new LinearLayout(this);col.setOrientation(LinearLayout.VERTICAL);col.setGravity(Gravity.CENTER);
@@ -1197,6 +1208,7 @@ public final class ArMeasureActivity extends Activity {
                         restoreTrenchSections(controller.measurement());
                         restoreRouteDimensions(controller.measurement());
                         draftBlocked=false;markerRegistration=false;registrationMessage="";lastSavedDraft="";accept=false;
+                        applyPendingSelectedProfile(controller.measurement());
                         cloudRestoreCursor=0;cloudRestoreFailures=0;nextCloudRestoreAttempt=0;cloudStatus="AR-Position wiederhergestellt";
                     }
                 }catch(Exception ignored){}
@@ -2055,6 +2067,7 @@ public final class ArMeasureActivity extends Activity {
                                 restoreTrenchSections(controller.measurement());
                                 routeDepth=savedForRegistration.nextRouteDepth;segmentDepths.clear();segmentDepths.addAll(savedForRegistration.routeDepths);routeWidth=savedForRegistration.nextRouteWidth;segmentWidths.clear();segmentWidths.addAll(savedForRegistration.routeWidths);
                                 draftBlocked=false;markerRegistration=false;registrationMessage="";registrationError=refs.length==1?Double.NaN:result.maxError;lastSavedDraft="";accept=false;
+                                applyPendingSelectedProfile(controller.measurement());
                                 saveDraftIfChanged(controller.measurement());
                             }else registrationMessage="Registrierung abgelehnt – Geometrie oder Abweichung prüfen";
                         }catch(Exception e){registrationMessage="Registrierung fehlgeschlagen";}
