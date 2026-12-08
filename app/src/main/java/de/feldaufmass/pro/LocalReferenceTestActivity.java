@@ -23,10 +23,12 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     private volatile float manualDistance=1f;
     private boolean restored=false;
     private boolean newRouteRequested=false;
+    private boolean draftDirty=false;
+    private boolean discardRecoveryConfirmed=false;
     private void saveControls(){
         // The atomic reference file already contains these route coordinates.
         controlProject=new java.util.ArrayList<>(controlDraft);
-        newRouteRequested=false;
+        newRouteRequested=false;draftDirty=false;
     }
     private void loadControls(){
         controlProject.clear();
@@ -123,7 +125,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     }
     private void queueAction(int action){
         if(!running)return;
-        surface.queueEvent(()->{resetRecovery();if(recovery!=null)recovery.cancelCapture();commandDeadline=android.os.SystemClock.elapsedRealtime()+(action==1?25000:15000);command.set(action);});
+        surface.queueEvent(()->{resetRecovery();discardRecoveryConfirmed=action==10;if(recovery!=null)recovery.cancelCapture();commandDeadline=android.os.SystemClock.elapsedRealtime()+(action==1?25000:15000);command.set(action);});
     }
     private void requestAction(int action){
         if(!running)return;
@@ -177,7 +179,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         }
     }
     @Override protected void onPause(){
-        running=false;surface.onPause();restored=false;newRouteRequested=false;checkIndex=0;controlWorld.clear();controlDraft.clear();controlScreen=new float[0][];command.set(0);resetRecovery();if(recovery!=null)recovery.cancelCapture();
+        running=false;surface.onPause();restored=false;newRouteRequested=false;draftDirty=false;checkIndex=0;controlWorld.clear();controlDraft.clear();controlScreen=new float[0][];command.set(0);resetRecovery();if(recovery!=null)recovery.cancelCapture();
         if(session!=null)session.pause();
         cloudStatus.setText("ARCore-Punktwolke: pausiert");
         report("OpenCV Test · Referenz bleibt gespeichert");
@@ -242,7 +244,19 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 }
                 report("P"+(index+1)+": Keine Oberfläche am Fadenkreuz – langsam bewegen");return;
             }
-            if(action==4){restored=false;newRouteRequested=true;checkIndex=0;controlDraft.clear();controlWorld.clear();report("Neue Testtrasse – Punkte setzen; alte Referenz bleibt bis zum Speichern");return;}
+            if((action==2||action==4)&&draftDirty&&!(action==2&&discardRecoveryConfirmed)){
+                final int confirmedAction=action==2?10:11;
+                runOnUiThread(()->{if(!running||isFinishing())return;
+                    new android.app.AlertDialog.Builder(this).setTitle("Ungespeicherte Testtrasse")
+                        .setMessage("Neue Punkte wurden noch nicht gespeichert. Möchten Sie die Änderungen verwerfen?")
+                        .setNegativeButton("Abbrechen",null)
+                        .setPositiveButton("Verwerfen",(d,w)->queueAction(confirmedAction)).show();
+                });return;
+            }
+            // Confirmation authorizes replacement, but keep the current draft if recovery fails.
+            if(action==10)action=2;
+            if(action==11)action=4;
+            if(action==4){restored=false;newRouteRequested=true;draftDirty=false;checkIndex=0;controlDraft.clear();controlWorld.clear();report("Neue Testtrasse – Punkte setzen; alte Referenz bleibt bis zum Speichern");return;}
             // A saved route must be restored into the current coordinate system first.
             // Explicitly starting a new test route is the only alternative.
             if((action==3||action==6||action==7||action==8||action==9)&&controlDraft.isEmpty()&&!controlProject.isEmpty()&&!newRouteRequested){
@@ -271,7 +285,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                     if(hit!=null){point=hit.getHitPose().getTranslation();source=" · "+hitSource(hit);}
                 }
                 if(point==null){report(controlDraft.isEmpty()?"Keine Oberfläche am Fadenkreuz – langsam bewegen oder manuellen Abstand nutzen":"Keine Oberfläche am Fadenkreuz – Höhe fixieren oder manuellen Abstand nutzen");return;}
-                restored=false;checkIndex=0;controlDraft.add(point);controlWorld=new java.util.ArrayList<>(controlDraft);
+                restored=false;draftDirty=true;checkIndex=0;controlDraft.add(point);controlWorld=new java.util.ArrayList<>(controlDraft);
                 report("Kontrollpunkt "+controlDraft.size()+" gesetzt"+(action==6?" · feste Höhe":action==7?" · manueller Abstand":source)+" – Referenz speichern");return;
             }
             if(recovery==null)recovery=new LocalReferenceRecovery(this);
@@ -346,7 +360,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 // Continue from them, not from stale coordinates of the previous session.
                 controlDraft.clear();
                 for(float[] point:controlWorld)controlDraft.add(point.clone());
-                restored=true;newRouteRequested=false;checkIndex=0;
+                restored=true;newRouteRequested=false;draftDirty=false;checkIndex=0;
                 resetRecovery();
                 report(String.format(java.util.Locale.GERMANY,
                     "Position bestätigt: %.3f / %.3f / %.3f m · %d Treffer · %.2f px",
