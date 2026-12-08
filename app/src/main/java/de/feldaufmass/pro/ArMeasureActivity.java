@@ -1646,6 +1646,7 @@ public final class ArMeasureActivity extends Activity {
     private void beginRegistration(){beginRegistration(false);}
     private volatile boolean alignmentMode,alignmentHeld,alignmentRelease,alignmentCancel,alignmentFixHeight;
     private boolean alignmentGestureFixHeight;
+    private volatile double lastAlignmentHeightDifference=Double.NaN;
     private volatile int alignmentAxisMode;
     private int alignmentGestureAxisMode;
     private ArRegistration alignmentBase;
@@ -1692,6 +1693,7 @@ public final class ArMeasureActivity extends Activity {
             alignmentGestureFixHeight=alignmentGestureAxisMode==1||(alignmentGestureAxisMode==0&&alignmentFixHeight);
             ArMeasure.Point savedHeightPoint=alignmentBase==null?alignmentPivot:alignmentBase.map(alignmentPivot);
             double heightDifference=(hit.y-savedHeightPoint.y)*controller.measurement().scale();
+            lastAlignmentHeightDifference=heightDifference*100;
             final String heightReport=String.format(Locale.GERMANY,"Höhenabweichung: %+.1f cm (gleicher Bezugspunkt erforderlich)",heightDifference*100);
             runOnUiThread(()->Toast.makeText(this,heightReport,Toast.LENGTH_LONG).show());
             alignmentOrigin=hit;
@@ -1724,6 +1726,7 @@ public final class ArMeasureActivity extends Activity {
     private void showNumericHeightCorrection(){
         EditText input=new EditText(this);
         input.setSingleLine(true);input.setInputType(8194|4096);input.setHint("+ / − cm");input.setText("0");
+        if(Double.isFinite(lastAlignmentHeightDifference))input.setText(String.format(Locale.GERMANY,"%.1f",lastAlignmentHeightDifference));
         LinearLayout controls=new LinearLayout(this);
         controls.setGravity(android.view.Gravity.CENTER_VERTICAL);
         java.util.function.IntConsumer step=delta->{
@@ -1737,6 +1740,7 @@ public final class ArMeasureActivity extends Activity {
         controls.addView(input,new LinearLayout.LayoutParams(0,-2,1));
         controls.addView(arButton("+1","Einen Zentimeter anheben",()->step.accept(1),false));
         new android.app.AlertDialog.Builder(this).setTitle("Höhenkorrektur (cm)")
+            .setMessage("Positive Werte heben die Trasse an, negative senken sie ab. Messvorschlag nur bei identischem Bezugspunkt übernehmen.")
             .setView(controls).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->{
                 final double cm;
                 try{cm=Double.parseDouble(input.getText().toString().trim().replace(',','.'));if(!Double.isFinite(cm))throw new NumberFormatException();}
@@ -1754,6 +1758,7 @@ public final class ArMeasureActivity extends Activity {
                         ArRegistration next=ArRegistration.projectCorrection(dx,dy,dz,yaw,pivot.x,pivot.z);
                         if(!draftStore.saveRouteCorrection(dx,dy,dz,yaw,pivot.x,pivot.z))throw new IllegalStateException();
                         controller.setRouteCorrection(next);
+                        lastAlignmentHeightDifference=Double.NaN;
                         runOnUiThread(()->Toast.makeText(this,"Höhenkorrektur gespeichert.",Toast.LENGTH_SHORT).show());
                     }catch(Exception ex){runOnUiThread(()->Toast.makeText(this,"Korrektur nicht gespeichert.",Toast.LENGTH_LONG).show());}
                 });
