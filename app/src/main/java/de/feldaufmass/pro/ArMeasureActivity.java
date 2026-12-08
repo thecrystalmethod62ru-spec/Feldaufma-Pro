@@ -2308,8 +2308,14 @@ public final class ArMeasureActivity extends Activity {
         java.util.List<ProfileUtility> items=new java.util.ArrayList<>(original);
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
         LinearLayout rows=new LinearLayout(this);rows.setOrientation(LinearLayout.VERTICAL);panel.addView(rows);
+        PipeLayoutView cross=new PipeLayoutView(this);
+        cross.enableViewport();
+        panel.addView(cross,0,new LinearLayout.LayoutParams(-1,dpAr(260)));
         final Runnable[] refreshRows={null};
         Runnable refresh=refreshRows[0]=()->{
+            java.util.List<PipeLayout.Pipe> preview=new java.util.ArrayList<>();
+            for(ProfileUtility u:items)preview.add(new PipeLayout.Pipe(u.name,u.offset,u.radius*2,0,u.axisHeight-u.radius));
+            cross.setLayoutData(preview,width,depth);
             rows.removeAllViews();
             for(int i=0;i<items.size();i++){
                 final int k=i;ProfileUtility u=items.get(i);
@@ -2324,12 +2330,22 @@ public final class ArMeasureActivity extends Activity {
                             double x=Double.parseDouble(offset.getText().toString().replace(',','.')),y=Double.parseDouble(bed.getText().toString().replace(',','.'));
                             if(!Double.isFinite(x)||!Double.isFinite(y)||y<0||Math.abs(x)+u.radius>width/2||y+2*u.radius>depth)throw new IllegalArgumentException();
                             items.set(k,new ProfileUtility(new org.json.JSONObject().put("name",u.name).put("catalogKey",u.key).put("cable",u.cable).put("diameter",u.radius*2).put("offset",x).put("bedding",y)));
-                            entry.setText(String.format(Locale.GERMANY,"%s · Ø %.1f mm · Bettung %.2f m",u.name,u.radius*2000,y));edit.dismiss();
+                            refreshRows[0].run();edit.dismiss();
                         }catch(Exception ex){bed.setError("Leitung muss im Profil liegen");}
                     }));edit.show();
                 });
             }
         };
+        cross.setSelection(cross::setSelectedPipe);
+        cross.setMove((k,x,y)->{
+            if(k<0||k>=items.size())return;
+            ProfileUtility u=items.get(k);
+            try{
+                if(!Double.isFinite(x)||!Double.isFinite(y)||y<0||Math.abs(x)+u.radius>width/2||y+2*u.radius>depth)throw new IllegalArgumentException();
+                items.set(k,new ProfileUtility(new org.json.JSONObject().put("name",u.name).put("catalogKey",u.key).put("cable",u.cable).put("diameter",u.radius*2).put("offset",x).put("bedding",y)));
+                refreshRows[0].run();cross.setSelectedPipe(k);
+            }catch(Exception ex){Toast.makeText(this,"Leitung muss im Profil liegen",Toast.LENGTH_SHORT).show();}
+        });
         refresh.run();
         Button add=new Button(this);add.setText("Leitung ergänzen");panel.addView(add);
         add.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Leitungstyp").setItems(new String[]{"Rohr","Kabel"},(d,type)->{
