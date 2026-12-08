@@ -46,6 +46,8 @@ public final class ArMeasureActivity extends Activity {
     private volatile float[] helperProjected = new float[0], objectProjected = new float[0], referenceProjected = new float[0];
     private volatile boolean helperCapture, pointDecisionPending;
     private volatile boolean areaMode, areaCapture;
+    private volatile float[] areaProjected=new float[0];
+    private Button areaFinishButton;
     private final java.util.ArrayList<ArMeasure.Point> areaCorners=new java.util.ArrayList<>(), areaRedo=new java.util.ArrayList<>();
     private volatile boolean referenceCapture;
     private volatile boolean referenceMode;
@@ -524,6 +526,17 @@ public final class ArMeasureActivity extends Activity {
                     }
                     paint.setTextSize(13*getResources().getDisplayMetrics().scaledDensity);
                 }
+                if(areaMode&&!draftBlocked){
+                    float[] polygon=areaProjected;
+                    android.graphics.Paint ink=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                    ink.setColor(teal);ink.setStrokeWidth(dpAr(2));ink.setTextSize(dpAr(12));
+                    for(int i=0;i<polygon.length;i+=2){
+                        if(!Float.isFinite(polygon[i])||!Float.isFinite(polygon[i+1]))continue;
+                        float ax=polygon[i]*getWidth(),ay=polygon[i+1]*getHeight();
+                        if(i>=2&&Float.isFinite(polygon[i-2])&&Float.isFinite(polygon[i-1]))c.drawLine(polygon[i-2]*getWidth(),polygon[i-1]*getHeight(),ax,ay,ink);
+                        c.drawCircle(ax,ay,dpAr(5),ink);c.drawText("F"+(i/2+1),ax+dpAr(8),ay-dpAr(8),ink);
+                    }
+                }
                 float x=getWidth()/2f,y=getHeight()/2f,r=18*getResources().getDisplayMetrics().density;
                 paint.setColor(aimColor);paint.setStyle(android.graphics.Paint.Style.STROKE);
                 paint.setStrokeWidth(2*getResources().getDisplayMetrics().density);
@@ -699,6 +712,9 @@ public final class ArMeasureActivity extends Activity {
         captureLabel=new TextView(this);captureLabel.setText("Punkt setzen");captureLabel.setGravity(Gravity.CENTER);captureLabel.setTextColor(teal);captureLabel.setTextSize(12);root.addView(captureLabel,new LinearLayout.LayoutParams(-1,dpAr(22)));
         LinearLayout bottom=new LinearLayout(this);bottom.setPadding(dpAr(8),dpAr(3),dpAr(8),dpAr(6));
         Button take=arButton("Aufmaß übernehmen","Aufmaß übernehmen",()->{if(!draftBlocked)accept=true;else Toast.makeText(this,"Zuerst Registrierung bestätigen.",Toast.LENGTH_SHORT).show();},true);
+        areaFinishButton=arButton("Fläche schließen","Fläche schließen",()->finishAreaPreview(),true);
+        areaFinishButton.setVisibility(View.GONE);
+        bottom.addView(areaFinishButton,new LinearLayout.LayoutParams(-1,dpAr(44)));
         bottom.addView(take,new LinearLayout.LayoutParams(-1,dpAr(44)));root.addView(bottom);
         setContentView(root);
         androidx.core.view.ViewCompat.requestApplyInsets(root);
@@ -3227,6 +3243,14 @@ public final class ArMeasureActivity extends Activity {
         if(!selected.isEmpty())dialog.setNeutralButton("Zurück",(d,w)->{selected.remove(selected.size()-1);chooseTrenchPoint(pts,labels,selected);});
         dialog.show();
     }
+    private void finishAreaPreview(){
+        if(!active||!areaMode||draftBlocked)return;
+        surface.queueEvent(()->{try{
+            double[] values=ArArea.compute(areaCorners,controller.measurement().scale());
+            String result=String.format(Locale.GERMANY,"Grundfläche: %.3f m²\nUmfang: %.3f m\n\nVorschau – noch nicht gespeichert.",values[0],values[1]);
+            runOnUiThread(()->new android.app.AlertDialog.Builder(this).setTitle("Fläche").setMessage(result).setPositiveButton("Weiter bearbeiten",null).show());
+        }catch(IllegalArgumentException ex){runOnUiThread(()->Toast.makeText(this,ex.getMessage(),Toast.LENGTH_LONG).show());}});
+    }
     private void startAreaCapture(){
         if(!active||draftBlocked||pointDecisionPending)return;
         setArWorkMode(false);areaMode=true;
@@ -4042,6 +4066,7 @@ public final class ArMeasureActivity extends Activity {
                     boolean valid=true;for(ArMeasure.Point q:p)if(!containsPoint(m,q))valid=false;
                     if(valid){depthEdges.add(p[0]);depthEdges.add(p[1]);depthEdges.add(p[3]);depthEdges.add(p[2]);}
                 }
+                areaProjected=areaMode&&!draftBlocked?projectPoints(frame,m,areaCorners,false,true):new float[0];
                 depthProjected=projectPoints(frame,m,depthEdges,false,true);
                 String[] distances=new String[routeForDisplay.size()];
                 if(distances.length>0)distances[0]="";
@@ -4246,6 +4271,7 @@ public final class ArMeasureActivity extends Activity {
                     updateArText(modeLabel,activeMode);updateArText(lengthLabel,activeTotal);updateArText(segmentLabel,activeLast);updateArText(dimensionsLabel,dimensionText);
                     updateArText(modePicker,draftBlocked?"Trasse wiederfinden ▾":("Referenzpunkte".equals(activeMode)?"Referenzpunkte":selectedObjectKind!=null?selectedObjectKind:"Trasse".equals(activeMode)?"Trasse messen":activeMode)+" ▾");updateArText(pointListButton,(draftBlocked?"Gespeichert: ":"Punkte: ")+pointCount+" · Liste");
                     if(routeModeButton!=null&&routeModeButton.isSelected()==referenceMode)refreshReferenceModeButtons();
+                    if(areaFinishButton!=null)areaFinishButton.setVisibility("Fläche".equals(activeMode)?View.VISIBLE:View.GONE);
                     updateArText(captureLabel,captureHint);if(!android.text.TextUtils.equals(captureButton.getContentDescription(),captureHint))captureButton.setContentDescription(captureHint);
                     measureInputButton.setText("Registrierung".equals(activeMode)?"◎\nReferenz":"Grabenprofil".equals(activeMode)?"⊔\nGrabenprofil":"Leitung".equals(activeMode)||"Formstück".equals(activeMode)||"Überdeckung".equals(activeMode)?"═\nLeitung":"✎\nKontrollmaß");
                     int selected="Registrierung".equals(activeMode)?2:"Leitung".equals(activeMode)||"Formstück".equals(activeMode)?1:"Überdeckung".equals(activeMode)||"Absteckung".equals(activeMode)?3:0;
