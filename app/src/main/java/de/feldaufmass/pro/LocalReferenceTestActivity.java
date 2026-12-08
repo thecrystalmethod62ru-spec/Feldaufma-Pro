@@ -14,13 +14,30 @@ import javax.microedition.khronos.opengles.GL10;
 public final class LocalReferenceTestActivity extends Activity implements GLSurfaceView.Renderer {
     private GLSurfaceView surface;
     private TextView status, cloudStatus;
-    private volatile float[] controlWorld;
-    private volatile float[] controlScreen;
+    private final java.util.ArrayList<float[]> controlDraft=new java.util.ArrayList<>();
+    private java.util.ArrayList<float[]> controlProject=new java.util.ArrayList<>();
+    private java.util.ArrayList<float[]> controlWorld=new java.util.ArrayList<>();
+    private volatile float[][] controlScreen=new float[0][];
     private View controlOverlay;
-    private float[] controlProject;
-    private void saveControl(float[] p){getPreferences(0).edit().putString("control",p[0]+","+p[1]+","+p[2]).apply();}
-    private float[] loadControl(){try{String[] a=getPreferences(0).getString("control","").split(",");return new float[]{Float.parseFloat(a[0]),Float.parseFloat(a[1]),Float.parseFloat(a[2])};}catch(Exception e){return null;}}
-    private void projectControl(Frame frame){float[] p=controlWorld;if(p==null||frame.getCamera().getTrackingState()!=TrackingState.TRACKING){controlScreen=null;}else{float[] v=new float[16],q=new float[16],m=new float[16],out=new float[4];frame.getCamera().getViewMatrix(v,0);frame.getCamera().getProjectionMatrix(q,0,0.05f,100f);android.opengl.Matrix.multiplyMM(m,0,q,0,v,0);android.opengl.Matrix.multiplyMV(out,0,m,0,new float[]{p[0],p[1],p[2],1},0);controlScreen=out[3]>0?new float[]{out[0]/out[3],out[1]/out[3]}:null;}controlOverlay.postInvalidate();}
+    private void saveControls(){
+        StringBuilder s=new StringBuilder();
+        for(float[] p:controlDraft){if(s.length()>0)s.append(";");s.append(p[0]).append(",").append(p[1]).append(",").append(p[2]);}
+        getPreferences(0).edit().putString("controls",s.toString()).remove("control").commit();
+        controlProject=new java.util.ArrayList<>(controlDraft);
+    }
+    private void loadControls(){
+        controlProject.clear();
+        String data=getPreferences(0).getString("controls",getPreferences(0).getString("control",""));
+        for(String row:data.split(";"))try{String[] a=row.split(",");float[] p={Float.parseFloat(a[0]),Float.parseFloat(a[1]),Float.parseFloat(a[2])};if(Float.isFinite(p[0])&&Float.isFinite(p[1])&&Float.isFinite(p[2]))controlProject.add(p);}catch(Exception ignored){}
+    }
+    private void projectControl(Frame frame){
+        if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING){controlScreen=new float[0][];controlOverlay.postInvalidate();return;}
+        float[] v=new float[16],q=new float[16],m=new float[16],out=new float[4];
+        frame.getCamera().getViewMatrix(v,0);frame.getCamera().getProjectionMatrix(q,0,0.05f,100f);android.opengl.Matrix.multiplyMM(m,0,q,0,v,0);
+        float[][] screen=new float[controlWorld.size()][];
+        for(int i=0;i<screen.length;i++){float[] p=controlWorld.get(i);android.opengl.Matrix.multiplyMV(out,0,m,0,new float[]{p[0],p[1],p[2],1},0);if(out[3]>0.05f)screen[i]=new float[]{out[0]/out[3],out[1]/out[3]};}
+        controlScreen=screen;controlOverlay.postInvalidate();
+    }
     private Session session;
     private LocalReferenceRecovery recovery;
     private final AtomicInteger command=new AtomicInteger();
@@ -77,9 +94,9 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         surface.setPreserveEGLContextOnPause(true);
         surface.setRenderer(this);
         FrameLayout cameraBox=new FrameLayout(this);cameraBox.addView(surface,new FrameLayout.LayoutParams(-1,-1));
-        controlOverlay=new View(this){final android.graphics.Paint paint=new android.graphics.Paint(3);@Override protected void onDraw(android.graphics.Canvas canvas){paint.setColor(0xff00dddd);paint.setStrokeWidth(3);float x=getWidth()/2f,y=getHeight()/2f;canvas.drawLine(x-12,y,x+12,y,paint);canvas.drawLine(x,y-12,x,y+12,paint);float[] p=controlScreen;if(p!=null){paint.setStyle(android.graphics.Paint.Style.STROKE);canvas.drawCircle((p[0]+1)*getWidth()/2,(1-p[1])*getHeight()/2,14,paint);paint.setStyle(android.graphics.Paint.Style.FILL);}}};cameraBox.addView(controlOverlay,new FrameLayout.LayoutParams(-1,-1));root.addView(cameraBox,new LinearLayout.LayoutParams(-1,0,1));
-        controlProject=loadControl();
-        String[] labels={"Referenz speichern","Position wiederherstellen","Kontrollpunkt setzen"};
+        controlOverlay=new View(this){final android.graphics.Paint paint=new android.graphics.Paint(3);@Override protected void onDraw(android.graphics.Canvas canvas){paint.setColor(0xff00dddd);paint.setStrokeWidth(3);float x=getWidth()/2f,y=getHeight()/2f;canvas.drawLine(x-12,y,x+12,y,paint);canvas.drawLine(x,y-12,x,y+12,paint);float[][] points=controlScreen;float[] prev=null;paint.setTextSize(24);for(int i=0;i<points.length;i++){float[] p=points[i];if(p==null){prev=null;continue;}float px=(p[0]+1)*getWidth()/2,py=(1-p[1])*getHeight()/2;if(prev!=null)canvas.drawLine((prev[0]+1)*getWidth()/2,(1-prev[1])*getHeight()/2,px,py,paint);paint.setStyle(android.graphics.Paint.Style.STROKE);canvas.drawCircle(px,py,14,paint);paint.setStyle(android.graphics.Paint.Style.FILL);canvas.drawText(String.valueOf(i+1),px+18,py-10,paint);prev=p;}}};cameraBox.addView(controlOverlay,new FrameLayout.LayoutParams(-1,-1));root.addView(cameraBox,new LinearLayout.LayoutParams(-1,0,1));
+        loadControls();
+        String[] labels={"Referenz speichern","Position wiederherstellen","Kontrollpunkt setzen","Neue Testtrasse"};
         for(int i=0;i<labels.length;i++){
             final int action=i+1;
             Button b=new Button(this);b.setText(labels[i]);
@@ -127,7 +144,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         }
     }
     @Override protected void onPause(){
-        running=false;surface.onPause();controlWorld=null;controlScreen=null;command.set(0);resetRecovery();if(recovery!=null)recovery.cancelCapture();
+        running=false;surface.onPause();controlWorld.clear();controlDraft.clear();controlScreen=new float[0][];command.set(0);resetRecovery();if(recovery!=null)recovery.cancelCapture();
         if(session!=null)session.pause();
         cloudStatus.setText("ARCore-Punktwolke: pausiert");
         report("OpenCV Test · Referenz bleibt gespeichert");
@@ -164,7 +181,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
             if(action==0)return;
             if(android.os.SystemClock.elapsedRealtime()>commandDeadline){
                 resetRecovery();
-                if(action==1&&recovery!=null&&recovery.views()>=3){report("Referenz gespeichert: "+recovery.finishCapture()+" Merkmale");return;}
+                if(action==1&&recovery!=null&&recovery.views()>=3){int n=recovery.finishCapture();saveControls();report("Referenz gespeichert: "+n+" Merkmale · "+controlProject.size()+" Punkte");return;}
                 if(recovery!=null)recovery.cancelCapture();
                 report("Zeitlimit erreicht – bitte erneut versuchen");
                 return;
@@ -179,7 +196,8 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 }
                 return;
             }
-            if(action==3){for(HitResult hit:frame.hitTest(width/2f,height/2f)){if(hit.getTrackable() instanceof Plane && ((Plane)hit.getTrackable()).isPoseInPolygon(hit.getHitPose())){controlProject=hit.getHitPose().getTranslation();controlWorld=controlProject.clone();saveControl(controlProject);report("Kontrollpunkt gesetzt – Referenz in dieser Sitzung speichern");return;}}report("Keine Ebene am Fadenkreuz");return;}
+            if(action==4){controlDraft.clear();controlWorld.clear();report("Neue Testtrasse – Punkte setzen; alte Referenz bleibt bis zum Speichern");return;}
+            if(action==3){for(HitResult hit:frame.hitTest(width/2f,height/2f)){if(hit.getTrackable() instanceof Plane && ((Plane)hit.getTrackable()).isPoseInPolygon(hit.getHitPose())){if(controlDraft.size()>=100){report("Maximal 100 Testpunkte");return;}controlDraft.add(hit.getHitPose().getTranslation());controlWorld=new java.util.ArrayList<>(controlDraft);report("Kontrollpunkt "+controlDraft.size()+" gesetzt – Referenz speichern");return;}}report("Keine Ebene am Fadenkreuz");return;}
             if(recovery==null)recovery=new LocalReferenceRecovery(this);
             if(action==1){
                 long now=android.os.SystemClock.elapsedRealtime();
@@ -187,7 +205,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 lastRecoveryAttempt=now;
                 recovery.collect(frame);
                 if(recovery.views()>=8){
-                    report("Referenz gespeichert: "+recovery.finishCapture()+" Merkmale · 8 Blickwinkel");resetRecovery();
+                    int n=recovery.finishCapture();saveControls();report("Referenz gespeichert: "+n+" Merkmale · 8 Blickwinkel · "+controlProject.size()+" Punkte");resetRecovery();
                 }else{
                     report("Referenz scannen: "+recovery.views()+"/8 · "+recovery.landmarks()+" Merkmale · langsam seitlich bewegen");
                     command.compareAndSet(0,1);
@@ -218,7 +236,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                     else{report("Keine stabile Position · "+detail);resetRecovery();}
                     return;
                 }
-                if(controlProject!=null){float[] local=new float[3];for(int j=0;j<3;j++)for(int i=0;i<3;i++)local[j]+=e.cameraToProjectRotation[i*3+j]*(controlProject[i]-e.cameraPosition[i]);controlWorld=frame.getCamera().getPose().transformPoint(local);}
+                controlWorld.clear();for(float[] point:controlProject){float[] local=new float[3];for(int j=0;j<3;j++)for(int i=0;i<3;i++)local[j]+=e.cameraToProjectRotation[i*3+j]*(point[i]-e.cameraPosition[i]);controlWorld.add(frame.getCamera().getPose().transformPoint(local));}
                 resetRecovery();
                 report(String.format(java.util.Locale.GERMANY,
                     "Position bestätigt: %.3f / %.3f / %.3f m · %d Treffer · %.2f px",
