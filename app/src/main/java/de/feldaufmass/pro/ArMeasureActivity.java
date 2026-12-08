@@ -1711,7 +1711,7 @@ public final class ArMeasureActivity extends Activity {
         double dz=base.z-alignmentPivot.z+(alignmentGestureAxisMode==2?0:target.z-alignmentOrigin.z);
         controller.setRouteCorrection(ArRegistration.projectCorrection(dx,dy,dz,yaw,alignmentPivot.x,alignmentPivot.z));
         if(alignmentRelease){
-            if(Math.hypot(Math.hypot(target.x-alignmentOrigin.x,target.z-alignmentOrigin.z),alignmentGestureFixHeight?0:target.y-alignmentOrigin.y)<0.005){
+            if(Math.hypot(Math.hypot(dx-(base.x-alignmentPivot.x),dz-(base.z-alignmentPivot.z)),dy-(base.y-alignmentPivot.y))<0.005){
                 controller.setRouteCorrection(alignmentBase);
                 alignmentOrigin=null;alignmentRelease=false;return;
             }
@@ -1721,12 +1721,39 @@ public final class ArMeasureActivity extends Activity {
             alignmentOrigin=null;alignmentRelease=false;
         }
     }
+    private void showNumericHeightCorrection(){
+        EditText input=new EditText(this);
+        input.setSingleLine(true);input.setInputType(8194|4096);input.setHint("+ / − cm");input.setText("0");
+        new android.app.AlertDialog.Builder(this).setTitle("Höhenkorrektur (cm)")
+            .setView(input).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->{
+                final double cm;
+                try{cm=Double.parseDouble(input.getText().toString().trim().replace(',','.'));if(!Double.isFinite(cm))throw new NumberFormatException();}
+                catch(NumberFormatException ex){Toast.makeText(this,"Ungültige Höhenkorrektur.",Toast.LENGTH_SHORT).show();return;}
+                surface.queueEvent(()->{
+                    if(draftBlocked||!controller.spatialReady()||alignmentHeld||alignmentRelease)return;
+                    ArMeasure m=controller.measurement();
+                    if(m.points().isEmpty())return;
+                    ArMeasure.Point pivot=m.points().get(0);
+                    ArRegistration old=controller.routeCorrection();
+                    ArMeasure.Point base=old==null?pivot:old.map(pivot);
+                    double dx=base.x-pivot.x,dy=base.y-pivot.y+cm/(100*m.scale()),dz=base.z-pivot.z;
+                    double yaw=old==null?0:Math.atan2(old.sin,old.cos);
+                    try{
+                        ArRegistration next=ArRegistration.projectCorrection(dx,dy,dz,yaw,pivot.x,pivot.z);
+                        if(!draftStore.saveRouteCorrection(dx,dy,dz,yaw,pivot.x,pivot.z))throw new IllegalStateException();
+                        controller.setRouteCorrection(next);
+                        runOnUiThread(()->Toast.makeText(this,"Höhenkorrektur gespeichert.",Toast.LENGTH_SHORT).show());
+                    }catch(Exception ex){runOnUiThread(()->Toast.makeText(this,"Korrektur nicht gespeichert.",Toast.LENGTH_LONG).show());}
+                });
+            }).show();
+    }
     private void confirmManualAlignment(){
         if(draftBlocked){beginRegistration();return;}
         if(controller.spatialReady()&&!controller.measurement().points().isEmpty()){
             if(alignmentMode){alignmentMode=false;alignmentCancel=true;return;}
             new android.app.AlertDialog.Builder(this).setTitle("Manuell ausrichten")
-                .setItems(new String[]{"Frei verschieben","Nur horizontal","Nur Höhe"},(dialog,index)->{
+                .setItems(new String[]{"Frei verschieben","Nur horizontal","Nur Höhe","Höhenkorrektur (cm)"},(dialog,index)->{
+                    if(index==3){showNumericHeightCorrection();return;}
                     alignmentAxisMode=index;
                     alignmentMode=true;
                     Toast.makeText(this,"Punkt anvisieren, + halten und verschieben",Toast.LENGTH_LONG).show();
