@@ -1380,8 +1380,9 @@ public final class ArMeasureActivity extends Activity {
         if(cloudSavePending){
             if(!controller.pollProductionHost()){
                 cloudSavePending=false;cloudLastFailure=controller.productionHostFailure();
-                cloudStatus="Cloud-Referenz nicht bestätigt · "+cloudLastFailure;nextCloudHostAttempt=now+5000L;return;
+                cloudStatus="Cloud-Referenz nicht bestätigt · "+cloudLastFailure;nextCloudHostAttempt=now+15000L;return;
             }
+            cloudStatus="Cloud aktiv · "+controller.productionCheckStatus();
             if(now<nextCloudHostAttempt)return;
             controller.cancelCloudProbe();cloudSavePending=false;
             cloudStatus="Cloud-Referenz: Zeitüberschreitung – neuer Versuch";

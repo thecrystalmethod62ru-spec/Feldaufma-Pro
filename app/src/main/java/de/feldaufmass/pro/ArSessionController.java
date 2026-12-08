@@ -467,13 +467,21 @@ final class ArSessionController implements AutoCloseable {
     private long productionScanStarted;
     private CloudHostResult productionHostCallback;
     private String productionHostedId;
+    private Anchor productionCheckAnchor;
+    private long productionCheckStarted,productionCheckSample;
+    private int productionCheckStable;
+    private double productionCheckBest=Double.POSITIVE_INFINITY;
+    private String productionCheckStatus="";
+    String productionCheckStatus(){return productionCheckStatus;}
     private String productionHostFailure="";
     String productionHostFailure(){return productionHostFailure;}
-    boolean productionCloudScanning(){return productionScanKey!=null&&cloudHostFuture==null;}
+    boolean productionCloudScanning(){return productionScanKey!=null&&productionHostCallback==null&&cloudHostFuture==null;}
     void cancelCloudHost(){
         cloudHostGeneration++;
         productionScanKey=null;productionScanStarted=0;probeViewDirections.clear();
         productionHostCallback=null;productionHostedId=null;
+        if(productionCheckAnchor!=null){productionCheckAnchor.detach();productionCheckAnchor=null;}
+        productionCheckStarted=productionCheckSample=0;productionCheckStable=0;productionCheckBest=Double.POSITIVE_INFINITY;productionCheckStatus="";
         nextDiagnosticSample=0;
         diagnosticStart=0;
         diagnosticLastPose=null;
@@ -541,7 +549,7 @@ final class ArSessionController implements AutoCloseable {
             if(!scanCloudProbe())return false;
             // Keep the exact scanned anchor; compute its project pose immediately
             // before hosting, in the same frame as the canonical route coordinates.
-            productionHostFailure="";
+            productionHostFailure="";productionCheckStatus="Hosting läuft";
             productionHostCallback=callback;
             ++cloudHostGeneration;
             cloudHostFuture=session.hostCloudAnchorAsync(cloudHostingAnchor,365,null);
@@ -563,44 +571,55 @@ final class ArSessionController implements AutoCloseable {
                 if(productionHostedId==null||productionHostedId.isEmpty()){failProductionHost("Cloud-ID fehlt");return false;}
                 ++cloudResolveGeneration;
                 cloudResolveFuture=session.resolveCloudAnchorAsync(productionHostedId,null);
+                productionCheckStatus="Cloud-Kontrolle: Position wird gesucht";
                 return true;
             }
-            if(cloudResolveFuture==null){failProductionHost("Kontrollsuche fehlt");return false;}
-            if(cloudResolveFuture.getState()==FutureState.PENDING)return true;
-            if(cloudResolveFuture.getState()!=FutureState.DONE){failProductionHost("Kontrollsuche abgebrochen");return false;}
-            Anchor.CloudAnchorState state=cloudResolveFuture.getResultCloudAnchorState();
-            Anchor resolved=state==Anchor.CloudAnchorState.SUCCESS?cloudResolveFuture.getResultAnchor():null;
-            cloudResolveFuture=null;
-            try{
-                if(resolved==null||resolved.getTrackingState()!=TrackingState.TRACKING||
-                    cloudHostingAnchor==null||cloudHostingAnchor.getTrackingState()!=TrackingState.TRACKING||!spatialReady()){
-                    failProductionHost("Cloud-Kontrolle: "+state+" / Tracking fehlt");return false;
-                }
-                Pose current=workspaceCorrection();
-                if(current==null){failProductionHost("Projektkoordinaten fehlen");return false;}
-                Pose local=cloudHostingAnchor.getPose(), remote=resolved.getPose();
-                Pose projectPose=current.inverse().compose(local);
-                Pose candidate=remote.compose(projectPose.inverse());
-                double max=0;
-                java.util.List<ArMeasure.Point> points=new java.util.ArrayList<>(measure.points());
-                points.addAll(measure.references());points.addAll(measure.helpers());points.addAll(measure.objects());points.addAll(measure.areaCorners);
-                for(ArMeasure.Point p:points){
-                    double error=distanceSquared(Pose.makeTranslation(current.transformPoint(new float[]{(float)p.x,(float)p.y,(float)p.z})),Pose.makeTranslation(candidate.transformPoint(new float[]{(float)p.x,(float)p.y,(float)p.z})));
-                    max=Math.max(max,Math.sqrt(error));
-                }
-                double angle=rotationDifference(local,remote);
-                if(max>.05||angle>Math.toRadians(3)){
-                    failProductionHost(String.format(java.util.Locale.GERMANY,"Cloud-Kontrolle abgelehnt: %.1f cm / %.1f°",max*100,Math.toDegrees(angle)));return false;
-                }
-                // Sample both poses together after hosting and verification. Use
-                // the resolved pose, not the pre-host snapshot, as the cloud frame.
-                Pose original=current.inverse().compose(remote);
-                CloudHostResult callback=productionHostCallback;
-                String id=productionHostedId;
-                cancelCloudHost();
-                callback.complete(id,original,Anchor.CloudAnchorState.SUCCESS);
-                return true;
-            }finally{if(resolved!=null)resolved.detach();}
+            long now=android.os.SystemClock.elapsedRealtime();
+            if(productionCheckAnchor==null){
+                if(cloudResolveFuture==null){failProductionHost("Kontrollsuche fehlt");return false;}
+                if(cloudResolveFuture.getState()==FutureState.PENDING)return true;
+                if(cloudResolveFuture.getState()!=FutureState.DONE){failProductionHost("Kontrollsuche abgebrochen");return false;}
+                Anchor.CloudAnchorState state=cloudResolveFuture.getResultCloudAnchorState();
+                productionCheckAnchor=state==Anchor.CloudAnchorState.SUCCESS?cloudResolveFuture.getResultAnchor():null;
+                cloudResolveFuture=null;
+                if(productionCheckAnchor==null){failProductionHost("Cloud-Kontrolle: "+state);return false;}
+                productionCheckStarted=now;productionCheckSample=0;productionCheckStable=0;
+            }
+            if(now-productionCheckStarted>=10000L){
+                String result=productionCheckStatus;
+                if(Double.isFinite(productionCheckBest))result+=String.format(java.util.Locale.GERMANY," · Bestwert %.1f cm",100*productionCheckBest);
+                failProductionHost("Cloud-Kontrolle abgelehnt: "+result);return false;
+            }
+            if(now-productionCheckSample<500L)return true;
+            productionCheckSample=now;
+            if(productionCheckAnchor.getTrackingState()!=TrackingState.TRACKING||
+                cloudHostingAnchor==null||cloudHostingAnchor.getTrackingState()!=TrackingState.TRACKING||!spatialReady()){
+                productionCheckStable=0;productionCheckStatus="Tracking stabilisieren";return true;
+            }
+            Pose current=workspaceCorrection();
+            if(current==null){productionCheckStable=0;productionCheckStatus="Projektkoordinaten fehlen";return true;}
+            Pose local=cloudHostingAnchor.getPose(), remote=productionCheckAnchor.getPose();
+            Pose projectPose=current.inverse().compose(local);
+            Pose candidate=remote.compose(projectPose.inverse());
+            double max=0;
+            java.util.List<ArMeasure.Point> points=new java.util.ArrayList<>(measure.points());
+            points.addAll(measure.references());points.addAll(measure.helpers());points.addAll(measure.objects());points.addAll(measure.areaCorners);
+            for(ArMeasure.Point p:points){
+                double error=distanceSquared(Pose.makeTranslation(current.transformPoint(new float[]{(float)p.x,(float)p.y,(float)p.z})),Pose.makeTranslation(candidate.transformPoint(new float[]{(float)p.x,(float)p.y,(float)p.z})));
+                max=Math.max(max,Math.sqrt(error));
+            }
+            double angle=rotationDifference(local,remote);
+            productionCheckBest=Math.min(productionCheckBest,max);
+            if(max<=.05&&angle<=Math.toRadians(3))productionCheckStable++;
+            else productionCheckStable=0;
+            productionCheckStatus=String.format(java.util.Locale.GERMANY,"%.1f cm / %.1f° · Kontrolle %d/3",max*100,Math.toDegrees(angle),productionCheckStable);
+            if(productionCheckStable<3)return true;
+            Pose original=current.inverse().compose(remote);
+            CloudHostResult callback=productionHostCallback;
+            String id=productionHostedId;
+            cancelCloudHost();
+            callback.complete(id,original,Anchor.CloudAnchorState.SUCCESS);
+            return true;
         }catch(RuntimeException e){failProductionHost("Cloud-Kontrolle: "+e.getClass().getSimpleName());return false;}
     }
     private void failProductionHost(String reason){
