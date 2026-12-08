@@ -965,8 +965,8 @@ public final class ArMeasureActivity extends Activity {
             if(alignmentMode){
                 switch(event.getActionMasked()){
                     case android.view.MotionEvent.ACTION_DOWN: alignmentHeld=true;v.setPressed(true);break;
-                    case android.view.MotionEvent.ACTION_UP: alignmentHeld=false;alignmentRelease=true;v.setPressed(false);break;
-                    case android.view.MotionEvent.ACTION_CANCEL: case android.view.MotionEvent.ACTION_POINTER_DOWN: alignmentHeld=false;alignmentCancel=true;v.setPressed(false);break;
+                    case android.view.MotionEvent.ACTION_UP: alignmentRelease=alignmentHeld&&!alignmentCancel;alignmentHeld=false;v.setPressed(false);break;
+                    case android.view.MotionEvent.ACTION_CANCEL: case android.view.MotionEvent.ACTION_POINTER_DOWN: alignmentCancel=true;alignmentHeld=false;alignmentRelease=false;v.setPressed(false);break;
                 }return true;
             }
             switch(event.getActionMasked()){
