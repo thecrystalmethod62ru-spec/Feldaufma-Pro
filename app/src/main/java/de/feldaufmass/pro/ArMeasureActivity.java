@@ -3677,6 +3677,13 @@ public final class ArMeasureActivity extends Activity {
         if(active) {
             active=false;
             surface.onPause();
+            // A paused activity must never persist an unconfirmed alignment preview.
+            if(alignmentOrigin!=null)controller.setRouteCorrection(alignmentBase);
+            alignmentOrigin=null;
+            alignmentPivot=null;
+            alignmentHeld=false;
+            alignmentRelease=false;
+            alignmentCancel=false;
             ArMeasure current=controller.measurement();
             if(!draftBlocked&&current.hasObservations())saveDraftIfChanged(current);
             controller.cancelCloudResolve();
