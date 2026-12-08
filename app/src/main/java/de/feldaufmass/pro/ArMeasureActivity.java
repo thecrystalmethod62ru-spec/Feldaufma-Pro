@@ -47,6 +47,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile float[] helperProjected = new float[0], objectProjected = new float[0], referenceProjected = new float[0];
     private volatile boolean helperCapture, pointDecisionPending;
     private volatile boolean areaMode, areaCapture;
+    private volatile long areaModeGeneration;
     private volatile boolean showAreaLayer=true;
     private volatile float[] areaProjected=new float[0];
     private Button areaFinishButton, takeMeasurementButton;
@@ -726,14 +727,14 @@ public final class ArMeasureActivity extends Activity {
         elevationRow.addView(fixHeight,new LinearLayout.LayoutParams(-2,-2));
         root.addView(elevationRow,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER);
-        Button undoButton=arButton("↶\nZurück","Rückgängig",()->{if(areaMode){surface.queueEvent(()->{if(!controller.measurement().areaCorners.isEmpty()){controller.measurement().areaClosed=false;areaRedo.add(controller.measurement().areaCorners.remove(controller.measurement().areaCorners.size()-1));if(controller.measurement().hasObservations())saveDraftIfChanged(controller.measurement());}});}else undo=true;},false);
+        Button undoButton=arButton("↶\nZurück","Rückgängig",()->{if(areaMode){final long generation=areaModeGeneration;surface.queueEvent(()->{if(generation==areaModeGeneration&&areaMode&&!draftBlocked&&!pointDecisionPending&&!controller.measurement().areaCorners.isEmpty()){controller.measurement().areaClosed=false;areaRedo.add(controller.measurement().areaCorners.remove(controller.measurement().areaCorners.size()-1));if(controller.measurement().hasObservations())saveDraftIfChanged(controller.measurement());}});}else undo=true;},false);
         captureButton=arButton("+","Punkt setzen",()->{if(!pointDecisionPending){if(areaMode&&!draftBlocked){areaCapture=true;return;}if(referenceMode&&!draftBlocked){referenceCapture=true;return;}if(selectedObjectKind!=null&&!draftBlocked){capture=true;return;}if(constructionCaptureStep>0){capture=true;return;}if(utilityWorkMode&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&!draftBlocked){utilityDialog();return;}if(!draftBlocked&&guidedTrenchStep<0&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&stakeTarget==null&&widthStep==0&&diameterTarget==null&&!Double.isFinite(routeWidth))routeWidthChoice(true);else capture=true;}},true);
         captureButton.setTextSize(34);
         installCaptureWheel();
 
         android.graphics.drawable.GradientDrawable round=new android.graphics.drawable.GradientDrawable();round.setShape(android.graphics.drawable.GradientDrawable.OVAL);round.setColor(0xff102326);round.setStroke(dpAr(2),teal);
         captureButton.setBackground(round);
-        Button redoButton=arButton("↷\nWiederholen","Wiederholen",()->{if(areaMode){surface.queueEvent(()->{if(!areaRedo.isEmpty()){controller.measurement().areaClosed=false;controller.measurement().areaCorners.add(areaRedo.remove(areaRedo.size()-1));saveDraftIfChanged(controller.measurement());}});return;}if(active&&!pointDecisionPending&&!draftBlocked)surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!draftBlocked&&!pointDecisionPending&&!current.isInterrupted()&&current.redo())restoreRouteDimensions(current);});},false);
+        Button redoButton=arButton("↷\nWiederholen","Wiederholen",()->{if(areaMode){final long generation=areaModeGeneration;surface.queueEvent(()->{if(generation==areaModeGeneration&&areaMode&&!draftBlocked&&!pointDecisionPending&&!areaRedo.isEmpty()){controller.measurement().areaClosed=false;controller.measurement().areaCorners.add(areaRedo.remove(areaRedo.size()-1));saveDraftIfChanged(controller.measurement());}});return;}if(active&&!pointDecisionPending&&!draftBlocked)surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!draftBlocked&&!pointDecisionPending&&!current.isInterrupted()&&current.redo())restoreRouteDimensions(current);});},false);
         bar.addView(undoButton,new LinearLayout.LayoutParams(0,dpAr(58),1));
         LinearLayout.LayoutParams captureParams=new LinearLayout.LayoutParams(dpAr(64),dpAr(64));captureParams.setMargins(dpAr(12),dpAr(4),dpAr(12),dpAr(4));bar.addView(captureButton,captureParams);
         measureInputButton=arButton("✎\nKontrollmaß","Kontrollmaß eingeben",()->contextMeasureInput(),false);
@@ -1036,6 +1037,7 @@ public final class ArMeasureActivity extends Activity {
         referenceCapture=false;
         helperCapture=false;
         areaCapture=false;
+        areaModeGeneration++;
         areaMode=false;
         refreshAreaActions();
         referenceMode=references;
@@ -1057,6 +1059,7 @@ public final class ArMeasureActivity extends Activity {
         if(pointDecisionPending||draftBlocked)return;
         capture=false;referenceCapture=false;helperCapture=false;
         referenceMode=false;
+        areaModeGeneration++;
         areaMode=false;areaCapture=false;
         refreshAreaActions();
         refreshReferenceModeButtons();
@@ -3532,12 +3535,14 @@ public final class ArMeasureActivity extends Activity {
     }
     private void finishAreaPreview(){
         if(!active||!areaMode||controller.measurement().areaClosed||draftBlocked)return;
+        final long generation=areaModeGeneration;
         surface.queueEvent(()->{try{
-            if(!areaMode||controller.measurement().areaClosed||draftBlocked)return;
+            if(generation!=areaModeGeneration||!areaMode||controller.measurement().areaClosed||draftBlocked)return;
             double[] values=ArArea.compute(controller.measurement().areaCorners,controller.measurement().scale());
             controller.measurement().areaClosed=true;areaCapture=false;areaMode=false;areaRedo.clear();
             saveDraftIfChanged(controller.measurement());
             runOnUiThread(()->{
+                if(generation!=areaModeGeneration||!active||draftBlocked)return;
                 setArWorkMode(false);
                 refreshAreaActions();
                 if(modePicker!=null)modePicker.setText("Trasse messen ▾");
@@ -3585,7 +3590,11 @@ public final class ArMeasureActivity extends Activity {
     private void resumeAreaEditing(){
         if(!active||draftBlocked||pointDecisionPending)return;
         setArWorkMode(false);
-        surface.queueEvent(()->{controller.measurement().areaClosed=false;areaMode=true;if(controller.measurement().hasObservations())saveDraftIfChanged(controller.measurement());runOnUiThread(()->{
+        final long generation=areaModeGeneration;
+        surface.queueEvent(()->{if(generation!=areaModeGeneration||!active||draftBlocked)return;
+            controller.measurement().areaClosed=false;areaMode=true;
+            if(controller.measurement().hasObservations())saveDraftIfChanged(controller.measurement());runOnUiThread(()->{
+            if(generation!=areaModeGeneration||!areaMode||!active||draftBlocked)return;
             updateWorkTab(tiefbauTab,false);updateWorkTab(leitungenTab,false);updateWorkTab(objekteTab,false);updateWorkTab(flaechenTab,true);
             refreshReferenceModeButtons();refreshAreaActions();
             Toast.makeText(this,"Fläche: Eckpunkte mit + erfassen",Toast.LENGTH_SHORT).show();
@@ -4103,7 +4112,7 @@ public final class ArMeasureActivity extends Activity {
                 updateHeldAlignment(frame,width,height);
                 updateRenderQuality();
                 ArMeasure m=controller.measurement();
-                if(reset&&!pointDecisionPending){reset=false;constructionCaptureStep=0;nextConstructionState=ArConstructionState.State.UNKNOWN;nextConstructionHeight=0;segmentDepths.clear();segmentWidths.clear();widthStep=0;widthFirst=null;diameterTarget=null;diameterFirst=null;rectangleSecond=null;rectangleMeasurement=false;objectDepthMeasurement=false;depthMeasurementDimensions=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();areaRedo.clear();areaCapture=false;areaMode=false;draftStore.clearRouteCorrection();m.nextRouteWidth=routeWidth;m.nextRouteDepth=routeDepth;guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
+                if(reset&&!pointDecisionPending){reset=false;constructionCaptureStep=0;nextConstructionState=ArConstructionState.State.UNKNOWN;nextConstructionHeight=0;segmentDepths.clear();segmentWidths.clear();widthStep=0;widthFirst=null;diameterTarget=null;diameterFirst=null;rectangleSecond=null;rectangleMeasurement=false;objectDepthMeasurement=false;depthMeasurementDimensions=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();areaModeGeneration++;areaRedo.clear();areaCapture=false;areaMode=false;draftStore.clearRouteCorrection();m.nextRouteWidth=routeWidth;m.nextRouteDepth=routeDepth;guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
                 if(undo&&!pointDecisionPending){undo=false;if(!draftBlocked&&!m.isInterrupted()){if(m.undo()){double previousWidth=routeWidth,previousDepth=routeDepth;restoreRouteDimensions(m);if(m.points().isEmpty()){if(!Double.isFinite(routeWidth)&&Double.isFinite(previousWidth))routeWidth=previousWidth;if(routeDepth<=0&&previousDepth>0)routeDepth=previousDepth;m.nextRouteWidth=routeWidth;m.nextRouteDepth=routeDepth;}}}}
                 boolean hitFailed=false;
                 if(capture){capture=false;if(selectedObjectKind!=null&&!draftBlocked&&!pointDecisionPending){
