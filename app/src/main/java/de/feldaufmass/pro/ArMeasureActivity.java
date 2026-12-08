@@ -1675,6 +1675,7 @@ public final class ArMeasureActivity extends Activity {
         int count=points.size()+saved.helpers().size()+saved.objects().size()+saved.references().size();
         TextView hint=new TextView(this);hint.setText(count==0?"Keine gespeicherten Bezugspunkte.":count==1?"Einzelpunkt vor Ort erneut messen. Richtung bleibt unbestimmt.":count==2?"Zwei bekannte Punkte vor Ort erneut messen (mindestens 0,30 m Abstand).":"Drei bekannte, nicht auf einer Geraden liegende Punkte vor Ort erneut messen.");panel.addView(hint);
         android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Trasse wiederfinden").setView(panel).setNegativeButton("Schließen",null).setPositiveButton("Position wiederherstellen",(d,w)->beginRegistration()).create();
+        dialog.setOnDismissListener(d->recoveryPlanShown=false);
         dialog.show();dialog.getButton(-1).setEnabled(count>=1&&active);
     }
     private int registrationTarget(){
@@ -3901,6 +3902,8 @@ public final class ArMeasureActivity extends Activity {
         capture=undo=reset=accept=helperCapture=referenceCapture=referenceMode=false;
         registrationGeneration++;requestedReference=null;registrationPending=false;
         markerRegistration=false;registrationRefs.clear();registrationHits.clear();
+        // A pending registration dialog belongs to the previous foreground generation.
+        if(draftBlocked)registrationMessage="Trasse gespeichert – Trasse wiederfinden antippen";
         if(draftBlocked&&savedForRegistration!=null)registrationMessage="";
         cloudSavePending=false;nextCloudHostAttempt=0;
         pendingFitting=null;areaCapture=false;
