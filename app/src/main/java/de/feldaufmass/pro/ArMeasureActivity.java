@@ -1673,10 +1673,11 @@ public final class ArMeasureActivity extends Activity {
             alignmentBase=controller.routeCorrection();
             ArMeasure.Point hit=controller.projectPoint(live);
             alignmentPivot=null;
-            double nearest=0.25;
+            // Select by plan position: a surface hit can be above a surveyed sole point.
+            double nearest=0.50;
             for(ArMeasure.Point point:points){
                 ArMeasure.Point displayed=alignmentBase==null?point:alignmentBase.map(point);
-                double distance=displayed.spatialTo(hit);
+                double distance=Math.hypot(displayed.x-hit.x,displayed.z-hit.z);
                 if(distance<nearest){nearest=distance;alignmentPivot=point;}
             }
             if(alignmentPivot==null){
