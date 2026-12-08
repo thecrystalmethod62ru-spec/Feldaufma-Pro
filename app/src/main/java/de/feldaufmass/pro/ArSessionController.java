@@ -463,8 +463,12 @@ final class ArSessionController implements AutoCloseable {
     private HostCloudAnchorFuture cloudHostFuture;
     private Anchor cloudHostingAnchor;
     private long cloudHostGeneration;
+    private String productionScanKey;
+    private long productionScanStarted;
+    boolean productionCloudScanning(){return productionScanKey!=null&&cloudHostFuture==null;}
     void cancelCloudHost(){
         cloudHostGeneration++;
+        productionScanKey=null;productionScanStarted=0;probeViewDirections.clear();
         nextDiagnosticSample=0;
         diagnosticStart=0;
         diagnosticLastPose=null;
@@ -505,31 +509,39 @@ final class ArSessionController implements AutoCloseable {
     }
     boolean hostReferenceAnchor(ArMeasure.Point reference,CloudHostResult callback){
         cloudHostDiagnostic="";
-        if(cloudHostFuture!=null){cloudHostDiagnostic="Cloud-Sicherung läuft";return false;}
+        if(cloudHostFuture!=null||cloudResolveFuture!=null){cloudHostDiagnostic="Cloud-Operation läuft";return false;}
         if(callback==null||session==null||!resumed){cloudHostDiagnostic="AR-Sitzung nicht bereit";return false;}
         if(latestTrackingCameraPose==null){cloudHostDiagnostic="Kamera-Tracking fehlt";return false;}
-        if(measure.isInterrupted()){cloudHostDiagnostic="Messung unterbrochen";return false;}
-        if(workspaceAnchor==null||initialAnchorPose==null){cloudHostDiagnostic="Lokaler Referenzanker fehlt";return false;}
+        if(measure.isInterrupted()||!measure.hasObservations()||workspaceAnchor==null||initialAnchorPose==null){
+            if(productionCloudScanning())cancelCloudHost();
+            cloudHostDiagnostic="Lokale Messreferenz fehlt";return false;
+        }
         if(workspaceTrackingPaused()){cloudHostDiagnostic="Referenzanker-Tracking pausiert";return false;}
-        if(!measure.hasObservations()){cloudHostDiagnostic="Noch keine Messpunkte";return false;}
-        if(latestTrackingCameraPose==null)return false;
-        try{
-            Session.FeatureMapQuality quality=session.estimateFeatureMapQualityForHosting(latestTrackingCameraPose);
-            if(quality!=Session.FeatureMapQuality.GOOD&&quality!=Session.FeatureMapQuality.SUFFICIENT){cloudHostDiagnostic="Scanqualität: unzureichend"+cloudGeometryDiagnostic();return false;}
-        }catch(RuntimeException e){cloudHostDiagnostic=e.getClass().getSimpleName();return false;}
         try{
             Pose correction=workspaceCorrection();
             if(correction==null){cloudHostDiagnostic="Projektkoordinaten nicht verfügbar";return false;}
-            // Host near the current mapped view, independently of the first route point.
-            Pose candidate=reference==null?latestTrackingCameraPose.compose(Pose.makeTranslation(0f,0f,-1f)):
-                correction.compose(Pose.makeTranslation((float)reference.x,(float)reference.y,(float)reference.z));
-            cloudHostingAnchor=session.createAnchor(candidate);
+            String key=reference==null?"workspace":"ref:"+reference.id;
+            long now=android.os.SystemClock.elapsedRealtime();
+            if(productionScanKey!=null&&!productionScanKey.equals(key))cancelCloudHost();
+            if(productionCloudScanning()&&now-productionScanStarted>=60000L){
+                cancelCloudHost();cloudHostDiagnostic="Scan abgelaufen · festen Bereich erneut anvisieren";return false;
+            }
+            if(cloudHostingAnchor==null){
+                Pose candidate=reference==null?latestTrackingCameraPose.compose(Pose.makeTranslation(0f,0f,-1f)):
+                    correction.compose(Pose.makeTranslation((float)reference.x,(float)reference.y,(float)reference.z));
+                cloudHostingAnchor=session.createAnchor(candidate);
+                productionScanKey=key;productionScanStarted=now;probeViewDirections.clear();
+            }
+            if(!key.equals(productionScanKey)){cloudHostDiagnostic="Andere Cloud-Referenz aktiv";return false;}
+            if(!scanCloudProbe())return false;
+            // Keep the exact scanned anchor; compute its project pose immediately
+            // before hosting, in the same frame as the canonical route coordinates.
             final Anchor anchor=cloudHostingAnchor;
             final Pose original=correction.inverse().compose(anchor.getPose());
             final long generation=++cloudHostGeneration;
             cloudHostFuture=session.hostCloudAnchorAsync(anchor,365,(id,state)->{
                 if(generation!=cloudHostGeneration)return;
-                cloudHostFuture=null;
+                cloudHostFuture=null;productionScanKey=null;productionScanStarted=0;
                 if(cloudHostingAnchor==anchor){anchor.detach();cloudHostingAnchor=null;}
                 callback.complete(id,original,state);
             });
@@ -537,7 +549,7 @@ final class ArSessionController implements AutoCloseable {
         }catch(RuntimeException e){cancelCloudHost();cloudHostDiagnostic="Cloud-Hosting: "+e.getClass().getSimpleName();android.util.Log.w("Feldaufmass","Cloud anchor hosting failed",e);return false;}
     }
     // Explicit isolated probe: no project anchor, no measurement modification.
-    boolean cloudOperationPending(){return cloudHostFuture!=null||cloudResolveFuture!=null;}
+    boolean cloudOperationPending(){return cloudHostingAnchor!=null||cloudHostFuture!=null||cloudResolveFuture!=null;}
     private final java.util.List<float[]> probeViewDirections=new java.util.ArrayList<>();
     boolean prepareCloudProbe(){
         cloudHostDiagnostic="";
@@ -552,18 +564,18 @@ final class ArSessionController implements AutoCloseable {
     }
     boolean scanCloudProbe(){
         if(cloudHostingAnchor==null||cloudHostingAnchor.getTrackingState()!=TrackingState.TRACKING||latestTrackingCameraPose==null){
-            cloudHostDiagnostic="Testpunkt: Tracking abwarten";return false;
+            cloudHostDiagnostic="Referenzpunkt: Tracking abwarten";return false;
         }
         Pose target=cloudHostingAnchor.getPose(),camera=latestTrackingCameraPose;
         float[] local=camera.inverse().transformPoint(target.getTranslation());
         double distance=Math.sqrt(local[0]*local[0]+local[1]*local[1]+local[2]*local[2]);
         if(distance<0.35||distance>3||-local[2]/distance<Math.cos(Math.toRadians(35))){
-            cloudHostDiagnostic="Testpunkt erneut anvisieren · Abstand 0,35–3 m";return false;
+            cloudHostDiagnostic="Referenzpunkt erneut anvisieren · Abstand 0,35–3 m";return false;
         }
         Session.FeatureMapQuality quality=session.estimateFeatureMapQualityForHosting(camera);
         // Geometric view coverage and Google's quality estimate are independent.
-        // This explicit diagnostic may submit a low-quality dataset to obtain the
-        // actual service response; never relax the production hosting policy here.
+        // Three geometrically distinct views are required before hosting.
+        // Google still decides whether it can process the actual dataset.
         float[] direction={(float)((camera.tx()-target.tx())/distance),(float)((camera.ty()-target.ty())/distance),(float)((camera.tz()-target.tz())/distance)};
         boolean distinct=true;
         for(float[] old:probeViewDirections){
@@ -575,7 +587,7 @@ final class ArSessionController implements AutoCloseable {
         return probeViewDirections.size()>=3;
     }
     boolean hostCloudProbe(){
-        if(cloudHostingAnchor==null||cloudHostingAnchor.getTrackingState()!=TrackingState.TRACKING||cloudOperationPending())return false;
+        if(cloudHostingAnchor==null||productionScanKey!=null||cloudHostingAnchor.getTrackingState()!=TrackingState.TRACKING||cloudHostFuture!=null||cloudResolveFuture!=null)return false;
         try{
             ++cloudHostGeneration;
             cloudHostFuture=session.hostCloudAnchorAsync(cloudHostingAnchor,365,null);

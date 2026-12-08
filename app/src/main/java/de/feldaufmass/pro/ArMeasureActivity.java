@@ -1294,6 +1294,7 @@ public final class ArMeasureActivity extends Activity {
     private void startCloudProbe(boolean host){
         if(!active)return;
         surface.queueEvent(()->{
+            if(active&&!cloudProbePending&&!cloudSavePending&&controller.productionCloudScanning())controller.cancelCloudHost();
             if(!active||cloudProbePending||cloudSavePending||controller.cloudOperationPending()){showCloudProbeResult("Andere Cloud-Operation läuft · später erneut versuchen");return;}
             String id=cloudProbeSettings().getString("test_id","");
             if(!host&&id.isEmpty()){showCloudProbeResult("Noch keine Testreferenz gespeichert");return;}
@@ -1373,8 +1374,8 @@ public final class ArMeasureActivity extends Activity {
             if(!cloudConsentPrompted){cloudConsentPrompted=true;runOnUiThread(()->{if(active&&!isFinishing())confirmCloudHosting();});}
             return;
         }
-        if(!cloudSettings().getBoolean("enabled",false)){cloudStatus="Cloud deaktiviert · nur lokal gespeichert";return;}
-        if(draftBlocked||!controller.measurement().hasObservations())return;
+        if(!cloudSettings().getBoolean("enabled",false)){if(cloudSavePending||controller.productionCloudScanning()){controller.cancelCloudHost();cloudSavePending=false;}cloudStatus="Cloud deaktiviert · nur lokal gespeichert";return;}
+        if(draftBlocked||!controller.measurement().hasObservations()){if(controller.productionCloudScanning())controller.cancelCloudHost();return;}
         long now=android.os.SystemClock.elapsedRealtime();
         if(cloudSavePending){
             if(now<nextCloudHostAttempt)return;
@@ -1383,13 +1384,13 @@ public final class ArMeasureActivity extends Activity {
             nextCloudHostAttempt=now+2000L;return;
         }
         if(now<nextCloudHostAttempt)return;
-        nextCloudHostAttempt=now+5000;
+        nextCloudHostAttempt=now+1000L;
         ArMeasure.Point pendingReference=null;
         try{
             for(ArMeasure.Point ref:controller.measurement().references()){
                 if(draftStore.loadPointCloudReference(ref.id)==null){pendingReference=ref;break;}
             }
-            if(pendingReference==null&&draftStore.loadCloudReference()!=null){cloudStatus="AR-Position gesichert";cloudLastFailure="";return;}
+            if(pendingReference==null&&draftStore.loadCloudReference()!=null){if(controller.productionCloudScanning())controller.cancelCloudHost();cloudStatus="AR-Position gesichert";cloudLastFailure="";nextCloudHostAttempt=now+5000L;return;}
         }catch(Exception e){cloudStatus="Cloud-Referenz nicht lesbar";return;}
         final ArMeasure.Point hostingReference=pendingReference;
         refreshCloudNetwork(now);
@@ -1414,7 +1415,8 @@ public final class ArMeasureActivity extends Activity {
         }));
         cloudStatus=started?"Cloud aktiv · AR-Position wird gesichert …":"Cloud aktiv · "+controller.cloudHostDiagnostic()+" · Umgebung weiter scannen";
         if(!cloudLastFailure.isEmpty())cloudStatus+=" | Letzter Fehler: "+cloudLastFailure;
-        if(started){insufficientScanSince=0;cloudSavePending=true;nextCloudHostAttempt=now+60000;}
+        if(started){insufficientScanSince=0;cloudSavePending=true;nextCloudHostAttempt=now+120000L;}
+        else if(controller.productionCloudScanning()){insufficientScanSince=0;nextCloudHostAttempt=now+1000L;}
         else if(cloudStatus.startsWith("Cloud aktiv · Scanqualität: unzureichend")){
             if(insufficientScanSince==0)insufficientScanSince=now;
             if(now-insufficientScanSince>=SCAN_GUIDANCE_TIMEOUT_MS){
@@ -1429,7 +1431,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private void showArMore(){
         arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Fortsetzen","Kontrollmaß","Toleranz","Cloud-Scan erneut starten","Cloud-Diagnose",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","Schließen"},
-            ()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->surface.queueEvent(()->{if(!cloudSavePending){controller.cancelCloudHost();insufficientScanSince=0;nextCloudHostAttempt=0;nextScanQualityUpdate=0;liveScanQuality="";}}),()->cloudProbeMenu(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->requestArExit());
+            ()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->surface.queueEvent(()->{if(!cloudSavePending&&!cloudProbePending){controller.cancelCloudHost();insufficientScanSince=0;nextCloudHostAttempt=0;nextScanQualityUpdate=0;liveScanQuality="";}}),()->cloudProbeMenu(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->requestArExit());
     }
     private void newArDraft(){
         new android.app.AlertDialog.Builder(this).setTitle("Neues AR-Aufmaß?").setMessage("Der gespeicherte AR-Entwurf wird gelöscht. Die Projektzeichnung bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Neu",(d,w)->{if(draftStore.clear()){draftBlocked=false;lastSavedDraft="";reset=true;}else Toast.makeText(this,"Entwurf konnte nicht gelöscht werden.",Toast.LENGTH_LONG).show();}).show();
