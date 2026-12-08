@@ -22,9 +22,9 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     private final java.nio.FloatBuffer quad=buffer(new float[]{-1,-1,1,-1,-1,1,1,1});
     private long lastTrackingNotice;
     private long lastRecoveryFrame;
-    private double[] previousOffset;
+    private double[] previousOffset, previousRotation;
     private int stableFrames, attempts;
-    private void resetRecovery(){previousOffset=null;stableFrames=0;attempts=0;lastRecoveryFrame=0;}
+    private void resetRecovery(){previousOffset=null;previousRotation=null;stableFrames=0;attempts=0;lastRecoveryFrame=0;}
     private final java.nio.FloatBuffer transformed=buffer(new float[8]);
     private static java.nio.FloatBuffer buffer(float[] values){java.nio.FloatBuffer b=java.nio.ByteBuffer.allocateDirect(values.length*4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer();b.put(values).position(0);return b;}
     private static int shader(int type,String source){int id=GLES20.glCreateShader(type);GLES20.glShaderSource(id,source);GLES20.glCompileShader(id);int[] ok=new int[1];GLES20.glGetShaderiv(id,GLES20.GL_COMPILE_STATUS,ok,0);if(ok[0]==0)throw new IllegalStateException(GLES20.glGetShaderInfoLog(id));return id;}
@@ -125,16 +125,20 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
             if(recovery==null)recovery=new LocalReferenceRecovery(this);
             if(action==1){resetRecovery();report("Referenz gespeichert: "+recovery.save(frame)+" Merkmale");}
             else{
-                LocalReferenceRecovery.Estimate e=recovery.recover(frame);
                 if(frame.getTimestamp()==lastRecoveryFrame){command.compareAndSet(0,2);return;}
                 lastRecoveryFrame=frame.getTimestamp();attempts++;
+                LocalReferenceRecovery.Estimate e=recovery.recover(frame);
                 if(e!=null){
                     // Compare recovered camera positions while the phone is held still.
                     double[] p=e.cameraPosition;
-                    if(previousOffset!=null && Math.sqrt(Math.pow(p[0]-previousOffset[0],2)+Math.pow(p[1]-previousOffset[1],2)+Math.pow(p[2]-previousOffset[2],2))<=0.05) stableFrames++;
+                    double trace=0;
+                    if(previousRotation!=null)for(int j=0;j<9;j++)trace+=previousRotation[j]*e.cameraToProjectRotation[j];
+                    double angle=Math.acos(Math.max(-1,Math.min(1,(trace-1)/2)));
+                    if(previousOffset!=null && previousRotation!=null && angle<=Math.toRadians(3) && Math.sqrt(Math.pow(p[0]-previousOffset[0],2)+Math.pow(p[1]-previousOffset[1],2)+Math.pow(p[2]-previousOffset[2],2))<=0.05) stableFrames++;
                     else stableFrames=1;
                     previousOffset=p.clone();
-                }else{stableFrames=0;previousOffset=null;}
+                    previousRotation=e.cameraToProjectRotation.clone();
+                }else{stableFrames=0;previousOffset=null;previousRotation=null;}
                 if(stableFrames<3){
                     if(attempts<12){report("Position prüfen: "+stableFrames+"/3 – Handy ruhig halten");command.compareAndSet(0,2);}
                     else{report("Keine stabile Position – erneut versuchen");resetRecovery();}
