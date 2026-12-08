@@ -45,7 +45,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile float[] projected = new float[0];
     private volatile float[] helperProjected = new float[0], objectProjected = new float[0], referenceProjected = new float[0];
     private volatile boolean helperCapture, pointDecisionPending;
-    private volatile boolean areaMode, areaCapture;
+    private volatile boolean areaMode, areaCapture, areaClosed;
     private volatile float[] areaProjected=new float[0];
     private Button areaFinishButton;
     private final java.util.ArrayList<ArMeasure.Point> areaCorners=new java.util.ArrayList<>(), areaRedo=new java.util.ArrayList<>();
@@ -530,6 +530,14 @@ public final class ArMeasureActivity extends Activity {
                     float[] polygon=areaProjected;
                     android.graphics.Paint ink=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
                     ink.setColor(teal);ink.setStrokeWidth(dpAr(2));ink.setTextSize(dpAr(12));
+                    if(areaClosed&&polygon.length>=6){
+                        boolean visible=true;for(float coordinate:polygon)if(!Float.isFinite(coordinate)){visible=false;break;}
+                        if(visible){android.graphics.Path outline=new android.graphics.Path();outline.moveTo(polygon[0]*getWidth(),polygon[1]*getHeight());
+                            for(int i=2;i<polygon.length;i+=2)outline.lineTo(polygon[i]*getWidth(),polygon[i+1]*getHeight());outline.close();
+                            ink.setColor(0x4465dfd0);ink.setStyle(android.graphics.Paint.Style.FILL);c.drawPath(outline,ink);
+                            ink.setColor(teal);ink.setStyle(android.graphics.Paint.Style.STROKE);c.drawPath(outline,ink);ink.setStyle(android.graphics.Paint.Style.FILL);
+                        }
+                    }
                     for(int i=0;i<polygon.length;i+=2){
                         if(!Float.isFinite(polygon[i])||!Float.isFinite(polygon[i+1]))continue;
                         float ax=polygon[i]*getWidth(),ay=polygon[i+1]*getHeight();
@@ -695,14 +703,14 @@ public final class ArMeasureActivity extends Activity {
         elevationRow.addView(fixHeight,new LinearLayout.LayoutParams(-2,-2));
         root.addView(elevationRow,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER);
-        Button undoButton=arButton("↶\nZurück","Rückgängig",()->{if(areaMode){surface.queueEvent(()->{if(!areaCorners.isEmpty())areaRedo.add(areaCorners.remove(areaCorners.size()-1));});}else undo=true;},false);
+        Button undoButton=arButton("↶\nZurück","Rückgängig",()->{if(areaMode){surface.queueEvent(()->{if(!areaCorners.isEmpty()){areaClosed=false;areaRedo.add(areaCorners.remove(areaCorners.size()-1));}});}else undo=true;},false);
         captureButton=arButton("+","Punkt setzen",()->{if(!pointDecisionPending){if(areaMode&&!draftBlocked){areaCapture=true;return;}if(referenceMode&&!draftBlocked){referenceCapture=true;return;}if(selectedObjectKind!=null&&!draftBlocked){capture=true;return;}if(constructionCaptureStep>0){capture=true;return;}if(utilityWorkMode&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&!draftBlocked){utilityDialog();return;}if(!draftBlocked&&guidedTrenchStep<0&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&stakeTarget==null&&widthStep==0&&diameterTarget==null&&!Double.isFinite(routeWidth))routeWidthChoice(true);else capture=true;}},true);
         captureButton.setTextSize(34);
         installCaptureWheel();
 
         android.graphics.drawable.GradientDrawable round=new android.graphics.drawable.GradientDrawable();round.setShape(android.graphics.drawable.GradientDrawable.OVAL);round.setColor(0xff102326);round.setStroke(dpAr(2),teal);
         captureButton.setBackground(round);
-        Button redoButton=arButton("↷\nWiederholen","Wiederholen",()->{if(areaMode){surface.queueEvent(()->{if(!areaRedo.isEmpty())areaCorners.add(areaRedo.remove(areaRedo.size()-1));});return;}if(active&&!pointDecisionPending&&!draftBlocked)surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!draftBlocked&&!pointDecisionPending&&!current.isInterrupted()&&current.redo())restoreRouteDimensions(current);});},false);
+        Button redoButton=arButton("↷\nWiederholen","Wiederholen",()->{if(areaMode){surface.queueEvent(()->{if(!areaRedo.isEmpty()){areaClosed=false;areaCorners.add(areaRedo.remove(areaRedo.size()-1));}});return;}if(active&&!pointDecisionPending&&!draftBlocked)surface.queueEvent(()->{ArMeasure current=controller.measurement();if(!draftBlocked&&!pointDecisionPending&&!current.isInterrupted()&&current.redo())restoreRouteDimensions(current);});},false);
         bar.addView(undoButton,new LinearLayout.LayoutParams(0,dpAr(58),1));
         LinearLayout.LayoutParams captureParams=new LinearLayout.LayoutParams(dpAr(64),dpAr(64));captureParams.setMargins(dpAr(12),dpAr(4),dpAr(12),dpAr(4));bar.addView(captureButton,captureParams);
         measureInputButton=arButton("✎\nKontrollmaß","Kontrollmaß eingeben",()->contextMeasureInput(),false);
@@ -3247,6 +3255,7 @@ public final class ArMeasureActivity extends Activity {
         if(!active||!areaMode||draftBlocked)return;
         surface.queueEvent(()->{try{
             double[] values=ArArea.compute(areaCorners,controller.measurement().scale());
+            areaClosed=true;
             String result=String.format(Locale.GERMANY,"Grundfläche: %.3f m²\nUmfang: %.3f m\n\nVorschau – noch nicht gespeichert.",values[0],values[1]);
             runOnUiThread(()->new android.app.AlertDialog.Builder(this).setTitle("Fläche").setMessage(result).setPositiveButton("Weiter bearbeiten",null).show());
         }catch(IllegalArgumentException ex){runOnUiThread(()->Toast.makeText(this,ex.getMessage(),Toast.LENGTH_LONG).show());}});
@@ -3859,7 +3868,7 @@ public final class ArMeasureActivity extends Activity {
                         }else m.cancelCapturedPoint(ref);
                     }else hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
                 }
-                if(areaCapture){areaCapture=false;if(areaMode&&!draftBlocked&&!pointDecisionPending){ArMeasure.Point corner=controller.captureAreaCorner(frame,width/2f,height/2f);if(corner!=null){areaCorners.add(corner);areaRedo.clear();}else hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}}
+                if(areaCapture){areaCapture=false;if(areaMode&&!draftBlocked&&!pointDecisionPending){ArMeasure.Point corner=controller.captureAreaCorner(frame,width/2f,height/2f);if(corner!=null){areaClosed=false;areaCorners.add(corner);areaRedo.clear();}else hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}}
                 if(helperCapture&&!pointDecisionPending){helperCapture=false;if(!draftBlocked&&!controller.capture(frame,width/2f,height/2f,true))hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}
                 if(!draftBlocked&&!pointDecisionPending){
                     if(m.hasObservations()){
