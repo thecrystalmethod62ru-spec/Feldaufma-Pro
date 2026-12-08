@@ -22,11 +22,13 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     private int checkIndex=0;
     private volatile float manualDistance=1f;
     private boolean restored=false;
+    private boolean newRouteRequested=false;
     private void saveControls(){
         StringBuilder s=new StringBuilder();
         for(float[] p:controlDraft){if(s.length()>0)s.append(";");s.append(p[0]).append(",").append(p[1]).append(",").append(p[2]);}
         getPreferences(0).edit().putString("controls",s.toString()).remove("control").commit();
         controlProject=new java.util.ArrayList<>(controlDraft);
+        newRouteRequested=false;
     }
     private void loadControls(){
         controlProject.clear();
@@ -159,7 +161,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         }
     }
     @Override protected void onPause(){
-        running=false;surface.onPause();restored=false;checkIndex=0;controlWorld.clear();controlDraft.clear();controlScreen=new float[0][];command.set(0);resetRecovery();if(recovery!=null)recovery.cancelCapture();
+        running=false;surface.onPause();restored=false;newRouteRequested=false;checkIndex=0;controlWorld.clear();controlDraft.clear();controlScreen=new float[0][];command.set(0);resetRecovery();if(recovery!=null)recovery.cancelCapture();
         if(session!=null)session.pause();
         cloudStatus.setText("ARCore-Punktwolke: pausiert");
         report("OpenCV Test · Referenz bleibt gespeichert");
@@ -223,7 +225,15 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 }
                 report("P"+(index+1)+": Keine Ebene am Fadenkreuz – langsam bewegen");return;
             }
-            if(action==4){restored=false;checkIndex=0;controlDraft.clear();controlWorld.clear();report("Neue Testtrasse – Punkte setzen; alte Referenz bleibt bis zum Speichern");return;}
+            if(action==4){restored=false;newRouteRequested=true;checkIndex=0;controlDraft.clear();controlWorld.clear();report("Neue Testtrasse – Punkte setzen; alte Referenz bleibt bis zum Speichern");return;}
+            // A saved route must be restored into the current coordinate system first.
+            // Explicitly starting a new test route is the only alternative.
+            if((action==3||action==6||action==7||action==8||action==9)&&controlDraft.isEmpty()&&!controlProject.isEmpty()&&!newRouteRequested){
+                report("Gespeicherte Trasse zuerst über Position wiederherstellen oder Neue Testtrasse wählen");return;
+            }
+            if(action==1&&controlDraft.isEmpty()&&!controlProject.isEmpty()){
+                report("Gespeicherte Trasse zuerst wiederherstellen oder neue Punkte setzen – Referenz bleibt erhalten");return;
+            }
             if(action==8||action==9){if(controlDraft.isEmpty()){if(action==9){runOnUiThread(()->requestAction(7));return;}action=3;}else action=6;}
             if(action==3||action==6||action==7){
                 if(controlDraft.size()>=100){report("Maximal 100 Testpunkte");return;}
@@ -290,7 +300,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 // Continue from them, not from stale coordinates of the previous session.
                 controlDraft.clear();
                 for(float[] point:controlWorld)controlDraft.add(point.clone());
-                restored=true;checkIndex=0;
+                restored=true;newRouteRequested=false;checkIndex=0;
                 resetRecovery();
                 report(String.format(java.util.Locale.GERMANY,
                     "Position bestätigt: %.3f / %.3f / %.3f m · %d Treffer · %.2f px",
