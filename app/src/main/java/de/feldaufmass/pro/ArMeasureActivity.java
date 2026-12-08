@@ -1687,6 +1687,10 @@ public final class ArMeasureActivity extends Activity {
                 return;
             }
             alignmentGestureFixHeight=alignmentFixHeight;
+            ArMeasure.Point savedHeightPoint=alignmentBase==null?alignmentPivot:alignmentBase.map(alignmentPivot);
+            double heightDifference=(hit.y-savedHeightPoint.y)*controller.measurement().scale();
+            final String heightReport=String.format(Locale.GERMANY,"Höhenabweichung: %+.1f cm (gleicher Bezugspunkt erforderlich)",heightDifference*100);
+            runOnUiThread(()->Toast.makeText(this,heightReport,Toast.LENGTH_LONG).show());
             alignmentOrigin=hit;
             runOnUiThread(()->{
                 // Use view haptics, which respect the user's system settings.
