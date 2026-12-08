@@ -1724,8 +1724,20 @@ public final class ArMeasureActivity extends Activity {
     private void showNumericHeightCorrection(){
         EditText input=new EditText(this);
         input.setSingleLine(true);input.setInputType(8194|4096);input.setHint("+ / − cm");input.setText("0");
+        LinearLayout controls=new LinearLayout(this);
+        controls.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        java.util.function.IntConsumer step=delta->{
+            try{
+                double value=Double.parseDouble(input.getText().toString().trim().replace(',','.'));
+                if(!Double.isFinite(value))throw new NumberFormatException();
+                input.setText(String.format(Locale.GERMANY,"%.1f",value+delta));
+            }catch(NumberFormatException ex){input.setError("Gültigen Wert eingeben");}
+        };
+        controls.addView(arButton("−1","Einen Zentimeter absenken",()->step.accept(-1),false));
+        controls.addView(input,new LinearLayout.LayoutParams(0,-2,1));
+        controls.addView(arButton("+1","Einen Zentimeter anheben",()->step.accept(1),false));
         new android.app.AlertDialog.Builder(this).setTitle("Höhenkorrektur (cm)")
-            .setView(input).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->{
+            .setView(controls).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->{
                 final double cm;
                 try{cm=Double.parseDouble(input.getText().toString().trim().replace(',','.'));if(!Double.isFinite(cm))throw new NumberFormatException();}
                 catch(NumberFormatException ex){Toast.makeText(this,"Ungültige Höhenkorrektur.",Toast.LENGTH_SHORT).show();return;}
