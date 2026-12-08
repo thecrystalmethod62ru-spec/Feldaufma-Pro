@@ -10044,8 +10044,31 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
            matchedObjects++;
           }
          }
+         // A confirmed comparison of the same stable route can also import newly
+         // measured utilities. Existing sketch edits are never overwritten.
+         int addedUtilities=0,addedFittings=0;
+         if(exactIds){
+          java.util.Set<String> lineIds=new java.util.HashSet<>(),fittingIds=new java.util.HashSet<>();
+          for(int k=0;k<updated.arUtilitySketch.length();k++){
+           JSONObject line=updated.arUtilitySketch.optJSONObject(k);
+           if(line!=null&&!line.optString("id").isEmpty())lineIds.add(line.optString("id"));
+          }
+          for(JSONObject line:extensionLines){
+           String id=line.optString("id","");
+           if(!id.isEmpty()&&lineIds.add(id)){updated.addArUtilitySketch(line);addedUtilities++;}
+          }
+          for(RouteSketch.SingleObject object:updated.singleObjects){
+           if(object.arFitting!=null)fittingIds.add(object.arFitting.optString("id",""));
+          }
+          for(int k=firstFitting;k<merged.singleObjects.size();k++){
+           RouteSketch.SingleObject object=merged.singleObjects.get(k);
+           if(object.arFitting==null)continue;
+           String id=object.arFitting.optString("id",""),lineId=object.arFitting.optString("lineId","");
+           if(!id.isEmpty()&&lineIds.contains(lineId)&&fittingIds.add(id)){updated.singleObjects.add(object);addedFittings++;}
+          }
+         }
          new android.app.AlertDialog.Builder(this).setTitle("Bestandsgeometrie aktualisieren?")
-          .setMessage("Punkte müssen in gleicher Reihenfolge erfasst sein. Bestehende Maße und Profile bleiben erhalten. Eindeutig zugeordnete Objekte: "+matchedObjects+". Nicht eindeutige Objekte bleiben unverändert.")
+          .setMessage("Punkte müssen in gleicher Reihenfolge erfasst sein. Bestehende Maße und Profile bleiben erhalten. Eindeutig zugeordnete Objekte: "+matchedObjects+". Neue Leitungen: "+addedUtilities+" · Neue Formstücke: "+addedFittings+". Bestehende Leitungsdaten bleiben unverändert.")
           .setNegativeButton("Abbrechen",null).setPositiveButton("Aktualisieren",(cd,cw)->{
            if(!java.util.Objects.equals(project,activeProject)||!before.equals(new RouteSketch(this,routeData()).encode())){notice("Projekt oder Trasse wurde geändert.");return;}
            updated.fitImportedGeometry();
