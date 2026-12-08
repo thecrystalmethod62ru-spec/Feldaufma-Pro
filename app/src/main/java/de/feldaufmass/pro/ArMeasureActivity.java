@@ -1639,7 +1639,8 @@ public final class ArMeasureActivity extends Activity {
                         if(!draftStore.restoreInventory(index))throw new IllegalStateException("Archiv konnte nicht wiederhergestellt werden");
                         draftBlocked=true;
                         routeMenuGeneration++;
-        capture=undo=reset=accept=helperCapture=referenceCapture=referenceMode=false;
+        capture=undo=reset=accept=helperCapture=referenceCapture=false;
+        // Preserve the selected reference mode across a temporary lifecycle pause.
                         pendingFitting=null;activeUtilityId=null;lastSavedDraft="";
                         runOnUiThread(()->{if(active&&!isFinishing())beginRegistration();});
                     }catch(Exception e){runOnUiThread(()->Toast.makeText(this,"Archiv konnte nicht wiederhergestellt werden.",Toast.LENGTH_LONG).show());}
@@ -3903,6 +3904,8 @@ public final class ArMeasureActivity extends Activity {
         if(draftBlocked&&savedForRegistration!=null)registrationMessage="";
         cloudSavePending=false;nextCloudHostAttempt=0;
         pendingFitting=null;areaCapture=false;
+        // Permit the recovery chooser to reopen if a previous dialog was interrupted.
+        recoveryPlanShown=false;
         super.onPause();
     }
     @Override public void onConfigurationChanged(android.content.res.Configuration config) {
