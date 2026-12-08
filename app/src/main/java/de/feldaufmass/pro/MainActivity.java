@@ -9814,8 +9814,16 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
            notice("Punkt-ID fehlt oder ist doppelt. Keine Übernahme.");return;
           }
          }
+         boolean exactIds=extensionDraft!=null;
+         if(exactIds)for(int k=0;k<oldCount;k++)if(!merged.vertices.get(k).id.equals(extensionDraft.points().get(k).id)){exactIds=false;break;}
+         // The current alignment uses P1 as its origin; reject reordered known IDs.
+         if(extensionDraft!=null&&!exactIds){
+          for(ArMeasure.Point point:extensionDraft.points())if(targetsById.containsKey(point.id)){
+           notice("Bekannte Punkt-IDs in anderer Reihenfolge. Keine Übernahme.");return;
+          }
+         }
          for(int k=1;k<oldCount;k++){
-          String targetId=merged.vertices.get(k).id;
+          String targetId=exactIds?extensionDraft.points().get(k).id:merged.vertices.get(k).id;
           RouteSketch.Vertex target=targetsById.get(targetId),source=merged.vertices.get(oldCount+k-1);
           if(target==null){notice("Punktzuordnung ungültig. Keine Übernahme.");return;}
           target.point.set(source.point.x,source.point.y);
