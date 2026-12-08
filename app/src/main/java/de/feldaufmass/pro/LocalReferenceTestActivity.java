@@ -243,7 +243,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                         if(hit.getTrackable() instanceof Plane && ((Plane)hit.getTrackable()).isPoseInPolygon(hit.getHitPose())){point=hit.getHitPose().getTranslation();break;}
                     }
                 }
-                if(point==null){report("Keine Ebene am Fadenkreuz – ggf. feste Höhe nutzen");return;}
+                if(point==null){report(controlDraft.isEmpty()?"Keine Ebene am Fadenkreuz – ersten Punkt per Ebene oder manuellem Abstand setzen":"Keine Ebene am Fadenkreuz – Höhe fixieren oder manuellen Abstand nutzen");return;}
                 restored=false;checkIndex=0;controlDraft.add(point);controlWorld=new java.util.ArrayList<>(controlDraft);
                 report("Kontrollpunkt "+controlDraft.size()+" gesetzt"+(action==6?" · feste Höhe":action==7?" · manueller Abstand":"")+" – Referenz speichern");return;
             }
@@ -286,6 +286,10 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                     return;
                 }
                 controlWorld.clear();for(float[] point:controlProject){float[] local=new float[3];for(int j=0;j<3;j++)for(int i=0;i<3;i++)local[j]+=e.cameraToProjectRotation[i*3+j]*(point[i]-e.cameraPosition[i]);controlWorld.add(frame.getCamera().getPose().transformPoint(local));}
+                // Recovered points are now in this session's world coordinates.
+                // Continue from them, not from stale coordinates of the previous session.
+                controlDraft.clear();
+                for(float[] point:controlWorld)controlDraft.add(point.clone());
                 restored=true;checkIndex=0;
                 resetRecovery();
                 report(String.format(java.util.Locale.GERMANY,
