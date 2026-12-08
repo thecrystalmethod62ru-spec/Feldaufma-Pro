@@ -964,7 +964,9 @@ public final class ArMeasureActivity extends Activity {
         captureButton.setOnTouchListener((v,event)->{
             if(alignmentMode){
                 switch(event.getActionMasked()){
-                    case android.view.MotionEvent.ACTION_DOWN: alignmentHeld=true;v.setPressed(true);break;
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        if(alignmentRelease||alignmentCancel){v.setPressed(false);break;}
+                        alignmentHeld=true;v.setPressed(true);break;
                     case android.view.MotionEvent.ACTION_UP: alignmentRelease=alignmentHeld&&!alignmentCancel;alignmentHeld=false;v.setPressed(false);break;
                     case android.view.MotionEvent.ACTION_CANCEL: case android.view.MotionEvent.ACTION_POINTER_DOWN: alignmentCancel=true;alignmentHeld=false;alignmentRelease=false;v.setPressed(false);break;
                 }return true;
