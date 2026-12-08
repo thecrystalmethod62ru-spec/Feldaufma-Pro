@@ -2350,7 +2350,7 @@ public final class ArMeasureActivity extends Activity {
                     ()->editArSegmentDimensions(index,w,h,startId,endId,fill,utilities,geometry),
                     ()->editArSoles(index,startId,endId,geometry,!fill.isEmpty()||!utilities.isEmpty()),
                     ()->chooseArFillSole(index,startId,endId,geometry,fill),
-                    ()->editArProfileUtilities(index,startId,endId,w,h,utilities),
+                    ()->editArProfileUtilities(index,startId,endId,w,h,utilities,geometry),
                     ()->editArSegmentCut(index,startId,endId,cut[0],cut[1],type),
                     ()->chooseMeasuredUtilityCorrection(index,startId,endId));
             });
@@ -2392,7 +2392,7 @@ public final class ArMeasureActivity extends Activity {
                     new RadialMenu.Action("⊔","Querschnitt",()->openArCrossSection(index,startId,endId)),
                     new RadialMenu.Action("↔","Sohlen",()->editArSoles(index,startId,endId,currentGeometry,!currentFill.isEmpty()||!currentUtilities.isEmpty())),
                     new RadialMenu.Action("▧","Verfüllung",()->chooseArFillSole(index,startId,endId,currentGeometry,currentFill)),
-                    new RadialMenu.Action("═","Leitungen",()->editArProfileUtilities(index,startId,endId,w,h,currentUtilities)),
+                    new RadialMenu.Action("═","Leitungen",()->editArProfileUtilities(index,startId,endId,w,h,currentUtilities,currentGeometry)),
                     new RadialMenu.Action("↔","Oberfläche",()->editArSegmentCut(index,startId,endId,cut[0],cut[1],currentSurface)),
                     new RadialMenu.Action("▧","Bauzustand",()->arMenu("Bauzustand",new String[]{"Grenzen mit AR erfassen","Stationen manuell eingeben","AR-Auswahl abbrechen","Bauzustand neuer Trassenmeter"},()->beginConstructionCapture(),()->{constructionCaptureStep=0;constructionDialog(stations[index],stations[index+1],stations[stations.length-1]);},()->{constructionCaptureStep=0;},()->chooseNextConstructionState())),
                     new RadialMenu.Action("×","Abbrechen",()->{}),
@@ -2487,7 +2487,19 @@ public final class ArMeasureActivity extends Activity {
                 throw new IllegalArgumentException("Leitung überschneidet eine vorhandene Leitung.");
         }
     }
-    private void editArProfileUtilities(int index,String startId,String endId,double width,double depth,java.util.List<ProfileUtility> original){
+    private ProfileUtility assignArUtilitySole(ProfileUtility utility,SteppedTrenchGeometry geometry) throws org.json.JSONException {
+        double x=utility.offset,r=utility.radius,y=utility.axisHeight;
+        for(int i=0;i<geometry.soles.size();i++){
+            SteppedTrenchGeometry.Sole sole=geometry.soles.get(i);
+            double left=geometry.soleStart(i)-geometry.bottomWidth()/2;
+            if(x-r>=left-1e-8&&x+r<=left+sole.width+1e-8&&
+                y-r>=geometry.maxDepth()-sole.depth-1e-8&&y+r<=geometry.maxDepth()+1e-8){
+                return new ProfileUtility(utility.at(x,y-r).put("soleId",sole.id));
+            }
+        }
+        throw new IllegalArgumentException("Leitung muss vollständig in einer Grabensohle liegen.");
+    }
+    private void editArProfileUtilities(int index,String startId,String endId,double width,double depth,java.util.List<ProfileUtility> original,SteppedTrenchGeometry geometry){
         java.util.List<ProfileUtility> items=new java.util.ArrayList<>(original);
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
         LinearLayout rows=new LinearLayout(this);rows.setOrientation(LinearLayout.VERTICAL);panel.addView(rows);
@@ -2499,6 +2511,7 @@ public final class ArMeasureActivity extends Activity {
             java.util.List<PipeLayout.Pipe> preview=new java.util.ArrayList<>();
             for(ProfileUtility u:items)preview.add(u.asPipe());
             cross.setLayoutData(preview,width,depth);
+            cross.setSteppedProfile(geometry);
             rows.removeAllViews();
             for(int i=0;i<items.size();i++){
                 final int k=i;ProfileUtility u=items.get(i);
@@ -2513,7 +2526,7 @@ public final class ArMeasureActivity extends Activity {
                         try{
                             double x=Double.parseDouble(offset.getText().toString().replace(',','.')),y=Double.parseDouble(bed.getText().toString().replace(',','.'));
                             if(u.source.optBoolean("fixed",false)&&fixed.isChecked()&&(Math.abs(x-u.offset)>1e-8||Math.abs(y-u.axisHeight+u.radius)>1e-8))throw new IllegalArgumentException("Position zuerst entsperren.");
-                            ProfileUtility next=new ProfileUtility(u.at(x,y).put("fixed",fixed.isChecked()));
+                            ProfileUtility next=assignArUtilitySole(new ProfileUtility(u.at(x,y).put("fixed",fixed.isChecked())),geometry);
                             validateArUtilityPosition(cross,items,k,next);
                             items.set(k,next);
                             refreshRows[0].run();edit.dismiss();
@@ -2528,7 +2541,7 @@ public final class ArMeasureActivity extends Activity {
             ProfileUtility u=items.get(k);
             try{
                 if(u.source.optBoolean("fixed",false))throw new IllegalArgumentException("Position zuerst entsperren.");
-                ProfileUtility next=new ProfileUtility(u.at(x,y));
+                ProfileUtility next=assignArUtilitySole(new ProfileUtility(u.at(x,y)),geometry);
                 validateArUtilityPosition(cross,items,k,next);
                 items.set(k,next);
                 refreshRows[0].run();cross.setSelectedPipe(k);
@@ -2542,9 +2555,26 @@ public final class ArMeasureActivity extends Activity {
             else{for(CableCatalog.Entry e:CableCatalog.selectableEntries())if(e.hasCatalogDiameter()){labels.add(e.label());keys.add(e.key());diameters.add(e.outerDiameterMm/1000.0);}}
             new android.app.AlertDialog.Builder(this).setTitle("Katalog").setItems(labels.toArray(new String[0]),(dd,k)->{
                 try{
-                    double dia=diameters.get(k);if(dia>width||dia+.10>depth)throw new IllegalArgumentException();
-                    ProfileUtility next=new ProfileUtility(new org.json.JSONObject().put("name",labels.get(k)).put("catalogKey",keys.get(k)).put("cable",type==1).put("diameter",dia).put("offset",0).put("bedding",.10));
-                    validateArUtilityPosition(cross,items,-1,next);
+                    double dia=diameters.get(k);if(dia>width||dia>depth)throw new IllegalArgumentException();
+                    ProfileUtility next=null;
+                    for(int i=0;i<geometry.soles.size()&&next==null;i++){
+                        SteppedTrenchGeometry.Sole sole=geometry.soles.get(i);
+                        double bedding=geometry.maxDepth()-sole.depth+sole.bedding;
+                        if(dia>sole.width+1e-8||bedding+dia>depth+1e-8)continue;
+                        double left=geometry.soleStart(i)-geometry.bottomWidth()/2;
+                        // Try the centre first, then free positions along the sole.
+                        int steps=Math.min(500,Math.max(1,(int)Math.ceil((sole.width-dia)/.01)));
+                        for(int j=-1;j<=steps;j++){
+                            double x=j<0?left+sole.width/2:left+dia/2+(sole.width-dia)*j/steps;
+                            try{
+                                ProfileUtility candidate=new ProfileUtility(new org.json.JSONObject().put("name",labels.get(k)).put("catalogKey",keys.get(k)).put("cable",type==1).put("diameter",dia).put("offset",x).put("bedding",bedding));
+                                candidate=assignArUtilitySole(candidate,geometry);
+                                validateArUtilityPosition(cross,items,-1,candidate);
+                                next=candidate;break;
+                            }catch(IllegalArgumentException ignored){}
+                        }
+                    }
+                    if(next==null)throw new IllegalArgumentException("Kein freier Platz auf der Grabensohle.");
                     items.add(next);refresh.run();
                 }catch(Exception ex){Toast.makeText(this,"Leitung passt nicht ins Profil.",Toast.LENGTH_LONG).show();}
             }).show();
