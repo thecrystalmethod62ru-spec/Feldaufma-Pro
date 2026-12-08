@@ -9609,14 +9609,21 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    final String[] names=arNames;
    final double[] extensionObjects=arObjects;
    final ArMeasure extensionDraft=fittingDraft;
+   LinearLayout alignmentForm=page();
+   android.widget.CheckBox compareOnly=new android.widget.CheckBox(this);
+   compareOnly.setText("Bestand abgleichen (P1 → P1)");
+   compareOnly.setChecked(true);
+   alignmentForm.addView(compareOnly);
    EditText angle=new EditText(this);angle.setSingleLine(true);angle.setInputType(8194|4096);angle.setText("0");
+   alignmentForm.addView(angle);
    new android.app.AlertDialog.Builder(this).setTitle("AR-Trasse ergänzen")
-    .setMessage("Anschluss am letzten Trassenpunkt. Drehwinkel in Grad eingeben (0 = AR-Ausrichtung).")
-    .setView(angle).setNegativeButton("Abbrechen",null).setPositiveButton("Vorschau",(d,w)->{
+    .setMessage("Bestand abgleichen: Vorschau ohne Mengenänderung. Ohne Haken: Anschluss am letzten Trassenpunkt. Drehwinkel in Grad.")
+    .setView(alignmentForm).setNegativeButton("Abbrechen",null).setPositiveButton("Vorschau",(d,w)->{
      try{
       double rotation=Math.toRadians(Double.parseDouble(angle.getText().toString().replace(',','.')));
       RouteSketch merged=new RouteSketch(this,before);
-      RouteSketch.Vertex anchor=merged.vertices.get(merged.vertices.size()-1);
+      final boolean comparison=compareOnly.isChecked();
+      RouteSketch.Vertex anchor=merged.vertices.get(comparison?0:merged.vertices.size()-1);
       ArRouteAlignment alignment=new ArRouteAlignment(coords[0],coords[2],anchor.point.x,anchor.point.y,arScale,metric,rotation);
       for(int k=3;k<coords.length;k+=3){
        double[] p=alignment.mapUnbounded(coords[k],coords[k+2]);
@@ -9684,14 +9691,14 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
         float side=(float)(Math.min(getWidth(),getHeight())*.86/Math.max(maxX-minX,maxY-minY)),ox=(float)(getWidth()/2.0-(minX+maxX)/2*side),oy=(float)(getHeight()/2.0-(minY+maxY)/2*side);
         pen.setStrokeWidth(2*getResources().getDisplayMetrics().density);
         for(int j=1;j<merged.vertices.size();j++){
-         android.graphics.PointF a=merged.vertices.get(j-1).point,b=merged.vertices.get(j).point;
+         android.graphics.PointF a=(comparison&&j==oldCount?anchor:merged.vertices.get(j-1)).point,b=merged.vertices.get(j).point;
          pen.setColor(j<oldCount?0xffa0a0a0:0xff20b9b5);
          canvas.drawLine(ox+a.x*side,oy+a.y*side,ox+b.x*side,oy+b.y*side,pen);
         }
         for(int j=0;j<merged.vertices.size();j++){
          android.graphics.PointF p=merged.vertices.get(j).point;
          pen.setColor(j>=oldCount-1?0xff20b9b5:0xffa0a0a0);
-         canvas.drawCircle(ox+p.x*side,oy+p.y*side,j==oldCount-1?6:3,pen);
+         canvas.drawCircle(ox+p.x*side,oy+p.y*side,j==(comparison?0:oldCount-1)?6:3,pen);
         }
         for(org.json.JSONObject line:extensionLines){
          org.json.JSONArray points=line.optJSONArray("points");if(points==null)continue;
@@ -9755,8 +9762,9 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        }
       });
       confirmation[0]=new android.app.AlertDialog.Builder(this).setTitle("AR-Ergänzung prüfen").setView(previewForm)
-       .setMessage(String.format(java.util.Locale.GERMANY,"Neue Abschnitte: %d · Gesamtlänge: %.3f m",coords.length/3-1,merged.measuredLength()))
-       .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dd,ww)->{
+       .setMessage(comparison?"P1 → P1 · Nur Vergleich, keine Mengenänderung":String.format(java.util.Locale.GERMANY,"Neue Abschnitte: %d · Gesamtlänge: %.3f m",coords.length/3-1,merged.measuredLength()))
+       .setNegativeButton("Abbrechen",null).setPositiveButton(comparison?"Schließen":"Übernehmen",(dd,ww)->{
+        if(comparison)return;
         if(!java.util.Objects.equals(project,activeProject)||!before.equals(new RouteSketch(this,routeData()).encode())){notice("Projekt oder Trasse wurde geändert.");return;}
         for(org.json.JSONObject line:extensionLines)merged.addArUtilitySketch(line);
         merged.fitImportedGeometry();
