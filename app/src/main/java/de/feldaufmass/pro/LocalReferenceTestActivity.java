@@ -85,15 +85,20 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
             if(session==null)session=LocalReferenceSession.open(this);
             session.resume();
             running=true;surface.onResume();
+            report("OpenCV Test · Cloud deaktiviert · Kamera bereit");
         }catch(Exception e){report("AR nicht verfügbar: "+e.getMessage());}
     }
     @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){
         super.onRequestPermissionsResult(r,p,g);
-        if(r==7&&g.length>0&&g[0]==0)start();
+        if(r==7){
+            if(g.length>0&&g[0]==0)start();
+            else report("Kameraberechtigung erforderlich");
+        }
     }
     @Override protected void onPause(){
         running=false;surface.onPause();command.set(0);resetRecovery();
         if(session!=null)session.pause();
+        report("OpenCV Test · Referenz bleibt gespeichert");
         super.onPause();
     }
     @Override protected void onDestroy(){
