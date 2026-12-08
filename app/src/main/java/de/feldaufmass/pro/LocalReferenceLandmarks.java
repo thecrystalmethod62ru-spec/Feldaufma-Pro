@@ -50,6 +50,25 @@ final class LocalReferenceLandmarks implements AutoCloseable {
                 try{result.descriptors.push_back(row);}finally{row.release();}
                 result.points.add(new Point3(x,y,z));
             }
+            if(total==0){
+                // Experimental fallback: associate image features with tracked planes only.
+                float[] image=new float[2], view=new float[2];
+                for(int i=0;i<sample.pixels.size() && result.points.size()<120;i+=8){
+                    Point pixel=sample.pixels.get(i);
+                    image[0]=(float)pixel.x;image[1]=(float)pixel.y;
+                    frame.transformCoordinates2d(com.google.ar.core.Coordinates2d.IMAGE_PIXELS,image,com.google.ar.core.Coordinates2d.VIEW,view);
+                    for(com.google.ar.core.HitResult hit:frame.hitTest(view[0],view[1])){
+                        if(!(hit.getTrackable() instanceof com.google.ar.core.Plane))continue;
+                        com.google.ar.core.Plane plane=(com.google.ar.core.Plane)hit.getTrackable();
+                        if(plane.getTrackingState()!=TrackingState.TRACKING || !plane.isPoseInPolygon(hit.getHitPose()) || hit.getDistance()<0.2f || hit.getDistance()>8f)continue;
+                        float[] p=hit.getHitPose().getTranslation();
+                        Mat row=sample.descriptors.row(i);
+                        try{result.descriptors.push_back(row);}finally{row.release();}
+                        result.points.add(new Point3(p[0],p[1],p[2]));break;
+                    }
+                }
+                result.diagnostic+=" · Plane-Fallback";
+            }
             result.diagnostic+=" · Cloud "+total+" · gültig "+eligible+" · Treffer "+result.points.size();
             return result;
         }catch(RuntimeException e){result.close();throw e;}
