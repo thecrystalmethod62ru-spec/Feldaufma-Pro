@@ -1756,6 +1756,25 @@ public class MainActivity extends Activity {
   }
   return row;
  }
+ void mergeMeasuredUtilityProfiles(RouteSketch route,int section,JSONObject row,double width,double depth)throws JSONException{
+  JSONArray pipes=row.optJSONArray("pipes");
+  if(pipes==null)pipes=new JSONArray();
+  // Preserve the measured identity in the profile; do not infer an unmeasured burial depth.
+  JSONArray pending=new JSONArray();
+  for(int i=0;i<route.arUtilitySketch.length();i++){
+   JSONObject line=route.arUtilitySketch.optJSONObject(i);
+   if(line==null)continue;
+   String id=line.optString("id","");
+   if(id.isEmpty())continue;
+   boolean linked=false;
+   for(int n=0;n<pipes.length();n++){
+    JSONObject pipe=pipes.optJSONObject(n);
+    if(pipe!=null&&id.equals(pipe.optString("utilityId"))){linked=true;break;}
+   }
+   if(!linked)pending.put(new JSONObject().put("utilityId",id).put("catalogKey",line.optString("catalogKey")).put("name",line.optString("name")).put("kind",line.optString("kind")));
+  }
+  row.put("pendingArUtilities",pending);
+ }
  boolean saveArRouteWithProfiles(RouteSketch route,int first,double[] widths,double[] depths,String plannedProfile,double[] left,double[] right,String[] arSurfaces,String[] arProfiles){
   try{
    JSONArray rows=new JSONArray();
@@ -1772,6 +1791,7 @@ public class MainActivity extends Activity {
       if(row.has(SteppedProfileCodec.KEY)&&(Math.abs(row.getDouble("width")-w)>1e-6||Math.abs(row.getDouble("depth")-h)>1e-6))
        throw new IllegalArgumentException("AR-Maße weichen vom Sohlenprofil ab.");
       row.put("from",station).put("to",end).put("width",w).put("depth",h);
+      mergeMeasuredUtilityProfiles(route,j,row,w,h);
       FillSectionCodec.reconcileGeometry(row);rows.put(row);
       if(left!=null&&right!=null&&k<left.length&&k<right.length){
        double l=left[k],r=right[k];
