@@ -104,10 +104,12 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         Button plus=new Button(this);plus.setText("+");plus.setTextSize(32);plus.setTextColor(0xff00dddd);plus.setContentDescription("Kontrollpunkt setzen; lange drücken für Messmodus");toolbar.addView(plus,new LinearLayout.LayoutParams(0,-2,1));
         Button restore=new Button(this);restore.setText("Position");toolbar.addView(restore,new LinearLayout.LayoutParams(0,-2,1));
         root.addView(toolbar);
-        TextView mode=new TextView(this);mode.setGravity(Gravity.CENTER);mode.setText("Punkt: Automatisch");root.addView(mode);
+        LinearLayout options=new LinearLayout(this);options.setGravity(Gravity.CENTER_VERTICAL);
+        TextView mode=new TextView(this);mode.setText("Punkt: Automatisch");options.addView(mode,new LinearLayout.LayoutParams(0,-2,1));
+        CheckBox fixedHeight=new CheckBox(this);fixedHeight.setText("Höhe fixieren");options.addView(fixedHeight);root.addView(options);
         final int[] pointMode={3};
-        plus.setOnClickListener(v->requestAction(pointMode[0]));
-        plus.setOnLongClickListener(v->{String[] names={"Automatisch","Feste Höhe","Manueller Abstand"};int[] actions={3,6,7};new android.app.AlertDialog.Builder(this).setTitle("Messmodus").setItems(names,(d,i)->{pointMode[0]=actions[i];mode.setText("Punkt: "+names[i]);}).show();return true;});
+        plus.setOnClickListener(v->{if(fixedHeight.isChecked()){queueAction(8+ (pointMode[0]==7?1:0));}else requestAction(pointMode[0]);});
+        plus.setOnLongClickListener(v->{String[] names={"Automatisch","Manueller Abstand"};int[] actions={3,7};new android.app.AlertDialog.Builder(this).setTitle("Messmodus").setItems(names,(d,i)->{pointMode[0]=actions[i];mode.setText("Punkt: "+names[i]);}).show();return true;});
         menu.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("OpenCV Test").setItems(new String[]{"Referenz speichern","Neue Testtrasse","Kontrollmessung"},(d,i)->requestAction(new int[]{1,4,5}[i])).show());
         restore.setOnClickListener(v->requestAction(2));
         root.setOnApplyWindowInsetsListener((v,insets)->{
@@ -222,6 +224,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 report("P"+(index+1)+": Keine Ebene am Fadenkreuz – langsam bewegen");return;
             }
             if(action==4){restored=false;checkIndex=0;controlDraft.clear();controlWorld.clear();report("Neue Testtrasse – Punkte setzen; alte Referenz bleibt bis zum Speichern");return;}
+            if(action==8||action==9){if(controlDraft.isEmpty()){if(action==9){runOnUiThread(()->requestAction(7));return;}action=3;}else action=6;}
             if(action==3||action==6||action==7){
                 if(controlDraft.size()>=100){report("Maximal 100 Testpunkte");return;}
                 float[] point=null;
@@ -230,7 +233,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                     if(controlDraft.isEmpty()){report("Zuerst einen Kontrollpunkt auf bekannter Höhe setzen");return;}
                     Pose pose=frame.getCamera().getDisplayOrientedPose();
                     float[] origin=pose.getTranslation(),dir=pose.rotateVector(new float[]{0,0,-1});
-                    float y=controlDraft.get(0)[1];
+                    float y=controlDraft.get(controlDraft.size()-1)[1];
                     if(Math.abs(dir[1])<0.05f){report("Kamera stärker zur festen Höhe neigen");return;}
                     float t=(y-origin[1])/dir[1];
                     if(!Float.isFinite(t)||t<0.05f||t>20f){report("Feste Höhe außerhalb des Zielbereichs");return;}
