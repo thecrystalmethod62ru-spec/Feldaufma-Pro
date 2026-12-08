@@ -2121,6 +2121,42 @@ public final class ArMeasureActivity extends Activity {
             });
         });
     }
+    private void chooseMeasuredUtilityCorrection(int index,String startId,String endId){
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();
+            if(draftBlocked||m.isInterrupted()||index<0||index+1>=m.points().size()||!m.points().get(index).id.equals(startId)||!m.points().get(index+1).id.equals(endId))return;
+            java.util.List<ArMeasure.UtilityLine> lines=new java.util.ArrayList<>();
+            for(ArMeasure.UtilityLine line:m.utilities())if(line.vertices.size()>=2)lines.add(line);
+            runOnUiThread(()->{
+                if(!active||isFinishing()||draftBlocked)return;
+                if(lines.isEmpty()){Toast.makeText(this,"Keine gemessenen AR-Leitungen.",Toast.LENGTH_SHORT).show();return;}
+                String[] labels=new String[lines.size()];
+                for(int i=0;i<labels.length;i++)labels[i]=lines.get(i).name+" · "+(i+1);
+                new android.app.AlertDialog.Builder(this).setTitle("AR-Leitung auswählen").setItems(labels,(d,k)->{
+                    ArMeasure.UtilityLine line=lines.get(k);
+                    LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
+                    EditText lateral=new EditText(this),depth=new EditText(this);
+                    lateral.setInputType(12290);depth.setInputType(12290);
+                    lateral.setHint("Seitlich (m): + rechts");depth.setHint("Tiefe (m): + tiefer");
+                    lateral.setText("0");depth.setText("0");form.addView(lateral);form.addView(depth);
+                    android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle(line.name).setMessage("Die gesamte gemessene Leitung wird relativ zum gewählten Grabenabschnitt verschoben.").setView(form).setNegativeButton("Abbrechen",null).setPositiveButton("Verschieben",null).create();
+                    dialog.setOnShowListener(v->dialog.getButton(-1).setOnClickListener(b->{
+                        try{
+                            double x=Double.parseDouble(lateral.getText().toString().replace(',','.')),y=Double.parseDouble(depth.getText().toString().replace(',','.'));
+                            if(!Double.isFinite(x)||!Double.isFinite(y))throw new IllegalArgumentException();
+                            dialog.dismiss();
+                            surface.queueEvent(()->{
+                                ArMeasure current=controller.measurement();
+                                boolean ok=!draftBlocked&&current.offsetUtility(line.id,index,startId,endId,x,y);
+                                if(ok)saveDraftIfChanged(current);
+                                runOnUiThread(()->Toast.makeText(this,ok?"AR-Leitung verschoben.":"Verschiebung nicht möglich. Leitung oder Formstücke prüfen.",Toast.LENGTH_LONG).show());
+                            });
+                        }catch(Exception ex){lateral.setError("Gültige Verschiebung eingeben");}
+                    }));dialog.show();
+                }).setNegativeButton("Abbrechen",null).show();
+            });
+        });
+    }
     private void openArCrossSection(int index,String startId,String endId){
         if(!active||draftBlocked||pointDecisionPending)return;
         surface.queueEvent(()->{
@@ -2136,12 +2172,13 @@ public final class ArMeasureActivity extends Activity {
             String type=m.segmentSurface(index,pavingSurface?"Pflaster":"Asphalt");
             runOnUiThread(()->{
                 if(!active||isFinishing()||draftBlocked)return;
-                arMenu("Querschnitt · A"+(index+1),new String[]{"Grabenmaße","Grabensohlen","Verfüllung","Leitungen","Oberfläche"},
+                arMenu("Querschnitt · A"+(index+1),new String[]{"Grabenmaße","Grabensohlen","Verfüllung","Leitungen","Oberfläche","AR-Leitung verschieben"},
                     ()->editArSegmentDimensions(index,w,h,startId,endId,fill,utilities,geometry),
                     ()->editArSoles(index,startId,endId,geometry,!fill.isEmpty()||!utilities.isEmpty()),
                     ()->chooseArFillSole(index,startId,endId,geometry,fill),
                     ()->editArProfileUtilities(index,startId,endId,w,h,utilities),
-                    ()->editArSegmentCut(index,startId,endId,cut[0],cut[1],type));
+                    ()->editArSegmentCut(index,startId,endId,cut[0],cut[1],type),
+                    ()->chooseMeasuredUtilityCorrection(index,startId,endId));
             });
         });
     }
