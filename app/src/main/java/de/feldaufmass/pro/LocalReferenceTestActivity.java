@@ -164,9 +164,9 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     private long lastRecoveryAttempt;
     private volatile long commandDeadline;
     private double[] previousOffset, previousRotation;
-    private int stableFrames, attempts;
+    private int stableFrames, attempts, requiredStableFrames=3;
     private double recoveryMaxShift=Double.NaN;
-    private void resetRecovery(){previousOffset=null;previousRotation=null;recoveryMaxShift=Double.NaN;stableFrames=0;attempts=0;lastRecoveryFrame=0;lastRecoveryAttempt=0;}
+    private void resetRecovery(){previousOffset=null;previousRotation=null;recoveryMaxShift=Double.NaN;stableFrames=0;requiredStableFrames=3;attempts=0;lastRecoveryFrame=0;lastRecoveryAttempt=0;}
     private final java.nio.FloatBuffer transformed=buffer(new float[8]);
     private static java.nio.FloatBuffer buffer(float[] values){java.nio.FloatBuffer b=java.nio.ByteBuffer.allocateDirect(values.length*4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer();b.put(values).position(0);return b;}
     private static int shader(int type,String source){int id=GLES20.glCreateShader(type);GLES20.glShaderSource(id,source);GLES20.glCompileShader(id);int[] ok=new int[1];GLES20.glGetShaderiv(id,GLES20.GL_COMPILE_STATUS,ok,0);if(ok[0]==0)throw new IllegalStateException(GLES20.glGetShaderInfoLog(id));return id;}
@@ -481,14 +481,17 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                     }
                     if(Double.isFinite(recoveryMaxShift)&&angle<=Math.toRadians(3)&&recoveryMaxShift<=0.05) stableFrames++;
                     else stableFrames=1;
+                    int currentRequired=LocalReferenceRouteMath.requiredFrames(e.inliers,e.matches);
+                    if(stableFrames==1)requiredStableFrames=currentRequired;
+                    else requiredStableFrames=Math.max(requiredStableFrames,currentRequired);
                     if(stableFrames==1){
                         previousOffset=p.clone();
                         previousRotation=alignment;
                     }
-                }else{stableFrames=0;previousOffset=null;previousRotation=null;recoveryMaxShift=Double.NaN;}
-                if(stableFrames<3){
-                    String detail=e==null?LocalReferenceExperiment.diagnostic():String.format(java.util.Locale.GERMANY,"%d Inlier · %.2f px",e.inliers,e.rmsPixels)+(Double.isFinite(recoveryMaxShift)?String.format(java.util.Locale.GERMANY," · Trassenabweichung %.1f cm",100*recoveryMaxShift):"");
-                    if(now<commandDeadline-250){report("Position prüfen: "+stableFrames+"/3 · "+detail);command.compareAndSet(0,2);}
+                }else{stableFrames=0;requiredStableFrames=3;previousOffset=null;previousRotation=null;recoveryMaxShift=Double.NaN;}
+                if(stableFrames<requiredStableFrames){
+                    String detail=e==null?LocalReferenceExperiment.diagnostic():String.format(java.util.Locale.GERMANY,"%d/%d Inlier · %.2f px",e.inliers,e.matches,e.rmsPixels)+(Double.isFinite(recoveryMaxShift)?String.format(java.util.Locale.GERMANY," · Trassenabweichung %.1f cm",100*recoveryMaxShift):"");
+                    if(now<commandDeadline-250){report("Position prüfen: "+stableFrames+"/"+requiredStableFrames+" · "+detail);command.compareAndSet(0,2);}
                     else{report("Keine stabile Position · "+detail);resetRecovery();}
                     return;
                 }

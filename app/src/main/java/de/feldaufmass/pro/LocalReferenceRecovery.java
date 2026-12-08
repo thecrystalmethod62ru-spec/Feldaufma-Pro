@@ -62,10 +62,10 @@ final class LocalReferenceRecovery implements AutoCloseable {
     static final class Estimate {
         final double[] cameraPosition;
         final double[] cameraToProjectRotation;
-        final int inliers;
+        final int inliers, matches;
         final double rmsPixels;
-        Estimate(double[] p,double[] r,int n,double rms){
-            cameraPosition=p;cameraToProjectRotation=r;inliers=n;rmsPixels=rms;
+        Estimate(double[] p,double[] r,int n,int matches,double rms){
+            cameraPosition=p;cameraToProjectRotation=r;inliers=n;this.matches=matches;rmsPixels=rms;
         }
     }
     Estimate recover(Frame frame) throws Exception {
@@ -93,7 +93,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     inverse[i*3+1]*=-1;
                     inverse[i*3+2]*=-1;
                 }
-                return new Estimate(p,inverse,pose.inliers,pose.rmsPixels);
+                return new Estimate(p,inverse,pose.inliers,pose.matches,pose.rmsPixels);
             }finally{rv.release();rotation.release();}
         }
     }

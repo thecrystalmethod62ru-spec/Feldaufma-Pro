@@ -40,6 +40,13 @@ public class LocalReferenceRouteMathTest {
         assertEquals(100*Math.sin(a/2),shift,1e-8);
         assertTrue(shift>.05);
     }
+    @Test public void marginalRansacRequiresExtraConfirmation(){
+        assertEquals(4,LocalReferenceRouteMath.requiredFrames(15,35));
+        assertEquals(3,LocalReferenceRouteMath.requiredFrames(18,35));
+        assertEquals(0,LocalReferenceRouteMath.requiredFrames(14,35));
+        assertEquals(0,LocalReferenceRouteMath.requiredFrames(15,40));
+        assertEquals(0,LocalReferenceRouteMath.requiredFrames(20,19));
+    }
     @Test public void translationAndUnchangedAlignment(){
         List<float[]> route=Arrays.asList(p(10,2,3),p(20,3,4));
         assertEquals(0,LocalReferenceRouteMath.maxShift(route,route.get(0),ZERO,I,ZERO,I),0);

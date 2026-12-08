@@ -36,6 +36,14 @@ final class LocalReferenceRouteMath {
         }
         return result;
     }
+    // Lower match ratio is only a candidate, not an accepted position.
+    // Stronger spatial/pixel checks and an additional stable frame are mandatory.
+    static int requiredFrames(int inliers,int matches){
+        if(matches<12||inliers<0||inliers>matches)return 0;
+        if(inliers>=10&&2L*inliers>=matches)return 3;
+        if(inliers>=15&&5L*inliers>=2L*matches)return 4;
+        return 0;
+    }
     static double maxShift(List<float[]> route,float[] pivot,double[] before,double[] beforeRotation,double[] after,double[] afterRotation){
         validate(pivot);validate(before,3);validate(after,3);validate(beforeRotation,9);validate(afterRotation,9);
         double max=0;

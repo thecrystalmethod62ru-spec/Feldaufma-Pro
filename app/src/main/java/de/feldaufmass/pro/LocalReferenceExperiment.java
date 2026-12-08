@@ -14,10 +14,10 @@ final class LocalReferenceExperiment {
     private static Result reject(String reason){diagnostic.set(reason);return null;}
     static final class Result {
         final double[] rotationVector, translation;
-        final int inliers;
+        final int inliers, matches;
         final double rmsPixels;
-        Result(double[] r, double[] t, int n, double rms) {
-            rotationVector=r; translation=t; inliers=n; rmsPixels=rms;
+        Result(double[] r, double[] t, int n, int matches, double rms) {
+            rotationVector=r; translation=t; inliers=n; this.matches=matches; rmsPixels=rms;
         }
     }
 
@@ -57,8 +57,9 @@ final class LocalReferenceExperiment {
             }
             if(xyz.size()<12) return reject("ORB Treffer "+xyz.size()+"/12 · Referenz "+landmarks.size()+" · Bild "+currentPixels.size());
             world.fromList(xyz); pixels.fromList(uv);
-            if(!Calib3d.solvePnPRansac(world,pixels,intrinsics,distortion,r,t,false,200,3f,0.99,inliers,Calib3d.SOLVEPNP_EPNP)) return reject("PnP fehlgeschlagen · Treffer "+xyz.size());
-            if(inliers.rows()<10 || inliers.rows()<xyz.size()*0.5) return reject("RANSAC "+inliers.rows()+"/"+xyz.size());
+            if(!Calib3d.solvePnPRansac(world,pixels,intrinsics,distortion,r,t,false,1000,3f,0.99,inliers,Calib3d.SOLVEPNP_EPNP)) return reject("PnP fehlgeschlagen · Treffer "+xyz.size());
+            int requiredFrames=LocalReferenceRouteMath.requiredFrames(inliers.rows(),xyz.size());
+            if(requiredFrames==0) return reject("RANSAC "+inliers.rows()+"/"+xyz.size()+" · zu wenige sichere Treffer");
             // Refine only on RANSAC inliers, never on rejected matches.
             MatOfPoint3f goodWorld=new MatOfPoint3f();
             MatOfPoint2f goodPixels=new MatOfPoint2f();
@@ -98,13 +99,14 @@ final class LocalReferenceExperiment {
             }
             // Reject tightly clustered matches: a low pixel error alone is not reliable.
             double fx=intrinsics.get(0,0)[0],fy=intrinsics.get(1,1)[0];
-            if(!(fx>0 && fy>0) || maxX-minX<0.08*fx || maxY-minY<0.08*fy) return reject("Merkmale zu eng verteilt · Inlier "+inliers.rows());
+            double spread=requiredFrames==4?0.12:0.08;
+            if(!(fx>0 && fy>0) || maxX-minX<spread*fx || maxY-minY<spread*fy) return reject("Merkmale zu eng verteilt · Inlier "+inliers.rows());
             double rms=Math.sqrt(sum/inliers.rows());
-            if(!Double.isFinite(rms)||rms>3) return reject("Projektionsfehler "+rms+" px");
+            if(!Double.isFinite(rms)||rms>(requiredFrames==4?2.5:3.0)) return reject("Projektionsfehler "+rms+" px");
             double[] rv=new double[3],tv=new double[3];
             r.get(0,0,rv);t.get(0,0,tv);
             for(int i=0;i<3;i++) if(!Double.isFinite(rv[i])||!Double.isFinite(tv[i])) return reject("Ungültige Pose");
-            return new Result(rv,tv,inliers.rows(),rms);
+            return new Result(rv,tv,inliers.rows(),xyz.size(),rms);
         } finally {
             for(MatOfDMatch pair:pairs) pair.release();
             for(MatOfDMatch pair:reversePairs) pair.release();
