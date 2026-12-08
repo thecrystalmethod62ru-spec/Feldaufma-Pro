@@ -77,8 +77,8 @@ final class ArSessionController implements AutoCloseable {
             try(com.google.ar.core.PointCloud cloud=frame.acquirePointCloud()){
                 java.nio.FloatBuffer points=cloud.getPoints();
                 diagnosticFeatureCount=points.remaining()/4;
-                diagnosticConfidentCount=0; diagnosticMaxConfidence=0;
-                while(points.remaining()>=4){float x=points.get(),y=points.get(),z=points.get(),c=points.get();if(Float.isFinite(x)&&Float.isFinite(y)&&Float.isFinite(z)&&Float.isFinite(c)){diagnosticMaxConfidence=Math.max(diagnosticMaxConfidence,c);if(c>=0.5f)diagnosticConfidentCount++;}}
+                diagnosticConfidentCount=0; diagnosticMaxConfidence=0; diagnosticNonzero=0; diagnosticInvalid=0;
+                while(points.remaining()>=4){float x=points.get(),y=points.get(),z=points.get(),c=points.get();if(Float.isFinite(x)&&Float.isFinite(y)&&Float.isFinite(z)&&Float.isFinite(c)){diagnosticMaxConfidence=Math.max(diagnosticMaxConfidence,c);if(c>0)diagnosticNonzero++;if(c>=0.5f)diagnosticConfidentCount++;}else diagnosticInvalid++;}
                 diagnosticCloudAgeMs=(frame.getTimestamp()-cloud.getTimestamp())/1000000L;
                 diagnosticPlanes=0;
                 for(Plane p:session.getAllTrackables(Plane.class))if(p.getTrackingState()==TrackingState.TRACKING&&p.getSubsumedBy()==null)diagnosticPlanes++;
@@ -481,10 +481,10 @@ final class ArSessionController implements AutoCloseable {
     private Pose diagnosticLastPose;
     private double diagnosticTravel;
     private int diagnosticFeatureCount=-1;
-    private int diagnosticConfidentCount,diagnosticPlanes;
+    private int diagnosticConfidentCount,diagnosticPlanes,diagnosticNonzero,diagnosticInvalid;
     private float diagnosticMaxConfidence;
     private long diagnosticCloudAgeMs;
-    private String cloudGeometryDiagnostic(){return diagnosticFeatureCount<0?" · Punktwolke nicht verfügbar":String.format(java.util.Locale.GERMANY," · Punkte %d/%d · Konf.max %.2f · Ebenen %d · Alter %d ms",diagnosticConfidentCount,diagnosticFeatureCount,diagnosticMaxConfidence,diagnosticPlanes,diagnosticCloudAgeMs);}
+    private String cloudGeometryDiagnostic(){return diagnosticFeatureCount<0?" · Punktwolke nicht verfügbar":String.format(java.util.Locale.GERMANY," · Punkte %d/%d · Konf.max %.7f · >0 %d · NaN %d · Ebenen %d · Alter %d ms",diagnosticConfidentCount,diagnosticFeatureCount,diagnosticMaxConfidence,diagnosticNonzero,diagnosticInvalid,diagnosticPlanes,diagnosticCloudAgeMs);}
 
     String cloudFeatureQualityLabel(){
         if(session==null||!resumed||latestTrackingCameraPose==null)return "Tracking abwarten";
