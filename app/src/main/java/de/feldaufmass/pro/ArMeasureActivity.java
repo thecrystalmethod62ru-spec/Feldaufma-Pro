@@ -1747,9 +1747,13 @@ public final class ArMeasureActivity extends Activity {
                 try{cm=Double.parseDouble(input.getText().toString().trim().replace(',','.'));if(!Double.isFinite(cm))throw new NumberFormatException();}
                 catch(NumberFormatException ex){Toast.makeText(this,"Ungültige Höhenkorrektur.",Toast.LENGTH_SHORT).show();return;}
                 surface.queueEvent(()->{
-                    if(draftBlocked||!controller.spatialReady()||alignmentHeld||alignmentRelease)return;
+                    if(draftBlocked||!controller.spatialReady()||alignmentHeld||alignmentRelease){
+                        runOnUiThread(()->Toast.makeText(this,"AR-Position nicht bereit. Bitte erneut versuchen.",Toast.LENGTH_LONG).show());return;
+                    }
                     ArMeasure m=controller.measurement();
-                    if(m.points().isEmpty())return;
+                    if(m.points().isEmpty()||!Double.isFinite(m.scale())||m.scale()<=0){
+                        runOnUiThread(()->Toast.makeText(this,"Keine gültige Trasse vorhanden.",Toast.LENGTH_LONG).show());return;
+                    }
                     ArMeasure.Point pivot=m.points().get(0);
                     ArRegistration old=controller.routeCorrection();
                     ArMeasure.Point base=old==null?pivot:old.map(pivot);
