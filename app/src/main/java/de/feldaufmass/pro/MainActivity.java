@@ -9761,6 +9761,13 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        return label;
       };
       angleLabel.setText(alignmentLabel.apply(Math.toDegrees(rotation)));
+      if(comparison){
+       TextView comparisonInfo=new TextView(this);
+       comparisonInfo.setText(String.format(java.util.Locale.GERMANY,
+        "Bestand: %d Punkte · AR: %d Punkte\n%s",oldCount,coords.length/3,
+        oldCount==coords.length/3?"Punktanzahl stimmt überein – Zuordnung prüfen.":"Unterschiedliche Punktanzahl – keine automatische Übernahme."));
+       previewForm.addView(comparisonInfo);
+      }
       final boolean[] valid={true};
       final android.app.AlertDialog[] confirmation={null};
       rotationBar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
