@@ -26,8 +26,8 @@ final class LocalReferenceLandmarks implements AutoCloseable {
             // A stale point cloud cannot safely be associated with the current image.
             long age=frame.getTimestamp()-cloud.getTimestamp();
             result.diagnostic="ORB "+sample.pixels.size()+" · Cloud Δ "+(age/1_000_000)+" ms";
-            if(Math.abs(age)>200_000_000L) return result;
-            FloatBuffer b=cloud.getPoints();
+            // A stale cloud must not prevent current-frame surface fallback.
+            FloatBuffer b=Math.abs(age)>200_000_000L?FloatBuffer.allocate(0):cloud.getPoints();
             int total=b.remaining()/4, eligible=0, lowConfidence=0, badDepth=0, invalid=0;
             float maxConfidence=0;
             while(b.remaining()>=4){
@@ -53,24 +53,32 @@ final class LocalReferenceLandmarks implements AutoCloseable {
                 try{result.descriptors.push_back(row);}finally{row.release();}
                 result.points.add(new Point3(x,y,z));
             }
-            if(result.points.isEmpty()){
-                // Experimental fallback: associate image features with tracked planes only.
+            int planeHits=0,depthHits=0;
+            if(result.points.size()<12){
+                // Fill sparse landmark maps using current metric surface hits.
                 float[] image=new float[2], view=new float[2];
                 for(int i=0;i<sample.pixels.size() && result.points.size()<120;i+=8){
+                    if(used[i])continue;
                     Point pixel=sample.pixels.get(i);
                     image[0]=(float)pixel.x;image[1]=(float)pixel.y;
                     frame.transformCoordinates2d(com.google.ar.core.Coordinates2d.IMAGE_PIXELS,image,com.google.ar.core.Coordinates2d.VIEW,view);
                     for(com.google.ar.core.HitResult hit:frame.hitTest(view[0],view[1])){
-                        if(!(hit.getTrackable() instanceof com.google.ar.core.Plane))continue;
-                        com.google.ar.core.Plane plane=(com.google.ar.core.Plane)hit.getTrackable();
-                        if(plane.getTrackingState()!=TrackingState.TRACKING || !plane.isPoseInPolygon(hit.getHitPose()) || hit.getDistance()<0.2f || hit.getDistance()>8f)continue;
+                        com.google.ar.core.Trackable target=hit.getTrackable();
+                        float distance=hit.getDistance();
+                        if(target.getTrackingState()!=TrackingState.TRACKING||!Float.isFinite(distance)||distance<0.2f||distance>8f)continue;
+                        boolean plane=target instanceof com.google.ar.core.Plane && ((com.google.ar.core.Plane)target).isPoseInPolygon(hit.getHitPose());
+                        boolean depth=target instanceof com.google.ar.core.DepthPoint;
+                        if(!plane&&!depth)continue;
                         float[] p=hit.getHitPose().getTranslation();
+                        if(!Float.isFinite(p[0])||!Float.isFinite(p[1])||!Float.isFinite(p[2]))continue;
                         Mat row=sample.descriptors.row(i);
                         try{result.descriptors.push_back(row);}finally{row.release();}
-                        result.points.add(new Point3(p[0],p[1],p[2]));break;
+                        result.points.add(new Point3(p[0],p[1],p[2]));used[i]=true;
+                        if(plane)planeHits++;else depthHits++;
+                        break;
                     }
                 }
-                result.diagnostic+=" · Plane-Fallback";
+                result.diagnostic+=" · Ebene "+planeHits+" · Tiefe "+depthHits;
             }
             result.diagnostic+=" · Cloud "+total+" · Konf.max "+maxConfidence+" · Konf.verworfen "+lowConfidence+" · Tiefe verworfen "+badDepth+" · ungültig "+invalid+" · gültig "+eligible+" · Treffer "+result.points.size();
             return result;
