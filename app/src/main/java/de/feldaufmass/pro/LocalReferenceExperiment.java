@@ -47,6 +47,19 @@ final class LocalReferenceExperiment {
             world.fromList(xyz); pixels.fromList(uv);
             if(!Calib3d.solvePnPRansac(world,pixels,intrinsics,distortion,r,t,false,200,3f,0.99,inliers,Calib3d.SOLVEPNP_EPNP)) return null;
             if(inliers.rows()<10 || inliers.rows()<xyz.size()*0.5) return null;
+            // Refine only on RANSAC inliers, never on rejected matches.
+            MatOfPoint3f goodWorld=new MatOfPoint3f();
+            MatOfPoint2f goodPixels=new MatOfPoint2f();
+            try {
+                List<Point3> goodXyz=new ArrayList<>();
+                List<Point> goodUv=new ArrayList<>();
+                for(int i=0;i<inliers.rows();i++) {
+                    int k=(int)inliers.get(i,0)[0];
+                    goodXyz.add(xyz.get(k)); goodUv.add(uv.get(k));
+                }
+                goodWorld.fromList(goodXyz); goodPixels.fromList(goodUv);
+                if(!Calib3d.solvePnP(goodWorld,goodPixels,intrinsics,distortion,r,t,true,Calib3d.SOLVEPNP_ITERATIVE)) return null;
+            } finally { goodWorld.release(); goodPixels.release(); }
             Calib3d.projectPoints(world,r,t,intrinsics,distortion,projected);
             Point[] predicted=projected.toArray();
             double sum=0;
