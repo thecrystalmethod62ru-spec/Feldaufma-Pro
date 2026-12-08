@@ -9614,6 +9614,10 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    compareOnly.setText("Bestand abgleichen (P1 → P1)");
    compareOnly.setChecked(true);
    alignmentForm.addView(compareOnly);
+   android.widget.CheckBox alignSecond=new android.widget.CheckBox(this);
+   alignSecond.setText("Richtung über P2 ausrichten");
+   alignSecond.setChecked(false);
+   alignmentForm.addView(alignSecond);
    EditText angle=new EditText(this);angle.setSingleLine(true);angle.setInputType(8194|4096);angle.setText("0");
    alignmentForm.addView(angle);
    new android.app.AlertDialog.Builder(this).setTitle("AR-Trasse ergänzen")
@@ -9623,6 +9627,14 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
       double rotation=Math.toRadians(Double.parseDouble(angle.getText().toString().replace(',','.')));
       RouteSketch merged=new RouteSketch(this,before);
       final boolean comparison=compareOnly.isChecked();
+      if(comparison&&alignSecond.isChecked()){
+       if(merged.vertices.size()<2||coords.length<6)throw new IllegalArgumentException("P2 fehlt");
+       android.graphics.PointF p1=merged.vertices.get(0).point,p2=merged.vertices.get(1).point;
+       double dx=p2.x-p1.x,dy=p2.y-p1.y,ax=coords[3]-coords[0],az=coords[5]-coords[2];
+       if(Math.hypot(dx,dy)*metric<0.01||Math.hypot(ax,az)*arScale<0.01)
+        throw new IllegalArgumentException("P1 und P2 liegen zu nah beieinander");
+       rotation=Math.atan2(dy,dx)-Math.atan2(az,ax);
+      }
       RouteSketch.Vertex anchor=merged.vertices.get(comparison?0:merged.vertices.size()-1);
       ArRouteAlignment alignment=new ArRouteAlignment(coords[0],coords[2],anchor.point.x,anchor.point.y,arScale,metric,rotation);
       for(int k=3;k<coords.length;k+=3){
