@@ -25,7 +25,9 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     private volatile float manualDistance=1f;
     private boolean restored=false;
     private boolean newRouteRequested=false;
-    private boolean draftDirty=false;
+    private volatile boolean draftDirty=false;
+    private Object backCallback;
+    private android.app.AlertDialog exitDialog;
     private boolean discardRecoveryConfirmed=false;
     // Session-local only: no Cloud Anchor and no reuse across Session instances.
     private Anchor draftAnchor;
@@ -186,6 +188,31 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         });
         setContentView(root);
         root.requestApplyInsets();
+        if(android.os.Build.VERSION.SDK_INT>=33){
+            android.window.OnBackInvokedCallback callback=this::requestExit;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,callback);
+            backCallback=callback;
+        }
+    }
+    @Override public void onBackPressed(){requestExit();}
+    private void requestExit(){
+        if(isFinishing()||(exitDialog!=null&&exitDialog.isShowing()))return;
+        // Inspect draft state on the same thread that creates points and saves the file.
+        if(!running){showExitConfirmation(draftDirty);return;}
+        surface.queueEvent(()->{
+            command.set(0);resetRecovery();if(recovery!=null)recovery.cancelCapture();
+            boolean dirty=draftDirty;
+            runOnUiThread(()->showExitConfirmation(dirty));
+        });
+    }
+    private void showExitConfirmation(boolean dirty){
+        if(isFinishing()||isDestroyed()||(exitDialog!=null&&exitDialog.isShowing()))return;
+        if(!dirty&&!draftDirty){finish();return;}
+        exitDialog=new android.app.AlertDialog.Builder(this).setTitle("Ungespeicherte Testtrasse")
+            .setMessage("Neue Punkte sind noch nicht gespeichert. Zum Speichern im Menü Trasse speichern oder Referenz speichern wählen.")
+            .setNegativeButton("Weiter messen",null)
+            .setPositiveButton("Verwerfen und verlassen",(d,w)->finish()).create();
+        exitDialog.show();
     }
     private void queueAction(int action){
         if(!running)return;
@@ -253,6 +280,8 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         super.onPause();
     }
     @Override protected void onDestroy(){
+        if(android.os.Build.VERSION.SDK_INT>=33&&backCallback!=null){getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback)backCallback);backCallback=null;}
+        if(exitDialog!=null){exitDialog.dismiss();exitDialog=null;}
         if(recovery!=null)recovery.close();
         clearDraftAnchor();
         if(session!=null)session.close();
