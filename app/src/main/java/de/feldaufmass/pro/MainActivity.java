@@ -9794,6 +9794,11 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   RouteSketch route=new RouteSketch(this,routeData());
   if(offerExistingArUtilityUpdate(route,fittingDraft,data))return;
   if(!route.vertices.isEmpty()){
+   boolean samePointIds=fittingDraft!=null&&route.vertices.size()==fittingDraft.points().size();
+   if(samePointIds)for(int k=0;k<route.vertices.size();k++){
+    if(!route.vertices.get(k).id.equals(fittingDraft.points().get(k).id)){samePointIds=false;break;}
+   }
+   final boolean knownRoute=samePointIds;
    double metric=route.uniformMetresPerUnit();
    if(!Double.isFinite(metric)||metric<=0){notice("Einheitlichen Trassenmaßstab herstellen.");return;}
    final String before=route.encode(),project=activeProject;
@@ -9807,6 +9812,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    android.widget.CheckBox compareOnly=new android.widget.CheckBox(this);
    compareOnly.setText("Bestand abgleichen (P1 → P1)");
    compareOnly.setChecked(true);
+   if(knownRoute){compareOnly.setEnabled(false);compareOnly.setText("Vorhandene Trasse abgleichen · Punkt-IDs stimmen überein");}
    alignmentForm.addView(compareOnly);
    android.widget.CheckBox alignSecond=new android.widget.CheckBox(this);
    alignSecond.setText("Richtung über P2 ausrichten");
@@ -9815,7 +9821,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    EditText angle=new EditText(this);angle.setSingleLine(true);angle.setInputType(8194|4096);angle.setText("0");
    alignmentForm.addView(angle);
    new android.app.AlertDialog.Builder(this).setTitle("AR-Trasse ergänzen")
-    .setMessage("Bestand abgleichen: Vorschau ohne Mengenänderung. Ohne Haken: Anschluss am letzten Trassenpunkt. Drehwinkel in Grad.")
+    .setMessage(knownRoute?"Diese Trasse ist bereits gespeichert. Nur Bestandsabgleich möglich; keine zusätzlichen Abschnitte.":"Bestand abgleichen: Vorschau ohne Mengenänderung. Ohne Haken: Anschluss am letzten Trassenpunkt. Drehwinkel in Grad.")
     .setView(alignmentForm).setNegativeButton("Abbrechen",null).setPositiveButton("Vorschau",(d,w)->{
      try{
       double rotation=Math.toRadians(Double.parseDouble(angle.getText().toString().replace(',','.')));
@@ -9842,7 +9848,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        merged.vertices.add(vertex);
       }
       final java.util.ArrayList<org.json.JSONObject> extensionLines=new java.util.ArrayList<>();
-      if(extensionDraft!=null){
+      if(extensionDraft!=null&&!comparison){
        java.util.HashSet<String> existingLineIds=new java.util.HashSet<>();
        for(int k=0;k<merged.arUtilitySketch.length();k++){
         org.json.JSONObject line=merged.arUtilitySketch.optJSONObject(k);
@@ -10051,6 +10057,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
          .setMessage("Nur für eine echte Trassenverlängerung. Bei einem erneuten Aufmaß derselben Trasse abbrechen und Bestand abgleichen wählen.")
          .setNegativeButton("Abbrechen",null).setPositiveButton("Verlängern",(confirmDialog,confirmWhich)->{
         if(!java.util.Objects.equals(project,activeProject)||!before.equals(new RouteSketch(this,routeData()).encode())){notice("Projekt oder Trasse wurde geändert.");return;}
+        if(knownRoute){notice("Diese AR-Trasse ist bereits vorhanden.");return;}
         java.util.HashSet<String> vertexIds=new java.util.HashSet<>();
         for(RouteSketch.Vertex vertex:merged.vertices)if(!vertexIds.add(vertex.id)){notice("AR-Punkt bereits vorhanden. Bestand abgleichen wählen.");return;}
         for(org.json.JSONObject line:extensionLines)merged.addArUtilitySketch(line);
