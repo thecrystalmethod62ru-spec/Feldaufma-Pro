@@ -14,15 +14,36 @@ final class LocalReferenceRecovery implements AutoCloseable {
         store=new LocalReferenceStore(context);
         features=new LocalReferenceFeatures();
     }
-    int save(Frame frame) throws Exception {
+    private LocalReferenceLandmarks pending;
+    private com.google.ar.core.Pose lastPose;
+    private int views;
+    void cancelCapture(){if(pending!=null)pending.close();pending=null;lastPose=null;views=0;}
+    int views(){return views;}
+    int landmarks(){return pending==null?0:pending.points.size();}
+    boolean collect(Frame frame) throws Exception {
+        com.google.ar.core.Pose pose=frame.getCamera().getPose();
+        if(lastPose!=null){
+            float[] a=lastPose.getRotationQuaternion(),b=pose.getRotationQuaternion();
+            double dot=Math.abs(a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3]);
+            double dx=pose.tx()-lastPose.tx(),dy=pose.ty()-lastPose.ty(),dz=pose.tz()-lastPose.tz();
+            if(dx*dx+dy*dy+dz*dz<0.0144 && 2*Math.acos(Math.min(1,dot))<Math.toRadians(12))return false;
+        }
         try(LocalReferenceFeatures.Sample sample=features.capture(frame);
             LocalReferenceLandmarks map=LocalReferenceLandmarks.capture(frame,sample)){
-            if(map.points.size()<12) {
-                throw new IllegalStateException("Zu wenige Referenzmerkmale ("+map.points.size()+"/12). Bestehende Referenz bleibt erhalten. "+map.diagnostic);
+            if(map.points.size()<12)return false;
+            if(pending==null)pending=new LocalReferenceLandmarks();
+            for(int i=0;i<map.points.size()&&pending.points.size()<6000;i++){
+                Point3 p=map.points.get(i);
+                Mat row=map.descriptors.row(i);
+                try{pending.descriptors.push_back(row);}finally{row.release();}
+                pending.points.add(p);
             }
-            store.save(map);
-            return map.points.size();
+            lastPose=pose;views++;return true;
         }
+    }
+    int finishCapture() throws Exception {
+        if(views<3||landmarks()<36)throw new IllegalStateException("Mindestens 3 Blickwinkel erforderlich – alte Referenz bleibt erhalten");
+        int n=landmarks();store.save(pending);cancelCapture();return n;
     }
     static final class Estimate {
         final double[] cameraPosition;
@@ -62,5 +83,5 @@ final class LocalReferenceRecovery implements AutoCloseable {
             }finally{rv.release();rotation.release();}
         }
     }
-    @Override public void close(){features.close();}
+    @Override public void close(){cancelCapture();features.close();}
 }
