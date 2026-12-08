@@ -1756,6 +1756,38 @@ public class MainActivity extends Activity {
   }
   return row;
  }
+ // Intersect a measured plan line with the representative section plane at its midpoint.
+ // Sketch coordinates are converted using the measured length of this route segment.
+ // No vertical coordinate or burial depth is inferred from this plan intersection.
+ static double measuredUtilityOffset(RouteSketch route,int section,JSONObject line,double width){
+  if(section<=0||section>=route.vertices.size()||!Double.isFinite(width)||width<=0)return Double.NaN;
+  RouteSketch.Vertex a=route.vertices.get(section-1),b=route.vertices.get(section);
+  double dx=b.point.x-a.point.x,dy=b.point.y-a.point.y,n=Math.hypot(dx,dy);
+  if(n<1e-8||!Double.isFinite(n)||!Double.isFinite(b.metres)||b.metres<=0)return Double.NaN;
+  double ux=dx/n,uy=dy/n,mx=(a.point.x+b.point.x)/2.0,my=(a.point.y+b.point.y)/2.0;
+  double scale=b.metres/n,result=Double.NaN;
+  JSONArray points=line.optJSONArray("points");
+  if(points==null)return Double.NaN;
+  for(int i=1;i<points.length();i++){
+   JSONArray p=points.optJSONArray(i-1),q=points.optJSONArray(i);
+   if(p==null||q==null)continue;
+   double px=p.optDouble(0,Double.NaN)-mx,py=p.optDouble(1,Double.NaN)-my;
+   double qx=q.optDouble(0,Double.NaN)-mx,qy=q.optDouble(1,Double.NaN)-my;
+   if(!Double.isFinite(px)||!Double.isFinite(py)||!Double.isFinite(qx)||!Double.isFinite(qy))continue;
+   double u=px*ux+py*uy,v=qx*ux+qy*uy;
+   if(Math.abs(v-u)<1e-10){
+    if(Math.abs(u)*scale<.001)return Double.NaN;
+    continue;
+   }
+   if((u>0&&v>0)||(u<0&&v<0))continue;
+   double t=-u/(v-u);
+   double offset=((py+(qy-py)*t)*ux-(px+(qx-px)*t)*uy)*scale;
+   if(!Double.isFinite(offset)||Math.abs(offset)>width/2+1e-8)continue;
+   if(Double.isFinite(result)&&Math.abs(result-offset)>.001)return Double.NaN;
+   result=offset;
+  }
+  return result;
+ }
  void mergeMeasuredUtilityProfiles(RouteSketch route,int section,JSONObject row,double width,double depth)throws JSONException{
   JSONArray pipes=row.optJSONArray("pipes");
   if(pipes==null)pipes=new JSONArray();
@@ -1771,7 +1803,8 @@ public class MainActivity extends Activity {
     JSONObject pipe=pipes.optJSONObject(n);
     if(pipe!=null&&id.equals(pipe.optString("utilityId"))){linked=true;break;}
    }
-   if(!linked)pending.put(new JSONObject().put("utilityId",id).put("catalogKey",line.optString("catalogKey")).put("name",line.optString("name")).put("kind",line.optString("kind")));
+   double offset=measuredUtilityOffset(route,section,line,width);
+   if(!linked&&Double.isFinite(offset))pending.put(new JSONObject().put("utilityId",id).put("catalogKey",line.optString("catalogKey")).put("name",line.optString("name")).put("kind",line.optString("kind")).put("suggestedOffset",offset));
   }
   row.put("pendingArUtilities",pending);
  }
@@ -3003,7 +3036,9 @@ public class MainActivity extends Activity {
     if(id.isEmpty()||!seen.add(id))continue;
     boolean linked=false;
     for(PipeLayout.Pipe p:fullCross.profilePipes())if(id.equals(p.utilityId)){linked=true;break;}
-    if(!linked){candidates.add(line);labels.add(line.optString("name","Leitung"));}
+    double offset=measuredUtilityOffset(route,section,line,fullCross.profileWidth());
+    if(!linked){candidates.add(line);labels.add(line.optString("name","Leitung")+(Double.isFinite(offset)?" · im Querschnitt":" · Lage prüfen"));}
+
    }
    if(candidates.isEmpty()){notice("Keine weitere vermessene Leitung vorhanden.");return;}
    new android.app.AlertDialog.Builder(this).setTitle("Vorhandene Leitung zuordnen")
@@ -3024,6 +3059,8 @@ public class MainActivity extends Activity {
      EditText x=projectFormField(fields,"Achsoffset (m, links − / rechts +)");
      EditText y=projectFormField(fields,"Achshöhe über tiefster Sohle (m)");
      x.setInputType(12290);y.setInputType(8194);
+     double suggested=measuredUtilityOffset(route,section,line,fullCross.profileWidth());
+     if(Double.isFinite(suggested))x.setText(String.format(java.util.Locale.GERMANY,"%.3f",suggested));
      android.app.AlertDialog placement=new android.app.AlertDialog.Builder(this).setTitle("Leitung positionieren")
       .setView(fields).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
      placement.setOnShowListener(d->placement.getButton(-1).setOnClickListener(v->{
