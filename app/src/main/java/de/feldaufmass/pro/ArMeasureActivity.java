@@ -1664,7 +1664,12 @@ public final class ArMeasureActivity extends Activity {
                 double distance=displayed.spatialTo(hit);
                 if(distance<nearest){nearest=distance;alignmentPivot=point;}
             }
-            if(alignmentPivot==null)return;
+            if(alignmentPivot==null){
+                alignmentHeld=false;
+                alignmentRelease=false;
+                runOnUiThread(()->Toast.makeText(this,"Vorhandenen Trassenpunkt anvisieren und + erneut halten.",Toast.LENGTH_SHORT).show());
+                return;
+            }
             alignmentOrigin=hit;
             return;
         }
