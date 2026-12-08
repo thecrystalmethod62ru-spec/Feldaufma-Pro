@@ -461,6 +461,17 @@ public class MainActivity extends Activity {
    }));
    rectangle.show();CadPanels.styleAlert(rectangle);
   });
+  actionButtonSingle(form,"Fläche über Referenzpunkte ausrichten",()->{
+   try{
+    AreaMeasurement local=new AreaMeasurement();
+    for(EditText[] pair:pointFields)local.addPoint(Double.parseDouble(pair[0].getText().toString().trim().replace(',','.')),Double.parseDouble(pair[1].getText().toString().trim().replace(',','.')));
+    if(!local.isValidBoundary()){notice("Zuerst eine gültige Flächengrenze anlegen.");return;}
+    showAreaCoordinateRegistration(local,points->{
+     pointFields.clear();pointRows.removeAllViews();
+     for(AreaMeasurement.Point pt:points)addPointRow.accept(Double.toString(pt.x),Double.toString(pt.y));
+    });
+   }catch(Exception ex){notice("Bitte gültige Grenzpunkte eingeben.");}
+  });
   actionButtonSingle(form,"Grenzpunkte grafisch bearbeiten",()->{
    try{
     AreaMeasurement draft=new AreaMeasurement();
@@ -574,6 +585,38 @@ public class MainActivity extends Activity {
    }catch(Exception e){notice("Bitte gültige Angaben eingeben.");}
   }));
   dialog.show();
+ }
+ void showAreaCoordinateRegistration(AreaMeasurement local,java.util.function.Consumer<java.util.List<AreaMeasurement.Point>> apply){
+  LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(8),dp(16),dp(8));
+  body.addView(sheetText("Zwei identische Referenzpunkte im lokalen und im Projekt-Koordinatensystem eingeben. Alle Angaben in Metern, Y nach oben. Keine Maßstabsänderung.",14,false));
+  EditText[] fields=new EditText[8];
+  String[] hints={"Lokal A · X","Lokal A · Y","Projekt A · X","Projekt A · Y","Lokal B · X","Lokal B · Y","Projekt B · X","Projekt B · Y"};
+  for(int i=0;i<fields.length;i++){
+   EditText f=new EditText(this);f.setHint(hints[i]+" (m)");
+   f.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL|android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+   fields[i]=f;body.addView(f);
+  }
+  AreaMeasurement.Point a=local.getBoundary().get(0),b=local.getBoundary().get(1);
+  fields[0].setText(Double.toString(a.x));fields[1].setText(Double.toString(a.y));
+  fields[4].setText(Double.toString(b.x));fields[5].setText(Double.toString(b.y));
+  body.addView(sheetText("Maximale Abweichung der Referenzabstände: 5 cm. Möglichst weit auseinanderliegende Punkte verwenden.",12,false));
+  ScrollView scroll=new ScrollView(this);scroll.addView(body);
+  android.app.AlertDialog registration=new android.app.AlertDialog.Builder(this).setTitle("Fläche ausrichten").setView(scroll).setNegativeButton("Abbrechen",null).setPositiveButton("Prüfen",null).create();
+  registration.setOnShowListener(v->registration.getButton(-1).setOnClickListener(btn->{
+   try{
+    double[] n=new double[8];for(int i=0;i<n.length;i++)n[i]=Double.parseDouble(fields[i].getText().toString().trim().replace(',','.'));
+    ProjectCoordinateTransform t=ProjectCoordinateTransform.fromControls(n[0],n[1],n[4],n[5],n[2],n[3],n[6],n[7],.05);
+    AreaMeasurement mapped=new AreaMeasurement();
+    for(AreaMeasurement.Point p:local.getBoundary()){double[] xy=t.toProject(p.x,p.y);mapped.addPoint(xy[0],xy[1]);}
+    if(!mapped.isValidBoundary()||Math.abs(mapped.area()-local.area())>Math.max(.000001,local.area()*1e-8))throw new IllegalArgumentException("Flächengeometrie ungültig");
+    String info=String.format(java.util.Locale.GERMANY,"Referenzabstandsabweichung: %.1f cm\nFläche: %.2f m² → %.2f m²\n\nAlle Grenzpunkte werden in Projektkoordinaten verschoben und gedreht. Schichten und Aushubtiefe bleiben unverändert. Erst Speichern übernimmt die Änderung dauerhaft.",t.controlResidualMetres*100,local.area(),mapped.area());
+    android.app.AlertDialog confirm=new android.app.AlertDialog.Builder(this).setTitle("Ausrichtung übernehmen?").setMessage(info).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,k)->{
+     apply.accept(new java.util.ArrayList<>(mapped.getBoundary()));registration.dismiss();
+    }).create();
+    confirm.show();CadPanels.styleAlert(confirm);
+   }catch(Exception ex){notice("Referenzpunkte prüfen: "+(ex instanceof NumberFormatException?"Bitte alle Koordinaten eingeben.":ex.getMessage()));}
+  }));
+  registration.show();CadPanels.styleAlert(registration);
  }
  void editAreaBoundaryGraphic(AreaMeasurement draft,java.util.function.Consumer<java.util.List<AreaMeasurement.Point>> apply){
   LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(12),dp(8),dp(12),dp(8));body.setBackgroundColor(Color.BLACK);
