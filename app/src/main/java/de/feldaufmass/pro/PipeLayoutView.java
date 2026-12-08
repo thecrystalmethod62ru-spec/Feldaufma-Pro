@@ -130,6 +130,8 @@ public final class PipeLayoutView extends View {
     interface PendingPlacement { void place(PipeLayout.Pipe pipe,double offset,double bedding,boolean moved); }
     private PendingPlacement pendingPlacement;
     private List<PipeLayout.Pipe> pendingUtilities=new ArrayList<>();
+    private java.util.Set<String> pendingUnknownDiameters=new java.util.HashSet<>();
+    void setPendingUnknownDiameters(java.util.Set<String> ids){pendingUnknownDiameters=new java.util.HashSet<>(ids);invalidate();}
     private PipeLayout.Pipe pendingDrag;
     private double pendingOffset,pendingBedding;
     private float pendingStartX,pendingStartY,pendingScale;
@@ -387,7 +389,7 @@ public final class PipeLayoutView extends View {
     public void setLayoutData(List<PipeLayout.Pipe> pipes,double width,double depth){
         if(!Double.isFinite(width)||width<=0||!Double.isFinite(depth)||depth<=0)throw new IllegalArgumentException("Ungültige Grabenmaße");
         if(selectedPipe>=0&&(selectedPipe>=pipes.size()||selectedPipe>=this.pipes.size()||!java.util.Objects.equals(this.pipes.get(selectedPipe).utilityId,pipes.get(selectedPipe).utilityId)||!this.pipes.get(selectedPipe).name.equals(pipes.get(selectedPipe).name)))selectedPipe=-1;
-        this.pipes=new ArrayList<>(pipes);pendingUtilities.clear();pendingDrag=null;this.width=width;this.depth=depth;steppedProfile=null;fillLayers.clear();soleFillLayers.clear();invalidate();
+        this.pipes=new ArrayList<>(pipes);pendingUtilities.clear();pendingUnknownDiameters.clear();pendingDrag=null;this.width=width;this.depth=depth;steppedProfile=null;fillLayers.clear();soleFillLayers.clear();invalidate();
     }
     /** Material names reflect the layers of this cross-section, not project defaults. */
     private String legendSurface="";
@@ -735,7 +737,7 @@ public final class PipeLayoutView extends View {
             p.setColor(0xffffc45c);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.5f,density));
             p.setPathEffect(new android.graphics.DashPathEffect(new float[]{4*density,3*density},0));
             c.drawCircle(x,y,r,p);p.setPathEffect(null);p.setStyle(Paint.Style.FILL);
-            String label=(isCable(pipe)?"Kabel":"Rohr")+" · Lage prüfen";
+            String label=(isCable(pipe)?"Kabel":"Rohr")+(pendingUnknownDiameters.contains(pipe.utilityId)?" · Ø / Lage prüfen":" · Lage prüfen");
             annotations.drawLabel(c,label,x-p.measureText(label)/2,y-r-5*density,0xffffc45c);
         }
         // Dimension the selected pipe while dragging, or the only pipe in the section.
