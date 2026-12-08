@@ -6773,6 +6773,7 @@ public class MainActivity extends Activity {
   overviewAction(tools,"Bluetooth-Messgerät (Test)","ruler",()->testBleMeasure());
   overviewAction(tools,"Flächenaufmaß","layers",()->showAreaMeasurements());
   overviewAction(tools,"AR-Aufmaß (Beta)","ruler",()->startActivityForResult(new android.content.Intent(this,ArMeasureActivity.class).putExtra("ar_project_id",activeProject),7419));
+  overviewAction(tools,"OpenCV Test (Experiment)","ruler",()->startActivity(new android.content.Intent(this,LocalReferenceTestActivity.class)));
   overviewAction(tools,"Tiefbau – Maßstäbliche Vorschau","ruler",()->showMetricRoute());
  }
  LinearLayout page(){LinearLayout p=new LinearLayout(this);p.setOrientation(1);p.setBackgroundColor(Color.BLACK);p.setPadding(dp(12),dp(8),dp(12),dp(8));return p;}
