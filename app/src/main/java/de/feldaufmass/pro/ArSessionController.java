@@ -538,20 +538,48 @@ final class ArSessionController implements AutoCloseable {
     }
     // Explicit isolated probe: no project anchor, no measurement modification.
     boolean cloudOperationPending(){return cloudHostFuture!=null||cloudResolveFuture!=null;}
-    boolean hostCloudProbe(){
+    private final java.util.List<float[]> probeViewDirections=new java.util.ArrayList<>();
+    boolean prepareCloudProbe(){
         cloudHostDiagnostic="";
         if(cloudOperationPending()||session==null||!resumed||latestTrackingCameraPose==null){cloudHostDiagnostic="Cloud oder Tracking nicht bereit";return false;}
         try{
-            Session.FeatureMapQuality quality=session.estimateFeatureMapQualityForHosting(latestTrackingCameraPose);
-            cloudHostDiagnostic="Test-Scanqualität: "+quality;
-            // Deliberately allow an explicit diagnostic attempt even at INSUFFICIENT.
-            // Production hosting continues to require sufficient quality.
-            final Anchor anchor=session.createAnchor(latestTrackingCameraPose.compose(Pose.makeTranslation(0,0,-1f)));
-            cloudHostingAnchor=anchor;
-            ++cloudHostGeneration;
-            cloudHostFuture=session.hostCloudAnchorAsync(anchor,365,null);
+            // Keep the same target throughout the scan and host that exact anchor.
+            cloudHostingAnchor=session.createAnchor(latestTrackingCameraPose.compose(Pose.makeTranslation(0,0,-1f)));
+            probeViewDirections.clear();
+            cloudHostDiagnostic="Testpunkt gesetzt · denselben Bereich aus mehreren Blickwinkeln scannen";
             return true;
-        }catch(RuntimeException e){cancelCloudHost();cloudHostDiagnostic="Cloud-Test: "+e.getClass().getSimpleName()+" · "+e.getMessage();return false;}
+        }catch(RuntimeException e){cancelCloudHost();cloudHostDiagnostic="Cloud-Test: "+e.getClass().getSimpleName();return false;}
+    }
+    boolean scanCloudProbe(){
+        if(cloudHostingAnchor==null||cloudHostingAnchor.getTrackingState()!=TrackingState.TRACKING||latestTrackingCameraPose==null){
+            cloudHostDiagnostic="Testpunkt: Tracking abwarten";return false;
+        }
+        Pose target=cloudHostingAnchor.getPose(),camera=latestTrackingCameraPose;
+        float[] local=camera.inverse().transformPoint(target.getTranslation());
+        double distance=Math.sqrt(local[0]*local[0]+local[1]*local[1]+local[2]*local[2]);
+        if(distance<0.35||distance>3||-local[2]/distance<Math.cos(Math.toRadians(35))){
+            cloudHostDiagnostic="Testpunkt erneut anvisieren · Abstand 0,35–3 m";return false;
+        }
+        Session.FeatureMapQuality quality=session.estimateFeatureMapQualityForHosting(camera);
+        if(quality!=Session.FeatureMapQuality.INSUFFICIENT){
+            float[] direction={(float)((camera.tx()-target.tx())/distance),(float)((camera.ty()-target.ty())/distance),(float)((camera.tz()-target.tz())/distance)};
+            boolean distinct=true;
+            for(float[] old:probeViewDirections){
+                double dot=old[0]*direction[0]+old[1]*direction[1]+old[2]*direction[2];
+                if(dot>Math.cos(Math.toRadians(15))){distinct=false;break;}
+            }
+            if(distinct&&probeViewDirections.size()<3)probeViewDirections.add(direction);
+        }
+        cloudHostDiagnostic="Scan: "+quality+" · Blickwinkel "+probeViewDirections.size()+"/3 · seitlich um den Testpunkt bewegen";
+        return probeViewDirections.size()>=3&&quality!=Session.FeatureMapQuality.INSUFFICIENT;
+    }
+    boolean hostCloudProbe(){
+        if(cloudHostingAnchor==null||cloudHostingAnchor.getTrackingState()!=TrackingState.TRACKING||cloudOperationPending())return false;
+        try{
+            ++cloudHostGeneration;
+            cloudHostFuture=session.hostCloudAnchorAsync(cloudHostingAnchor,365,null);
+            return true;
+        }catch(RuntimeException e){cancelCloudHost();cloudHostDiagnostic="Cloud-Test: "+e.getClass().getSimpleName();return false;}
     }
     boolean resolveCloudProbe(String id){
         cloudHostDiagnostic="";

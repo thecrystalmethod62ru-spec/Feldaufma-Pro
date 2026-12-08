@@ -1279,14 +1279,14 @@ public final class ArMeasureActivity extends Activity {
     }
     @Override public void onBackPressed(){requestArExit();}
     private volatile boolean cloudProbePending;
-    private boolean cloudProbeHost;
+    private boolean cloudProbeHost,cloudProbeScanning;
     private long cloudProbeStarted,cloudProbeDeadline,nextCloudProbePoll;
     private volatile String cloudProbeResult="Noch kein Cloud-Test";
     private android.content.SharedPreferences cloudProbeSettings(){return getSharedPreferences("arCloudProbe",MODE_PRIVATE);}
     private void cloudProbeMenu(){
         if(!active)return;
         new android.app.AlertDialog.Builder(this).setTitle("Cloud-Diagnose")
-            .setMessage(cloudProbeResult+"\n\nDer Test sendet Umgebungsmerkmale an Google ARCore. Er verändert keine Trasse und speichert nur eine separate Testreferenz.")
+            .setMessage(cloudProbeResult+"\n\nTest sichern: zuerst eine strukturierte, feste Stelle anvisieren. Dann langsam seitlich bewegen und denselben Bereich im Bild halten. Der Test sendet Umgebungsmerkmale an Google ARCore und verändert keine Trasse.")
             .setNegativeButton("Schließen",null)
             .setNeutralButton("Test wiederfinden",(d,w)->startCloudProbe(false))
             .setPositiveButton("Test sichern",(d,w)->startCloudProbe(true)).show();
@@ -1300,11 +1300,11 @@ public final class ArMeasureActivity extends Activity {
             long now=android.os.SystemClock.elapsedRealtime();
             refreshCloudNetwork(now);
             if(!cloudNetworkAvailable){showCloudProbeResult("Kein Internet");return;}
-            boolean started=host?controller.hostCloudProbe():controller.resolveCloudProbe(id);
+            boolean started=host?controller.prepareCloudProbe():controller.resolveCloudProbe(id);
             if(!started){showCloudProbeResult(controller.cloudHostDiagnostic());return;}
-            cloudProbePending=true;cloudProbeHost=host;cloudProbeStarted=now;nextCloudProbePoll=now;
-            cloudProbeDeadline=now+(host?120000L:180000L);
-            cloudProbeResult=host?controller.cloudHostDiagnostic()+" · Hosting läuft":"Resolve läuft";
+            cloudProbePending=true;cloudProbeHost=host;cloudProbeScanning=host;cloudProbeStarted=now;nextCloudProbePoll=now;
+            cloudProbeDeadline=now+(host?60000L:180000L);
+            cloudProbeResult=host?controller.cloudHostDiagnostic():"Resolve läuft";
         });
     }
     private void updateCloudProbe(long now){
@@ -1312,6 +1312,21 @@ public final class ArMeasureActivity extends Activity {
         nextCloudProbePoll=now+1000L;
         String operation=cloudProbeHost?"Hosting":"Resolve";
         try{
+            if(cloudProbeScanning){
+                boolean ready=controller.scanCloudProbe();
+                cloudProbeResult=controller.cloudHostDiagnostic();
+                if(ready){
+                    if(!controller.hostCloudProbe()){
+                        controller.cancelCloudProbe();cloudProbePending=false;cloudProbeScanning=false;
+                        showCloudProbeResult(controller.cloudHostDiagnostic());return;
+                    }
+                    cloudProbeScanning=false;cloudProbeStarted=now;cloudProbeDeadline=now+120000L;cloudProbeResult="Hosting läuft";
+                }else if(now>=cloudProbeDeadline){
+                    controller.cancelCloudProbe();cloudProbePending=false;cloudProbeScanning=false;
+                    showCloudProbeResult("Scan nicht ausreichend · "+cloudProbeResult+" · bisherige Test-ID bleibt erhalten");
+                }
+                return;
+            }
             ArSessionController.CloudProbeOutcome outcome=controller.pollCloudProbe(cloudProbeHost);
             if(outcome!=null){
                 cloudProbePending=false;
@@ -3967,7 +3982,7 @@ public final class ArMeasureActivity extends Activity {
         // A pending registration dialog belongs to the previous foreground generation.
         if(draftBlocked)registrationMessage="Trasse gespeichert – Trasse wiederfinden antippen";
         if(draftBlocked&&savedForRegistration!=null)registrationMessage="Trasse gespeichert – Trasse wiederfinden antippen";
-        cloudSavePending=false;nextCloudHostAttempt=0;cloudProbePending=false;
+        cloudSavePending=false;nextCloudHostAttempt=0;cloudProbePending=false;cloudProbeScanning=false;
         pendingFitting=null;areaCapture=false;
         // Permit the recovery chooser to reopen if a previous dialog was interrupted.
         recoveryPlanShown=false;
