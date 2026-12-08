@@ -83,21 +83,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     private boolean canSaveRouteOnly(){return anchorToMapOrigin!=null&&anchorToMapRotation!=null&&draftAnchorPose!=null&&anchorLocalDraft.size()>=controlProject.size()&&anchorLocalDraft.size()==controlDraft.size();}
     private java.util.ArrayList<float[]> buildRouteInMap() {
         if(!canSaveRouteOnly())throw new IllegalStateException("Ungültiger Trassenentwurf");
-        java.util.ArrayList<float[]> saved=new java.util.ArrayList<>();
-        // Keep previously journaled points exact; transform only the newly added suffix.
-        java.util.List<float[]> prefix=pendingRoute!=null&&pendingRoute.size()>=controlProject.size()&&pendingRoute.size()<=anchorLocalDraft.size()?pendingRoute:controlProject;
-        for(float[] p:prefix)saved.add(p.clone());
-        if(anchorLocalDraft.size()!=controlDraft.size())throw new IllegalStateException("Ungültige lokale Trasse");
-        for(int i=prefix.size();i<anchorLocalDraft.size();i++){
-            float[] p=anchorLocalDraft.get(i),q=new float[3];
-            for(int j=0;j<3;j++){
-                double value=anchorToMapOrigin[j];
-                for(int k=0;k<3;k++)value+=anchorToMapRotation[j*3+k]*p[k];
-                q[j]=(float)value;
-            }
-            saved.add(q);
-        }
-        return saved;
+        return LocalReferenceRouteMath.append(controlProject,pendingRoute,anchorLocalDraft,anchorToMapOrigin,anchorToMapRotation);
     }
     private void checkpointRoute() throws Exception {
         java.util.ArrayList<float[]> points=buildRouteInMap();
@@ -491,19 +477,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                     double angle=Math.acos(Math.max(-1,Math.min(1,(trace-1)/2)));
                     recoveryMaxShift=Double.NaN;
                     if(previousOffset!=null && previousRotation!=null){
-                        // The same angular error can shift a distant endpoint much more than the pivot.
-                        double maxShiftSquared=0;
-                        for(int k=-1;k<routeToRecover.size();k++){
-                            float[] point=k<0?pivot:routeToRecover.get(k);
-                            double distanceSquared=0;
-                            for(int j=0;j<3;j++){
-                                double delta=p[j]-previousOffset[j];
-                                for(int i=0;i<3;i++)delta+=(alignment[j*3+i]-previousRotation[j*3+i])*((double)point[i]-pivot[i]);
-                                distanceSquared+=delta*delta;
-                            }
-                            maxShiftSquared=Math.max(maxShiftSquared,distanceSquared);
-                        }
-                        recoveryMaxShift=Math.sqrt(maxShiftSquared);
+                        recoveryMaxShift=LocalReferenceRouteMath.maxShift(routeToRecover,pivot,previousOffset,previousRotation,p,alignment);
                     }
                     if(Double.isFinite(recoveryMaxShift)&&angle<=Math.toRadians(3)&&recoveryMaxShift<=0.05) stableFrames++;
                     else stableFrames=1;

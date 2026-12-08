@@ -1,0 +1,48 @@
+package de.feldaufmass.pro;
+
+import org.junit.Test;
+import java.util.*;
+import static org.junit.Assert.*;
+
+public class LocalReferenceRouteMathTest {
+    private static final double[] I={1,0,0,0,1,0,0,0,1}, ZERO={0,0,0};
+    private static float[] p(float x,float y,float z){return new float[]{x,y,z};}
+    @Test public void appendKeepsSavedAndJournalCoordinatesExact(){
+        List<float[]> saved=Arrays.asList(p(1,2,3));
+        List<float[]> journal=Arrays.asList(p(1,2,3),p(4,5,6));
+        List<float[]> local=Arrays.asList(p(100,100,100),p(200,200,200),p(2,3,4));
+        double[] r={0,0,-1,0,1,0,1,0,0};
+        ArrayList<float[]> out=LocalReferenceRouteMath.append(saved,journal,local,new double[]{10,20,30},r);
+        assertArrayEquals(saved.get(0),out.get(0),0f);
+        assertArrayEquals(journal.get(1),out.get(1),0f);
+        assertArrayEquals(p(6,23,32),out.get(2),0f);
+        out.get(0)[0]=99;
+        assertEquals(1,saved.get(0)[0],0f);
+    }
+    @Test public void noJournalUsesSavedPrefix(){
+        List<float[]> saved=Arrays.asList(p(1,2,3));
+        List<float[]> local=Arrays.asList(p(100,100,100),p(2,3,4));
+        List<float[]> out=LocalReferenceRouteMath.append(saved,null,local,ZERO,I);
+        assertArrayEquals(p(1,2,3),out.get(0),0f);
+        assertArrayEquals(p(2,3,4),out.get(1),0f);
+    }
+    @Test(expected=IllegalArgumentException.class) public void conflictingJournalRejected(){
+        LocalReferenceRouteMath.append(Arrays.asList(p(1,0,0)),Arrays.asList(p(2,0,0)),Arrays.asList(p(0,0,0)),ZERO,I);
+    }
+    @Test(expected=IllegalArgumentException.class) public void nonFiniteNewPointRejected(){
+        LocalReferenceRouteMath.append(Collections.emptyList(),null,Arrays.asList(p(Float.NaN,0,0)),ZERO,I);
+    }
+    @Test public void longRouteRejectsAngularDriftAtEndpoint(){
+        double a=Math.toRadians(1),c=Math.cos(a),s=Math.sin(a);
+        double[] r={c,0,s,0,1,0,-s,0,c};
+        float[] pivot=p(10,0,20);
+        double shift=LocalReferenceRouteMath.maxShift(Arrays.asList(pivot,p(60,0,20)),pivot,ZERO,I,ZERO,r);
+        assertEquals(100*Math.sin(a/2),shift,1e-8);
+        assertTrue(shift>.05);
+    }
+    @Test public void translationAndUnchangedAlignment(){
+        List<float[]> route=Arrays.asList(p(10,2,3),p(20,3,4));
+        assertEquals(0,LocalReferenceRouteMath.maxShift(route,route.get(0),ZERO,I,ZERO,I),0);
+        assertEquals(.03,LocalReferenceRouteMath.maxShift(route,route.get(0),ZERO,I,new double[]{0,.03,0},I),1e-9);
+    }
+}
