@@ -63,15 +63,24 @@ final class LocalReferenceExperiment {
             Calib3d.projectPoints(world,r,t,intrinsics,distortion,projected);
             Point[] predicted=projected.toArray();
             double sum=0;
+            double minX=Double.POSITIVE_INFINITY,minY=Double.POSITIVE_INFINITY;
+            double maxX=Double.NEGATIVE_INFINITY,maxY=Double.NEGATIVE_INFINITY;
             for(int i=0;i<inliers.rows();i++) {
                 int k=(int)inliers.get(i,0)[0];
-                double dx=predicted[k].x-uv.get(k).x,dy=predicted[k].y-uv.get(k).y;
+                Point observed=uv.get(k);
+                minX=Math.min(minX,observed.x); maxX=Math.max(maxX,observed.x);
+                minY=Math.min(minY,observed.y); maxY=Math.max(maxY,observed.y);
+                double dx=predicted[k].x-observed.x,dy=predicted[k].y-observed.y;
                 sum+=dx*dx+dy*dy;
             }
+            // Reject tightly clustered matches: a low pixel error alone is not reliable.
+            double fx=intrinsics.get(0,0)[0],fy=intrinsics.get(1,1)[0];
+            if(!(fx>0 && fy>0) || maxX-minX<0.08*fx || maxY-minY<0.08*fy) return null;
             double rms=Math.sqrt(sum/inliers.rows());
             if(!Double.isFinite(rms)||rms>3) return null;
             double[] rv=new double[3],tv=new double[3];
             r.get(0,0,rv);t.get(0,0,tv);
+            for(int i=0;i<3;i++) if(!Double.isFinite(rv[i])||!Double.isFinite(tv[i])) return null;
             return new Result(rv,tv,inliers.rows(),rms);
         } finally {
             for(MatOfDMatch pair:pairs) pair.release();
