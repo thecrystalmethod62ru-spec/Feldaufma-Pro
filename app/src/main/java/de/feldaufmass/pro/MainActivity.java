@@ -9805,8 +9805,18 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
          if(!java.util.Objects.equals(project,activeProject)||!before.equals(new RouteSketch(this,routeData()).encode())){notice("Projekt oder Trasse wurde geändert.");return;}
          if(oldCount!=coords.length/3){notice("Punktanzahl unterschiedlich. Keine Übernahme.");return;}
          RouteSketch updated=new RouteSketch(this,before);
+         // Bind the confirmed P1-to-P1 correspondence to existing vertex IDs.
+         // Never append comparison vertices to the persisted route.
+         java.util.HashMap<String,RouteSketch.Vertex> targetsById=new java.util.HashMap<>();
+         for(RouteSketch.Vertex target:updated.vertices){
+          if(target.id==null||target.id.trim().isEmpty()||targetsById.put(target.id,target)!=null){
+           notice("Punkt-ID fehlt oder ist doppelt. Keine Übernahme.");return;
+          }
+         }
          for(int k=1;k<oldCount;k++){
-          RouteSketch.Vertex target=updated.vertices.get(k),source=merged.vertices.get(oldCount+k-1);
+          String targetId=merged.vertices.get(k).id;
+          RouteSketch.Vertex target=targetsById.get(targetId),source=merged.vertices.get(oldCount+k-1);
+          if(target==null){notice("Punktzuordnung ungültig. Keine Übernahme.");return;}
           target.point.set(source.point.x,source.point.y);
          }
          int matchedObjects=0;
