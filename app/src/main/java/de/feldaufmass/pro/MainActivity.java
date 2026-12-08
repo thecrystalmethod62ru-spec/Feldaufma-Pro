@@ -1792,13 +1792,12 @@ public class MainActivity extends Activity {
  static PipeLayout.Pipe pendingMeasuredUtility(JSONObject line,double offset,SteppedTrenchGeometry geometry,java.util.List<PipeLayout.Pipe> occupied){
   String id=line.optString("id",""),key=line.optString("catalogKey",""),name=line.optString("name","Leitung");
   if(id.isEmpty()||!Double.isFinite(offset)||geometry==null)return null;
-  double diameter=Double.NaN,wall=0;
-  if("Rohr".equals(line.optString("kind"))){
-   for(PipeCatalog.Entry entry:PipeCatalog.entries())if(key.equals(entry.key())){diameter=entry.diameterMetres();wall=entry.wallMetres();break;}
-  }else{
-   for(CableCatalog.Entry entry:CableCatalog.entries())if(key.equals(entry.key())&&entry.hasCatalogDiameter()){diameter=entry.outerDiameterMm/1000.0;break;}
-  }
-  if(!Double.isFinite(diameter)||diameter<=0)return null;
+  double[] dimensions=measuredUtilityDimensions(line);
+  double diameter=dimensions[0],wall=dimensions[1];
+  // A small visual marker is not a measured diameter. Confirmation requires
+  // a real catalogue or manufacturer diameter before a profile entry is saved.
+  boolean diameterKnown=Double.isFinite(diameter)&&diameter>0;
+  if(!diameterKnown){diameter=.02;wall=0;}
   PipeLayout.Pipe fallback=null;
   for(int i=0;i<geometry.soles.size();i++){
    SteppedTrenchGeometry.Sole sole=geometry.soles.get(i);
@@ -1818,6 +1817,17 @@ public class MainActivity extends Activity {
    }
   }
   return fallback;
+ }
+ static double[] measuredUtilityDimensions(JSONObject line){
+  String key=line.optString("catalogKey","");
+  if("Rohr".equals(line.optString("kind"))){
+   for(PipeCatalog.Entry entry:PipeCatalog.entries())if(key.equals(entry.key()))return new double[]{entry.diameterMetres(),entry.wallMetres()};
+  }else{
+   for(CableCatalog.Entry entry:CableCatalog.entries())if(key.equals(entry.key())&&entry.hasCatalogDiameter())return new double[]{entry.outerDiameterMm/1000.0,0};
+  }
+  double diameter=line.optDouble("diameter",Double.NaN),wall=line.optDouble("wall",0);
+  if(!Double.isFinite(diameter)||diameter<=0||!Double.isFinite(wall)||wall<0||wall>=diameter/2)return new double[]{Double.NaN,0};
+  return new double[]{diameter,wall};
  }
  void mergeMeasuredUtilityProfiles(RouteSketch route,int section,JSONObject row,double width,double depth)throws JSONException{
   JSONArray pipes=row.optJSONArray("pipes");
@@ -2742,6 +2752,7 @@ public class MainActivity extends Activity {
   final java.util.concurrent.atomic.AtomicReference<java.util.function.Consumer<SteppedTrenchGeometry>> steppedEditor=new java.util.concurrent.atomic.AtomicReference<>();
   Runnable refreshPendingUtilityTitle=()->{
    java.util.List<PipeLayout.Pipe> pendingPreview=new java.util.ArrayList<>();
+   java.util.Set<String> unknownDiameters=new java.util.HashSet<>();
    int section=selectedSection[0],count=0;
    if(section>=0){
     java.util.Set<String> assigned=new java.util.HashSet<>(),pending=new java.util.HashSet<>();
@@ -2756,12 +2767,16 @@ public class MainActivity extends Activity {
      double offset=measuredUtilityOffset(route,section+1,line,fullCross.profileWidth());
      if(!id.isEmpty()&&!assigned.contains(id)&&Double.isFinite(offset)&&pending.add(id)){
       PipeLayout.Pipe preview=pendingMeasuredUtility(line,offset,geometry,occupied);
-      if(preview!=null){pendingPreview.add(preview);occupied.add(preview);}
+      if(preview!=null){
+       pendingPreview.add(preview);occupied.add(preview);
+       if(!Double.isFinite(measuredUtilityDimensions(line)[0]))unknownDiameters.add(id);
+      }
      }
     }
     count=pending.size();
    }
    fullCross.setPendingUtilities(pendingPreview);
+   fullCross.setPendingUnknownDiameters(unknownDiameters);
    String profileHeading=section<0?"Querschnitt · Planungsprofil":"Regelprofil · "+sectionPosition.getText();
    profilePageTitle.setText(profileHeading+(count>0?" · "+count+" Leitung(en) offen ▾":""));
    profilePageTitle.setTextColor(count>0?0xff28d5c7:android.graphics.Color.WHITE);
@@ -3162,22 +3177,23 @@ public class MainActivity extends Activity {
    final int section=selectedSection[0];
    final double[] range=editableProfileRange(route,section);
    if(section<0||range==null)return;
-   Runnable confirm=()->{
+   java.util.function.DoubleConsumer confirm=diameter->{
     try{
      if(section!=selectedSection[0]||!java.util.Arrays.equals(range,editableProfileRange(route,section)))throw new IllegalStateException("Abschnitt erneut auswählen.");
-     double height=bedding+pipe.diameter/2;
-     if(!Double.isFinite(offset)||!Double.isFinite(bedding)||bedding<0||!fullCross.containsProfileCircle(offset,height,pipe.diameter/2))throw new IllegalArgumentException("Leitung muss im Profil liegen.");
+     double height=bedding+diameter/2;
+     if(!Double.isFinite(diameter)||diameter<=0)throw new IllegalArgumentException("Außendurchmesser fehlt.");
+     if(!Double.isFinite(offset)||!Double.isFinite(bedding)||bedding<0||!fullCross.containsProfileCircle(offset,height,diameter/2))throw new IllegalArgumentException("Leitung muss im Profil liegen.");
      java.util.List<PipeLayout.Pipe> next=fullCross.profilePipes();
      String soleId=null;
      SteppedTrenchGeometry g=fullCross.steppedProfile();
      if(g!=null){
       for(int j=0;j<g.soles.size();j++){
        SteppedTrenchGeometry.Sole sole=g.soles.get(j);double left=g.soleStart(j)-g.bottomWidth()/2;
-       if(offset-pipe.diameter/2>=left-1e-8&&offset+pipe.diameter/2<=left+sole.width+1e-8&&bedding>=g.maxDepth()-sole.depth-1e-8){soleId=sole.id;break;}
+       if(offset-diameter/2>=left-1e-8&&offset+diameter/2<=left+sole.width+1e-8&&bedding>=g.maxDepth()-sole.depth-1e-8){soleId=sole.id;break;}
       }
       if(soleId==null)throw new IllegalArgumentException("Leitung muss innerhalb einer Grabensohle liegen.");
      }
-     PipeLayout.Pipe placed=new PipeLayout.Pipe(pipe.name,offset,pipe.diameter,pipe.wall,bedding,pipe.minGap,pipe.minCover,false,soleId,pipe.utilityId,pipe.catalogKey);
+     PipeLayout.Pipe placed=new PipeLayout.Pipe(pipe.name,offset,diameter,pipe.wall,bedding,pipe.minGap,pipe.minCover,false,soleId,pipe.utilityId,pipe.catalogKey);
      for(PipeLayout.Pipe p:next){
       if(pipe.utilityId.equals(p.utilityId))throw new IllegalArgumentException("Leitung bereits vorhanden.");
       if(PipeLayout.pairClearance(p,placed)< -1e-9)throw new IllegalArgumentException("Leitung überschneidet eine vorhandene Leitung.");
@@ -3186,10 +3202,25 @@ public class MainActivity extends Activity {
      refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();
     }catch(Exception ex){notice("Leitung: "+ex.getMessage());refreshFullProfile.run();}
    };
-   if(moved)confirm.run();
+   boolean unknown=true;
+   for(int j=0;j<route.arUtilitySketch.length();j++){
+    JSONObject line=route.arUtilitySketch.optJSONObject(j);
+    if(line!=null&&pipe.utilityId.equals(line.optString("id"))){unknown=!Double.isFinite(measuredUtilityDimensions(line)[0]);break;}
+   }
+   if(unknown){
+    EditText diameterInput=new EditText(this);diameterInput.setInputType(8194);diameterInput.setHint("Außendurchmesser (mm)");
+    android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle(pipe.name)
+     .setMessage("Kein Außendurchmesser im Katalog vorhanden. Bitte Herstellermaß bestätigen; der gelbe Marker ist nur eine Vorschau.")
+     .setView(diameterInput).setNegativeButton("Abbrechen",null).setPositiveButton("Lage übernehmen",null).create();
+    dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
+     try{double mm=Double.parseDouble(diameterInput.getText().toString().trim().replace(',','.'));if(!Double.isFinite(mm)||mm<=0)throw new IllegalArgumentException();dialog.dismiss();confirm.accept(mm/1000);}
+     catch(Exception ex){diameterInput.setError("Gültigen Außendurchmesser eingeben");}
+    }));
+    dialog.show();
+   }else if(moved)confirm.accept(pipe.diameter);
    else new android.app.AlertDialog.Builder(this).setTitle(pipe.name)
     .setMessage(String.format(java.util.Locale.GERMANY,"Vorgeschlagene Lage: Achsoffset %.3f m · Höhe über tiefster Sohle %.3f m. Die Tiefe ist nicht vermessen. Durch Ziehen kann die Lage frei angepasst werden.",offset,bedding+pipe.diameter/2))
-    .setNegativeButton("Abbrechen",null).setPositiveButton("Lage übernehmen",(d,w)->confirm.run()).show();
+    .setNegativeButton("Abbrechen",null).setPositiveButton("Lage übernehmen",(d,w)->confirm.accept(pipe.diameter)).show();
   });
   profilePageTitle.setOnClickListener(v->placeMeasuredUtility.run());
   profilePageTitle.setClickable(false);
