@@ -9742,7 +9742,16 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
       int initialAngle=(int)Math.round(Math.toDegrees(rotation)%360);
       if(initialAngle>180)initialAngle-=360;if(initialAngle< -180)initialAngle+=360;
       rotationBar.setProgress(initialAngle+180);previewForm.addView(rotationBar);
-      angleLabel.setText("Drehwinkel: "+initialAngle+"°");
+      final java.util.function.IntFunction<String> alignmentLabel=degrees->{
+       String label="Drehwinkel: "+degrees+"°";
+       if(comparison&&oldCount>=2&&coords.length>=6){
+        android.graphics.PointF expected=merged.vertices.get(1).point;
+        double[] actual=new ArRouteAlignment(coords[0],coords[2],anchor.point.x,anchor.point.y,arScale,metric,Math.toRadians(degrees)).mapUnbounded(coords[3],coords[5]);
+        label+=String.format(java.util.Locale.GERMANY," · P2-Abweichung: %.1f cm",Math.hypot(actual[0]-expected.x,actual[1]-expected.y)*metric*100);
+       }
+       return label;
+      };
+      angleLabel.setText(alignmentLabel.apply(initialAngle));
       final boolean[] valid={true};
       final android.app.AlertDialog[] confirmation={null};
       rotationBar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
@@ -9768,7 +9777,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
           object.point.set((float)p[0],(float)p[1]);
           try{object.arFitting.put("originalSketchX",p[0]).put("originalSketchY",p[1]);}catch(org.json.JSONException ex){throw new IllegalArgumentException(ex);}
          }
-         valid[0]=true;angleLabel.setText("Drehwinkel: "+degrees+"°");preview.invalidate();
+         valid[0]=true;angleLabel.setText(alignmentLabel.apply(degrees));preview.invalidate();
         }catch(IllegalArgumentException ex){valid[0]=false;angleLabel.setText("Drehwinkel: "+degrees+"° – außerhalb der Zeichenfläche");}
         if(confirmation[0]!=null)confirmation[0].getButton(-1).setEnabled(valid[0]);
        }
