@@ -60,6 +60,17 @@ final class LocalReferenceExperiment {
                 goodWorld.fromList(goodXyz); goodPixels.fromList(goodUv);
                 if(!Calib3d.solvePnP(goodWorld,goodPixels,intrinsics,distortion,r,t,true,Calib3d.SOLVEPNP_ITERATIVE)) return null;
             } finally { goodWorld.release(); goodPixels.release(); }
+            Mat rotation=new Mat();
+            try {
+                Calib3d.Rodrigues(r,rotation);
+                double[] axis=new double[3]; rotation.get(2,0,axis);
+                double tz=t.get(2,0)[0];
+                for(int i=0;i<inliers.rows();i++) {
+                    Point3 p=xyz.get((int)inliers.get(i,0)[0]);
+                    double depth=axis[0]*p.x+axis[1]*p.y+axis[2]*p.z+tz;
+                    if(!Double.isFinite(depth)||depth<=0.05) return null;
+                }
+            } finally { rotation.release(); }
             Calib3d.projectPoints(world,r,t,intrinsics,distortion,projected);
             Point[] predicted=projected.toArray();
             double sum=0;
