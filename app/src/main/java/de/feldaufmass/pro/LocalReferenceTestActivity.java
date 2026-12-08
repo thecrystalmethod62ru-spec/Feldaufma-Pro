@@ -150,7 +150,18 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 return;
             }
             if(recovery==null)recovery=new LocalReferenceRecovery(this);
-            if(action==1){resetRecovery();report("Referenz gespeichert: "+recovery.save(frame)+" Merkmale");}
+            if(action==1){
+                long now=android.os.SystemClock.elapsedRealtime();
+                if(now-lastRecoveryAttempt<350){command.compareAndSet(0,1);return;}
+                lastRecoveryAttempt=now;
+                try{report("Referenz gespeichert: "+recovery.save(frame)+" Merkmale");resetRecovery();}
+                catch(IllegalStateException e){
+                    if(e.getMessage()!=null && e.getMessage().startsWith("Zu wenige Referenzmerkmale") && android.os.SystemClock.elapsedRealtime()<commandDeadline){
+                        report("Kamera langsam seitlich bewegen · "+e.getMessage());
+                        command.compareAndSet(0,1);
+                    }else throw e;
+                }
+            }
             else{
                 long now=android.os.SystemClock.elapsedRealtime();
                 if(frame.getTimestamp()==lastRecoveryFrame || now-lastRecoveryAttempt<250){command.compareAndSet(0,2);return;}
