@@ -214,8 +214,9 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
             if(android.os.SystemClock.elapsedRealtime()>commandDeadline){
                 resetRecovery();
                 if(action==1&&recovery!=null&&recovery.views()>=3){int n=recovery.finishCapture(controlDraft);saveControls();report("Referenz gespeichert: "+n+" Merkmale · "+controlProject.size()+" Punkte");return;}
+                String reason=action==1&&recovery!=null?" · "+recovery.views()+"/3 Blickwinkel · "+recovery.captureDiagnostic():"";
                 if(recovery!=null)recovery.cancelCapture();
-                report("Zeitlimit erreicht – bitte erneut versuchen");
+                report("Zeitlimit erreicht"+reason+" – erneut versuchen");
                 return;
             }
             if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING){
@@ -281,7 +282,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 if(recovery.views()>=8){
                     int n=recovery.finishCapture(controlDraft);saveControls();report("Referenz gespeichert: "+n+" Merkmale · 8 Blickwinkel · "+controlProject.size()+" Punkte");resetRecovery();
                 }else{
-                    report("Referenz scannen: "+recovery.views()+"/8 · "+recovery.landmarks()+" Merkmale · langsam seitlich bewegen");
+                    report("Referenz scannen: "+recovery.views()+"/8 · "+recovery.landmarks()+" Merkmale\n"+recovery.captureDiagnostic());
                     command.compareAndSet(0,1);
                 }
             }
