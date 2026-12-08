@@ -908,14 +908,15 @@ public final class ArMeasureActivity extends Activity {
         final boolean[] held={false},cancelled={false};
         final float[] down={0,0};
         Runnable open=()->{
-            if(draftBlocked||pointDecisionPending||!active||cancelled[0])return;
+            if(cancelled[0])return;
             held[0]=true;captureButton.setPressed(false);
+            if(draftBlocked||pointDecisionPending||!active)return;
             captureButton.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
             wheel[0]=ArCaptureWheel.show(captureButton,new String[]{"Tiefbau","Leitungen","Objekte"},new RadialMenu.Action[][]{
                 {new RadialMenu.Action("⌁","Trasse",()->setArWorkMode(false)),
                  new RadialMenu.Action("↔","Breite",()->{setArWorkMode(false);routeWidthChoice(false);}),
                  new RadialMenu.Action("↕","Tiefe",()->{setArWorkMode(false);routeDimensionsDialog();}),
-                 new RadialMenu.Action("⊔","Profil",()->routeDimensionsDialog())},
+                 new RadialMenu.Action("▱","Fläche",()->{setArWorkMode(false);areaDialog();})},
                 {new RadialMenu.Action("◎","Leitung wählen",()->{setArWorkMode(true);utilityDialog();}),
                  new RadialMenu.Action("═","Leitung messen",()->setArWorkMode(true)),
                  new RadialMenu.Action("↔","Kontrollmaß",()->contextMeasureInput()),
@@ -923,7 +924,7 @@ public final class ArMeasureActivity extends Activity {
                 {new RadialMenu.Action("◎","Schacht",()->selectObjectKind("Schacht")),
                  new RadialMenu.Action("⌂","Hausanschluss",()->selectObjectKind("Hausanschluss")),
                  new RadialMenu.Action("⑂","Abzweig",()->selectObjectKind("Abzweig")),
-                 new RadialMenu.Action("⊙","Hilfspunkt",()->{setArWorkMode(false);helperCapture=true;})}
+                 new RadialMenu.Action("⊕","Referenzpunkt",()->selectReferenceMode(true))}
             },captureWheelCategory,index->captureWheelCategory=index);
         };
         captureButton.setOnTouchListener((v,event)->{
