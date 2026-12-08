@@ -127,6 +127,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 return;
             }
             if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING){
+                resetRecovery();
                 command.compareAndSet(0,action);
                 long now=android.os.SystemClock.elapsedRealtime();
                 if(now-lastTrackingNotice>1000){
@@ -149,8 +150,10 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                     double angle=Math.acos(Math.max(-1,Math.min(1,(trace-1)/2)));
                     if(previousOffset!=null && previousRotation!=null && angle<=Math.toRadians(3) && Math.sqrt(Math.pow(p[0]-previousOffset[0],2)+Math.pow(p[1]-previousOffset[1],2)+Math.pow(p[2]-previousOffset[2],2))<=0.05) stableFrames++;
                     else stableFrames=1;
-                    previousOffset=p.clone();
-                    previousRotation=e.cameraToProjectRotation.clone();
+                    if(stableFrames==1){
+                        previousOffset=p.clone();
+                        previousRotation=e.cameraToProjectRotation.clone();
+                    }
                 }else{stableFrames=0;previousOffset=null;previousRotation=null;}
                 if(stableFrames<3){
                     if(attempts<12){report("Position prüfen: "+stableFrames+"/3 – Handy ruhig halten");command.compareAndSet(0,2);}
@@ -164,6 +167,6 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
             }
         }catch(com.google.ar.core.exceptions.NotYetAvailableException e){
             resetRecovery();report("Kamerabild noch nicht verfügbar – erneut versuchen");
-        }catch(Exception e){resetRecovery();report("Test: "+e.getClass().getSimpleName()+" "+e.getMessage());}
+        }catch(Exception e){command.set(0);resetRecovery();report("Test: "+e.getClass().getSimpleName()+" "+e.getMessage());}
     }
 }
