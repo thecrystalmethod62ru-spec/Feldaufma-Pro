@@ -316,6 +316,9 @@ final class ArSessionController implements AutoCloseable {
     }
     ArMeasure.Point previewHit(Frame frame,float x,float y){return observe(frame,x,y,false);}
     private ArMeasure.Point observe(Frame frame,float x,float y,boolean createAnchor) {
+        return observe(frame,x,y,createAnchor,createAnchor);
+    }
+    private ArMeasure.Point observe(Frame frame,float x,float y,boolean createAnchor,boolean addControlAnchor) {
         if (!resumed || frame.getCamera().getTrackingState()!=TrackingState.TRACKING || (!measure.isInterrupted()&&!spatialReady())) return null;
         for (HitResult hit : frame.hitTest(x,y)) {
             Trackable t=hit.getTrackable();
@@ -327,7 +330,7 @@ final class ArSessionController implements AutoCloseable {
                 ensureWorkspaceAnchor(p);
                 if(workspaceAnchor==null||workspaceTrackingPaused())return null;
             }
-            if(createAnchor&&!measure.isInterrupted())addCheckAnchor(p);
+            if(addControlAnchor&&!measure.isInterrupted())addCheckAnchor(p);
             return new ArMeasure.Point(p.tx(),p.ty(),p.tz());
         }
         return null;
@@ -359,7 +362,9 @@ final class ArSessionController implements AutoCloseable {
         if(measure.isInterrupted())return null;
         ArMeasure.Point stable=stableAim();
         if(stable==null)return null;
-        ArMeasure.Point observed=observe(frame,x,y);
+        if(cameraMoving||!spatialReady())return null;
+        // Area corners use the existing workspace frame, not additional route control anchors.
+        ArMeasure.Point observed=observe(frame,x,y,true,false);
         if(observed==null)return null;
         observed=referenceProjectPoint(observed);
         double dx=observed.x-stable.x,dy=observed.y-stable.y,dz=observed.z-stable.z;
