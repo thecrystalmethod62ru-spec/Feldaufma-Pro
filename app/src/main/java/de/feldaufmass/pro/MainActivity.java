@@ -9802,10 +9802,14 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        .setMessage(comparison?"P1 → P1 · Nur Vergleich, keine Mengenänderung":String.format(java.util.Locale.GERMANY,"Neue Abschnitte: %d · Gesamtlänge: %.3f m",coords.length/3-1,merged.measuredLength()))
        .setNegativeButton("Abbrechen",null).setPositiveButton(comparison?"Schließen":"Übernehmen",(dd,ww)->{
         if(comparison)return;
+        new android.app.AlertDialog.Builder(this).setTitle("Neue Abschnitte hinzufügen?")
+         .setMessage("Nur für eine echte Trassenverlängerung. Bei einem erneuten Aufmaß derselben Trasse abbrechen und Bestand abgleichen wählen.")
+         .setNegativeButton("Abbrechen",null).setPositiveButton("Verlängern",(confirmDialog,confirmWhich)->{
         if(!java.util.Objects.equals(project,activeProject)||!before.equals(new RouteSketch(this,routeData()).encode())){notice("Projekt oder Trasse wurde geändert.");return;}
         for(org.json.JSONObject line:extensionLines)merged.addArUtilitySketch(line);
         merged.fitImportedGeometry();
         if(saveArRouteWithProfiles(merged,oldCount,arWidths,arDepths,data.getStringExtra("ar_planning_profile"),data.getDoubleArrayExtra("ar_cut_left_values"),data.getDoubleArrayExtra("ar_cut_right_values"),data.getStringArrayExtra("ar_surface_values"),data.getStringArrayExtra("ar_segment_profiles"))){refreshRoute();notice("AR-Trasse ergänzt.");}
+         }).show();
        }).show();
      }catch(IllegalArgumentException ex){notice("AR-Ergänzung nicht möglich: "+ex.getMessage());}
     }).show();
