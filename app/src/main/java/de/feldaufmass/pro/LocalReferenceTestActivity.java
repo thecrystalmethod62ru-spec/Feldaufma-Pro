@@ -133,6 +133,18 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
             catch(Exception e){report("Abstand muss zwischen 0,05 und 20 m liegen");}
         }).show();
     }
+    // Only metric surface hits; never use approximate Instant Placement for a measurement.
+    private HitResult surfaceHit(Frame frame){
+        for(HitResult hit:frame.hitTest(width/2f,height/2f)){
+            Trackable target=hit.getTrackable();
+            float distance=hit.getDistance();
+            if(target.getTrackingState()!=TrackingState.TRACKING||!Float.isFinite(distance)||distance<0.05f||distance>20f)continue;
+            if(target instanceof Plane && ((Plane)target).isPoseInPolygon(hit.getHitPose()))return hit;
+            if(target instanceof DepthPoint && distance>=0.2f && distance<=8f)return hit;
+        }
+        return null;
+    }
+    private String hitSource(HitResult hit){return hit.getTrackable() instanceof DepthPoint?"ARCore-Tiefe (Schätzung)":"Ebene";}
     private void report(String s){runOnUiThread(()->status.setText(s));}
     @Override protected void onResume(){
         super.onResume();
@@ -219,14 +231,14 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
             if(action==5){
                 if(!restored||controlWorld.isEmpty()){report("Zuerst Position wiederherstellen");return;}
                 int index=checkIndex%controlWorld.size();
-                for(HitResult hit:frame.hitTest(width/2f,height/2f)){
-                    if(!(hit.getTrackable() instanceof Plane)||!((Plane)hit.getTrackable()).isPoseInPolygon(hit.getHitPose()))continue;
+                HitResult hit=surfaceHit(frame);
+                if(hit!=null){
                     float[] actual=hit.getHitPose().getTranslation(),expected=controlWorld.get(index);
                     double dx=100.0*(actual[0]-expected[0]),dy=100.0*(actual[1]-expected[1]),dz=100.0*(actual[2]-expected[2]);
                     checkIndex=(index+1)%controlWorld.size();
-                    report(String.format(java.util.Locale.GERMANY,"P%d: ΔX %+.1f · ΔY %+.1f · ΔZ %+.1f cm · 3D %.1f cm · Nächster: P%d",index+1,dx,dy,dz,Math.sqrt(dx*dx+dy*dy+dz*dz),checkIndex+1));return;
+                    report(String.format(java.util.Locale.GERMANY,"P%d: ΔX %+.1f · ΔY %+.1f · ΔZ %+.1f cm · 3D %.1f cm · %s · Nächster: P%d",index+1,dx,dy,dz,Math.sqrt(dx*dx+dy*dy+dz*dz),hitSource(hit),checkIndex+1));return;
                 }
-                report("P"+(index+1)+": Keine Ebene am Fadenkreuz – langsam bewegen");return;
+                report("P"+(index+1)+": Keine Oberfläche am Fadenkreuz – langsam bewegen");return;
             }
             if(action==4){restored=false;newRouteRequested=true;checkIndex=0;controlDraft.clear();controlWorld.clear();report("Neue Testtrasse – Punkte setzen; alte Referenz bleibt bis zum Speichern");return;}
             // A saved route must be restored into the current coordinate system first.
@@ -241,6 +253,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
             if(action==3||action==6||action==7){
                 if(controlDraft.size()>=100){report("Maximal 100 Testpunkte");return;}
                 float[] point=null;
+                String source="";
                 if(action==7){point=frame.getCamera().getDisplayOrientedPose().transformPoint(new float[]{0,0,-manualDistance});}
                 else if(action==6){
                     if(controlDraft.isEmpty()){report("Zuerst einen Kontrollpunkt auf bekannter Höhe setzen");return;}
@@ -252,13 +265,12 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                     if(!Float.isFinite(t)||t<0.05f||t>20f){report("Feste Höhe außerhalb des Zielbereichs");return;}
                     point=new float[]{origin[0]+t*dir[0],y,origin[2]+t*dir[2]};
                 }else{
-                    for(HitResult hit:frame.hitTest(width/2f,height/2f)){
-                        if(hit.getTrackable() instanceof Plane && ((Plane)hit.getTrackable()).isPoseInPolygon(hit.getHitPose())){point=hit.getHitPose().getTranslation();break;}
-                    }
+                    HitResult hit=surfaceHit(frame);
+                    if(hit!=null){point=hit.getHitPose().getTranslation();source=" · "+hitSource(hit);}
                 }
-                if(point==null){report(controlDraft.isEmpty()?"Keine Ebene am Fadenkreuz – ersten Punkt per Ebene oder manuellem Abstand setzen":"Keine Ebene am Fadenkreuz – Höhe fixieren oder manuellen Abstand nutzen");return;}
+                if(point==null){report(controlDraft.isEmpty()?"Keine Oberfläche am Fadenkreuz – langsam bewegen oder manuellen Abstand nutzen":"Keine Oberfläche am Fadenkreuz – Höhe fixieren oder manuellen Abstand nutzen");return;}
                 restored=false;checkIndex=0;controlDraft.add(point);controlWorld=new java.util.ArrayList<>(controlDraft);
-                report("Kontrollpunkt "+controlDraft.size()+" gesetzt"+(action==6?" · feste Höhe":action==7?" · manueller Abstand":"")+" – Referenz speichern");return;
+                report("Kontrollpunkt "+controlDraft.size()+" gesetzt"+(action==6?" · feste Höhe":action==7?" · manueller Abstand":source)+" – Referenz speichern");return;
             }
             if(recovery==null)recovery=new LocalReferenceRecovery(this);
             if(action==1){
