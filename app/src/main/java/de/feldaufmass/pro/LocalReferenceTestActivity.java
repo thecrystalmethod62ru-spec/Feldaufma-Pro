@@ -22,6 +22,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     private final java.nio.FloatBuffer quad=buffer(new float[]{-1,-1,1,-1,-1,1,1,1});
     private long lastTrackingNotice;
     private long lastRecoveryFrame;
+    private volatile long commandDeadline;
     private double[] previousOffset, previousRotation;
     private int stableFrames, attempts;
     private void resetRecovery(){previousOffset=null;previousRotation=null;stableFrames=0;attempts=0;lastRecoveryFrame=0;}
@@ -57,7 +58,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         for(int i=0;i<labels.length;i++){
             final int action=i+1;
             Button b=new Button(this);b.setText(labels[i]);
-            b.setOnClickListener(v->command.set(action));root.addView(b);
+            b.setOnClickListener(v->{commandDeadline=android.os.SystemClock.elapsedRealtime()+15000;command.set(action);});root.addView(b);
         }
         setContentView(root);
     }
@@ -113,6 +114,11 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
             drawCamera(frame);
             int action=command.getAndSet(0);
             if(action==0)return;
+            if(android.os.SystemClock.elapsedRealtime()>commandDeadline){
+                resetRecovery();
+                report("Zeitlimit erreicht – bitte erneut versuchen");
+                return;
+            }
             if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING){
                 command.compareAndSet(0,action);
                 long now=android.os.SystemClock.elapsedRealtime();
