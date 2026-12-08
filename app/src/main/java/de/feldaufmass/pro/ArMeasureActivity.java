@@ -2550,9 +2550,9 @@ public final class ArMeasureActivity extends Activity {
         refresh.run();
         Button add=new Button(this);add.setText("Leitung ergänzen");panel.addView(add);
         add.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Leitungstyp").setItems(new String[]{"Rohr","Kabel"},(d,type)->{
-            java.util.List<String> labels=new java.util.ArrayList<>(),keys=new java.util.ArrayList<>();java.util.List<Double> diameters=new java.util.ArrayList<>();
-            if(type==0){for(PipeCatalog.Entry e:PipeCatalog.entries()){labels.add(e.label());keys.add(e.key());diameters.add(e.diameterMetres());}}
-            else{for(CableCatalog.Entry e:CableCatalog.selectableEntries())if(e.hasCatalogDiameter()){labels.add(e.label());keys.add(e.key());diameters.add(e.outerDiameterMm/1000.0);}}
+            java.util.List<String> labels=new java.util.ArrayList<>(),keys=new java.util.ArrayList<>();java.util.List<Double> diameters=new java.util.ArrayList<>(),walls=new java.util.ArrayList<>();
+            if(type==0){for(PipeCatalog.Entry e:PipeCatalog.entries()){labels.add(e.label());keys.add(e.key());diameters.add(e.diameterMetres());walls.add(e.wallMetres());}}
+            else{for(CableCatalog.Entry e:CableCatalog.selectableEntries())if(e.hasCatalogDiameter()){labels.add(e.label());keys.add(e.key());diameters.add(e.outerDiameterMm/1000.0);walls.add(0.0);}}
             new android.app.AlertDialog.Builder(this).setTitle("Katalog").setItems(labels.toArray(new String[0]),(dd,k)->{
                 try{
                     double dia=diameters.get(k);if(dia>width||dia>depth)throw new IllegalArgumentException();
@@ -2567,7 +2567,7 @@ public final class ArMeasureActivity extends Activity {
                         for(int j=-1;j<=steps;j++){
                             double x=j<0?left+sole.width/2:left+dia/2+(sole.width-dia)*j/steps;
                             try{
-                                ProfileUtility candidate=new ProfileUtility(new org.json.JSONObject().put("name",labels.get(k)).put("catalogKey",keys.get(k)).put("cable",type==1).put("diameter",dia).put("offset",x).put("bedding",bedding));
+                                ProfileUtility candidate=new ProfileUtility(new org.json.JSONObject().put("name",labels.get(k)).put("catalogKey",keys.get(k)).put("cable",type==1).put("diameter",dia).put("wall",walls.get(k)).put("offset",x).put("bedding",bedding));
                                 candidate=assignArUtilitySole(candidate,geometry);
                                 validateArUtilityPosition(cross,items,-1,candidate);
                                 next=candidate;break;
