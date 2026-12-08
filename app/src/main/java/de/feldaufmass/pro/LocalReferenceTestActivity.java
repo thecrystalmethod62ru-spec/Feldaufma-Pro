@@ -21,6 +21,10 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     private int cameraProgram;
     private final java.nio.FloatBuffer quad=buffer(new float[]{-1,-1,1,-1,-1,1,1,1});
     private long lastTrackingNotice;
+    private long lastRecoveryFrame;
+    private double[] previousOffset;
+    private int stableFrames, attempts;
+    private void resetRecovery(){previousOffset=null;stableFrames=0;attempts=0;lastRecoveryFrame=0;}
     private final java.nio.FloatBuffer transformed=buffer(new float[8]);
     private static java.nio.FloatBuffer buffer(float[] values){java.nio.FloatBuffer b=java.nio.ByteBuffer.allocateDirect(values.length*4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer();b.put(values).position(0);return b;}
     private static int shader(int type,String source){int id=GLES20.glCreateShader(type);GLES20.glShaderSource(id,source);GLES20.glCompileShader(id);int[] ok=new int[1];GLES20.glGetShaderiv(id,GLES20.GL_COMPILE_STATUS,ok,0);if(ok[0]==0)throw new IllegalStateException(GLES20.glGetShaderInfoLog(id));return id;}
@@ -79,7 +83,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         if(r==7&&g.length>0&&g[0]==0)start();
     }
     @Override protected void onPause(){
-        running=false;command.set(0);surface.onPause();
+        running=false;command.set(0);surface.onPause();resetRecovery();
         if(session!=null)session.pause();
         super.onPause();
     }
@@ -119,15 +123,30 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 return;
             }
             if(recovery==null)recovery=new LocalReferenceRecovery(this);
-            if(action==1)report("Referenz gespeichert: "+recovery.save(frame)+" Merkmale");
+            if(action==1){resetRecovery();report("Referenz gespeichert: "+recovery.save(frame)+" Merkmale");}
             else{
                 LocalReferenceRecovery.Estimate e=recovery.recover(frame);
-                report(e==null?"Keine sichere Position":String.format(java.util.Locale.GERMANY,
-                    "Position: %.3f / %.3f / %.3f m · %d Treffer · %.2f px",
+                if(frame.getTimestamp()==lastRecoveryFrame){command.compareAndSet(0,2);return;}
+                lastRecoveryFrame=frame.getTimestamp();attempts++;
+                if(e!=null){
+                    // Compare recovered camera positions while the phone is held still.
+                    double[] p=e.cameraPosition;
+                    if(previousOffset!=null && Math.sqrt(Math.pow(p[0]-previousOffset[0],2)+Math.pow(p[1]-previousOffset[1],2)+Math.pow(p[2]-previousOffset[2],2))<=0.05) stableFrames++;
+                    else stableFrames=1;
+                    previousOffset=p.clone();
+                }else{stableFrames=0;previousOffset=null;}
+                if(stableFrames<3){
+                    if(attempts<12){report("Position prüfen: "+stableFrames+"/3 – Handy ruhig halten");command.compareAndSet(0,2);}
+                    else{report("Keine stabile Position – erneut versuchen");resetRecovery();}
+                    return;
+                }
+                resetRecovery();
+                report(String.format(java.util.Locale.GERMANY,
+                    "Position bestätigt: %.3f / %.3f / %.3f m · %d Treffer · %.2f px",
                     e.cameraPosition[0],e.cameraPosition[1],e.cameraPosition[2],e.inliers,e.rmsPixels));
             }
         }catch(com.google.ar.core.exceptions.NotYetAvailableException e){
-            report("Kamerabild noch nicht verfügbar – erneut versuchen");
-        }catch(Exception e){report("Test: "+e.getClass().getSimpleName()+" "+e.getMessage());}
+            resetRecovery();report("Kamerabild noch nicht verfügbar – erneut versuchen");
+        }catch(Exception e){resetRecovery();report("Test: "+e.getClass().getSimpleName()+" "+e.getMessage());}
     }
 }
