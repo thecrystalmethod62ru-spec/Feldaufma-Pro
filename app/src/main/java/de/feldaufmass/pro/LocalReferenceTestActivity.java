@@ -67,7 +67,8 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     private volatile long commandDeadline;
     private double[] previousOffset, previousRotation;
     private int stableFrames, attempts;
-    private void resetRecovery(){previousOffset=null;previousRotation=null;stableFrames=0;attempts=0;lastRecoveryFrame=0;lastRecoveryAttempt=0;}
+    private double recoveryMaxShift=Double.NaN;
+    private void resetRecovery(){previousOffset=null;previousRotation=null;recoveryMaxShift=Double.NaN;stableFrames=0;attempts=0;lastRecoveryFrame=0;lastRecoveryAttempt=0;}
     private final java.nio.FloatBuffer transformed=buffer(new float[8]);
     private static java.nio.FloatBuffer buffer(float[] values){java.nio.FloatBuffer b=java.nio.ByteBuffer.allocateDirect(values.length*4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer();b.put(values).position(0);return b;}
     private static int shader(int type,String source){int id=GLES20.glCreateShader(type);GLES20.glShaderSource(id,source);GLES20.glCompileShader(id);int[] ok=new int[1];GLES20.glGetShaderiv(id,GLES20.GL_COMPILE_STATUS,ok,0);if(ok[0]==0)throw new IllegalStateException(GLES20.glGetShaderInfoLog(id));return id;}
@@ -311,15 +312,31 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                     double trace=0;
                     if(previousRotation!=null)for(int j=0;j<9;j++)trace+=previousRotation[j]*alignment[j];
                     double angle=Math.acos(Math.max(-1,Math.min(1,(trace-1)/2)));
-                    if(previousOffset!=null && previousRotation!=null && angle<=Math.toRadians(3) && Math.sqrt(Math.pow(p[0]-previousOffset[0],2)+Math.pow(p[1]-previousOffset[1],2)+Math.pow(p[2]-previousOffset[2],2))<=0.05) stableFrames++;
+                    recoveryMaxShift=Double.NaN;
+                    if(previousOffset!=null && previousRotation!=null){
+                        // The same angular error can shift a distant endpoint much more than the pivot.
+                        double maxShiftSquared=0;
+                        for(int k=-1;k<controlProject.size();k++){
+                            float[] point=k<0?pivot:controlProject.get(k);
+                            double distanceSquared=0;
+                            for(int j=0;j<3;j++){
+                                double delta=p[j]-previousOffset[j];
+                                for(int i=0;i<3;i++)delta+=(alignment[j*3+i]-previousRotation[j*3+i])*((double)point[i]-pivot[i]);
+                                distanceSquared+=delta*delta;
+                            }
+                            maxShiftSquared=Math.max(maxShiftSquared,distanceSquared);
+                        }
+                        recoveryMaxShift=Math.sqrt(maxShiftSquared);
+                    }
+                    if(Double.isFinite(recoveryMaxShift)&&angle<=Math.toRadians(3)&&recoveryMaxShift<=0.05) stableFrames++;
                     else stableFrames=1;
                     if(stableFrames==1){
                         previousOffset=p.clone();
                         previousRotation=alignment;
                     }
-                }else{stableFrames=0;previousOffset=null;previousRotation=null;}
+                }else{stableFrames=0;previousOffset=null;previousRotation=null;recoveryMaxShift=Double.NaN;}
                 if(stableFrames<3){
-                    String detail=e==null?LocalReferenceExperiment.diagnostic():String.format(java.util.Locale.GERMANY,"%d Inlier · %.2f px",e.inliers,e.rmsPixels);
+                    String detail=e==null?LocalReferenceExperiment.diagnostic():String.format(java.util.Locale.GERMANY,"%d Inlier · %.2f px",e.inliers,e.rmsPixels)+(Double.isFinite(recoveryMaxShift)?String.format(java.util.Locale.GERMANY," · Trassenabweichung %.1f cm",100*recoveryMaxShift):"");
                     if(now<commandDeadline-250){report("Position prüfen: "+stableFrames+"/3 · "+detail);command.compareAndSet(0,2);}
                     else{report("Keine stabile Position · "+detail);resetRecovery();}
                     return;
