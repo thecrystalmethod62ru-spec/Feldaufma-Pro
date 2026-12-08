@@ -25,7 +25,7 @@ public final class PipeLayoutStore {
         List<PipeLayout.Pipe> result=new ArrayList<>();
         for(int i=0;i<array.length();i++){
             JSONObject p=array.getJSONObject(i);
-            result.add(new PipeLayout.Pipe(p.getString("name"),p.getDouble("offset"),p.getDouble("diameter"),p.getDouble("wall"),p.getDouble("bedding"),p.optDouble("minGap",0),p.optDouble("minCover",0),p.optBoolean("fixed",false),p.optString("soleId",null),p.optString("utilityId",null)));
+            result.add(new PipeLayout.Pipe(p.getString("name"),p.getDouble("offset"),p.getDouble("diameter"),p.getDouble("wall"),p.getDouble("bedding"),p.optDouble("minGap",0),p.optDouble("minCover",0),p.optBoolean("fixed",false),p.optString("soleId",null),p.optString("utilityId",null),p.optString("catalogKey",null)));
         }
         return result;
     }
@@ -34,7 +34,7 @@ public final class PipeLayoutStore {
         for(PipeLayout.Pipe p:pipes){
             JSONObject o=new JSONObject();
             o.put("name",p.name);o.put("offset",p.offset);o.put("diameter",p.diameter);
-            o.put("wall",p.wall);o.put("bedding",p.bedding);o.put("minGap",p.minGap);o.put("minCover",p.minCover);o.put("fixed",p.fixed);if(p.soleId!=null)o.put("soleId",p.soleId);if(p.utilityId!=null)o.put("utilityId",p.utilityId);array.put(o);
+            o.put("wall",p.wall);o.put("bedding",p.bedding);o.put("minGap",p.minGap);o.put("minCover",p.minCover);o.put("fixed",p.fixed);if(p.soleId!=null)o.put("soleId",p.soleId);if(p.utilityId!=null)o.put("utilityId",p.utilityId);if(p.catalogKey!=null)o.put("catalogKey",p.catalogKey);array.put(o);
         }
         return array;
     }
