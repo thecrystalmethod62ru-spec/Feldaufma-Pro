@@ -99,28 +99,17 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         FrameLayout cameraBox=new FrameLayout(this);cameraBox.addView(surface,new FrameLayout.LayoutParams(-1,-1));
         controlOverlay=new View(this){final android.graphics.Paint paint=new android.graphics.Paint(3);@Override protected void onDraw(android.graphics.Canvas canvas){paint.setColor(0xff00dddd);paint.setStrokeWidth(3);float x=getWidth()/2f,y=getHeight()/2f;canvas.drawLine(x-12,y,x+12,y,paint);canvas.drawLine(x,y-12,x,y+12,paint);float[][] points=controlScreen;float[] prev=null;paint.setTextSize(24);for(int i=0;i<points.length;i++){float[] p=points[i];if(p==null){prev=null;continue;}float px=(p[0]+1)*getWidth()/2,py=(1-p[1])*getHeight()/2;if(prev!=null)canvas.drawLine((prev[0]+1)*getWidth()/2,(1-prev[1])*getHeight()/2,px,py,paint);paint.setStyle(android.graphics.Paint.Style.STROKE);canvas.drawCircle(px,py,14,paint);paint.setStyle(android.graphics.Paint.Style.FILL);canvas.drawText(String.valueOf(i+1),px+18,py-10,paint);prev=p;}}};cameraBox.addView(controlOverlay,new FrameLayout.LayoutParams(-1,-1));root.addView(cameraBox,new LinearLayout.LayoutParams(-1,0,1));
         loadControls();
-        String[] labels={"Referenz speichern","Position wiederherstellen","Kontrollpunkt setzen","Neue Testtrasse","Kontrollmessung","Punkt auf fester Höhe","Punkt mit Abstand"};
-        for(int i=0;i<labels.length;i++){
-            final int action=i+1;
-            Button b=new Button(this);b.setText(labels[i]);
-            b.setOnClickListener(v->{
-                if(!running)return;
-                if(action==7){
-                    EditText input=new EditText(this);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);input.setText(String.valueOf(manualDistance));
-                    new android.app.AlertDialog.Builder(this).setTitle("Abstand zur Kamera (m)").setView(input).setNegativeButton("Abbrechen",null).setPositiveButton("Punkt setzen",(d,w)->{
-                        try{float distance=Float.parseFloat(input.getText().toString().replace(',','.'));if(!Float.isFinite(distance)||distance<0.05f||distance>20f)throw new IllegalArgumentException();manualDistance=distance;
-                            surface.queueEvent(()->{resetRecovery();if(recovery!=null)recovery.cancelCapture();commandDeadline=android.os.SystemClock.elapsedRealtime()+15000;command.set(7);});
-                        }catch(Exception e){report("Abstand muss zwischen 0,05 und 20 m liegen");}
-                    }).show();return;
-                }
-                surface.queueEvent(()->{
-                    resetRecovery();
-                    if(recovery!=null)recovery.cancelCapture();
-                    commandDeadline=android.os.SystemClock.elapsedRealtime()+ (action==1?25000:15000);
-                    command.set(action);
-                });
-            });root.addView(b);
-        }
+        LinearLayout toolbar=new LinearLayout(this);toolbar.setGravity(Gravity.CENTER_VERTICAL);toolbar.setOrientation(LinearLayout.HORIZONTAL);
+        Button menu=new Button(this);menu.setText("Menü");toolbar.addView(menu,new LinearLayout.LayoutParams(0,-2,1));
+        Button plus=new Button(this);plus.setText("+");plus.setTextSize(32);plus.setTextColor(0xff00dddd);plus.setContentDescription("Kontrollpunkt setzen; lange drücken für Messmodus");toolbar.addView(plus,new LinearLayout.LayoutParams(0,-2,1));
+        Button restore=new Button(this);restore.setText("Position");toolbar.addView(restore,new LinearLayout.LayoutParams(0,-2,1));
+        root.addView(toolbar);
+        TextView mode=new TextView(this);mode.setGravity(Gravity.CENTER);mode.setText("Punkt: Automatisch");root.addView(mode);
+        final int[] pointMode={3};
+        plus.setOnClickListener(v->requestAction(pointMode[0]));
+        plus.setOnLongClickListener(v->{String[] names={"Automatisch","Feste Höhe","Manueller Abstand"};int[] actions={3,6,7};new android.app.AlertDialog.Builder(this).setTitle("Messmodus").setItems(names,(d,i)->{pointMode[0]=actions[i];mode.setText("Punkt: "+names[i]);}).show();return true;});
+        menu.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("OpenCV Test").setItems(new String[]{"Referenz speichern","Neue Testtrasse","Kontrollmessung"},(d,i)->requestAction(new int[]{1,4,5}[i])).show());
+        restore.setOnClickListener(v->requestAction(2));
         root.setOnApplyWindowInsetsListener((v,insets)->{
             android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             v.setPadding(bars.left,bars.top,bars.right,bars.bottom);
@@ -128,6 +117,19 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         });
         setContentView(root);
         root.requestApplyInsets();
+    }
+    private void queueAction(int action){
+        if(!running)return;
+        surface.queueEvent(()->{resetRecovery();if(recovery!=null)recovery.cancelCapture();commandDeadline=android.os.SystemClock.elapsedRealtime()+(action==1?25000:15000);command.set(action);});
+    }
+    private void requestAction(int action){
+        if(!running)return;
+        if(action!=7){queueAction(action);return;}
+        EditText input=new EditText(this);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);input.setText(String.valueOf(manualDistance));
+        new android.app.AlertDialog.Builder(this).setTitle("Abstand zur Kamera (m)").setView(input).setNegativeButton("Abbrechen",null).setPositiveButton("Punkt setzen",(d,w)->{
+            try{float distance=Float.parseFloat(input.getText().toString().replace(',','.'));if(!Float.isFinite(distance)||distance<0.05f||distance>20f)throw new IllegalArgumentException();manualDistance=distance;queueAction(7);}
+            catch(Exception e){report("Abstand muss zwischen 0,05 und 20 m liegen");}
+        }).show();
     }
     private void report(String s){runOnUiThread(()->status.setText(s));}
     @Override protected void onResume(){
