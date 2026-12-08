@@ -130,6 +130,27 @@ final class ArMeasure {
         return false;
     }
     /** Replace a measured utility path without changing its identity or catalog assignment. */
+    /** Translate a complete utility relative to the selected trench segment.
+     * Positive lateral metres point to the right of the route; positive depth is down.
+     */
+    boolean offsetUtility(String id,int segment,String startId,String endId,double lateral,double depth){
+        if(interrupted||segment<0||segment>=points.size()-1||!Double.isFinite(lateral)||!Double.isFinite(depth)||!Double.isFinite(scale)||scale<=0)return false;
+        Point a=points.get(segment),b=points.get(segment+1);
+        if(!a.id.equals(startId)||!b.id.equals(endId))return false;
+        double dx=b.x-a.x,dz=b.z-a.z,length=Math.hypot(dx,dz);
+        if(length<0.001||Math.hypot(lateral,depth)<0.000001)return false;
+        for(UtilityLine line:utilities){
+            if(!line.id.equals(id))continue;
+            List<Point> replacement=new ArrayList<>();
+            for(Point p:line.vertices){
+                double x=p.x-dz/length*lateral/scale,y=p.y-depth,z=p.z+dx/length*lateral/scale;
+                if(!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z))return false;
+                replacement.add(new Point(x,y,z,p.id,p.rawY,p.heightFixed));
+            }
+            return updateUtilityPath(id,replacement);
+        }
+        return false;
+    }
     boolean updateUtilityPath(String id,List<Point> replacement){
         if(interrupted||replacement==null||replacement.size()<2)return false;
         for(int i=0;i<utilities.size();i++){
