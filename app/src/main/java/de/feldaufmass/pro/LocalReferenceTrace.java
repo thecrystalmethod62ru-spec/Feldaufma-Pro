@@ -14,15 +14,16 @@ final class LocalReferenceTrace {
     private final File file;
     private boolean active;
     private int frames;
+    private JSONObject pending;
     LocalReferenceTrace(Context context){file=new File(new File(context.getFilesDir(),"opencv_trace"),"opencv_test.jsonl");}
     File file(){return file;}
     void start() throws IOException {
         File dir=file.getParentFile();
         if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Testordner fehlt");
         try(FileOutputStream out=new FileOutputStream(file,false)){out.getFD().sync();}
-        frames=0;active=true;
+        frames=0;pending=null;active=true;
     }
-    void stop(){active=false;}
+    void stop(){flushPending();active=false;}
     private static JSONArray numbers(double[] values) throws JSONException{
         JSONArray a=new JSONArray();for(double v:values)a.put(v);return a;
     }
@@ -38,6 +39,7 @@ final class LocalReferenceTrace {
     }
     void record(LocalReferenceLandmarks map,LocalReferenceFeatures.Sample sample,Pose camera,LocalReferenceExperiment.Result result,String diagnostic){
         if(!active)return;
+        flushPending();if(!active)return;
         try{
             JSONObject data=new JSONObject();data.put("schema",1);data.put("frame",frames+1);data.put("timestamp_ns",sample.timestamp);
             JSONArray xyz=new JSONArray();for(Point3 p:map.points)xyz.put(numbers(new double[]{p.x,p.y,p.z}));
@@ -48,6 +50,25 @@ final class LocalReferenceTrace {
             data.put("camera_translation",numbers(camera.getTranslation()));data.put("camera_quaternion",numbers(camera.getRotationQuaternion()));
             data.put("diagnostic",result==null?diagnostic:"PnP accepted");data.put("accepted",result!=null);
             if(result!=null){data.put("inliers",result.inliers);data.put("matches",result.matches);data.put("rms_px",result.rmsPixels);data.put("rvec",numbers(result.rotationVector));data.put("tvec",numbers(result.translation));}
+            pending=data;
+        }catch(Exception ex){active=false;android.util.Log.w("OpenCVTrace","Recording stopped",ex);}
+    }
+    void alignment(java.util.List<float[]> route,int stable,int required,double shift,double angle,String reason,boolean applied){
+        if(pending==null)return;
+        try{
+            JSONArray points=new JSONArray();for(float[] point:route)points.put(numbers(point));
+            pending.put("route",points);
+            pending.put("stable_frames",stable);pending.put("required_frames",required);
+            pending.put("route_shift_m",Double.isFinite(shift)?shift:JSONObject.NULL);
+            pending.put("alignment_angle_deg",Double.isFinite(angle)?Math.toDegrees(angle):JSONObject.NULL);
+            pending.put("alignment_reason",reason);pending.put("route_restored",applied);
+        }catch(JSONException ex){android.util.Log.w("OpenCVTrace","Alignment diagnostic unavailable",ex);}
+        flushPending();
+    }
+    private void flushPending(){
+        if(pending==null)return;
+        JSONObject data=pending;pending=null;
+        try{
             byte[] line=(data.toString()+"\n").getBytes(StandardCharsets.UTF_8);
             try(FileOutputStream out=new FileOutputStream(file,true)){out.write(line);out.getFD().sync();}
             if(++frames>=LIMIT)active=false;

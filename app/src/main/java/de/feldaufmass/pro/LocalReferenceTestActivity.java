@@ -482,6 +482,8 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 lastRecoveryFrame=frame.getTimestamp();attempts++;
                 java.util.List<float[]> routeToRecover=pendingRoute!=null&&!discardRecoveryConfirmed?pendingRoute:controlProject;
                 LocalReferenceRecovery.Estimate e=recovery.recover(frame);
+                double alignmentAngle=Double.NaN;
+                String alignmentReason="PnP rejected";
                 if(e!=null){
                     // Compare the project-to-session transform, not the moving camera pose.
                     // R_world_project = R_world_camera * transpose(R_project_camera).
@@ -500,13 +502,14 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                     double[] p={mapped[0],mapped[1],mapped[2]};
                     double trace=0;
                     if(previousRotation!=null)for(int j=0;j<9;j++)trace+=previousRotation[j]*alignment[j];
-                    double angle=Math.acos(Math.max(-1,Math.min(1,(trace-1)/2)));
+                    double angle=previousRotation==null?Double.NaN:Math.acos(Math.max(-1,Math.min(1,(trace-1)/2)));
+                    alignmentAngle=angle;
                     recoveryMaxShift=Double.NaN;
                     if(previousOffset!=null && previousRotation!=null){
                         recoveryMaxShift=LocalReferenceRouteMath.maxShift(routeToRecover,pivot,previousOffset,previousRotation,p,alignment);
                     }
-                    if(Double.isFinite(recoveryMaxShift)&&angle<=Math.toRadians(3)&&recoveryMaxShift<=0.05) stableFrames++;
-                    else stableFrames=1;
+                    if(Double.isFinite(recoveryMaxShift)&&angle<=Math.toRadians(3)&&recoveryMaxShift<=0.05){stableFrames++;alignmentReason="consistent";}
+                    else{stableFrames=1;alignmentReason=!Double.isFinite(recoveryMaxShift)?"first candidate":angle>Math.toRadians(3)?"rotation exceeds 3 deg":"route shift exceeds 5 cm";}
                     int currentRequired=LocalReferenceRouteMath.requiredFrames(e.inliers,e.matches);
                     if(stableFrames==1)requiredStableFrames=currentRequired;
                     else requiredStableFrames=Math.max(requiredStableFrames,currentRequired);
@@ -516,6 +519,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                     }
                 }else{stableFrames=0;requiredStableFrames=3;previousOffset=null;previousRotation=null;recoveryMaxShift=Double.NaN;}
                 if(stableFrames<requiredStableFrames){
+                    recovery.trace().alignment(routeToRecover,stableFrames,requiredStableFrames,recoveryMaxShift,alignmentAngle,alignmentReason,false);
                     String detail=e==null?LocalReferenceExperiment.diagnostic():String.format(java.util.Locale.GERMANY,"%d/%d Inlier · %.2f px",e.inliers,e.matches,e.rmsPixels)+(Double.isFinite(recoveryMaxShift)?String.format(java.util.Locale.GERMANY," · Trassenabweichung %.1f cm",100*recoveryMaxShift):"");
                     if(now<commandDeadline-250){report("Position prüfen: "+stableFrames+"/"+requiredStableFrames+" · "+detail);command.compareAndSet(0,2);}
                     else{report("Keine stabile Position · "+detail);resetRecovery();}
@@ -524,7 +528,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 java.util.ArrayList<float[]> recoveredWorld=new java.util.ArrayList<>();
                 for(float[] point:routeToRecover){float[] local=new float[3];for(int j=0;j<3;j++)for(int i=0;i<3;i++)local[j]+=e.cameraToProjectRotation[i*3+j]*(point[i]-e.cameraPosition[i]);recoveredWorld.add(frame.getCamera().getPose().transformPoint(local));}
                 boolean recoveredDraft=routeToRecover==pendingRoute;
-                if(discardRecoveryConfirmed&&!discardCheckpoint())return;
+                if(discardRecoveryConfirmed&&!discardCheckpoint()){recovery.trace().alignment(routeToRecover,stableFrames,requiredStableFrames,recoveryMaxShift,alignmentAngle,"checkpoint discard failed",false);return;}
                 if(recoveredWorld.isEmpty())clearDraftAnchor();else{setDraftAnchor(recoveredWorld.get(0));linkAnchorToRecoveredMap(frame.getCamera().getPose(),e);}
                 controlWorld=recoveredWorld;
                 // Recovered points are now in this session's world coordinates.
@@ -535,6 +539,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                     anchorLocalDraft.add(draftAnchorPose.inverse().transformPoint(point));
                 }
                 restored=true;newRouteRequested=false;draftDirty=recoveredDraft;checkIndex=0;
+                recovery.trace().alignment(routeToRecover,stableFrames,requiredStableFrames,recoveryMaxShift,alignmentAngle,"route restored",true);
                 resetRecovery();
                 report(String.format(java.util.Locale.GERMANY,
                     (recoveredDraft?"Entwurf wiederhergestellt: ":"Position bestätigt: ")+"%.3f / %.3f / %.3f m · %d Treffer · %.2f px",
