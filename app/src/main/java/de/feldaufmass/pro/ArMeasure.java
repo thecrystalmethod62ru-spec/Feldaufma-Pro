@@ -129,6 +129,27 @@ final class ArMeasure {
         }
         return false;
     }
+    /** Replace a measured utility path without changing its identity or catalog assignment. */
+    boolean updateUtilityPath(String id,List<Point> replacement){
+        if(interrupted||replacement==null||replacement.size()<2)return false;
+        for(int i=0;i<utilities.size();i++){
+            UtilityLine line=utilities.get(i);
+            if(!line.id.equals(id))continue;
+            if(replacement.size()!=line.vertices.size())return false;
+            List<Point> next=new ArrayList<>();
+            for(int k=0;k<replacement.size();k++){
+                Point p=replacement.get(k),original=line.vertices.get(k);
+                if(p==null||!original.id.equals(p.id))return false;
+                if(k>0&&next.get(k-1).spatialTo(p)<0.001)return false;
+                next.add(p);
+            }
+            // Fittings need their own coordinated relocation; do not silently detach them.
+            for(UtilityFitting fitting:fittings)if(fitting.lineId.equals(id))return false;
+            UtilityLine updated=new UtilityLine(line.id,line.kind,line.catalogKey,line.name,next);
+            checkpoint();utilities.set(i,updated);return true;
+        }
+        return false;
+    }
     boolean removeUtility(String id){
         if(interrupted)return false;
         for(int i=0;i<utilities.size();i++)if(utilities.get(i).id.equals(id)){checkpoint();utilities.remove(i);fittings.removeIf(f->f.lineId.equals(id));return true;}
