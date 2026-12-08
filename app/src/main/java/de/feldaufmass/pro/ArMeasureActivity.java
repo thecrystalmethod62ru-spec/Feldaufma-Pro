@@ -1641,6 +1641,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private void beginRegistration(){beginRegistration(false);}
     private volatile boolean alignmentMode,alignmentHeld,alignmentRelease,alignmentCancel,alignmentFixHeight;
+    private boolean alignmentGestureFixHeight;
     private ArRegistration alignmentBase;
     private ArMeasure.Point alignmentOrigin,alignmentPivot;
     private void updateHeldAlignment(Frame frame,int width,int height){
@@ -1670,6 +1671,7 @@ public final class ArMeasureActivity extends Activity {
                 runOnUiThread(()->Toast.makeText(this,"Vorhandenen Trassenpunkt anvisieren und + erneut halten.",Toast.LENGTH_SHORT).show());
                 return;
             }
+            alignmentGestureFixHeight=alignmentFixHeight;
             alignmentOrigin=hit;
             return;
         }
@@ -1679,7 +1681,7 @@ public final class ArMeasureActivity extends Activity {
         ArMeasure.Point base=alignmentBase==null?alignmentPivot:alignmentBase.map(alignmentPivot);
         double yaw=alignmentBase==null?0:Math.atan2(alignmentBase.sin,alignmentBase.cos);
         double dx=base.x-alignmentPivot.x+target.x-alignmentOrigin.x;
-        double dy=base.y-alignmentPivot.y+(alignmentFixHeight?0:target.y-alignmentOrigin.y);
+        double dy=base.y-alignmentPivot.y+(alignmentGestureFixHeight?0:target.y-alignmentOrigin.y);
         double dz=base.z-alignmentPivot.z+target.z-alignmentOrigin.z;
         controller.setRouteCorrection(ArRegistration.projectCorrection(dx,dy,dz,yaw,alignmentPivot.x,alignmentPivot.z));
         if(alignmentRelease){
