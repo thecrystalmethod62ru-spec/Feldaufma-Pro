@@ -179,6 +179,11 @@ public final class ArMeasureActivity extends Activity {
             axisHeight=item.getDouble("bedding")+radius;
             cable=item.optBoolean("cable");name=item.optString("name",cable?"Kabel":"Rohr");key=item.optString("catalogKey","");
         }
+        PipeLayout.Pipe asPipe() {
+            return new PipeLayout.Pipe(name,offset,radius*2,source.optDouble("wall",0),axisHeight-radius,
+                source.optDouble("minGap",0),source.optDouble("minCover",0),source.optBoolean("fixed",false),
+                source.optString("soleId",null),source.optString("utilityId",null));
+        }
         org.json.JSONObject at(double x,double bedding) throws org.json.JSONException {
             return new org.json.JSONObject(source.toString()).put("offset",x).put("bedding",bedding);
         }
@@ -2473,6 +2478,15 @@ public final class ArMeasureActivity extends Activity {
             return list;
         }catch(org.json.JSONException ex){return profileUtilities;}
     }
+    private void validateArUtilityPosition(PipeLayoutView cross,java.util.List<ProfileUtility> items,int index,ProfileUtility next) {
+        PipeLayout.Pipe pipe=next.asPipe();
+        if(!cross.containsProfileCircle(pipe.offset,pipe.centerHeight(),pipe.diameter/2))
+            throw new IllegalArgumentException("Leitung muss im Profil liegen.");
+        for(int i=0;i<items.size();i++){
+            if(i!=index&&PipeLayout.pairClearance(pipe,items.get(i).asPipe())< -1e-9)
+                throw new IllegalArgumentException("Leitung überschneidet eine vorhandene Leitung.");
+        }
+    }
     private void editArProfileUtilities(int index,String startId,String endId,double width,double depth,java.util.List<ProfileUtility> original){
         java.util.List<ProfileUtility> items=new java.util.ArrayList<>(original);
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
@@ -2483,7 +2497,7 @@ public final class ArMeasureActivity extends Activity {
         final Runnable[] refreshRows={null};
         Runnable refresh=refreshRows[0]=()->{
             java.util.List<PipeLayout.Pipe> preview=new java.util.ArrayList<>();
-            for(ProfileUtility u:items)preview.add(new PipeLayout.Pipe(u.name,u.offset,u.radius*2,0,u.axisHeight-u.radius));
+            for(ProfileUtility u:items)preview.add(u.asPipe());
             cross.setLayoutData(preview,width,depth);
             rows.removeAllViews();
             for(int i=0;i<items.size();i++){
@@ -2493,14 +2507,17 @@ public final class ArMeasureActivity extends Activity {
                     LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
                     EditText offset=new EditText(this),bed=new EditText(this);offset.setInputType(12290);bed.setInputType(8194);
                     offset.setHint("Achsoffset (m)");bed.setHint("Bettung (m)");offset.setText(String.valueOf(u.offset));bed.setText(String.valueOf(u.axisHeight-u.radius));form.addView(offset);form.addView(bed);
+                    CheckBox fixed=new CheckBox(this);fixed.setText("Position fixieren");fixed.setChecked(u.source.optBoolean("fixed",false));form.addView(fixed);
                     android.app.AlertDialog edit=new android.app.AlertDialog.Builder(this).setTitle(u.name).setView(form).setNeutralButton("Entfernen",(d,b)->{items.remove(k);refreshRows[0].run();}).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
                     edit.setOnShowListener(d->edit.getButton(-1).setOnClickListener(b->{
                         try{
                             double x=Double.parseDouble(offset.getText().toString().replace(',','.')),y=Double.parseDouble(bed.getText().toString().replace(',','.'));
-                            if(!Double.isFinite(x)||!Double.isFinite(y)||y<0||Math.abs(x)+u.radius>width/2||y+2*u.radius>depth)throw new IllegalArgumentException();
-                            items.set(k,new ProfileUtility(u.at(x,y)));
+                            if(u.source.optBoolean("fixed",false)&&fixed.isChecked()&&(Math.abs(x-u.offset)>1e-8||Math.abs(y-u.axisHeight+u.radius)>1e-8))throw new IllegalArgumentException("Position zuerst entsperren.");
+                            ProfileUtility next=new ProfileUtility(u.at(x,y).put("fixed",fixed.isChecked()));
+                            validateArUtilityPosition(cross,items,k,next);
+                            items.set(k,next);
                             refreshRows[0].run();edit.dismiss();
-                        }catch(Exception ex){bed.setError("Leitung muss im Profil liegen");}
+                        }catch(Exception ex){bed.setError(ex.getMessage()==null?"Leitungslage prüfen":ex.getMessage());}
                     }));edit.show();
                 });
             }
@@ -2510,10 +2527,12 @@ public final class ArMeasureActivity extends Activity {
             if(k<0||k>=items.size())return;
             ProfileUtility u=items.get(k);
             try{
-                if(!Double.isFinite(x)||!Double.isFinite(y)||y<0||Math.abs(x)+u.radius>width/2||y+2*u.radius>depth)throw new IllegalArgumentException();
-                items.set(k,new ProfileUtility(u.at(x,y)));
+                if(u.source.optBoolean("fixed",false))throw new IllegalArgumentException("Position zuerst entsperren.");
+                ProfileUtility next=new ProfileUtility(u.at(x,y));
+                validateArUtilityPosition(cross,items,k,next);
+                items.set(k,next);
                 refreshRows[0].run();cross.setSelectedPipe(k);
-            }catch(Exception ex){Toast.makeText(this,"Leitung muss im Profil liegen",Toast.LENGTH_SHORT).show();}
+            }catch(Exception ex){refreshRows[0].run();Toast.makeText(this,ex.getMessage()==null?"Leitungslage prüfen":ex.getMessage(),Toast.LENGTH_SHORT).show();}
         });
         refresh.run();
         Button add=new Button(this);add.setText("Leitung ergänzen");panel.addView(add);
@@ -2524,7 +2543,9 @@ public final class ArMeasureActivity extends Activity {
             new android.app.AlertDialog.Builder(this).setTitle("Katalog").setItems(labels.toArray(new String[0]),(dd,k)->{
                 try{
                     double dia=diameters.get(k);if(dia>width||dia+.10>depth)throw new IllegalArgumentException();
-                    items.add(new ProfileUtility(new org.json.JSONObject().put("name",labels.get(k)).put("catalogKey",keys.get(k)).put("cable",type==1).put("diameter",dia).put("offset",0).put("bedding",.10)));refresh.run();
+                    ProfileUtility next=new ProfileUtility(new org.json.JSONObject().put("name",labels.get(k)).put("catalogKey",keys.get(k)).put("cable",type==1).put("diameter",dia).put("offset",0).put("bedding",.10));
+                    validateArUtilityPosition(cross,items,-1,next);
+                    items.add(next);refresh.run();
                 }catch(Exception ex){Toast.makeText(this,"Leitung passt nicht ins Profil.",Toast.LENGTH_LONG).show();}
             }).show();
         }).show());
