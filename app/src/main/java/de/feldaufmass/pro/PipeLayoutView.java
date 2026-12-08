@@ -200,7 +200,18 @@ public final class PipeLayoutView extends View {
     }
     static boolean isCable(PipeLayout.Pipe pipe){
         String n=pipe.name.toLowerCase(java.util.Locale.ROOT);
-        return !n.startsWith("kabelschutzrohr")&&(n.contains("kabel")||n.contains("glasfaser")||n.contains("telekommunikation")||n.contains("nayy")||n.contains("nyy"));
+        if(n.startsWith("kabelschutzrohr"))return false;
+        // The catalogue key survives AR import even when the displayed name is
+        // shortened, renamed or contains only the manufacturer's designation.
+        if(pipe.catalogKey!=null){
+            for(CableCatalog.Entry entry:CableCatalog.entries())
+                if(pipe.catalogKey.equals(entry.key()))return true;
+            for(PipeCatalog.Entry entry:PipeCatalog.entries())
+                if(pipe.catalogKey.equals(entry.key()))return false;
+        }
+        return n.contains("kabel")||n.contains("glasfaser")||n.contains("telekommunikation")
+            ||n.contains("nayy")||n.contains("nyy")||n.contains("na2xs2y")||n.contains("speedpipe")
+            ||n.contains("mikrorohr")||n.contains("fasern")||n.contains("fernmelde");
     }
     public void setSelectedPipe(int index){selectedPipe=index;invalidate();if(legendSelectionChanged!=null)legendSelectionChanged.run();}
     private float startX,startY,dragScale,dragCx,dragBottom;
