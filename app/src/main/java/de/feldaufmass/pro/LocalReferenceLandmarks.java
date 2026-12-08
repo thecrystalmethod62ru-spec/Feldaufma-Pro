@@ -28,13 +28,16 @@ final class LocalReferenceLandmarks implements AutoCloseable {
             result.diagnostic="ORB "+sample.pixels.size()+" · Cloud Δ "+(age/1_000_000)+" ms";
             if(Math.abs(age)>200_000_000L) return result;
             FloatBuffer b=cloud.getPoints();
-            int total=b.remaining()/4, eligible=0;
+            int total=b.remaining()/4, eligible=0, lowConfidence=0, badDepth=0, invalid=0;
+            float maxConfidence=0;
             while(b.remaining()>=4){
                 float x=b.get(),y=b.get(),z=b.get(),confidence=b.get();
-                if(!Float.isFinite(x)||!Float.isFinite(y)||!Float.isFinite(z)||!Float.isFinite(confidence)||confidence<0.5f)continue;
+                if(!Float.isFinite(x)||!Float.isFinite(y)||!Float.isFinite(z)||!Float.isFinite(confidence) ){invalid++;continue;}
+                maxConfidence=Math.max(maxConfidence,confidence);
+                if(confidence<0.5f){lowConfidence++;continue;}
                 float[] p=inverse.transformPoint(new float[]{x,y,z});
                 double depth=-p[2];
-                if(depth<0.2||depth>8)continue;
+                if(depth<0.2||depth>8){badDepth++;continue;}
                 eligible++;
                 double u=fx*p[0]/depth+cx,v=-fy*p[1]/depth+cy;
                 int best=-1;double distance=16;
@@ -50,7 +53,7 @@ final class LocalReferenceLandmarks implements AutoCloseable {
                 try{result.descriptors.push_back(row);}finally{row.release();}
                 result.points.add(new Point3(x,y,z));
             }
-            if(total==0){
+            if(result.points.isEmpty()){
                 // Experimental fallback: associate image features with tracked planes only.
                 float[] image=new float[2], view=new float[2];
                 for(int i=0;i<sample.pixels.size() && result.points.size()<120;i+=8){
@@ -69,7 +72,7 @@ final class LocalReferenceLandmarks implements AutoCloseable {
                 }
                 result.diagnostic+=" · Plane-Fallback";
             }
-            result.diagnostic+=" · Cloud "+total+" · gültig "+eligible+" · Treffer "+result.points.size();
+            result.diagnostic+=" · Cloud "+total+" · Konf.max "+maxConfidence+" · Konf.verworfen "+lowConfidence+" · Tiefe verworfen "+badDepth+" · ungültig "+invalid+" · gültig "+eligible+" · Treffer "+result.points.size();
             return result;
         }catch(RuntimeException e){result.close();throw e;}
     }
