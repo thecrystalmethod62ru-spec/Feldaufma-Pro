@@ -536,6 +536,29 @@ final class ArSessionController implements AutoCloseable {
             return true;
         }catch(RuntimeException e){cancelCloudHost();cloudHostDiagnostic="Cloud-Hosting: "+e.getClass().getSimpleName();android.util.Log.w("Feldaufmass","Cloud anchor hosting failed",e);return false;}
     }
+    // Explicit isolated probe: no project anchor, no measurement modification.
+    boolean cloudOperationPending(){return cloudHostFuture!=null||cloudResolveFuture!=null;}
+    boolean hostCloudProbe(CloudHostResult callback){
+        cloudHostDiagnostic="";
+        if(cloudOperationPending()||session==null||!resumed||latestTrackingCameraPose==null){cloudHostDiagnostic="Cloud oder Tracking nicht bereit";return false;}
+        try{
+            Session.FeatureMapQuality quality=session.estimateFeatureMapQualityForHosting(latestTrackingCameraPose);
+            cloudHostDiagnostic="Test-Scanqualität: "+quality;
+            // Deliberately allow an explicit diagnostic attempt even at INSUFFICIENT.
+            // Production hosting continues to require sufficient quality.
+            final Anchor anchor=session.createAnchor(latestTrackingCameraPose.compose(Pose.makeTranslation(0,0,-1f)));
+            cloudHostingAnchor=anchor;
+            final Pose original=anchor.getPose();
+            final long generation=++cloudHostGeneration;
+            cloudHostFuture=session.hostCloudAnchorAsync(anchor,365,(id,state)->{
+                if(generation!=cloudHostGeneration)return;
+                cloudHostFuture=null;
+                if(cloudHostingAnchor==anchor){anchor.detach();cloudHostingAnchor=null;}
+                callback.complete(id,original,state);
+            });
+            return true;
+        }catch(RuntimeException e){cancelCloudHost();cloudHostDiagnostic="Cloud-Test: "+e.getClass().getSimpleName()+" · "+e.getMessage();return false;}
+    }
     interface CloudResolveResult { void complete(Anchor anchor, Anchor.CloudAnchorState state); }
     private ResolveCloudAnchorFuture cloudResolveFuture;
     private long cloudResolveGeneration;

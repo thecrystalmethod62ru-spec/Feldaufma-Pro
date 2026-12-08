@@ -1278,6 +1278,54 @@ public final class ArMeasureActivity extends Activity {
             .setNegativeButton("Weiter warten",null).setPositiveButton("Trotzdem verlassen",(d,w)->finish()).show();
     }
     @Override public void onBackPressed(){requestArExit();}
+    private volatile boolean cloudProbePending;
+    private long cloudProbeDeadline;
+    private int cloudProbeTicket;
+    private volatile String cloudProbeResult="Noch kein Cloud-Test";
+    private android.content.SharedPreferences cloudProbeSettings(){return getSharedPreferences("arCloudProbe",MODE_PRIVATE);}
+    private void cloudProbeMenu(){
+        if(!active)return;
+        new android.app.AlertDialog.Builder(this).setTitle("Cloud-Diagnose")
+            .setMessage(cloudProbeResult+"\n\nDer Test sendet Umgebungsmerkmale an Google ARCore. Er verändert keine Trasse und speichert nur eine separate Testreferenz.")
+            .setNegativeButton("Schließen",null)
+            .setNeutralButton("Test wiederfinden",(d,w)->startCloudProbe(false))
+            .setPositiveButton("Test sichern",(d,w)->startCloudProbe(true)).show();
+    }
+    private void startCloudProbe(boolean host){
+        if(!active)return;
+        surface.queueEvent(()->{
+            if(!active||cloudProbePending||cloudSavePending||controller.cloudOperationPending()){showCloudProbeResult("Andere Cloud-Operation läuft · später erneut versuchen");return;}
+            String id=cloudProbeSettings().getString("test_id","");
+            if(!host&&id.isEmpty()){showCloudProbeResult("Noch keine Testreferenz gespeichert");return;}
+            refreshCloudNetwork(android.os.SystemClock.elapsedRealtime());
+            if(!cloudNetworkAvailable){showCloudProbeResult("Kein Internet");return;}
+            cloudProbePending=true;cloudProbeDeadline=android.os.SystemClock.elapsedRealtime()+60000L;
+            final int ticket=++cloudProbeTicket;
+            boolean started;
+            if(host){
+                started=controller.hostCloudProbe((testId,pose,state)->surface.queueEvent(()->{
+                    if(!active||ticket!=cloudProbeTicket)return;
+                    cloudProbePending=false;
+                    boolean saved=state==Anchor.CloudAnchorState.SUCCESS&&testId!=null&&!testId.isEmpty()&&cloudProbeSettings().edit().putString("test_id",testId).commit();
+                    showCloudProbeResult("Hosting: "+state+(saved?" · Test-ID gespeichert":state==Anchor.CloudAnchorState.SUCCESS?" · lokale Speicherung fehlgeschlagen":""));
+                }));
+            }else{
+                started=controller.resolveWorkspaceAnchor(id,(anchor,state)->surface.queueEvent(()->{
+                    if(!active||ticket!=cloudProbeTicket){if(anchor!=null)anchor.detach();return;}
+                    cloudProbePending=false;
+                    String tracking=anchor==null?"kein Anker":anchor.getTrackingState().name();
+                    if(anchor!=null)anchor.detach();
+                    showCloudProbeResult("Resolve: "+state+" · "+tracking+" · Trasse unverändert");
+                }));
+            }
+            if(!started){cloudProbePending=false;showCloudProbeResult(host?controller.cloudHostDiagnostic():"Resolve konnte nicht gestartet werden");}
+            else cloudProbeResult=host?controller.cloudHostDiagnostic()+" · Hosting läuft":"Resolve läuft";
+        });
+    }
+    private void showCloudProbeResult(String result){
+        cloudProbeResult=result;
+        runOnUiThread(()->{if(active&&!isFinishing())new android.app.AlertDialog.Builder(this).setTitle("Cloud-Diagnose").setMessage(result).setPositiveButton("OK",null).show();});
+    }
     private boolean cloudConsentPrompted;
     private long nextCloudHostAttempt;
     private long nextScanQualityUpdate;
@@ -1355,8 +1403,8 @@ public final class ArMeasureActivity extends Activity {
             ()->{if(!draftBlocked){showExistingUtilities=!showExistingUtilities;markerOverlay.invalidate();}else Toast.makeText(this,"Zuerst Referenzpunkte registrieren.",Toast.LENGTH_SHORT).show();},()->showInventoryArchive(),()->chooseStakeTarget(),()->showCoverHistory());
     }
     private void showArMore(){
-        arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Fortsetzen","Kontrollmaß","Toleranz","Cloud-Scan erneut starten",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","Schließen"},
-            ()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->surface.queueEvent(()->{if(!cloudSavePending){controller.cancelCloudHost();insufficientScanSince=0;nextCloudHostAttempt=0;nextScanQualityUpdate=0;liveScanQuality="";}}),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->requestArExit());
+        arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Fortsetzen","Kontrollmaß","Toleranz","Cloud-Scan erneut starten","Cloud-Diagnose",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","Schließen"},
+            ()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->surface.queueEvent(()->{if(!cloudSavePending){controller.cancelCloudHost();insufficientScanSince=0;nextCloudHostAttempt=0;nextScanQualityUpdate=0;liveScanQuality="";}}),()->cloudProbeMenu(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->requestArExit());
     }
     private void newArDraft(){
         new android.app.AlertDialog.Builder(this).setTitle("Neues AR-Aufmaß?").setMessage("Der gespeicherte AR-Entwurf wird gelöscht. Die Projektzeichnung bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Neu",(d,w)->{if(draftStore.clear()){draftBlocked=false;lastSavedDraft="";reset=true;}else Toast.makeText(this,"Entwurf konnte nicht gelöscht werden.",Toast.LENGTH_LONG).show();}).show();
@@ -3908,7 +3956,7 @@ public final class ArMeasureActivity extends Activity {
         // A pending registration dialog belongs to the previous foreground generation.
         if(draftBlocked)registrationMessage="Trasse gespeichert – Trasse wiederfinden antippen";
         if(draftBlocked&&savedForRegistration!=null)registrationMessage="Trasse gespeichert – Trasse wiederfinden antippen";
-        cloudSavePending=false;nextCloudHostAttempt=0;
+        cloudSavePending=false;nextCloudHostAttempt=0;cloudProbePending=false;cloudProbeTicket++;
         pendingFitting=null;areaCapture=false;
         // Permit the recovery chooser to reopen if a previous dialog was interrupted.
         recoveryPlanShown=false;
@@ -4115,11 +4163,12 @@ public final class ArMeasureActivity extends Activity {
                         }catch(Exception e){android.util.Log.w("Feldaufmass","AR recovery draft load failed",e);}
                     }
                 }
-                if(draftBlocked&&savedForRegistration!=null&&cloudSettings().getBoolean("enabled",false)&&!cloudRestoreStopped){
+                if(cloudProbePending&&recoveryNow>=cloudProbeDeadline){cloudProbeTicket++;cloudProbePending=false;controller.cancelCloudHost();controller.cancelCloudResolve();showCloudProbeResult("Cloud-Test: Zeitüberschreitung (60 s)");}
+                if(!cloudProbePending&&draftBlocked&&savedForRegistration!=null&&cloudSettings().getBoolean("enabled",false)&&!cloudRestoreStopped){
                     if(cloudRestoreStarted==0&&!cloudRestoreAttempted)cloudRestoreStarted=recoveryNow;
                     if(cloudRestoreStarted>0&&recoveryNow-cloudRestoreStarted>=30000L)stopCloudRestore();
                 }
-                if(frame.getCamera().getTrackingState()==TrackingState.TRACKING){
+                if(!cloudProbePending&&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
                     if(cloudSettings().getBoolean("enabled",false))tryCloudRestore();
                     else if(draftBlocked)cloudStatus="Cloud deaktiviert · manuelle Wiederherstellung erforderlich";
                     maybeHostCloud();
@@ -4626,11 +4675,11 @@ public final class ArMeasureActivity extends Activity {
                     if(scanNow>=nextScanQualityUpdate){
                         nextScanQualityUpdate=scanNow+1000L;
                         liveScanQuality=controller.cloudFeatureQualityLabel();
-                        if(liveScanQuality.equals("Scanqualität: gut")||liveScanQuality.equals("Scanqualität: ausreichend"))nextCloudHostAttempt=0;
+                        if(liveScanQuality.startsWith("Scanqualität: gut")||liveScanQuality.startsWith("Scanqualität: ausreichend"))nextCloudHostAttempt=0;
                     }
                     cloudStatus="Cloud aktiv · "+liveScanQuality+(insufficientScanSince!=0&&scanNow-insufficientScanSince>=SCAN_GUIDANCE_TIMEOUT_MS&&liveScanQuality.startsWith("Scanqualität: unzureichend")?" · Lokal weiterarbeiten möglich":"");
                 }else{nextScanQualityUpdate=0;liveScanQuality="";}
-                final String displayMessage=(draftBlocked&&savedForRegistration!=null?"Entwurf gespeichert · "+message:message)+(cloudStatus.isEmpty()?"":" | "+cloudStatus);
+                final String displayMessage=(draftBlocked&&savedForRegistration!=null?"Entwurf gespeichert · "+message:message)+(cloudProbePending?" | Cloud-Test: "+cloudProbeResult:cloudStatus.isEmpty()?"":" | "+cloudStatus);
                 String mode=draftBlocked?"Registrierung":areaMode?"Fläche":referenceMode?"Referenzpunkte":guidedTrenchStep>=0?"Grabenprofil":coverTarget!=null?"Überdeckung":pendingFitting!=null?"Formstück":activeUtilityId!=null?"Leitung":stakeTarget!=null?"Absteckung":"Trasse";
                 ArMeasure metricModel=draftBlocked&&savedForRegistration!=null?savedForRegistration:m;
                 java.util.List<ArMeasure.Point> metricPoints=metricModel.points();
