@@ -3869,6 +3869,9 @@ public final class ArMeasureActivity extends Activity {
                 catch(org.json.JSONException e){showPlan=true;}
             }
             active=true; surface.onResume();
+            if(controller.measurement().areaClosed){areaMode=false;areaCapture=false;}
+            refreshAreaActions();
+            refreshReferenceModeButtons();
             if(showPlan){recoveryPlanShown=true;showSavedRouteRecovery();}
         } catch(Exception e) { status.setText("AR nicht verfügbar: "+e.getClass().getSimpleName()); }
     }
@@ -3904,7 +3907,7 @@ public final class ArMeasureActivity extends Activity {
         markerRegistration=false;registrationRefs.clear();registrationHits.clear();
         // A pending registration dialog belongs to the previous foreground generation.
         if(draftBlocked)registrationMessage="Trasse gespeichert – Trasse wiederfinden antippen";
-        if(draftBlocked&&savedForRegistration!=null)registrationMessage="";
+        if(draftBlocked&&savedForRegistration!=null)registrationMessage="Trasse gespeichert – Trasse wiederfinden antippen";
         cloudSavePending=false;nextCloudHostAttempt=0;
         pendingFitting=null;areaCapture=false;
         // Permit the recovery chooser to reopen if a previous dialog was interrupted.
