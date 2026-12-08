@@ -1685,6 +1685,10 @@ public final class ArMeasureActivity extends Activity {
             }
             alignmentGestureFixHeight=alignmentFixHeight;
             alignmentOrigin=hit;
+            runOnUiThread(()->{
+                // Use view haptics, which respect the user's system settings.
+                if(surface!=null)surface.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            });
             return;
         }
         // Convert the live hit into the unchanged project frame, not the moving preview.
