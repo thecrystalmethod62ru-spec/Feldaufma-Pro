@@ -3093,7 +3093,7 @@ public class MainActivity extends Activity {
         if(id.equals(p.utilityId))throw new IllegalArgumentException("Leitung bereits zugeordnet.");
         if(Math.hypot(p.offset-offset,p.centerHeight()-height)<(p.diameter+dia)/2-1e-9)throw new IllegalArgumentException("Leitung überschneidet eine vorhandene Leitung.");
        }
-       next.add(new PipeLayout.Pipe(name,offset,dia,pipeWall,height-dia/2,0,0,false,null,id));
+       next.add(new PipeLayout.Pipe(name,offset,dia,pipeWall,height-dia/2,0,0,false,null,id,key));
        saveHeldProfile(section,fullCross,range,next);
        refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();placement.dismiss();
       }catch(Exception ex){notice("Leitung: "+ex.getMessage());}
@@ -3265,12 +3265,12 @@ public class MainActivity extends Activity {
         if(x-p.diameter/2<left-1e-8||x+p.diameter/2>left+sole.width+1e-8||profileDepth-y+p.diameter/2>sole.depth+1e-8)throw new IllegalArgumentException("Kabelsystem außerhalb der Grabensohle.");
        }
        for(PipeLayout.Pipe q:pipes)if(!old.utilityId.equals(q.utilityId)&&Math.hypot(q.offset-x,q.centerHeight()-y)<(q.diameter+p.diameter)/2-1e-9)throw new IllegalArgumentException("Kabelsystem überschneidet eine Leitung.");
-       pipes.set(j,new PipeLayout.Pipe(p.name,x,p.diameter,p.wall,p.bedding+dy,p.minGap,cover,old.utilityId.startsWith("schutzrohr:")&&!p.name.startsWith("Kabelschutzrohr")?true:fixed.isChecked(),soleId,p.utilityId));
+       pipes.set(j,new PipeLayout.Pipe(p.name,x,p.diameter,p.wall,p.bedding+dy,p.minGap,cover,old.utilityId.startsWith("schutzrohr:")&&!p.name.startsWith("Kabelschutzrohr")?true:fixed.isChecked(),soleId,p.utilityId,p.catalogKey));
       }
      }else{
      if(!fullCross.containsProfileCircle(offset,bed+old.diameter/2,old.diameter/2))throw new IllegalArgumentException("Leitung passt nicht in das Profil.");
      for(int j=0;j<pipes.size();j++)if(j!=pipeIndex){PipeLayout.Pipe q=pipes.get(j);if(Math.hypot(q.offset-offset,q.centerHeight()-bed-old.diameter/2)<(q.diameter+old.diameter)/2-1e-9)throw new IllegalArgumentException("Leitung überschneidet eine vorhandene Leitung.");}
-     pipes.set(pipeIndex,new PipeLayout.Pipe(old.name,offset,old.diameter,old.wall,bed,gap,cover,fixed.isChecked(),soleId,old.utilityId));
+     pipes.set(pipeIndex,new PipeLayout.Pipe(old.name,offset,old.diameter,old.wall,bed,gap,cover,fixed.isChecked(),soleId,old.utilityId,old.catalogKey));
      }
      PipeLayoutStore store=profileStore(chosen);
      SteppedTrenchGeometry geometry=fullCross.steppedProfile();
@@ -3440,6 +3440,7 @@ public class MainActivity extends Activity {
       item.put("cable",PipeLayoutView.isCable(pipe)).put("name",pipe.name).put("offset",pipe.offset).put("diameter",pipe.diameter).put("bedding",pipe.bedding).put("soleId",pipe.soleId==null?"":pipe.soleId);
       item.put("wall",pipe.wall).put("minGap",pipe.minGap).put("minCover",pipe.minCover).put("fixed",pipe.fixed);
       if(pipe.utilityId!=null)item.put("utilityId",pipe.utilityId);
+      if(pipe.catalogKey!=null)item.put("catalogKey",pipe.catalogKey);
       plannedUtilities.put(item);
      }
     }catch(org.json.JSONException ex){notice("Leitungsprofil konnte nicht übertragen werden.");return;}
