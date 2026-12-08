@@ -12,6 +12,7 @@ import java.util.List;
 final class LocalReferenceLandmarks implements AutoCloseable {
     final Mat descriptors=new Mat();
     final List<Point3> points=new ArrayList<>();
+    String diagnostic="";
 
     static LocalReferenceLandmarks capture(Frame frame, LocalReferenceFeatures.Sample sample) {
         LocalReferenceLandmarks result=new LocalReferenceLandmarks();
@@ -24,14 +25,17 @@ final class LocalReferenceLandmarks implements AutoCloseable {
         try(PointCloud cloud=frame.acquirePointCloud()){
             // A stale point cloud cannot safely be associated with the current image.
             long age=frame.getTimestamp()-cloud.getTimestamp();
-            if(age<0 || age>200_000_000L) return result;
+            result.diagnostic="ORB "+sample.pixels.size()+" · Cloud Δ "+(age/1_000_000)+" ms";
+            if(Math.abs(age)>200_000_000L) return result;
             FloatBuffer b=cloud.getPoints();
+            int total=b.remaining()/4, eligible=0;
             while(b.remaining()>=4){
                 float x=b.get(),y=b.get(),z=b.get(),confidence=b.get();
                 if(!Float.isFinite(x)||!Float.isFinite(y)||!Float.isFinite(z)||!Float.isFinite(confidence)||confidence<0.5f)continue;
                 float[] p=inverse.transformPoint(new float[]{x,y,z});
                 double depth=-p[2];
                 if(depth<0.2||depth>8)continue;
+                eligible++;
                 double u=fx*p[0]/depth+cx,v=-fy*p[1]/depth+cy;
                 int best=-1;double distance=16;
                 for(int i=0;i<sample.pixels.size();i++){
@@ -46,6 +50,7 @@ final class LocalReferenceLandmarks implements AutoCloseable {
                 try{result.descriptors.push_back(row);}finally{row.release();}
                 result.points.add(new Point3(x,y,z));
             }
+            result.diagnostic+=" · Cloud "+total+" · gültig "+eligible+" · Treffer "+result.points.size();
             return result;
         }catch(RuntimeException e){result.close();throw e;}
     }
