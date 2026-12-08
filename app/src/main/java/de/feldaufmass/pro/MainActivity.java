@@ -1725,7 +1725,7 @@ public class MainActivity extends Activity {
     }
     if(target==null)throw new IllegalArgumentException("AR-Leitung liegt außerhalb einer Grabensohle");
     JSONObject pipe=new JSONObject().put("name",u.getString("name")).put("offset",x).put("diameter",d).put("wall",0).put("bedding",b).put("soleId",target.id);
-    if(u.has("catalogKey"))pipe.put("catalogKey",u.getString("catalogKey"));
+    for(String key:new String[]{"catalogKey","utilityId","wall","minGap","minCover","fixed"})if(u.has(key)&&!u.isNull(key))pipe.put(key,u.get(key));
     pipes.put(pipe);
    }
    PipeLayoutStore.decode(pipes.toString());row.put("pipes",pipes);
@@ -3317,6 +3317,8 @@ public class MainActivity extends Activity {
      for(PipeLayout.Pipe pipe:fullCross.profilePipes()){
       org.json.JSONObject item=new org.json.JSONObject();
       item.put("cable",PipeLayoutView.isCable(pipe)).put("name",pipe.name).put("offset",pipe.offset).put("diameter",pipe.diameter).put("bedding",pipe.bedding).put("soleId",pipe.soleId==null?"":pipe.soleId);
+      item.put("wall",pipe.wall).put("minGap",pipe.minGap).put("minCover",pipe.minCover).put("fixed",pipe.fixed);
+      if(pipe.utilityId!=null)item.put("utilityId",pipe.utilityId);
       plannedUtilities.put(item);
      }
     }catch(org.json.JSONException ex){notice("Leitungsprofil konnte nicht übertragen werden.");return;}
