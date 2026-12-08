@@ -1652,7 +1652,16 @@ public final class ArMeasureActivity extends Activity {
             alignmentOrigin=null;alignmentHeld=false;alignmentRelease=false;alignmentCancel=false;return;
         }
         ArMeasure.Point live=controller.previewHit(frame,width/2f,height/2f);
-        if(live==null){if(alignmentRelease){if(alignmentOrigin!=null)controller.setRouteCorrection(alignmentBase);alignmentOrigin=null;alignmentRelease=false;}return;}
+        if(live==null){
+            if(alignmentRelease){
+                if(alignmentOrigin!=null){
+                    controller.setRouteCorrection(alignmentBase);
+                    runOnUiThread(()->Toast.makeText(this,"Kein gültiger Zielpunkt – Ausrichtung verworfen.",Toast.LENGTH_SHORT).show());
+                }
+                alignmentOrigin=null;alignmentPivot=null;alignmentRelease=false;
+            }
+            return;
+        }
         if(alignmentOrigin==null){
             if(!alignmentHeld){alignmentRelease=false;return;}
             java.util.List<ArMeasure.Point> points=controller.measurement().points();
