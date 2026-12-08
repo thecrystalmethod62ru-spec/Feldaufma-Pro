@@ -15,6 +15,8 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     private GLSurfaceView surface;
     private TextView status, cloudStatus;
     private final java.util.ArrayList<float[]> controlDraft=new java.util.ArrayList<>();
+    // Canonical session draft geometry. Never accumulate frame-to-frame transforms.
+    private final java.util.ArrayList<float[]> anchorLocalDraft=new java.util.ArrayList<>();
     private java.util.ArrayList<float[]> controlProject=new java.util.ArrayList<>();
     private java.util.ArrayList<float[]> controlWorld=new java.util.ArrayList<>();
     private volatile float[][] controlScreen=new float[0][];
@@ -31,7 +33,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     // Fixed mapping from the live local anchor to the saved OpenCV map.
     private double[] anchorToMapOrigin, anchorToMapRotation;
     private boolean waitingForDraftTracking;
-    private void clearDraftAnchor(){if(draftAnchor!=null)draftAnchor.detach();draftAnchor=null;draftAnchorPose=null;anchorToMapOrigin=null;anchorToMapRotation=null;waitingForDraftTracking=false;}
+    private void clearDraftAnchor(){if(draftAnchor!=null)draftAnchor.detach();draftAnchor=null;draftAnchorPose=null;anchorLocalDraft.clear();anchorToMapOrigin=null;anchorToMapRotation=null;waitingForDraftTracking=false;}
     private void setDraftAnchor(float[] point){
         Anchor next=session.createAnchor(Pose.makeTranslation(point[0],point[1],point[2]));
         clearDraftAnchor();draftAnchor=next;draftAnchorPose=next.getPose();
@@ -42,17 +44,16 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
             controlScreen=new float[0][];controlOverlay.postInvalidate();return false;
         }
         Pose next=draftAnchor.getPose();
-        Pose delta=next.compose(draftAnchorPose.inverse());
-        for(int i=0;i<controlDraft.size();i++)controlDraft.set(i,delta.transformPoint(controlDraft.get(i)));
+        controlDraft.clear();
+        for(float[] local:anchorLocalDraft)controlDraft.add(next.transformPoint(local));
         controlWorld=new java.util.ArrayList<>(controlDraft);draftAnchorPose=next;
         if(waitingForDraftTracking){waitingForDraftTracking=false;report("Lokaler Entwurf wieder sichtbar · Kontrollpunkt prüfen");}
         return true;
     }
     private Pose worldToReference(){return draftAnchorPose==null?null:draftAnchorPose.inverse();}
     private int finishReference() throws Exception {
-        Pose transform=worldToReference();
         java.util.ArrayList<float[]> saved=new java.util.ArrayList<>();
-        for(float[] p:controlDraft)saved.add(transform==null?p.clone():transform.transformPoint(p));
+        for(float[] p:draftAnchorPose==null?controlDraft:anchorLocalDraft)saved.add(p.clone());
         int count=recovery.finishCapture(saved);
         controlProject=saved;
         if(draftAnchorPose!=null){anchorToMapOrigin=new double[3];anchorToMapRotation=new double[]{1,0,0,0,1,0,0,0,1};}
@@ -78,9 +79,9 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         if(controlDraft.size()<controlProject.size())throw new IllegalStateException("Ungültiger Trassenentwurf");
         java.util.ArrayList<float[]> saved=new java.util.ArrayList<>();
         for(float[] p:controlProject)saved.add(p.clone());
-        Pose inverse=draftAnchorPose.inverse();
-        for(int i=controlProject.size();i<controlDraft.size();i++){
-            float[] p=inverse.transformPoint(controlDraft.get(i)),q=new float[3];
+        if(anchorLocalDraft.size()!=controlDraft.size())throw new IllegalStateException("Ungültige lokale Trasse");
+        for(int i=controlProject.size();i<anchorLocalDraft.size();i++){
+            float[] p=anchorLocalDraft.get(i),q=new float[3];
             for(int j=0;j<3;j++){
                 double value=anchorToMapOrigin[j];
                 for(int k=0;k<3;k++)value+=anchorToMapRotation[j*3+k]*p[k];
@@ -358,6 +359,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 }
                 if(point==null){report(controlDraft.isEmpty()?"Keine Oberfläche am Fadenkreuz – langsam bewegen oder manuellen Abstand nutzen":"Keine Oberfläche am Fadenkreuz – Höhe fixieren oder manuellen Abstand nutzen");return;}
                 if(controlDraft.isEmpty())setDraftAnchor(point);
+                anchorLocalDraft.add(draftAnchorPose.inverse().transformPoint(point));
                 restored=false;draftDirty=true;checkIndex=0;controlDraft.add(point);controlWorld=new java.util.ArrayList<>(controlDraft);
                 report("Kontrollpunkt "+controlDraft.size()+" gesetzt"+(action==6?" · feste Höhe":action==7?" · manueller Abstand":source)+" – Referenz speichern");return;
             }
@@ -435,7 +437,10 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 // Recovered points are now in this session's world coordinates.
                 // Continue from them, not from stale coordinates of the previous session.
                 controlDraft.clear();
-                for(float[] point:controlWorld)controlDraft.add(point.clone());
+                for(float[] point:controlWorld){
+                    controlDraft.add(point.clone());
+                    anchorLocalDraft.add(draftAnchorPose.inverse().transformPoint(point));
+                }
                 restored=true;newRouteRequested=false;draftDirty=false;checkIndex=0;
                 resetRecovery();
                 report(String.format(java.util.Locale.GERMANY,
