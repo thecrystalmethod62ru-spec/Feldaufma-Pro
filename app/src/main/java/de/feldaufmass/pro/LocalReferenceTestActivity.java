@@ -98,7 +98,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         FrameLayout cameraBox=new FrameLayout(this);cameraBox.addView(surface,new FrameLayout.LayoutParams(-1,-1));
         controlOverlay=new View(this){final android.graphics.Paint paint=new android.graphics.Paint(3);@Override protected void onDraw(android.graphics.Canvas canvas){paint.setColor(0xff00dddd);paint.setStrokeWidth(3);float x=getWidth()/2f,y=getHeight()/2f;canvas.drawLine(x-12,y,x+12,y,paint);canvas.drawLine(x,y-12,x,y+12,paint);float[][] points=controlScreen;float[] prev=null;paint.setTextSize(24);for(int i=0;i<points.length;i++){float[] p=points[i];if(p==null){prev=null;continue;}float px=(p[0]+1)*getWidth()/2,py=(1-p[1])*getHeight()/2;if(prev!=null)canvas.drawLine((prev[0]+1)*getWidth()/2,(1-prev[1])*getHeight()/2,px,py,paint);paint.setStyle(android.graphics.Paint.Style.STROKE);canvas.drawCircle(px,py,14,paint);paint.setStyle(android.graphics.Paint.Style.FILL);canvas.drawText(String.valueOf(i+1),px+18,py-10,paint);prev=p;}}};cameraBox.addView(controlOverlay,new FrameLayout.LayoutParams(-1,-1));root.addView(cameraBox,new LinearLayout.LayoutParams(-1,0,1));
         loadControls();
-        String[] labels={"Referenz speichern","Position wiederherstellen","Kontrollpunkt setzen","Neue Testtrasse","Kontrollmessung"};
+        String[] labels={"Referenz speichern","Position wiederherstellen","Kontrollpunkt setzen","Neue Testtrasse","Kontrollmessung","Punkt auf fester Höhe"};
         for(int i=0;i<labels.length;i++){
             final int action=i+1;
             Button b=new Button(this);b.setText(labels[i]);
@@ -211,7 +211,27 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 report("P"+(index+1)+": Keine Ebene am Fadenkreuz – langsam bewegen");return;
             }
             if(action==4){restored=false;checkIndex=0;controlDraft.clear();controlWorld.clear();report("Neue Testtrasse – Punkte setzen; alte Referenz bleibt bis zum Speichern");return;}
-            if(action==3){restored=false;checkIndex=0;for(HitResult hit:frame.hitTest(width/2f,height/2f)){if(hit.getTrackable() instanceof Plane && ((Plane)hit.getTrackable()).isPoseInPolygon(hit.getHitPose())){if(controlDraft.size()>=100){report("Maximal 100 Testpunkte");return;}controlDraft.add(hit.getHitPose().getTranslation());controlWorld=new java.util.ArrayList<>(controlDraft);report("Kontrollpunkt "+controlDraft.size()+" gesetzt – Referenz speichern");return;}}report("Keine Ebene am Fadenkreuz");return;}
+            if(action==3||action==6){
+                if(controlDraft.size()>=100){report("Maximal 100 Testpunkte");return;}
+                float[] point=null;
+                if(action==6){
+                    if(controlDraft.isEmpty()){report("Zuerst einen Kontrollpunkt auf bekannter Höhe setzen");return;}
+                    Pose pose=frame.getCamera().getDisplayOrientedPose();
+                    float[] origin=pose.getTranslation(),dir=pose.rotateVector(new float[]{0,0,-1});
+                    float y=controlDraft.get(0)[1];
+                    if(Math.abs(dir[1])<0.05f){report("Kamera stärker zur festen Höhe neigen");return;}
+                    float t=(y-origin[1])/dir[1];
+                    if(!Float.isFinite(t)||t<0.05f||t>20f){report("Feste Höhe außerhalb des Zielbereichs");return;}
+                    point=new float[]{origin[0]+t*dir[0],y,origin[2]+t*dir[2]};
+                }else{
+                    for(HitResult hit:frame.hitTest(width/2f,height/2f)){
+                        if(hit.getTrackable() instanceof Plane && ((Plane)hit.getTrackable()).isPoseInPolygon(hit.getHitPose())){point=hit.getHitPose().getTranslation();break;}
+                    }
+                }
+                if(point==null){report("Keine Ebene am Fadenkreuz – ggf. feste Höhe nutzen");return;}
+                restored=false;checkIndex=0;controlDraft.add(point);controlWorld=new java.util.ArrayList<>(controlDraft);
+                report("Kontrollpunkt "+controlDraft.size()+" gesetzt"+(action==6?" · feste Höhe":"")+" – Referenz speichern");return;
+            }
             if(recovery==null)recovery=new LocalReferenceRecovery(this);
             if(action==1){
                 long now=android.os.SystemClock.elapsedRealtime();
