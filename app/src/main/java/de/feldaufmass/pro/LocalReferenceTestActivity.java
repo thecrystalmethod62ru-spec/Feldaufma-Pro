@@ -28,8 +28,10 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     // Session-local only: no Cloud Anchor and no reuse across Session instances.
     private Anchor draftAnchor;
     private Pose draftAnchorPose;
+    // Fixed mapping from the live local anchor to the saved OpenCV map.
+    private double[] anchorToMapOrigin, anchorToMapRotation;
     private boolean waitingForDraftTracking;
-    private void clearDraftAnchor(){if(draftAnchor!=null)draftAnchor.detach();draftAnchor=null;draftAnchorPose=null;waitingForDraftTracking=false;}
+    private void clearDraftAnchor(){if(draftAnchor!=null)draftAnchor.detach();draftAnchor=null;draftAnchorPose=null;anchorToMapOrigin=null;anchorToMapRotation=null;waitingForDraftTracking=false;}
     private void setDraftAnchor(float[] point){
         Anchor next=session.createAnchor(Pose.makeTranslation(point[0],point[1],point[2]));
         clearDraftAnchor();draftAnchor=next;draftAnchorPose=next.getPose();
@@ -53,8 +55,43 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         for(float[] p:controlDraft)saved.add(transform==null?p.clone():transform.transformPoint(p));
         int count=recovery.finishCapture(saved);
         controlProject=saved;
+        if(draftAnchorPose!=null){anchorToMapOrigin=new double[3];anchorToMapRotation=new double[]{1,0,0,0,1,0,0,0,1};}
         newRouteRequested=false;draftDirty=false;
         return count;
+    }
+    private void linkAnchorToRecoveredMap(Pose camera,LocalReferenceRecovery.Estimate e){
+        if(draftAnchorPose==null)return;
+        Pose anchorToCamera=camera.inverse().compose(draftAnchorPose);
+        float[] origin=anchorToCamera.getTranslation();
+        double[] r=e.cameraToProjectRotation;
+        anchorToMapOrigin=e.cameraPosition.clone();anchorToMapRotation=new double[9];
+        for(int i=0;i<3;i++){
+            for(int j=0;j<3;j++)anchorToMapOrigin[i]+=r[i*3+j]*origin[j];
+            float[] basis=new float[3];basis[i]=1;
+            float[] axis=anchorToCamera.rotateVector(basis);
+            for(int j=0;j<3;j++)for(int k=0;k<3;k++)anchorToMapRotation[j*3+i]+=r[j*3+k]*axis[k];
+        }
+    }
+    private void saveRouteOnly() throws Exception {
+        if(anchorToMapOrigin==null||anchorToMapRotation==null||draftAnchorPose==null){report("Zuerst Referenz speichern oder Position wiederherstellen");return;}
+        if(!draftDirty){report("Trasse ist bereits gespeichert");return;}
+        if(controlDraft.size()<controlProject.size())throw new IllegalStateException("Ungültiger Trassenentwurf");
+        java.util.ArrayList<float[]> saved=new java.util.ArrayList<>();
+        for(float[] p:controlProject)saved.add(p.clone());
+        Pose inverse=draftAnchorPose.inverse();
+        for(int i=controlProject.size();i<controlDraft.size();i++){
+            float[] p=inverse.transformPoint(controlDraft.get(i)),q=new float[3];
+            for(int j=0;j<3;j++){
+                double value=anchorToMapOrigin[j];
+                for(int k=0;k<3;k++)value+=anchorToMapRotation[j*3+k]*p[k];
+                q[j]=(float)value;
+            }
+            saved.add(q);
+        }
+        LocalReferenceStore store=new LocalReferenceStore(this);
+        try(LocalReferenceLandmarks map=store.load()){store.save(map,saved);}
+        controlProject=saved;draftDirty=false;newRouteRequested=false;
+        report("Trasse gespeichert · "+saved.size()+" Punkte · Referenz unverändert");
     }
     private void loadControls(){
         controlProject.clear();
@@ -139,7 +176,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         final int[] pointMode={3};
         plus.setOnClickListener(v->{if(fixedHeight.isChecked()){queueAction(8+ (pointMode[0]==7?1:0));}else requestAction(pointMode[0]);});
         plus.setOnLongClickListener(v->{String[] names={"Automatisch","Manueller Abstand"};int[] actions={3,7};new android.app.AlertDialog.Builder(this).setTitle("Messmodus").setItems(names,(d,i)->{pointMode[0]=actions[i];mode.setText("Punkt: "+names[i]);}).show();return true;});
-        menu.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("OpenCV Test").setItems(new String[]{"Referenz speichern","Neue Testtrasse","Kontrollmessung"},(d,i)->requestAction(new int[]{1,4,5}[i])).show());
+        menu.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("OpenCV Test").setItems(new String[]{"Trasse speichern","Referenz speichern","Neue Testtrasse","Kontrollmessung"},(d,i)->requestAction(new int[]{12,1,4,5}[i])).show());
         restore.setOnClickListener(v->requestAction(2));
         root.setOnApplyWindowInsetsListener((v,insets)->{
             android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -266,6 +303,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 }
                 return;
             }
+            if(action==12){saveRouteOnly();return;}
             if(action==5){
                 if(!restored||controlWorld.isEmpty()){report("Zuerst Position wiederherstellen");return;}
                 int index=checkIndex%controlWorld.size();
@@ -392,7 +430,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 }
                 java.util.ArrayList<float[]> recoveredWorld=new java.util.ArrayList<>();
                 for(float[] point:controlProject){float[] local=new float[3];for(int j=0;j<3;j++)for(int i=0;i<3;i++)local[j]+=e.cameraToProjectRotation[i*3+j]*(point[i]-e.cameraPosition[i]);recoveredWorld.add(frame.getCamera().getPose().transformPoint(local));}
-                if(recoveredWorld.isEmpty())clearDraftAnchor();else setDraftAnchor(recoveredWorld.get(0));
+                if(recoveredWorld.isEmpty())clearDraftAnchor();else{setDraftAnchor(recoveredWorld.get(0));linkAnchorToRecoveredMap(frame.getCamera().getPose(),e);}
                 controlWorld=recoveredWorld;
                 // Recovered points are now in this session's world coordinates.
                 // Continue from them, not from stale coordinates of the previous session.
