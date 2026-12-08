@@ -9738,12 +9738,12 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
       previewForm.addView(preview,new LinearLayout.LayoutParams(-1,(int)(240*getResources().getDisplayMetrics().density)));
       TextView legend=new TextView(this);legend.setText("Grau: Bestand · Türkis: AR-Trasse / Objektpunkte\nBlau: Rohr · Gelb gestrichelt: Kabel · Weißes Quadrat: Verbindung");previewForm.addView(legend);
       TextView angleLabel=new TextView(this);previewForm.addView(angleLabel);
-      android.widget.SeekBar rotationBar=new android.widget.SeekBar(this);rotationBar.setMax(360);
-      int initialAngle=(int)Math.round(Math.toDegrees(rotation)%360);
-      if(initialAngle>180)initialAngle-=360;if(initialAngle< -180)initialAngle+=360;
-      rotationBar.setProgress(initialAngle+180);previewForm.addView(rotationBar);
-      final java.util.function.IntFunction<String> alignmentLabel=degrees->{
-       String label="Drehwinkel: "+degrees+"°";
+      android.widget.SeekBar rotationBar=new android.widget.SeekBar(this);rotationBar.setMax(3600);
+      int initialAngle=(int)Math.round((Math.toDegrees(rotation)%360)*10);
+      if(initialAngle>1800)initialAngle-=3600;if(initialAngle< -1800)initialAngle+=3600;
+      rotationBar.setProgress(initialAngle+1800);previewForm.addView(rotationBar);
+      final java.util.function.DoubleFunction<String> alignmentLabel=degrees->{
+       String label=String.format(java.util.Locale.GERMANY,"Drehwinkel: %.1f°",degrees);
        if(comparison&&oldCount>=2&&coords.length>=6){
         android.graphics.PointF expected=merged.vertices.get(1).point;
         double[] actual=new ArRouteAlignment(coords[0],coords[2],anchor.point.x,anchor.point.y,arScale,metric,Math.toRadians(degrees)).mapUnbounded(coords[3],coords[5]);
@@ -9751,14 +9751,14 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        }
        return label;
       };
-      angleLabel.setText(alignmentLabel.apply(initialAngle));
+      angleLabel.setText(alignmentLabel.apply(Math.toDegrees(rotation)));
       final boolean[] valid={true};
       final android.app.AlertDialog[] confirmation={null};
       rotationBar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
        public void onStartTrackingTouch(android.widget.SeekBar bar){}
        public void onStopTrackingTouch(android.widget.SeekBar bar){}
        public void onProgressChanged(android.widget.SeekBar bar,int progress,boolean user){
-        int degrees=progress-180;
+        double degrees=(progress-1800)/10.0;
         try{
          ArRouteAlignment transform=new ArRouteAlignment(coords[0],coords[2],anchor.point.x,anchor.point.y,arScale,metric,Math.toRadians(degrees));
          java.util.ArrayList<double[]> positions=new java.util.ArrayList<>();
