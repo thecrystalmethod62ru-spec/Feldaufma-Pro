@@ -6,12 +6,16 @@ import java.io.*;
 import org.opencv.core.*;
 
 final class LocalReferenceStore {
-    private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAX=20000;
+    private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAGIC_ROUTE=0x4C524633, MAX=20000;
     private final AtomicFile file;
     LocalReferenceStore(Context context){
         file=new AtomicFile(new File(context.getFilesDir(),"opencv_experiment_v1.bin"));
     }
     synchronized void save(LocalReferenceLandmarks map) throws IOException {
+        save(map,null);
+    }
+    synchronized void save(LocalReferenceLandmarks map, java.util.List<float[]> route) throws IOException {
+        if(route!=null&&route.size()>100)throw new IOException("Invalid route size");
         int n=map.points.size();
         if(n<12||n>MAX||map.descriptors.rows()!=n||
            map.descriptors.cols()!=32||map.descriptors.type()!=CvType.CV_8UC1)
@@ -20,7 +24,7 @@ final class LocalReferenceStore {
         try {
             java.util.zip.CRC32 crc=new java.util.zip.CRC32();
             DataOutputStream out=new DataOutputStream(new java.util.zip.CheckedOutputStream(stream,crc));
-            out.writeInt(MAGIC_CRC);out.writeInt(n);
+            out.writeInt(route==null?MAGIC_CRC:MAGIC_ROUTE);out.writeInt(n);
             byte[] row=new byte[32];
             for(int i=0;i<n;i++){
                 Point3 p=map.points.get(i);
@@ -29,18 +33,35 @@ final class LocalReferenceStore {
                 out.writeDouble(p.x);out.writeDouble(p.y);out.writeDouble(p.z);
                 map.descriptors.get(i,0,row);out.write(row);
             }
+            if(route!=null){
+                out.writeInt(route.size());
+                for(float[] p:route){
+                    if(p==null||p.length!=3||!Float.isFinite(p[0])||!Float.isFinite(p[1])||!Float.isFinite(p[2]))throw new IOException("Invalid route point");
+                    for(float v:p)out.writeFloat(v);
+                }
+            }
             long checksum=crc.getValue();
             out.writeLong(checksum);
             out.flush();file.finishWrite(stream);
         }catch(IOException|RuntimeException e){file.failWrite(stream);throw e;}
     }
     synchronized LocalReferenceLandmarks load() throws IOException {
+        return load(null);
+    }
+    synchronized java.util.ArrayList<float[]> readRoute() throws IOException {
+        try(DataInputStream in=new DataInputStream(file.openRead())){
+            if(in.readInt()!=MAGIC_ROUTE)return null;
+        }catch(FileNotFoundException e){return null;}
+        java.util.ArrayList<float[]> route=new java.util.ArrayList<>();
+        try(LocalReferenceLandmarks ignored=load(route)){return route;}
+    }
+    private LocalReferenceLandmarks load(java.util.List<float[]> route) throws IOException {
         LocalReferenceLandmarks map=new LocalReferenceLandmarks();
         boolean ok=false;
         java.util.zip.CRC32 crc=new java.util.zip.CRC32();
         try(DataInputStream in=new DataInputStream(new java.util.zip.CheckedInputStream(file.openRead(),crc))){
             int version=in.readInt();
-            if(version!=MAGIC && version!=MAGIC_CRC)throw new IOException("Unknown map version");
+            if(version!=MAGIC && version!=MAGIC_CRC && version!=MAGIC_ROUTE)throw new IOException("Unknown map version");
             int n=in.readInt();
             if(n<12||n>MAX)throw new IOException("Invalid map size");
             map.descriptors.create(n,32,CvType.CV_8UC1);
@@ -52,7 +73,15 @@ final class LocalReferenceStore {
                 in.readFully(row);map.descriptors.put(i,0,row);
                 map.points.add(new Point3(x,y,z));
             }
-            if(version==MAGIC_CRC){
+            if(version==MAGIC_ROUTE){
+                int count=in.readInt();if(count<0||count>100)throw new IOException("Invalid route size");
+                for(int i=0;i<count;i++){
+                    float[] p={in.readFloat(),in.readFloat(),in.readFloat()};
+                    for(float v:p)if(!Float.isFinite(v))throw new IOException("Invalid route point");
+                    if(route!=null)route.add(p);
+                }
+            }
+            if(version==MAGIC_CRC||version==MAGIC_ROUTE){
                 long expected=crc.getValue();
                 if(in.readLong()!=expected)throw new IOException("Referenzdatei beschädigt");
             }
