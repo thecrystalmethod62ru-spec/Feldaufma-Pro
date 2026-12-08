@@ -60,6 +60,8 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         for(float[] p:draftAnchorPose==null?controlDraft:anchorLocalDraft)saved.add(p.clone());
         int count=recovery.finishCapture(saved);
         discardCheckpoint();
+        // The committed reference supersedes any journal even if journal cleanup fails.
+        pendingRoute=null;
         controlProject=saved;
         if(draftAnchorPose!=null){anchorToMapOrigin=new double[3];anchorToMapRotation=new double[]{1,0,0,0,1,0,0,0,1};}
         newRouteRequested=false;draftDirty=false;
@@ -82,9 +84,11 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     private java.util.ArrayList<float[]> buildRouteInMap() {
         if(!canSaveRouteOnly())throw new IllegalStateException("Ungültiger Trassenentwurf");
         java.util.ArrayList<float[]> saved=new java.util.ArrayList<>();
-        for(float[] p:controlProject)saved.add(p.clone());
+        // Keep previously journaled points exact; transform only the newly added suffix.
+        java.util.List<float[]> prefix=pendingRoute!=null&&pendingRoute.size()>=controlProject.size()&&pendingRoute.size()<=anchorLocalDraft.size()?pendingRoute:controlProject;
+        for(float[] p:prefix)saved.add(p.clone());
         if(anchorLocalDraft.size()!=controlDraft.size())throw new IllegalStateException("Ungültige lokale Trasse");
-        for(int i=controlProject.size();i<anchorLocalDraft.size();i++){
+        for(int i=prefix.size();i<anchorLocalDraft.size();i++){
             float[] p=anchorLocalDraft.get(i),q=new float[3];
             for(int j=0;j<3;j++){
                 double value=anchorToMapOrigin[j];
@@ -131,6 +135,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         LocalReferenceStore store=new LocalReferenceStore(this);
         try(LocalReferenceLandmarks map=store.load()){store.save(map,saved);}
         discardCheckpoint();
+        pendingRoute=null;
         controlProject=saved;draftDirty=false;newRouteRequested=false;
         report("Trasse gespeichert · "+saved.size()+" Punkte · Referenz unverändert");
         return true;
@@ -396,7 +401,9 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 }
                 report("P"+(index+1)+": Keine Oberfläche am Fadenkreuz – langsam bewegen");return;
             }
-            if(((action==2||action==4)&&draftDirty&&!(action==2&&discardRecoveryConfirmed))||(action==4&&pendingRoute!=null)){
+            // Position can safely realign the current draft when every point is journaled.
+            boolean completeJournal=pendingRoute!=null&&pendingRoute.size()==controlDraft.size()&&canSaveRouteOnly();
+            if((action==2&&draftDirty&&!discardRecoveryConfirmed&&!completeJournal)||(action==4&&(draftDirty||pendingRoute!=null))){
                 final int confirmedAction=action==2?10:11;
                 runOnUiThread(()->{if(!running||isFinishing())return;
                     new android.app.AlertDialog.Builder(this).setTitle("Ungespeicherte Testtrasse")
@@ -411,10 +418,10 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
             if(action==4){if(!discardCheckpoint())return;clearDraftAnchor();restored=false;newRouteRequested=true;draftDirty=false;checkIndex=0;controlDraft.clear();controlWorld.clear();report("Neue Testtrasse – Punkte setzen; alte Referenz bleibt bis zum Speichern");return;}
             // A saved route must be restored into the current coordinate system first.
             // Explicitly starting a new test route is the only alternative.
-            if((action==3||action==6||action==7||action==8||action==9)&&controlDraft.isEmpty()&&!controlProject.isEmpty()&&!newRouteRequested){
+            if((action==3||action==6||action==7||action==8||action==9)&&controlDraft.isEmpty()&&(!controlProject.isEmpty()||pendingRoute!=null)&&!newRouteRequested){
                 report("Gespeicherte Trasse zuerst über Position wiederherstellen oder Neue Testtrasse wählen");return;
             }
-            if(action==1&&controlDraft.isEmpty()&&!controlProject.isEmpty()){
+            if(action==1&&controlDraft.isEmpty()&&(!controlProject.isEmpty()||pendingRoute!=null)){
                 report("Gespeicherte Trasse zuerst wiederherstellen oder neue Punkte setzen – Referenz bleibt erhalten");return;
             }
             if(action==8||action==9){if(controlDraft.isEmpty()){if(action==9){runOnUiThread(()->requestAction(7));return;}action=3;}else action=6;}
