@@ -75,7 +75,13 @@ final class ArSessionController implements AutoCloseable {
         if(diagnosticNow>=nextDiagnosticSample){
             nextDiagnosticSample=diagnosticNow+1000L;
             try(com.google.ar.core.PointCloud cloud=frame.acquirePointCloud()){
-                diagnosticFeatureCount=cloud.getPoints().remaining()/4;
+                java.nio.FloatBuffer points=cloud.getPoints();
+                diagnosticFeatureCount=points.remaining()/4;
+                diagnosticConfidentCount=0; diagnosticMaxConfidence=0;
+                while(points.remaining()>=4){float x=points.get(),y=points.get(),z=points.get(),c=points.get();if(Float.isFinite(x)&&Float.isFinite(y)&&Float.isFinite(z)&&Float.isFinite(c)){diagnosticMaxConfidence=Math.max(diagnosticMaxConfidence,c);if(c>=0.5f)diagnosticConfidentCount++;}}
+                diagnosticCloudAgeMs=(frame.getTimestamp()-cloud.getTimestamp())/1000000L;
+                diagnosticPlanes=0;
+                for(Plane p:session.getAllTrackables(Plane.class))if(p.getTrackingState()==TrackingState.TRACKING&&p.getSubsumedBy()==null)diagnosticPlanes++;
             }catch(RuntimeException e){diagnosticFeatureCount=-1;}
         }
         latestTrackingCameraPose=frame.getCamera().getTrackingState()==TrackingState.TRACKING?frame.getCamera().getPose():null;
@@ -475,6 +481,11 @@ final class ArSessionController implements AutoCloseable {
     private Pose diagnosticLastPose;
     private double diagnosticTravel;
     private int diagnosticFeatureCount=-1;
+    private int diagnosticConfidentCount,diagnosticPlanes;
+    private float diagnosticMaxConfidence;
+    private long diagnosticCloudAgeMs;
+    private String cloudGeometryDiagnostic(){return diagnosticFeatureCount<0?" · Punktwolke nicht verfügbar":String.format(java.util.Locale.GERMANY," · Punkte %d/%d · Konf.max %.2f · Ebenen %d · Alter %d ms",diagnosticConfidentCount,diagnosticFeatureCount,diagnosticMaxConfidence,diagnosticPlanes,diagnosticCloudAgeMs);}
+
     String cloudFeatureQualityLabel(){
         if(session==null||!resumed||latestTrackingCameraPose==null)return "Tracking abwarten";
         try{
@@ -482,9 +493,9 @@ final class ArSessionController implements AutoCloseable {
             if(quality==Session.FeatureMapQuality.GOOD)scanGood++;
             else if(quality==Session.FeatureMapQuality.SUFFICIENT)scanSufficient++;
             else scanPoor++;
-            if(quality==Session.FeatureMapQuality.GOOD)return "Scanqualität: gut";
-            if(quality==Session.FeatureMapQuality.SUFFICIENT)return "Scanqualität: ausreichend";
-            return "Scanqualität: unzureichend · Merkmale: "+(diagnosticFeatureCount<0?"—":String.valueOf(diagnosticFeatureCount))+String.format(java.util.Locale.GERMANY," · Weg: %.1f m · %d s",diagnosticTravel,diagnosticStart==0?0:(android.os.SystemClock.elapsedRealtime()-diagnosticStart)/1000)+" · U/A/G: "+scanPoor+"/"+scanSufficient+"/"+scanGood;
+            if(quality==Session.FeatureMapQuality.GOOD)return "Scanqualität: gut"+cloudGeometryDiagnostic();
+            if(quality==Session.FeatureMapQuality.SUFFICIENT)return "Scanqualität: ausreichend"+cloudGeometryDiagnostic();
+            return "Scanqualität: unzureichend · Merkmale: "+(diagnosticFeatureCount<0?"—":String.valueOf(diagnosticFeatureCount))+String.format(java.util.Locale.GERMANY," · Weg: %.1f m · %d s",diagnosticTravel,diagnosticStart==0?0:(android.os.SystemClock.elapsedRealtime()-diagnosticStart)/1000)+" · U/A/G: "+scanPoor+"/"+scanSufficient+"/"+scanGood+cloudGeometryDiagnostic();
         }catch(RuntimeException e){return "Scanqualität nicht verfügbar";}
     }
     private String cloudHostDiagnostic="";
@@ -504,7 +515,7 @@ final class ArSessionController implements AutoCloseable {
         if(latestTrackingCameraPose==null)return false;
         try{
             Session.FeatureMapQuality quality=session.estimateFeatureMapQualityForHosting(latestTrackingCameraPose);
-            if(quality!=Session.FeatureMapQuality.GOOD&&quality!=Session.FeatureMapQuality.SUFFICIENT){cloudHostDiagnostic="Scanqualität: unzureichend · feste Umgebung aus verschiedenen Blickwinkeln erfassen";return false;}
+            if(quality!=Session.FeatureMapQuality.GOOD&&quality!=Session.FeatureMapQuality.SUFFICIENT){cloudHostDiagnostic="Scanqualität: unzureichend"+cloudGeometryDiagnostic();return false;}
         }catch(RuntimeException e){cloudHostDiagnostic=e.getClass().getSimpleName();return false;}
         try{
             Pose correction=workspaceCorrection();
