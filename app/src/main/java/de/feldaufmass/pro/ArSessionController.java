@@ -62,7 +62,7 @@ final class ArSessionController implements AutoCloseable {
         if (session != null && resumed) {
             // A lifecycle pause retains this same ARCore session and its coordinate frame.
             // Only a terminal tracking loss requires re-registration.
-            session.pause(); resumed=false;latestTrackingCameraPose=null;aimSamples.clear();resetMotion();recovering=measure.hasObservations();recoveredSince=0;recoveryBaseline=null;
+            session.pause(); stoppedAnchorSince=0; resumed=false;latestTrackingCameraPose=null;aimSamples.clear();resetMotion();recovering=measure.hasObservations();recoveredSince=0;recoveryBaseline=null;
         }
     }
     Frame frame(int texture, int rotation, int width, int height)
@@ -104,7 +104,13 @@ final class ArSessionController implements AutoCloseable {
         if(frame.getCamera().getTrackingState()==TrackingState.TRACKING&&measure.hasObservations()
                 &&workspaceAnchor!=null&&workspaceAnchor.getTrackingState()!=TrackingState.TRACKING
                 &&!measure.isInterrupted())tryLocalRecovery(frame);
-        if(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()==TrackingState.STOPPED&&measure.hasObservations())measure.trackingLost();
+        // A stopped primary anchor may still be recoverable from independent check anchors.
+        // Give those anchors time to resume tracking before declaring terminal loss.
+        if(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()==TrackingState.STOPPED&&measure.hasObservations()){
+            long now=android.os.SystemClock.elapsedRealtime();
+            if(stoppedAnchorSince==0)stoppedAnchorSince=now;
+            if(now-stoppedAnchorSince>=5000L)measure.trackingLost();
+        }else stoppedAnchorSince=0;
         if(measure.hasObservations()&&(frame.getCamera().getTrackingState()!=TrackingState.TRACKING||workspaceTrackingPaused())){recovering=true;recoveredSince=0;recoveryBaseline=null;}
         else if(recovering){
             long now=frame.getTimestamp();
@@ -118,6 +124,7 @@ final class ArSessionController implements AutoCloseable {
         updateAim(frame,width/2f,height/2f);
         return frame;
     }
+    private long stoppedAnchorSince;
     private Anchor workspaceAnchor;
     private Pose initialAnchorPose;
     private Pose lastWorkspaceCorrection;
