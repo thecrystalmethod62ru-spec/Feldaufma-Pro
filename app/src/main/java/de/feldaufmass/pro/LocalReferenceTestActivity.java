@@ -68,7 +68,13 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 });
             });root.addView(b);
         }
+        root.setOnApplyWindowInsetsListener((v,insets)->{
+            android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            v.setPadding(bars.left,bars.top,bars.right,bars.bottom);
+            return insets;
+        });
         setContentView(root);
+        root.requestApplyInsets();
     }
     private void report(String s){runOnUiThread(()->status.setText(s));}
     @Override protected void onResume(){
@@ -120,12 +126,13 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     @Override public void onDrawFrame(GL10 gl){
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
         if(!running||session==null||width==0)return;
+        int action=0;
         try{
             session.setCameraTextureName(texture);
             session.setDisplayGeometry(getWindowManager().getDefaultDisplay().getRotation(),width,height);
             Frame frame=session.update();
             drawCamera(frame);
-            int action=command.getAndSet(0);
+            action=command.getAndSet(0);
             if(action==0)return;
             if(android.os.SystemClock.elapsedRealtime()>commandDeadline){
                 resetRecovery();
@@ -174,7 +181,10 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                     e.cameraPosition[0],e.cameraPosition[1],e.cameraPosition[2],e.inliers,e.rmsPixels));
             }
         }catch(com.google.ar.core.exceptions.NotYetAvailableException e){
-            resetRecovery();report("Kamerabild noch nicht verfügbar – erneut versuchen");
+            if(action!=0 && android.os.SystemClock.elapsedRealtime()<commandDeadline){
+                command.compareAndSet(0,action);
+                report("Warte auf Kamerabild – Handy ruhig halten");
+            }else{resetRecovery();report("Kamerabild noch nicht verfügbar – erneut versuchen");}
         }catch(Exception e){command.set(0);resetRecovery();report("Test: "+e.getClass().getSimpleName()+" "+e.getMessage());}
     }
 }
