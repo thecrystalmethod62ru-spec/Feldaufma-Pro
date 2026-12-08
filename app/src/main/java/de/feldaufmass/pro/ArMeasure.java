@@ -177,6 +177,8 @@ final class ArMeasure {
         return false;
     }
     private final List<Point> points = new ArrayList<>();
+    final List<Point> areaCorners = new ArrayList<>();
+    volatile boolean areaClosed;
     private boolean interrupted;
     private boolean heightFixEnabled;
     boolean heightFixEnabled(){return heightFixEnabled;}
@@ -366,7 +368,7 @@ final class ArMeasure {
         checkpoint(); helpers.remove(index); return true;
     }
     void clearHelpers() { if(!helpers.isEmpty()){checkpoint();helpers.clear();} }
-    boolean hasObservations() { return !points.isEmpty() || !helpers.isEmpty() || !objects.isEmpty() || !references.isEmpty() || !utilities.isEmpty(); }
+    boolean hasObservations() { return !areaCorners.isEmpty() || !points.isEmpty() || !helpers.isEmpty() || !objects.isEmpty() || !references.isEmpty() || !utilities.isEmpty(); }
     void add(Point point, boolean tracking) {
         if (!tracking || interrupted) throw new IllegalStateException("AR-Tracking unterbrochen");
         if (point == null) throw new IllegalArgumentException("Punkt fehlt");
@@ -376,7 +378,7 @@ final class ArMeasure {
     boolean isInterrupted() { return interrupted; }
     /** Only the session controller may call this after validated registration. */
     void registrationConfirmed(){interrupted=false;past.clear();future.clear();}
-    void reset() { referenceMarkers.clear();segmentProfiles.clear();segmentSurfaces.clear();segmentCuts.clear();constructionState.clear();heightFixEnabled=false;objectDimensions.clear();nextRouteWidth=Double.NaN;routeWidths.clear();nextRouteDepth=0;routeDepths.clear();points.clear(); helpers.clear(); objects.clear(); references.clear(); utilities.clear(); fittings.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
+    void reset() { areaCorners.clear();areaClosed=false;referenceMarkers.clear();segmentProfiles.clear();segmentSurfaces.clear();segmentCuts.clear();constructionState.clear();heightFixEnabled=false;objectDimensions.clear();nextRouteWidth=Double.NaN;routeWidths.clear();nextRouteDepth=0;routeDepths.clear();points.clear(); helpers.clear(); objects.clear(); references.clear(); utilities.clear(); fittings.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
     boolean undo() {
         if (past.isEmpty()) return false;
         future.push(new Snapshot()); past.pop().restore(); return true;
@@ -426,6 +428,11 @@ final class ArMeasure {
             row.put("vertices",vertices);lines.put(row);
         }
         out.put("utilities",lines);
+        if(!areaCorners.isEmpty()){
+            org.json.JSONArray corners=new org.json.JSONArray();
+            for(Point p:areaCorners)corners.put(new org.json.JSONObject().put("id",p.id).put("x",p.x).put("y",p.y).put("z",p.z));
+            out.put("areaCorners",corners).put("areaClosed",areaClosed);
+        }
         org.json.JSONArray parts=new org.json.JSONArray();
         for(UtilityFitting f:fittings)parts.put(new org.json.JSONObject().put("id",f.id).put("lineId",f.lineId).put("catalogKey",f.catalogKey).put("label",f.label).put("quality",f.quality.name()).put("source",f.source).put("pointId",f.position.id).put("x",f.position.x).put("y",f.position.y).put("z",f.position.z));
         out.put("utilityFittings",parts);
@@ -440,6 +447,17 @@ final class ArMeasure {
                 ||(measured==0&&savedScale!=1)||(measured>0&&Math.abs(savedScale-controlScale(measured,reference))>1e-9))
             throw new org.json.JSONException("Ungültiges Kontrollmaß");
         ArMeasure parsed=new ArMeasure();
+        org.json.JSONArray corners=in.optJSONArray("areaCorners");
+        if(corners!=null){
+            java.util.Set<String> ids=new java.util.HashSet<>();
+            for(int i=0;i<corners.length();i++){
+                org.json.JSONObject p=corners.getJSONObject(i);
+                String id=p.getString("id");if(!ids.add(id))throw new org.json.JSONException("Doppelte Flächenpunkt-ID");
+                parsed.areaCorners.add(new Point(p.getDouble("x"),p.getDouble("y"),p.getDouble("z"),id));
+            }
+            parsed.areaClosed=in.optBoolean("areaClosed",false);
+            if(parsed.areaClosed)try{ArArea.compute(parsed.areaCorners,savedScale);}catch(IllegalArgumentException ex){throw new org.json.JSONException("Ungültige geschlossene Fläche");}
+        }
         for(PointType type:PointType.values()){
             org.json.JSONArray rows=type==PointType.REFERENZPUNKT?in.optJSONArray(type.name()):in.getJSONArray(type.name());
             if(rows==null)continue;
@@ -485,7 +503,7 @@ final class ArMeasure {
             try{parsed.constructionState.set(row.getDouble("from"),row.getDouble("to"),ArConstructionState.State.valueOf(row.getString("state")),row.getDouble("fillHeight"),row.getDouble("to"));}
             catch(IllegalArgumentException ex){throw new org.json.JSONException("Ungültiger Bauzustand");}
         }
-        reset();for(ArConstructionState.Range range:parsed.constructionState.snapshot())constructionState.set(range.from,range.to,range.state,range.fillHeight,range.to);fittings.addAll(parsed.fittings);utilities.addAll(parsed.utilities);points.addAll(parsed.points);helpers.addAll(parsed.helpers);objects.addAll(parsed.objects);references.addAll(parsed.references);referenceMarkers.putAll(parsed.referenceMarkers);names.putAll(parsed.names);objectDimensions.putAll(parsed.objectDimensions);
+        reset();areaCorners.addAll(parsed.areaCorners);areaClosed=parsed.areaClosed;for(ArConstructionState.Range range:parsed.constructionState.snapshot())constructionState.set(range.from,range.to,range.state,range.fillHeight,range.to);fittings.addAll(parsed.fittings);utilities.addAll(parsed.utilities);points.addAll(parsed.points);helpers.addAll(parsed.helpers);objects.addAll(parsed.objects);references.addAll(parsed.references);referenceMarkers.putAll(parsed.referenceMarkers);names.putAll(parsed.names);objectDimensions.putAll(parsed.objectDimensions);
         nextRouteDepth=in.optDouble("nextRouteDepth",0);if(!Double.isFinite(nextRouteDepth)||nextRouteDepth<0||nextRouteDepth>100)nextRouteDepth=0;
         routeDepths.clear();org.json.JSONArray depths=in.optJSONArray("routeDepths");if(depths!=null)for(int j=0;j<depths.length();j++){double d=depths.optDouble(j,0);routeDepths.add(Double.isFinite(d)&&d>=0&&d<=100?d:0);}
         nextRouteWidth=in.optDouble("nextRouteWidth",Double.NaN);
