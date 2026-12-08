@@ -1,0 +1,50 @@
+package de.feldaufmass.pro;
+
+import com.google.ar.core.Frame;
+import com.google.ar.core.PointCloud;
+import com.google.ar.core.TrackingState;
+import org.opencv.core.*;
+import java.nio.FloatBuffer;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Sparse metric landmark capture for the isolated experiment only. */
+final class LocalReferenceLandmarks implements AutoCloseable {
+    final Mat descriptors=new Mat();
+    final List<Point3> points=new ArrayList<>();
+
+    static LocalReferenceLandmarks capture(Frame frame, LocalReferenceFeatures.Sample sample) {
+        LocalReferenceLandmarks result=new LocalReferenceLandmarks();
+        if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING ||
+           sample.timestamp!=frame.getTimestamp()) return result;
+        double fx=sample.intrinsics.get(0,0)[0],fy=sample.intrinsics.get(1,1)[0];
+        double cx=sample.intrinsics.get(0,2)[0],cy=sample.intrinsics.get(1,2)[0];
+        com.google.ar.core.Pose inverse=frame.getCamera().getPose().inverse();
+        boolean[] used=new boolean[sample.pixels.size()];
+        try(PointCloud cloud=frame.acquirePointCloud()){
+            FloatBuffer b=cloud.getPoints();
+            while(b.remaining()>=4){
+                float x=b.get(),y=b.get(),z=b.get(),confidence=b.get();
+                if(confidence<0.7f)continue;
+                float[] p=inverse.transformPoint(new float[]{x,y,z});
+                double depth=-p[2];
+                if(depth<0.2||depth>8)continue;
+                double u=fx*p[0]/depth+cx,v=-fy*p[1]/depth+cy;
+                int best=-1;double distance=4;
+                for(int i=0;i<sample.pixels.size();i++){
+                    if(used[i])continue;
+                    Point pixel=sample.pixels.get(i);
+                    double d=(pixel.x-u)*(pixel.x-u)+(pixel.y-v)*(pixel.y-v);
+                    if(d<distance){distance=d;best=i;}
+                }
+                if(best<0)continue;
+                used[best]=true;
+                Mat row=sample.descriptors.row(best);
+                try{result.descriptors.push_back(row);}finally{row.release();}
+                result.points.add(new Point3(x,y,z));
+            }
+            return result;
+        }catch(RuntimeException e){result.close();throw e;}
+    }
+    @Override public void close(){descriptors.release();points.clear();}
+}
