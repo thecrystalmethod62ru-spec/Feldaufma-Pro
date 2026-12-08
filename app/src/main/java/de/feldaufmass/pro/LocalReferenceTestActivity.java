@@ -182,8 +182,9 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                     }
                 }else{stableFrames=0;previousOffset=null;previousRotation=null;}
                 if(stableFrames<3){
-                    if(attempts<12){report("Position prüfen: "+stableFrames+"/3 – Handy ruhig halten");command.compareAndSet(0,2);}
-                    else{report("Keine stabile Position – erneut versuchen");resetRecovery();}
+                    String detail=e==null?LocalReferenceExperiment.diagnostic():String.format(java.util.Locale.GERMANY,"%d Inlier · %.2f px",e.inliers,e.rmsPixels);
+                    if(now<commandDeadline-250){report("Position prüfen: "+stableFrames+"/3 · "+detail);command.compareAndSet(0,2);}
+                    else{report("Keine stabile Position · "+detail);resetRecovery();}
                     return;
                 }
                 resetRecovery();
