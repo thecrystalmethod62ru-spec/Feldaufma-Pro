@@ -22,8 +22,10 @@ final class LocalReferenceRecovery implements AutoCloseable {
     void cancelCapture(){if(pending!=null)pending.close();pending=null;lastPose=null;views=0;captureDiagnostic="Kamera bereit";}
     int views(){return views;}
     int landmarks(){return pending==null?0:pending.points.size();}
-    boolean collect(Frame frame) throws Exception {
+    boolean collect(Frame frame) throws Exception {return collect(frame,null);}
+    boolean collect(Frame frame, com.google.ar.core.Pose worldToReference) throws Exception {
         com.google.ar.core.Pose pose=frame.getCamera().getPose();
+        if(worldToReference!=null)pose=worldToReference.compose(pose);
         if(lastPose!=null){
             float[] a=lastPose.getRotationQuaternion(),b=pose.getRotationQuaternion();
             double dot=Math.abs(a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3]);
@@ -41,6 +43,10 @@ final class LocalReferenceRecovery implements AutoCloseable {
             if(pending==null)pending=new LocalReferenceLandmarks();
             for(int i=0;i<map.points.size()&&pending.points.size()<6000;i++){
                 Point3 p=map.points.get(i);
+                if(worldToReference!=null){
+                    float[] local=worldToReference.transformPoint(new float[]{(float)p.x,(float)p.y,(float)p.z});
+                    p=new Point3(local[0],local[1],local[2]);
+                }
                 Mat row=map.descriptors.row(i);
                 try{pending.descriptors.push_back(row);}finally{row.release();}
                 pending.points.add(p);
