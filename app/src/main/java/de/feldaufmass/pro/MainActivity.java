@@ -9799,9 +9799,25 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
        }
       });
       confirmation[0]=new android.app.AlertDialog.Builder(this).setTitle("AR-Ergänzung prüfen").setView(previewForm)
-       .setMessage(comparison?"P1 → P1 · Nur Vergleich, keine Mengenänderung":String.format(java.util.Locale.GERMANY,"Neue Abschnitte: %d · Gesamtlänge: %.3f m",coords.length/3-1,merged.measuredLength()))
-       .setNegativeButton("Abbrechen",null).setPositiveButton(comparison?"Schließen":"Übernehmen",(dd,ww)->{
-        if(comparison)return;
+       .setMessage(comparison?"P1 → P1 · Geometrie aktualisieren, Maße beibehalten":String.format(java.util.Locale.GERMANY,"Neue Abschnitte: %d · Gesamtlänge: %.3f m",coords.length/3-1,merged.measuredLength()))
+       .setNegativeButton("Abbrechen",null).setPositiveButton(comparison?"Bestand aktualisieren":"Übernehmen",(dd,ww)->{
+        if(comparison){
+         if(!java.util.Objects.equals(project,activeProject)||!before.equals(new RouteSketch(this,routeData()).encode())){notice("Projekt oder Trasse wurde geändert.");return;}
+         if(oldCount!=coords.length/3){notice("Punktanzahl unterschiedlich. Keine Übernahme.");return;}
+         RouteSketch updated=new RouteSketch(this,before);
+         for(int k=1;k<oldCount;k++){
+          RouteSketch.Vertex target=updated.vertices.get(k),source=merged.vertices.get(oldCount+k-1);
+          target.point.set(source.point.x,source.point.y);
+         }
+         new android.app.AlertDialog.Builder(this).setTitle("Bestandsgeometrie aktualisieren?")
+          .setMessage("Punkte müssen in gleicher Reihenfolge erfasst sein. Bestehende Maße, Profile und Objekte bleiben erhalten.")
+          .setNegativeButton("Abbrechen",null).setPositiveButton("Aktualisieren",(cd,cw)->{
+           if(!java.util.Objects.equals(project,activeProject)||!before.equals(new RouteSketch(this,routeData()).encode())){notice("Projekt oder Trasse wurde geändert.");return;}
+           updated.fitImportedGeometry();
+           if(saveRoute(updated)){refreshRoute();notice("Bestandsgeometrie aktualisiert.");}
+          }).show();
+         return;
+        }
         new android.app.AlertDialog.Builder(this).setTitle("Neue Abschnitte hinzufügen?")
          .setMessage("Nur für eine echte Trassenverlängerung. Bei einem erneuten Aufmaß derselben Trasse abbrechen und Bestand abgleichen wählen.")
          .setNegativeButton("Abbrechen",null).setPositiveButton("Verlängern",(confirmDialog,confirmWhich)->{
