@@ -1646,6 +1646,8 @@ public final class ArMeasureActivity extends Activity {
     private void beginRegistration(){beginRegistration(false);}
     private volatile boolean alignmentMode,alignmentHeld,alignmentRelease,alignmentCancel,alignmentFixHeight;
     private boolean alignmentGestureFixHeight;
+    private volatile int alignmentAxisMode;
+    private int alignmentGestureAxisMode;
     private ArRegistration alignmentBase;
     private ArMeasure.Point alignmentOrigin,alignmentPivot;
     private void updateHeldAlignment(Frame frame,int width,int height){
@@ -1686,7 +1688,8 @@ public final class ArMeasureActivity extends Activity {
                 runOnUiThread(()->Toast.makeText(this,"Vorhandenen Trassenpunkt anvisieren und + erneut halten.",Toast.LENGTH_SHORT).show());
                 return;
             }
-            alignmentGestureFixHeight=alignmentFixHeight;
+            alignmentGestureAxisMode=alignmentAxisMode;
+            alignmentGestureFixHeight=alignmentGestureAxisMode==1||(alignmentGestureAxisMode==0&&alignmentFixHeight);
             ArMeasure.Point savedHeightPoint=alignmentBase==null?alignmentPivot:alignmentBase.map(alignmentPivot);
             double heightDifference=(hit.y-savedHeightPoint.y)*controller.measurement().scale();
             final String heightReport=String.format(Locale.GERMANY,"Höhenabweichung: %+.1f cm (gleicher Bezugspunkt erforderlich)",heightDifference*100);
@@ -1703,9 +1706,9 @@ public final class ArMeasureActivity extends Activity {
         ArMeasure.Point target=controller.projectPoint(live);
         ArMeasure.Point base=alignmentBase==null?alignmentPivot:alignmentBase.map(alignmentPivot);
         double yaw=alignmentBase==null?0:Math.atan2(alignmentBase.sin,alignmentBase.cos);
-        double dx=base.x-alignmentPivot.x+target.x-alignmentOrigin.x;
+        double dx=base.x-alignmentPivot.x+(alignmentGestureAxisMode==2?0:target.x-alignmentOrigin.x);
         double dy=base.y-alignmentPivot.y+(alignmentGestureFixHeight?0:target.y-alignmentOrigin.y);
-        double dz=base.z-alignmentPivot.z+target.z-alignmentOrigin.z;
+        double dz=base.z-alignmentPivot.z+(alignmentGestureAxisMode==2?0:target.z-alignmentOrigin.z);
         controller.setRouteCorrection(ArRegistration.projectCorrection(dx,dy,dz,yaw,alignmentPivot.x,alignmentPivot.z));
         if(alignmentRelease){
             if(Math.hypot(Math.hypot(target.x-alignmentOrigin.x,target.z-alignmentOrigin.z),alignmentGestureFixHeight?0:target.y-alignmentOrigin.y)<0.005){
@@ -1721,9 +1724,13 @@ public final class ArMeasureActivity extends Activity {
     private void confirmManualAlignment(){
         if(draftBlocked){beginRegistration();return;}
         if(controller.spatialReady()&&!controller.measurement().points().isEmpty()){
-            alignmentMode=!alignmentMode;
-            if(!alignmentMode)alignmentCancel=true;
-            Toast.makeText(this,alignmentMode?"Ausrichten: Punkt anvisieren, + halten und verschieben":"Ausrichten beendet",Toast.LENGTH_LONG).show();
+            if(alignmentMode){alignmentMode=false;alignmentCancel=true;return;}
+            new android.app.AlertDialog.Builder(this).setTitle("Manuell ausrichten")
+                .setItems(new String[]{"Frei verschieben","Nur horizontal","Nur Höhe"},(dialog,index)->{
+                    alignmentAxisMode=index;
+                    alignmentMode=true;
+                    Toast.makeText(this,"Punkt anvisieren, + halten und verschieben",Toast.LENGTH_LONG).show();
+                }).setNegativeButton("Abbrechen",null).show();
             return;
         }
         new android.app.AlertDialog.Builder(this).setTitle("Manuell ausrichten")
