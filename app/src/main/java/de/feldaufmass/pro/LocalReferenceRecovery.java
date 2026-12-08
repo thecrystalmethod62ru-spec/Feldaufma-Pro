@@ -17,6 +17,9 @@ final class LocalReferenceRecovery implements AutoCloseable {
     int save(Frame frame) throws Exception {
         try(LocalReferenceFeatures.Sample sample=features.capture(frame);
             LocalReferenceLandmarks map=LocalReferenceLandmarks.capture(frame,sample)){
+            if(map.points.size()<12) {
+                throw new IllegalStateException("Zu wenige Referenzmerkmale ("+map.points.size()+"/12). Bestehende Referenz bleibt erhalten.");
+            }
             store.save(map);
             return map.points.size();
         }
