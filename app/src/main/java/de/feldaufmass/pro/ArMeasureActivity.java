@@ -3408,9 +3408,12 @@ public final class ArMeasureActivity extends Activity {
         panel.addView(summary);
         LinearLayout layers=new LinearLayout(this);layers.setOrientation(LinearLayout.VERTICAL);panel.addView(layers);
         java.util.ArrayList<EditText> depths=new java.util.ArrayList<>();
-        java.util.ArrayList<EditText> materials=new java.util.ArrayList<>();
+        java.util.ArrayList<android.widget.Spinner> materials=new java.util.ArrayList<>();
         Runnable addLayer=()->{
-            EditText material=new EditText(this);material.setHint("Material");material.setSingleLine(true);layers.addView(material);materials.add(material);
+            android.widget.Spinner material=new android.widget.Spinner(this);
+            String[] choices={"Material auswählen","Mutterboden","Verfüllboden","Sand","Sandbettung","Kies","Schotter","Frostschutzschicht","Schottertragschicht","Pflaster","Asphalt","Beton"};
+            android.widget.ArrayAdapter<String> adapter=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_item,choices);
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);material.setAdapter(adapter);layers.addView(material);materials.add(material);
             EditText depth=new EditText(this);depth.setHint("Schichtdicke (m)");depth.setInputType(8194);depth.setSingleLine(true);layers.addView(depth);depths.add(depth);
         };
         addLayer.run();
@@ -3422,8 +3425,8 @@ public final class ArMeasureActivity extends Activity {
                 double depth;
                 try{depth=Double.parseDouble(depths.get(i).getText().toString().trim().replace(',','.'));}catch(NumberFormatException ex){depths.get(i).setError("Schichtdicke eingeben");return;}
                 if(!Double.isFinite(depth)||depth<=0||!Double.isFinite(area*depth)){depths.get(i).setError("Ungültige Schichtdicke");return;}
-                String material=materials.get(i).getText().toString().trim();
-                if(material.isEmpty()){materials.get(i).setError("Material eingeben");return;}
+                String material=materials.get(i).getSelectedItemPosition()==0?"":materials.get(i).getSelectedItem().toString();
+                if(material.isEmpty()){Toast.makeText(this,"Material auswählen.",Toast.LENGTH_SHORT).show();return;}
                 total+=area*depth;report.append(String.format(Locale.GERMANY,"%s: %.3f m³\n",material,area*depth));
             }
             result.setText(report.toString()+String.format(Locale.GERMANY,"Gesamt: %.3f m³\nVorschau – noch nicht gespeichert.",total));
