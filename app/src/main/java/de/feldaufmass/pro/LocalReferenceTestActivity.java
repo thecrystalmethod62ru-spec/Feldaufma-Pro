@@ -58,7 +58,14 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         for(int i=0;i<labels.length;i++){
             final int action=i+1;
             Button b=new Button(this);b.setText(labels[i]);
-            b.setOnClickListener(v->{commandDeadline=android.os.SystemClock.elapsedRealtime()+15000;command.set(action);});root.addView(b);
+            b.setOnClickListener(v->{
+                if(!running)return;
+                surface.queueEvent(()->{
+                    resetRecovery();
+                    commandDeadline=android.os.SystemClock.elapsedRealtime()+15000;
+                    command.set(action);
+                });
+            });root.addView(b);
         }
         setContentView(root);
     }
@@ -84,7 +91,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         if(r==7&&g.length>0&&g[0]==0)start();
     }
     @Override protected void onPause(){
-        running=false;command.set(0);surface.onPause();resetRecovery();
+        running=false;surface.onPause();command.set(0);resetRecovery();
         if(session!=null)session.pause();
         super.onPause();
     }
