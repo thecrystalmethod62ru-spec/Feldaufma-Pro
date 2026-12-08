@@ -30,8 +30,8 @@ final class LocalReferenceFeatures implements AutoCloseable {
             if(w<=0||h<=0||stride<=0||step<=0||
                (long)base+(long)(h-1)*stride+(long)(w-1)*step>=source.limit())
                 throw new IllegalStateException("Ungültiges Kamerabild");
-            if(image.getTimestamp()!=frame.getTimestamp())
-                throw new IllegalStateException("Kamerabild nicht synchron");
+            if(Math.abs(image.getTimestamp()-frame.getTimestamp())>50_000_000L)
+                throw new com.google.ar.core.exceptions.NotYetAvailableException();
             byte[] data=new byte[Math.multiplyExact(w,h)];
             for(int y=0;y<h;y++){
                 if(step==1){source.position(base+y*stride);source.get(data,y*w,w);}
