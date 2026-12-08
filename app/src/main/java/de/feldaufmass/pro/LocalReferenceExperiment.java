@@ -9,6 +9,9 @@ import java.util.List;
 /** Experimental offline 3D-to-2D pose solver. Coordinates are metric project coordinates.
  * Not connected to production AR until independently validated. */
 final class LocalReferenceExperiment {
+    private static final ThreadLocal<String> diagnostic = new ThreadLocal<>();
+    static String diagnostic(){return diagnostic.get();}
+    private static Result reject(String reason){diagnostic.set(reason);return null;}
     static final class Result {
         final double[] rotationVector, translation;
         final int inliers;
@@ -22,9 +25,10 @@ final class LocalReferenceExperiment {
      * Intrinsics must correspond to the current camera image, not the reference camera. */
     static Result solve(Mat referenceDescriptors, List<Point3> landmarks,
                         Mat currentDescriptors, List<Point> currentPixels, Mat intrinsics) {
+        diagnostic.set("Prüfung läuft");
         if(referenceDescriptors.empty() || currentDescriptors.rows()<2 ||
            referenceDescriptors.rows()!=landmarks.size() ||
-           currentDescriptors.rows()!=currentPixels.size()) return null;
+           currentDescriptors.rows()!=currentPixels.size()) return reject("Ungültige Merkmale");
         DescriptorMatcher matcher=DescriptorMatcher.create(DescriptorMatcher.BRUTEFORCE_HAMMING);
         List<MatOfDMatch> pairs=new ArrayList<>(), reversePairs=new ArrayList<>();
         MatOfPoint3f world=new MatOfPoint3f();
@@ -51,10 +55,10 @@ final class LocalReferenceExperiment {
                     uv.add(currentPixels.get(m[0].trainIdx));
                 }
             }
-            if(xyz.size()<12) return null;
+            if(xyz.size()<12) return reject("ORB Treffer "+xyz.size()+"/12 · Referenz "+landmarks.size()+" · Bild "+currentPixels.size());
             world.fromList(xyz); pixels.fromList(uv);
-            if(!Calib3d.solvePnPRansac(world,pixels,intrinsics,distortion,r,t,false,200,3f,0.99,inliers,Calib3d.SOLVEPNP_EPNP)) return null;
-            if(inliers.rows()<10 || inliers.rows()<xyz.size()*0.5) return null;
+            if(!Calib3d.solvePnPRansac(world,pixels,intrinsics,distortion,r,t,false,200,3f,0.99,inliers,Calib3d.SOLVEPNP_EPNP)) return reject("PnP fehlgeschlagen · Treffer "+xyz.size());
+            if(inliers.rows()<10 || inliers.rows()<xyz.size()*0.5) return reject("RANSAC "+inliers.rows()+"/"+xyz.size());
             // Refine only on RANSAC inliers, never on rejected matches.
             MatOfPoint3f goodWorld=new MatOfPoint3f();
             MatOfPoint2f goodPixels=new MatOfPoint2f();
@@ -66,7 +70,7 @@ final class LocalReferenceExperiment {
                     goodXyz.add(xyz.get(k)); goodUv.add(uv.get(k));
                 }
                 goodWorld.fromList(goodXyz); goodPixels.fromList(goodUv);
-                if(!Calib3d.solvePnP(goodWorld,goodPixels,intrinsics,distortion,r,t,true,Calib3d.SOLVEPNP_ITERATIVE)) return null;
+                if(!Calib3d.solvePnP(goodWorld,goodPixels,intrinsics,distortion,r,t,true,Calib3d.SOLVEPNP_ITERATIVE)) return reject("PnP Verfeinerung fehlgeschlagen");
             } finally { goodWorld.release(); goodPixels.release(); }
             Mat rotation=new Mat();
             try {
@@ -76,7 +80,7 @@ final class LocalReferenceExperiment {
                 for(int i=0;i<inliers.rows();i++) {
                     Point3 p=xyz.get((int)inliers.get(i,0)[0]);
                     double depth=axis[0]*p.x+axis[1]*p.y+axis[2]*p.z+tz;
-                    if(!Double.isFinite(depth)||depth<=0.05) return null;
+                    if(!Double.isFinite(depth)||depth<=0.05) return reject("Ungültige Tiefe");
                 }
             } finally { rotation.release(); }
             Calib3d.projectPoints(world,r,t,intrinsics,distortion,projected);
@@ -94,12 +98,12 @@ final class LocalReferenceExperiment {
             }
             // Reject tightly clustered matches: a low pixel error alone is not reliable.
             double fx=intrinsics.get(0,0)[0],fy=intrinsics.get(1,1)[0];
-            if(!(fx>0 && fy>0) || maxX-minX<0.08*fx || maxY-minY<0.08*fy) return null;
+            if(!(fx>0 && fy>0) || maxX-minX<0.08*fx || maxY-minY<0.08*fy) return reject("Merkmale zu eng verteilt · Inlier "+inliers.rows());
             double rms=Math.sqrt(sum/inliers.rows());
-            if(!Double.isFinite(rms)||rms>3) return null;
+            if(!Double.isFinite(rms)||rms>3) return reject("Projektionsfehler "+rms+" px");
             double[] rv=new double[3],tv=new double[3];
             r.get(0,0,rv);t.get(0,0,tv);
-            for(int i=0;i<3;i++) if(!Double.isFinite(rv[i])||!Double.isFinite(tv[i])) return null;
+            for(int i=0;i<3;i++) if(!Double.isFinite(rv[i])||!Double.isFinite(tv[i])) return reject("Ungültige Pose");
             return new Result(rv,tv,inliers.rows(),rms);
         } finally {
             for(MatOfDMatch pair:pairs) pair.release();
