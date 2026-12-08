@@ -17,7 +17,9 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private LocalReferenceLandmarks pending;
     private com.google.ar.core.Pose lastPose;
     private int views;
-    void cancelCapture(){if(pending!=null)pending.close();pending=null;lastPose=null;views=0;}
+    private String captureDiagnostic="Kamera bereit";
+    String captureDiagnostic(){return captureDiagnostic;}
+    void cancelCapture(){if(pending!=null)pending.close();pending=null;lastPose=null;views=0;captureDiagnostic="Kamera bereit";}
     int views(){return views;}
     int landmarks(){return pending==null?0:pending.points.size();}
     boolean collect(Frame frame) throws Exception {
@@ -26,11 +28,16 @@ final class LocalReferenceRecovery implements AutoCloseable {
             float[] a=lastPose.getRotationQuaternion(),b=pose.getRotationQuaternion();
             double dot=Math.abs(a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3]);
             double dx=pose.tx()-lastPose.tx(),dy=pose.ty()-lastPose.ty(),dz=pose.tz()-lastPose.tz();
-            if(dx*dx+dy*dy+dz*dz<0.0144 && 2*Math.acos(Math.min(1,dot))<Math.toRadians(12))return false;
+            if(dx*dx+dy*dy+dz*dz<0.0144 && 2*Math.acos(Math.min(1,dot))<Math.toRadians(12)){
+                captureDiagnostic="Anderen Blickwinkel aufnehmen – seitlich bewegen";return false;
+            }
         }
         try(LocalReferenceFeatures.Sample sample=features.capture(frame);
             LocalReferenceLandmarks map=LocalReferenceLandmarks.capture(frame,sample)){
-            if(map.points.size()<12)return false;
+            if(map.points.size()<12){
+                captureDiagnostic="Nur "+map.points.size()+"/12 3D-Merkmale · ORB "+sample.pixels.size()+" – "+(sample.pixels.size()<12?"strukturierte Fläche anvisieren":"langsam bewegen, Oberfläche erfassen");return false;
+            }
+            captureDiagnostic="Blickwinkel akzeptiert · "+map.points.size()+" 3D-Merkmale";
             if(pending==null)pending=new LocalReferenceLandmarks();
             for(int i=0;i<map.points.size()&&pending.points.size()<6000;i++){
                 Point3 p=map.points.get(i);
