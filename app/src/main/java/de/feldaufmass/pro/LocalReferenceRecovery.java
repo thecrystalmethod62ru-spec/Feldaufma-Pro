@@ -41,9 +41,10 @@ final class LocalReferenceRecovery implements AutoCloseable {
             lastPose=pose;views++;return true;
         }
     }
-    int finishCapture() throws Exception {
+    int finishCapture() throws Exception {return finishCapture(null);}
+    int finishCapture(java.util.List<float[]> route) throws Exception {
         if(views<3||landmarks()<36)throw new IllegalStateException("Mindestens 3 Blickwinkel erforderlich – alte Referenz bleibt erhalten");
-        int n=landmarks();store.save(pending);cancelCapture();return n;
+        int n=landmarks();store.save(pending,route);cancelCapture();return n;
     }
     static final class Estimate {
         final double[] cameraPosition;
