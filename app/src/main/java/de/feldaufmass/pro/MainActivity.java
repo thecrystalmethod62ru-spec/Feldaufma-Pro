@@ -2989,13 +2989,70 @@ public class MainActivity extends Activity {
    }
   }
   ProfileUtilityPicker profileUtilityPicker=new ProfileUtilityPicker();
+  Runnable placeMeasuredUtility=()->{
+   final int section=selectedSection[0];
+   final double[] range=editableProfileRange(route,section);
+   if(section<0||range==null){notice("Bitte einen vermessenen Abschnitt auswählen.");return;}
+   java.util.List<JSONObject> candidates=new java.util.ArrayList<>();
+   java.util.List<String> labels=new java.util.ArrayList<>();
+   java.util.HashSet<String> seen=new java.util.HashSet<>();
+   for(int i=0;i<route.arUtilitySketch.length();i++){
+    JSONObject line=route.arUtilitySketch.optJSONObject(i);
+    if(line==null)continue;
+    String id=line.optString("id","");
+    if(id.isEmpty()||!seen.add(id))continue;
+    boolean linked=false;
+    for(PipeLayout.Pipe p:fullCross.profilePipes())if(id.equals(p.utilityId)){linked=true;break;}
+    if(!linked){candidates.add(line);labels.add(line.optString("name","Leitung"));}
+   }
+   if(candidates.isEmpty()){notice("Keine weitere vermessene Leitung vorhanden.");return;}
+   new android.app.AlertDialog.Builder(this).setTitle("Vorhandene Leitung zuordnen")
+    .setItems(labels.toArray(new String[0]),(dialog,index)->{
+     JSONObject line=candidates.get(index);
+     String id=line.optString("id"),key=line.optString("catalogKey"),name=line.optString("name");
+     double diameter=Double.NaN,wall=0;
+     if("Rohr".equals(line.optString("kind"))){
+      for(PipeCatalog.Entry entry:PipeCatalog.entries())if(key.equals(entry.key())){diameter=entry.diameterMetres();wall=entry.wallMetres();break;}
+     }else{
+      for(CableCatalog.Entry entry:CableCatalog.entries())if(key.equals(entry.key())&&entry.hasCatalogDiameter()){diameter=entry.outerDiameterMm/1000.0;break;}
+     }
+     if(!Double.isFinite(diameter)||diameter<=0){notice("Kein eindeutiger Außendurchmesser im Katalog.");return;}
+     final double dia=diameter,pipeWall=wall;
+     LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);
+     fields.addView(sheetText(name+" · "+String.format(java.util.Locale.GERMANY,"Ø %.1f mm",dia*1000),14,true));
+     fields.addView(sheetText("Lage im gewählten Abschnitt bestätigen. Die tatsächliche Tiefe wird nicht aus der Oberflächenmessung abgeleitet.",12,false));
+     EditText x=projectFormField(fields,"Achsoffset (m, links − / rechts +)");
+     EditText y=projectFormField(fields,"Achshöhe über tiefster Sohle (m)");
+     x.setInputType(12290);y.setInputType(8194);
+     android.app.AlertDialog placement=new android.app.AlertDialog.Builder(this).setTitle("Leitung positionieren")
+      .setView(fields).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
+     placement.setOnShowListener(d->placement.getButton(-1).setOnClickListener(v->{
+      try{
+       if(section!=selectedSection[0]||!java.util.Arrays.equals(range,editableProfileRange(route,section)))throw new IllegalStateException("Abschnitt erneut auswählen.");
+       double offset=Double.parseDouble(x.getText().toString().trim().replace(',','.'));
+       double height=Double.parseDouble(y.getText().toString().trim().replace(',','.'));
+       if(!Double.isFinite(offset)||!Double.isFinite(height)||height<dia/2||height+dia/2>fullCross.profileDepth()||!fullCross.containsProfileCircle(offset,height,dia/2))throw new IllegalArgumentException("Leitung muss im Profil liegen.");
+       java.util.List<PipeLayout.Pipe> next=fullCross.profilePipes();
+       for(PipeLayout.Pipe p:next){
+        if(id.equals(p.utilityId))throw new IllegalArgumentException("Leitung bereits zugeordnet.");
+        if(Math.hypot(p.offset-offset,p.centerHeight()-height)<(p.diameter+dia)/2-1e-9)throw new IllegalArgumentException("Leitung überschneidet eine vorhandene Leitung.");
+       }
+       next.add(new PipeLayout.Pipe(name,offset,dia,pipeWall,height-dia/2,0,0,false,null,id));
+       saveHeldProfile(section,fullCross,range,next);
+       refreshFullProfile.run();updateFloatingCross.run();route.invalidate();refreshMainQuantities();placement.dismiss();
+      }catch(Exception ex){notice("Leitung: "+ex.getMessage());}
+     }));
+     placement.show();
+    }).setNegativeButton("Abbrechen",null).show();
+  };
   buildTool.setOnClickListener(v->{
    if(profilePage.getVisibility()!=View.VISIBLE){openDrawingBuildTools.run();return;}
    int section=selectedSection[0];
    double[] range=editableProfileRange(route,section);
    if(range==null){notice("Bitte zuerst die Abschnittsmaße eingeben.");return;}
    new android.app.AlertDialog.Builder(this).setTitle("Leitungsbau")
-    .setItems(new String[]{"Rohrleitung hinzufügen","Kabel hinzufügen","Weitere Werkzeuge"},(dialog,item)->{
+    .setItems(new String[]{"Rohrleitung hinzufügen","Kabel hinzufügen","Weitere Werkzeuge","Vorhandene Leitung zuordnen"},(dialog,item)->{
+     if(item==3){placeMeasuredUtility.run();return;}
      if(item==2){openDrawingBuildTools.run();return;}
      profileUtilityPicker.open(item==1,false,section,range,0,Math.min(fullCross.profileDepth()/2,.20));
     }).show();
