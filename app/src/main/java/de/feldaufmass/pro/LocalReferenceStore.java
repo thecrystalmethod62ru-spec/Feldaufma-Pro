@@ -159,6 +159,7 @@ final class LocalReferenceStore {
         try(LocalReferenceChunks.SnapshotInput raw=chunks.open(file);
             DataInputStream in=new DataInputStream(new java.util.zip.CheckedInputStream(new BufferedInputStream(raw),oldCrc));
             LocalReferenceChunks.Writer stream=chunks.writer()){
+            stream.reuseVerifiedFrom(raw);
             if(in.readInt()!=MAGIC_RISK||in.readInt()!=delta.total)throw new IOException("Reference version changed");
             int pages=in.readInt();
             if(pages<1||pages>delta.total||pages>Integer.MAX_VALUE-extra.size())throw new IOException("Invalid pages");
@@ -167,21 +168,28 @@ final class LocalReferenceStore {
             DataOutputStream out=new DataOutputStream(new java.util.zip.CheckedOutputStream(new BufferedOutputStream(stream),newCrc));
             out.writeInt(MAGIC_RISK);out.writeInt(total);out.writeInt(pages+extra.size());out.flush();
             byte[] row=new byte[32];
+            byte[] pageBytes=new byte[LocalReferenceSelection.PAGE_ROWS*60];
+            java.nio.ByteBuffer pageBuffer=java.nio.ByteBuffer.wrap(pageBytes);
             int loaded=0;
             for(int page=0;page<pages;page++){
                 String key=in.readUTF();int count=in.readInt();
                 if(count<1||count>LocalReferenceSelection.PAGE_ROWS||count>delta.total-loaded)
                     throw new IOException("Invalid spatial page");
-                out.writeUTF(key);out.writeInt(count);
+                int size=count*60;
+                in.readFully(pageBytes,0,size);
+                pageBuffer.position(0);pageBuffer.limit(size);
                 for(int j=0;j<count;j++){
-                    int index=in.readInt();
+                    int index=pageBuffer.getInt();
                     if(index<0||index>=delta.total||seen.get(index))throw new IOException("Invalid row index");
                     seen.set(index);
-                    Point3 point=readPoint(in);
-                    if(!key.equals(LocalReferenceSelection.cell(point,4)))throw new IOException("Invalid spatial page coordinates");
-                    in.readFully(row);
-                    out.writeInt(index);out.writeDouble(point.x);out.writeDouble(point.y);out.writeDouble(point.z);out.write(row);
+                    Point3 point=new Point3(pageBuffer.getDouble(),pageBuffer.getDouble(),pageBuffer.getDouble());
+                    if(!Double.isFinite(point.x)||!Double.isFinite(point.y)||!Double.isFinite(point.z)
+                            ||!key.equals(LocalReferenceSelection.cell(point,4)))throw new IOException("Invalid spatial page coordinates");
+                    pageBuffer.position(pageBuffer.position()+32);
                 }
+                // Copy verified payload bytes directly instead of serializing
+                // every unchanged coordinate and descriptor again.
+                out.writeUTF(key);out.writeInt(count);out.write(pageBytes,0,size);
                 loaded+=count;out.flush();
             }
             if(loaded!=delta.total)throw new IOException("Incomplete spatial map");
