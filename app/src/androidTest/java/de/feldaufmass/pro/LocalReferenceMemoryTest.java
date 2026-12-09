@@ -460,9 +460,11 @@ public class LocalReferenceMemoryTest {
             LocalReferenceLandmarks probe=new LocalReferenceLandmarks()){
             for(int i=0;i<24;i++)add(map,new Point3(i*0.1,0,1));
             // Alternate between positive and negative storage cells, plus
-            // out-of-range views that must not consume the local result limit.
+            // out-of-range views INSIDE the positive candidate storage cell.
+            // These must be decoded but must not consume the local result limit
+            // or overwrite previously retained poses in the reusable buffer.
             for(int i=0;i<3600;i++){
-                float x=i%3==0?7f:i%3==1?-0.1f:0.1f;
+                float x=i%3==0?3.5f:i%3==1?-0.1f:0.1f;
                 map.viewpoints.add(new float[]{x,0,1,0,0,i,1});
             }
             probe.viewpoints.add(new float[]{-0.1f,0,1,0,0,0,1});
