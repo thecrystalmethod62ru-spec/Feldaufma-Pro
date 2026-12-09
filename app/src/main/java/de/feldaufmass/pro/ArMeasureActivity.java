@@ -1261,6 +1261,7 @@ public final class ArMeasureActivity extends Activity {
     private float[] visualGuideQuaternion;
     private long visualGuideAnalysedTime=-1;
     private double visualGuideAnalysedHeading=Double.NaN;
+    private boolean visualGuideUsingAnchor;
     private volatile LocalReferenceCameraGuide.Cue visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;
     private long visualStableRevision=-1;
     private void invalidateVisualSearch(){
@@ -1268,7 +1269,7 @@ public final class ArMeasureActivity extends Activity {
         if(visualSearching){
             visualSearching=false;visualStability.reset();visualStableRevision=-1;
             visualCameraGuide.reset();visualGuideFrameTime=-1;visualGuideQuaternion=null;visualGuideFastUntil=0;
-            visualGuideAnalysedTime=-1;visualGuideAnalysedHeading=Double.NaN;
+            visualGuideAnalysedTime=-1;visualGuideAnalysedHeading=Double.NaN;visualGuideUsingAnchor=false;
             visualGuideText="Kamera langsam schwenken – feste Umgebung suchen";
             if(visualSearch!=null)visualSearch.invalidate();
         }
@@ -1404,7 +1405,13 @@ public final class ArMeasureActivity extends Activity {
             visualGuideFastUntil=now+400;
         if(frameTime>visualGuideFrameTime){visualGuideFrameTime=frameTime;visualGuideQuaternion=currentQuaternion;}
         boolean fastMotion=now<visualGuideFastUntil;
-        if(visualGuideText.startsWith("Vorsichtig")&&!LocalReferenceCameraGuide.directionalFresh(
+        if(visualGuideUsingAnchor){
+            String hint=visualCameraGuide.anchorHint(frameTime,frame.getCamera().getPose().getTranslation(),
+                    LocalReferenceCameraGuide.heading(currentQuaternion));
+            visualGuideUsingAnchor=!hint.isEmpty();
+            visualGuideText=visualGuideUsingAnchor?hint:"Kamera langsam schwenken – feste Orientierungspunkte suchen";
+            cloudStatus="OpenCV · "+visualGuideText;
+        }else if(visualGuideText.startsWith("Vorsichtig")&&!LocalReferenceCameraGuide.directionalFresh(
                 visualGuideAnalysedTime,frameTime,visualGuideAnalysedHeading,LocalReferenceCameraGuide.heading(currentQuaternion))){
             visualGuideText="Kamera langsam schwenken – feste Orientierungspunkte suchen";
             cloudStatus="OpenCV · "+visualGuideText;
@@ -1437,7 +1444,7 @@ public final class ArMeasureActivity extends Activity {
             boolean prolonged=now-visualSearchStarted>=60000;
             if(prolonged)visualNextAttempt=Math.max(visualNextAttempt,now+2500);
             if(visualStableRevision!=result.mapRevision){
-                visualStability.reset();visualCameraGuide.reset();visualStableRevision=result.mapRevision;
+                visualStability.reset();visualCameraGuide.reset();visualGuideUsingAnchor=false;visualStableRevision=result.mapRevision;
             }
             LocalReferenceRecovery.Estimate e=result.estimate;
             visualGuideText=visualCameraGuide.observe(result.timestamp,result.camera.getTranslation(),
@@ -1470,11 +1477,29 @@ public final class ArMeasureActivity extends Activity {
             if(points.isEmpty())points.add(new float[3]);
             Pose candidate=e==null?null:LocalReferenceRecovery.projectToWorld(result.camera,e);
             Pose verified=visualStability.accept(result.timestamp,candidate,e==null?0:e.inliers,e==null?0:e.matches,points);
+            visualGuideUsingAnchor=false;
+            if(candidate!=null){
+                // Require two mutually consistent poses before an unverified
+                // project orientation can guide a subsequent lost frame.
+                if(visualStability.count()>=2&&Double.isFinite(e.savedGuideHeading)){
+                    float[] forward=candidate.rotateVector(new float[]{(float)Math.sin(e.savedGuideHeading),0,
+                            (float)-Math.cos(e.savedGuideHeading)});
+                    if(Math.hypot(forward[0],forward[2])>=0.35)
+                        visualCameraGuide.rememberAnchor(result.timestamp,result.camera.getTranslation(),
+                                Math.atan2(forward[0],-forward[2]));
+                    else visualCameraGuide.clearAnchor();
+                }else visualCameraGuide.clearAnchor();
+            }else{
+                String hint=visualCameraGuide.anchorHint(frameTime,frame.getCamera().getPose().getTranslation(),current);
+                if(!hint.isEmpty()){visualGuideText=hint;visualGuideUsingAnchor=true;}
+            }
+            visualOverlayCue=LocalReferenceCameraGuide.cue(visualGuideText,fastMotion);
             cloudStatus="OpenCV · "+(fastMotion?"Kamera langsamer bewegen":visualGuideText)
                     +(e!=null?" ("+visualStability.count()+")":" · Treffer "+result.matches)
                     +(prolonged?" · Manuell ausrichten möglich":"");
             if(result.mapRevision!=LocalReferenceStore.currentRevision()){
-                visualStability.reset();visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;return;
+                visualStability.reset();visualCameraGuide.reset();visualGuideUsingAnchor=false;
+                visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;return;
             }
             if(verified!=null&&controller.applyLocalReferenceWorkspace(savedForRegistration,verified)){
                 visualPerformance.record(LocalReferencePerformance.Stage.RESTORE,Math.max(0,now-visualSearchStarted),true);
@@ -1486,7 +1511,7 @@ public final class ArMeasureActivity extends Activity {
                 visualReport=String.format(java.util.Locale.GERMANY,
                     "OpenCV · wiederhergestellt · Streuung %.1f cm · %.1f px RMS · %d/%d Treffer · Kontrollmaß erforderlich",
                     visualStability.deviationCm(),e.rmsPixels,e.inliers,e.matches);
-                visualStability.reset();visualCameraGuide.reset();visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;
+                visualStability.reset();visualCameraGuide.reset();visualGuideUsingAnchor=false;visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;
             }
         }catch(com.google.ar.core.exceptions.NotYetAvailableException e){visualNextAttempt=now+visualRecoveryInterval(0);}
         catch(java.io.FileNotFoundException e){
