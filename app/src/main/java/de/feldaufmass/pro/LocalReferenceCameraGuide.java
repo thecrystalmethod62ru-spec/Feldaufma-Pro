@@ -39,6 +39,20 @@ final class LocalReferenceCameraGuide {
         if(!direction.isEmpty())return direction;
         return "Kamera langsam schwenken – feste Orientierungspunkte suchen";
     }
+    // Capture guidance is intentionally limited to explicit capture outcomes.
+    // Throttling and successful frames must not be shown as scanning failures.
+    static String captureHint(String diagnostic,boolean strongReference){
+        if(diagnostic==null)return "";
+        if(diagnostic.startsWith("Anderen Blickwinkel"))
+            return strongReference?"":"Anderen Blickwinkel aufnehmen – langsam seitlich bewegen";
+        if(diagnostic.startsWith("Nur ")){
+            if(diagnostic.contains("strukturierte Fläche"))return "Strukturierte, feste Umgebung anvisieren";
+            return "Langsam seitlich bewegen – Oberfläche im Bild halten";
+        }
+        if(diagnostic.startsWith("Erweiterung verworfen"))
+            return "Zuletzt bestätigten Bereich erneut anvisieren";
+        return "";
+    }
     // The overlay is advisory: never use its colour or icon as a pose gate.
     enum Cue { NONE, LEFT, RIGHT, SLOW, HOLD, SEARCH }
     static Cue cue(String hint,boolean fastMotion){
