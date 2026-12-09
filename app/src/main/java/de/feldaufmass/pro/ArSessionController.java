@@ -440,7 +440,7 @@ final class ArSessionController implements AutoCloseable {
     }
     // Apply the same reticle stability check to utility and fitting measurements.
     // Validate before creating a control anchor, and never store a single noisy hit.
-    private ArMeasure.Point stableUtilityPoint(Frame frame,float x,float y){
+    ArMeasure.Point stableUtilityPoint(Frame frame,float x,float y){
         if(cameraMoving||!spatialReady())return null;
         ArMeasure.Point stable=stableAim();
         if(stable==null)return null;
