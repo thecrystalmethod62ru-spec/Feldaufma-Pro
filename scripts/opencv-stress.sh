@@ -9,7 +9,7 @@ esac
 mkdir -p stress-results
 adb logcat -c
 result=0
-gradle :app:connectedDebugAndroidTest \
+gradle :app:connectedDebugAndroidTest --no-configuration-cache \
   -Pandroid.testInstrumentationRunnerArguments.class=de.feldaufmass.pro.LocalReferenceStressTest,de.feldaufmass.pro.LocalReferenceChunksTest \
   -Pandroid.testInstrumentationRunnerArguments.landmarks="$rows" \
   --stacktrace >stress-results/gradle.log 2>&1 || result=$?
