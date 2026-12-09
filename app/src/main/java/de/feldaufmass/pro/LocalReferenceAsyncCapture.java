@@ -1,0 +1,70 @@
+package de.feldaufmass.pro;
+
+import android.content.Context;
+import com.google.ar.core.Pose;
+import java.util.concurrent.*;
+
+/** Serial ownership of the capture engine. Only the idle render thread
+ * collects live ARCore data; the worker owns it during disk operations. */
+final class LocalReferenceAsyncCapture implements AutoCloseable {
+    static final class Result {
+        final LocalReferenceRecovery.ReferenceStats stats;
+        final Pose position;
+        final boolean checkpoint,rejected;
+        final String diagnostic;
+        final Exception error;
+        final long elapsedMs;
+        Result(LocalReferenceRecovery.ReferenceStats stats,Pose position,boolean checkpoint,
+               boolean rejected,String diagnostic,Exception error,long elapsedMs){
+            this.stats=stats;this.position=position;this.checkpoint=checkpoint;this.rejected=rejected;
+            this.diagnostic=diagnostic;this.error=error;this.elapsedMs=elapsedMs;
+        }
+    }
+    private final LocalReferenceRecovery recovery;
+    private final ExecutorService executor=Executors.newSingleThreadExecutor(r->{
+        Thread t=new Thread(r,"OpenCV-Capture");t.setPriority(Thread.NORM_PRIORITY-1);return t;
+    });
+    private Future<Result> running;
+    private boolean closed;
+    LocalReferenceAsyncCapture(Context context,String project){
+        recovery=new LocalReferenceRecovery(context.getApplicationContext(),project);
+    }
+    synchronized LocalReferenceRecovery idle(){
+        return !closed&&running==null?recovery:null;
+    }
+    synchronized boolean busy(){return running!=null&&!running.isDone();}
+    synchronized Result poll() throws Exception {
+        if(running==null||!running.isDone())return null;
+        Future<Result> done=running;running=null;return done.get();
+    }
+    private Result perform(Pose position,boolean save,boolean discard){
+        long start=android.os.SystemClock.elapsedRealtime();
+        LocalReferenceRecovery.ReferenceStats stats=null;Exception error=null;
+        boolean checkpoint=false,rejected=false;String diagnostic="";
+        try{
+            if(save&&recovery.readyCheckpoint()){
+                checkpoint=true;recovery.checkpoint();
+                rejected=recovery.extensionRejected;diagnostic=recovery.captureDiagnostic();
+            }
+            if(position!=null)stats=recovery.savedReferenceStats(position);
+        }catch(Exception e){error=e;}
+        finally{if(discard)recovery.cancelCapture();}
+        return new Result(stats,position,checkpoint,rejected,diagnostic,error,
+            android.os.SystemClock.elapsedRealtime()-start);
+    }
+    synchronized boolean submit(Pose position,boolean save){
+        if(closed||running!=null)return false;
+        Pose snapshot=position==null?null:new Pose(position.getTranslation(),position.getRotationQuaternion());
+        running=executor.submit(()->perform(snapshot,save,false));return true;
+    }
+    // Called after GLSurfaceView has paused. Queue a final valid checkpoint
+    // after any existing job, and never wait for disk I/O on the UI thread.
+    synchronized void pause(boolean save){
+        if(closed)return;
+        running=executor.submit(()->perform(null,save,true));
+    }
+    @Override public synchronized void close(){
+        if(closed)return;closed=true;
+        executor.execute(recovery::close);executor.shutdown();
+    }
+}
