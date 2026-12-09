@@ -3041,8 +3041,20 @@ public final class ArMeasureActivity extends Activity {
                             ArMeasure current=controller.measurement();
                             int i=pointList(current,from).indexOf(point);
                             if(i<0)return;
+                            int previousCount=current.points().size();
                             if(which==3)current.removePoint(from,i);
                             else {ArMeasure.PointType to=types[which];current.convertPoint(from,i,to,pointList(current,to).size());}
+                            if(from==ArMeasure.PointType.TRASSENPUNKT&&current.points().size()==previousCount-1){
+                                // Retain the preceding section when merging two sections.
+                                int removedSection=Math.min(i,previousCount-2);
+                                if(removedSection>=0){
+                                    if(removedSection<segmentWidths.size())segmentWidths.remove(removedSection);
+                                    if(removedSection<segmentDepths.size())segmentDepths.remove(removedSection);
+                                }
+                                current.routeWidths.clear();current.routeWidths.addAll(segmentWidths);
+                                current.routeDepths.clear();current.routeDepths.addAll(segmentDepths);
+                                saveDraftIfChanged(current);
+                            }
                         });
                     }).setNegativeButton("Abbrechen",null).show();
             });
