@@ -208,6 +208,11 @@ final class LocalReferenceRecovery implements AutoCloseable {
             for(int index:evidence.confirmed)old.support.set(index,Math.min(255,old.support(index)+1));
             while(old.anchorLevels.size()<old.points.size())old.anchorLevels.add(old.anchorLevel(old.anchorLevels.size()));
             while(old.chainRisks.size()<old.points.size())old.chainRisks.add(old.chainRisk(old.chainRisks.size()));
+            for(java.util.Map.Entry<Integer,LocalReferenceChainRisk> improvement:evidence.riskImprovements.entrySet()){
+                int j=improvement.getKey();
+                if(improvement.getValue().betterThan(old.chainRisk(j)))
+                    old.chainRisks.set(j,improvement.getValue());
+            }
             for(java.util.Map.Entry<Integer,Integer> path:evidence.shorterPaths.entrySet())
                 old.anchorLevels.set(path.getKey(),path.getValue());
             int added=0;
