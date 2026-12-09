@@ -101,6 +101,40 @@ final class LocalReferenceChunks {
         @Override public int read(byte[] b,int off,int len) throws IOException{return source.read(b,off,len);}
         @Override public void close() throws IOException{source.close();}
     }
+    // Do not remove anything if either retained manifest cannot be parsed.
+    // The caller holds the store transaction lock for the entire sweep.
+    private void retain(AtomicFile manifest,java.util.Set<String> live) throws IOException {
+        File base=manifest.getBaseFile();
+        if(!base.exists()&&!new File(base.getPath()+".bak").exists())return;
+        try(FileInputStream raw=manifest.openRead();
+            DataInputStream in=new DataInputStream(raw)){
+            long bytes=raw.getChannel().size();
+            if(in.readInt()!=MAGIC)return; // legacy inline map has no external blocks
+            long length=in.readLong();int count=in.readInt();
+            if(length<1||count<1||bytes!=16L+36L*count)throw new IOException("Invalid reference manifest");
+            long sum=0;
+            for(int i=0;i<count;i++){
+                byte[] hash=new byte[32];in.readFully(hash);
+                int size=in.readInt();
+                if(size<1||size>BLOCK_BYTES||sum>length-size)throw new IOException("Invalid reference block length");
+                live.add(key(hash)+".block");sum+=size;
+            }
+            if(sum!=length||in.read()!=-1)throw new IOException("Incomplete reference manifest");
+        }
+    }
+    void prune(AtomicFile active,AtomicFile previous) throws IOException {
+        java.util.Set<String> live=new java.util.HashSet<>();
+        retain(active,live);retain(previous,live);
+        File[] files=directory.listFiles();
+        if(files==null)return;
+        for(File entry:files){
+            String name=entry.getName();
+            if(!name.matches("[0-9a-f]{64}\\.block(\\.bak|\\.new)?"))continue;
+            String base=name.substring(0,70);
+            if(!live.contains(base))new AtomicFile(new File(directory,base)).delete();
+        }
+        directory.delete(); // only succeeds when no retained blocks remain
+    }
     SnapshotInput open(AtomicFile manifest) throws IOException {
         FileInputStream raw=manifest.openRead();
         boolean transfer=false;
