@@ -558,7 +558,7 @@ public class LocalReferenceMemoryTest {
         android.util.AtomicFile manifest=new android.util.AtomicFile(new java.io.File(root,"map"));
         LocalReferenceChunks chunks=new LocalReferenceChunks(blocks);
         int boundary=LocalReferenceChunks.BLOCK_BYTES;
-        byte[] source=new byte[boundary+32];
+        byte[] source=new byte[5*boundary+32];
         new Random(91).nextBytes(source);
         try{
             try(LocalReferenceChunks.Writer writer=chunks.writer()){
@@ -570,19 +570,32 @@ public class LocalReferenceMemoryTest {
             reader.readInto(boundary-8,target,4,16);
             assertArrayEquals(Arrays.copyOfRange(source,boundary-8,boundary+8),Arrays.copyOfRange(target,4,20));
             for(int i=0;i<4;i++){assertEquals(99,target[i]);assertEquals(99,target[20+i]);}
+            assertEquals(2,reader.cachedBlockCount());
             reader.readInto(0,target,0,16);
             assertArrayEquals(Arrays.copyOfRange(source,0,16),Arrays.copyOfRange(target,0,16));
+            // Touching block zero makes block one the oldest LRU entry.
+            for(int block=2;block<=4;block++){
+                int offset=block*boundary;
+                reader.readInto(offset,target,0,16);
+                assertArrayEquals(Arrays.copyOfRange(source,offset,offset+16),Arrays.copyOfRange(target,0,16));
+                assertTrue(reader.cachedBlockCount()<=LocalReferenceChunks.RandomReader.CACHE_BLOCKS);
+            }
+            assertEquals(LocalReferenceChunks.RandomReader.CACHE_BLOCKS,reader.cachedBlockCount());
             reader.readInto(source.length,target,24,0);
             try{reader.readInto(source.length-1,target,0,2);fail("Out-of-range read");}
             catch(java.io.EOFException expected){}
             try{reader.readInto(0,target,23,2);fail("Out-of-range destination");}
             catch(IndexOutOfBoundsException expected){}
-            byte[] tail=Arrays.copyOfRange(source,boundary,source.length);
+            byte[] tail=Arrays.copyOfRange(source,boundary,2*boundary);
             java.io.File damaged=new java.io.File(blocks,LocalReferenceChunks.key(LocalReferenceChunks.digest(tail))+".block");
             try(java.io.RandomAccessFile raw=new java.io.RandomAccessFile(damaged,"rw")){
                 int value=raw.read();raw.seek(0);raw.write(value^1);
             }
+            // The evicted block must be verified again, even before clearing.
+            try{reader.readInto(boundary,target,0,16);fail("Evicted corrupt block accepted");}
+            catch(java.io.IOException expected){}
             reader.clearCache();
+            assertEquals(0,reader.cachedBlockCount());
             try{reader.readInto(boundary-8,target,4,16);fail("Corrupt block accepted");}
             catch(java.io.IOException expected){}
         }finally{
