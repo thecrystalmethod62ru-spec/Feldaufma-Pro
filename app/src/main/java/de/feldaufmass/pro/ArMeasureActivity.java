@@ -3588,17 +3588,24 @@ public final class ArMeasureActivity extends Activity {
     private long hitWarningUntil;
     private static final String[] TRENCH_STEPS={"Geländekante links","Geländekante rechts","Grabensohle links","Grabensohle rechts"};
     private void startGuidedTrench(){
-        if(!active||draftBlocked){Toast.makeText(this,"Zuerst AR starten oder Entwurf registrieren.",Toast.LENGTH_LONG).show();return;}
+        if(!active||draftBlocked||pointDecisionPending){Toast.makeText(this,"Zuerst AR starten oder Entwurf registrieren.",Toast.LENGTH_LONG).show();return;}
         new android.app.AlertDialog.Builder(this).setTitle("Grabenprofil messen")
             .setMessage("Vier Punkte im selben Querschnitt erfassen: obere Kante links und rechts, dann Sohle links und rechts. Kamera auf den jeweiligen Punkt richten und + drücken.")
-            .setNegativeButton("Abbrechen",null).setPositiveButton("Start",(d,w)->surface.queueEvent(()->{
-                if(draftBlocked||controller.measurement().isInterrupted())return;
-                activeUtilityId=null;pendingFitting=null;coverTarget=null;stakeTarget=null;helperCapture=false;capture=false;
-                constructionCaptureStep=0;widthStep=0;widthFirst=null;
-                diameterTarget=null;diameterFirst=null;rectangleSecond=null;
-                selectedObjectKind=null;
-                guidedTrenchPoints.clear();guidedTrenchStep=0;
-            })).show();
+            .setNegativeButton("Abbrechen",null).setPositiveButton("Start",(d,w)->{
+                if(!active||draftBlocked||pointDecisionPending)return;
+                // Switch the visible work mode and clear area/reference capture before
+                // arming the profile. The queued cancellation precedes the new start.
+                setArWorkMode(false);
+                surface.queueEvent(()->{
+                    if(!active||draftBlocked||pointDecisionPending||controller.measurement().isInterrupted())return;
+                    activeUtilityId=null;pendingFitting=null;coverTarget=null;stakeTarget=null;
+                    helperCapture=false;referenceCapture=false;areaCapture=false;capture=false;
+                    constructionCaptureStep=0;widthStep=0;widthFirst=null;
+                    diameterTarget=null;diameterFirst=null;rectangleSecond=null;
+                    selectedObjectKind=null;
+                    guidedTrenchPoints.clear();guidedTrenchStep=0;
+                });
+            }).show();
     }
     private void cancelGuidedTrench(){
         surface.queueEvent(()->{guidedTrenchStep=-1;guidedTrenchPoints.clear();capture=false;});
