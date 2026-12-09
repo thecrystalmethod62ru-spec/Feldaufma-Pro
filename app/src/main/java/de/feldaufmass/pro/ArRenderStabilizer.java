@@ -44,7 +44,11 @@ final class ArRenderStabilizer {
         double dx=raw[0]-filtered[0],dy=raw[1]-filtered[1],dz=raw[2]-filtered[2];
         double distance=Math.sqrt(dx*dx+dy*dy+dz*dz);
         double dt=(time-timestamp)*1e-9;
-        if(time==timestamp&&distance<=MAX_LAG)return filtered.clone();
+        // Repeated rendering of the identical frame must be idempotent.
+        // A changed pose with the same timestamp is an explicit correction,
+        // not another observation to smooth against stale history.
+        if(time==timestamp&&hasRaw&&raw[0]==previousRaw[0]
+                &&raw[1]==previousRaw[1]&&raw[2]==previousRaw[2])return filtered.clone();
         if(timestamp<0||dt<=0||dt>0.25||distance>SNAP_METRES){
             System.arraycopy(raw,0,filtered,0,3);
         }else{
