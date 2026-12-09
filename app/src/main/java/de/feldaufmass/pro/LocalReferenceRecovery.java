@@ -39,6 +39,23 @@ final class LocalReferenceRecovery implements AutoCloseable {
     static String referenceQuality(int landmarks){
         return landmarks>=800?"gut":landmarks>=300?"ausreichend":"unzureichend";
     }
+    // Conservative spatial coverage estimate, not a guarantee of pose accuracy.
+    static String referenceQuality(java.util.List<Point3> points){
+        java.util.HashSet<String> cells=new java.util.HashSet<>();
+        int valid=0;
+        for(Point3 p:points){
+            if(!Double.isFinite(p.x)||!Double.isFinite(p.y)||!Double.isFinite(p.z))continue;
+            valid++;
+            cells.add((long)Math.floor(p.x/0.25)+":"+(long)Math.floor(p.y/0.25)+":"+(long)Math.floor(p.z/0.25));
+        }
+        if(valid>=800&&cells.size()>=24)return "gut";
+        if(valid>=300&&cells.size()>=8)return "ausreichend";
+        return "unzureichend";
+    }
+    String savedReferenceQuality() throws Exception {
+        if(!store.exists())return "unzureichend";
+        try(LocalReferenceLandmarks map=store.load()){return referenceQuality(map.points);}
+    }
     int savedLandmarks() throws Exception {
         if(!store.exists())return 0;
         try(LocalReferenceLandmarks map=store.load()){return map.points.size();}
