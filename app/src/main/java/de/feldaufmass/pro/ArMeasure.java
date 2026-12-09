@@ -322,6 +322,13 @@ final class ArMeasure {
         }
     }
     List<Point> objects() { return Collections.unmodifiableList(new ArrayList<>(objects)); }
+    private void pruneObsoleteSections(){
+        java.util.HashSet<String> active=new java.util.HashSet<>();
+        for(int i=0;i+1<points.size();i++)active.add(cutKey(i));
+        segmentProfiles.keySet().retainAll(active);
+        segmentSurfaces.keySet().retainAll(active);
+        segmentCuts.keySet().retainAll(active);
+    }
     private void inheritMergedSection(String original,int index){
         if(original==null)return;
         String key=cutKey(index-1);
@@ -351,6 +358,7 @@ final class ArMeasure {
         checkpoint(); Point moved=source.remove(index);if(from==PointType.REFERENZPUNKT)referenceMarkers.remove(moved.id);target.add(targetIndex,moved);
         inheritMergedSection(merge,index);
         inheritSplitSection(split,targetIndex);
+        pruneObsoleteSections();
         return true;
     }
     // A freshly captured helper already has an undo checkpoint. Classification
@@ -361,7 +369,7 @@ final class ArMeasure {
         List<Point> target=listFor(type);
         if(targetIndex<0||targetIndex>target.size())return false;
         String split=type==PointType.TRASSENPUNKT&&targetIndex>0&&targetIndex<points.size()?cutKey(targetIndex-1):null;
-        helpers.remove(index);Point resolved=type==PointType.TRASSENPUNKT?(targetIndex==points.size()?routeHeight(normalizeRouteHeight(point)):normalizeRouteHeight(point)):point;target.add(targetIndex,resolved);inheritSplitSection(split,targetIndex);String label=names.remove(point);if(label!=null)names.put(resolved,label);return true;
+        helpers.remove(index);Point resolved=type==PointType.TRASSENPUNKT?(targetIndex==points.size()?routeHeight(normalizeRouteHeight(point)):normalizeRouteHeight(point)):point;target.add(targetIndex,resolved);inheritSplitSection(split,targetIndex);pruneObsoleteSections();String label=names.remove(point);if(label!=null)names.put(resolved,label);return true;
     }
     boolean resolveNamedObject(Point point,String label){
         if(label==null||label.trim().isEmpty()||label.length()>60)return false;
@@ -378,7 +386,7 @@ final class ArMeasure {
         if(index<0||index>=list.size())return false;
         String merge=type==PointType.TRASSENPUNKT&&index>0&&index+1<points.size()?cutKey(index-1):null;
         checkpoint(); Point removed=list.remove(index);if(type==PointType.REFERENZPUNKT)referenceMarkers.remove(removed.id);
-        inheritMergedSection(merge,index);return true;
+        inheritMergedSection(merge,index);pruneObsoleteSections();return true;
     }
     boolean removeObject(int index) {
         if(index<0 || index>=objects.size()) return false;
