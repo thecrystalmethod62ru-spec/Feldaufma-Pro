@@ -3998,6 +3998,16 @@ public final class ArMeasureActivity extends Activity {
         }});
     }
     private long nextVisualCapture;
+    private boolean automaticVisualCapture;
+    private long automaticVisualStart;
+    private void maybeStartVisualCapture(long now){
+        if(visualCapture||draftBlocked||registrationPending||markerRegistration||sessionProject==null||controller.measurement().isInterrupted()||!controller.measurement().hasObservations()||now<nextVisualCapture||hasVisualReference())return;
+        try{
+            if(controller.liveToWorkspacePose()==null)return;
+            if(visualRecovery==null){if(!org.opencv.android.OpenCVLoader.initLocal()){nextVisualCapture=now+10000;return;}visualRecovery=new LocalReferenceRecovery(this,sessionProject);}
+            visualRecovery.cancelCapture();automaticVisualCapture=true;automaticVisualStart=now;visualCapture=true;nextVisualCapture=now;
+        }catch(Exception|LinkageError e){nextVisualCapture=now+10000;}
+    }
     private void toggleVisualCapture(){
         if(!active)return;
         surface.queueEvent(()->{
@@ -4010,10 +4020,10 @@ public final class ArMeasureActivity extends Activity {
                     visualRecovery=new LocalReferenceRecovery(this,sessionProject);
                 }
                 if(visualCapture){
-                    visualRecovery.finishCapture();visualCapture=false;
+                    visualRecovery.finishCapture();visualCapture=false;automaticVisualCapture=false;
                     cloudStatus="OpenCV · Referenz gespeichert";
                 }else{
-                    visualRecovery.cancelCapture();visualCapture=true;nextVisualCapture=0;
+                    visualRecovery.cancelCapture();automaticVisualCapture=false;visualCapture=true;nextVisualCapture=0;
                     cloudStatus="OpenCV · Umgebung aus mehreren Blickwinkeln scannen";
                 }
             }catch(Exception|LinkageError e){cloudStatus="OpenCV · "+e.getMessage();}
@@ -4022,7 +4032,7 @@ public final class ArMeasureActivity extends Activity {
     private void updateVisualCapture(Frame frame,long now){
         if(!visualCapture||visualRecovery==null)return;
         if(draftBlocked||controller.measurement().isInterrupted()){
-            visualRecovery.cancelCapture();visualCapture=false;return;
+            visualRecovery.cancelCapture();visualCapture=false;automaticVisualCapture=false;return;
         }
         if(now<nextVisualCapture)return;
         nextVisualCapture=now+500;
@@ -4030,6 +4040,10 @@ public final class ArMeasureActivity extends Activity {
         if(transform==null)return;
         try{
             visualRecovery.collect(frame,transform);
+            if(automaticVisualCapture && visualRecovery.views()>=8 && visualRecovery.landmarks()>=300 && now-automaticVisualStart>=15000){
+                if(!hasVisualReference())visualRecovery.finishCapture();else visualRecovery.cancelCapture();
+                visualCapture=false;automaticVisualCapture=false;cloudStatus="OpenCV · Referenz automatisch gespeichert";return;
+            }
             cloudStatus="OpenCV · "+visualRecovery.views()+" Blickwinkel · "+visualRecovery.landmarks()+" Merkmale · "+visualRecovery.captureDiagnostic();
         }catch(com.google.ar.core.exceptions.NotYetAvailableException ignored){}
         catch(Exception e){cloudStatus="OpenCV · Aufnahme nicht verfügbar";}
@@ -4064,6 +4078,7 @@ public final class ArMeasureActivity extends Activity {
             Pose stable=visualStability.accept(frame.getTimestamp(),candidate,estimate==null?0:estimate.inliers,estimate==null?0:estimate.matches,geometry);
             if(stable==null){cloudStatus="OpenCV · Umgebung scannen · "+visualStability.count()+"/"+Math.max(3,visualStability.required());return;}
             if(controller.restoreVisualWorkspace(savedForRegistration,stable)){
+                if(visualCapture){visualRecovery.cancelCapture();visualCapture=false;automaticVisualCapture=false;}
                 restoreTrenchSections(controller.measurement());restoreRouteDimensions(controller.measurement());
                 draftBlocked=false;markerRegistration=false;registrationMessage="";lastSavedDraft="";accept=false;
                 applyPendingSelectedProfile(controller.measurement());
@@ -4353,6 +4368,7 @@ public final class ArMeasureActivity extends Activity {
                 if(!cloudProbePending&&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
                     if(cloudEnabled())tryCloudRestore();
                     else if(draftBlocked)tryVisualRestore(frame,recoveryNow);
+                    maybeStartVisualCapture(recoveryNow);
                     updateVisualCapture(frame,recoveryNow);
                     maybeHostCloud();
                 }
