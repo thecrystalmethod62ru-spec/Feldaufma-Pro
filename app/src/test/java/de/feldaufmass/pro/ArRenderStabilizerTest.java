@@ -70,4 +70,18 @@ public class ArRenderStabilizerTest {
         raw[0]=.016f;
         assertArrayEquals(raw,filter.update(ms(148),raw,rotation,true),0);
     }
+    @Test public void missingOrInvalidRotationBreaksSmoothingContinuity(){
+        float[] identity={0,0,0,1};
+        float[][] invalid={null,new float[0],new float[4],new float[]{0,Float.NaN,0,1}};
+        for(float[] rotation:invalid){
+            ArRenderStabilizer filter=new ArRenderStabilizer();
+            filter.update(ms(100),new float[3],identity,true);
+            float[] raw={.012f,0,0};
+            assertTrue(filter.update(ms(116),raw,identity,true)[0]<raw[0]);
+            assertArrayEquals(raw,filter.update(ms(132),raw,rotation,true),0);
+            float[] next={.015f,0,0};
+            assertArrayEquals(next,filter.update(ms(148),next,identity,true),0);
+            assertTrue(filter.update(ms(164),new float[]{.018f,0,0},identity,true)[0]<.018f);
+        }
+    }
 }
