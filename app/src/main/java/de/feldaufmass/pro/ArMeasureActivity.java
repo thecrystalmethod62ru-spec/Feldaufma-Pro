@@ -4517,7 +4517,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 if(areaCapture){areaCapture=false;if(areaMode&&!controller.measurement().areaClosed&&!draftBlocked&&!pointDecisionPending){ArMeasure.Point corner=controller.captureAreaCorner(frame,width/2f,height/2f);if(corner!=null){controller.measurement().areaClosed=false;controller.measurement().areaCorners.add(corner);areaRedo.clear();saveDraftIfChanged(m);}else hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}}
                 if(helperCapture&&!pointDecisionPending){helperCapture=false;if(!draftBlocked&&!controller.capture(frame,width/2f,height/2f,true))hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}
-                if(!draftBlocked&&!pointDecisionPending){
+                if(!draftBlocked&&!pointDecisionPending&&!m.isInterrupted()){
                     if(m.hasObservations()){
                         if(Double.isFinite(routeWidth)){
                             while(segmentWidths.size()>Math.max(0,m.points().size()-1))segmentWidths.remove(segmentWidths.size()-1);
@@ -4580,16 +4580,22 @@ public final class ArMeasureActivity extends Activity {
                 edges.clear();routeDepthFaces.clear();fillFaces.clear();cutFaces.clear();pavingFaces.clear();
                 if(!draftBlocked&&Double.isFinite(routeWidth)&&Double.isFinite(m.scale())&&m.scale()>0){
                     int count=routeForDisplay.size();
-                    // Rendering must not truncate persisted section dimensions when
-                    // the visible route is temporarily incomplete during recovery.
-                    while(segmentWidths.size()<count-1)segmentWidths.add(routeWidth);
-                    while(segmentDepths.size()<count-1)segmentDepths.add(routeDepth);
+                    // Rendering is read-only: fallback dimensions are never written back to the draft.
+                    java.util.List<Double> renderWidths=segmentWidths,renderDepths=segmentDepths;
+                    if(segmentWidths.size()<count-1){
+                        renderWidths=new java.util.ArrayList<>(segmentWidths);
+                        while(renderWidths.size()<count-1)renderWidths.add(routeWidth);
+                    }
+                    if(segmentDepths.size()<count-1){
+                        renderDepths=new java.util.ArrayList<>(segmentDepths);
+                        while(renderDepths.size()<count-1)renderDepths.add(routeDepth);
+                    }
                     if(routeNormalX.length<count){routeNormalX=new double[count];routeNormalZ=new double[count];}
                     double[] nx=routeNormalX,nz=routeNormalZ;
                     for(int j=0;j<count;j++){
                         if(count<2){nx[j]=0;nz[j]=0;continue;}
-                        double before=segmentWidths.get(Math.max(0,j-1));
-                        double after=segmentWidths.get(Math.min(j,count-2));
+                        double before=renderWidths.get(Math.max(0,j-1));
+                        double after=renderWidths.get(Math.min(j,count-2));
                         double half=Math.min(before,after)/(2*m.scale());
                         if(!Double.isFinite(half)||half<=0){nx[j]=0;nz[j]=0;continue;}
                         ArMeasure.Point p=routeForDisplay.get(j);
@@ -4639,9 +4645,9 @@ public final class ArMeasureActivity extends Activity {
                         if(!Double.isFinite(stationEnd))continue;
                         station=stationEnd;
                         if(segmentLength<0.0001||stationEnd<=stationStart)continue;
-                        double w=segmentWidths.get(j-1);
-                        double startBase=j>1?Math.min(segmentWidths.get(j-2),w):w;
-                        double endBase=j<count-1?Math.min(w,segmentWidths.get(j)):w;
+                        double w=renderWidths.get(j-1);
+                        double startBase=j>1?Math.min(renderWidths.get(j-2),w):w;
+                        double endBase=j<count-1?Math.min(w,renderWidths.get(j)):w;
                         if(!Double.isFinite(w)||w<=0||!Double.isFinite(startBase)||startBase<=0||!Double.isFinite(endBase)||endBase<=0)continue;
                         double f0=w/startBase,f1=w/endBase;
                         edges.add(new ArMeasure.Point(a.x+nx[j-1]*f0,a.y,a.z+nz[j-1]*f0));
@@ -4661,7 +4667,7 @@ public final class ArMeasureActivity extends Activity {
                             surfaceFaces.add(new ArMeasure.Point(b.x+sign*nx[j]*outer/endBase,b.y,b.z+sign*nz[j]*outer/endBase));
                             surfaceFaces.add(new ArMeasure.Point(a.x+sign*nx[j-1]*outer/startBase,a.y,a.z+sign*nz[j-1]*outer/startBase));
                         }}
-                        double h=segmentDepths.get(j-1)/m.scale();
+                        double h=renderDepths.get(j-1)/m.scale();
                         if(!Double.isFinite(h)||h<0)h=0;
                         java.util.TreeSet<Double> boundaries=new java.util.TreeSet<>();
                         boundaries.add(stationStart);boundaries.add(stationEnd);
@@ -4672,10 +4678,10 @@ public final class ArMeasureActivity extends Activity {
                         java.util.List<Double> cuts=new java.util.ArrayList<>(boundaries);
                         if((showFillLayer||showSurfaceLayer)&&!m.isInterrupted())for(ProfileFill layer:segmentFill(m,j-1)){
                             if(layer.surface?!showSurfaceLayer:!showFillLayer)continue;
-                            if(layer.bottom+layer.thickness>segmentDepths.get(j-1)+1e-8||layer.left < -w/2-1e-8||layer.left+layer.width>w/2+1e-8)continue;
+                            if(layer.bottom+layer.thickness>renderDepths.get(j-1)+1e-8||layer.left < -w/2-1e-8||layer.left+layer.width>w/2+1e-8)continue;
                             for(int part=1;part<cuts.size();part++){
                             double from=cuts.get(part-1),to=cuts.get(part);
-                            double cap=segmentDepths.get(j-1);
+                            double cap=renderDepths.get(j-1);
                             if(showConstructionState)for(ArConstructionState.Range range:constructionRanges){
                                 double mid=(from+to)/2;
                                 if(mid>=range.from&&mid<range.to){
@@ -4737,7 +4743,7 @@ public final class ArMeasureActivity extends Activity {
                                 positionedUtilitySections.computeIfAbsent(id,key->new java.util.ArrayList<>()).add(new double[]{a.x,a.z,b.x,b.z,w/(2*m.scale())});
                         }
                         if(showDepth&&h>0){
-                            SteppedTrenchGeometry geometry=arSegmentGeometry(m,j-1,w,segmentDepths.get(j-1));
+                            SteppedTrenchGeometry geometry=arSegmentGeometry(m,j-1,w,renderDepths.get(j-1));
                             java.util.List<double[]> outline=geometry.outline();
                             for(int k=1;k<outline.size();k++){
                                 double[] p=outline.get(k-1),q=outline.get(k);
