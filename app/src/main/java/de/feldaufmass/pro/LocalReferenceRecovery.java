@@ -266,7 +266,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
         if(recoveryMap==null||recoveryMapRevision!=revision){
             clearRecoveryMap();
             recoveryMap=store.load();
-            if(recoveryMap.points.size()>3000)shortlist=LocalReferenceSelection.shortlist(recoveryMap);
+            shortlist=LocalReferenceSelection.shortlist(recoveryMap);
             recoveryMapRevision=revision;
             lastRecoveryFrameTimestamp=-1;
         }
