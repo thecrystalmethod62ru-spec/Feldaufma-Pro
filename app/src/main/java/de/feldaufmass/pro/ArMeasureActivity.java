@@ -1205,14 +1205,16 @@ public final class ArMeasureActivity extends Activity {
     private boolean visualInitFailed;
     private long visualCaptureNext,visualReportUntil,visualSlowCaptureUntil;
     private Pose visualSamplePosition;
+    private String visualQualityCell;
     private String visualReport="";
     private boolean visualReferenceSaved,visualReferenceChecked;
     private int visualSavedLandmarks=-1;
     private String visualSavedQuality="unzureichend";
-    private void refreshVisualReferenceStats() throws Exception {
-        LocalReferenceRecovery.ReferenceStats stats=visualRecovery.savedReferenceStats();
+    private void refreshVisualReferenceStats(Pose position) throws Exception {
+        LocalReferenceRecovery.ReferenceStats stats=visualRecovery.savedReferenceStats(position);
         visualSavedLandmarks=stats.landmarks;
         visualSavedQuality=stats.quality;
+        visualQualityCell=LocalReferenceSelection.cell(new org.opencv.core.Point3(position.tx(),position.ty(),position.tz()),4);
     }
     private void updateVisualCapture(Frame frame,long now){
         if(!active||draftBlocked||visualInitFailed||!controller.measurement().hasObservations()||now<visualCaptureNext)return;
@@ -1228,14 +1230,18 @@ public final class ArMeasureActivity extends Activity {
                 if(!org.opencv.android.OpenCVLoader.initLocal()){visualInitFailed=true;return;}
                 visualRecovery=new LocalReferenceRecovery(this,"production:"+sessionProject);
             }
-            if(visualSavedLandmarks<0){
-                refreshVisualReferenceStats();
+            Pose position=transform.compose(frame.getCamera().getPose());
+            String qualityCell=LocalReferenceSelection.cell(new org.opencv.core.Point3(position.tx(),position.ty(),position.tz()),4);
+            if(visualSavedLandmarks<0||!qualityCell.equals(visualQualityCell)){
+                refreshVisualReferenceStats(position);
+                visualSlowCaptureUntil=0;
                 cloudStatus="OpenCV · "+visualSavedLandmarks+" Merkmale · Referenzqualität: "+visualSavedQuality;
             }
-            Pose position=transform.compose(frame.getCamera().getPose());
             if(now<visualSlowCaptureUntil&&visualSamplePosition!=null){
                 double dx=position.tx()-visualSamplePosition.tx(),dy=position.ty()-visualSamplePosition.ty(),dz=position.tz()-visualSamplePosition.tz();
-                if(dx*dx+dy*dy+dz*dz<0.25)return;
+                float[] a=position.getRotationQuaternion(),b=visualSamplePosition.getRotationQuaternion();
+                double dot=Math.abs(a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3]);
+                if(dx*dx+dy*dy+dz*dz<0.25&&dot>Math.cos(Math.toRadians(6)))return;
             }
             visualSamplePosition=position;
             visualSlowCaptureUntil=now+("gut".equals(visualSavedQuality)?2500:350);
@@ -1255,7 +1261,7 @@ public final class ArMeasureActivity extends Activity {
                     }
                 }
                 else {visualRecovery.finishCapture();visualReferenceSaved=true;}
-                refreshVisualReferenceStats();
+                refreshVisualReferenceStats(position);
                 cloudStatus="OpenCV · "+visualSavedLandmarks+" Merkmale · Referenzqualität: "+visualSavedQuality;
                 visualSlowCaptureUntil=now+("gut".equals(visualSavedQuality)?5000:350);
                 if(visualSavedLandmarks>=20000)
@@ -4282,7 +4288,7 @@ public final class ArMeasureActivity extends Activity {
                 }catch(Exception e){android.util.Log.w("Feldaufmass","OpenCV pause checkpoint failed",e);}
                 finally{visualRecovery.cancelCapture();visualStability.reset();}
             }
-            visualReportUntil=0;visualNextAttempt=0;visualCaptureNext=0;visualSlowCaptureUntil=0;visualSamplePosition=null;visualGeneration=-1;visualSavedLandmarks=-1;visualSavedQuality="unzureichend";
+            visualReportUntil=0;visualNextAttempt=0;visualCaptureNext=0;visualSlowCaptureUntil=0;visualSamplePosition=null;visualQualityCell=null;visualGeneration=-1;visualSavedLandmarks=-1;visualSavedQuality="unzureichend";
 
             // A paused activity must never persist an unconfirmed alignment preview.
             if(alignmentOrigin!=null)controller.setRouteCorrection(alignmentBase);
