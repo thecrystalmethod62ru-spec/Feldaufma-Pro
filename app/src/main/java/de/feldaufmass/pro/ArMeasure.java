@@ -322,6 +322,15 @@ final class ArMeasure {
         }
     }
     List<Point> objects() { return Collections.unmodifiableList(new ArrayList<>(objects)); }
+    private void inheritMergedSection(String original,int index){
+        if(original==null)return;
+        String key=cutKey(index-1);
+        String profile=segmentProfiles.get(original),surface=segmentSurfaces.get(original);
+        double[] cut=segmentCuts.get(original);
+        if(profile!=null)segmentProfiles.put(key,profile);else segmentProfiles.remove(key);
+        if(surface!=null)segmentSurfaces.put(key,surface);else segmentSurfaces.remove(key);
+        if(cut!=null)segmentCuts.put(key,cut.clone());else segmentCuts.remove(key);
+    }
     private void inheritSplitSection(String original,int insertion){
         if(original==null)return;
         String profile=segmentProfiles.get(original),surface=segmentSurfaces.get(original);
@@ -338,7 +347,9 @@ final class ArMeasure {
         List<Point> source=listFor(from), target=listFor(to);
         if(index<0 || index>=source.size() || targetIndex<0 || targetIndex>target.size()) return false;
         String split=to==PointType.TRASSENPUNKT&&targetIndex>0&&targetIndex<points.size()?cutKey(targetIndex-1):null;
+        String merge=from==PointType.TRASSENPUNKT&&index>0&&index+1<points.size()?cutKey(index-1):null;
         checkpoint(); Point moved=source.remove(index);if(from==PointType.REFERENZPUNKT)referenceMarkers.remove(moved.id);target.add(targetIndex,moved);
+        inheritMergedSection(merge,index);
         inheritSplitSection(split,targetIndex);
         return true;
     }
@@ -365,7 +376,9 @@ final class ArMeasure {
     boolean removePoint(PointType type,int index) {
         List<Point> list=listFor(type);
         if(index<0||index>=list.size())return false;
-        checkpoint(); Point removed=list.remove(index);if(type==PointType.REFERENZPUNKT)referenceMarkers.remove(removed.id);return true;
+        String merge=type==PointType.TRASSENPUNKT&&index>0&&index+1<points.size()?cutKey(index-1):null;
+        checkpoint(); Point removed=list.remove(index);if(type==PointType.REFERENZPUNKT)referenceMarkers.remove(removed.id);
+        inheritMergedSection(merge,index);return true;
     }
     boolean removeObject(int index) {
         if(index<0 || index>=objects.size()) return false;
