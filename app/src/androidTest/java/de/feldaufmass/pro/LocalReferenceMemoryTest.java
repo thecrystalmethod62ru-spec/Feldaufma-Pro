@@ -174,6 +174,39 @@ public class LocalReferenceMemoryTest {
         }
     }
 
+    @Test public void cancelledGlobalScanDoesNotRollBackOrChangeMap() throws Exception {
+        LocalReferenceStore store=new LocalReferenceStore(
+            InstrumentationRegistry.getInstrumentation().getTargetContext(),"cancel-test-"+UUID.randomUUID());
+        Mat query=new Mat(2,32,CvType.CV_8UC1);
+        try(LocalReferenceLandmarks map=new LocalReferenceLandmarks()){
+            for(int i=0;i<200;i++)add(map,new Point3(i*4,0,1));
+            store.save(map);
+            for(int i=200;i<240;i++)add(map,new Point3(i*4,0,1));
+            store.save(map);
+            byte[] descriptor=new byte[32];map.descriptors.get(0,0,descriptor);query.put(0,0,descriptor);
+            map.descriptors.get(1,0,descriptor);query.put(1,0,descriptor);
+            long revision=store.revision();
+            java.util.concurrent.atomic.AtomicInteger checks=new java.util.concurrent.atomic.AtomicInteger();
+            try(LocalReferenceStore.SpatialSnapshot ignored=store.loadGlobalCandidates(query,()->checks.incrementAndGet()>10)){
+                fail("Cancelled scan returned a result");
+            }catch(LocalReferenceStore.SearchCancelled expected){}
+            assertEquals(revision,store.revision());
+            assertFalse(store.hasCurrentSpatialIndex());
+            try(LocalReferenceStore.SpatialSnapshot snapshot=store.loadMetadata()){
+                assertEquals(240,snapshot.total);
+            }
+            try(LocalReferenceStore.SpatialSnapshot snapshot=store.loadGlobalCandidates(query)){
+                assertEquals(240,snapshot.total);
+            }
+        }finally{query.release();store.clear();}
+    }
+
+    @Test public void staleWorkerResultCannotPassGenerationGate(){
+        assertTrue(LocalReferenceAsyncRecovery.current(4,4,10,10));
+        assertFalse(LocalReferenceAsyncRecovery.current(4,5,10,10));
+        assertFalse(LocalReferenceAsyncRecovery.current(4,4,10,11));
+    }
+
     @Test public void readingMetadataDoesNotAllocateLandmarkMatrix() throws Exception {
         LocalReferenceStore store=new LocalReferenceStore(
             InstrumentationRegistry.getInstrumentation().getTargetContext(),"metadata-test-"+UUID.randomUUID());
