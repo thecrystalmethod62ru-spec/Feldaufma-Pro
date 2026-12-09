@@ -48,6 +48,14 @@ final class LocalReferenceRecovery implements AutoCloseable {
     void cancelCapture(){if(pending!=null)pending.close();pending=null;spatialIndex.clear();lastPose=null;views=0;captureDiagnostic="Kamera bereit";}
     int views(){return views;}
     int landmarks(){return pending==null?0:pending.points.size();}
+    boolean hasNewView(Frame frame,com.google.ar.core.Pose worldToReference){
+        if(lastPose==null)return true;
+        com.google.ar.core.Pose pose=frame.getCamera().getPose();if(worldToReference!=null)pose=worldToReference.compose(pose);
+        float[] a=lastPose.getRotationQuaternion(),b=pose.getRotationQuaternion();
+        double dot=Math.abs(a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3]);
+        double dx=pose.tx()-lastPose.tx(),dy=pose.ty()-lastPose.ty(),dz=pose.tz()-lastPose.tz();
+        return dx*dx+dy*dy+dz*dz>=0.0144||2*Math.acos(Math.min(1,dot))>=Math.toRadians(12);
+    }
     boolean collect(Frame frame) throws Exception {return collect(frame,null);}
     boolean collect(Frame frame, com.google.ar.core.Pose worldToReference) throws Exception {
         com.google.ar.core.Pose pose=frame.getCamera().getPose();
@@ -139,7 +147,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
         return camera.compose(cameraInProject.inverse());
     }
     boolean agreesWithBase(Frame frame,com.google.ar.core.Pose liveToProject) throws Exception {
-        if(liveToProject==null)return false;
+        if(liveToProject==null||!hasNewView(frame,liveToProject))return false;
         Estimate estimate=recoverFrom(frame,store);
         if(estimate==null||estimate.inliers<25||estimate.matches<25||estimate.inliers<0.6*estimate.matches||!Double.isFinite(estimate.rmsPixels)||estimate.rmsPixels>2.5)return false;
         com.google.ar.core.Pose camera=frame.getCamera().getPose();
