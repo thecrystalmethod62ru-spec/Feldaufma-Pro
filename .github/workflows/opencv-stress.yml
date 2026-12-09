@@ -1,0 +1,74 @@
+name: OpenCV large-map stress
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/opencv-stress.yml'
+      - 'app/src/androidTest/java/de/feldaufmass/pro/LocalReferenceStressTest.java'
+  workflow_dispatch:
+    inputs:
+      landmarks:
+        description: Synthetic landmark count (test size only)
+        type: choice
+        options:
+          - '25000'
+          - '100000'
+          - '250000'
+        default: '100000'
+permissions:
+  contents: read
+jobs:
+  stress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        landmarks: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.landmarks) || '["25000","100000"]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Build and execute native OpenCV stress test
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          STRESS_ROWS: ${{ matrix.landmarks }}
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            mkdir -p stress-results
+            adb logcat -c
+            result=0
+            gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=de.feldaufmass.pro.LocalReferenceStressTest -Pandroid.testInstrumentationRunnerArguments.landmarks="$STRESS_ROWS" --stacktrace >stress-results/gradle.log 2>&1 || result=$?
+            adb logcat -d -s OpenCVStress:I >stress-results/performance.log || true
+            cat stress-results/performance.log
+            tail -100 stress-results/gradle.log
+            exit "$result"
+      - name: Upload stress measurements and test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenCV-stress-${{ matrix.landmarks }}
+          path: |
+            stress-results/
+            app/build/outputs/androidTest-results/connected/
+            app/build/reports/androidTests/connected/
+          if-no-files-found: warn
