@@ -322,6 +322,17 @@ final class ArSessionController implements AutoCloseable {
         return new ArMeasure.Point(sx/accepted,sy/accepted,sz/accepted);
     }
     boolean aimStable(){return stableAim()!=null;}
+    // Advisory state only. It never substitutes for the existing spatial
+    // and sample-consistency checks in the measurement capture methods.
+    enum AimState { MOVING, NO_SURFACE, COLLECTING, INCONSISTENT, STABLE }
+    AimState aimState(boolean stable){
+        if(stable)return AimState.STABLE;
+        if(cameraMoving)return AimState.MOVING;
+        if(aimSamples.isEmpty())return AimState.NO_SURFACE;
+        if(aimSamples.size()<4||aimSamples.getLast().time-aimSamples.getFirst().time<150_000_000L)
+            return AimState.COLLECTING;
+        return AimState.INCONSISTENT;
+    }
 
     /** Capture control observations without mutating saved project geometry. */
     ArMeasure.Point observe(Frame frame,float x,float y) {
