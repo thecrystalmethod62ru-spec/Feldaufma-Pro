@@ -1195,6 +1195,41 @@ public final class ArMeasureActivity extends Activity {
             }catch(RuntimeException e){cloudNetworkAvailable=true;}
         }
     }
+    private LocalReferenceRecovery visualRecovery;
+    private final LocalReferenceStability visualStability=new LocalReferenceStability();
+    private long visualNextAttempt;
+    private int visualGeneration=-1;
+    private boolean visualInitFailed;
+    private void updateVisualRecovery(Frame frame,long now){
+        if(!active||!draftBlocked||savedForRegistration==null||registrationPending||requestedReference!=null||markerRegistration||visualInitFailed)return;
+        if(now<visualNextAttempt)return;
+        visualNextAttempt=now+350;
+        if(visualGeneration!=registrationGeneration){visualStability.reset();visualGeneration=registrationGeneration;}
+        try{
+            if(visualRecovery==null){
+                if(!org.opencv.android.OpenCVLoader.initLocal()){visualInitFailed=true;return;}
+                visualRecovery=new LocalReferenceRecovery(this,"production:"+sessionProject);
+            }
+            LocalReferenceRecovery.Estimate e=visualRecovery.recover(frame);
+            java.util.ArrayList<float[]> points=new java.util.ArrayList<>();
+            for(ArMeasure.Point p:savedForRegistration.points())points.add(new float[]{(float)p.x,(float)p.y,(float)p.z});
+            for(ArMeasure.Point p:savedForRegistration.objects())points.add(new float[]{(float)p.x,(float)p.y,(float)p.z});
+            for(ArMeasure.Point p:savedForRegistration.helpers())points.add(new float[]{(float)p.x,(float)p.y,(float)p.z});
+            if(points.isEmpty())points.add(new float[3]);
+            Pose candidate=e==null?null:LocalReferenceRecovery.projectToWorld(frame.getCamera().getPose(),e);
+            Pose verified=visualStability.accept(frame.getTimestamp(),candidate,e==null?0:e.inliers,e==null?0:e.matches,points);
+            cloudStatus="OpenCV · Position prüfen ("+visualStability.count()+")";
+            if(verified!=null&&controller.applyLocalReferenceWorkspace(savedForRegistration,verified)){
+                restoreTrenchSections(controller.measurement());
+                restoreRouteDimensions(controller.measurement());
+                draftBlocked=false;markerRegistration=false;registrationMessage="";lastSavedDraft="";accept=false;
+                applyPendingSelectedProfile(controller.measurement());
+                visualStability.reset();
+                cloudStatus="OpenCV · Position wiederhergestellt · Kontrollmaß erforderlich";
+            }
+        }catch(java.io.FileNotFoundException e){cloudStatus="OpenCV · keine lokale Referenz";visualNextAttempt=now+5000;}
+        catch(Exception e){visualStability.reset();cloudStatus="OpenCV · Position noch nicht bestätigt";visualNextAttempt=now+1000;}
+    }
     private void tryCloudRestore(){
         if(!cloudEnabled())return;
         if(!active||!draftBlocked||savedForRegistration==null||registrationPending||cloudRestoreStopped)return;
@@ -4052,6 +4087,7 @@ public final class ArMeasureActivity extends Activity {
         rotation=getWindowManager().getDefaultDisplay().getRotation();
     }
     @Override protected void onDestroy() {
+        if(visualRecovery!=null){visualRecovery.close();visualRecovery=null;}
         if(controller!=null){
             ArMeasure current=controller.measurement();
             if((isFinishing()||isChangingConfigurations())&&!draftBlocked&&!draftSaveFailed&&!pointDecisionPending&&current.hasObservations()&&!current.isInterrupted()&&sessionProject!=null&&draftStore.exists()){
@@ -4255,8 +4291,8 @@ public final class ArMeasureActivity extends Activity {
                 }
                 if(!cloudProbePending&&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
                     if(cloudEnabled())tryCloudRestore();
-                    else if(draftBlocked)cloudStatus="Cloud deaktiviert · manuelle Wiederherstellung erforderlich";
-                    maybeHostCloud();
+                    else if(draftBlocked)updateVisualRecovery(frame,recoveryNow);
+                    if(cloudEnabled())maybeHostCloud();
                 }
                 background.draw(frame);
                 updateHeldAlignment(frame,width,height);
