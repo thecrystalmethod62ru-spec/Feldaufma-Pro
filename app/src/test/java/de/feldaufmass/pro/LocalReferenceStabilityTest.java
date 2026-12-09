@@ -1,0 +1,68 @@
+package de.feldaufmass.pro;
+
+import com.google.ar.core.Pose;
+import org.junit.Test;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import static org.junit.Assert.*;
+
+public class LocalReferenceStabilityTest {
+    private static final List<float[]> ROUTE=Arrays.asList(new float[]{0,0,0},new float[]{1000,0,0});
+    private static Pose pose(float x){return new Pose(new float[]{x,0,0},new float[]{0,0,0,1});}
+    private static Pose yaw(double degrees){
+        double half=Math.toRadians(degrees)/2;
+        return new Pose(new float[3],new float[]{0,(float)Math.sin(half),0,(float)Math.cos(half)});
+    }
+
+    @Test public void rejectedFrameClearsSequenceAndDeviationButNotTimestamp(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        assertNull(gate.accept(10,pose(0),20,30,ROUTE));
+        assertNull(gate.accept(20,pose(.02f),20,30,ROUTE));
+        assertEquals(2,gate.count());
+        assertEquals(2,gate.deviationCm(),.001);
+        assertNull(gate.accept(30,null,0,30,ROUTE));
+        assertEquals(0,gate.count());
+        assertEquals(0,gate.deviationCm(),0);
+        assertNull(gate.accept(29,pose(0),20,30,ROUTE));
+        assertNull(gate.accept(30,pose(0),20,30,ROUTE));
+        assertEquals(0,gate.count());
+        assertNull(gate.accept(31,pose(0),20,30,ROUTE));
+        assertNull(gate.accept(32,pose(0),20,30,ROUTE));
+        assertNotNull(gate.accept(33,pose(0),20,30,ROUTE));
+    }
+
+    @Test public void malformedGeometryCannotStartOrAdvanceConfirmation(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        assertNull(gate.accept(1,pose(0),20,30,Collections.emptyList()));
+        assertNull(gate.accept(2,pose(0),20,30,Collections.singletonList(new float[]{Float.NaN,0,0})));
+        assertNull(gate.accept(3,pose(0),20,30,Collections.singletonList(new float[]{0,0})));
+        assertEquals(0,gate.count());
+        assertNull(gate.accept(4,pose(0),20,30,ROUTE));
+        assertNull(gate.accept(5,pose(0),20,30,Collections.singletonList(null)));
+        assertEquals(0,gate.count());
+        assertNull(gate.accept(4,pose(0),20,30,ROUTE));
+        assertEquals(0,gate.count());
+    }
+
+    @Test public void distantEndpointPreventsPrematureConfirmation(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        assertNull(gate.accept(1,yaw(0),20,30,ROUTE));
+        assertNull(gate.accept(2,yaw(.01),20,30,ROUTE));
+        assertEquals(1,gate.count()); // 17 cm displacement at 1 km.
+        assertNull(gate.accept(3,yaw(.01),20,30,ROUTE));
+        assertNotNull(gate.accept(4,yaw(.01),20,30,ROUTE));
+    }
+
+    @Test public void weakMatchRequiresFourDistinctFramesEvenAfterStrongerMatches(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        assertNull(gate.accept(1,pose(0),15,35,ROUTE));
+        assertNull(gate.accept(2,pose(0),20,30,ROUTE));
+        assertNull(gate.accept(2,pose(0),20,30,ROUTE));
+        assertNull(gate.accept(3,pose(0),20,30,ROUTE));
+        assertNotNull(gate.accept(4,pose(0),20,30,ROUTE));
+        gate.reset();
+        assertNull(gate.accept(1,pose(0),20,30,ROUTE));
+        assertEquals(1,gate.count());
+    }
+}
