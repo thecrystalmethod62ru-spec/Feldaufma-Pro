@@ -20,7 +20,9 @@ public class LocalReferenceStabilityTest {
         assertNull(gate.accept(10,pose(0),20,30,ROUTE));
         assertNull(gate.accept(20,pose(.02f),20,30,ROUTE));
         assertEquals(2,gate.count());
-        assertEquals(2,gate.deviationCm(),.001);
+        // ARCore Pose.transformPoint returns floats. At 1 km, one ULP
+        // is about 0.0061 cm; allow that rounding, not a looser gate.
+        assertEquals(2,gate.deviationCm(),.007);
         assertNull(gate.accept(30,null,0,30,ROUTE));
         assertEquals(0,gate.count());
         assertEquals(0,gate.deviationCm(),0);
