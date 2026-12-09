@@ -15,5 +15,10 @@ gradle :app:connectedDebugAndroidTest \
   --stacktrace >stress-results/gradle.log 2>&1 || result=$?
 adb logcat -d -s OpenCVStress:I >stress-results/performance.log || true
 cat stress-results/performance.log
-tail -100 stress-results/gradle.log
+if [ "$result" -ne 0 ]; then
+  # The root failure usually precedes the long Gradle stack trace.
+  head -120 stress-results/gradle.log
+  grep -n -E -A 12 'What went wrong|Execution failed|error:|Caused by:|FAILED|AssertionError' stress-results/gradle.log | head -180 || true
+fi
+tail -60 stress-results/gradle.log
 exit "$result"
