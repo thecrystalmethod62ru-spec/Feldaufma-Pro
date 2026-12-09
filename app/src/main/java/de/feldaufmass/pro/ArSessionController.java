@@ -436,8 +436,9 @@ final class ArSessionController implements AutoCloseable {
             renderRouteCorrection=route;
         }
         if(raw==null){renderStabilizer.reset();renderCorrection=null;return;}
-        float[] translation=renderStabilizer.update(timestamp,raw.getTranslation(),stabilize&&spatialReady());
-        renderCorrection=new Pose(translation,raw.getRotationQuaternion());
+        float[] rotation=raw.getRotationQuaternion();
+        float[] translation=renderStabilizer.update(timestamp,raw.getTranslation(),rotation,stabilize&&spatialReady());
+        renderCorrection=new Pose(translation,rotation);
     }
     ArMeasure.Point renderReferencePoint(ArMeasure.Point saved){
         return renderCorrection==null?saved:transformPoint(renderCorrection,saved);
