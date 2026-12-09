@@ -4586,7 +4586,8 @@ public final class ArMeasureActivity extends Activity {
                     java.util.List<ArConstructionState.Range> constructionRanges=m.constructionState.snapshot();
                     for(int j=1;j<count;j++){
                         ArMeasure.Point a=routeForDisplay.get(j-1),b=routeForDisplay.get(j);
-                        if(a.horizontalTo(b)<0.0001)continue;
+                        double segmentLength=a.horizontalTo(b);
+                        if(!Double.isFinite(segmentLength)||segmentLength<0.0001)continue;
                         double w=segmentWidths.get(j-1);
                         double startBase=j>1?Math.min(segmentWidths.get(j-2),w):w;
                         double endBase=j<segmentWidths.size()?Math.min(w,segmentWidths.get(j)):w;
@@ -4610,7 +4611,8 @@ public final class ArMeasureActivity extends Activity {
                             surfaceFaces.add(new ArMeasure.Point(a.x+sign*nx[j-1]*outer/startBase,a.y,a.z+sign*nz[j-1]*outer/startBase));
                         }}
                         double h=segmentDepths.get(j-1)/m.scale();
-                        double stationStart=station,stationEnd=station+a.horizontalTo(b)*m.scale();
+                        if(!Double.isFinite(h)||h<0)h=0;
+                        double stationStart=station,stationEnd=station+segmentLength*m.scale();
                         station=stationEnd;
                         java.util.TreeSet<Double> boundaries=new java.util.TreeSet<>();
                         boundaries.add(stationStart);boundaries.add(stationEnd);
