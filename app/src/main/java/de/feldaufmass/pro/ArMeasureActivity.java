@@ -1264,9 +1264,11 @@ public final class ArMeasureActivity extends Activity {
                 refreshVisualReferenceStats(position);
                 cloudStatus="OpenCV · "+visualSavedLandmarks+" Merkmale · Referenzqualität: "+visualSavedQuality;
                 visualSlowCaptureUntil=now+("gut".equals(visualSavedQuality)?5000:350);
-                if(visualSavedLandmarks>=20000)
-                    cloudStatus="OpenCV · Referenzkarte voll · neue Bereiche werden nicht gespeichert";
             }
+        }catch(LocalReferenceStore.MapResourceException e){
+            visualCaptureNext=now+5000;
+            cloudStatus="OpenCV · Nicht genug Arbeitsspeicher · bisherige Referenz bleibt erhalten";
+            android.util.Log.w("Feldaufmass","OpenCV reference memory",e);
         }catch(Exception e){visualCaptureNext=now+5000;android.util.Log.w("Feldaufmass","OpenCV reference capture",e);}
     }
     private void updateVisualRecovery(Frame frame,long now){
