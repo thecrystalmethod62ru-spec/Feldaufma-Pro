@@ -36,6 +36,23 @@ public class LocalReferenceCameraGuideTest {
         assertFalse(LocalReferenceCameraGuide.directionalFresh(1_000_000_000L,2_000_000_000L,0,Math.toRadians(12)));
         assertFalse(LocalReferenceCameraGuide.directionalFresh(1_000_000_000L,2_000_000_000L,0,Double.NaN));
     }
+    @Test public void savedOrientationIsLocalAndReacquisitionExpires(){
+        float[] q=yaw(-20);
+        float[] nearby={0.2f,0,0,q[0],q[1],q[2],q[3]};
+        float[] distant={2,0,0,0,0,0,1};
+        double target=LocalReferenceCameraGuide.savedHeading(java.util.Arrays.asList(distant,nearby),new double[3],0);
+        assertEquals(Math.toRadians(20),target,1e-6);
+        assertTrue(Double.isNaN(LocalReferenceCameraGuide.savedHeading(java.util.Collections.singletonList(distant),new double[3],0)));
+        LocalReferenceCameraGuide guide=new LocalReferenceCameraGuide();
+        guide.rememberAnchor(1_000_000_000L,ORIGIN,target);
+        assertTrue(guide.anchorHint(2_000_000_000L,ORIGIN,0).contains("rechts"));
+        assertTrue(guide.anchorHint(2_000_000_000L,ORIGIN,target).contains("halten"));
+        assertTrue(guide.anchorHint(2_000_000_000L,ORIGIN,Math.toRadians(40)).contains("links"));
+        assertEquals("",guide.anchorHint(2_000_000_000L,new float[]{0.4f,0,0},0));
+        assertEquals("",guide.anchorHint(6_000_000_000L,ORIGIN,0));
+        guide.reset();
+        assertEquals("",guide.anchorHint(2_000_000_000L,ORIGIN,0));
+    }
     @Test public void angularSpeedUsesFrameTimeAndQuaternionSignInvariant(){
         assertTrue(LocalReferenceCameraGuide.movingTooFast(1_000_000_000L,yaw(0),1_100_000_000L,yaw(15)));
         assertFalse(LocalReferenceCameraGuide.movingTooFast(1_000_000_000L,yaw(0),1_100_000_000L,yaw(2)));
