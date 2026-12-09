@@ -447,34 +447,39 @@ final class LocalReferenceStore {
         final org.opencv.features2d.DescriptorMatcher matcher=
                 org.opencv.features2d.DescriptorMatcher.create(org.opencv.features2d.DescriptorMatcher.BRUTEFORCE_HAMMING);
         final GlobalRank rank;
-        final java.util.List<SpatialRow> pending=new java.util.ArrayList<>();
+        final int[] pendingIds=new int[BLOCK_ROWS];
+        final Point3[] pendingPoints=new Point3[BLOCK_ROWS];
+        int pendingCount;
         final java.util.Map<Integer,SpatialRow> retained=new java.util.HashMap<>();
         GlobalCollector(Mat query){this.query=query;rank=new GlobalRank(query.rows());}
         void add(int index,Point3 p,byte[] descriptor){
-            pending.add(new SpatialRow(index,p,descriptor.clone(),0));
-            if(pending.size()==BLOCK_ROWS)flush();
+            pendingIds[pendingCount]=index;pendingPoints[pendingCount]=p;
+            System.arraycopy(descriptor,0,packed,pendingCount*32,32);
+            if(++pendingCount==BLOCK_ROWS)flush();
         }
         void flush(){
-            if(pending.isEmpty())return;
-            block.create(pending.size(),32,CvType.CV_8UC1);
-            for(int i=0;i<pending.size();i++)System.arraycopy(pending.get(i).descriptor,0,packed,i*32,32);
-            block.put(0,0,pending.size()==BLOCK_ROWS?packed:java.util.Arrays.copyOf(packed,pending.size()*32));
+            if(pendingCount==0)return;
+            block.create(pendingCount,32,CvType.CV_8UC1);
+            block.put(0,0,pendingCount==BLOCK_ROWS?packed:java.util.Arrays.copyOf(packed,pendingCount*32));
             java.util.List<MatOfDMatch> pairs=new java.util.ArrayList<>();
             try{
-                matcher.knnMatch(query,block,pairs,Math.min(2,pending.size()));
+                matcher.knnMatch(query,block,pairs,Math.min(2,pendingCount));
                 for(MatOfDMatch pair:pairs)for(DMatch m:pair.toArray()){
-                    SpatialRow row=pending.get(m.trainIdx);
-                    rank.offer(m.queryIdx,row.index,(int)m.distance);
+                    rank.offer(m.queryIdx,pendingIds[m.trainIdx],(int)m.distance);
                 }
                 java.util.Set<Integer> keep=new java.util.HashSet<>();
                 for(int i=0;i<rank.first.length;i++){
                     if(rank.first[i]>=0)keep.add(rank.first[i]);
                 }
                 retained.keySet().retainAll(keep);
-                for(SpatialRow row:pending)if(keep.contains(row.index))retained.put(row.index,row);
+                for(int i=0;i<pendingCount;i++)if(keep.contains(pendingIds[i])){
+                    int id=pendingIds[i];
+                    retained.put(id,new SpatialRow(id,pendingPoints[i],
+                        java.util.Arrays.copyOfRange(packed,i*32,(i+1)*32),0));
+                }
             }finally{
                 for(MatOfDMatch pair:pairs)pair.release();
-                pending.clear();
+                java.util.Arrays.fill(pendingPoints,0,pendingCount,null);pendingCount=0;
             }
         }
         java.util.List<SpatialRow> finish(){
@@ -489,7 +494,7 @@ final class LocalReferenceStore {
             for(int i=0;i<rows.size();i++)local.put(rows.get(i).index,i);
             return rank.verifiedReverse(local);
         }
-        @Override public void close(){block.release();matcher.clear();pending.clear();retained.clear();}
+        @Override public void close(){block.release();matcher.clear();java.util.Arrays.fill(pendingPoints,null);pendingCount=0;retained.clear();}
     }
     private static final class IndexedPage {
         final long offset;
