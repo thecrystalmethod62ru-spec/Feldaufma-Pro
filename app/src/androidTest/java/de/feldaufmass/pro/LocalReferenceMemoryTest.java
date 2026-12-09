@@ -240,8 +240,9 @@ public class LocalReferenceMemoryTest {
     }
 
     @Test public void globalBatchRankingAgreesWithFullNativeMatcher() throws Exception {
-        LocalReferenceStore store=new LocalReferenceStore(
-            InstrumentationRegistry.getInstrumentation().getTargetContext(),"global-test-"+UUID.randomUUID());
+        android.content.Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String project="global-test-"+UUID.randomUUID();
+        LocalReferenceStore store=new LocalReferenceStore(context,project);
         Mat query=new Mat(4,32,CvType.CV_8UC1);
         org.opencv.features2d.DescriptorMatcher matcher=org.opencv.features2d.DescriptorMatcher.create(
             org.opencv.features2d.DescriptorMatcher.BRUTEFORCE_HAMMING);
@@ -272,6 +273,21 @@ public class LocalReferenceMemoryTest {
                     }else assertEquals(-1,local);
                 }
                 assertTrue(store.hasGlobalDescriptorCache());
+                LocalReferenceStore reopened=new LocalReferenceStore(context,project);
+                try(LocalReferenceStore.SpatialSnapshot restored=reopened.loadGlobalCandidates(query)){
+                    assertTrue(reopened.hasRestoredSpatialIndex());
+                    assertTrue(reopened.hasGlobalDescriptorCache());
+                    assertEquals(snapshot.total,restored.total);
+                    assertArrayEquals(snapshot.globalReverse,restored.globalReverse);
+                    assertEquals(-1,restored.globalReverse[0]);
+                    assertEquals(snapshot.map.points.size(),restored.map.points.size());
+                    for(int i=0;i<snapshot.map.points.size();i++){
+                        assertEquals(snapshot.map.points.get(i).x,restored.map.points.get(i).x,0);
+                        byte[] expected=new byte[32],observed=new byte[32];
+                        snapshot.map.descriptors.get(i,0,expected);restored.map.descriptors.get(i,0,observed);
+                        assertArrayEquals(expected,observed);
+                    }
+                }
                 try(LocalReferenceStore.SpatialSnapshot warm=store.loadGlobalCandidates(query)){
                     assertEquals(snapshot.total,warm.total);
                     assertArrayEquals(snapshot.globalReverse,warm.globalReverse);
