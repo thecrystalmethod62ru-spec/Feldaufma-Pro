@@ -2756,9 +2756,9 @@ public final class ArMeasureActivity extends Activity {
     }
     private boolean captureConstructionBoundary(Frame frame,ArMeasure m,float x,float y){
         if(m.isInterrupted())return false;
-        ArMeasure.Point hit=controller.observe(frame,x,y);
+        ArMeasure.Point hit=controller.stableUtilityPoint(frame,x,y);
         if(hit==null)return false;
-        double station=constructionStation(m,controller.projectPoint(hit));
+        double station=constructionStation(m,hit);
         if(!Double.isFinite(station))return false;
         if(constructionCaptureStep==1){
             constructionStart=station;constructionCaptureStep=2;
@@ -4848,7 +4848,7 @@ public final class ArMeasureActivity extends Activity {
                         }
                     }else hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
                 }else if(constructionCaptureStep>0){hitFailed=!captureConstructionBoundary(frame,m,width/2f,height/2f);}else if(diameterTarget!=null&&!draftBlocked){
-                    ArMeasure.Point hit=controller.observe(frame,width/2f,height/2f);
+                    ArMeasure.Point hit=controller.stableUtilityPoint(frame,width/2f,height/2f);
                     if(hit==null||m.isInterrupted())hitFailed=true;
                     else if(diameterFirst==null)diameterFirst=hit;
                     else if(objectDepthMeasurement){
@@ -4862,7 +4862,7 @@ public final class ArMeasureActivity extends Activity {
                     }
                     else if(rectangleMeasurement&&rectangleSecond==null)rectangleSecond=hit;
                     else if(rectangleMeasurement){
-                        ArMeasure.Point a=controller.projectPoint(diameterFirst),b=controller.projectPoint(rectangleSecond),c=controller.projectPoint(hit);
+                        ArMeasure.Point a=diameterFirst,b=rectangleSecond,c=hit;
                         double dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
                         double across=len>0?(-(c.x-b.x)*dz+(c.z-b.z)*dx)/len:0;
                         double along=len>0?((c.x-b.x)*dx+(c.z-b.z)*dz)/len:0;
@@ -4877,7 +4877,7 @@ public final class ArMeasureActivity extends Activity {
                     }
                     else{
                         double diameter=diameterFirst.horizontalTo(hit)*m.scale();
-                        ArMeasure.Point center=controller.projectPoint(new ArMeasure.Point((diameterFirst.x+hit.x)/2,(diameterFirst.y+hit.y)/2,(diameterFirst.z+hit.z)/2));
+                        ArMeasure.Point center=new ArMeasure.Point((diameterFirst.x+hit.x)/2,(diameterFirst.y+hit.y)/2,(diameterFirst.z+hit.z)/2);
                         ArMeasure.Point target=diameterTarget;diameterTarget=null;diameterFirst=null;
                         if(Double.isFinite(diameter)&&diameter>=.01&&diameter<=100){
                             ArMeasure.ObjectDimensions old=m.objectDimensions(target);
@@ -4886,7 +4886,7 @@ public final class ArMeasureActivity extends Activity {
                         }else hitFailed=true;
                     }
                 }else if(widthStep>0&&!draftBlocked){
-                    ArMeasure.Point hit=controller.observe(frame,width/2f,height/2f);
+                    ArMeasure.Point hit=controller.stableUtilityPoint(frame,width/2f,height/2f);
                     if(hit==null||m.isInterrupted()){hitFailed=true;}
                     else if(widthStep==1){widthFirst=hit;widthStep=2;}
                     else if(widthFirst!=null){
