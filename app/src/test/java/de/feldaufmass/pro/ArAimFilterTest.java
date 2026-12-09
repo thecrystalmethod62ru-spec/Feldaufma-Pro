@@ -53,4 +53,20 @@ public class ArAimFilterTest {
         assertFalse(ArAimFilter.matches(new ArMeasure.Point(.025,1.025,2.025),target));
         assertFalse(ArAimFilter.matches(null,target));
     }
+    @Test public void rejectedEarlyObservationCannotEstablishReadiness(){
+        ArAimFilter f=new ArAimFilter();
+        f.add(BASE,point(.2));
+        for(int i=0;i<4;i++)f.add(BASE+100_000_000L+i*20_000_000L,point(0));
+        assertTrue(f.ready());assertNull(f.stable());
+        f.add(BASE+250_000_000L,point(0));
+        assertNotNull(f.stable());
+    }
+    @Test public void nonFiniteCoordinatesInvalidateHistory(){
+        for(double invalid:new double[]{Double.NaN,Double.POSITIVE_INFINITY,Double.NEGATIVE_INFINITY}){
+            ArAimFilter f=new ArAimFilter();add(f,0,0,0,0);
+            assertNotNull(f.stable());
+            f.add(BASE+4*STEP,point(invalid));
+            assertTrue(f.isEmpty());assertNull(f.stable());
+        }
+    }
 }
