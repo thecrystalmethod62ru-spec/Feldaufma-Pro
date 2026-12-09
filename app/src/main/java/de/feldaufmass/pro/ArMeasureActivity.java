@@ -4606,14 +4606,15 @@ public final class ArMeasureActivity extends Activity {
                         // Limit longitudinal miter extension on short segments to prevent folded faces.
                         if(j>0&&j+1<count){
                             double shortest=Math.min(p.horizontalTo(routeForDisplay.get(j-1)),p.horizontalTo(routeForDisplay.get(j+1)));
-                            double longitudinal=Math.sqrt(Math.max(0,offset*offset-half*half));
+                            double sine=Math.sqrt(Math.max(0,1-dot*dot));
+                            double longitudinal=offset*sine;
                             double widthRatio=Math.max(before,after)/Math.min(before,after);
                             double limit=shortest*0.45/Math.max(1.0,widthRatio);
                             if(!Double.isFinite(limit)||limit<0)limit=0;
                             if(longitudinal>limit){
                                 // Keep the joint on the angle bisector so both adjacent
                                 // segments receive the same symmetric cross-section.
-                                offset=Math.min(offset,Math.hypot(half,limit));
+                                offset=Math.min(offset,limit/Math.max(sine,1e-8));
                             }
                         }
                         nx[j]=mx*offset;nz[j]=mz*offset;
