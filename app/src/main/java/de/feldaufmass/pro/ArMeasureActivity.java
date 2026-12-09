@@ -2596,6 +2596,7 @@ public final class ArMeasureActivity extends Activity {
             if(!Double.isFinite(w)||!Double.isFinite(h)||w<=0||h<=0){runOnUiThread(()->Toast.makeText(this,"Zuerst gültige Grabenmaße festlegen.",Toast.LENGTH_SHORT).show());return;}
             java.util.List<ProfileFill> fill=new java.util.ArrayList<>(segmentFill(m,index));
             java.util.List<ProfileUtility> utilities=new java.util.ArrayList<>(segmentUtilities(m,index));
+            java.util.List<MeasuredCrossUtility> measured=measuredCrossUtilities(m,index,w,h,utilities);
             SteppedTrenchGeometry geometry=arSegmentGeometry(m,index,w,h);
             double[] cut=m.segmentCut(index,cutLeft,cutRight);
             String type=m.segmentSurface(index,pavingSurface?"Pflaster":"Asphalt");
@@ -2605,7 +2606,7 @@ public final class ArMeasureActivity extends Activity {
                     ()->editArSegmentDimensions(index,w,h,startId,endId,fill,utilities,geometry),
                     ()->editArSoles(index,startId,endId,geometry,!fill.isEmpty()||!utilities.isEmpty()),
                     ()->chooseArFillSole(index,startId,endId,geometry,fill),
-                    ()->editArProfileUtilities(index,startId,endId,w,h,utilities,geometry),
+                    ()->editArProfileUtilities(index,startId,endId,w,h,utilities,geometry,measured),
                     ()->editArSegmentCut(index,startId,endId,cut[0],cut[1],type),
                     ()->chooseMeasuredUtilityCorrection(index,startId,endId));
             });
@@ -2637,6 +2638,7 @@ public final class ArMeasureActivity extends Activity {
             String startId=m.points().get(index).id,endId=m.points().get(index+1).id;
             java.util.List<ProfileFill> currentFill=new java.util.ArrayList<>(segmentFill(m,index));
             java.util.List<ProfileUtility> currentUtilities=new java.util.ArrayList<>(segmentUtilities(m,index));
+            java.util.List<MeasuredCrossUtility> measured=measuredCrossUtilities(m,index,w,h,currentUtilities);
             SteppedTrenchGeometry currentGeometry=arSegmentGeometry(m,index,w,h);
             double[] stations=new double[m.points().size()];
             for(int k=1;k<stations.length;k++)stations[k]=stations[k-1]+m.points().get(k-1).horizontalTo(m.points().get(k))*m.scale();
@@ -2647,7 +2649,7 @@ public final class ArMeasureActivity extends Activity {
                     new RadialMenu.Action("⊔","Querschnitt",()->openArCrossSection(index,startId,endId)),
                     new RadialMenu.Action("↔","Sohlen",()->editArSoles(index,startId,endId,currentGeometry,!currentFill.isEmpty()||!currentUtilities.isEmpty())),
                     new RadialMenu.Action("▧","Verfüllung",()->chooseArFillSole(index,startId,endId,currentGeometry,currentFill)),
-                    new RadialMenu.Action("═","Leitungen",()->editArProfileUtilities(index,startId,endId,w,h,currentUtilities,currentGeometry)),
+                    new RadialMenu.Action("═","Leitungen",()->editArProfileUtilities(index,startId,endId,w,h,currentUtilities,currentGeometry,measured)),
                     new RadialMenu.Action("↔","Oberfläche",()->editArSegmentCut(index,startId,endId,cut[0],cut[1],currentSurface)),
                     new RadialMenu.Action("▧","Bauzustand",()->arMenu("Bauzustand",new String[]{"Grenzen mit AR erfassen","Stationen manuell eingeben","AR-Auswahl abbrechen","Bauzustand neuer Trassenmeter"},()->beginConstructionCapture(),()->{constructionCaptureStep=0;constructionDialog(stations[index],stations[index+1],stations[stations.length-1]);},()->{constructionCaptureStep=0;},()->chooseNextConstructionState())),
                     new RadialMenu.Action("×","Abbrechen",()->{}),
@@ -2754,7 +2756,58 @@ public final class ArMeasureActivity extends Activity {
         }
         throw new IllegalArgumentException("Leitung muss vollständig in einer Grabensohle liegen.");
     }
-    private void editArProfileUtilities(int index,String startId,String endId,double width,double depth,java.util.List<ProfileUtility> original,SteppedTrenchGeometry geometry){
+    // Measured paths remain the source of truth; these are transient cross-section views.
+    private static final class MeasuredCrossUtility {
+        final String label;
+        final ProfileUtility profile;
+        MeasuredCrossUtility(String label,ProfileUtility profile){this.label=label;this.profile=profile;}
+    }
+    private java.util.List<MeasuredCrossUtility> measuredCrossUtilities(ArMeasure m,int index,double width,double depth,java.util.List<ProfileUtility> planned){
+        java.util.List<MeasuredCrossUtility> result=new java.util.ArrayList<>();
+        java.util.List<ArMeasure.Point> route=m.points();
+        if(index<0||index+1>=route.size()||!Double.isFinite(m.scale())||m.scale()<=0)return result;
+        ArMeasure.Point a=route.get(index),b=route.get(index+1);
+        double length=a.horizontalTo(b),scale=m.scale();
+        if(!Double.isFinite(length)||length<1e-6)return result;
+        double ux=(b.x-a.x)/length,uz=(b.z-a.z)/length;
+        java.util.Set<String> linked=new java.util.HashSet<>();
+        for(ProfileUtility p:planned){String id=p.source.optString("utilityId","");if(!id.isEmpty())linked.add(id);}
+        for(ArMeasure.UtilityLine line:m.utilities()){
+            if(linked.contains(line.id)||line.vertices.isEmpty())continue;
+            double dia=utilityDiameterMetres(line);
+            if(!Double.isFinite(dia)||dia<=0)continue;
+            double best=Double.POSITIVE_INFINITY,station=0,offset=0,crown=0;
+            // Choose the intersection nearest the section midpoint, within its actual measured overlap.
+            for(int k=0;k<Math.max(1,line.vertices.size()-1);k++){
+                ArMeasure.Point p=line.vertices.get(k),q=line.vertices.get(Math.min(k+1,line.vertices.size()-1));
+                double sp=(p.x-a.x)*ux+(p.z-a.z)*uz,sq=(q.x-a.x)*ux+(q.z-a.z)*uz;
+                double op=(-(p.x-a.x)*uz+(p.z-a.z)*ux)*scale,oq=(-(q.x-a.x)*uz+(q.z-a.z)*ux)*scale;
+                double lo=0,hi=1,ds=sq-sp,doff=oq-op,limit=width/2+dia/2;
+                if(Math.abs(ds)<1e-9){if(sp<0||sp>length)continue;}
+                else{double t0=-sp/ds,t1=(length-sp)/ds;lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));}
+                if(Math.abs(doff)<1e-9){if(Math.abs(op)>limit)continue;}
+                else{double t0=(-limit-op)/doff,t1=(limit-op)/doff;lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));}
+                if(lo>hi)continue;
+                double t=Math.abs(ds)<1e-9?(lo+hi)/2:Math.max(lo,Math.min(hi,(length/2-sp)/ds));
+                double at=sp+ds*t,score=Math.abs(at-length/2);
+                if(score>=best)continue;
+                best=score;station=at;offset=op+doff*t;crown=p.y+(q.y-p.y)*t-(a.y+(b.y-a.y)*at/length);
+            }
+            if(!Double.isFinite(best))continue;
+            double bedding=depth+crown*scale-dia;
+            String label=String.format(Locale.GERMANY,"%s · AR · Station +%.2f m · Tiefe %.2f m",line.name,station*scale,-crown*scale);
+            ProfileUtility preview=null;
+            if(bedding>=0)try{
+                double wall=0;
+                if("Rohr".equals(line.kind))for(PipeCatalog.Entry entry:PipeCatalog.entries())if(entry.key().equals(line.catalogKey)){wall=entry.wallMetres();break;}
+                preview=new ProfileUtility(new org.json.JSONObject().put("name",line.name+" (AR)").put("catalogKey",line.catalogKey).put("utilityId",line.id).put("cable","Kabel".equals(line.kind)).put("diameter",dia).put("wall",wall).put("offset",offset).put("bedding",bedding).put("fixed",true));
+            }catch(org.json.JSONException ignored){}
+            if(preview==null)label+=" · unterhalb der Sohle / Profil prüfen";
+            result.add(new MeasuredCrossUtility(label,preview));
+        }
+        return result;
+    }
+    private void editArProfileUtilities(int index,String startId,String endId,double width,double depth,java.util.List<ProfileUtility> original,SteppedTrenchGeometry geometry,java.util.List<MeasuredCrossUtility> measured){
         java.util.List<ProfileUtility> items=new java.util.ArrayList<>(original);
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dpAr(20),dpAr(8),dpAr(20),0);
         LinearLayout rows=new LinearLayout(this);rows.setOrientation(LinearLayout.VERTICAL);panel.addView(rows);
@@ -2765,9 +2818,13 @@ public final class ArMeasureActivity extends Activity {
         Runnable refresh=refreshRows[0]=()->{
             java.util.List<PipeLayout.Pipe> preview=new java.util.ArrayList<>();
             for(ProfileUtility u:items)preview.add(u.asPipe());
+            for(MeasuredCrossUtility u:measured)if(u.profile!=null)preview.add(u.profile.asPipe());
             cross.setLayoutData(preview,width,depth);
             cross.setSteppedProfile(geometry);
             rows.removeAllViews();
+            for(MeasuredCrossUtility u:measured){
+                TextView observed=new TextView(this);observed.setText(u.label);observed.setTextColor(teal);observed.setPadding(dpAr(8),dpAr(6),dpAr(8),dpAr(6));rows.addView(observed);
+            }
             for(int i=0;i<items.size();i++){
                 final int k=i;ProfileUtility u=items.get(i);
                 Button entry=new Button(this);entry.setAllCaps(false);entry.setText(String.format(Locale.GERMANY,"%s · Ø %.1f mm · Bettung %.2f m",u.name,u.radius*2000,u.axisHeight-u.radius));rows.addView(entry);
