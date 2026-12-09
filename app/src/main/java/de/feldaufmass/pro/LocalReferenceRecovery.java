@@ -59,10 +59,10 @@ final class LocalReferenceRecovery implements AutoCloseable {
         if(lastCaptureAttemptMs>=0&&now-lastCaptureAttemptMs<interval)return false;
         long timestamp=frame.getTimestamp();
         if(timestamp==0||timestamp==lastCaptureFrameTimestamp)return false;
-        lastCaptureFrameTimestamp=timestamp;
         lastCaptureAttemptMs=now;
         try(LocalReferenceFeatures.Sample sample=features.capture(frame);
             LocalReferenceLandmarks map=LocalReferenceLandmarks.capture(frame,sample)){
+            lastCaptureFrameTimestamp=timestamp;
             if(map.points.size()<12){
                 captureDiagnostic="Nur "+map.points.size()+"/12 3D-Merkmale · ORB "+sample.pixels.size()+" – "+(sample.pixels.size()<12?"strukturierte Fläche anvisieren":"langsam bewegen, Oberfläche erfassen");return false;
             }
