@@ -139,7 +139,8 @@ final class LocalReferenceChunks {
     private static final class Manifest {
         final long length;
         final List<Entry> entries;
-        Manifest(long length,List<Entry> entries){this.length=length;this.entries=entries;}
+        final byte[] identity;
+        Manifest(long length,List<Entry> entries,byte[] identity){this.length=length;this.entries=entries;this.identity=identity;}
     }
     private static Manifest parse(DataInputStream in,long bytes,int magic) throws IOException {
         long length=in.readLong();int count=in.readInt();
@@ -156,12 +157,14 @@ final class LocalReferenceChunks {
             Entry entry=new Entry(hash,size);
             entries.add(entry);sum+=size;checksum.update(encodedEntry(entry));
         }
+        byte[] identity=null;
         if(magic==MAGIC){
             byte[] expected=new byte[32];in.readFully(expected);
             if(!MessageDigest.isEqual(expected,checksum.digest()))throw new IOException("Referenzmanifest beschädigt");
+            identity=expected;
         }
         if(sum!=length||in.read()!=-1)throw new IOException("Incomplete reference manifest");
-        return new Manifest(length,entries);
+        return new Manifest(length,entries,identity);
     }
     // Never collect blocks using an unchecked manifest. Old manifests remain
     // readable but sweeping is deferred until both generations use checksums.
@@ -200,7 +203,9 @@ final class LocalReferenceChunks {
         private final long[] starts;
         private int cached=-1;
         private byte[] bytes;
-        RandomReader(long size,List<Entry> entries){
+        private final byte[] identity;
+        RandomReader(long size,List<Entry> entries,byte[] identity){
+            this.identity=identity;
             this.size=size;this.entries=entries;starts=new long[entries.size()+1];
             for(int i=0;i<entries.size();i++)starts[i+1]=starts[i]+entries.get(i).length;
         }
@@ -223,6 +228,7 @@ final class LocalReferenceChunks {
         DataInputStream at(long offset,int length) throws IOException {
             return new DataInputStream(new ByteArrayInputStream(read(offset,length)));
         }
+        byte[] identity(){return identity==null?null:identity.clone();}
         void clearCache(){cached=-1;bytes=null;}
     }
     RandomReader openRandom(AtomicFile manifest) throws IOException {
@@ -231,7 +237,7 @@ final class LocalReferenceChunks {
             int magic=in.readInt();
             if(!chunked(magic))return null;
             Manifest parsed=parse(in,bytes,magic);
-            return new RandomReader(parsed.length,parsed.entries);
+            return new RandomReader(parsed.length,parsed.entries,parsed.identity);
         }
     }
 
