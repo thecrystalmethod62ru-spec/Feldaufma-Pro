@@ -688,6 +688,15 @@ public final class ArMeasureActivity extends Activity {
         refreshReferenceModeButtons();
         referenceBar.addView(arButton("Manuell ausrichten","Manuelle Registrierung starten",()->confirmManualAlignment(),true),new LinearLayout.LayoutParams(0,dpAr(44),1));
         root.addView(referenceBar);
+        visualActionButton=arButton("AR sichern","AR-Referenz sichern oder wiederherstellen",()->{
+            if(draftBlocked){
+                surface.queueEvent(()->{visualStability.reset();nextVisualAttempt=0;});
+                showSavedRouteRecovery();
+            }else toggleVisualCapture();
+        },true);
+        root.addView(visualActionButton,new LinearLayout.LayoutParams(-1,dpAr(40)));
+        refreshVisualAction();
+
         LinearLayout referenceActions=new LinearLayout(this);
         referenceActions.addView(arButton("Referenzpunkte verwalten","Referenzpunktliste öffnen",()->showReferenceList(),false),new LinearLayout.LayoutParams(0,dpAr(36),1));
         referenceActions.addView(arButton("Referenzübersicht","Referenzpunkte in Draufsicht",()->showReferenceOverview(),false),new LinearLayout.LayoutParams(0,dpAr(36),1));
@@ -3977,7 +3986,14 @@ public final class ArMeasureActivity extends Activity {
         }
         startSession();
     }
-    private boolean visualCapture;
+    private Button visualActionButton;
+    private volatile boolean visualCapture;
+    private void refreshVisualAction(){
+        runOnUiThread(()->{if(visualActionButton!=null&&!isFinishing()){
+            String label=draftBlocked?"AR wiederherstellen":visualCapture?"Referenz speichern":"AR sichern";
+            if(!label.contentEquals(visualActionButton.getText()))visualActionButton.setText(label);
+        }});
+    }
     private long nextVisualCapture;
     private void toggleVisualCapture(){
         if(!active)return;
@@ -4332,6 +4348,7 @@ public final class ArMeasureActivity extends Activity {
                     updateVisualCapture(frame,recoveryNow);
                     maybeHostCloud();
                 }
+                refreshVisualAction();
                 background.draw(frame);
                 updateHeldAlignment(frame,width,height);
                 updateRenderQuality();
