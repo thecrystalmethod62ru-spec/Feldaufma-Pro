@@ -29,6 +29,13 @@ final class LocalReferenceChainRisk {
         double linear=metres+Math.max(rms,0.001)+angle*lever;
         return valid(linear,angle)?new LocalReferenceChainRisk(linear,angle):UNKNOWN;
     }
+    // A verified alternative path must improve both components, never
+    // manufacture an optimistic pair by mixing unrelated paths.
+    boolean betterThan(LocalReferenceChainRisk old){
+        return known()&&(!old.known()||
+                (metres<=old.metres&&radians<=old.radians&&
+                (metres<old.metres||radians<old.radians)));
+    }
     boolean elevated(){return known()&&(metres>=0.10||radians>=Math.toRadians(1));}
     String warning(){
         if(!known())return "Kettenrisiko unbekannt";
