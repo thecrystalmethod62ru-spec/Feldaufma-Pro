@@ -27,6 +27,10 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     private boolean newRouteRequested=false;
     private volatile boolean draftDirty=false;
     private java.util.ArrayList<float[]> pendingRoute;
+    private android.content.SharedPreferences projectPreferences(){
+        String id=getIntent().getStringExtra("ar_project_id");
+        return id==null||id.isEmpty()?getPreferences(0):getSharedPreferences("opencv_project:"+id,MODE_PRIVATE);
+    }
     private static final String DRAFT_KEY="opencv_route_draft_v1";
     private Object backCallback;
     private android.app.AlertDialog exitDialog;
@@ -90,15 +94,15 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         org.json.JSONArray rows=new org.json.JSONArray();
         for(float[] p:points){org.json.JSONArray row=new org.json.JSONArray();for(float v:p){if(!Float.isFinite(v))throw new java.io.IOException("Ungültiger Punkt");row.put((double)v);}rows.put(row);}
         org.json.JSONObject data=new org.json.JSONObject();
-        data.put("reference",new LocalReferenceStore(this).fingerprint());data.put("points",rows);
-        if(!getPreferences(0).edit().putString(DRAFT_KEY,data.toString()).commit())throw new java.io.IOException("Entwurf konnte nicht gespeichert werden");
+        data.put("reference",new LocalReferenceStore(this,getIntent().getStringExtra("ar_project_id")).fingerprint());data.put("points",rows);
+        if(!projectPreferences().edit().putString(DRAFT_KEY,data.toString()).commit())throw new java.io.IOException("Entwurf konnte nicht gespeichert werden");
         pendingRoute=points;
     }
     private void loadRouteCheckpoint() throws Exception {
         pendingRoute=null;
-        String raw=getPreferences(0).getString(DRAFT_KEY,null);if(raw==null)return;
+        String raw=projectPreferences().getString(DRAFT_KEY,null);if(raw==null)return;
         org.json.JSONObject data=new org.json.JSONObject(raw);
-        if(!new LocalReferenceStore(this).fingerprint().equals(data.getString("reference")))return;
+        if(!new LocalReferenceStore(this,getIntent().getStringExtra("ar_project_id")).fingerprint().equals(data.getString("reference")))return;
         org.json.JSONArray rows=data.getJSONArray("points");
         if(rows.length()<=controlProject.size()||rows.length()>100)throw new java.io.IOException("Ungültiger Entwurf");
         java.util.ArrayList<float[]> points=new java.util.ArrayList<>();
@@ -111,14 +115,14 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         pendingRoute=points;
     }
     private boolean discardCheckpoint(){
-        if(!getPreferences(0).edit().remove(DRAFT_KEY).commit()){report("Entwurf konnte nicht gelöscht werden");return false;}
+        if(!projectPreferences().edit().remove(DRAFT_KEY).commit()){report("Entwurf konnte nicht gelöscht werden");return false;}
         pendingRoute=null;return true;
     }
     private boolean saveRouteOnly() throws Exception {
         if(!canSaveRouteOnly()){report("Zuerst Referenz speichern oder Position wiederherstellen");return false;}
         if(!draftDirty){report("Trasse ist bereits gespeichert");return true;}
         java.util.ArrayList<float[]> saved=buildRouteInMap();
-        LocalReferenceStore store=new LocalReferenceStore(this);
+        LocalReferenceStore store=new LocalReferenceStore(this,getIntent().getStringExtra("ar_project_id"));
         try(LocalReferenceLandmarks map=store.load()){store.save(map,saved);}
         discardCheckpoint();
         pendingRoute=null;
@@ -128,7 +132,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
     }
     private void loadControls(){
         controlProject.clear();
-        String data=getPreferences(0).getString("controls",getPreferences(0).getString("control",""));
+        String data=projectPreferences().getString("controls",projectPreferences().getString("control",""));
         for(String row:data.split(";"))try{String[] a=row.split(",");float[] p={Float.parseFloat(a[0]),Float.parseFloat(a[1]),Float.parseFloat(a[2])};if(Float.isFinite(p[0])&&Float.isFinite(p[1])&&Float.isFinite(p[2]))controlProject.add(p);}catch(Exception ignored){}
     }
     private void projectControl(Frame frame){
@@ -319,7 +323,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
             if(!org.opencv.android.OpenCVLoader.initLocal())throw new IllegalStateException("OpenCV");
             String routeWarning=null;
             try{
-                java.util.ArrayList<float[]> saved=new LocalReferenceStore(this).readRoute();
+                java.util.ArrayList<float[]> saved=new LocalReferenceStore(this,getIntent().getStringExtra("ar_project_id")).readRoute();
                 if(saved!=null)controlProject=saved;
             }catch(java.io.IOException e){controlProject.clear();routeWarning="Referenzdatei beschädigt – neue Testtrasse erforderlich";}
             if(draftAnchor==null){try{loadRouteCheckpoint();}catch(Exception e){routeWarning="Entwurf nicht lesbar – gespeicherte Referenz bleibt erhalten";}}
