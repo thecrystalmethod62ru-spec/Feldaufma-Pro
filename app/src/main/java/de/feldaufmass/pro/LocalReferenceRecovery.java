@@ -405,8 +405,13 @@ final class LocalReferenceRecovery implements AutoCloseable {
         final double[] cameraToProjectRotation;
         final int inliers, matches;
         final double rmsPixels;
+        final double savedGuideHeading;
         Estimate(double[] p,double[] r,int n,int matches,double rms){
+            this(p,r,n,matches,rms,Double.NaN);
+        }
+        Estimate(double[] p,double[] r,int n,int matches,double rms,double savedGuideHeading){
             cameraPosition=p;cameraToProjectRotation=r;inliers=n;this.matches=matches;rmsPixels=rms;
+            this.savedGuideHeading=savedGuideHeading;
         }
     }
     // Convert the visual camera estimate into the rigid project-to-session pose.
@@ -561,7 +566,14 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 if(cancelled.getAsBoolean())return null;
                 if(global)refreshNearbyRecoveryMap(p);
                 if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
-                return new Estimate(p,inverse,pose.inliers,pose.matches,pose.rmsPixels);
+                double guideHeading=Double.NaN;
+                // Reuse already loaded local viewpoints; do not read extra
+                // map regions solely to produce an advisory hint.
+                if(nearbyRecoveryMap!=null&&Math.hypot(inverse[2],inverse[8])>=0.35){
+                    double currentHeading=Math.atan2(-inverse[2],inverse[8]);
+                    guideHeading=LocalReferenceCameraGuide.savedHeading(nearbyRecoveryMap.viewpoints,p,currentHeading);
+                }
+                return new Estimate(p,inverse,pose.inliers,pose.matches,pose.rmsPixels,guideHeading);
             }finally{rv.release();rotation.release();}
         }
     }
