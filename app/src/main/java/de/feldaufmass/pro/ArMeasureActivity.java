@@ -4524,7 +4524,7 @@ public final class ArMeasureActivity extends Activity {
                         ArMeasure.Point a=saved.points().get(i-1),b=saved.points().get(i);
                         double dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
                         double width=i-1<saved.routeWidths.size()?saved.routeWidths.get(i-1):saved.nextRouteWidth;
-                        if(len<1e-6||!Double.isFinite(width)||width<=0||saved.scale()<=0)continue;
+                        if(!Double.isFinite(len)||len<1e-6||!Double.isFinite(width)||width<=0||!Double.isFinite(saved.scale())||saved.scale()<=0)continue;
                         double x=-dz/len*width/(2*saved.scale()),z=dx/len*width/(2*saved.scale());
                         for(int side:new int[]{-1,1})details.add(projectPoints(frame,m,java.util.Arrays.asList(ghostTransform.inverse(new ArMeasure.Point(a.x+side*x,a.y,a.z+side*z)),ghostTransform.inverse(new ArMeasure.Point(b.x+side*x,b.y,b.z+side*z))),true,true));
                     }
@@ -4609,7 +4609,7 @@ public final class ArMeasureActivity extends Activity {
                             double[] cut=m.segmentCut(j-1,cutLeft,cutRight);
                             for(int sign=-1;sign<=1;sign+=2){
                             java.util.ArrayList<ArMeasure.Point> surfaceFaces=segmentPaving?pavingFaces:cutFaces;
-                            double extra=sign<0?cut[0]:cut[1];if(extra<=0)continue;
+                            double extra=sign<0?cut[0]:cut[1];if(!Double.isFinite(extra)||extra<=0)continue;
                             double inner=w,outer=w+2*extra;
                             surfaceFaces.add(new ArMeasure.Point(a.x+sign*nx[j-1]*inner/startBase,a.y,a.z+sign*nz[j-1]*inner/startBase));
                             surfaceFaces.add(new ArMeasure.Point(b.x+sign*nx[j]*inner/endBase,b.y,b.z+sign*nz[j]*inner/endBase));
