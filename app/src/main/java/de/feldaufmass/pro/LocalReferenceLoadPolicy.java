@@ -1,0 +1,41 @@
+package de.feldaufmass.pro;
+
+/** Schedules optional visual-reference work, never changes geometric gates.
+ * Thermal values follow PowerManager.THERMAL_STATUS_* (0..6).
+ * These are OS severity levels, not measured temperatures in degrees. */
+final class LocalReferenceLoadPolicy {
+    private static final long COOL_DOWN_MS=20000;
+    private int thermal,lowerCandidate=-1;
+    private long lowerSince;
+    private boolean powerSave;
+    void update(int reported,boolean saver,long now){
+        powerSave=saver;
+        if(reported<0||reported>6)return;
+        if(reported>=thermal){
+            thermal=reported;lowerCandidate=-1;return;
+        }
+        if(lowerCandidate!=reported){lowerCandidate=reported;lowerSince=now;return;}
+        if(now-lowerSince>=COOL_DOWN_MS){thermal=reported;lowerCandidate=-1;}
+    }
+    boolean paused(){return thermal>=4;}
+    long captureInterval(double fps){
+        long base=fps<18?1500:fps<24?750:350;
+        if(powerSave)base=Math.max(base,1000);
+        if(thermal==2)base=Math.max(base,1500);
+        if(thermal>=3)base=Math.max(base,4000);
+        return base;
+    }
+    long recoveryInterval(double fps,long elapsedMs){
+        long base=Math.max(captureInterval(fps),Math.min(2500,Math.max(0,elapsedMs)/3));
+        if(thermal>=3)base=Math.max(base,5000);
+        return base;
+    }
+    boolean allowSurfaceFallback(){return thermal<4;}
+    String warning(){
+        if(paused())return "Gerät zu heiß · OpenCV pausiert";
+        if(thermal>=3)return "Thermische Belastung · OpenCV stark gedrosselt";
+        if(thermal>=2)return "Thermische Belastung · OpenCV gedrosselt";
+        if(powerSave)return "Energiesparmodus · OpenCV gedrosselt";
+        return "";
+    }
+}
