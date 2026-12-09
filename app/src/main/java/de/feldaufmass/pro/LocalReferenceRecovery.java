@@ -162,6 +162,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
     }
     private boolean captureAllowed(com.google.ar.core.Pose pose,long timestamp,long capturedRevision){
         if(pending!=null&&pendingRevision!=capturedRevision)cancelCapture();
+        // A throttled attempt must not repeat a previous failure hint.
+        captureDiagnostic="Kamera bereit";
         if(lastPose!=null){
             float[] a=lastPose.getRotationQuaternion(),b=pose.getRotationQuaternion();
             double dot=Math.abs(a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3]);
