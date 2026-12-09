@@ -39,6 +39,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     int landmarks(){return pending==null?0:pending.points.size();}
     boolean collect(Frame frame) throws Exception {return collect(frame,null);}
     boolean collect(Frame frame, com.google.ar.core.Pose worldToReference) throws Exception {
+        if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)return false;
         com.google.ar.core.Pose pose=frame.getCamera().getPose();
         if(worldToReference!=null)pose=worldToReference.compose(pose);
         if(lastPose!=null){
@@ -49,7 +50,6 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 captureDiagnostic="Anderen Blickwinkel aufnehmen – seitlich bewegen";return false;
             }
         }
-        if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)return false;
         if(landmarks()>=6000){
             captureDiagnostic="Referenzspeicher voll – vorhandene Merkmale bleiben erhalten";
             return false;
