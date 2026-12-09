@@ -771,6 +771,27 @@ final class ArSessionController implements AutoCloseable {
             return true;
         }catch(RuntimeException e){return false;}
     }
+    // Local visual recovery uses the same workspace restoration as Cloud Anchors,
+    // but creates a purely local ARCore anchor and never calls the Cloud API.
+    Pose liveToWorkspacePose(){
+        Pose correction=workspaceCorrection();
+        return correction==null||workspaceTrackingPaused()?null:correction.inverse();
+    }
+    boolean restoreVisualWorkspace(ArMeasure saved, Pose projectToLive) throws org.json.JSONException {
+        if(session==null||!resumed||saved==null||!saved.hasObservations()||
+                !saved.isInterrupted()||projectToLive==null)return false;
+        if(measure.hasObservations()&&!measure.isInterrupted())return false;
+        for(float v:projectToLive.getTranslation())if(!Float.isFinite(v))return false;
+        for(float v:projectToLive.getRotationQuaternion())if(!Float.isFinite(v))return false;
+        Anchor anchor=null;
+        try{
+            anchor=session.createAnchor(projectToLive);
+            Pose original=projectToLive.inverse().compose(anchor.getPose());
+            if(!applyResolvedWorkspace(saved,anchor,original))return false;
+            anchor=null;
+            return true;
+        }finally{if(anchor!=null)anchor.detach();}
+    }
     boolean applyResolvedWorkspace(ArMeasure saved, Anchor anchor, Pose originalPose) throws org.json.JSONException {
         if(!resumed||saved==null||!saved.hasObservations()||anchor==null||originalPose==null||anchor.getTrackingState()!=TrackingState.TRACKING)return false;
         if(measure.hasObservations()&&!measure.isInterrupted())return false;
