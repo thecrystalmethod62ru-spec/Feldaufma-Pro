@@ -4656,6 +4656,7 @@ public final class ArMeasureActivity extends Activity {
                             double y=utility.axisHeight/m.scale()-h;
                             double shift=utility.offset/m.scale();
                             double length=a.horizontalTo(b);
+                            if(!Double.isFinite(length)||length<=0.0001||!Double.isFinite(y)||!Double.isFinite(shift)||!Double.isFinite(utility.radius)||utility.radius<=0)continue;
                             double ux=-(b.z-a.z)/length,uz=(b.x-a.x)/length;
                             double sx=ux,sz=uz,ex=ux,ez=uz;
                             // Use the same offset intersection at both sides of a shared bend.
@@ -4756,7 +4757,7 @@ public final class ArMeasureActivity extends Activity {
                     for(int j=0;j<4;j++){
                         double u=(j==0||j==3?-1:1)*dim.length/(2*m.scale()),v=(j<2?-1:1)*dim.width/(2*m.scale());
                         double x=center.x+u*cs-v*sn,z=center.z+u*sn+v*cs;
-                        top[j]=new ArMeasure.Point(x,center.y,z);bottom[j]=new ArMeasure.Point(x,center.y-dim.depth,z);footprints.add(top[j]);
+                        top[j]=new ArMeasure.Point(x,center.y,z);bottom[j]=new ArMeasure.Point(x,center.y-dim.depth/m.scale(),z);footprints.add(top[j]);
                     }
                     if(showDepth&&dim.depth>0){
                         if(arQuality()>0){for(int j=0;j<4;j++){int k=(j+1)%4;faceColors.add(objectColor);faces.add(top[j]);faces.add(top[k]);faces.add(bottom[k]);faces.add(bottom[j]);}}
