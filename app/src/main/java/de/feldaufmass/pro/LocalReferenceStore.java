@@ -1294,7 +1294,10 @@ final class LocalReferenceStore {
             offset+=8L+Math.max(0,routeCount)*12L;
             if(building!=null){
                 try{requireWorkingMemory((long)views*12);}
-                catch(MapResourceException unavailable){building=null;}
+                catch(MapResourceException unavailable){
+                    if(cacheIndex==building){cacheIndex=null;cacheBuilding=null;}
+                    building=null;
+                }
             }
             // A cold scan validates every pose but owns arrays only for selected views.
             float[] pose=new float[7];
@@ -1304,7 +1307,12 @@ final class LocalReferenceStore {
                 if(building!=null){
                     String key=LocalReferenceSelection.cell(new Point3(pose[0],pose[1],pose[2]),4);
                     try{building.addView(key,offset+28L*i);}
-                    catch(MapResourceException unavailable){building=null;}
+                    catch(MapResourceException unavailable){
+                        // Drop every strong reference to the abandoned optional
+                        // index and its staged descriptor cache before continuing.
+                        if(cacheIndex==building){cacheIndex=null;cacheBuilding=null;}
+                        building=null;
+                    }
                 }
                 if(captureViewCells!=null){
                     if(captureViewCells.contains(LocalReferenceSelection.cell(new Point3(pose[0],pose[1],pose[2]),0.25))){
