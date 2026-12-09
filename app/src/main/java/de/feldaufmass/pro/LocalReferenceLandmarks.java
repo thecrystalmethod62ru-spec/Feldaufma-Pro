@@ -50,7 +50,8 @@ final class LocalReferenceLandmarks implements AutoCloseable {
             result.diagnostic="ORB "+sample.pixels.size()+" · Cloud Δ "+(cloud.age/1_000_000)+" ms";
             LocalReferencePixelIndex index=new LocalReferencePixelIndex(sample.pixels,width,height);
             boolean[] used=new boolean[sample.pixels.size()];
-            matchCloud(result,sample,FloatBuffer.wrap(cloud.points),cloud.camera.inverse(),index,used);
+            FloatBuffer points=Math.abs(cloud.age)>200_000_000L?FloatBuffer.allocate(0):FloatBuffer.wrap(cloud.points);
+            matchCloud(result,sample,points,cloud.camera.inverse(),index,used);
             return result;
         }catch(RuntimeException e){result.close();throw e;}
     }
