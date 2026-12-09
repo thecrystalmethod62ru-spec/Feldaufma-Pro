@@ -109,7 +109,7 @@ final class LocalReferenceStore {
             }
             long checksum=crc.getValue();
             out.writeLong(checksum);
-            out.flush();stream.commit(file);REVISION.incrementAndGet();
+            out.flush();stream.commit(file);REVISION.incrementAndGet();spatialIndex=null;
         }
         if(!present(previous))copy(file,previous);
         try{chunks.prune(file,previous);}
@@ -226,7 +226,7 @@ final class LocalReferenceStore {
             if(in.readLong()!=expected||in.read()!=-1)throw new IOException("Referenzdatei beschädigt");
             // Publish only after validating the entire old generation.
             out.writeLong(newCrc.getValue());out.flush();
-            copy(file,previous);stream.commit(file);REVISION.incrementAndGet();
+            copy(file,previous);stream.commit(file);REVISION.incrementAndGet();spatialIndex=null;
         }
         try{chunks.prune(file,previous);}
         catch(IOException cleanup){android.util.Log.w("OpenCVStore","Reference cleanup deferred",cleanup);}
@@ -265,7 +265,7 @@ final class LocalReferenceStore {
             if(!present(previous))throw damaged;
             staged.clear();
             result=read(previous,staged);
-            try{copy(previous,file);REVISION.incrementAndGet();}catch(IOException e){result.close();throw e;}
+            try{copy(previous,file);REVISION.incrementAndGet();spatialIndex=null;}catch(IOException e){result.close();throw e;}
         }
         if(route!=null)route.addAll(staged);
         return result;
@@ -575,7 +575,8 @@ final class LocalReferenceStore {
         if(center==null||center.length!=3||!Double.isFinite(radius)||radius<0||limit<1||limit>6000)
             throw new IllegalArgumentException("Invalid local reference request");
         for(double value:center)if(!Double.isFinite(value))throw new IllegalArgumentException("Invalid center");
-        if(spatialIndex!=null&&spatialIndex.revision==revision()&&radius<=32){
+        if(spatialIndex!=null&&spatialIndex.revision!=revision())spatialIndex=null;
+        if(spatialIndex!=null&&radius<=32){
             try{return indexedNear(spatialIndex,center,radius,limit);}
             catch(IOException invalid){spatialIndex=null;}
         }
@@ -584,7 +585,7 @@ final class LocalReferenceStore {
         catch(IOException damaged){
             if(!present(previous))throw damaged;
             SpatialSnapshot snapshot=readNear(previous,center,radius,limit);
-            try{copy(previous,file);REVISION.incrementAndGet();}
+            try{copy(previous,file);REVISION.incrementAndGet();spatialIndex=null;}
             catch(IOException e){snapshot.close();throw e;}
             return snapshot;
         }
@@ -597,10 +598,13 @@ final class LocalReferenceStore {
         catch(IOException damaged){
             if(!present(previous))throw damaged;
             SpatialSnapshot snapshot=readNear(previous,new double[3],0,0,query);
-            try{copy(previous,file);REVISION.incrementAndGet();}
+            try{copy(previous,file);REVISION.incrementAndGet();spatialIndex=null;}
             catch(IOException e){snapshot.close();throw e;}
             return snapshot;
         }
+    }}
+    boolean hasCurrentSpatialIndex(){synchronized(IO_LOCK){
+        return spatialIndex!=null&&spatialIndex.revision==revision();
     }}
     SpatialSnapshot loadMetadata() throws IOException {synchronized(IO_LOCK){
         try{return readNear(file,new double[3],0,0);}
@@ -608,7 +612,7 @@ final class LocalReferenceStore {
         catch(IOException damaged){
             if(!present(previous))throw damaged;
             SpatialSnapshot snapshot=readNear(previous,new double[3],0,0);
-            try{copy(previous,file);REVISION.incrementAndGet();}
+            try{copy(previous,file);REVISION.incrementAndGet();spatialIndex=null;}
             catch(IOException e){snapshot.close();throw e;}
             return snapshot;
         }
@@ -629,7 +633,7 @@ final class LocalReferenceStore {
         catch(IOException damaged){
             if(!present(previous))throw damaged;
             SpatialSnapshot snapshot=readNear(previous,new double[3],0,0,null,cells,viewCells);
-            try{copy(previous,file);REVISION.incrementAndGet();}
+            try{copy(previous,file);REVISION.incrementAndGet();spatialIndex=null;}
             catch(IOException e){snapshot.close();throw e;}
             snapshot.revision=revision();return snapshot;
         }
@@ -847,7 +851,7 @@ final class LocalReferenceStore {
         }catch(java.security.NoSuchAlgorithmException e){throw new IOException(e);}
     }}
     void clear(){synchronized(IO_LOCK){
-        previous.delete();file.delete();REVISION.incrementAndGet();
+        previous.delete();file.delete();REVISION.incrementAndGet();spatialIndex=null;
         if(!present(file)&&!present(previous)){
             try{chunks.prune(file,previous);}
             catch(IOException cleanup){android.util.Log.w("OpenCVStore","Reference cleanup deferred",cleanup);}
