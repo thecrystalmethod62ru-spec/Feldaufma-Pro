@@ -577,8 +577,9 @@ public class LocalReferenceMemoryTest {
     }
 
     @Test public void readingMetadataDoesNotAllocateLandmarkMatrix() throws Exception {
-        LocalReferenceStore store=new LocalReferenceStore(
-            InstrumentationRegistry.getInstrumentation().getTargetContext(),"metadata-test-"+UUID.randomUUID());
+        android.content.Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String project="metadata-test-"+UUID.randomUUID();
+        LocalReferenceStore store=new LocalReferenceStore(context,project);
         try(LocalReferenceLandmarks map=new LocalReferenceLandmarks()){
             for(int i=0;i<200;i++)add(map,new Point3(i*4,0,1));
             List<float[]> route=Arrays.asList(new float[]{0,0,1},new float[]{800,0,1});
@@ -590,7 +591,21 @@ public class LocalReferenceMemoryTest {
                 assertEquals(2,metadata.route.size());
                 assertArrayEquals(route.get(1),metadata.route.get(1),0);
             }
+            assertTrue(store.hasCurrentSpatialIndex());
             assertArrayEquals(route.get(1),store.readRoute().get(1),0);
+            LocalReferenceStore reopened=new LocalReferenceStore(context,project);
+            try(LocalReferenceStore.SpatialSnapshot metadata=reopened.loadMetadata()){
+                assertTrue(reopened.hasRestoredSpatialIndex());
+                assertEquals(200,metadata.total);
+                assertTrue(metadata.map.descriptors.empty());
+                metadata.route.get(1)[0]=-1; // returned route must not mutate the index
+            }
+            try(LocalReferenceStore.SpatialSnapshot near=reopened.loadNear(new double[]{400,0,1},1,20)){
+                assertTrue(reopened.hasRestoredSpatialIndex());
+                assertEquals(1,near.map.points.size());
+                assertEquals(400,near.map.points.get(0).x,0);
+                assertArrayEquals(route.get(1),near.route.get(1),0);
+            }
         }finally{store.clear();}
     }
 }
