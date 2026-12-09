@@ -151,7 +151,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
         try(LocalReferenceLandmarks old=store.load(route)){
             int added=0;
             java.util.HashMap<String,java.util.ArrayList<Point3>> index=new java.util.HashMap<>();
-            for(Point3 q:old.points)indexLandmark(index,q);
+            if(old.points.size()<20000)
+                for(Point3 q:old.points)indexLandmark(index,q);
             for(int i=0;i<pending.points.size()&&old.points.size()<20000;i++){
                 Point3 p=pending.points.get(i);
                 boolean duplicate=false;
@@ -173,7 +174,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
             }
             boolean viewpointsChanged=false;
             java.util.HashMap<String,java.util.ArrayList<float[]>> viewIndex=new java.util.HashMap<>();
-            for(float[] prior:old.viewpoints)indexView(viewIndex,prior);
+            if(!pending.viewpoints.isEmpty()&&old.viewpoints.size()<20000)
+                for(float[] prior:old.viewpoints)indexView(viewIndex,prior);
             for(float[] candidate:pending.viewpoints){
                 if(old.viewpoints.size()>=20000)break;
                 boolean duplicate=false;
