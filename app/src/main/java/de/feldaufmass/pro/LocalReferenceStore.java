@@ -119,8 +119,9 @@ final class LocalReferenceStore {
     }}
     java.util.ArrayList<float[]> readRoute() throws IOException {synchronized(IO_LOCK){
         if(!exists())return null;
-        java.util.ArrayList<float[]> route=new java.util.ArrayList<>();
-        try(LocalReferenceLandmarks ignored=load(route)){return route.isEmpty()?null:route;}
+        try(SpatialSnapshot snapshot=loadMetadata()){
+            return snapshot.route.isEmpty()?null:new java.util.ArrayList<>(snapshot.route);
+        }
     }}
     private static void copy(AtomicFile source,AtomicFile target) throws IOException {
         try(InputStream in=source.openRead()){
@@ -245,7 +246,10 @@ final class LocalReferenceStore {
     static final class SpatialSnapshot implements AutoCloseable {
         final LocalReferenceLandmarks map;
         final int total;
-        SpatialSnapshot(LocalReferenceLandmarks map,int total){this.map=map;this.total=total;}
+        final java.util.List<float[]> route;
+        SpatialSnapshot(LocalReferenceLandmarks map,int total,java.util.List<float[]> route){
+            this.map=map;this.total=total;this.route=route;
+        }
         @Override public void close(){map.close();}
     }
     private static final class SpatialRow {
@@ -365,6 +369,17 @@ final class LocalReferenceStore {
             return snapshot;
         }
     }}
+    SpatialSnapshot loadMetadata() throws IOException {synchronized(IO_LOCK){
+        try{return readNear(file,new double[3],0,0);}
+        catch(MapResourceException resources){throw resources;}
+        catch(IOException damaged){
+            if(!present(previous))throw damaged;
+            SpatialSnapshot snapshot=readNear(previous,new double[3],0,0);
+            try{copy(previous,file);REVISION.incrementAndGet();}
+            catch(IOException e){snapshot.close();throw e;}
+            return snapshot;
+        }
+    }}
     private SpatialSnapshot readNear(AtomicFile source,double[] center,double radius,int limit) throws IOException {
         return readNear(source,center,radius,limit,null);
     }
@@ -379,7 +394,8 @@ final class LocalReferenceStore {
             int version=in.readInt();
             if(version<MAGIC||version>MAGIC_RISK)throw new IOException("Unknown map version");
             if(version<MAGIC_PAGES){
-                try(LocalReferenceLandmarks old=read(source,null)){
+                java.util.List<float[]> route=new java.util.ArrayList<>();
+                try(LocalReferenceLandmarks old=read(source,route)){
                     if(global!=null){
                         byte[] descriptor=new byte[32];
                         for(int i=0;i<old.points.size();i++){
@@ -393,7 +409,7 @@ final class LocalReferenceStore {
                             SpatialRow row=candidates.get(i);
                             selected.points.add(row.point);selected.descriptors.put(i,0,row.descriptor);
                         }
-                        ok=true;return new SpatialSnapshot(selected,old.points.size());
+                        ok=true;return new SpatialSnapshot(selected,old.points.size(),route);
                     }
                     java.util.List<Integer> rows=LocalReferenceRecovery.nearbyIndices(old.points,center,radius);
                     for(int i=0;i<Math.min(limit,rows.size());i++){
@@ -406,7 +422,7 @@ final class LocalReferenceStore {
                     for(float[] p:old.viewpoints)
                         if(selected.viewpoints.size()<1024&&distanceSquared(new Point3(p[0],p[1],p[2]),center)<=radius*radius)
                             selected.viewpoints.add(p.clone());
-                    ok=true;return new SpatialSnapshot(selected,old.points.size());
+                    ok=true;return new SpatialSnapshot(selected,old.points.size(),route);
                 }
             }
             int n=in.readInt(),pages=in.readInt();
@@ -425,7 +441,7 @@ final class LocalReferenceStore {
                 int count=in.readInt();
                 if(count<1||count>LocalReferenceSelection.PAGE_ROWS||count>n-loaded)
                     throw new IOException("Invalid spatial page size");
-                boolean relevant=global==null&&pageIntersects(key,center,radius);
+                boolean relevant=global==null&&limit>0&&pageIntersects(key,center,radius);
                 for(int j=0;j<count;j++){
                     int index=in.readInt();
                     if(index<0||index>=n||seen.get(index))throw new IOException("Invalid spatial row index");
@@ -447,14 +463,19 @@ final class LocalReferenceStore {
             if(loaded!=n)throw new IOException("Incomplete spatial map");
             int routeCount=in.readInt();
             if(routeCount< -1||routeCount>100)throw new IOException("Invalid route size");
-            for(int i=0;i<routeCount*3;i++)if(!Float.isFinite(in.readFloat()))throw new IOException("Invalid route point");
+            java.util.List<float[]> route=new java.util.ArrayList<>();
+            for(int i=0;i<routeCount;i++){
+                float[] point={in.readFloat(),in.readFloat(),in.readFloat()};
+                for(float value:point)if(!Float.isFinite(value))throw new IOException("Invalid route point");
+                route.add(point);
+            }
             int views=in.readInt();
             if(!validStoredCount(views,0,bytes,28)||(version<MAGIC_EXTENDED&&views>LEGACY_MAX))
                 throw new IOException("Invalid viewpoint count");
             for(int i=0;i<views;i++){
                 float[] pose=new float[7];
                 for(int j=0;j<7;j++){pose[j]=in.readFloat();if(!Float.isFinite(pose[j]))throw new IOException("Invalid viewpoint");}
-                if(global==null&&selected.viewpoints.size()<1024&&distanceSquared(new Point3(pose[0],pose[1],pose[2]),center)<=radius*radius)
+                if(global==null&&limit>0&&selected.viewpoints.size()<1024&&distanceSquared(new Point3(pose[0],pose[1],pose[2]),center)<=radius*radius)
                     selected.viewpoints.add(pose);
             }
             int seed=in.readInt();
@@ -489,7 +510,7 @@ final class LocalReferenceStore {
                 selected.points.add(row.point);selected.descriptors.put(i,0,row.descriptor);
                 if(row.index<seed)selected.seedCount++;
             }
-            ok=true;return new SpatialSnapshot(selected,n);
+            ok=true;return new SpatialSnapshot(selected,n,route);
         }finally{if(!ok)selected.close();}
     }
 
