@@ -176,6 +176,35 @@ public class LocalReferenceSelectionTest {
         LocalReferenceStore.pageIntersects("broken:0:0",new double[]{0,0,0},4);
     }
 
+    @Test public void globalRankingPreservesCompetitorsFromDistantBlocks(){
+        LocalReferenceStore.GlobalRank rank=new LocalReferenceStore.GlobalRank(2);
+        rank.offer(0,0,45);
+        rank.offer(0,20,60);
+        rank.offer(1,20,12);
+        rank.offer(0,25000,30);
+        rank.offer(0,25001,30);
+        rank.offer(0,25002,31);
+        assertEquals(25000,rank.first[0]);
+        assertEquals(25001,rank.second[0]);
+        assertEquals(rank.firstDistance[0],rank.secondDistance[0]);
+        assertEquals(20,rank.first[1]);
+        assertEquals(-1,rank.second[1]);
+    }
+
+    @Test public void globalRankingPromotesNewBestAndKeepsPreviousBest(){
+        LocalReferenceStore.GlobalRank rank=new LocalReferenceStore.GlobalRank(1);
+        rank.offer(0,100,50);
+        rank.offer(0,101,70);
+        rank.offer(0,99999,20);
+        assertEquals(99999,rank.first[0]);
+        assertEquals(100,rank.second[0]);
+        rank.offer(0,50,20);
+        assertEquals(50,rank.first[0]);
+        assertEquals(99999,rank.second[0]);
+        rank.offer(0,50,20);
+        assertEquals(99999,rank.second[0]);
+    }
+
     private void verifyContinuousRoute(int transitions){
         List<Point3> saved=new ArrayList<>();
         int count=12,zoneCount=transitions+1;
