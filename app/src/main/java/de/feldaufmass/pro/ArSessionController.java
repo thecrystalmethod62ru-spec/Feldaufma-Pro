@@ -289,14 +289,25 @@ final class ArSessionController implements AutoCloseable {
     }
 
     private Pose previousCameraPose;
-    private long previousCameraTime;
+    private long previousCameraTime,lastFreshCameraArrival;
+    private static final long MAX_CAMERA_STALE_NS=250_000_000L;
     private boolean cameraMoving=true;
     boolean cameraMoving(){return cameraMoving;}
-    private void resetMotion(){previousCameraPose=null;previousCameraTime=0;cameraMoving=true;}
+    private void resetMotion(){previousCameraPose=null;previousCameraTime=0;lastFreshCameraArrival=0;cameraMoving=true;}
     private void updateCameraMotion(Frame frame){
         if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING){resetMotion();return;}
-        long time=frame.getTimestamp();if(time<=0)return;
-        if(time==previousCameraTime)return;
+        long time=frame.getTimestamp();
+        long arrival=android.os.SystemClock.elapsedRealtimeNanos();
+        if(time<=0){resetMotion();return;}
+        if(time==previousCameraTime){
+            // Repeated render frames are not fresh camera observations.
+            if(lastFreshCameraArrival==0||arrival-lastFreshCameraArrival>=MAX_CAMERA_STALE_NS){
+                cameraMoving=true;previousCameraPose=null;
+            }
+            return;
+        }
+        if(lastFreshCameraArrival!=0&&arrival-lastFreshCameraArrival>=MAX_CAMERA_STALE_NS)previousCameraPose=null;
+        lastFreshCameraArrival=arrival;
         Pose pose=frame.getCamera().getPose();
         cameraMoving=true;
         if(previousCameraPose!=null&&time>previousCameraTime){
@@ -306,7 +317,8 @@ final class ArSessionController implements AutoCloseable {
                 float[] a=pose.getRotationQuaternion(),b=previousCameraPose.getRotationQuaternion();
                 double dot=Math.abs(a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3]);
                 double angle=2*Math.acos(Math.min(1.0,dot));
-                cameraMoving=Math.sqrt(dx*dx+dy*dy+dz*dz)/dt>0.25||angle/dt>Math.toRadians(25);
+                double speed=Math.sqrt(dx*dx+dy*dy+dz*dz)/dt,angularSpeed=angle/dt;
+                cameraMoving=!Double.isFinite(speed)||!Double.isFinite(angularSpeed)||speed>0.25||angularSpeed>Math.toRadians(25);
             }
         }
         previousCameraPose=pose;previousCameraTime=time;
