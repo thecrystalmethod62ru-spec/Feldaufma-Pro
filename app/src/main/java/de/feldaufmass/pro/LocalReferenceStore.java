@@ -572,6 +572,77 @@ final class LocalReferenceStore {
                 }
             }
             java.util.List<SpatialRow> rows=new java.util.ArrayList<>(nearest);
+            SpatialSnapshot snapshot=materializeIndexed(index,map,rows);
+            ok=true;return snapshot;
+        }finally{index.reader.clearCache();if(!ok)map.close();}
+    }
+
+    // The 0.25 m capture grid is exactly nested in the 4 m storage grid.
+    // floorDiv is essential for negative coordinates.
+    static java.util.Set<String> capturePageKeys(java.util.Set<String> fine) throws IOException {
+        java.util.Set<String> result=new java.util.HashSet<>();
+        for(String key:fine){
+            String[] parts=key.split(":",-1);
+            if(parts.length!=3)throw new IOException("Invalid capture cell");
+            try{
+                result.add(Math.floorDiv(Long.parseLong(parts[0]),16)+":"
+                    +Math.floorDiv(Long.parseLong(parts[1]),16)+":"
+                    +Math.floorDiv(Long.parseLong(parts[2]),16));
+            }catch(NumberFormatException e){throw new IOException("Invalid capture cell",e);}
+        }
+        return result;
+    }
+    private SpatialSnapshot indexedCapture(SpatialIndex index,java.util.Set<String> cells,
+            java.util.Set<String> viewCells) throws IOException {
+        LocalReferenceLandmarks map=new LocalReferenceLandmarks();
+        boolean ok=false;
+        index.reader.clearCache();
+        try{
+            java.util.List<SpatialRow> rows=new java.util.ArrayList<>();
+            for(String key:capturePageKeys(cells)){
+                java.util.List<IndexedPage> pages=index.pages.get(key);
+                if(pages==null)continue;
+                for(IndexedPage page:pages){
+                    try(DataInputStream in=index.reader.at(page.offset,page.count*60)){
+                        for(int j=0;j<page.count;j++){
+                            int id=in.readInt();Point3 point=readPoint(in);
+                            if(id<0||id>=index.total||!key.equals(LocalReferenceSelection.cell(point,4)))
+                                throw new IOException("Invalid indexed reference row");
+                            if(!cells.contains(LocalReferenceSelection.cell(point,0.25))){
+                                in.skipBytes(32);continue;
+                            }
+                            if(rows.size()%128==0)requireWorkingMemory(128L*512);
+                            byte[] descriptor=new byte[32];in.readFully(descriptor);
+                            rows.add(new SpatialRow(id,point,descriptor,0));
+                        }
+                    }
+                }
+            }
+            java.util.List<Long> offsets=new java.util.ArrayList<>();
+            for(String key:capturePageKeys(viewCells)){
+                java.util.List<Long> matching=index.views.get(key);
+                if(matching!=null)offsets.addAll(matching);
+            }
+            java.util.Collections.sort(offsets);
+            for(long offset:offsets){
+                try(DataInputStream in=index.reader.at(offset,28)){
+                    float[] pose=new float[7];
+                    for(int i=0;i<7;i++){pose[i]=in.readFloat();if(!Float.isFinite(pose[i]))throw new IOException("Invalid viewpoint");}
+                    if(viewCells.contains(LocalReferenceSelection.cell(new Point3(pose[0],pose[1],pose[2]),0.25))){
+                        if(map.viewpoints.size()%128==0)requireWorkingMemory(128L*128);
+                        map.viewpoints.add(pose);
+                    }
+                }
+            }
+            requireWorkingMemory((long)rows.size()*128);
+            SpatialSnapshot snapshot=materializeIndexed(index,map,rows);
+            snapshot.streaming=true;snapshot.revision=index.revision;
+            for(SpatialRow row:rows)snapshot.original.add(row.index);
+            ok=true;return snapshot;
+        }finally{index.reader.clearCache();if(!ok)map.close();}
+    }
+    private SpatialSnapshot materializeIndexed(SpatialIndex index,LocalReferenceLandmarks map,
+            java.util.List<SpatialRow> rows) throws IOException {
             rows.sort(java.util.Comparator.comparingInt(row->row.index));
             if(!rows.isEmpty())map.descriptors.create(rows.size(),32,CvType.CV_8UC1);
             for(int i=0;i<rows.size();i++){
@@ -596,8 +667,7 @@ final class LocalReferenceStore {
             }
             java.util.List<float[]> route=new java.util.ArrayList<>();
             for(float[] p:index.route)route.add(p.clone());
-            ok=true;return new SpatialSnapshot(map,index.total,route);
-        }finally{index.reader.clearCache();if(!ok)map.close();}
+            return new SpatialSnapshot(map,index.total,route);
     }
 
     private static double distanceSquared(Point3 p,double[] center){
@@ -691,6 +761,12 @@ final class LocalReferenceStore {
         java.util.List<Point3> views=new java.util.ArrayList<>();
         for(float[] p:fresh.viewpoints)views.add(new Point3(p[0],p[1],p[2]));
         java.util.Set<String> viewCells=LocalReferenceSelection.neighborCells(views,0.25);
+        if(spatialIndex!=null&&spatialIndex.revision!=revision())spatialIndex=null;
+        if(spatialIndex!=null){
+            try{return indexedCapture(spatialIndex,cells,viewCells);}
+            catch(MapResourceException resources){throw resources;}
+            catch(IOException invalid){spatialIndex=null;}
+        }
         try{
             SpatialSnapshot snapshot=readNear(file,new double[3],0,0,null,cells,viewCells);
             snapshot.revision=revision();return snapshot;
@@ -770,7 +846,7 @@ final class LocalReferenceStore {
             // Only row-presence flags scale with total map size, not descriptor matrices.
             requireWorkingMemory(((long)n+7)/8+(long)(global==null?limit:2*query.rows()+GlobalCollector.BLOCK_ROWS)*256);
             SpatialIndex building=null;
-            if(source==file&&version==MAGIC_RISK&&(limit>0||global!=null)&&captureCells==null
+            if(source==file&&version==MAGIC_RISK&&(limit>0||global!=null||captureCells!=null)
                     &&(spatialIndex==null||spatialIndex.revision!=revision())){
                 // Optional acceleration must not prevent recovery on a small heap.
                 try{
