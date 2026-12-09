@@ -314,6 +314,10 @@ final class ArSessionController implements AutoCloseable {
     private static final long AIM_WINDOW_NS=350_000_000L;
     private static final double AIM_SPREAD_M=0.035;
     private final java.util.ArrayDeque<AimSample> aimSamples=new java.util.ArrayDeque<>();
+    private final double[] aimXs=new double[32],aimYs=new double[32],aimZs=new double[32];
+    private AimSample cachedAimFirst,cachedAimLast;
+    private ArMeasure.Point cachedAim;
+    private int cachedAimCount;
     private static final class AimSample {
         final long time; final ArMeasure.Point point;
         AimSample(long time,ArMeasure.Point point){this.time=time;this.point=point;}
@@ -347,10 +351,12 @@ final class ArSessionController implements AutoCloseable {
         if(cameraMoving||eisAimMismatch())return null;
         if(aimSamples.size()<4||aimSamples.getLast().time-aimSamples.getFirst().time<150_000_000L)return null;
         int n=aimSamples.size();
-        double[] xs=new double[n],ys=new double[n],zs=new double[n];int i=0;
-        for(AimSample s:aimSamples){xs[i]=s.point.x;ys[i]=s.point.y;zs[i]=s.point.z;i++;}
-        java.util.Arrays.sort(xs);java.util.Arrays.sort(ys);java.util.Arrays.sort(zs);
-        double x=(xs[(n-1)/2]+xs[n/2])/2,y=(ys[(n-1)/2]+ys[n/2])/2,z=(zs[(n-1)/2]+zs[n/2])/2;
+        if(cachedAimCount==n&&cachedAimFirst==aimSamples.getFirst()&&cachedAimLast==aimSamples.getLast())return cachedAim;
+        cachedAimCount=n;cachedAimFirst=aimSamples.getFirst();cachedAimLast=aimSamples.getLast();cachedAim=null;
+        int i=0;
+        for(AimSample s:aimSamples){aimXs[i]=s.point.x;aimYs[i]=s.point.y;aimZs[i]=s.point.z;i++;}
+        java.util.Arrays.sort(aimXs,0,n);java.util.Arrays.sort(aimYs,0,n);java.util.Arrays.sort(aimZs,0,n);
+        double x=(aimXs[(n-1)/2]+aimXs[n/2])/2,y=(aimYs[(n-1)/2]+aimYs[n/2])/2,z=(aimZs[(n-1)/2]+aimZs[n/2])/2;
         double sx=0,sy=0,sz=0;int accepted=0;
         for(AimSample s:aimSamples){
             double dx=s.point.x-x,dy=s.point.y-y,dz=s.point.z-z;
@@ -362,7 +368,8 @@ final class ArSessionController implements AutoCloseable {
         AimSample latest=aimSamples.getLast();
         double dx=latest.point.x-x,dy=latest.point.y-y,dz=latest.point.z-z;
         if(dx*dx+dy*dy+dz*dz>AIM_SPREAD_M*AIM_SPREAD_M)return null;
-        return new ArMeasure.Point(sx/accepted,sy/accepted,sz/accepted);
+        cachedAim=new ArMeasure.Point(sx/accepted,sy/accepted,sz/accepted);
+        return cachedAim;
     }
     boolean aimStable(){return stableAim()!=null;}
     // Advisory state only. It never substitutes for the existing spatial
