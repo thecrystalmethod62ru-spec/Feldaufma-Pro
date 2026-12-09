@@ -404,6 +404,17 @@ public class LocalReferenceSelectionTest {
         }
     }
 
+    @Test public void captureNeighborhoodDoesNotGrowWithSavedRouteLength(){
+        List<Point3> fresh=Arrays.asList(new Point3(-0.001,0,0),new Point3(40000.001,0,0));
+        for(double size:new double[]{0.02,0.05,0.12}){
+            java.util.Set<String> cells=LocalReferenceSelection.neighborCells(fresh,size);
+            assertEquals(54,cells.size());
+            assertTrue(cells.contains(LocalReferenceSelection.cell(new Point3(0.001,0,0),size)));
+            assertTrue(cells.contains(LocalReferenceSelection.cell(new Point3(39999.999,0,0),size)));
+            assertFalse(cells.contains(LocalReferenceSelection.cell(new Point3(20000,0,0),size)));
+        }
+    }
+
     private void verifyContinuousRoute(int transitions){
         List<Point3> saved=new ArrayList<>();
         int count=12,zoneCount=transitions+1;
