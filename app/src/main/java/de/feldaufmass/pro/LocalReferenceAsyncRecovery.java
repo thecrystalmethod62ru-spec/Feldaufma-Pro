@@ -8,15 +8,15 @@ import java.util.concurrent.*;
  * the worker, and only the render thread may apply an accepted pose. */
 final class LocalReferenceAsyncRecovery implements AutoCloseable {
     static final class Result {
-        final long epoch,timestamp;
+        final long epoch,timestamp,mapRevision;
         final int generation;
         final Pose camera;
         final LocalReferenceRecovery.Estimate estimate;
         final Exception error;
         final long elapsedMs;
         Result(long epoch,int generation,long timestamp,Pose camera,
-               LocalReferenceRecovery.Estimate estimate,Exception error,long elapsedMs){
-            this.epoch=epoch;this.generation=generation;this.timestamp=timestamp;
+               LocalReferenceRecovery.Estimate estimate,Exception error,long elapsedMs,long mapRevision){
+            this.epoch=epoch;this.generation=generation;this.timestamp=timestamp;this.mapRevision=mapRevision;
             this.camera=camera;this.estimate=estimate;this.error=error;this.elapsedMs=elapsedMs;
         }
     }
@@ -27,8 +27,8 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
         t.setPriority(Thread.NORM_PRIORITY-1);return t;
     });
     private Future<Result> running;
-    private long epoch;
-    private boolean closed;
+    private volatile long epoch;
+    private volatile boolean closed;
     // Access exclusively on the executor.
     private LocalReferenceRecovery recovery;
     private long workerEpoch=-1;
@@ -44,14 +44,15 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
         Pose captured=new Pose(camera.getTranslation(),camera.getRotationQuaternion());
         running=executor.submit(()->{
             long start=android.os.SystemClock.elapsedRealtime();
+            long revision=LocalReferenceStore.currentRevision();
             LocalReferenceRecovery.Estimate estimate=null;Exception error=null;
             try{
                 if(recovery==null)recovery=new LocalReferenceRecovery(context,project);
                 if(workerEpoch!=ticket){recovery.resetSearch();workerEpoch=ticket;}
-                estimate=recovery.recover(image,captured,timestamp);
+                estimate=recovery.recover(image,captured,timestamp,()->closed||epoch!=ticket);
             }catch(Exception e){error=e;}
             return new Result(ticket,generation,timestamp,captured,estimate,error,
-                    android.os.SystemClock.elapsedRealtime()-start);
+                    android.os.SystemClock.elapsedRealtime()-start,revision);
         });
         return true;
     }
@@ -62,7 +63,8 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
         if(running==null||!running.isDone())return null;
         Future<Result> completed=running;running=null;
         Result result=completed.get();
-        return !closed&&current(result.epoch,epoch,result.generation,generation)?result:null;
+        return !closed&&current(result.epoch,epoch,result.generation,generation)
+                &&result.mapRevision==LocalReferenceStore.currentRevision()?result:null;
     }
     synchronized void discardCompleted(){
         if(running!=null&&running.isDone())running=null;
