@@ -9,10 +9,10 @@ final class ArRenderStabilizer {
     float[] update(long time,float[] raw,boolean enabled){
         boolean finite=Float.isFinite(raw[0])&&Float.isFinite(raw[1])&&Float.isFinite(raw[2]);
         if(!finite||time<=0||!enabled){reset();return raw.clone();}
-        if(time==timestamp)return filtered.clone();
         double dx=raw[0]-filtered[0],dy=raw[1]-filtered[1],dz=raw[2]-filtered[2];
         double distance=Math.sqrt(dx*dx+dy*dy+dz*dz);
         double dt=(time-timestamp)*1e-9;
+        if(time==timestamp&&distance<=MAX_LAG)return filtered.clone();
         if(timestamp<0||dt<=0||dt>0.25||distance>SNAP_METRES){
             System.arraycopy(raw,0,filtered,0,3);
         }else{
