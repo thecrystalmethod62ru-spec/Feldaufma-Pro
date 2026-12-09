@@ -304,7 +304,18 @@ public final class ArMeasureActivity extends Activity {
             android.util.Log.w("Feldaufmass","Route correction could not be restored",e);
             Toast.makeText(this,"Trassenkorrektur konnte nicht geladen werden.",Toast.LENGTH_LONG).show();
         }
-        if(draftBlocked)try{savedForRegistration=draftStore.load();}catch(Exception e){registrationMessage="Entwurf nicht lesbar – Daten bleiben geschützt";}
+        if(draftBlocked)try{
+            savedForRegistration=draftStore.load();
+            if(savedForRegistration!=null&&!savedForRegistration.hasSpatialObservations()){
+                // A material selection alone has no coordinate frame to recover.
+                ArMeasure cached=controller.measurement();
+                cached.restoreDraft(savedForRegistration.draft());
+                lastSavedDraft=cached.draft().toString();
+                if(!Double.isFinite(routeWidth))routeWidth=cached.nextRouteWidth;
+                if(routeDepth<=0)routeDepth=cached.nextRouteDepth;
+                savedForRegistration=null;draftBlocked=false;
+            }
+        }catch(Exception e){registrationMessage="Entwurf nicht lesbar – Daten bleiben geschützt";}
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(0xff080b0c);
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
@@ -2429,7 +2440,7 @@ public final class ArMeasureActivity extends Activity {
             try{
                 ArMeasure current=controller.measurement();
                 if(!draftBlocked&&!current.isInterrupted()){
-                    if((!force&&!controller.workspaceTrackingPaused())||!current.hasObservations()){
+                    if((!force&&!controller.workspaceTrackingPaused())||!current.hasSpatialObservations()){
                         runOnUiThread(()->Toast.makeText(this,"Kein unterbrochenes Aufmaß vorhanden.",Toast.LENGTH_SHORT).show());return;
                     }
                     // A persistent anchor conflict also needs explicit re-registration.
@@ -4871,7 +4882,7 @@ public final class ArMeasureActivity extends Activity {
                 ArMeasure interrupted=controller.measurement();
                 long recoveryNow=android.os.SystemClock.elapsedRealtime();
                 refreshVisualPower(recoveryNow);
-                if(!draftBlocked&&interrupted.hasObservations()&&!interrupted.isInterrupted()
+                if(!draftBlocked&&interrupted.hasSpatialObservations()&&!interrupted.isInterrupted()
                         &&frame.getCamera().getTrackingState()==TrackingState.TRACKING&&controller.workspaceTrackingPaused()){
                     if(pausedAnchorSince==0)pausedAnchorSince=recoveryNow;
                     // A temporarily paused anchor is not a terminal tracking loss.
@@ -4881,7 +4892,7 @@ public final class ArMeasureActivity extends Activity {
                         saveDraftIfChanged(interrupted);
                     }
                 }else pausedAnchorSince=0;
-                if(!draftBlocked&&interrupted.isInterrupted()&&interrupted.hasObservations()){
+                if(!draftBlocked&&interrupted.isInterrupted()&&interrupted.hasSpatialObservations()){
                     saveDraftIfChanged(interrupted);
                     if(!draftSaveFailed){
                         try{
@@ -5593,7 +5604,7 @@ public final class ArMeasureActivity extends Activity {
                     }
                 }
             } catch(Exception e) {
-                if(e instanceof com.google.ar.core.exceptions.CameraNotAvailableException && controller.measurement().hasObservations())
+                if(e instanceof com.google.ar.core.exceptions.CameraNotAvailableException && controller.measurement().hasSpatialObservations())
                     controller.measurement().trackingLost();
                 String error="AR-Fehler: "+e.getClass().getSimpleName();
                 if(!error.equals(previous)){android.util.Log.w("Feldaufmass","AR frame failed",e);previous=error;runOnUiThread(()->status.setText(error));}
