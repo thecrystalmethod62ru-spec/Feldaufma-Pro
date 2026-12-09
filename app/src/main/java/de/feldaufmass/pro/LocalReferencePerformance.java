@@ -31,6 +31,15 @@ final class LocalReferencePerformance {
     private long javaUsed=-1,javaLimit=-1,nativeUsed=-1,peakJava=-1,peakNative=-1;
     private int thermal=-1,landmarks=-1;
     private boolean saver;
+    private final java.util.ArrayDeque<String> checkpointDetails=new java.util.ArrayDeque<>();
+    private long checkpointDetailCount;
+    private int pendingViews=-1,pendingLandmarks=-1;
+    synchronized void checkpointDetail(String detail,int views,int points){
+        if(detail==null||detail.isEmpty())return;
+        if(checkpointDetails.size()>=24)checkpointDetails.removeFirst();
+        checkpointDetails.addLast("#"+(++checkpointDetailCount)+" "+detail);
+        pendingViews=views;pendingLandmarks=points;
+    }
     LocalReferencePerformance(){for(int i=0;i<stages.length;i++)stages[i]=new Series();}
     synchronized void record(Stage stage,long ms,boolean ok){stages[stage.ordinal()].add(ms,ok);}
     synchronized void render(double value){
@@ -57,6 +66,13 @@ final class LocalReferencePerformance {
         s.append("\nGespeicherte Merkmale: ").append(landmarks<0?"–":Integer.toString(landmarks));
         String[] labels={"Positionssuche","Merkmalerfassung (Worker)","Oberflächen-Fallback (AR)","Referenz-Checkpoint","Qualitätsprüfung","Bestätigte Wiederherstellung (Gesamtdauer)"};
         for(Stage stage:Stage.values())s.append("\n\n").append(labels[stage.ordinal()]).append(": ").append(stages[stage.ordinal()].report());
+        s.append("\n\nReferenz-Checkpoint · Details (letzte bis zu 24):");
+        if(checkpointDetails.isEmpty())s.append(" –");
+        else{
+            s.append("\nPuffer beim letzten Checkpoint: ").append(pendingViews)
+                    .append(" Ansichten / ").append(pendingLandmarks).append(" Merkmale");
+            for(String detail:checkpointDetails)s.append("\n\n").append(detail);
+        }
         s.append("\n\nØ/P95: letzte bis zu 128 Messungen je Vorgang. Max/Anzahl: gesamte Sitzung. Heap-Werte sind keine Gesamtprozess-RAM-Messung. Keine GPS-, Bild- oder Projektdaten.");
         return s.toString();
     }

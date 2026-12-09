@@ -19,6 +19,39 @@ public class LocalReferenceSelectionTest {
         assertFalse(evidence.views.get(1));
     }
 
+    @Test public void overlapDiagnosticsSeparateCountCoverageAndHistory(){
+        List<Point3> points=new ArrayList<>();
+        for(int i=0;i<8;i++)points.add(new Point3((i%4)*0.4,(i/4)*0.4,1));
+        LocalReferenceSelection.Evidence few=verify(points,new int[]{0,1,2},Arrays.asList(3),0,1);
+        assertTrue(few.points.isEmpty());assertEquals(3,few.diagnostic.maxUnique);
+        assertTrue(few.diagnostic.tooFew>0);
+        LocalReferenceSelection.Evidence history=verify(points,new int[]{0,1,2,3,4,5,6,7},Arrays.asList(8),
+                LocalReferenceSelection.UNKNOWN_LEVEL,9);
+        assertTrue(history.points.isEmpty());assertTrue(history.diagnostic.unknownHistory>0);
+        assertTrue(history.diagnostic.noEligible>0);
+        LocalReferenceSelection.Evidence missing=verify(points,new int[]{-1},Arrays.asList(1),0,1);
+        assertTrue(missing.diagnostic.noMatches>0);
+        List<Point3> clustered=new ArrayList<>();
+        for(int i=0;i<8;i++)clustered.add(new Point3(0.03*i,0,1));
+        LocalReferenceSelection.Evidence coverage=verify(clustered,new int[]{0,1,2,3,4,5,6,7},Arrays.asList(8),0,1);
+        assertTrue(coverage.points.isEmpty());assertTrue(coverage.diagnostic.coverage>0);
+    }
+    @Test public void overlapDiagnosticMeasuresResidualWithoutChangingAcceptance(){
+        List<Point3> saved=new ArrayList<>(),fresh=new ArrayList<>();
+        int[] matches=new int[12],levels=new int[12],support=new int[12];
+        Arrays.fill(levels,1);Arrays.fill(support,2);
+        for(int i=0;i<12;i++){
+            Point3 point=new Point3((i%4)*0.4,(i/4)*0.4,1);
+            saved.add(point);fresh.add(shifted(point,2,0.015));matches[i]=i;
+        }
+        LocalReferenceSelection.Evidence e=LocalReferenceSelection.verifyViews(saved,fresh,matches,Arrays.asList(12),levels,support);
+        assertTrue(e.points.isEmpty());assertTrue(e.diagnostic.residual>0);
+        assertEquals(.015,e.diagnostic.maxBias,1e-8);
+        assertEquals(.015,e.diagnostic.maxRms,1e-8);
+        for(int i=0;i<12;i++)fresh.set(i,saved.get(i));
+        e=LocalReferenceSelection.verifyViews(saved,fresh,matches,Arrays.asList(12),levels,support);
+        assertEquals(12,e.points.cardinality());assertEquals(0,e.diagnostic.maxAngle,1e-8);
+    }
     @Test public void eightClusteredMatchesCannotAuthorizeExtension(){
         List<Point3> points=new ArrayList<>();
         for(int i=0;i<8;i++)points.add(new Point3(i*0.01,0,1));

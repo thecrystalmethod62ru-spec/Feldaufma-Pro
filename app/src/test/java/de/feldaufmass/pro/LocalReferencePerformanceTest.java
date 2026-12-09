@@ -21,6 +21,17 @@ public class LocalReferencePerformanceTest {
         assertTrue(report.contains("Max 10000 ms"));
         assertTrue(report.contains("Referenz-Checkpoint: –"));
     }
+    @Test public void checkpointDetailsKeepLast24AndBufferCounts(){
+        LocalReferencePerformance p=new LocalReferencePerformance();
+        assertTrue(p.report().contains("Details (letzte bis zu 24): –"));
+        for(int i=1;i<=26;i++)p.checkpointDetail("Fall "+i,i,i*12);
+        String report=p.report();
+        assertFalse(report.contains("#1 Fall 1\n"));
+        assertFalse(report.contains("#2 Fall 2\n"));
+        assertTrue(report.contains("#3 Fall 3"));
+        assertTrue(report.contains("#26 Fall 26"));
+        assertTrue(report.contains("26 Ansichten / 312 Merkmale"));
+    }
     @Test public void measurementsRemainSeparatedByStage(){
         LocalReferencePerformance p=new LocalReferencePerformance();
         p.render(29);p.render(19);p.render(27);

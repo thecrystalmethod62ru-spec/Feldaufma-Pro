@@ -69,7 +69,12 @@ final class LocalReferenceAsyncCapture implements AutoCloseable {
                 try{
                     recovery.checkpoint();
                     rejected=recovery.extensionRejected;diagnostic=recovery.captureDiagnostic();ok=!rejected;
-                }finally{performance.record(LocalReferencePerformance.Stage.CHECKPOINT,android.os.SystemClock.elapsedRealtime()-began,ok);}
+                }finally{
+                    performance.record(LocalReferencePerformance.Stage.CHECKPOINT,android.os.SystemClock.elapsedRealtime()-began,ok);
+                    String detail=recovery.checkpointDiagnostic();
+                    performance.checkpointDetail(detail.isEmpty()?"Checkpoint ohne Ergebnis (Speicher-/Sitzungsfehler möglich)":detail,
+                            recovery.views(),recovery.landmarks());
+                }
             }
             if(position!=null){
                 long began=android.os.SystemClock.elapsedRealtime();boolean ok=false;

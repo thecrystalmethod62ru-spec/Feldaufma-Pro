@@ -54,6 +54,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private static final long EXTENDED_CAPTURE_INTERVAL_MS=750L;
     private String captureDiagnostic="Kamera bereit";
     boolean extensionRejected;
+    private String checkpointDiagnostic="";
+    String checkpointDiagnostic(){return checkpointDiagnostic;}
     String captureDiagnostic(){return captureDiagnostic;}
     void cancelCapture(){if(pending!=null)pending.close();pending=null;pendingRevision=-1;viewEnds.clear();pendingPolicy.reset();lastPose=null;views=0;lastCaptureAttemptMs=-1;lastCaptureFrameTimestamp=-1;captureDiagnostic="Kamera bereit";}
     static String referenceQuality(int landmarks){
@@ -275,6 +277,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     }
     // A delayed job may never recreate a map deleted or replaced after capture.
     int checkpoint() throws Exception {
+        checkpointDiagnostic="";
         if(!readyCheckpoint())return 0;
         long expected=pendingRevision;
         try{return extendCapture(expected);}
@@ -293,7 +296,10 @@ final class LocalReferenceRecovery implements AutoCloseable {
         if(expectedRevision>=0&&store.revision()!=expectedRevision){cancelCapture();throw new java.io.IOException("Referenzkarte wurde geändert");}
         if(!store.exists()){
             if(expectedRevision<0)return finishCapture();
-            int n=landmarks();store.saveIfRevision(pending,null,expectedRevision);clearRecoveryMap();cancelCapture();return n;
+            int n=landmarks();int v=views;
+            store.saveIfRevision(pending,null,expectedRevision);
+            checkpointDiagnostic="Startkarte gespeichert · "+v+" Ansichten · "+n+" neue Merkmale";
+            clearRecoveryMap();cancelCapture();return n;
         }
         try(LocalReferenceStore.SpatialSnapshot snapshot=store.loadCapture(pending,expectedRevision)){
             long revision=snapshot.revision;
@@ -302,7 +308,12 @@ final class LocalReferenceRecovery implements AutoCloseable {
             LocalReferenceLandmarks old=snapshot.map;
             int originalCount=old.points.size(),originalViews=old.viewpoints.size();
             LocalReferenceSelection.Evidence evidence=LocalReferenceSelection.overlapAgreement(old,pending,viewEnds);
+            checkpointDiagnostic="Karte "+snapshot.total+" · Puffer "+views+" Ansichten / "+landmarks()
+                    +" Merkmale · bestätigte Ansichten "+evidence.views.cardinality()
+                    +" · akzeptierte Beobachtungen "+evidence.points.cardinality()
+                    +" · bestätigte Kartenmerkmale "+evidence.confirmed.size()+" · "+evidence.diagnostic.report();
             if(evidence.points.isEmpty()){
+                checkpointDiagnostic="NICHT VERKNÜPFT · "+checkpointDiagnostic;
                 // A failed overlap is not a tracking failure. Keep the unverified
                 // batch in RAM, but retry only after a genuinely new view.
                 pendingPolicy.attempted();
@@ -423,6 +434,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 if(pending!=null)pendingRevision=committed;
                 else cancelCapture();
             }else cancelCapture();
+            checkpointDiagnostic="GESPEICHERT · "+checkpointDiagnostic+" · neu gespeichert "+added
+                    +" · Restpuffer "+views+" Ansichten / "+landmarks()+" Merkmale";
             return added;
         }
     }

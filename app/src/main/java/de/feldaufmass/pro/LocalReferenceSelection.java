@@ -61,7 +61,34 @@ final class LocalReferenceSelection {
 
     // Older maps may contain non-seed points whose link history was never recorded.
     static final int UNKNOWN_LEVEL=Integer.MAX_VALUE;
+    /** Aggregate diagnostics only; never consulted by the acceptance gate. */
+    static final class OverlapDiagnostic {
+        int nearRows, spatialObservations, matchedRows, maxUnique, maxWitnesses, maxCells;
+        int noMatches, noEligible, tooFew, coverage, shape, residual, rotationUnknown, rotation;
+        int unknownHistory, unconfirmed, nonAdjacent;
+        double maxBias=Double.NaN,maxRms=Double.NaN,maxAngle=Double.NaN;
+        private static double max(double old,double value){return !Double.isFinite(value)?old:
+                Double.isNaN(old)?value:Math.max(old,value);}
+        void residual(double bias,double rms){maxBias=max(maxBias,bias);maxRms=max(maxRms,rms);}
+        void angular(double radians){maxAngle=max(maxAngle,Math.toDegrees(radians));}
+        private static String value(double v,double scale){
+            return Double.isFinite(v)?String.format(java.util.Locale.GERMANY,"%.2f",v*scale):"–";
+        }
+        String report(){
+            return "Nahe Kartenmerkmale "+nearRows+" · räumlich passend "+spatialObservations
+                    +" · Deskriptor-Treffer "+matchedRows+" · max. eindeutige Treffer/Ansicht "+maxUnique
+                    +" · max. zulässige Zeugen "+maxWitnesses+" · max. Abdeckungszellen "+maxCells
+                    +" · Ausschluss (Zonen/Gruppen): keine Treffer "+noMatches+", keine zulässigen Zeugen "+noEligible
+                    +", zu wenige Zeugen "+tooFew+", Abdeckung "+coverage+", Geometrie "+shape
+                    +", Residuum "+residual+", Rotation unbekannt "+rotationUnknown+", Rotation "+rotation
+                    +" · Zeugenfilter: Historie unbekannt "+unknownHistory+", unbestätigt "+unconfirmed
+                    +", nicht benachbart "+nonAdjacent
+                    +" · geprüfte Maxima: Versatz "+value(maxBias,100)+" cm, RMS "+value(maxRms,100)
+                    +" cm, Rotation "+value(maxAngle,1)+"°";
+        }
+    }
     static final class Evidence {
+        OverlapDiagnostic diagnostic=new OverlapDiagnostic();
         final java.util.BitSet points=new java.util.BitSet(), views=new java.util.BitSet();
         final java.util.Map<Integer,Integer> shorterPaths=new HashMap<>();
         final int[] levels;
@@ -121,10 +148,12 @@ final class LocalReferenceSelection {
         byte[] reference=new byte[32], observations=new byte[fresh.points.size()*32];
         fresh.descriptors.get(0,0,observations);
         int[] matched=new int[fresh.points.size()];
+        int spatialObservations=0,matchedRows=0;
         for(int i=0;i<fresh.points.size();i++){
             Point3 p=fresh.points.get(i);
             long x=(long)Math.floor(p.x/0.05),y=(long)Math.floor(p.y/0.05),z=(long)Math.floor(p.z/0.05);
             int best=-1,bestScore=49;
+            boolean spatial=false;
             for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++)for(int dz=-1;dz<=1;dz++){
                 List<Integer> near=grid.get((x+dx)+":"+(y+dy)+":"+(z+dz));
                 if(near==null)continue;
@@ -133,6 +162,7 @@ final class LocalReferenceSelection {
                     double a=q.x-p.x,b=q.y-p.y,c=q.z-p.z;
                     double limit=j<seedCount?0.04:0.02;
                     if(a*a+b*b+c*c>limit*limit)continue;
+                    spatial=true;
                     seed.descriptors.get(original.get(j),0,reference);
                     int bits=0;
                     for(int k=0;k<32&&bits<bestScore;k++)
@@ -141,12 +171,17 @@ final class LocalReferenceSelection {
                 }
             }
             matched[i]=best;
+            if(spatial)spatialObservations++;
+            if(best>=0)matchedRows++;
         }
         int count=saved.size();
         int[] levels=new int[count],support=new int[count];
         LocalReferenceChainRisk[] risks=new LocalReferenceChainRisk[count];
         for(int i=0;i<count;i++){int j=original.get(i);levels[i]=seed.anchorLevel(j);support[i]=seed.support(j);risks[i]=seed.chainRisk(j);}
         Evidence raw=verifyViews(saved,fresh.points,matched,viewEnds,levels,support,risks);
+        raw.diagnostic.nearRows=count;
+        raw.diagnostic.spatialObservations=spatialObservations;
+        raw.diagnostic.matchedRows=matchedRows;
         RigidCorrection rigid=consistentRotation(saved,fresh.points,matched,viewEnds,levels,support,raw);
         if(rigid!=null){
             for(int i=0;i<fresh.viewpoints.size();i++)if(raw.views.get(i)){
@@ -177,6 +212,7 @@ final class LocalReferenceSelection {
                 ||!java.util.Arrays.equals(verified.levels,raw.levels))return restoreIndices(raw,original);
         // Existing landmarks are immutable: assess alternative links against
         // the original observations, not the adjusted geometry of new rows.
+        verified.diagnostic=raw.diagnostic;
         verified.riskImprovements.clear();
         verified.riskImprovements.putAll(raw.riskImprovements);
         verified.rigid=rigid;
@@ -429,6 +465,10 @@ final class LocalReferenceSelection {
     // gate, not a global accuracy estimate or a pose-graph correction.
     static boolean overlapResidualAcceptable(List<Point3> saved,List<Point3> fresh,
             Map<Integer,Integer> observations,List<Integer> witnesses,boolean seed){
+        return overlapResidualAcceptable(saved,fresh,observations,witnesses,seed,null);
+    }
+    private static boolean overlapResidualAcceptable(List<Point3> saved,List<Point3> fresh,
+            Map<Integer,Integer> observations,List<Integer> witnesses,boolean seed,OverlapDiagnostic diagnostic){
         double x=0,y=0,z=0,sum=0;
         int n=0;
         for(int j:witnesses){
@@ -441,6 +481,7 @@ final class LocalReferenceSelection {
         if(n==0||!Double.isFinite(sum))return false;
         double bias=Math.sqrt(x*x+y*y+z*z)/n;
         double rms=Math.sqrt(sum/n);
+        if(diagnostic!=null)diagnostic.residual(bias,rms);
         return bias<=(seed?0.02:0.01)&&rms<=(seed?0.035:0.018);
     }
 
@@ -468,7 +509,9 @@ final class LocalReferenceSelection {
                     observations.putIfAbsent(matched[i],i);
                 }
             }
+            result.diagnostic.maxUnique=Math.max(result.diagnostic.maxUnique,observations.size());
             for(List<Integer> zone:zones.values()){
+                if(observations.isEmpty())result.diagnostic.noMatches++;
                 Point3 location=fresh.get(zone.get(0));
                 java.util.Set<String> coverage=new java.util.HashSet<>();
                 List<Point3> witnesses=new ArrayList<>();
@@ -479,9 +522,12 @@ final class LocalReferenceSelection {
                 java.util.SortedMap<Integer,List<Integer>> byLevel=new java.util.TreeMap<>();
                 for(int j:observations.keySet()){
                     int level=levels[j];
-                    if(level==UNKNOWN_LEVEL||(level>0&&support[j]<2)||!adjacent(location,saved.get(j)))continue;
+                    if(level==UNKNOWN_LEVEL){result.diagnostic.unknownHistory++;continue;}
+                    if(level>0&&support[j]<2){result.diagnostic.unconfirmed++;continue;}
+                    if(!adjacent(location,saved.get(j))){result.diagnostic.nonAdjacent++;continue;}
                     byLevel.computeIfAbsent(level,k->new ArrayList<>()).add(j);
                 }
+                if(!observations.isEmpty()&&byLevel.isEmpty())result.diagnostic.noEligible++;
                 for(Map.Entry<Integer,List<Integer>> group:byLevel.entrySet()){
                     int parent=group.getKey();
                     for(int j:group.getValue()){
@@ -490,13 +536,19 @@ final class LocalReferenceSelection {
                         }
                         coverage.add(cell(saved.get(j),0.25));
                     }
-                    if(distinct.size()<(parent==0?8:12)||coverage.size()<(parent==0?4:6))continue;
-                    if(parent>0&&!spansSurface(witnesses))continue;
-                    if(!overlapResidualAcceptable(saved,fresh,observations,witnessIndices,parent==0))continue;
+                    result.diagnostic.maxWitnesses=Math.max(result.diagnostic.maxWitnesses,distinct.size());
+                    result.diagnostic.maxCells=Math.max(result.diagnostic.maxCells,coverage.size());
+                    if(distinct.size()<(parent==0?8:12)){result.diagnostic.tooFew++;continue;}
+                    if(coverage.size()<(parent==0?4:6)){result.diagnostic.coverage++;continue;}
+                    if(parent>0&&!spansSurface(witnesses)){result.diagnostic.shape++;continue;}
+                    if(!overlapResidualAcceptable(saved,fresh,observations,witnessIndices,parent==0,result.diagnostic)){
+                        result.diagnostic.residual++;continue;
+                    }
                     double angular=overlapRotationRadians(saved,fresh,observations,witnessIndices);
+                    result.diagnostic.angular(angular);
                     // An unobservable rotation is not a verified long-route link.
-                    if(parent>0&&!Double.isFinite(angular))continue;
-                    if(Double.isFinite(angular)&&angular>Math.toRadians(parent==0?0.7:0.35))continue;
+                    if(parent>0&&!Double.isFinite(angular)){result.diagnostic.rotationUnknown++;continue;}
+                    if(Double.isFinite(angular)&&angular>Math.toRadians(parent==0?0.7:0.35)){result.diagnostic.rotation++;continue;}
                     LocalReferenceChainRisk prior=LocalReferenceChainRisk.SEED;
                     double rms=0,cx=0,cy=0,cz=0;
                     for(int j:witnessIndices){
