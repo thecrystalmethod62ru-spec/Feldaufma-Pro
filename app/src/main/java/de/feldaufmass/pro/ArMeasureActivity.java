@@ -1199,6 +1199,12 @@ public final class ArMeasureActivity extends Activity {
         }
     }
     private LocalReferenceAsyncCapture visualCaptureWorker;
+    private boolean visualSurfaceFallback,visualCaptureTracking;
+    private int visualCaptureGeneration=-1;
+    private double visualRenderFps=30;
+    private long visualCaptureInterval(){
+        return visualRenderFps<18?1500:visualRenderFps<24?750:350;
+    }
     private LocalReferenceAsyncRecovery visualSearch;
     private boolean visualSearching;
     private long visualStableRevision=-1;
@@ -1230,7 +1236,7 @@ public final class ArMeasureActivity extends Activity {
     private void updateVisualCapture(Frame frame,long now){
         if(!active||draftBlocked||visualInitFailed||!controller.measurement().hasObservations()||now<visualCaptureNext)return;
         if(visualSearch!=null&&visualSearch.busy())return;
-        visualCaptureNext=now+350;
+        visualCaptureNext=now+visualCaptureInterval();
         Pose transform=controller.localReferenceCaptureTransform();
         if(transform==null)return;
         try{
@@ -1242,6 +1248,11 @@ public final class ArMeasureActivity extends Activity {
             if(result!=null){
                 if(result.error!=null)throw result.error;
                 applyVisualCaptureStats(result);
+                if(result.sparse)visualSurfaceFallback=true;
+                if(result.captured){
+                    visualSurfaceFallback=false;
+                    cloudStatus="OpenCV · "+result.views+" Blickwinkel · "+result.landmarks+" neue Merkmale · Referenzqualität: "+visualSavedQuality+visualChainSuffix();
+                }
                 if(result.rejected){
                     cloudStatus="OpenCV · "+result.diagnostic;
                     visualCaptureNext=now+2500;return;
@@ -1277,10 +1288,19 @@ public final class ArMeasureActivity extends Activity {
             }
             visualSamplePosition=position;
             visualSlowCaptureUntil=now+("gut".equals(visualSavedQuality)?2500:350);
-            if(!captureEngine.collect(frame,transform))return;
-            cloudStatus="OpenCV · "+captureEngine.views()+" Blickwinkel · "+captureEngine.landmarks()+" neue Merkmale · Referenzqualität: "+visualSavedQuality+visualChainSuffix();
-            if(captureEngine.views()>=checkpointViews&&captureEngine.landmarks()>=checkpointLandmarks)
-                visualCaptureWorker.submit(position,true);
+            if(visualSurfaceFallback){
+                // Surface hit tests need a current live frame. Limit their
+                // cadence when rendering is already under pressure.
+                visualSurfaceFallback=false;
+                visualCaptureNext=now+Math.max(1000,visualCaptureInterval());
+                if(!captureEngine.collect(frame,transform))return;
+                cloudStatus="OpenCV · "+captureEngine.views()+" Blickwinkel · "+captureEngine.landmarks()+" neue Merkmale · Referenzqualität: "+visualSavedQuality+visualChainSuffix();
+                if(captureEngine.views()>=checkpointViews&&captureEngine.landmarks()>=checkpointLandmarks)
+                    visualCaptureWorker.submit(position,true);
+            }else{
+                LocalReferenceRecovery.CaptureFrame snapshot=captureEngine.snapshotCapture(frame,transform);
+                if(snapshot!=null)visualCaptureWorker.submitFrame(snapshot,checkpointViews,checkpointLandmarks);
+            }
         }catch(LocalReferenceStore.MapResourceException e){
             visualCaptureNext=now+5000;
             cloudStatus="OpenCV · Nicht genug Arbeitsspeicher · bisherige Referenz bleibt erhalten";
@@ -4333,6 +4353,7 @@ public final class ArMeasureActivity extends Activity {
             // the serial worker; no full map write is performed in onPause.
             if(visualCaptureWorker!=null)visualCaptureWorker.pause(!draftBlocked);
             visualStability.reset();
+            visualSurfaceFallback=false;visualCaptureTracking=false;visualCaptureGeneration=-1;visualRenderFps=30;
             visualReportUntil=0;visualNextAttempt=0;visualCaptureNext=0;visualSlowCaptureUntil=0;visualSamplePosition=null;visualQualityCell=null;visualGeneration=-1;visualSavedLandmarks=-1;visualSavedQuality="unzureichend";visualChainWarning="";
 
             // A paused activity must never persist an unconfirmed alignment preview.
@@ -4517,6 +4538,7 @@ public final class ArMeasureActivity extends Activity {
             long elapsed=now-qualityWindowStart;
             if(elapsed<2000)return;
             double fps=qualityFrames*1000.0/elapsed;
+            visualRenderFps=fps;
             qualityWindowStart=now;qualityFrames=0;
             if(fps<24){
                 fastWindows=0;
@@ -4570,6 +4592,13 @@ public final class ArMeasureActivity extends Activity {
                     if(cloudRestoreStarted==0&&!cloudRestoreAttempted)cloudRestoreStarted=recoveryNow;
                     if(cloudRestoreStarted>0&&recoveryNow-cloudRestoreStarted>=CLOUD_RESTORE_BUDGET_MS)stopCloudRestore();
                 }
+                boolean captureTracking=!cloudProbePending&&!cloudEnabled()&&!draftBlocked
+                        &&frame.getCamera().getTrackingState()==TrackingState.TRACKING;
+                if((visualCaptureTracking&&!captureTracking)||visualCaptureGeneration!=registrationGeneration){
+                    if(visualCaptureWorker!=null)visualCaptureWorker.invalidateCapture();
+                    visualSurfaceFallback=false;
+                }
+                visualCaptureTracking=captureTracking;visualCaptureGeneration=registrationGeneration;
                 if(cloudProbePending||cloudEnabled()||!draftBlocked||frame.getCamera().getTrackingState()!=TrackingState.TRACKING)
                     invalidateVisualSearch();
                 if(!cloudProbePending&&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
