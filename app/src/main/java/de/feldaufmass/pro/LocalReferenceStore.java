@@ -1017,7 +1017,10 @@ final class LocalReferenceStore {
         if(query==null||query.empty()||query.cols()!=32||query.type()!=CvType.CV_8UC1||query.rows()>1800)
             throw new IllegalArgumentException("Invalid global camera descriptors");
         checkSearch(cancelled);
-        if(spatialIndex!=null&&spatialIndex.revision!=revision())spatialIndex=null;
+        // Keep the generation-bound spatial index across process restarts.
+        // The exact global scan still verifies all descriptors and ambiguity.
+        restoreIndex();
+        checkSearch(cancelled);
         if(spatialIndex!=null&&spatialIndex.globalCache!=null){
             try{
                 requireWorkingMemory((long)(2*query.rows()+GlobalCollector.BLOCK_ROWS)*256);
@@ -1030,6 +1033,7 @@ final class LocalReferenceStore {
         catch(SearchCancelled stopped){throw stopped;}
         catch(MapResourceException resources){throw resources;}
         catch(IOException damaged){
+            spatialIndex=null;indexFile.delete();
             checkSearch(cancelled);
             if(!present(previous))throw damaged;
             SpatialSnapshot snapshot=readNear(previous,new double[3],0,0,query,null,null,cancelled);
