@@ -4878,27 +4878,19 @@ public final class ArMeasureActivity extends Activity {
                 String signature=displayMessage+"|"+mode+"|"+totalText+"|"+lastText+"|"+captureHint+"|"+dimensionText+"|"+pointCount;
                 if(!signature.equals(previous)){previous=signature;runOnUiThread(()->{
                     updateArText(status,displayMessage);
-                    int referenceIndex=displayMessage.indexOf("Referenzqualität:");
-                    if(referenceIndex>=0){
-                        int end=displayMessage.indexOf(" | ",referenceIndex);
-                        if(end<0)end=displayMessage.length();
-                        String qualityText=displayMessage.substring(referenceIndex,end);
-                        int lampColor=qualityText.contains("unzureichend")?0xffff5252:qualityText.contains("ausreichend")?0xffffd740:0xff69f08b;
-                        android.text.SpannableString lamp=new android.text.SpannableString(displayMessage.substring(0,referenceIndex)+"● "+displayMessage.substring(referenceIndex));
-                        lamp.setSpan(new android.text.style.ForegroundColorSpan(lampColor),referenceIndex,referenceIndex+1,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                        lamp.setSpan(new android.text.style.RelativeSizeSpan(1.25f),referenceIndex,referenceIndex+1,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                        status.setText(lamp);
+                    android.text.SpannableStringBuilder styledStatus=new android.text.SpannableStringBuilder(displayMessage);
+                    for(String qualityLabel:new String[]{"Referenzqualität:","Scanqualität:"}){
+                        int qualityIndex=styledStatus.toString().indexOf(qualityLabel);
+                        if(qualityIndex<0)continue;
+                        int end=styledStatus.toString().indexOf(" | ",qualityIndex);
+                        if(end<0)end=styledStatus.length();
+                        String qualityText=styledStatus.subSequence(qualityIndex,end).toString();
+                        int lampColor=qualityText.contains("unzureichend")?0xffff5252:qualityText.contains("ausreichend")?0xffffd740:qualityText.contains("gut")?0xff69f08b:0xffb0bec5;
+                        styledStatus.insert(qualityIndex,"● ");
+                        styledStatus.setSpan(new android.text.style.ForegroundColorSpan(lampColor),qualityIndex,qualityIndex+1,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        styledStatus.setSpan(new android.text.style.RelativeSizeSpan(1.25f),qualityIndex,qualityIndex+1,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     }
-                    int scanIndex=displayMessage.indexOf("Scanqualität:");
-                    if(scanIndex>=0){
-                        int end=displayMessage.indexOf(" | ",scanIndex);
-                        if(end<0)end=displayMessage.length();
-                        String scanText=displayMessage.substring(scanIndex,end);
-                        int scanColor=scanText.contains("unzureichend")?0xffff5252:scanText.contains("ausreichend")?0xffffb74d:scanText.contains("gut")?0xff66bb6a:0xffb0bec5;
-                        android.text.SpannableString styledStatus=new android.text.SpannableString(displayMessage);
-                        styledStatus.setSpan(new android.text.style.ForegroundColorSpan(scanColor),scanIndex,end,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                        status.setText(styledStatus);
-                    }
+                    status.setText(styledStatus);
                     updateArText(lengthCaption,areaMetrics?"Konturlänge":"Gesamtlänge");updateArText(segmentCaption,areaMetrics?"Letzte Kante":"Letzter Abschnitt");
                     updateArText(modeLabel,activeMode);updateArText(lengthLabel,activeTotal);updateArText(segmentLabel,activeLast);updateArText(dimensionsLabel,dimensionText);
                     updateArText(modePicker,draftBlocked?"Trasse wiederfinden ▾":("Referenzpunkte".equals(activeMode)?"Referenzpunkte":selectedObjectKind!=null?selectedObjectKind:"Trasse".equals(activeMode)?"Trasse messen":activeMode)+" ▾");updateArText(pointListButton,(draftBlocked?"Gespeichert: ":areaMetrics?"Eckpunkte: ":"Punkte: ")+pointCount+" · Liste");
