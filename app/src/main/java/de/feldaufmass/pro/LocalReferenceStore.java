@@ -1233,8 +1233,10 @@ final class LocalReferenceStore {
                 try{requireWorkingMemory((long)views*128);}
                 catch(MapResourceException unavailable){building=null;}
             }
+            // A cold scan validates every pose but owns arrays only for selected views.
+            float[] pose=new float[7];
             for(int i=0;i<views;i++){
-                float[] pose=new float[7];
+                if((i&1023)==0)checkSearch(cancelled);
                 for(int j=0;j<7;j++){pose[j]=in.readFloat();if(!Float.isFinite(pose[j]))throw new IOException("Invalid viewpoint");}
                 if(building!=null){
                     String key=LocalReferenceSelection.cell(new Point3(pose[0],pose[1],pose[2]),4);
@@ -1243,10 +1245,10 @@ final class LocalReferenceStore {
                 if(captureViewCells!=null){
                     if(captureViewCells.contains(LocalReferenceSelection.cell(new Point3(pose[0],pose[1],pose[2]),0.25))){
                         if(selected.viewpoints.size()%128==0)requireWorkingMemory(128L*128);
-                        selected.viewpoints.add(pose);
+                        selected.viewpoints.add(pose.clone());
                     }
                 }else if(global==null&&limit>0&&selected.viewpoints.size()<1024&&distanceSquared(new Point3(pose[0],pose[1],pose[2]),center)<=radius*radius)
-                    selected.viewpoints.add(pose);
+                    selected.viewpoints.add(pose.clone());
             }
             int seed=in.readInt();
             if(seed<12||seed>n)throw new IOException("Invalid seed size");
@@ -1279,8 +1281,11 @@ final class LocalReferenceStore {
                 cursor=0;
                 for(int i=0;i<n;i++){
                     if((i&1023)==0)checkSearch(cancelled);
-                    LocalReferenceChainRisk risk=readRisk(in);
-                    if(cursor<rows.size()&&rows.get(cursor).index==i){selected.chainRisks.add(risk);cursor++;}
+                    double metres=in.readDouble(),radians=in.readDouble();
+                    if(!LocalReferenceChainRisk.valid(metres,radians))throw new IOException("Ungültiges Kettenrisiko");
+                    if(cursor<rows.size()&&rows.get(cursor).index==i){
+                        selected.chainRisks.add(new LocalReferenceChainRisk(metres,radians));cursor++;
+                    }
                 }
             }
             long expected=crc.getValue();
