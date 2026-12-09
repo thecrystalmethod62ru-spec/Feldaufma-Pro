@@ -78,7 +78,8 @@ final class LocalReferenceChunks {
         private java.util.Set<String> verified;
         void reuseVerifiedFrom(SnapshotInput input){
             if(length!=0||pending.size()!=0)throw new IllegalStateException("Writer already started");
-            verified=input.trackVerified();
+            verified=input.verification!=null&&input.verification.owner==LocalReferenceChunks.this
+                    ?input.trackVerified():null;
         }
         @Override public void write(int value) throws IOException {
             pending.write(value);if(pending.size()==BLOCK_BYTES)flush();
@@ -130,7 +131,11 @@ final class LocalReferenceChunks {
         @Override public int read(byte[] b,int off,int len) throws IOException{return source.read(b,off,len);}
         @Override public void close() throws IOException{source.close();}
     }
-    private static final class Verification {java.util.Set<String> keys;}
+    private static final class Verification {
+        final LocalReferenceChunks owner;
+        java.util.Set<String> keys;
+        Verification(LocalReferenceChunks owner){this.owner=owner;}
+    }
     private static final class Manifest {
         final long length;
         final List<Entry> entries;
@@ -244,7 +249,7 @@ final class LocalReferenceChunks {
             Manifest parsed=parse(in,bytes,magic);
             long length=parsed.length;
             List<Entry> entries=parsed.entries;
-            Verification verification=new Verification();
+            Verification verification=new Verification(this);
             return new SnapshotInput(length,new InputStream(){
                 int next;ByteArrayInputStream current;
                 private boolean ready() throws IOException {
