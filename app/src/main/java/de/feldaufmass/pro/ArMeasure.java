@@ -322,11 +322,24 @@ final class ArMeasure {
         }
     }
     List<Point> objects() { return Collections.unmodifiableList(new ArrayList<>(objects)); }
+    private void inheritSplitSection(String original,int insertion){
+        if(original==null)return;
+        String profile=segmentProfiles.get(original),surface=segmentSurfaces.get(original);
+        double[] cut=segmentCuts.get(original);
+        for(int i=insertion-1;i<=insertion;i++){
+            String key=cutKey(i);
+            if(profile!=null)segmentProfiles.put(key,profile);
+            if(surface!=null)segmentSurfaces.put(key,surface);
+            if(cut!=null)segmentCuts.put(key,cut.clone());
+        }
+    }
     boolean convertPoint(PointType from, int index, PointType to, int targetIndex) {
         if(from==null || to==null || from==to || interrupted) return false;
         List<Point> source=listFor(from), target=listFor(to);
         if(index<0 || index>=source.size() || targetIndex<0 || targetIndex>target.size()) return false;
+        String split=to==PointType.TRASSENPUNKT&&targetIndex>0&&targetIndex<points.size()?cutKey(targetIndex-1):null;
         checkpoint(); Point moved=source.remove(index);if(from==PointType.REFERENZPUNKT)referenceMarkers.remove(moved.id);target.add(targetIndex,moved);
+        inheritSplitSection(split,targetIndex);
         return true;
     }
     // A freshly captured helper already has an undo checkpoint. Classification
@@ -336,7 +349,8 @@ final class ArMeasure {
         if(interrupted||index<0||type==PointType.HILFSPUNKT||type==null)return false;
         List<Point> target=listFor(type);
         if(targetIndex<0||targetIndex>target.size())return false;
-        helpers.remove(index);Point resolved=type==PointType.TRASSENPUNKT?(targetIndex==points.size()?routeHeight(normalizeRouteHeight(point)):normalizeRouteHeight(point)):point;target.add(targetIndex,resolved);String label=names.remove(point);if(label!=null)names.put(resolved,label);return true;
+        String split=type==PointType.TRASSENPUNKT&&targetIndex>0&&targetIndex<points.size()?cutKey(targetIndex-1):null;
+        helpers.remove(index);Point resolved=type==PointType.TRASSENPUNKT?(targetIndex==points.size()?routeHeight(normalizeRouteHeight(point)):normalizeRouteHeight(point)):point;target.add(targetIndex,resolved);inheritSplitSection(split,targetIndex);String label=names.remove(point);if(label!=null)names.put(resolved,label);return true;
     }
     boolean resolveNamedObject(Point point,String label){
         if(label==null||label.trim().isEmpty()||label.length()>60)return false;
