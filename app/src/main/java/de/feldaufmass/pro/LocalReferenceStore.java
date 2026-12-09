@@ -164,6 +164,14 @@ final class LocalReferenceStore {
             int pages=in.readInt();
             if(pages<1||pages>delta.total||pages>Integer.MAX_VALUE-extra.size())throw new IOException("Invalid pages");
             requireWorkingMemory(((long)delta.total+7)/8+1024*1024);
+            // Stage offsets for the next generation while the old generation
+            // is fully verified. Never publish them before manifest commit.
+            SpatialIndex nextIndex=null;
+            try{
+                requireWorkingMemory((long)(pages+extra.size())*256);
+                nextIndex=new SpatialIndex(revision()+1,total,null);
+            }catch(MapResourceException unavailable){/* optional index */}
+            long offset=12;
             java.util.BitSet seen=new java.util.BitSet(delta.total);
             DataOutputStream out=new DataOutputStream(new java.util.zip.CheckedOutputStream(new BufferedOutputStream(stream),newCrc));
             out.writeInt(MAGIC_RISK);out.writeInt(total);out.writeInt(pages+extra.size());out.flush();
@@ -175,7 +183,9 @@ final class LocalReferenceStore {
                 String key=in.readUTF();int count=in.readInt();
                 if(count<1||count>LocalReferenceSelection.PAGE_ROWS||count>delta.total-loaded)
                     throw new IOException("Invalid spatial page");
-                int size=count*60;
+                offset+=2L+key.length()+4;
+                if(nextIndex!=null)nextIndex.pages.computeIfAbsent(key,k->new java.util.ArrayList<>()).add(new IndexedPage(offset,count));
+                int size=count*60;offset+=size;
                 in.readFully(pageBytes,0,size);
                 pageBuffer.position(0);pageBuffer.limit(size);
                 for(int j=0;j<count;j++){
@@ -194,7 +204,11 @@ final class LocalReferenceStore {
             }
             if(loaded!=delta.total)throw new IOException("Incomplete spatial map");
             for(java.util.List<Integer> page:extra){
-                out.writeUTF(LocalReferenceSelection.cell(fresh.points.get(page.get(0)),4));out.writeInt(page.size());
+                String key=LocalReferenceSelection.cell(fresh.points.get(page.get(0)),4);
+                out.writeUTF(key);out.writeInt(page.size());
+                offset+=2L+key.length()+4;
+                if(nextIndex!=null)nextIndex.pages.computeIfAbsent(key,k->new java.util.ArrayList<>()).add(new IndexedPage(offset,page.size()));
+                offset+=60L*page.size();
                 for(int j:page){
                     Point3 p=fresh.points.get(j);
                     if(!Double.isFinite(p.x)||!Double.isFinite(p.y)||!Double.isFinite(p.z))throw new IOException("Invalid coordinates");
@@ -206,17 +220,40 @@ final class LocalReferenceStore {
             int routeCount=in.readInt();
             if(routeCount< -1||routeCount>100)throw new IOException("Invalid route size");
             out.writeInt(routeCount);
-            for(int i=0;i<routeCount*3;i++){float v=in.readFloat();if(!Float.isFinite(v))throw new IOException("Invalid route");out.writeFloat(v);}
+            if(nextIndex!=null)nextIndex.route=new java.util.ArrayList<>();
+            for(int i=0;i<routeCount;i++){
+                float[] p=new float[3];
+                for(int j=0;j<3;j++){float v=in.readFloat();if(!Float.isFinite(v))throw new IOException("Invalid route");out.writeFloat(v);p[j]=v;}
+                if(nextIndex!=null)nextIndex.route.add(p);
+            }
             int views=in.readInt();
             if(!validStoredCount(views,0,raw.size,28)||fresh.viewpoints.size()>Integer.MAX_VALUE-views)throw new IOException("Invalid views");
-            out.writeInt(views+fresh.viewpoints.size());
-            for(long i=0;i<(long)views*7;i++){float v=in.readFloat();if(!Float.isFinite(v))throw new IOException("Invalid viewpoint");out.writeFloat(v);}
-            for(float[] p:fresh.viewpoints){
-                if(p.length!=7)throw new IOException("Invalid viewpoint");
+            int totalViews=views+fresh.viewpoints.size();
+            out.writeInt(totalViews);
+            offset+=8L+Math.max(0,routeCount)*12L;
+            if(nextIndex!=null){
+                try{requireWorkingMemory((long)totalViews*128);}
+                catch(MapResourceException unavailable){nextIndex=null;}
+            }
+            float[] pose=new float[7];
+            for(int i=0;i<views;i++){
+                for(int j=0;j<7;j++){float v=in.readFloat();if(!Float.isFinite(v))throw new IOException("Invalid viewpoint");out.writeFloat(v);pose[j]=v;}
+                if(nextIndex!=null)nextIndex.views.computeIfAbsent(LocalReferenceSelection.cell(new Point3(pose[0],pose[1],pose[2]),4),k->new java.util.ArrayList<>()).add(offset+28L*i);
+            }
+            for(int i=0;i<fresh.viewpoints.size();i++){
+                float[] p=fresh.viewpoints.get(i);
+                if(p==null||p.length!=7)throw new IOException("Invalid viewpoint");
                 for(float v:p){if(!Float.isFinite(v))throw new IOException("Invalid viewpoint");out.writeFloat(v);}
+                if(nextIndex!=null)nextIndex.views.computeIfAbsent(LocalReferenceSelection.cell(new Point3(p[0],p[1],p[2]),4),k->new java.util.ArrayList<>()).add(offset+28L*(views+i));
             }
             int seed=in.readInt();if(seed<12||seed>delta.total)throw new IOException("Invalid seed");
             out.writeInt(seed);
+            if(nextIndex!=null){
+                nextIndex.seed=seed;
+                nextIndex.supportOffset=offset+28L*totalViews+4;
+                nextIndex.levelOffset=nextIndex.supportOffset+total;
+                nextIndex.riskOffset=nextIndex.levelOffset+4L*total;
+            }
             for(int i=0;i<delta.total;i++){
                 int support=in.readUnsignedByte();
                 out.writeByte(delta.confirmed.contains(i)?Math.min(255,support+1):support);
@@ -248,7 +285,22 @@ final class LocalReferenceStore {
             if(in.readLong()!=expected||in.read()!=-1)throw new IOException("Referenzdatei beschädigt");
             // Publish only after validating the entire old generation.
             out.writeLong(newCrc.getValue());out.flush();
-            copy(file,previous);stream.commit(file);REVISION.incrementAndGet();spatialIndex=null;
+            copy(file,previous);stream.commit(file);
+            long committedRevision=REVISION.incrementAndGet();spatialIndex=null;
+            if(nextIndex!=null&&nextIndex.revision==committedRevision){
+                try{
+                    LocalReferenceChunks.RandomReader reader=chunks.openRandom(file);
+                    long expectedBytes=nextIndex.riskOffset+16L*total+8;
+                    if(reader!=null&&reader.size==expectedBytes){
+                        nextIndex.reader=reader;
+                        spatialIndex=nextIndex;
+                    }
+                }catch(IOException unavailable){
+                    // The save has already committed. A later read can rebuild
+                    // the optional index; do not report the save as failed.
+                    android.util.Log.w("OpenCVStore","Index rebuild deferred",unavailable);
+                }
+            }
         }
         try{chunks.prune(file,previous);}
         catch(IOException cleanup){android.util.Log.w("OpenCVStore","Reference cleanup deferred",cleanup);}
@@ -520,7 +572,7 @@ final class LocalReferenceStore {
     private static final class SpatialIndex {
         final long revision;
         final int total;
-        final LocalReferenceChunks.RandomReader reader;
+        LocalReferenceChunks.RandomReader reader;
         final java.util.Map<String,java.util.List<IndexedPage>> pages=new java.util.HashMap<>();
         final java.util.Map<String,java.util.List<Long>> views=new java.util.HashMap<>();
         java.util.List<float[]> route;
