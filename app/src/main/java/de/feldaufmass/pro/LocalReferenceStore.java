@@ -387,9 +387,9 @@ final class LocalReferenceStore {
             this.index=index;this.point=point;this.descriptor=descriptor;this.distance=distance;
         }
     }
-    // Retain the two nearest reference descriptors per camera feature across
-    // ALL blocks. The subsequent mutual ratio test then sees the same global
-    // competitors, rather than accepting a locally plausible repeated pattern.
+    // Rank the two nearest reference descriptors per camera feature across
+    // ALL blocks. Keep their exact distances, even when only the best row
+    // needs to be materialized for subsequent mutual and geometric checks.
     static final class GlobalRank {
         final int[] first,second,firstDistance,secondDistance;
         GlobalRank(int count){
@@ -402,11 +402,12 @@ final class LocalReferenceStore {
             int[] reverse=new int[first.length];
             java.util.Arrays.fill(reverse,-1);
             for(int i=0;i<first.length;i++){
-                if(first[i]>=0&&second[i]>=0&&4*firstDistance[i]<3*secondDistance[i])
+                if(unambiguous(i))
                     reverse[i]=local.getOrDefault(first[i],-1);
             }
             return reverse;
         }
+        boolean unambiguous(int i){return first[i]>=0&&second[i]>=0&&4*firstDistance[i]<3*secondDistance[i];}
         void offer(int query,int index,int distance){
             if(index==first[query]||index==second[query])return;
             if(distance<firstDistance[query]||(distance==firstDistance[query]&&index<first[query])){
@@ -435,7 +436,7 @@ final class LocalReferenceStore {
             if(pending.isEmpty())return;
             block.create(pending.size(),32,CvType.CV_8UC1);
             for(int i=0;i<pending.size();i++)System.arraycopy(pending.get(i).descriptor,0,packed,i*32,32);
-            block.put(0,0,packed);
+            block.put(0,0,pending.size()==BLOCK_ROWS?packed:java.util.Arrays.copyOf(packed,pending.size()*32));
             java.util.List<MatOfDMatch> pairs=new java.util.ArrayList<>();
             try{
                 matcher.knnMatch(query,block,pairs,Math.min(2,pending.size()));
@@ -446,7 +447,6 @@ final class LocalReferenceStore {
                 java.util.Set<Integer> keep=new java.util.HashSet<>();
                 for(int i=0;i<rank.first.length;i++){
                     if(rank.first[i]>=0)keep.add(rank.first[i]);
-                    if(rank.second[i]>=0)keep.add(rank.second[i]);
                 }
                 retained.keySet().retainAll(keep);
                 for(SpatialRow row:pending)if(keep.contains(row.index))retained.put(row.index,row);
@@ -455,7 +455,13 @@ final class LocalReferenceStore {
                 pending.clear();
             }
         }
-        java.util.List<SpatialRow> finish(){flush();return new java.util.ArrayList<>(retained.values());}
+        java.util.List<SpatialRow> finish(){
+            flush();
+            java.util.Set<Integer> accepted=new java.util.HashSet<>();
+            for(int i=0;i<rank.first.length;i++)if(rank.unambiguous(i))accepted.add(rank.first[i]);
+            retained.keySet().retainAll(accepted);
+            return new java.util.ArrayList<>(retained.values());
+        }
         int[] reverse(java.util.List<SpatialRow> rows){
             java.util.Map<Integer,Integer> local=new java.util.HashMap<>();
             for(int i=0;i<rows.size();i++)local.put(rows.get(i).index,i);
