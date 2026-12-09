@@ -212,6 +212,14 @@ final class LocalReferenceChunks {
         byte[] read(long offset,int length) throws IOException {
             if(offset<0||length<0||offset>size-length)throw new EOFException("Invalid reference offset");
             byte[] result=new byte[length];
+            readInto(offset,result,0,length);
+            return result;
+        }
+        // Reuse a caller-owned buffer for small indexed metadata reads.
+        // Every crossed block is still SHA-verified by readBlock.
+        void readInto(long offset,byte[] result,int destination,int length) throws IOException {
+            if(offset<0||length<0||offset>size-length)throw new EOFException("Invalid reference offset");
+            if(destination<0||destination>result.length-length)throw new IndexOutOfBoundsException();
             int written=0;
             while(written<length){
                 int index=Arrays.binarySearch(starts,offset);
@@ -220,10 +228,9 @@ final class LocalReferenceChunks {
                 if(cached!=index){bytes=readBlock(entries.get(index));cached=index;}
                 int within=(int)(offset-starts[index]);
                 int count=Math.min(length-written,bytes.length-within);
-                System.arraycopy(bytes,within,result,written,count);
+                System.arraycopy(bytes,within,result,destination+written,count);
                 offset+=count;written+=count;
             }
-            return result;
         }
         DataInputStream at(long offset,int length) throws IOException {
             return new DataInputStream(new ByteArrayInputStream(read(offset,length)));
