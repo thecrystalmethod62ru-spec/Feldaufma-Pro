@@ -6,7 +6,7 @@ import java.io.*;
 import org.opencv.core.*;
 
 final class LocalReferenceStore {
-    private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAGIC_ROUTE=0x4C524633, MAGIC_VIEWS=0x4C524634, MAGIC_SCORES=0x4C524635, MAGIC_ZONES=0x4C524636, MAGIC_LONG_ROUTE=0x4C524637, MAGIC_PAGES=0x4C524638, MAGIC_EXTENDED=0x4C524639, LEGACY_MAX=20000;
+    private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAGIC_ROUTE=0x4C524633, MAGIC_VIEWS=0x4C524634, MAGIC_SCORES=0x4C524635, MAGIC_ZONES=0x4C524636, MAGIC_LONG_ROUTE=0x4C524637, MAGIC_PAGES=0x4C524638, MAGIC_EXTENDED=0x4C524639, MAGIC_RISK=0x4C52463A, LEGACY_MAX=20000;
     private final AtomicFile file, previous;
     private final LocalReferenceChunks chunks;
     // Shared across store instances, including the project deletion path.
@@ -68,7 +68,7 @@ final class LocalReferenceStore {
         try(LocalReferenceChunks.Writer stream=chunks.writer()) {
             java.util.zip.CRC32 crc=new java.util.zip.CRC32();
             DataOutputStream out=new DataOutputStream(new java.util.zip.CheckedOutputStream(new BufferedOutputStream(stream),crc));
-            out.writeInt(MAGIC_EXTENDED);out.writeInt(n);
+            out.writeInt(MAGIC_RISK);out.writeInt(n);
             byte[] row=new byte[32];
             java.util.List<java.util.List<Integer>> pages=LocalReferenceSelection.spatialPages(map.points);
             out.writeInt(pages.size());
@@ -101,6 +101,11 @@ final class LocalReferenceStore {
             out.writeInt(map.seedCount==0?n:map.seedCount);
             for(int i=0;i<n;i++)out.writeByte(map.support(i));
             for(int i=0;i<n;i++)out.writeInt(map.anchorLevel(i));
+            out.flush();
+            for(int i=0;i<n;i++){
+                LocalReferenceChainRisk risk=map.chainRisk(i);
+                out.writeDouble(risk.metres);out.writeDouble(risk.radians);
+            }
             long checksum=crc.getValue();
             out.writeLong(checksum);
             out.flush();stream.commit(file);REVISION.incrementAndGet();
@@ -150,7 +155,7 @@ final class LocalReferenceStore {
             DataInputStream in=new DataInputStream(new java.util.zip.CheckedInputStream(new BufferedInputStream(raw),crc))){
             long fileBytes=raw.size;
             int version=in.readInt();
-            if(version<MAGIC||version>MAGIC_EXTENDED)throw new IOException("Unknown map version");
+            if(version<MAGIC||version>MAGIC_RISK)throw new IOException("Unknown map version");
             int n=in.readInt();
             if(!validStoredCount(n,12,fileBytes,56)||(version<MAGIC_EXTENDED&&n>LEGACY_MAX))
                 throw new IOException("Invalid map size");
@@ -225,6 +230,9 @@ final class LocalReferenceStore {
                         throw new IOException("Ungültige Zonenverknüpfung");
                     map.anchorLevels.add(level);
                 }
+            }
+            if(version>=MAGIC_RISK){
+                for(int i=0;i<n;i++)map.chainRisks.add(readRisk(in));
             }
             if(version>=MAGIC_CRC){
                 long expected=crc.getValue();
@@ -369,7 +377,7 @@ final class LocalReferenceStore {
             DataInputStream in=new DataInputStream(new java.util.zip.CheckedInputStream(new BufferedInputStream(raw),crc))){
             long bytes=raw.size;
             int version=in.readInt();
-            if(version<MAGIC||version>MAGIC_EXTENDED)throw new IOException("Unknown map version");
+            if(version<MAGIC||version>MAGIC_RISK)throw new IOException("Unknown map version");
             if(version<MAGIC_PAGES){
                 try(LocalReferenceLandmarks old=read(source,null)){
                     if(global!=null){
@@ -393,7 +401,7 @@ final class LocalReferenceStore {
                         Mat row=old.descriptors.row(j);
                         try{selected.descriptors.push_back(row);}finally{row.release();}
                         selected.points.add(old.points.get(j));
-                        selected.support.add(old.support(j));selected.anchorLevels.add(old.anchorLevel(j));
+                        selected.support.add(old.support(j));selected.anchorLevels.add(old.anchorLevel(j));selected.chainRisks.add(old.chainRisk(j));
                     }
                     for(float[] p:old.viewpoints)
                         if(selected.viewpoints.size()<1024&&distanceSquared(new Point3(p[0],p[1],p[2]),center)<=radius*radius)
@@ -466,6 +474,13 @@ final class LocalReferenceStore {
                     throw new IOException("Ungültige Zonenverknüpfung");
                 if(cursor<rows.size()&&rows.get(cursor).index==i){selected.anchorLevels.add(level);cursor++;}
             }
+            if(version>=MAGIC_RISK){
+                cursor=0;
+                for(int i=0;i<n;i++){
+                    LocalReferenceChainRisk risk=readRisk(in);
+                    if(cursor<rows.size()&&rows.get(cursor).index==i){selected.chainRisks.add(risk);cursor++;}
+                }
+            }
             long expected=crc.getValue();
             if(in.readLong()!=expected||in.read()!=-1)throw new IOException("Referenzdatei beschädigt");
             if(!rows.isEmpty())selected.descriptors.create(rows.size(),32,CvType.CV_8UC1);
@@ -476,6 +491,12 @@ final class LocalReferenceStore {
             }
             ok=true;return new SpatialSnapshot(selected,n);
         }finally{if(!ok)selected.close();}
+    }
+
+    private static LocalReferenceChainRisk readRisk(DataInputStream in) throws IOException {
+        double metres=in.readDouble(),radians=in.readDouble();
+        if(!LocalReferenceChainRisk.valid(metres,radians))throw new IOException("Ungültiges Kettenrisiko");
+        return new LocalReferenceChainRisk(metres,radians);
     }
 
     private static Point3 readPoint(DataInputStream in) throws IOException {
