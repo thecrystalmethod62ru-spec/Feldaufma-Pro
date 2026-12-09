@@ -1,0 +1,55 @@
+package de.feldaufmass.pro;
+
+/** Rolling reticle filter, independent of ARCore and rendering. Metres, nanoseconds. */
+final class ArAimFilter {
+    static final double SPREAD_M=.035;
+    private static final long WINDOW_NS=350_000_000L,MIN_SPAN_NS=150_000_000L;
+    private static final int CAPACITY=32;
+    private final java.util.ArrayDeque<Sample> samples=new java.util.ArrayDeque<>();
+    private final double[] xs=new double[CAPACITY],ys=new double[CAPACITY],zs=new double[CAPACITY];
+    private boolean computed;
+    private ArMeasure.Point cached;
+    private static final class Sample {
+        final long time; final ArMeasure.Point point;
+        Sample(long time,ArMeasure.Point point){this.time=time;this.point=point;}
+    }
+    void clear(){samples.clear();computed=false;cached=null;}
+    boolean isEmpty(){return samples.isEmpty();}
+    boolean ready(){return samples.size()>=4&&samples.getLast().time-samples.getFirst().time>=MIN_SPAN_NS;}
+    void add(long now,ArMeasure.Point point){
+        if(now<=0||point==null){clear();return;}
+        if(!samples.isEmpty()){
+            long previous=samples.getLast().time;
+            if(now==previous)return;
+            if(now<previous||now-previous>WINDOW_NS)clear();
+        }
+        samples.addLast(new Sample(now,point));
+        while(now-samples.getFirst().time>WINDOW_NS)samples.removeFirst();
+        while(samples.size()>CAPACITY)samples.removeFirst();
+        computed=false;cached=null;
+    }
+    ArMeasure.Point stable(){
+        if(!ready())return null;
+        if(computed)return cached;
+        computed=true;
+        int n=samples.size(),i=0;
+        for(Sample s:samples){xs[i]=s.point.x;ys[i]=s.point.y;zs[i]=s.point.z;i++;}
+        java.util.Arrays.sort(xs,0,n);java.util.Arrays.sort(ys,0,n);java.util.Arrays.sort(zs,0,n);
+        double x=(xs[(n-1)/2]+xs[n/2])/2,y=(ys[(n-1)/2]+ys[n/2])/2,z=(zs[(n-1)/2]+zs[n/2])/2;
+        double sx=0,sy=0,sz=0;int accepted=0;
+        for(Sample s:samples){
+            if(!within(s.point,x,y,z))continue;
+            sx+=s.point.x;sy+=s.point.y;sz+=s.point.z;accepted++;
+        }
+        if(accepted<4||accepted*5<n*4||!within(samples.getLast().point,x,y,z))return null;
+        cached=new ArMeasure.Point(sx/accepted,sy/accepted,sz/accepted);
+        return cached;
+    }
+    static boolean matches(ArMeasure.Point p,ArMeasure.Point target){
+        return p!=null&&target!=null&&within(p,target.x,target.y,target.z);
+    }
+    private static boolean within(ArMeasure.Point p,double x,double y,double z){
+        double dx=p.x-x,dy=p.y-y,dz=p.z-z;
+        return dx*dx+dy*dy+dz*dz<=SPREAD_M*SPREAD_M;
+    }
+}
