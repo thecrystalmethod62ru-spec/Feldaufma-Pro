@@ -1488,8 +1488,8 @@ public final class ArMeasureActivity extends Activity {
             ()->{if(!draftBlocked){showExistingUtilities=!showExistingUtilities;markerOverlay.invalidate();}else Toast.makeText(this,"Zuerst Referenzpunkte registrieren.",Toast.LENGTH_SHORT).show();},()->showInventoryArchive(),()->chooseStakeTarget(),()->showCoverHistory());
     }
     private void showArMore(){
-        arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Fortsetzen","Kontrollmaß","Toleranz","Cloud-Scan erneut starten","Cloud-Diagnose",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","Schließen"},
-            ()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->surface.queueEvent(()->{if(!cloudSavePending&&!cloudProbePending){controller.cancelCloudHost();insufficientScanSince=0;nextCloudHostAttempt=0;nextScanQualityUpdate=0;liveScanQuality="";}}),()->cloudProbeMenu(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->requestArExit());
+        arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Fortsetzen","Kontrollmaß","Toleranz","OpenCV-Referenz aufnehmen / speichern","Cloud-Diagnose",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","Schließen"},
+            ()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->toggleVisualCapture(),()->cloudProbeMenu(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->requestArExit());
     }
     private void newArDraft(){
         new android.app.AlertDialog.Builder(this).setTitle("Neues AR-Aufmaß?").setMessage("Der gespeicherte AR-Entwurf wird gelöscht. Die Projektzeichnung bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Neu",(d,w)->{if(draftStore.clear()){draftBlocked=false;lastSavedDraft="";reset=true;}else Toast.makeText(this,"Entwurf konnte nicht gelöscht werden.",Toast.LENGTH_LONG).show();}).show();
@@ -3977,6 +3977,44 @@ public final class ArMeasureActivity extends Activity {
         }
         startSession();
     }
+    private boolean visualCapture;
+    private long nextVisualCapture;
+    private void toggleVisualCapture(){
+        if(!active)return;
+        surface.queueEvent(()->{
+            if(draftBlocked||!controller.measurement().hasObservations()||controller.measurement().isInterrupted()){
+                cloudStatus="Zuerst AR-Aufmaß ausrichten";return;
+            }
+            try{
+                if(visualRecovery==null){
+                    if(!org.opencv.android.OpenCVLoader.initLocal())throw new IllegalStateException("OpenCV");
+                    visualRecovery=new LocalReferenceRecovery(this,sessionProject);
+                }
+                if(visualCapture){
+                    visualRecovery.finishCapture();visualCapture=false;
+                    cloudStatus="OpenCV · Referenz gespeichert";
+                }else{
+                    visualRecovery.cancelCapture();visualCapture=true;nextVisualCapture=0;
+                    cloudStatus="OpenCV · Umgebung aus mehreren Blickwinkeln scannen";
+                }
+            }catch(Exception|LinkageError e){cloudStatus="OpenCV · "+e.getMessage();}
+        });
+    }
+    private void updateVisualCapture(Frame frame,long now){
+        if(!visualCapture||visualRecovery==null)return;
+        if(draftBlocked||controller.measurement().isInterrupted()){
+            visualRecovery.cancelCapture();visualCapture=false;return;
+        }
+        if(now<nextVisualCapture)return;
+        nextVisualCapture=now+500;
+        Pose transform=controller.liveToWorkspacePose();
+        if(transform==null)return;
+        try{
+            visualRecovery.collect(frame,transform);
+            cloudStatus="OpenCV · "+visualRecovery.views()+" Blickwinkel · "+visualRecovery.landmarks()+" Merkmale · "+visualRecovery.captureDiagnostic();
+        }catch(com.google.ar.core.exceptions.NotYetAvailableException ignored){}
+        catch(Exception e){cloudStatus="OpenCV · Aufnahme nicht verfügbar";}
+    }
     private LocalReferenceRecovery visualRecovery;
     private final LocalReferenceStability visualStability=new LocalReferenceStability();
     private long nextVisualAttempt;
@@ -4291,6 +4329,7 @@ public final class ArMeasureActivity extends Activity {
                 if(!cloudProbePending&&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
                     if(cloudEnabled())tryCloudRestore();
                     else if(draftBlocked)tryVisualRestore(frame,recoveryNow);
+                    updateVisualCapture(frame,recoveryNow);
                     maybeHostCloud();
                 }
                 background.draw(frame);
