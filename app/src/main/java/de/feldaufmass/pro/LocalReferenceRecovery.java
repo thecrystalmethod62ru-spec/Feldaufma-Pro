@@ -77,6 +77,27 @@ final class LocalReferenceRecovery implements AutoCloseable {
             cameraPosition=p;cameraToProjectRotation=r;inliers=n;this.matches=matches;rmsPixels=rms;
         }
     }
+    // Convert the OpenCV camera estimate into a rigid project-to-live transform.
+    static com.google.ar.core.Pose projectToLive(com.google.ar.core.Pose camera, Estimate estimate){
+        if(camera==null||estimate==null)return null;
+        double[] r=estimate.cameraToProjectRotation,p=estimate.cameraPosition;
+        if(r.length!=9||p.length!=3)return null;
+        for(double v:r)if(!Double.isFinite(v))return null;
+        for(double v:p)if(!Double.isFinite(v))return null;
+        // Quaternion of the camera-to-project rotation (row-major).
+        double x,y,z,w,scale,trace=r[0]+r[4]+r[8];
+        if(trace>0){scale=2*Math.sqrt(trace+1);w=scale/4;x=(r[7]-r[5])/scale;y=(r[2]-r[6])/scale;z=(r[3]-r[1])/scale;}
+        else if(r[0]>r[4]&&r[0]>r[8]){scale=2*Math.sqrt(1+r[0]-r[4]-r[8]);w=(r[7]-r[5])/scale;x=scale/4;y=(r[1]+r[3])/scale;z=(r[2]+r[6])/scale;}
+        else if(r[4]>r[8]){scale=2*Math.sqrt(1+r[4]-r[0]-r[8]);w=(r[2]-r[6])/scale;x=(r[1]+r[3])/scale;y=scale/4;z=(r[5]+r[7])/scale;}
+        else{scale=2*Math.sqrt(1+r[8]-r[0]-r[4]);w=(r[3]-r[1])/scale;x=(r[2]+r[6])/scale;y=(r[5]+r[7])/scale;z=scale/4;}
+        double norm=Math.sqrt(x*x+y*y+z*z+w*w);
+        if(!Double.isFinite(norm)||norm<1e-8)return null;
+        float[] position={(float)p[0],(float)p[1],(float)p[2]};
+        for(float v:position)if(!Float.isFinite(v))return null;
+        com.google.ar.core.Pose cameraInProject=new com.google.ar.core.Pose(position,
+            new float[]{(float)(x/norm),(float)(y/norm),(float)(z/norm),(float)(w/norm)});
+        return camera.compose(cameraInProject.inverse());
+    }
     Estimate recover(Frame frame) throws Exception {
         if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)return null;
         try(LocalReferenceLandmarks map=store.load();
