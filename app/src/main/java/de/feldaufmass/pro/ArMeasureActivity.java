@@ -1334,6 +1334,9 @@ public final class ArMeasureActivity extends Activity {
             Pose candidate=e==null?null:LocalReferenceRecovery.projectToWorld(result.camera,e);
             Pose verified=visualStability.accept(result.timestamp,candidate,e==null?0:e.inliers,e==null?0:e.matches,points);
             cloudStatus="OpenCV · Position prüfen ("+visualStability.count()+")";
+            if(result.mapRevision!=LocalReferenceStore.currentRevision()){
+                visualStability.reset();return;
+            }
             if(verified!=null&&controller.applyLocalReferenceWorkspace(savedForRegistration,verified)){
                 restoreTrenchSections(controller.measurement());
                 restoreRouteDimensions(controller.measurement());
