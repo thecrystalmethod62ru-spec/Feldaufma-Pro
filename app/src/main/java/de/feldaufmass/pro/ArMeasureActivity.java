@@ -2566,10 +2566,15 @@ public final class ArMeasureActivity extends Activity {
             ArMeasure m=controller.measurement();
             if(draftBlocked||m.isInterrupted()||index<0||index+1>=m.points().size()||!m.points().get(index).id.equals(startId)||!m.points().get(index+1).id.equals(endId))return;
             java.util.List<ArMeasure.UtilityLine> lines=new java.util.ArrayList<>();
-            for(ArMeasure.UtilityLine line:m.utilities())if(line.vertices.size()>=2)lines.add(line);
+            if(index>=segmentWidths.size())return;
+            ArMeasure.Point start=m.points().get(index),end=m.points().get(index+1);
+            for(ArMeasure.UtilityLine line:m.utilities()){
+                if(line.vertices.size()>=2&&ArUtilitySection.project(start,end,line,segmentWidths.get(index),utilityDiameterMetres(line),m.scale())!=null)
+                    lines.add(line);
+            }
             runOnUiThread(()->{
                 if(!active||isFinishing()||draftBlocked)return;
-                if(lines.isEmpty()){Toast.makeText(this,"Keine gemessenen Leitungen.",Toast.LENGTH_SHORT).show();return;}
+                if(lines.isEmpty()){Toast.makeText(this,"Keine gemessenen Leitungen in diesem Abschnitt.",Toast.LENGTH_SHORT).show();return;}
                 String[] labels=new String[lines.size()];
                 for(int i=0;i<labels.length;i++)labels[i]=lines.get(i).name+" · "+(i+1);
                 new android.app.AlertDialog.Builder(this).setTitle("Leitung auswählen").setItems(labels,(d,k)->{
