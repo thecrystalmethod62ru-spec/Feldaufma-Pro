@@ -292,7 +292,10 @@ final class ArSessionController implements AutoCloseable {
     private long previousCameraTime,lastFreshCameraArrival;
     private static final long MAX_CAMERA_STALE_NS=250_000_000L;
     private boolean cameraMoving=true;
-    boolean cameraMoving(){return cameraMoving;}
+    boolean cameraMoving(){
+        return cameraMoving||lastFreshCameraArrival==0
+                ||android.os.SystemClock.elapsedRealtimeNanos()-lastFreshCameraArrival>=MAX_CAMERA_STALE_NS;
+    }
     private void resetMotion(){previousCameraPose=null;previousCameraTime=0;lastFreshCameraArrival=0;cameraMoving=true;}
     private void updateCameraMotion(Frame frame){
         if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING){resetMotion();return;}
@@ -334,7 +337,7 @@ final class ArSessionController implements AutoCloseable {
         return ArAimFilter.matches(p,stable);
     }
     private ArMeasure.Point stableAim(){
-        return cameraMoving||eisAimMismatch()?null:aimSamples.stable();
+        return cameraMoving()||eisAimMismatch()?null:aimSamples.stable();
     }
     boolean aimStable(){return stableAim()!=null;}
     // Advisory state only. It never substitutes for the existing spatial
@@ -342,7 +345,7 @@ final class ArSessionController implements AutoCloseable {
     enum AimState { MOVING, NO_SURFACE, COLLECTING, INCONSISTENT, STABLE }
     AimState aimState(boolean stable){
         if(stable)return AimState.STABLE;
-        if(cameraMoving)return AimState.MOVING;
+        if(cameraMoving())return AimState.MOVING;
         if(aimSamples.isEmpty())return AimState.NO_SURFACE;
         if(!aimSamples.ready())
             return AimState.COLLECTING;
@@ -351,7 +354,7 @@ final class ArSessionController implements AutoCloseable {
 
     /** Capture control observations without mutating saved project geometry. */
     ArMeasure.Point observe(Frame frame,float x,float y) {
-        if(cameraMoving)return null;
+        if(cameraMoving())return null;
         return observe(frame,x,y,true);
     }
     ArMeasure.Point previewHit(Frame frame,float x,float y){return observe(frame,x,y,false);}
@@ -413,7 +416,7 @@ final class ArSessionController implements AutoCloseable {
         if(measure.isInterrupted())return null;
         ArMeasure.Point stable=stableAim();
         if(stable==null)return null;
-        if(cameraMoving||!spatialReady())return null;
+        if(cameraMoving()||!spatialReady())return null;
         // Area corners use the existing workspace frame, not additional route control anchors.
         ArMeasure.Point observed=observe(frame,x,y,true,false,stable);
         if(observed==null||!matchesAim(referenceProjectPoint(observed),stable))return null;
@@ -423,7 +426,7 @@ final class ArSessionController implements AutoCloseable {
     // Apply the same reticle stability check to utility and fitting measurements.
     // Validate before creating a control anchor, and never store a single noisy hit.
     ArMeasure.Point stableUtilityPoint(Frame frame,float x,float y){
-        if(cameraMoving||!spatialReady())return null;
+        if(cameraMoving()||!spatialReady())return null;
         ArMeasure.Point stable=stableAim();
         if(stable==null)return null;
         ArMeasure.Point confirmed=observe(frame,x,y,true,true,stable);
