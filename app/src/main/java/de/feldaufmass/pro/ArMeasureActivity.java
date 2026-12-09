@@ -1584,6 +1584,7 @@ public final class ArMeasureActivity extends Activity {
             geometry.addAll(savedForRegistration.helpers());
             geometry.addAll(savedForRegistration.areaCorners);
             for(ArMeasure.UtilityLine line:savedForRegistration.utilities())geometry.addAll(line.vertices);
+            for(ArMeasure.UtilityFitting fitting:savedForRegistration.fittings())geometry.add(fitting.position);
             java.util.ArrayList<float[]> points=new java.util.ArrayList<>();
             ArRegistration correction=controller.routeCorrection();
             for(ArMeasure.Point p:geometry){
