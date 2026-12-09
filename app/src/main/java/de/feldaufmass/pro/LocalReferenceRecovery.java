@@ -56,6 +56,18 @@ final class LocalReferenceRecovery implements AutoCloseable {
         if(!store.exists())return "unzureichend";
         try(LocalReferenceLandmarks map=store.load()){return referenceQuality(map.points);}
     }
+    // Read count and quality from the same persisted snapshot.
+    static final class ReferenceStats {
+        final int landmarks;
+        final String quality;
+        ReferenceStats(int landmarks,String quality){this.landmarks=landmarks;this.quality=quality;}
+    }
+    ReferenceStats savedReferenceStats() throws Exception {
+        if(!store.exists())return new ReferenceStats(0,"unzureichend");
+        try(LocalReferenceLandmarks map=store.load()){
+            return new ReferenceStats(map.points.size(),referenceQuality(map.points));
+        }
+    }
     int savedLandmarks() throws Exception {
         if(!store.exists())return 0;
         try(LocalReferenceLandmarks map=store.load()){return map.points.size();}
