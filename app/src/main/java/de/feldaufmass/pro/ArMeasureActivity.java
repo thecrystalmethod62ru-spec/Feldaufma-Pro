@@ -4878,6 +4878,17 @@ public final class ArMeasureActivity extends Activity {
                 String signature=displayMessage+"|"+mode+"|"+totalText+"|"+lastText+"|"+captureHint+"|"+dimensionText+"|"+pointCount;
                 if(!signature.equals(previous)){previous=signature;runOnUiThread(()->{
                     updateArText(status,displayMessage);
+                    int referenceIndex=displayMessage.indexOf("Referenzqualität:");
+                    if(referenceIndex>=0){
+                        int end=displayMessage.indexOf(" | ",referenceIndex);
+                        if(end<0)end=displayMessage.length();
+                        String qualityText=displayMessage.substring(referenceIndex,end);
+                        int lampColor=qualityText.contains("unzureichend")?0xffff5252:qualityText.contains("ausreichend")?0xffffd740:0xff69f08b;
+                        android.text.SpannableString lamp=new android.text.SpannableString(displayMessage.substring(0,referenceIndex)+"● "+displayMessage.substring(referenceIndex));
+                        lamp.setSpan(new android.text.style.ForegroundColorSpan(lampColor),referenceIndex,referenceIndex+1,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        lamp.setSpan(new android.text.style.RelativeSizeSpan(1.25f),referenceIndex,referenceIndex+1,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        status.setText(lamp);
+                    }
                     int scanIndex=displayMessage.indexOf("Scanqualität:");
                     if(scanIndex>=0){
                         int end=displayMessage.indexOf(" | ",scanIndex);
