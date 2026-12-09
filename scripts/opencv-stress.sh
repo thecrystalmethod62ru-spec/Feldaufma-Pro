@@ -10,7 +10,7 @@ mkdir -p stress-results
 adb logcat -c
 result=0
 gradle :app:connectedDebugAndroidTest --no-configuration-cache \
-  -Pandroid.testInstrumentationRunnerArguments.class=de.feldaufmass.pro.LocalReferenceStressTest,de.feldaufmass.pro.LocalReferenceChunksTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=de.feldaufmass.pro.LocalReferenceStressTest,de.feldaufmass.pro.LocalReferenceChunksTest,de.feldaufmass.pro.LocalReferenceMemoryTest \
   -Pandroid.testInstrumentationRunnerArguments.landmarks="$rows" \
   --stacktrace >stress-results/gradle.log 2>&1 || result=$?
 adb logcat -d -s OpenCVStress:I >stress-results/performance.log || true
