@@ -421,6 +421,31 @@ final class ArSessionController implements AutoCloseable {
         Pose correction=workspaceCorrection();
         return correction==null?saved:transformPoint(correction,saved);
     }
+    // A single display transform for the entire rendered frame. The raw
+    // workspace correction continues to serve all measurement operations.
+    private final ArRenderStabilizer renderStabilizer=new ArRenderStabilizer();
+    private Pose renderCorrection;
+    private Anchor renderAnchor;
+    private ArRegistration renderRouteCorrection;
+    void beginRenderFrame(long timestamp,boolean stabilize){
+        Pose raw=workspaceCorrection();
+        ArRegistration route=routeCorrection;
+        if(renderAnchor!=workspaceAnchor||renderRouteCorrection!=route){
+            renderStabilizer.reset();
+            renderAnchor=workspaceAnchor;
+            renderRouteCorrection=route;
+        }
+        if(raw==null){renderStabilizer.reset();renderCorrection=null;return;}
+        float[] translation=renderStabilizer.update(timestamp,raw.getTranslation(),stabilize&&spatialReady());
+        renderCorrection=new Pose(translation,raw.getRotationQuaternion());
+    }
+    ArMeasure.Point renderReferencePoint(ArMeasure.Point saved){
+        return renderCorrection==null?saved:transformPoint(renderCorrection,saved);
+    }
+    ArMeasure.Point renderPoint(ArMeasure.Point saved){
+        ArRegistration correction=renderRouteCorrection;
+        return renderReferencePoint(correction==null?saved:correction.map(saved));
+    }
     private volatile ArRegistration routeCorrection;
     void setRouteCorrection(ArRegistration correction){routeCorrection=correction;}
     ArRegistration routeCorrection(){return routeCorrection;}
