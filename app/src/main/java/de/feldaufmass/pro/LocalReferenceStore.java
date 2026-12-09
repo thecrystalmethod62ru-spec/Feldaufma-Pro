@@ -501,6 +501,16 @@ final class LocalReferenceStore {
         final int count;
         IndexedPage(long offset,int count){this.offset=offset;this.count=count;}
     }
+    // Optional bounded accelerator only. Larger maps still use the exact streaming matcher.
+    private static final long GLOBAL_CACHE_BYTES=12L*1024*1024;
+    private static final class GlobalDescriptorCache {
+        final byte[] descriptors;
+        final long[] offsets;
+        GlobalDescriptorCache(int rows){descriptors=new byte[rows*32];offsets=new long[rows];}
+        void put(int id,long offset,byte[] descriptor){
+            System.arraycopy(descriptor,0,descriptors,id*32,32);offsets[id]=offset;
+        }
+    }
     private static final class SpatialIndex {
         final long revision;
         final int total;
@@ -510,6 +520,7 @@ final class LocalReferenceStore {
         java.util.List<float[]> route;
         long supportOffset,levelOffset,riskOffset;
         int seed;
+        GlobalDescriptorCache globalCache;
         SpatialIndex(long revision,int total,LocalReferenceChunks.RandomReader reader){
             this.revision=revision;this.total=total;this.reader=reader;
         }
@@ -670,6 +681,41 @@ final class LocalReferenceStore {
             return new SpatialSnapshot(map,index.total,route);
     }
 
+    private SpatialSnapshot cachedGlobal(SpatialIndex index,Mat query,
+            java.util.function.BooleanSupplier cancelled) throws IOException {
+        GlobalDescriptorCache cache=index.globalCache;
+        LocalReferenceLandmarks map=new LocalReferenceLandmarks();
+        boolean ok=false;
+        index.reader.clearCache();
+        try(GlobalCollector global=new GlobalCollector(query)){
+            byte[] descriptor=new byte[32];
+            for(int id=0;id<index.total;id++){
+                if(id%GlobalCollector.BLOCK_ROWS==0)checkSearch(cancelled);
+                System.arraycopy(cache.descriptors,id*32,descriptor,0,32);
+                global.add(id,null,descriptor);
+            }
+            checkSearch(cancelled);
+            java.util.List<SpatialRow> rows=global.finish();
+            // The cache contains only descriptors and physical offsets.
+            // Re-read every winning row from its SHA-verified storage block.
+            for(int i=0;i<rows.size();i++){
+                checkSearch(cancelled);
+                SpatialRow winner=rows.get(i);
+                try(DataInputStream in=index.reader.at(cache.offsets[winner.index],60)){
+                    int id=in.readInt();Point3 point=readPoint(in);
+                    byte[] verified=new byte[32];in.readFully(verified);
+                    if(id!=winner.index||!java.util.Arrays.equals(verified,winner.descriptor))
+                        throw new IOException("Cached descriptor no longer matches reference block");
+                    rows.set(i,new SpatialRow(id,point,verified,0));
+                }
+            }
+            SpatialSnapshot snapshot=materializeIndexed(index,map,rows);
+            snapshot.globalReverse=global.reverse(rows);
+            checkSearch(cancelled);
+            ok=true;return snapshot;
+        }finally{index.reader.clearCache();if(!ok)map.close();}
+    }
+
     private static double distanceSquared(Point3 p,double[] center){
         double x=p.x-center[0],y=p.y-center[1],z=p.z-center[2];
         return x*x+y*y+z*z;
@@ -723,6 +769,15 @@ final class LocalReferenceStore {
         if(query==null||query.empty()||query.cols()!=32||query.type()!=CvType.CV_8UC1||query.rows()>1800)
             throw new IllegalArgumentException("Invalid global camera descriptors");
         checkSearch(cancelled);
+        if(spatialIndex!=null&&spatialIndex.revision!=revision())spatialIndex=null;
+        if(spatialIndex!=null&&spatialIndex.globalCache!=null){
+            try{
+                requireWorkingMemory((long)(2*query.rows()+GlobalCollector.BLOCK_ROWS)*256);
+                return cachedGlobal(spatialIndex,query,cancelled);
+            }catch(SearchCancelled stopped){throw stopped;}
+            catch(MapResourceException resources){spatialIndex.globalCache=null;}
+            catch(IOException invalid){spatialIndex=null;}
+        }
         try{return readNear(file,new double[3],0,0,query,null,null,cancelled);}
         catch(SearchCancelled stopped){throw stopped;}
         catch(MapResourceException resources){throw resources;}
@@ -737,6 +792,9 @@ final class LocalReferenceStore {
     }}
     boolean hasCurrentSpatialIndex(){synchronized(IO_LOCK){
         return spatialIndex!=null&&spatialIndex.revision==revision();
+    }}
+    boolean hasGlobalDescriptorCache(){synchronized(IO_LOCK){
+        return spatialIndex!=null&&spatialIndex.revision==revision()&&spatialIndex.globalCache!=null;
     }}
     SpatialSnapshot loadMetadata() throws IOException {synchronized(IO_LOCK){
         try{return readNear(file,new double[3],0,0);}
@@ -855,6 +913,16 @@ final class LocalReferenceStore {
                     if(random!=null&&random.size==bytes)building=new SpatialIndex(revision(),n,random);
                 }catch(IOException unavailable){building=null;}
             }
+            GlobalDescriptorCache cacheBuilding=null;
+            SpatialIndex cacheIndex=building!=null?building:
+                spatialIndex!=null&&spatialIndex.revision==revision()&&spatialIndex.total==n?spatialIndex:null;
+            if(source==file&&global!=null&&version==MAGIC_RISK&&cacheIndex!=null
+                    &&cacheIndex.globalCache==null&&40L*n<=GLOBAL_CACHE_BYTES){
+                try{
+                    requireWorkingMemory(40L*n+2L*1024*1024);
+                    cacheBuilding=new GlobalDescriptorCache(n);
+                }catch(MapResourceException unavailable){/* exact streaming fallback */}
+            }
             long offset=12;
             java.util.BitSet seen=new java.util.BitSet(n);
             java.util.PriorityQueue<SpatialRow> nearest=new java.util.PriorityQueue<>(
@@ -871,6 +939,7 @@ final class LocalReferenceStore {
                     throw new IOException("Invalid spatial page size");
                 offset+=2L+key.length()+4;
                 if(building!=null)building.pages.computeIfAbsent(key,k->new java.util.ArrayList<>()).add(new IndexedPage(offset,count));
+                long pageStart=offset;
                 offset+=60L*count;
                 boolean relevant=global==null&&limit>0&&pageIntersects(key,center,radius);
                 for(int j=0;j<count;j++){
@@ -880,7 +949,10 @@ final class LocalReferenceStore {
                     Point3 point=readPoint(in);
                     if(!key.equals(LocalReferenceSelection.cell(point,4)))throw new IOException("Invalid spatial page coordinates");
                     in.readFully(descriptor);
-                    if(global!=null){global.add(index,point,descriptor);continue;}
+                    if(global!=null){
+                        if(cacheBuilding!=null)cacheBuilding.put(index,pageStart+60L*j,descriptor);
+                        global.add(index,point,descriptor);continue;
+                    }
                     if(captureCells!=null){
                         if(captureCells.contains(LocalReferenceSelection.cell(point,0.25))){
                             if(captureRows.size()%128==0)requireWorkingMemory(128L*512);
@@ -982,6 +1054,7 @@ final class LocalReferenceStore {
             }
             checkSearch(cancelled);
             if(building!=null)spatialIndex=building; // only after CRC and all rows validated
+            if(cacheBuilding!=null&&spatialIndex==cacheIndex)spatialIndex.globalCache=cacheBuilding;
             ok=true;return snapshot;
         }finally{if(!ok)selected.close();}
     }
