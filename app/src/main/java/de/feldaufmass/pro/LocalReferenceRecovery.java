@@ -181,7 +181,11 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 }
                 if(!duplicate){old.viewpoints.add(candidate.clone());viewpointsChanged=true;}
             }
-            if(added>0||viewpointsChanged)store.save(old);
+            if(added>0||viewpointsChanged){
+                // Preserve optional route payload when extending an existing reference.
+                java.util.List<float[]> route=store.readRoute();
+                store.save(old,route);
+            }
             clearRecoveryMap();
             cancelCapture();
             return added;
