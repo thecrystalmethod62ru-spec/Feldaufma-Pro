@@ -22,7 +22,20 @@ final class LocalReferenceFeatures implements AutoCloseable {
         }
         @Override public void close(){descriptors.release();intrinsics.release();}
     }
-    Sample capture(Frame frame) throws com.google.ar.core.exceptions.NotYetAvailableException {
+    // Detached image data: no ARCore Frame, Image or Camera object escapes
+    // the render thread. ORB extraction can run on a worker.
+    static final class ImageData {
+        final byte[] pixels;final int width,height;
+        final float fx,fy,cx,cy;final long timestamp;
+        ImageData(byte[] pixels,int width,int height,float fx,float fy,float cx,float cy,long timestamp){
+            this.pixels=pixels;this.width=width;this.height=height;
+            this.fx=fx;this.fy=fy;this.cx=cx;this.cy=cy;this.timestamp=timestamp;
+        }
+    }
+    static ImageData snapshot(Frame frame) throws com.google.ar.core.exceptions.NotYetAvailableException {
+        return snapshot(frame,null);
+    }
+    private static ImageData snapshot(Frame frame,byte[] reusable) throws com.google.ar.core.exceptions.NotYetAvailableException {
         try(Image image=frame.acquireCameraImage()){
             int w=image.getWidth(),h=image.getHeight();
             Image.Plane plane=image.getPlanes()[0];
@@ -33,44 +46,49 @@ final class LocalReferenceFeatures implements AutoCloseable {
                 throw new IllegalStateException("Ungültiges Kamerabild");
             if(Math.abs(image.getTimestamp()-frame.getTimestamp())>50_000_000L)
                 throw new com.google.ar.core.exceptions.NotYetAvailableException();
+            CameraIntrinsics ci=frame.getCamera().getImageIntrinsics();
+            int[] dimensions=ci.getImageDimensions();
+            if(dimensions[0]!=w||dimensions[1]!=h)throw new IllegalStateException("Camera intrinsics mismatch");
+            float[] f=ci.getFocalLength(),c=ci.getPrincipalPoint();
+            if(!Float.isFinite(f[0])||!Float.isFinite(f[1])||f[0]<=0||f[1]<=0||
+               !Float.isFinite(c[0])||!Float.isFinite(c[1]))
+                throw new IllegalStateException("Ungültige Kamerakalibrierung");
             int length=Math.multiplyExact(w,h);
-            if(luminance==null||luminance.length!=length)luminance=new byte[length];
-            byte[] data=luminance;
+            byte[] data=reusable!=null&&reusable.length==length?reusable:new byte[length];
             for(int y=0;y<h;y++){
                 if(step==1){source.position(base+y*stride);source.get(data,y*w,w);}
                 else for(int x=0;x<w;x++)data[y*w+x]=source.get(base+y*stride+x*step);
             }
-            Mat gray=new Mat(h,w,CvType.CV_8UC1),mask=new Mat(),descriptors=new Mat();
-            MatOfKeyPoint keypoints=new MatOfKeyPoint();
-            Mat k=Mat.eye(3,3,CvType.CV_64F);
-            boolean success=false;
-            try{
-                gray.put(0,0,data);
-                // Adapt detection only: preserve the ORB descriptor convention of older maps.
-                int min=255,max=0;
-                for(int i=0;i<data.length;i+=257){
-                    int value=data[i]&255;
-                    min=Math.min(min,value);max=Math.max(max,value);
-                }
-                orb.setFastThreshold(Math.max(8,Math.min(20,(max-min)/8)));
-                orb.detectAndCompute(gray,mask,keypoints,descriptors);
-                CameraIntrinsics ci=frame.getCamera().getImageIntrinsics();
-                int[] dimensions=ci.getImageDimensions();
-                if(dimensions[0]!=w||dimensions[1]!=h)throw new IllegalStateException("Camera intrinsics mismatch");
-                float[] f=ci.getFocalLength(),c=ci.getPrincipalPoint();
-                if(!Float.isFinite(f[0])||!Float.isFinite(f[1])||f[0]<=0||f[1]<=0||
-                   !Float.isFinite(c[0])||!Float.isFinite(c[1]))
-                    throw new IllegalStateException("Ungültige Kamerakalibrierung");
-                k.put(0,0,(double)f[0]);k.put(1,1,(double)f[1]);
-                k.put(0,2,(double)c[0]);k.put(1,2,(double)c[1]);
-                List<Point> pixels=new ArrayList<>();
-                for(KeyPoint point:keypoints.toArray())pixels.add(point.pt);
-                Sample sample=new Sample(descriptors,k,pixels,image.getTimestamp());
-                success=true;return sample;
-            }finally{
-                gray.release();mask.release();keypoints.release();
-                if(!success){descriptors.release();k.release();}
+            return new ImageData(data,w,h,f[0],f[1],c[0],c[1],image.getTimestamp());
+        }
+    }
+    Sample capture(Frame frame) throws com.google.ar.core.exceptions.NotYetAvailableException {
+        ImageData image=snapshot(frame,luminance);luminance=image.pixels;
+        return extract(image);
+    }
+    Sample extract(ImageData image){
+        byte[] data=image.pixels;
+        Mat gray=new Mat(image.height,image.width,CvType.CV_8UC1),mask=new Mat(),descriptors=new Mat();
+        MatOfKeyPoint keypoints=new MatOfKeyPoint();
+        Mat k=Mat.eye(3,3,CvType.CV_64F);
+        boolean success=false;
+        try{
+            gray.put(0,0,data);
+            int min=255,max=0;
+            for(int i=0;i<data.length;i+=257){
+                int value=data[i]&255;min=Math.min(min,value);max=Math.max(max,value);
             }
+            orb.setFastThreshold(Math.max(8,Math.min(20,(max-min)/8)));
+            orb.detectAndCompute(gray,mask,keypoints,descriptors);
+            k.put(0,0,(double)image.fx);k.put(1,1,(double)image.fy);
+            k.put(0,2,(double)image.cx);k.put(1,2,(double)image.cy);
+            List<Point> pixels=new ArrayList<>();
+            for(KeyPoint point:keypoints.toArray())pixels.add(point.pt);
+            Sample sample=new Sample(descriptors,k,pixels,image.timestamp);
+            success=true;return sample;
+        }finally{
+            gray.release();mask.release();keypoints.release();
+            if(!success){descriptors.release();k.release();}
         }
     }
     @Override public void close(){orb.clear();}
