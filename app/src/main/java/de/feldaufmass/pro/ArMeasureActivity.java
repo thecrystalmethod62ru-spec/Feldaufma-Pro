@@ -4046,7 +4046,23 @@ public final class ArMeasureActivity extends Activity {
                             ArMeasure current=controller.measurement();
                             if(!current.points().equals(route))return;
                             int index=pointList(current,from).indexOf(point);
-                            if(index>=0)current.convertPoint(from,index,ArMeasure.PointType.TRASSENPUNKT,pos);
+                            if(index>=0){
+                                int count=current.points().size();
+                                int split=pos-1;
+                                boolean interior=pos>0&&pos<count;
+                                if(interior&&(split>=segmentWidths.size()||split>=segmentDepths.size()))return;
+                                double w=interior?segmentWidths.get(split):routeWidth;
+                                double h=interior?segmentDepths.get(split):routeDepth;
+                                current.convertPoint(from,index,ArMeasure.PointType.TRASSENPUNKT,pos);
+                                if(current.points().size()==count+1&&count>0){
+                                    int section=Math.min(pos,count-1);
+                                    segmentWidths.add(section,w);
+                                    segmentDepths.add(section,h);
+                                    current.routeWidths.clear();current.routeWidths.addAll(segmentWidths);
+                                    current.routeDepths.clear();current.routeDepths.addAll(segmentDepths);
+                                    saveDraftIfChanged(current);
+                                }
+                            }
                         });
                     }).setNegativeButton("Abbrechen",null).show();
             });
