@@ -197,7 +197,14 @@ final class LocalReferenceRecovery implements AutoCloseable {
     // A delayed job may never recreate a map deleted or replaced after capture.
     int checkpoint() throws Exception {
         if(!readyCheckpoint())return 0;
-        return extendCapture(pendingRevision);
+        long expected=pendingRevision;
+        try{return extendCapture(expected);}
+        catch(Exception e){
+            // Do not repeatedly retry a stale batch after a replacement,
+            // deletion, or backup restoration. Unchanged generations may retry.
+            if(store.revision()!=expected)cancelCapture();
+            throw e;
+        }
     }
     // Production maps share a canonical frame; append atomically, retaining old landmarks.
     int extendCapture() throws Exception {return extendCapture(-1);}
