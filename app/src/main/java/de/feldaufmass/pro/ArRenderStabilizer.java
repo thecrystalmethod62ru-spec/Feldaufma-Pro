@@ -12,14 +12,26 @@ final class ArRenderStabilizer {
     // Rotation is intentionally never filtered: even a tiny angular lag
     // can shift the far end of a kilometre-long route substantially.
     float[] update(long time,float[] raw,float[] rotation,boolean enabled){
-        if(hasRotation&&rotation!=null&&rotationChanged(previousRotation,rotation))reset();
+        // Missing or invalid orientation cannot establish continuity across frames.
+        if(!validRotation(rotation)){
+            reset();
+            return raw.clone();
+        }
+        if(!hasRotation||rotationChanged(previousRotation,rotation))reset();
         float[] result=update(time,raw,enabled);
-        if(enabled&&time>0&&hasRaw&&rotation!=null){
+        if(enabled&&time>0&&hasRaw){
             System.arraycopy(rotation,0,previousRotation,0,4);hasRotation=true;
         }else hasRotation=false;
         return result;
     }
+    private static boolean validRotation(float[] rotation){
+        if(rotation==null||rotation.length<4)return false;
+        double norm=0;
+        for(int i=0;i<4;i++)norm+=(double)rotation[i]*rotation[i];
+        return Double.isFinite(norm)&&norm>=1e-12;
+    }
     static boolean rotationChanged(float[] a,float[] b){
+        if(!validRotation(a)||!validRotation(b))return true;
         double dot=0,aa=0,bb=0;
         for(int i=0;i<4;i++){dot+=(double)a[i]*b[i];aa+=(double)a[i]*a[i];bb+=(double)b[i]*b[i];}
         if(!Double.isFinite(aa)||!Double.isFinite(bb)||aa<1e-12||bb<1e-12)return true;
