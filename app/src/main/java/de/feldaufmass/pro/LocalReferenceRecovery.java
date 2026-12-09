@@ -139,13 +139,19 @@ final class LocalReferenceRecovery implements AutoCloseable {
     }
     int views(){return views;}
     int landmarks(){return pending==null?0:pending.points.size();}
-    boolean collect(Frame frame) throws Exception {return collect(frame,null);}
-    boolean collect(Frame frame, com.google.ar.core.Pose worldToReference) throws Exception {
-        if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)return false;
-        long capturedRevision=store.revision();
+    static final class CaptureFrame {
+        final LocalReferenceFeatures.ImageData image;
+        final LocalReferenceLandmarks.CloudData cloud;
+        final com.google.ar.core.Pose transform,position;
+        final long revision,timestamp;
+        CaptureFrame(LocalReferenceFeatures.ImageData image,LocalReferenceLandmarks.CloudData cloud,
+                     com.google.ar.core.Pose transform,com.google.ar.core.Pose position,long revision,long timestamp){
+            this.image=image;this.cloud=cloud;this.transform=transform;this.position=position;
+            this.revision=revision;this.timestamp=timestamp;
+        }
+    }
+    private boolean captureAllowed(com.google.ar.core.Pose pose,long timestamp,long capturedRevision){
         if(pending!=null&&pendingRevision!=capturedRevision)cancelCapture();
-        com.google.ar.core.Pose pose=frame.getCamera().getPose();
-        if(worldToReference!=null)pose=worldToReference.compose(pose);
         if(lastPose!=null){
             float[] a=lastPose.getRotationQuaternion(),b=pose.getRotationQuaternion();
             double dot=Math.abs(a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3]);
@@ -161,14 +167,48 @@ final class LocalReferenceRecovery implements AutoCloseable {
         long now=android.os.SystemClock.elapsedRealtime();
         long interval=views>=8?EXTENDED_CAPTURE_INTERVAL_MS:INITIAL_CAPTURE_INTERVAL_MS;
         if(lastCaptureAttemptMs>=0&&now-lastCaptureAttemptMs<interval)return false;
-        long timestamp=frame.getTimestamp();
         if(timestamp==0||timestamp==lastCaptureFrameTimestamp)return false;
-        lastCaptureAttemptMs=now;
+        lastCaptureAttemptMs=now;return true;
+    }
+    CaptureFrame snapshotCapture(Frame frame,com.google.ar.core.Pose transform) throws Exception {
+        if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)return null;
+        long revision=store.revision(),timestamp=frame.getTimestamp();
+        com.google.ar.core.Pose camera=frame.getCamera().getPose();
+        com.google.ar.core.Pose position=transform==null?camera:transform.compose(camera);
+        if(!captureAllowed(position,timestamp,revision))return null;
+        LocalReferenceFeatures.ImageData image=LocalReferenceFeatures.snapshot(frame);
+        LocalReferenceLandmarks.CloudData cloud=LocalReferenceLandmarks.snapshotCloud(frame,camera);
+        return new CaptureFrame(image,cloud,transform,position,revision,timestamp);
+    }
+    // Return -1 when the captured point cloud is sparse; a later LIVE frame
+    // may use ARCore surface hit tests. Never hit-test an expired frame.
+    int collectSnapshot(CaptureFrame frame,java.util.function.BooleanSupplier valid) throws Exception {
+        if(!valid.getAsBoolean()||frame.revision!=store.revision())return 0;
+        try(LocalReferenceFeatures.Sample sample=features.extract(frame.image);
+            LocalReferenceLandmarks map=LocalReferenceLandmarks.captureCloud(frame.cloud,sample,frame.image.width,frame.image.height)){
+            if(!valid.getAsBoolean()||frame.revision!=store.revision())return 0;
+            lastCaptureFrameTimestamp=frame.timestamp;
+            return acceptCapture(map,sample.pixels.size(),frame.transform,frame.position,frame.revision)?1:-1;
+        }
+    }
+    boolean collect(Frame frame) throws Exception {return collect(frame,null);}
+    boolean collect(Frame frame, com.google.ar.core.Pose worldToReference) throws Exception {
+        if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)return false;
+        long capturedRevision=store.revision(),timestamp=frame.getTimestamp();
+        com.google.ar.core.Pose pose=frame.getCamera().getPose();
+        if(worldToReference!=null)pose=worldToReference.compose(pose);
+        if(!captureAllowed(pose,timestamp,capturedRevision))return false;
         try(LocalReferenceFeatures.Sample sample=features.capture(frame);
             LocalReferenceLandmarks map=LocalReferenceLandmarks.capture(frame,sample)){
+            if(capturedRevision!=store.revision())return false;
             lastCaptureFrameTimestamp=timestamp;
+            return acceptCapture(map,sample.pixels.size(),worldToReference,pose,capturedRevision);
+        }
+    }
+    private boolean acceptCapture(LocalReferenceLandmarks map,int orbCount,com.google.ar.core.Pose worldToReference,
+                                  com.google.ar.core.Pose pose,long capturedRevision){
             if(map.points.size()<12){
-                captureDiagnostic="Nur "+map.points.size()+"/12 3D-Merkmale · ORB "+sample.pixels.size()+" – "+(sample.pixels.size()<12?"strukturierte Fläche anvisieren":"langsam bewegen, Oberfläche erfassen");return false;
+                captureDiagnostic="Nur "+map.points.size()+"/12 3D-Merkmale · ORB "+orbCount+" – "+(orbCount<12?"strukturierte Fläche anvisieren":"langsam bewegen, Oberfläche erfassen");return false;
             }
             captureDiagnostic="Blickwinkel akzeptiert · "+map.points.size()+" 3D-Merkmale";
             if(pending==null){pending=new LocalReferenceLandmarks();pendingRevision=capturedRevision;}
@@ -186,7 +226,6 @@ final class LocalReferenceRecovery implements AutoCloseable {
             pending.viewpoints.add(new float[]{t[0],t[1],t[2],q[0],q[1],q[2],q[3]});
             viewEnds.add(pending.points.size());
             lastPose=pose;views++;return true;
-        }
     }
     int finishCapture() throws Exception {return finishCapture(null);}
     int finishCapture(java.util.List<float[]> route) throws Exception {
