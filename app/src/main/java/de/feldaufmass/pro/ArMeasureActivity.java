@@ -5368,6 +5368,7 @@ public final class ArMeasureActivity extends Activity {
                 else if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)
                     quality="Tracking pausiert – Kamera langsam auf bereits erfasste Umgebung richten";
                 else if(!controller.spatialReady())quality=controller.recoveryDiagnostic()+" – bekannte Umgebung anvisieren · manuell ausrichten möglich";
+                else if(controller.eisAimMismatch())quality="EIS: Zielprojektion abweichend – Kamera ruhig halten oder EIS ausschalten";
                 else if(!aimReady){
                     switch(aimState){
                         case MOVING: quality="Kamera ruhig halten";break;
