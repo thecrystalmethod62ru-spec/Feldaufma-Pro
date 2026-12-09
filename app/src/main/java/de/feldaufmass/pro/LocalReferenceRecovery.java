@@ -425,16 +425,19 @@ final class LocalReferenceRecovery implements AutoCloseable {
     }
     Estimate recover(Frame frame) throws Exception {
         if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)return null;
+        return recover(LocalReferenceFeatures.snapshot(frame),frame.getCamera().getPose(),frame.getTimestamp());
+    }
+    void resetSearch(){clearRecoveryMap();}
+    Estimate recover(LocalReferenceFeatures.ImageData image,com.google.ar.core.Pose camera,long timestamp) throws Exception {
         long revision=store.revision();
         if(recoveryMapRevision!=revision){
             clearRecoveryMap();
             recoveryMapRevision=revision;
         }
-        long timestamp=frame.getTimestamp();
         if(timestamp==0||timestamp==lastRecoveryFrameTimestamp)return null;
         lastRecoveryFrameTimestamp=timestamp;
         boolean globalAttempt=++searchAttempts%4==0||nearbyRecoveryMap==null;
-        try(LocalReferenceFeatures.Sample sample=features.capture(frame)){
+        try(LocalReferenceFeatures.Sample sample=features.extract(image)){
             LocalReferenceExperiment.Result pose=null;
             boolean global=globalAttempt;
             if(!global){
@@ -442,7 +445,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 if(pose==null&&selectNearbyRecoveryMap(nearbyRadiusIndex+1))
                     pose=solve(nearbyRecoveryMap,sample);
                 if(pose!=null)
-                    trace.record(nearbyRecoveryMap,sample,frame.getCamera().getPose(),pose,LocalReferenceExperiment.diagnostic());
+                    trace.record(nearbyRecoveryMap,sample,camera,pose,LocalReferenceExperiment.diagnostic());
                 else global=true;
             }
             if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
@@ -455,7 +458,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
                     pose=LocalReferenceExperiment.solve(candidates.map.descriptors,candidates.map.points,
                             sample.descriptors,sample.pixels,sample.intrinsics,candidates.globalReverse);
-                    trace.record(candidates.map,sample,frame.getCamera().getPose(),pose,LocalReferenceExperiment.diagnostic());
+                    trace.record(candidates.map,sample,camera,pose,LocalReferenceExperiment.diagnostic());
                 }
             }
             if(pose==null){clearNearbyRecoveryMap();return null;}
