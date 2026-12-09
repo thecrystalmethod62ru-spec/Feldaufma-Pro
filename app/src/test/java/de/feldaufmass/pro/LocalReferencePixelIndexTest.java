@@ -20,6 +20,17 @@ public class LocalReferencePixelIndexTest {
         assertEquals(-1,index.nearest(Double.NaN,8,used));
     }
 
+    @Test public void nearestCloudProjectionWinsRegardlessOfArrivalOrder(){
+        org.opencv.core.Point3 accurate=new org.opencv.core.Point3(1,2,3);
+        org.opencv.core.Point3 lessAccurate=new org.opencv.core.Point3(4,5,6);
+        for(boolean reverse:new boolean[]{false,true}){
+            LocalReferencePixelIndex.ClosestProjection p=new LocalReferencePixelIndex.ClosestProjection(2);
+            if(reverse){p.offer(0,1,accurate);p.offer(0,9,lessAccurate);}
+            else{p.offer(0,9,lessAccurate);p.offer(0,1,accurate);}
+            assertEquals(accurate,p.points[0]);assertEquals(1,p.errors[0],0);
+            assertEquals(null,p.points[1]);
+        }
+    }
     @Test public void agreesWithExhaustiveSearch(){
         Random r=new Random(51);
         List<Point> pixels=new ArrayList<>();

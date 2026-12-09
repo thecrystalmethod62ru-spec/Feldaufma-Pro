@@ -60,6 +60,8 @@ final class LocalReferenceLandmarks implements AutoCloseable {
         double fx=sample.intrinsics.get(0,0)[0],fy=sample.intrinsics.get(1,1)[0];
         double cx=sample.intrinsics.get(0,2)[0],cy=sample.intrinsics.get(1,2)[0];
         int total=b.remaining()/4, eligible=0, lowConfidence=0, badDepth=0, invalid=0;
+        LocalReferencePixelIndex.ClosestProjection closest=
+                new LocalReferencePixelIndex.ClosestProjection(sample.pixels.size());
             float maxConfidence=0;
             while(b.remaining()>=4){
                 float x=b.get(),y=b.get(),z=b.get(),confidence=b.get();
@@ -71,13 +73,19 @@ final class LocalReferenceLandmarks implements AutoCloseable {
                 if(depth<0.2||depth>8){badDepth++;continue;}
                 eligible++;
                 double u=fx*p[0]/depth+cx,v=-fy*p[1]/depth+cy;
-                int best=index.nearest(u,v,used);
+                int best=index.nearest(u,v,null);
                 if(best<0)continue;
-                used[best]=true;
-                Mat row=sample.descriptors.row(best);
-                try{result.descriptors.push_back(row);}finally{row.release();}
-                result.points.add(new Point3(x,y,z));
+                Point pixel=sample.pixels.get(best);
+                double du=pixel.x-u,dv=pixel.y-v;
+                closest.offer(best,du*du+dv*dv,new Point3(x,y,z));
             }
+        for(int i=0;i<closest.points.length;i++){
+            if(closest.points[i]==null)continue;
+            used[i]=true;
+            Mat row=sample.descriptors.row(i);
+            try{result.descriptors.push_back(row);}finally{row.release();}
+            result.points.add(closest.points[i]);
+        }
 
         result.diagnostic+=" · Cloud "+total+" · Konf.max "+maxConfidence+" · Konf.verworfen "+lowConfidence+" · Tiefe verworfen "+badDepth+" · ungültig "+invalid+" · gültig "+eligible+" · Treffer "+result.points.size();
     }

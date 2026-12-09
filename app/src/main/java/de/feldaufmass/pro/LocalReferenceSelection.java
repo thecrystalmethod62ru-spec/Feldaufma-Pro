@@ -64,6 +64,8 @@ final class LocalReferenceSelection {
     /** Aggregate diagnostics only; never consulted by the acceptance gate. */
     static final class OverlapDiagnostic {
         int nearRows, spatialObservations, matchedRows, maxUnique, maxWitnesses, maxCells;
+        int strongMatches,conditionalMatches,ambiguousMatches,metricMismatch,weakMatches,duplicateMatches;
+        int bestHamming=257;
         int noMatches, noEligible, tooFew, coverage, shape, residual, rotationUnknown, rotation;
         int unknownHistory, unconfirmed, nonAdjacent;
         double maxBias=Double.NaN,maxRms=Double.NaN,maxAngle=Double.NaN;
@@ -76,7 +78,11 @@ final class LocalReferenceSelection {
         }
         String report(){
             return "Nahe Kartenmerkmale "+nearRows+" · räumlich passend "+spatialObservations
-                    +" · Deskriptor-Treffer "+matchedRows+" · max. eindeutige Treffer/Ansicht "+maxUnique
+                    +" · Deskriptor-Treffer "+matchedRows+" (stark "+strongMatches+", relativ "+conditionalMatches
+                    +") · bester Hamming "+(bestHamming==257?"–":Integer.toString(bestHamming))
+                    +" · Deskriptorfilter: mehrdeutig "+ambiguousMatches+", räumlich falsch "+metricMismatch
+                    +", zu schwach "+weakMatches+", Duplikate "+duplicateMatches
+                    +" · max. eindeutige Treffer/Ansicht "+maxUnique
                     +" · max. zulässige Zeugen "+maxWitnesses+" · max. Abdeckungszellen "+maxCells
                     +" · Ausschluss (Zonen/Gruppen): keine Treffer "+noMatches+", keine zulässigen Zeugen "+noEligible
                     +", zu wenige Zeugen "+tooFew+", Abdeckung "+coverage+", Geometrie "+shape
@@ -132,14 +138,17 @@ final class LocalReferenceSelection {
     static Evidence overlapAgreement(LocalReferenceLandmarks seed, LocalReferenceLandmarks fresh,List<Integer> viewEnds){
         // Only cells touching a fresh observation can supply overlap evidence.
         // Preserve the original index order for tie-breaking and persistence.
-        java.util.Set<String> relevant=neighborCells(fresh.points,0.05);
+        // A wider neighborhood supplies competing descriptors only. The
+        // physical correspondence remains restricted to the original 2/4 cm.
+        final double gridSize=0.15;
+        java.util.Set<String> relevant=neighborCells(fresh.points,gridSize);
         List<Integer> original=new ArrayList<>();
         List<Point3> saved=new ArrayList<>();
         Map<String,List<Integer>> grid=new HashMap<>();
         int seedCount=0;
         for(int i=0;i<seed.points.size();i++){
             Point3 point=seed.points.get(i);
-            String key=cell(point,0.05);
+            String key=cell(point,gridSize);
             if(!relevant.contains(key))continue;
             grid.computeIfAbsent(key,k->new ArrayList<>()).add(saved.size());
             original.add(i);saved.add(point);
@@ -147,32 +156,65 @@ final class LocalReferenceSelection {
         }
         byte[] reference=new byte[32], observations=new byte[fresh.points.size()*32];
         fresh.descriptors.get(0,0,observations);
+        // Read each native descriptor once, not once per candidate pair.
+        byte[] packed=new byte[saved.size()*32];
+        for(int i=0;i<saved.size();i++){
+            seed.descriptors.get(original.get(i),0,reference);
+            System.arraycopy(reference,0,packed,i*32,32);
+        }
         int[] matched=new int[fresh.points.size()];
-        int spatialObservations=0,matchedRows=0;
+        java.util.Arrays.fill(matched,-1);
+        int[] scores=new int[matched.length];
+        double[] errors=new double[matched.length];
+        OverlapDiagnostic matching=new OverlapDiagnostic();
         for(int i=0;i<fresh.points.size();i++){
             Point3 p=fresh.points.get(i);
-            long x=(long)Math.floor(p.x/0.05),y=(long)Math.floor(p.y/0.05),z=(long)Math.floor(p.z/0.05);
-            int best=-1,bestScore=49;
+            long x=(long)Math.floor(p.x/gridSize),y=(long)Math.floor(p.y/gridSize),z=(long)Math.floor(p.z/gridSize);
+            LocalReferenceDescriptorMatch.Rank rank=new LocalReferenceDescriptorMatch.Rank();
             boolean spatial=false;
             for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++)for(int dz=-1;dz<=1;dz++){
                 List<Integer> near=grid.get((x+dx)+":"+(y+dy)+":"+(z+dz));
                 if(near==null)continue;
                 for(int j:near){
                     Point3 q=saved.get(j);
-                    double a=q.x-p.x,b=q.y-p.y,c=q.z-p.z;
+                    double a=q.x-p.x,b=q.y-p.y,c=q.z-p.z,dist=a*a+b*b+c*c;
+                    double radius=LocalReferenceDescriptorMatch.COMPETITOR_RADIUS;
+                    if(dist>radius*radius)continue;
                     double limit=j<seedCount?0.04:0.02;
-                    if(a*a+b*b+c*c>limit*limit)continue;
-                    spatial=true;
-                    seed.descriptors.get(original.get(j),0,reference);
-                    int bits=0;
-                    for(int k=0;k<32&&bits<bestScore;k++)
-                        bits+=Integer.bitCount((reference[k]^observations[i*32+k])&255);
-                    if(bits<bestScore){bestScore=bits;best=j;}
+                    boolean metric=dist<=limit*limit;
+                    spatial|=metric;
+                    int bits=LocalReferenceDescriptorMatch.hamming(packed,j*32,observations,i*32);
+                    rank.offer(j,bits,metric,dist);
                 }
             }
-            matched[i]=best;
-            if(spatial)spatialObservations++;
-            if(best>=0)matchedRows++;
+            if(!spatial)continue;
+            matching.spatialObservations++;
+            matching.bestHamming=Math.min(matching.bestHamming,rank.best);
+            if(!rank.spatial){matching.metricMismatch++;continue;}
+            if(rank.ambiguous()){matching.ambiguousMatches++;continue;}
+            if(!rank.accepted()){matching.weakMatches++;continue;}
+            matched[i]=rank.first;scores[i]=rank.best;errors[i]=rank.metresSquared;
+        }
+        // One observation per stored point per view. Select the most reliable
+        // descriptor rather than the first cloud row encountered.
+        int begin=0;
+        for(int end:viewEnds){
+            Map<Integer,Integer> bestPerReference=new HashMap<>();
+            for(int i=begin;i<end;i++){
+                int j=matched[i];if(j<0)continue;
+                Integer previous=bestPerReference.get(j);
+                if(previous==null){bestPerReference.put(j,i);continue;}
+                if(scores[i]<scores[previous]||(scores[i]==scores[previous]&&errors[i]<errors[previous])){
+                    matched[previous]=-1;bestPerReference.put(j,i);
+                }else matched[i]=-1;
+                matching.duplicateMatches++;
+            }
+            begin=end;
+        }
+        for(int i=0;i<matched.length;i++)if(matched[i]>=0){
+            matching.matchedRows++;
+            if(scores[i]<=LocalReferenceDescriptorMatch.STRICT)matching.strongMatches++;
+            else matching.conditionalMatches++;
         }
         int count=saved.size();
         int[] levels=new int[count],support=new int[count];
@@ -180,8 +222,15 @@ final class LocalReferenceSelection {
         for(int i=0;i<count;i++){int j=original.get(i);levels[i]=seed.anchorLevel(j);support[i]=seed.support(j);risks[i]=seed.chainRisk(j);}
         Evidence raw=verifyViews(saved,fresh.points,matched,viewEnds,levels,support,risks);
         raw.diagnostic.nearRows=count;
-        raw.diagnostic.spatialObservations=spatialObservations;
-        raw.diagnostic.matchedRows=matchedRows;
+        raw.diagnostic.spatialObservations=matching.spatialObservations;
+        raw.diagnostic.matchedRows=matching.matchedRows;
+        raw.diagnostic.strongMatches=matching.strongMatches;
+        raw.diagnostic.conditionalMatches=matching.conditionalMatches;
+        raw.diagnostic.ambiguousMatches=matching.ambiguousMatches;
+        raw.diagnostic.metricMismatch=matching.metricMismatch;
+        raw.diagnostic.weakMatches=matching.weakMatches;
+        raw.diagnostic.duplicateMatches=matching.duplicateMatches;
+        raw.diagnostic.bestHamming=matching.bestHamming;
         RigidCorrection rigid=consistentRotation(saved,fresh.points,matched,viewEnds,levels,support,raw);
         if(rigid!=null){
             for(int i=0;i<fresh.viewpoints.size();i++)if(raw.views.get(i)){

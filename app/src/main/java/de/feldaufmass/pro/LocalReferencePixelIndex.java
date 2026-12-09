@@ -26,6 +26,20 @@ final class LocalReferencePixelIndex {
         }
     }
 
+    /** Keep the closest actual cloud projection for each ORB keypoint,
+     * independent of the order in which ARCore returns cloud points. */
+    static final class ClosestProjection {
+        final double[] errors;
+        final org.opencv.core.Point3[] points;
+        ClosestProjection(int size){
+            errors=new double[size];Arrays.fill(errors,Double.POSITIVE_INFINITY);
+            points=new org.opencv.core.Point3[size];
+        }
+        void offer(int index,double distance,org.opencv.core.Point3 point){
+            if(distance<errors[index]){errors[index]=distance;points[index]=point;}
+        }
+    }
+
     int nearest(double u,double v,boolean[] used){
         if(!Double.isFinite(u)||!Double.isFinite(v))return -1;
         double distance=16;
@@ -36,7 +50,7 @@ final class LocalReferencePixelIndex {
         int bottom=Math.min(rows-1,(int)Math.floor((v+4)/8));
         for(int y=top;y<=bottom;y++)for(int x=left;x<=right;x++){
             for(int i=heads[y*columns+x];i>=0;i=next[i]){
-                if(used[i])continue;
+                if(used!=null&&used[i])continue;
                 Point p=pixels.get(i);
                 double dx=p.x-u,dy=p.y-v,d=dx*dx+dy*dy;
                 if(d<distance||(d==distance&&i<best)){distance=d;best=i;}
