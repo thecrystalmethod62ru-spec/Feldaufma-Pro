@@ -819,13 +819,13 @@ final class LocalReferenceStore {
                 }
                 viewOffsets.add(index.views.get(key));
             }
+            byte[] viewBytes=new byte[28];
+            java.nio.ByteBuffer viewValues=java.nio.ByteBuffer.wrap(viewBytes);
+            float[] pose=new float[7];
             while(viewOffsets.hasNext()&&map.viewpoints.size()<1024){
-                long offset=viewOffsets.next();
-                try(DataInputStream in=index.reader.at(offset,28)){
-                    float[] pose=new float[7];
-                    for(int i=0;i<7;i++){pose[i]=in.readFloat();if(!Float.isFinite(pose[i]))throw new IOException("Invalid viewpoint");}
-                    if(distanceSquared(new Point3(pose[0],pose[1],pose[2]),center)<=radius*radius)map.viewpoints.add(pose);
-                }
+                readIndexedView(index,viewOffsets.next(),viewBytes,viewValues,pose);
+                if(distanceSquared(new Point3(pose[0],pose[1],pose[2]),center)<=radius*radius)
+                    map.viewpoints.add(pose.clone());
             }
             java.util.List<SpatialRow> rows=new java.util.ArrayList<>(nearest);
             SpatialSnapshot snapshot=materializeIndexed(index,map,rows);
@@ -876,15 +876,14 @@ final class LocalReferenceStore {
             }
             ViewOffsetMerge offsets=new ViewOffsetMerge();
             for(String key:capturePageKeys(viewCells))offsets.add(index.views.get(key));
+            byte[] viewBytes=new byte[28];
+            java.nio.ByteBuffer viewValues=java.nio.ByteBuffer.wrap(viewBytes);
+            float[] pose=new float[7];
             while(offsets.hasNext()){
-                long offset=offsets.next();
-                try(DataInputStream in=index.reader.at(offset,28)){
-                    float[] pose=new float[7];
-                    for(int i=0;i<7;i++){pose[i]=in.readFloat();if(!Float.isFinite(pose[i]))throw new IOException("Invalid viewpoint");}
-                    if(viewCells.contains(LocalReferenceSelection.cell(new Point3(pose[0],pose[1],pose[2]),0.25))){
-                        if(map.viewpoints.size()%128==0)requireWorkingMemory(128L*128);
-                        map.viewpoints.add(pose);
-                    }
+                readIndexedView(index,offsets.next(),viewBytes,viewValues,pose);
+                if(viewCells.contains(LocalReferenceSelection.cell(new Point3(pose[0],pose[1],pose[2]),0.25))){
+                    if(map.viewpoints.size()%128==0)requireWorkingMemory(128L*128);
+                    map.viewpoints.add(pose.clone());
                 }
             }
             requireWorkingMemory((long)rows.size()*128);
@@ -893,6 +892,14 @@ final class LocalReferenceStore {
             for(SpatialRow row:rows)snapshot.original.add(row.index);
             ok=true;return snapshot;
         }finally{index.reader.clearCache();if(!ok)map.close();}
+    }
+    private static void readIndexedView(SpatialIndex index,long offset,byte[] buffer,
+            java.nio.ByteBuffer values,float[] pose) throws IOException {
+        index.reader.readInto(offset,buffer,0,28);
+        for(int i=0;i<7;i++){
+            pose[i]=values.getFloat(4*i);
+            if(!Float.isFinite(pose[i]))throw new IOException("Invalid viewpoint");
+        }
     }
     private SpatialSnapshot materializeIndexed(SpatialIndex index,LocalReferenceLandmarks map,
             java.util.List<SpatialRow> rows) throws IOException {
