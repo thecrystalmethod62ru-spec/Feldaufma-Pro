@@ -87,6 +87,30 @@ final class LocalReferenceRecovery implements AutoCloseable {
         if(views<3||landmarks()<36)throw new IllegalStateException("Mindestens 3 Blickwinkel erforderlich – alte Referenz bleibt erhalten");
         int n=landmarks();store.save(pending,route);clearRecoveryMap();cancelCapture();return n;
     }
+    // Production maps share a canonical frame; append atomically, retaining old landmarks.
+    int extendCapture() throws Exception {
+        if(views<3||landmarks()<36)return 0;
+        if(!store.exists())return finishCapture();
+        try(LocalReferenceLandmarks old=store.load()){
+            int added=0;
+            for(int i=0;i<pending.points.size()&&old.points.size()<20000;i++){
+                Point3 p=pending.points.get(i);
+                boolean duplicate=false;
+                for(Point3 q:old.points){
+                    double x=p.x-q.x,y=p.y-q.y,z=p.z-q.z;
+                    if(x*x+y*y+z*z<0.0004){duplicate=true;break;}
+                }
+                if(duplicate)continue;
+                Mat row=pending.descriptors.row(i);
+                try{old.descriptors.push_back(row);}finally{row.release();}
+                old.points.add(p);added++;
+            }
+            if(added>0)store.save(old);
+            clearRecoveryMap();
+            cancelCapture();
+            return added;
+        }
+    }
     static final class Estimate {
         final double[] cameraPosition;
         final double[] cameraToProjectRotation;
