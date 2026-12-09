@@ -37,6 +37,16 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private com.google.ar.core.Pose lastPose;
     private long lastRecoveryFrameTimestamp=-1;
     private int views,searchAttempts;
+    private int guideFeatures,guideMatches;
+    private boolean guideClustered;
+    int guideFeatures(){return guideFeatures;}
+    int guideMatches(){return guideMatches;}
+    boolean guideClustered(){return guideClustered;}
+    private void updateGuideEvidence(){
+        guideMatches=LocalReferenceExperiment.guideMatches();
+        String diagnostic=LocalReferenceExperiment.diagnostic();
+        guideClustered=diagnostic!=null&&diagnostic.startsWith("Merkmale zu eng verteilt");
+    }
     private long lastCaptureAttemptMs=-1;
     private long lastCaptureFrameTimestamp=-1;
     private static final long INITIAL_CAPTURE_INTERVAL_MS=250L;
@@ -492,6 +502,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     }
     Estimate recover(LocalReferenceFeatures.ImageData image,com.google.ar.core.Pose camera,long timestamp,
                      java.util.function.BooleanSupplier cancelled) throws Exception {
+        guideFeatures=0;guideMatches=0;guideClustered=false;
         if(cancelled.getAsBoolean())return null;
         long revision=store.revision();
         if(recoveryMapRevision!=revision){
@@ -502,12 +513,14 @@ final class LocalReferenceRecovery implements AutoCloseable {
         lastRecoveryFrameTimestamp=timestamp;
         boolean globalAttempt=++searchAttempts%4==0||nearbyRecoveryMap==null;
         try(LocalReferenceFeatures.Sample sample=features.extract(image)){
+            guideFeatures=sample.descriptors.rows();
             LocalReferenceExperiment.Result pose=null;
             boolean global=globalAttempt;
             if(!global){
                 pose=solve(nearbyRecoveryMap,sample);
                 if(pose==null&&selectNearbyRecoveryMap(nearbyRadiusIndex+1))
                     pose=solve(nearbyRecoveryMap,sample);
+                updateGuideEvidence();
                 if(pose!=null)
                     trace.record(nearbyRecoveryMap,sample,camera,pose,LocalReferenceExperiment.diagnostic());
                 else global=true;
@@ -522,6 +535,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
                     pose=LocalReferenceExperiment.solve(candidates.map.descriptors,candidates.map.points,
                             sample.descriptors,sample.pixels,sample.intrinsics,candidates.globalReverse);
+                    updateGuideEvidence();
                     trace.record(candidates.map,sample,camera,pose,LocalReferenceExperiment.diagnostic());
                 }
             }
