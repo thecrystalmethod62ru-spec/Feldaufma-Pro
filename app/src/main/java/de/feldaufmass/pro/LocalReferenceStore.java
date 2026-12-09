@@ -376,6 +376,8 @@ final class LocalReferenceStore {
         final LocalReferenceLandmarks map;
         final int total;
         final java.util.List<float[]> route;
+        final java.util.List<Integer> original=new java.util.ArrayList<>();
+        boolean streaming;
         SpatialSnapshot(LocalReferenceLandmarks map,int total,java.util.List<float[]> route){
             this.map=map;this.total=total;this.route=route;
         }
@@ -512,7 +514,26 @@ final class LocalReferenceStore {
     private SpatialSnapshot readNear(AtomicFile source,double[] center,double radius,int limit) throws IOException {
         return readNear(source,center,radius,limit,null);
     }
+    SpatialSnapshot loadCapture(LocalReferenceLandmarks fresh) throws IOException {synchronized(IO_LOCK){
+        java.util.Set<String> cells=LocalReferenceSelection.neighborCells(fresh.points,0.25);
+        java.util.List<Point3> views=new java.util.ArrayList<>();
+        for(float[] p:fresh.viewpoints)views.add(new Point3(p[0],p[1],p[2]));
+        java.util.Set<String> viewCells=LocalReferenceSelection.neighborCells(views,0.25);
+        try{return readNear(file,new double[3],0,0,null,cells,viewCells);}
+        catch(MapResourceException resources){throw resources;}
+        catch(IOException damaged){
+            if(!present(previous))throw damaged;
+            SpatialSnapshot snapshot=readNear(previous,new double[3],0,0,null,cells,viewCells);
+            try{copy(previous,file);REVISION.incrementAndGet();}
+            catch(IOException e){snapshot.close();throw e;}
+            return snapshot;
+        }
+    }}
     private SpatialSnapshot readNear(AtomicFile source,double[] center,double radius,int limit,Mat query) throws IOException {
+        return readNear(source,center,radius,limit,query,null,null);
+    }
+    private SpatialSnapshot readNear(AtomicFile source,double[] center,double radius,int limit,Mat query,
+            java.util.Set<String> captureCells,java.util.Set<String> captureViewCells) throws IOException {
         LocalReferenceLandmarks selected=new LocalReferenceLandmarks();
         boolean ok=false;
         java.util.zip.CRC32 crc=new java.util.zip.CRC32();
@@ -522,6 +543,11 @@ final class LocalReferenceStore {
             long bytes=raw.size;
             int version=in.readInt();
             if(version<MAGIC||version>MAGIC_RISK)throw new IOException("Unknown map version");
+            if(captureCells!=null&&version<MAGIC_RISK){
+                java.util.List<float[]> route=new java.util.ArrayList<>();
+                LocalReferenceLandmarks old=read(source,route);
+                return new SpatialSnapshot(old,old.points.size(),route);
+            }
             if(version<MAGIC_PAGES){
                 java.util.List<float[]> route=new java.util.ArrayList<>();
                 try(LocalReferenceLandmarks old=read(source,route)){
@@ -563,6 +589,7 @@ final class LocalReferenceStore {
             java.util.PriorityQueue<SpatialRow> nearest=new java.util.PriorityQueue<>(
                 java.util.Comparator.<SpatialRow>comparingDouble(row->row.distance)
                     .thenComparingInt(row->row.index).reversed());
+            java.util.List<SpatialRow> captureRows=new java.util.ArrayList<>();
             byte[] descriptor=new byte[32];
             int loaded=0;
             for(int page=0;page<pages;page++){
@@ -579,6 +606,13 @@ final class LocalReferenceStore {
                     if(!key.equals(LocalReferenceSelection.cell(point,4)))throw new IOException("Invalid spatial page coordinates");
                     in.readFully(descriptor);
                     if(global!=null){global.add(index,point,descriptor);continue;}
+                    if(captureCells!=null){
+                        if(captureCells.contains(LocalReferenceSelection.cell(point,0.25))){
+                            if(captureRows.size()%128==0)requireWorkingMemory(128L*512);
+                            captureRows.add(new SpatialRow(index,point,descriptor.clone(),0));
+                        }
+                        continue;
+                    }
                     if(!relevant)continue;
                     double distance=distanceSquared(point,center);
                     if(distance>radius*radius)continue;
@@ -604,12 +638,17 @@ final class LocalReferenceStore {
             for(int i=0;i<views;i++){
                 float[] pose=new float[7];
                 for(int j=0;j<7;j++){pose[j]=in.readFloat();if(!Float.isFinite(pose[j]))throw new IOException("Invalid viewpoint");}
-                if(global==null&&limit>0&&selected.viewpoints.size()<1024&&distanceSquared(new Point3(pose[0],pose[1],pose[2]),center)<=radius*radius)
+                if(captureViewCells!=null){
+                    if(captureViewCells.contains(LocalReferenceSelection.cell(new Point3(pose[0],pose[1],pose[2]),0.25))){
+                        if(selected.viewpoints.size()%128==0)requireWorkingMemory(128L*128);
+                        selected.viewpoints.add(pose);
+                    }
+                }else if(global==null&&limit>0&&selected.viewpoints.size()<1024&&distanceSquared(new Point3(pose[0],pose[1],pose[2]),center)<=radius*radius)
                     selected.viewpoints.add(pose);
             }
             int seed=in.readInt();
             if(seed<12||seed>n)throw new IOException("Invalid seed size");
-            java.util.List<SpatialRow> rows=global==null?new java.util.ArrayList<>(nearest):global.finish();
+            java.util.List<SpatialRow> rows=captureCells!=null?captureRows:global==null?new java.util.ArrayList<>(nearest):global.finish();
             rows.sort(java.util.Comparator.comparingInt(row->row.index));
             int cursor=0;
             for(int i=0;i<n;i++){
@@ -633,13 +672,19 @@ final class LocalReferenceStore {
             }
             long expected=crc.getValue();
             if(in.readLong()!=expected||in.read()!=-1)throw new IOException("Referenzdatei beschädigt");
+            if(captureCells!=null)requireWorkingMemory((long)rows.size()*128);
             if(!rows.isEmpty())selected.descriptors.create(rows.size(),32,CvType.CV_8UC1);
             for(int i=0;i<rows.size();i++){
                 SpatialRow row=rows.get(i);
                 selected.points.add(row.point);selected.descriptors.put(i,0,row.descriptor);
                 if(row.index<seed)selected.seedCount++;
             }
-            ok=true;return new SpatialSnapshot(selected,n,route);
+            SpatialSnapshot snapshot=new SpatialSnapshot(selected,n,route);
+            if(captureCells!=null){
+                snapshot.streaming=true;
+                for(SpatialRow row:rows)snapshot.original.add(row.index);
+            }
+            ok=true;return snapshot;
         }finally{if(!ok)selected.close();}
     }
 
