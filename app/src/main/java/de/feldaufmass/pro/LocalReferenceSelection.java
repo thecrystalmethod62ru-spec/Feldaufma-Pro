@@ -429,14 +429,14 @@ final class LocalReferenceSelection {
         return result;
     }
 
-    private static boolean adjacent(Point3 a,Point3 b){
+    static boolean adjacent(Point3 a,Point3 b){
         return Math.abs(Math.floor(a.x/4)-Math.floor(b.x/4))<=1
             && Math.abs(Math.floor(a.y/4)-Math.floor(b.y/4))<=1
             && Math.abs(Math.floor(a.z/4)-Math.floor(b.z/4))<=1;
     }
 
     // A long straight edge can supply many matches but weak rotational control.
-    private static boolean spansSurface(List<Point3> witnesses){
+    static boolean spansSurface(List<Point3> witnesses){
         Point3 origin=witnesses.get(0),end=origin;
         double spanSquared=0;
         for(Point3 p:witnesses){

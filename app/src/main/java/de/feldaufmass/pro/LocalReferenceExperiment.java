@@ -18,8 +18,13 @@ final class LocalReferenceExperiment {
         final double[] rotationVector, translation;
         final int inliers, matches;
         final double rmsPixels;
-        Result(double[] r, double[] t, int n, int matches, double rms) {
-            rotationVector=r; translation=t; inliers=n; this.matches=matches; rmsPixels=rms;
+        final int[] inlierReferenceRows,inlierImageRows;
+        Result(double[] r,double[] t,int n,int matches,double rms){
+            this(r,t,n,matches,rms,new int[0],new int[0]);
+        }
+        Result(double[] r,double[] t,int n,int matches,double rms,int[] reference,int[] image){
+            rotationVector=r;translation=t;inliers=n;this.matches=matches;rmsPixels=rms;
+            inlierReferenceRows=reference;inlierImageRows=image;
         }
     }
 
@@ -32,6 +37,11 @@ final class LocalReferenceExperiment {
 
     static Result solve(Mat referenceDescriptors, List<Point3> landmarks,
                         Mat currentDescriptors, List<Point> currentPixels, Mat intrinsics,int[] globalReverse) {
+        return solve(referenceDescriptors,landmarks,currentDescriptors,currentPixels,intrinsics,globalReverse,i->true);
+    }
+    static Result solve(Mat referenceDescriptors,List<Point3> landmarks,
+                        Mat currentDescriptors,List<Point> currentPixels,Mat intrinsics,int[] globalReverse,
+                        java.util.function.IntPredicate eligible){
         diagnostic.set("Prüfung läuft");guideMatches.set(0);
         if(referenceDescriptors.empty() || currentDescriptors.rows()<2 ||
            referenceDescriptors.rows()!=landmarks.size() ||
@@ -59,12 +69,15 @@ final class LocalReferenceExperiment {
             }
             List<Point3> xyz=new ArrayList<>();
             List<Point> uv=new ArrayList<>();
+            List<Integer> referenceRows=new ArrayList<>(),imageRows=new ArrayList<>();
             java.util.Set<Integer> used=new java.util.HashSet<>();
             for(MatOfDMatch pair:pairs) {
                 DMatch[] m=pair.toArray();
-                if(m.length==2 && m[0].distance<0.75*m[1].distance && reverse[m[0].trainIdx]==m[0].queryIdx && used.add(m[0].trainIdx)) {
+                if(m.length==2 && m[0].distance<0.75*m[1].distance && reverse[m[0].trainIdx]==m[0].queryIdx
+                        && eligible.test(m[0].queryIdx)&&used.add(m[0].trainIdx)) {
                     xyz.add(landmarks.get(m[0].queryIdx));
                     uv.add(currentPixels.get(m[0].trainIdx));
+                    referenceRows.add(m[0].queryIdx);imageRows.add(m[0].trainIdx);
                 }
             }
             guideMatches.set(xyz.size());
@@ -119,7 +132,11 @@ final class LocalReferenceExperiment {
             double[] rv=new double[3],tv=new double[3];
             r.get(0,0,rv);t.get(0,0,tv);
             for(int i=0;i<3;i++) if(!Double.isFinite(rv[i])||!Double.isFinite(tv[i])) return reject("Ungültige Pose");
-            return new Result(rv,tv,inliers.rows(),xyz.size(),rms);
+            int[] reference=new int[inliers.rows()],image=new int[inliers.rows()];
+            for(int i=0;i<reference.length;i++){
+                int k=(int)inliers.get(i,0)[0];reference[i]=referenceRows.get(k);image[i]=imageRows.get(k);
+            }
+            return new Result(rv,tv,inliers.rows(),xyz.size(),rms,reference,image);
         } finally {
             for(MatOfDMatch pair:pairs) pair.release();
             for(MatOfDMatch pair:reversePairs) pair.release();

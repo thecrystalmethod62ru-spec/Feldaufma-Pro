@@ -21,6 +21,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private LocalReferenceLandmarks pending;
     private long pendingRevision=-1;
     private final java.util.List<Integer> viewEnds=new java.util.ArrayList<>();
+    private final java.util.List<LocalReferenceVisualLink.ImageEvidence> pendingImages=new java.util.ArrayList<>();
     private final LocalReferencePendingPolicy pendingPolicy=new LocalReferencePendingPolicy();
     private LocalReferenceLandmarks nearbyRecoveryMap;
     private static final double LOCAL_SEARCH_RADIUS_METRES=8.0;
@@ -57,7 +58,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private String checkpointDiagnostic="";
     String checkpointDiagnostic(){return checkpointDiagnostic;}
     String captureDiagnostic(){return captureDiagnostic;}
-    void cancelCapture(){if(pending!=null)pending.close();pending=null;pendingRevision=-1;viewEnds.clear();pendingPolicy.reset();lastPose=null;views=0;lastCaptureAttemptMs=-1;lastCaptureFrameTimestamp=-1;captureDiagnostic="Kamera bereit";}
+    void cancelCapture(){if(pending!=null)pending.close();pending=null;pendingRevision=-1;viewEnds.clear();pendingImages.clear();pendingPolicy.reset();lastPose=null;views=0;lastCaptureAttemptMs=-1;lastCaptureFrameTimestamp=-1;captureDiagnostic="Kamera bereit";}
     static String referenceQuality(int landmarks){
         return landmarks>=800?"gut":landmarks>=300?"ausreichend":"unzureichend";
     }
@@ -199,7 +200,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
             LocalReferenceLandmarks map=LocalReferenceLandmarks.captureCloud(frame.cloud,sample,frame.image.width,frame.image.height)){
             if(!valid.getAsBoolean()||frame.revision!=store.revision())return 0;
             lastCaptureFrameTimestamp=frame.timestamp;
-            return acceptCapture(map,sample.pixels.size(),frame.transform,frame.position,frame.revision)?1:-1;
+            return acceptCapture(map,sample,frame.transform,frame.position,frame.revision)?1:-1;
         }
     }
     boolean collect(Frame frame) throws Exception {return collect(frame,null);}
@@ -213,11 +214,12 @@ final class LocalReferenceRecovery implements AutoCloseable {
             LocalReferenceLandmarks map=LocalReferenceLandmarks.capture(frame,sample)){
             if(capturedRevision!=store.revision())return false;
             lastCaptureFrameTimestamp=timestamp;
-            return acceptCapture(map,sample.pixels.size(),worldToReference,pose,capturedRevision);
+            return acceptCapture(map,sample,worldToReference,pose,capturedRevision);
         }
     }
-    private boolean acceptCapture(LocalReferenceLandmarks map,int orbCount,com.google.ar.core.Pose worldToReference,
+    private boolean acceptCapture(LocalReferenceLandmarks map,LocalReferenceFeatures.Sample sample,com.google.ar.core.Pose worldToReference,
                                   com.google.ar.core.Pose pose,long capturedRevision){
+            int orbCount=sample.pixels.size();
             if(map.points.size()<12){
                 captureDiagnostic="Nur "+map.points.size()+"/12 3D-Merkmale · ORB "+orbCount+" – "+(orbCount<12?"strukturierte Fläche anvisieren":"langsam bewegen, Oberfläche erfassen");return false;
             }
@@ -227,7 +229,9 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 if(first>0)retainPendingViews(LocalReferencePendingPolicy.suffix(views,first));
             }
             if(pending==null){pending=new LocalReferenceLandmarks();pendingRevision=capturedRevision;}
-            for(int i=0;i<map.points.size()&&pending.points.size()<LocalReferencePendingPolicy.MAX_POINTS;i++){
+            int count=Math.min(map.points.size(),LocalReferencePendingPolicy.MAX_POINTS-pending.points.size());
+            LocalReferenceVisualLink.ImageEvidence image=new LocalReferenceVisualLink.ImageEvidence(sample,map.sourcePixels,count);
+            for(int i=0;i<count;i++){
                 Point3 p=map.points.get(i);
                 if(worldToReference!=null){
                     float[] local=worldToReference.transformPoint(new float[]{(float)p.x,(float)p.y,(float)p.z});
@@ -239,7 +243,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
             }
             float[] t=pose.getTranslation(),q=pose.getRotationQuaternion();
             pending.viewpoints.add(new float[]{t[0],t[1],t[2],q[0],q[1],q[2],q[3]});
-            viewEnds.add(pending.points.size());
+            viewEnds.add(pending.points.size());pendingImages.add(image);
             lastPose=pose;views++;pendingPolicy.observed();return true;
     }
     // Rebuild only pending data. Saved coordinates and descriptors are untouched.
@@ -247,6 +251,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
         if(pending==null||keep.cardinality()==views)return;
         LocalReferenceLandmarks retained=new LocalReferenceLandmarks();
         java.util.List<Integer> ends=LocalReferencePendingPolicy.compactEnds(viewEnds,keep);
+        java.util.List<LocalReferenceVisualLink.ImageEvidence> images=new java.util.ArrayList<>();
         try{
             int begin=0;
             for(int v=0;v<viewEnds.size();v++){
@@ -257,13 +262,13 @@ final class LocalReferenceRecovery implements AutoCloseable {
                         try{retained.descriptors.push_back(row);}finally{row.release();}
                         retained.points.add(pending.points.get(i));
                     }
-                    retained.viewpoints.add(pending.viewpoints.get(v).clone());
+                    retained.viewpoints.add(pending.viewpoints.get(v).clone());images.add(pendingImages.get(v));
                 }
                 begin=end;
             }
         }catch(RuntimeException e){retained.close();throw e;}
         pending.close();pending=retained;
-        viewEnds.clear();viewEnds.addAll(ends);views=ends.size();
+        viewEnds.clear();viewEnds.addAll(ends);pendingImages.clear();pendingImages.addAll(images);views=ends.size();
         if(views==0){pending.close();pending=null;pendingRevision=-1;}
     }
     int finishCapture() throws Exception {return finishCapture(null);}
@@ -308,10 +313,19 @@ final class LocalReferenceRecovery implements AutoCloseable {
             LocalReferenceLandmarks old=snapshot.map;
             int originalCount=old.points.size(),originalViews=old.viewpoints.size();
             LocalReferenceSelection.Evidence evidence=LocalReferenceSelection.overlapAgreement(old,pending,viewEnds);
+            String directDiagnostic=evidence.diagnostic.report(),visualDiagnostic="";
+            if(evidence.points.isEmpty()){
+                // Full-image fallback is independent of ARCore's sparse ORB
+                // sampling. Only a metric-validated, corroborated pose may
+                // authorize new rows; existing geometry is never corrected here.
+                LocalReferenceVisualLink.Outcome visual=LocalReferenceVisualLink.verify(old,pending,viewEnds,pendingImages);
+                visualDiagnostic=" · "+visual.report;
+                if(!visual.evidence.points.isEmpty())evidence=visual.evidence;
+            }
             checkpointDiagnostic="Karte "+snapshot.total+" · Puffer "+views+" Ansichten / "+landmarks()
                     +" Merkmale · bestätigte Ansichten "+evidence.views.cardinality()
                     +" · akzeptierte Beobachtungen "+evidence.points.cardinality()
-                    +" · bestätigte Kartenmerkmale "+evidence.confirmed.size()+" · "+evidence.diagnostic.report();
+                    +" · bestätigte Kartenmerkmale "+evidence.confirmed.size()+" · "+directDiagnostic+visualDiagnostic;
             if(evidence.points.isEmpty()){
                 checkpointDiagnostic="NICHT VERKNÜPFT · "+checkpointDiagnostic;
                 // A failed overlap is not a tracking failure. Keep the unverified

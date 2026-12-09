@@ -12,6 +12,8 @@ import java.util.List;
 final class LocalReferenceLandmarks implements AutoCloseable {
     final Mat descriptors=new Mat();
     final List<Point3> points=new ArrayList<>();
+    // Capture-only association to the full ORB image. Never serialized.
+    final List<Integer> sourcePixels=new ArrayList<>();
     // Camera poses in the canonical project frame: translation + quaternion.
     final List<float[]> viewpoints=new ArrayList<>();
     int seedCount;
@@ -84,7 +86,7 @@ final class LocalReferenceLandmarks implements AutoCloseable {
             used[i]=true;
             Mat row=sample.descriptors.row(i);
             try{result.descriptors.push_back(row);}finally{row.release();}
-            result.points.add(closest.points[i]);
+            result.points.add(closest.points[i]);result.sourcePixels.add(i);
         }
 
         result.diagnostic+=" · Cloud "+total+" · Konf.max "+maxConfidence+" · Konf.verworfen "+lowConfidence+" · Tiefe verworfen "+badDepth+" · ungültig "+invalid+" · gültig "+eligible+" · Treffer "+result.points.size();
@@ -125,7 +127,7 @@ final class LocalReferenceLandmarks implements AutoCloseable {
                         if(!Float.isFinite(p[0])||!Float.isFinite(p[1])||!Float.isFinite(p[2]))continue;
                         Mat row=sample.descriptors.row(i);
                         try{result.descriptors.push_back(row);}finally{row.release();}
-                        result.points.add(new Point3(p[0],p[1],p[2]));used[i]=true;
+                        result.points.add(new Point3(p[0],p[1],p[2]));result.sourcePixels.add(i);used[i]=true;
                         if(plane)planeHits++;else depthHits++;
                         break;
                     }
@@ -136,5 +138,5 @@ final class LocalReferenceLandmarks implements AutoCloseable {
             return result;
         }catch(RuntimeException e){result.close();throw e;}
     }
-    @Override public void close(){descriptors.release();points.clear();viewpoints.clear();}
+    @Override public void close(){descriptors.release();points.clear();sourcePixels.clear();viewpoints.clear();}
 }
