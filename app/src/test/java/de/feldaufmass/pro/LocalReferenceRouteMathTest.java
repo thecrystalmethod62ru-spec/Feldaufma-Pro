@@ -52,4 +52,39 @@ public class LocalReferenceRouteMathTest {
         assertEquals(0,LocalReferenceRouteMath.maxShift(route,route.get(0),ZERO,I,ZERO,I),0);
         assertEquals(.03,LocalReferenceRouteMath.maxShift(route,route.get(0),ZERO,I,new double[]{0,.03,0},I),1e-9);
     }
+
+    @Test public void repeatedRestorationAndAppendNeverMovesPreviouslySavedPoints(){
+        List<float[]> saved=new ArrayList<>();
+        saved.add(p(0,0,0));
+        List<float[]> expected=new ArrayList<>();
+        expected.add(p(0,0,0));
+        double[] quarterTurn={0,0,-1,0,1,0,1,0,0};
+        for(int cycle=1;cycle<=90;cycle++){
+            // Alternate two independently restored camera frames.
+            double[] rotation=cycle%2==0?I:quarterTurn;
+            double[] origin={cycle*3,2,-cycle*2};
+            List<float[]> local=new ArrayList<>();
+            for(int i=0;i<saved.size();i++)local.add(p(-999,999,-999));
+            local.add(p(2,1,4));
+            expected.add(cycle%2==0?p(cycle*3+2,3,-cycle*2+4):p(cycle*3-4,3,-cycle*2+2));
+            List<float[]> restored=LocalReferenceRouteMath.append(saved,null,local,origin,rotation);
+            assertEquals(expected.size(),restored.size());
+            for(int i=0;i<expected.size();i++)assertArrayEquals("cycle "+cycle+" point "+i,expected.get(i),restored.get(i),0f);
+            // Replaying the same journal must not re-transform its coordinates.
+            List<float[]> replay=LocalReferenceRouteMath.append(saved,restored,local,new double[]{100,200,300},I);
+            for(int i=0;i<restored.size();i++)assertArrayEquals(restored.get(i),replay.get(i),0f);
+            saved=replay;
+        }
+    }
+
+    @Test public void smallAngularErrorIsVisibleOnKilometreRoute(){
+        double a=Math.toRadians(0.01),c=Math.cos(a),s=Math.sin(a);
+        double[] rotation={c,0,s,0,1,0,-s,0,c};
+        float[] pivot=p(0,0,0);
+        for(float length:new float[]{10,100,300,1000,5000}){
+            double shift=LocalReferenceRouteMath.maxShift(Arrays.asList(pivot,p(length,0,0)),pivot,ZERO,I,ZERO,rotation);
+            assertEquals(2*length*Math.sin(a/2),shift,1e-8);
+            assertEquals(length>=300,shift>0.05);
+        }
+    }
 }
