@@ -452,6 +452,23 @@ public class LocalReferenceMemoryTest {
         }finally{store.clear();}
     }
 
+    @Test public void primitiveViewOffsetsPreserveLongOffsetsThroughGrowth(){
+        LocalReferenceStore.ViewOffsets offsets=new LocalReferenceStore.ViewOffsets();
+        assertTrue(offsets.isEmpty());
+        long start=(long)Integer.MAX_VALUE+4096;
+        for(int i=0;i<100000;i++)offsets.add(start+28L*i);
+        assertFalse(offsets.isEmpty());
+        assertEquals(100000,offsets.size());
+        for(int i=0;i<offsets.size();i++)assertEquals(start+28L*i,offsets.get(i));
+        try{offsets.get(-1);fail("Negative offset index accepted");}
+        catch(IndexOutOfBoundsException expected){}
+        try{offsets.get(offsets.size());fail("Unused capacity exposed");}
+        catch(IndexOutOfBoundsException expected){}
+        LocalReferenceStore.ViewOffsets restored=new LocalReferenceStore.ViewOffsets(1024);
+        for(int i=0;i<offsets.size();i++)restored.add(offsets.get(i));
+        for(int i=0;i<offsets.size();i++)assertEquals(offsets.get(i),restored.get(i));
+    }
+
     @Test public void indexedViewpointMergePreservesPhysicalOrderAndLocalLimit() throws Exception {
         android.content.Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         String project="view-merge-"+UUID.randomUUID();
