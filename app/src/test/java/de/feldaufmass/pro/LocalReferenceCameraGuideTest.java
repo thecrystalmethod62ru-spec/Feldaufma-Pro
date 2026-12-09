@@ -53,6 +53,21 @@ public class LocalReferenceCameraGuideTest {
         guide.reset();
         assertEquals("",guide.anchorHint(2_000_000_000L,ORIGIN,0));
     }
+    @Test public void savedOrientationHoldHasHysteresisAndCannotReviveAfterExpiry(){
+        LocalReferenceCameraGuide guide=new LocalReferenceCameraGuide();
+        long t=1_000_000_000L;
+        guide.rememberAnchor(t,ORIGIN,0);
+        assertTrue(guide.anchorHint(t,ORIGIN,Math.toRadians(9)).contains("links"));
+        assertTrue(guide.anchorHint(t+1,ORIGIN,Math.toRadians(7)).contains("halten"));
+        assertTrue(guide.anchorHint(t+2,ORIGIN,Math.toRadians(10)).contains("halten"));
+        assertTrue(guide.anchorHint(t+3,ORIGIN,Math.toRadians(13)).contains("links"));
+        assertTrue(guide.anchorHint(t+4,ORIGIN,Math.toRadians(9)).contains("links"));
+        assertEquals("",guide.anchorHint(t+5,new float[]{0.4f,0,0},0));
+        assertEquals("",guide.anchorHint(t+6,ORIGIN,0));
+        guide.rememberAnchor(t,ORIGIN,0);
+        assertEquals("",guide.anchorHint(t+5_000_000_000L,ORIGIN,0));
+        assertEquals("",guide.anchorHint(t+1,ORIGIN,0));
+    }
     @Test public void provisionalHoldExpiresAfterTranslationOrRotation(){
         long start=1_000_000_000L,live=2_000_000_000L;
         assertTrue(LocalReferenceCameraGuide.holdFresh(start,live,0,0,ORIGIN,new float[]{0.2f,0,0}));
