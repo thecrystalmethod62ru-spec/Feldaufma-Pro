@@ -4550,6 +4550,7 @@ public final class ArMeasureActivity extends Activity {
                         double before=segmentWidths.isEmpty()?routeWidth:segmentWidths.get(Math.max(0,j-1));
                         double after=segmentWidths.isEmpty()?routeWidth:segmentWidths.get(Math.min(j,segmentWidths.size()-1));
                         double half=Math.min(before,after)/(2*m.scale());
+                        if(!Double.isFinite(half)||half<=0){nx[j]=0;nz[j]=0;continue;}
                         ArMeasure.Point p=routeForDisplay.get(j);
                         double ax=0,az=0,bx=0,bz=0;
                         if(j>0){ArMeasure.Point q=routeForDisplay.get(j-1);double dx=p.x-q.x,dz=p.z-q.z,l=Math.hypot(dx,dz);if(l>0.0001){ax=-dz/l;az=dx/l;}}
@@ -4588,6 +4589,7 @@ public final class ArMeasureActivity extends Activity {
                         double w=segmentWidths.get(j-1);
                         double startBase=j>1?Math.min(segmentWidths.get(j-2),w):w;
                         double endBase=j<segmentWidths.size()?Math.min(w,segmentWidths.get(j)):w;
+                        if(!Double.isFinite(w)||w<=0||!Double.isFinite(startBase)||startBase<=0||!Double.isFinite(endBase)||endBase<=0)continue;
                         double f0=w/startBase,f1=w/endBase;
                         edges.add(new ArMeasure.Point(a.x+nx[j-1]*f0,a.y,a.z+nz[j-1]*f0));
                         edges.add(new ArMeasure.Point(b.x+nx[j]*f1,b.y,b.z+nz[j]*f1));
