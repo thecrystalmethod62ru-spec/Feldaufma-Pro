@@ -4088,6 +4088,18 @@ public final class ArMeasureActivity extends Activity {
         if(active) {
             active=false;
             surface.onPause();
+            // The GL thread is paused: no concurrent native descriptor capture.
+            if(visualRecovery!=null){
+                try{
+                    if(!draftBlocked&&visualRecovery.views()>=3&&visualRecovery.landmarks()>=36){
+                        if(visualReferenceSaved)visualRecovery.extendCapture();
+                        else {visualRecovery.finishCapture();visualReferenceSaved=true;}
+                    }
+                }catch(Exception e){android.util.Log.w("Feldaufmass","OpenCV pause checkpoint failed",e);}
+                finally{visualRecovery.cancelCapture();visualStability.reset();}
+            }
+            visualNextAttempt=0;visualCaptureNext=0;visualGeneration=-1;
+
             // A paused activity must never persist an unconfirmed alignment preview.
             if(alignmentOrigin!=null)controller.setRouteCorrection(alignmentBase);
             alignmentOrigin=null;
