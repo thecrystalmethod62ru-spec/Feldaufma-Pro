@@ -1232,7 +1232,11 @@ public final class ArMeasureActivity extends Activity {
             }
             if(!visualRecovery.collect(frame,transform))return;
             cloudStatus="OpenCV · "+visualRecovery.views()+" Blickwinkel · "+visualRecovery.landmarks()+" neue Merkmale · Referenzqualität: "+visualSavedQuality;
-            if(visualRecovery.views()>=(visualReferenceSaved?4:8)&&visualRecovery.landmarks()>=(visualReferenceSaved?50:300)){
+            // Persist an early usable checkpoint; continue enriching it automatically.
+            boolean strongReference="gut".equals(visualSavedQuality);
+            int checkpointViews=visualReferenceSaved?(strongReference?4:3):3;
+            int checkpointLandmarks=visualReferenceSaved?(strongReference?50:36):36;
+            if(visualRecovery.views()>=checkpointViews&&visualRecovery.landmarks()>=checkpointLandmarks){
                 if(visualReferenceSaved)visualRecovery.extendCapture();
                 else {visualRecovery.finishCapture();visualReferenceSaved=true;}
                 refreshVisualReferenceStats();
