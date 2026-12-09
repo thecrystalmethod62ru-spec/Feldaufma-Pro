@@ -53,9 +53,26 @@ final class LocalReferenceRecovery implements AutoCloseable {
         if(valid>=300&&cells.size()>=8)return "ausreichend";
         return "unzureichend";
     }
+    static String referenceQuality(LocalReferenceLandmarks map){
+        String spatial=referenceQuality(map.points);
+        if("unzureichend".equals(spatial))return spatial;
+        java.util.HashSet<String> positions=new java.util.HashSet<>();
+        java.util.HashSet<String> directions=new java.util.HashSet<>();
+        for(float[] p:map.viewpoints){
+            if(p==null||p.length!=7)continue;
+            positions.add(cellKey((long)Math.floor(p[0]/0.25),(long)Math.floor(p[1]/0.25),(long)Math.floor(p[2]/0.25)));
+            double x=p[3],y=p[4],z=p[5],w=p[6];
+            double fx=-2*(x*z+w*y),fy=-2*(y*z-w*x),fz=-(1-2*(x*x+y*y));
+            directions.add(cellKey((long)Math.floor(fx/0.35),(long)Math.floor(fy/0.35),(long)Math.floor(fz/0.35)));
+        }
+        // Legacy maps remain usable but cannot claim verified viewpoint coverage.
+        if(map.viewpoints.size()<3)return "unzureichend";
+        if("gut".equals(spatial)&&map.viewpoints.size()>=8&&positions.size()>=3&&directions.size()>=3)return "gut";
+        return "ausreichend";
+    }
     String savedReferenceQuality() throws Exception {
         if(!store.exists())return "unzureichend";
-        try(LocalReferenceLandmarks map=store.load()){return referenceQuality(map.points);}
+        try(LocalReferenceLandmarks map=store.load()){return referenceQuality(map);}
     }
     // Read count and quality from the same persisted snapshot.
     static final class ReferenceStats {
@@ -66,7 +83,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     ReferenceStats savedReferenceStats() throws Exception {
         if(!store.exists())return new ReferenceStats(0,"unzureichend");
         try(LocalReferenceLandmarks map=store.load()){
-            return new ReferenceStats(map.points.size(),referenceQuality(map.points));
+            return new ReferenceStats(map.points.size(),referenceQuality(map));
         }
     }
     int savedLandmarks() throws Exception {
