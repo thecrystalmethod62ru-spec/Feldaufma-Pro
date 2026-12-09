@@ -146,6 +146,23 @@ public class LocalReferenceSelectionTest {
                 LocalReferenceRecovery.nearbyIndices(points,new double[]{0,0,0},4),i->true));
     }
 
+    @Test public void extendedMapCountIsBoundedByFileLengthNotTwentyThousand(){
+        assertTrue(LocalReferenceStore.validStoredCount(25000,12,25000L*60,56));
+        assertTrue(LocalReferenceStore.validStoredCount(100000,12,100000L*60,56));
+        assertFalse(LocalReferenceStore.validStoredCount(25000,12,1000,56));
+        assertFalse(LocalReferenceStore.validStoredCount(Integer.MAX_VALUE,12,2000000,56));
+        assertFalse(LocalReferenceStore.validStoredCount(-1,0,2000000,56));
+    }
+
+    @Test public void oldUnsignedShortBoundaryIsNoLongerAnUnknownChainLevel(){
+        List<Point3> saved=new ArrayList<>();
+        for(int i=0;i<12;i++)saved.add(new Point3((i%4)*0.4,(i/4)*0.4,1));
+        int[] matches={0,1,2,3,4,5,6,7,8,9,10,11,-1};
+        LocalReferenceSelection.Evidence evidence=verify(saved,matches,Arrays.asList(13),65535,2);
+        assertTrue(evidence.points.get(12));
+        assertEquals(65536,evidence.levels[12]);
+    }
+
     private void verifyContinuousRoute(int transitions){
         List<Point3> saved=new ArrayList<>();
         int count=12,zoneCount=transitions+1;
