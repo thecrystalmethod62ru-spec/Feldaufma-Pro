@@ -370,6 +370,40 @@ public class LocalReferenceSelectionTest {
         assertArrayEquals(new float[]{0,1,0,0,0,(float)Math.sqrt(0.5),(float)Math.sqrt(0.5)},result,1e-6f);
     }
 
+    @Test public void lowerRiskRequiresTwoViewsWithAnIndependentEarlierPath(){
+        for(int level:new int[]{2,75,250,2500,10000,100000}){
+            double origin=4.0*level;
+            List<Point3> saved=new ArrayList<>(),fresh=new ArrayList<>();
+            int[] matched=new int[26],levels=new int[13],support=new int[13];
+            LocalReferenceChainRisk[] risks=new LocalReferenceChainRisk[13];
+            Arrays.fill(support,3);Arrays.fill(risks,LocalReferenceChainRisk.SEED);
+            for(int i=0;i<12;i++)
+                saved.add(new Point3(origin+0.4+(i%4)*0.4,0.4+(i/4)*0.4,1));
+            saved.add(new Point3(origin+1.6,1.8,1));
+            levels[12]=level;
+            risks[12]=new LocalReferenceChainRisk(0.5,0.1);
+            for(int i=0;i<26;i++){matched[i]=i%13;fresh.add(saved.get(i%13));}
+            LocalReferenceSelection.Evidence one=LocalReferenceSelection.verifyViews(
+                saved,fresh.subList(0,13),Arrays.copyOf(matched,13),Arrays.asList(13),levels,support,risks);
+            assertFalse(one.riskImprovements.containsKey(12));
+            LocalReferenceSelection.Evidence two=LocalReferenceSelection.verifyViews(
+                saved,fresh,matched,Arrays.asList(13,26),levels,support,risks);
+            assertTrue(two.riskImprovements.containsKey(12));
+            assertTrue(two.riskImprovements.get(12).betterThan(risks[12]));
+            assertFalse(two.riskImprovements.containsKey(0));
+            assertEquals(0.5,risks[12].metres,0);
+            Arrays.fill(levels,level);
+            Arrays.fill(risks,new LocalReferenceChainRisk(0.5,0.1));
+            LocalReferenceSelection.Evidence same=LocalReferenceSelection.verifyViews(
+                saved,fresh,matched,Arrays.asList(13,26),levels,support,risks);
+            assertTrue(same.riskImprovements.isEmpty());
+            Arrays.fill(levels,0);levels[12]=level;
+            Arrays.fill(risks,LocalReferenceChainRisk.UNKNOWN);
+            assertTrue(LocalReferenceSelection.verifyViews(saved,fresh,matched,Arrays.asList(13,26),
+                levels,support,risks).riskImprovements.isEmpty());
+        }
+    }
+
     private void verifyContinuousRoute(int transitions){
         List<Point3> saved=new ArrayList<>();
         int count=12,zoneCount=transitions+1;
