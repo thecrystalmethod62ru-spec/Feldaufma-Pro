@@ -452,7 +452,7 @@ public class LocalReferenceMemoryTest {
         }finally{store.clear();}
     }
 
-    @Test public void primitiveViewOffsetsPreserveLongOffsetsThroughGrowth(){
+    @Test public void primitiveViewOffsetsPreserveLongOffsetsThroughGrowth() throws Exception {
         LocalReferenceStore.ViewOffsets offsets=new LocalReferenceStore.ViewOffsets();
         assertTrue(offsets.isEmpty());
         long start=(long)Integer.MAX_VALUE+4096;
