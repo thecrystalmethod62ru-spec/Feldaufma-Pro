@@ -905,18 +905,23 @@ final class LocalReferenceStore {
             }
             // Read in original row order, one metadata column at a time,
             // so neighbouring rows reuse the currently verified block.
-            for(SpatialRow row:rows)map.support.add(index.reader.read(index.supportOffset+row.index,1)[0]&255);
+            byte[] metadata=new byte[16];
+            java.nio.ByteBuffer values=java.nio.ByteBuffer.wrap(metadata).order(java.nio.ByteOrder.BIG_ENDIAN);
             for(SpatialRow row:rows){
-                try(DataInputStream in=index.reader.at(index.levelOffset+4L*row.index,4)){
-                    int level=in.readInt();
-                    if(!validLevel(level,row.index,index.seed,index.total))throw new IOException("Invalid indexed level");
-                    map.anchorLevels.add(level);
-                }
+                index.reader.readInto(index.supportOffset+row.index,metadata,0,1);
+                map.support.add(metadata[0]&255);
             }
             for(SpatialRow row:rows){
-                try(DataInputStream in=index.reader.at(index.riskOffset+16L*row.index,16)){
-                    map.chainRisks.add(readRisk(in));
-                }
+                index.reader.readInto(index.levelOffset+4L*row.index,metadata,0,4);
+                int level=values.getInt(0);
+                if(!validLevel(level,row.index,index.seed,index.total))throw new IOException("Invalid indexed level");
+                map.anchorLevels.add(level);
+            }
+            for(SpatialRow row:rows){
+                index.reader.readInto(index.riskOffset+16L*row.index,metadata,0,16);
+                double metres=values.getDouble(0),radians=values.getDouble(8);
+                if(!LocalReferenceChainRisk.valid(metres,radians))throw new IOException("Ungültiges Kettenrisiko");
+                map.chainRisks.add(new LocalReferenceChainRisk(metres,radians));
             }
             java.util.List<float[]> route=new java.util.ArrayList<>();
             for(float[] p:index.route)route.add(p.clone());
