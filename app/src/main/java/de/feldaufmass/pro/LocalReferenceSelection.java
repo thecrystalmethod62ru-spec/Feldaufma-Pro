@@ -60,7 +60,7 @@ final class LocalReferenceSelection {
     }
 
     // Older maps may contain non-seed points whose link history was never recorded.
-    static final int UNKNOWN_LEVEL=65535;
+    static final int UNKNOWN_LEVEL=Integer.MAX_VALUE;
     static final class Evidence {
         final java.util.BitSet points=new java.util.BitSet(), views=new java.util.BitSet();
         final java.util.Map<Integer,Integer> shorterPaths=new HashMap<>();
