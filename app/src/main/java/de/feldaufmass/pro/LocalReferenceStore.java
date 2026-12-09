@@ -239,13 +239,13 @@ final class LocalReferenceStore {
             float[] pose=new float[7];
             for(int i=0;i<views;i++){
                 for(int j=0;j<7;j++){float v=in.readFloat();if(!Float.isFinite(v))throw new IOException("Invalid viewpoint");out.writeFloat(v);pose[j]=v;}
-                if(nextIndex!=null)nextIndex.views.computeIfAbsent(LocalReferenceSelection.cell(new Point3(pose[0],pose[1],pose[2]),4),k->new java.util.ArrayList<>()).add(offset+28L*i);
+                if(nextIndex!=null)nextIndex.views.computeIfAbsent(LocalReferenceSelection.cell(new Point3(pose[0],pose[1],pose[2]),4),k->new ViewOffsets()).add(offset+28L*i);
             }
             for(int i=0;i<fresh.viewpoints.size();i++){
                 float[] p=fresh.viewpoints.get(i);
                 if(p==null||p.length!=7)throw new IOException("Invalid viewpoint");
                 for(float v:p){if(!Float.isFinite(v))throw new IOException("Invalid viewpoint");out.writeFloat(v);}
-                if(nextIndex!=null)nextIndex.views.computeIfAbsent(LocalReferenceSelection.cell(new Point3(p[0],p[1],p[2]),4),k->new java.util.ArrayList<>()).add(offset+28L*(views+i));
+                if(nextIndex!=null)nextIndex.views.computeIfAbsent(LocalReferenceSelection.cell(new Point3(p[0],p[1],p[2]),4),k->new ViewOffsets()).add(offset+28L*(views+i));
             }
             int seed=in.readInt();if(seed<12||seed>delta.total)throw new IOException("Invalid seed");
             out.writeInt(seed);
@@ -570,12 +570,35 @@ final class LocalReferenceStore {
             System.arraycopy(descriptor,0,descriptors,id*32,32);offsets[id]=offset;
         }
     }
+    // Primitive offsets avoid a boxed Long and an object reference for every
+    // stored camera pose. On-disk index encoding remains unchanged.
+    static final class ViewOffsets {
+        private long[] values;
+        private int size;
+        ViewOffsets(){this(1);}
+        ViewOffsets(int capacity){values=new long[capacity];}
+        int size(){return size;}
+        boolean isEmpty(){return size==0;}
+        long get(int position){
+            if(position<0||position>=size)throw new IndexOutOfBoundsException();
+            return values[position];
+        }
+        void add(long offset){
+            if(size==values.length){
+                int growth=Math.max(1,size/2);
+                int capacity=(int)Math.min(Integer.MAX_VALUE-8L,(long)size+growth);
+                if(capacity<=size)throw new IllegalStateException("View offset capacity exhausted");
+                values=java.util.Arrays.copyOf(values,capacity);
+            }
+            values[size++]=offset;
+        }
+    }
     private static final class SpatialIndex {
         final long revision;
         final int total;
         LocalReferenceChunks.RandomReader reader;
         final java.util.Map<String,java.util.List<IndexedPage>> pages=new java.util.HashMap<>();
-        final java.util.Map<String,java.util.List<Long>> views=new java.util.HashMap<>();
+        final java.util.Map<String,ViewOffsets> views=new java.util.HashMap<>();
         java.util.List<float[]> route;
         long supportOffset,levelOffset,riskOffset;
         int seed;
@@ -612,9 +635,10 @@ final class LocalReferenceStore {
                 for(IndexedPage page:entry.getValue()){out.writeLong(page.offset);out.writeInt(page.count);}
             }
             out.writeInt(index.views.size());
-            for(java.util.Map.Entry<String,java.util.List<Long>> entry:index.views.entrySet()){
-                out.writeUTF(entry.getKey());out.writeInt(entry.getValue().size());
-                for(long offset:entry.getValue())out.writeLong(offset);
+            for(java.util.Map.Entry<String,ViewOffsets> entry:index.views.entrySet()){
+                ViewOffsets offsets=entry.getValue();
+                out.writeUTF(entry.getKey());out.writeInt(offsets.size());
+                for(int i=0;i<offsets.size();i++)out.writeLong(offsets.get(i));
             }
             byte[] checksum=digest.digest();checked.on(false);out.write(checksum);out.flush();
             raw.getFD().sync();indexFile.finishWrite(raw);
@@ -719,7 +743,7 @@ final class LocalReferenceStore {
                 int count=in.readInt();
                 if(count<1||count>viewCount-found||index.views.containsKey(key))
                     throw new IOException("Invalid viewpoint offsets");
-                java.util.List<Long> offsets=new java.util.ArrayList<>();
+                ViewOffsets offsets=new ViewOffsets(Math.min(count,1024));
                 for(int j=0;j<count;j++){
                     long offset=in.readLong(),relative=offset-viewHeader-4;
                     if(relative<0||relative%28!=0||relative/28>=viewCount||seen.get((int)(relative/28)))
@@ -768,14 +792,14 @@ final class LocalReferenceStore {
     // each list instead of copying and sorting every viewpoint in the window.
     private static final class ViewOffsetMerge {
         private static final class Cursor {
-            final java.util.List<Long> offsets;
+            final ViewOffsets offsets;
             int position;
-            Cursor(java.util.List<Long> offsets){this.offsets=offsets;}
+            Cursor(ViewOffsets offsets){this.offsets=offsets;}
             long current(){return offsets.get(position);}
         }
         private final java.util.PriorityQueue<Cursor> queue=new java.util.PriorityQueue<>(
             java.util.Comparator.comparingLong(Cursor::current));
-        void add(java.util.List<Long> offsets){
+        void add(ViewOffsets offsets){
             if(offsets!=null&&!offsets.isEmpty())queue.add(new Cursor(offsets));
         }
         boolean hasNext(){return !queue.isEmpty();}
@@ -1260,7 +1284,7 @@ final class LocalReferenceStore {
                 for(int j=0;j<7;j++){pose[j]=in.readFloat();if(!Float.isFinite(pose[j]))throw new IOException("Invalid viewpoint");}
                 if(building!=null){
                     String key=LocalReferenceSelection.cell(new Point3(pose[0],pose[1],pose[2]),4);
-                    building.views.computeIfAbsent(key,k->new java.util.ArrayList<>()).add(offset+28L*i);
+                    building.views.computeIfAbsent(key,k->new ViewOffsets()).add(offset+28L*i);
                 }
                 if(captureViewCells!=null){
                     if(captureViewCells.contains(LocalReferenceSelection.cell(new Point3(pose[0],pose[1],pose[2]),0.25))){
