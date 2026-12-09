@@ -29,4 +29,28 @@ public class LocalReferenceChainRiskTest {
         assertFalse(LocalReferenceChainRisk.valid(-1,0));
         assertFalse(LocalReferenceChainRisk.valid(Double.POSITIVE_INFINITY,0));
     }
+
+    @Test public void alternativeChainCannotTradePositionRiskForAngularRisk(){
+        LocalReferenceChainRisk old=new LocalReferenceChainRisk(.08,Math.toRadians(.8));
+        assertFalse(new LocalReferenceChainRisk(.07,Math.toRadians(.9)).betterThan(old));
+        assertFalse(new LocalReferenceChainRisk(.09,Math.toRadians(.7)).betterThan(old));
+        assertFalse(new LocalReferenceChainRisk(.08,Math.toRadians(.8)).betterThan(old));
+        assertTrue(new LocalReferenceChainRisk(.07,Math.toRadians(.8)).betterThan(old));
+        assertTrue(new LocalReferenceChainRisk(.08,Math.toRadians(.7)).betterThan(old));
+        assertTrue(old.betterThan(LocalReferenceChainRisk.UNKNOWN));
+        assertFalse(LocalReferenceChainRisk.UNKNOWN.betterThan(old));
+        LocalReferenceChainRisk worst=LocalReferenceChainRisk.worst(old,new LocalReferenceChainRisk(.09,Math.toRadians(.7)));
+        assertEquals(.09,worst.metres,0);
+        assertEquals(old.radians,worst.radians,0);
+    }
+
+    @Test public void riskWarningsRespectThresholdsAndUnknownEvidence(){
+        assertFalse(new LocalReferenceChainRisk(.099,Math.toRadians(.99)).elevated());
+        assertTrue(new LocalReferenceChainRisk(.10,0).elevated());
+        assertTrue(new LocalReferenceChainRisk(0,Math.toRadians(1)).elevated());
+        assertFalse(LocalReferenceChainRisk.UNKNOWN.warning().isEmpty());
+        assertTrue(LocalReferenceChainRisk.SEED.warning().isEmpty());
+        assertFalse(LocalReferenceChainRisk.SEED.extend(0,0,-1).known());
+        assertFalse(LocalReferenceChainRisk.SEED.extend(Double.MAX_VALUE,Double.MAX_VALUE,2).known());
+    }
 }
