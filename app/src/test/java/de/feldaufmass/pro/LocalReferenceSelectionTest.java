@@ -239,6 +239,46 @@ public class LocalReferenceSelectionTest {
         verifyContinuousRoute(2500);
     }
 
+    @Test public void correctionRequiresConsistentIndependentViewsAtAnyDistance(){
+        java.util.Random random=new java.util.Random(47);
+        for(int iteration=0;iteration<100;iteration++){
+            int level=1+random.nextInt(25000);
+            double origin=(random.nextBoolean()?1:-1)*level*4.0;
+            List<Point3> saved=new ArrayList<>(),fresh=new ArrayList<>();
+            int[] matched=new int[24],levels=new int[12],support=new int[12];
+            Arrays.fill(levels,level);Arrays.fill(support,3);
+            for(int i=0;i<12;i++)
+                saved.add(new Point3(origin+(i%4)*0.4,(i/4)*0.4,1));
+            for(int i=0;i<24;i++){
+                matched[i]=i%12;
+                fresh.add(shifted(saved.get(i%12),2,0.006));
+            }
+            List<Integer> ends=Arrays.asList(12,24);
+            LocalReferenceSelection.Evidence raw=LocalReferenceSelection.verifyViews(saved,fresh,matched,ends,levels,support);
+            assertEquals(24,raw.points.cardinality());
+            double[] correction=LocalReferenceSelection.consistentTranslation(saved,fresh,matched,ends,levels,support,raw);
+            assertNotNull(correction);
+            assertArrayEquals(new double[]{0,0,-0.006},correction,1e-8);
+            for(int i=12;i<24;i++)fresh.set(i,shifted(saved.get(i%12),2,-0.006));
+            raw=LocalReferenceSelection.verifyViews(saved,fresh,matched,ends,levels,support);
+            assertEquals(24,raw.points.cardinality());
+            assertNull(LocalReferenceSelection.consistentTranslation(saved,fresh,matched,ends,levels,support,raw));
+            for(int i=0;i<24;i++)fresh.set(i,shifted(saved.get(i%12),2,0.015));
+            raw=LocalReferenceSelection.verifyViews(saved,fresh,matched,ends,levels,support);
+            assertTrue(raw.points.isEmpty());
+            assertNull(LocalReferenceSelection.consistentTranslation(saved,fresh,matched,ends,levels,support,raw));
+        }
+    }
+
+    @Test public void correctionDoesNotMoveSavedCoordinates(){
+        Point3 original=new Point3(12345.6,-2,1);
+        Point3 corrected=LocalReferenceSelection.translated(original,new double[]{0.004,0,-0.003});
+        assertEquals(12345.6,original.x,0);
+        assertEquals(1,original.z,0);
+        assertEquals(12345.604,corrected.x,1e-8);
+        assertEquals(0.997,corrected.z,1e-8);
+    }
+
     private void verifyContinuousRoute(int transitions){
         List<Point3> saved=new ArrayList<>();
         int count=12,zoneCount=transitions+1;
