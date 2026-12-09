@@ -85,7 +85,7 @@ final class ArSessionController implements AutoCloseable {
         if (session != null && resumed) {
             // A lifecycle pause retains this same ARCore session and its coordinate frame.
             // Only a terminal tracking loss requires re-registration.
-            session.pause(); stoppedAnchorSince=0; resumed=false;latestTrackingCameraPose=null;aimSamples.clear();resetMotion();recovering=measure.hasObservations();recoveredSince=0;recoveryBaseline=null;
+            session.pause(); stoppedAnchorSince=0; resumed=false;latestTrackingCameraPose=null;aimSamples.clear();resetMotion();recovering=measure.hasSpatialObservations();recoveredSince=0;recoveryBaseline=null;
         }
     }
     Frame frame(int texture, int rotation, int width, int height)
@@ -130,28 +130,28 @@ final class ArSessionController implements AutoCloseable {
         }else diagnosticLastPose=null;
         // An empty measurement must not be held hostage by a stale anchor.
         // Keep registered frames and any real observations intact.
-        if(!measure.hasObservations()&&!measure.isInterrupted()
+        if(!measure.hasSpatialObservations()&&!measure.isInterrupted()
                 &&(recovering||workspaceTrackingPaused())){
             clearWorkspaceAnchor();
             recovering=false;recoveredSince=0;recoveryBaseline=null;
         }
         // PAUSED can recover within this session. observe() already rejects those frames.
         if (frame.getCamera().getTrackingState()==TrackingState.STOPPED
-                && measure.hasObservations()) measure.trackingLost();
+                && measure.hasSpatialObservations()) measure.trackingLost();
         updateAnchorConsistency();
         // Recover using a previously established local anchor only when independently
         // corroborated and compatible with the last trusted project transform.
-        if(frame.getCamera().getTrackingState()==TrackingState.TRACKING&&measure.hasObservations()
+        if(frame.getCamera().getTrackingState()==TrackingState.TRACKING&&measure.hasSpatialObservations()
                 &&workspaceAnchor!=null&&workspaceAnchor.getTrackingState()!=TrackingState.TRACKING
                 &&!measure.isInterrupted())tryLocalRecovery(frame);
         // A stopped primary anchor may still be recoverable from independent check anchors.
         // Give those anchors time to resume tracking before declaring terminal loss.
-        if(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()==TrackingState.STOPPED&&measure.hasObservations()){
+        if(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()==TrackingState.STOPPED&&measure.hasSpatialObservations()){
             long now=android.os.SystemClock.elapsedRealtime();
             if(stoppedAnchorSince==0)stoppedAnchorSince=now;
             if(now-stoppedAnchorSince>=5000L)measure.trackingLost();
         }else stoppedAnchorSince=0;
-        if(measure.hasObservations()&&(frame.getCamera().getTrackingState()!=TrackingState.TRACKING||workspaceTrackingPaused())){recovering=true;recoveredSince=0;recoveryBaseline=null;}
+        if(measure.hasSpatialObservations()&&(frame.getCamera().getTrackingState()!=TrackingState.TRACKING||workspaceTrackingPaused())){recovering=true;recoveredSince=0;recoveryBaseline=null;}
         else if(recovering){
             long now=frame.getTimestamp();
             Pose correction=workspaceCorrection();
@@ -401,7 +401,7 @@ final class ArSessionController implements AutoCloseable {
             if(stable!=null&&!matchesAim(referenceProjectPoint(live),stable)){
                 aimSamples.clear();return null;
             }
-            if(createAnchor&&workspaceAnchor==null&&!measure.isInterrupted()&&!measure.hasObservations()){
+            if(createAnchor&&workspaceAnchor==null&&!measure.isInterrupted()&&!measure.hasSpatialObservations()){
                 ensureWorkspaceAnchor(p);
                 if(workspaceAnchor==null||workspaceTrackingPaused()){
                     if(stable!=null)aimSamples.clear();
@@ -537,7 +537,7 @@ final class ArSessionController implements AutoCloseable {
     }
     boolean restoreRegistered(ArMeasure saved,ArMeasure.Point[] reference,ArMeasure.Point[] observed,double tolerance,double yawRadians) throws org.json.JSONException {
         if(!Double.isFinite(yawRadians))return false;
-        if(!resumed||saved==null||!saved.hasObservations()||!saved.isInterrupted()||reference==null||reference.length<1)return false;
+        if(!resumed||saved==null||!saved.hasSpatialObservations()||!saved.isInterrupted()||reference==null||reference.length<1)return false;
         java.util.List<ArMeasure.Point> known=new java.util.ArrayList<>(saved.points());
         known.addAll(saved.helpers());known.addAll(saved.objects());known.addAll(saved.references());
         java.util.Set<ArMeasure.Point> used=new java.util.HashSet<>();
@@ -640,7 +640,7 @@ final class ArSessionController implements AutoCloseable {
         if(cloudHostFuture!=null||cloudResolveFuture!=null||productionHostCallback!=null){cloudHostDiagnostic="Cloud-Operation läuft";return false;}
         if(callback==null||session==null||!resumed){cloudHostDiagnostic="AR-Sitzung nicht bereit";return false;}
         if(latestTrackingCameraPose==null){cloudHostDiagnostic="Kamera-Tracking fehlt";return false;}
-        if(measure.isInterrupted()||!measure.hasObservations()||workspaceAnchor==null||initialAnchorPose==null){
+        if(measure.isInterrupted()||!measure.hasSpatialObservations()||workspaceAnchor==null||initialAnchorPose==null){
             if(productionCloudScanning())cancelCloudHost();
             cloudHostDiagnostic="Lokale Messreferenz fehlt";return false;
         }
@@ -903,8 +903,8 @@ final class ArSessionController implements AutoCloseable {
         }finally{if(anchor!=null)anchor.detach();}
     }
     boolean applyResolvedWorkspace(ArMeasure saved, Anchor anchor, Pose originalPose) throws org.json.JSONException {
-        if(!resumed||saved==null||!saved.hasObservations()||anchor==null||originalPose==null||anchor.getTrackingState()!=TrackingState.TRACKING)return false;
-        if(measure.hasObservations()&&!measure.isInterrupted())return false;
+        if(!resumed||saved==null||!saved.hasSpatialObservations()||anchor==null||originalPose==null||anchor.getTrackingState()!=TrackingState.TRACKING)return false;
+        if(measure.hasSpatialObservations()&&!measure.isInterrupted())return false;
         measure.restoreDraft(saved.draft());
         clearWorkspaceAnchor();
         workspaceAnchor=anchor;initialAnchorPose=originalPose;
