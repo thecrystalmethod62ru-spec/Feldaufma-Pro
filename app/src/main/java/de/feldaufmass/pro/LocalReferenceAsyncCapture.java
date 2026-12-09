@@ -27,6 +27,7 @@ final class LocalReferenceAsyncCapture implements AutoCloseable {
         }
     }
     private final LocalReferenceRecovery recovery;
+    private final LocalReferencePerformance performance;
     private final ExecutorService executor=Executors.newSingleThreadExecutor(r->{
         Thread t=new Thread(r,"OpenCV-Capture");t.setPriority(Thread.NORM_PRIORITY-1);return t;
     });
@@ -44,7 +45,9 @@ final class LocalReferenceAsyncCapture implements AutoCloseable {
             return new Result(null,null,false,false,"",null,0);
         });
     }
-    LocalReferenceAsyncCapture(Context context,String project){
+    LocalReferenceAsyncCapture(Context context,String project){this(context,project,new LocalReferencePerformance());}
+    LocalReferenceAsyncCapture(Context context,String project,LocalReferencePerformance performance){
+        this.performance=performance;
         recovery=new LocalReferenceRecovery(context.getApplicationContext(),project);
     }
     synchronized LocalReferenceRecovery idle(){
@@ -61,10 +64,18 @@ final class LocalReferenceAsyncCapture implements AutoCloseable {
         boolean checkpoint=false,rejected=false;String diagnostic="";
         try{
             if(save&&recovery.readyCheckpoint()){
-                checkpoint=true;recovery.checkpoint();
-                rejected=recovery.extensionRejected;diagnostic=recovery.captureDiagnostic();
+                checkpoint=true;
+                long began=android.os.SystemClock.elapsedRealtime();boolean ok=false;
+                try{
+                    recovery.checkpoint();
+                    rejected=recovery.extensionRejected;diagnostic=recovery.captureDiagnostic();ok=!rejected;
+                }finally{performance.record(LocalReferencePerformance.Stage.CHECKPOINT,android.os.SystemClock.elapsedRealtime()-began,ok);}
             }
-            if(position!=null)stats=recovery.savedReferenceStats(position);
+            if(position!=null){
+                long began=android.os.SystemClock.elapsedRealtime();boolean ok=false;
+                try{stats=recovery.savedReferenceStats(position);performance.landmarks(stats.landmarks);ok=true;}
+                finally{performance.record(LocalReferencePerformance.Stage.QUALITY,android.os.SystemClock.elapsedRealtime()-began,ok);}
+            }
         }catch(Exception e){
             error=e;
             android.util.Log.w("OpenCV-Capture",discard?"Final checkpoint failed":"Reference operation failed",e);
@@ -83,7 +94,9 @@ final class LocalReferenceAsyncCapture implements AutoCloseable {
         running=executor.submit(()->{
             long start=android.os.SystemClock.elapsedRealtime();
             try{
-                int outcome=recovery.collectSnapshot(frame,()->epoch==captureEpoch);
+                int outcome=0;
+                try{outcome=recovery.collectSnapshot(frame,()->epoch==captureEpoch);}
+                finally{performance.record(LocalReferencePerformance.Stage.CAPTURE,android.os.SystemClock.elapsedRealtime()-start,outcome>0&&epoch==captureEpoch);}
                 if(epoch!=captureEpoch){recovery.cancelCapture();return new Result(null,null,false,false,"",null,0);}
                 if(outcome>0&&recovery.views()>=minViews&&recovery.landmarks()>=minLandmarks)
                     return perform(frame.position,true,false);
