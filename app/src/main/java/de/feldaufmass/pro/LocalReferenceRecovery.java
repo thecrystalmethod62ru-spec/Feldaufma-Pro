@@ -147,7 +147,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
     int extendCapture() throws Exception {
         if(views<3||landmarks()<36)return 0;
         if(!store.exists())return finishCapture();
-        try(LocalReferenceLandmarks old=store.load()){
+        java.util.ArrayList<float[]> route=new java.util.ArrayList<>();
+        try(LocalReferenceLandmarks old=store.load(route)){
             int added=0;
             java.util.HashMap<String,java.util.ArrayList<Point3>> index=new java.util.HashMap<>();
             for(Point3 q:old.points)indexLandmark(index,q);
@@ -183,8 +184,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
             }
             if(added>0||viewpointsChanged){
                 // Preserve optional route payload when extending an existing reference.
-                java.util.List<float[]> route=store.readRoute();
-                store.save(old,route);
+                store.save(old,route.isEmpty()?null:route);
             }
             clearRecoveryMap();
             cancelCapture();
