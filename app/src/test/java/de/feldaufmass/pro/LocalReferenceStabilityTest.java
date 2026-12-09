@@ -65,4 +65,16 @@ public class LocalReferenceStabilityTest {
         assertNull(gate.accept(1,pose(0),20,30,ROUTE));
         assertEquals(1,gate.count());
     }
+
+    @Test public void allConfirmationFramesMustAgreeNotJustFirstFrame(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        assertNull(gate.accept(1,pose(0),20,30,ROUTE));
+        assertNull(gate.accept(2,pose(.04f),20,30,ROUTE));
+        assertNull(gate.accept(3,pose(-.04f),20,30,ROUTE));
+        assertEquals(1,gate.count());
+        assertNull(gate.accept(4,pose(-.04f),20,30,ROUTE));
+        assertNotNull(gate.accept(5,pose(-.04f),20,30,ROUTE));
+        assertNull(gate.accept(6,pose(-.04f),20,30,ROUTE));
+        assertEquals(1,gate.count());
+    }
 }
