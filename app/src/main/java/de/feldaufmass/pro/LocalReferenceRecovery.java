@@ -140,7 +140,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     }
     boolean agreesWithBase(Frame frame,com.google.ar.core.Pose liveToProject) throws Exception {
         if(liveToProject==null)return false;
-        Estimate estimate=recover(frame);
+        Estimate estimate=recoverFrom(frame,store);
         if(estimate==null||estimate.inliers<25||estimate.matches<25||estimate.inliers<0.6*estimate.matches||!Double.isFinite(estimate.rmsPixels)||estimate.rmsPixels>2.5)return false;
         com.google.ar.core.Pose camera=frame.getCamera().getPose();
         com.google.ar.core.Pose expected=liveToProject.compose(camera);
@@ -152,9 +152,25 @@ final class LocalReferenceRecovery implements AutoCloseable {
         double dot=Math.abs(a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3]);
         return dx*dx+dy*dy+dz*dz<=0.0025 && 2*Math.acos(Math.min(1,dot))<=Math.toRadians(2);
     }
+    private int nextSegmentSearch;
+    private String searchFingerprint;
     Estimate recover(Frame frame) throws Exception {
+        Estimate base=recoverFrom(frame,store);
+        if(base!=null)return base;
+        String fingerprint=store.fingerprint();
+        if(!fingerprint.equals(searchFingerprint)){searchFingerprint=fingerprint;nextSegmentSearch=0;}
+        // Bound work per frame; rotate through segments on successive attempts.
+        for(int attempt=0;attempt<2;attempt++){
+            LocalReferenceStore segment=store.supplement(fingerprint,nextSegmentSearch);
+            if(!segment.exists()){nextSegmentSearch=0;break;}
+            nextSegmentSearch++;
+            try{Estimate candidate=recoverFrom(frame,segment);if(candidate!=null&&candidate.inliers>=25&&candidate.inliers>=0.6*candidate.matches&&Double.isFinite(candidate.rmsPixels)&&candidate.rmsPixels<=2.5){nextSegmentSearch--;return candidate;}}catch(java.io.IOException ignored){}
+        }
+        return null;
+    }
+    private Estimate recoverFrom(Frame frame,LocalReferenceStore source) throws Exception {
         if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)return null;
-        try(LocalReferenceLandmarks map=store.load();
+        try(LocalReferenceLandmarks map=source.load();
             LocalReferenceFeatures.Sample sample=features.capture(frame)){
             LocalReferenceExperiment.Result pose=LocalReferenceExperiment.solve(
                 map.descriptors,map.points,sample.descriptors,sample.pixels,sample.intrinsics);
