@@ -183,6 +183,7 @@ public class LocalReferenceStressTest {
             // Explicitly benchmark a cold full scan and a subsequent indexed
             // capture of the exact same neighborhood, in the same process.
             LocalReferenceStore coldCaptureStore=new LocalReferenceStore(context,project);
+            coldCaptureStore.discardIndexCache(); // benchmark true full scan
             try(LocalReferenceLandmarks probe=makeRows(updated,1,initial)){
                 started=now();
                 try(LocalReferenceStore.SpatialSnapshot cold=coldCaptureStore.loadCapture(probe)){
@@ -222,7 +223,8 @@ public class LocalReferenceStressTest {
             store=new LocalReferenceStore(context,project);
             for(int row:new int[]{0,initial/2,updated,total-1}){
                 Point3 p=point(row);
-                local(store,total,initial,updated,new double[]{p.x,p.y,p.z},"reopened_local");
+                local(store,total,initial,updated,new double[]{p.x,p.y,p.z},"reopened_disk_index");
+                assertTrue(store.hasRestoredSpatialIndex());
             }
             started=now();
             try(LocalReferenceStore.SpatialSnapshot metadata=store.loadMetadata()){
