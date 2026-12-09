@@ -19,6 +19,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     }
     private LocalReferenceLandmarks pending;
     private LocalReferenceLandmarks recoveryMap;
+    private long recoveryMapRevision=-1;
     private void clearRecoveryMap(){if(recoveryMap!=null){recoveryMap.close();recoveryMap=null;}}
     private com.google.ar.core.Pose lastPose;
     private int views;
@@ -87,7 +88,12 @@ final class LocalReferenceRecovery implements AutoCloseable {
     }
     Estimate recover(Frame frame) throws Exception {
         if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)return null;
-        if(recoveryMap==null)recoveryMap=store.load();
+        long revision=store.revision();
+        if(recoveryMap==null||recoveryMapRevision!=revision){
+            clearRecoveryMap();
+            recoveryMap=store.load();
+            recoveryMapRevision=revision;
+        }
         LocalReferenceLandmarks map=recoveryMap;
         try(LocalReferenceFeatures.Sample sample=features.capture(frame)){
             LocalReferenceExperiment.Result pose=LocalReferenceExperiment.solve(
