@@ -4588,7 +4588,7 @@ public final class ArMeasureActivity extends Activity {
                     double[] nx=routeNormalX,nz=routeNormalZ;
                     for(int j=0;j<count;j++){
                         double before=segmentWidths.isEmpty()?routeWidth:segmentWidths.get(Math.max(0,j-1));
-                        double after=segmentWidths.isEmpty()?routeWidth:segmentWidths.get(Math.min(j,segmentWidths.size()-1));
+                        double after=count<2||segmentWidths.isEmpty()?routeWidth:segmentWidths.get(Math.min(j,count-2));
                         double half=Math.min(before,after)/(2*m.scale());
                         if(!Double.isFinite(half)||half<=0){nx[j]=0;nz[j]=0;continue;}
                         ArMeasure.Point p=routeForDisplay.get(j);
