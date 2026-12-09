@@ -243,15 +243,7 @@ public class MainActivity extends Activity {
  static void copyBackupBytes(java.io.InputStream in,java.io.OutputStream out)throws java.io.IOException{
   byte[] buffer=new byte[32768];int n;while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
  }
- void writeProjectBackup(java.io.File target,java.util.Map<String,?> snapshot)throws Exception{
-  org.json.JSONObject fields=new org.json.JSONObject();
-  for(java.util.Map.Entry<String,?> e:snapshot.entrySet()){
-   if(e.getKey().equals("routeUndo")||e.getKey().equals("routeRedo")||e.getKey().equals("routeHistoryHead")||e.getKey().equals("routeProfileSnapshots")||e.getKey().equals("plannedFillHistoryV1")||e.getKey().equals("sectionFillHistoryV1"))continue;
-   Object v=e.getValue();
-   if(!(v instanceof String||v instanceof Boolean||v instanceof Integer||v instanceof Long||v instanceof Float))throw new java.io.IOException("Nicht unterstützter Datentyp");
-   fields.put(e.getKey(),new org.json.JSONObject().put("type",v.getClass().getSimpleName()).put("value",v));
-  }
-  org.json.JSONObject manifest=new org.json.JSONObject().put("format","FeldaufmassPro").put("version",1).put("createdAt",System.currentTimeMillis()).put("preferences",fields);
+ java.util.Set<String> projectPhotoNames(java.util.Map<String,?> snapshot)throws Exception{
   java.util.Set<String> photos=new java.util.TreeSet<>();
   Object data=snapshot.get("routeSketch");
   org.json.JSONArray rows=new org.json.JSONArray(data==null?"[]":(String)data);
@@ -269,6 +261,18 @@ public class MainActivity extends Activity {
   Object reportsData=snapshot.get(reportKey);
   if(reportsData instanceof String){org.json.JSONArray reports=new org.json.JSONArray((String)reportsData);for(int j=0;j<reports.length();j++){org.json.JSONArray items=dailyPhotos(reports.getJSONObject(j));for(int k=0;k<items.length();k++){String name=items.getJSONObject(k).getString("file");if(!name.matches("[A-Za-z0-9._-]+")||name.equals(".")||name.equals(".."))throw new java.io.IOException("Ungültiger Fotodateiname");photos.add(name);}}}
   }
+  return photos;
+ }
+ void writeProjectBackup(java.io.File target,java.util.Map<String,?> snapshot)throws Exception{
+  org.json.JSONObject fields=new org.json.JSONObject();
+  for(java.util.Map.Entry<String,?> e:snapshot.entrySet()){
+   if(e.getKey().equals("routeUndo")||e.getKey().equals("routeRedo")||e.getKey().equals("routeHistoryHead")||e.getKey().equals("routeProfileSnapshots")||e.getKey().equals("plannedFillHistoryV1")||e.getKey().equals("sectionFillHistoryV1"))continue;
+   Object v=e.getValue();
+   if(!(v instanceof String||v instanceof Boolean||v instanceof Integer||v instanceof Long||v instanceof Float))throw new java.io.IOException("Nicht unterstützter Datentyp");
+   fields.put(e.getKey(),new org.json.JSONObject().put("type",v.getClass().getSimpleName()).put("value",v));
+  }
+  org.json.JSONObject manifest=new org.json.JSONObject().put("format","FeldaufmassPro").put("version",1).put("createdAt",System.currentTimeMillis()).put("preferences",fields);
+  java.util.Set<String> photos=projectPhotoNames(snapshot);
   try(java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(new java.io.FileOutputStream(target))){
    byte[] manifestBytes=manifest.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
    if(manifestBytes.length>16L*1024*1024)throw new java.io.IOException("Projektmanifest überschreitet das Wiederherstellungslimit");
@@ -1005,6 +1009,15 @@ public class MainActivity extends Activity {
   if(projectChosen){notice("Bitte zuerst zur Projektübersicht zurückkehren.");return;}
   for(String id:targets)if(pendingBackups.contains(id)){notice("Sicherung läuft – bitte erneut versuchen.");return;}
   java.util.Set<String> remaining=new java.util.HashSet<>(projectRegistry().getStringSet("ids",java.util.Collections.emptySet()));
+  java.util.Set<String> removedPhotos=new java.util.HashSet<>();
+  try{
+   for(String id:targets)removedPhotos.addAll(projectPhotoNames(projectStorage(id).getAll()));
+   java.util.Set<String> retained=new java.util.HashSet<>(remaining);retained.add(LEGACY_PROJECT);retained.removeAll(targets);
+   for(String id:retained){java.util.Map<String,?> snapshot=projectStorage(id).getAll();removedPhotos.removeAll(projectPhotoNames(snapshot));
+    // Preserve files mentioned by undo history or other retained project fields.
+    removedPhotos.removeIf(name->snapshot.values().stream().anyMatch(value->value instanceof String&&((String)value).contains(name)));
+   }
+  }catch(Exception e){notice("Fotodaten konnten nicht geprüft werden.");return;}
   for(String id:targets){
    if(!new LocalReferenceStore(this,id).deleteProjectMaps()){notice("AR-Referenzen konnten nicht gelöscht werden.");return;}
    if(!projectStorage(id).edit().clear().commit()){notice("Löschen fehlgeschlagen.");return;}
@@ -1014,6 +1027,8 @@ public class MainActivity extends Activity {
   }
   SharedPreferences.Editor ed=projectRegistry().edit().putStringSet("ids",remaining);if(targets.contains(activeProject))ed.remove("active");
   if(!ed.commit()){notice("Projektliste konnte nicht gespeichert werden.");return;}
+  boolean photosDeleted=true;for(String name:removedPhotos){java.io.File f=new java.io.File(getFilesDir(),"photos/"+name);if(f.exists()&&!f.delete())photosDeleted=false;}
+  if(!photosDeleted)notice("Einige Fotodateien konnten nicht gelöscht werden.");
   projectChosen=false;recreate();
  }
  void newProjectDialog(){
