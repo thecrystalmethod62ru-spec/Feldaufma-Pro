@@ -101,7 +101,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
             float[] a=lastPose.getRotationQuaternion(),b=pose.getRotationQuaternion();
             double dot=Math.abs(a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3]);
             double dx=pose.tx()-lastPose.tx(),dy=pose.ty()-lastPose.ty(),dz=pose.tz()-lastPose.tz();
-            if(dx*dx+dy*dy+dz*dz<0.0144 && 2*Math.acos(Math.min(1,dot))<Math.toRadians(12)){
+            if(dx*dx+dy*dy+dz*dz<0.0144 && dot>VIEW_ROTATION_DOT_THRESHOLD){
                 captureDiagnostic="Anderen Blickwinkel aufnehmen – seitlich bewegen";return false;
             }
         }
@@ -186,7 +186,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                             for(float[] prior:nearby){
                                 double x=candidate[0]-prior[0],y=candidate[1]-prior[1],z=candidate[2]-prior[2];
                                 double dot=Math.abs(candidate[3]*prior[3]+candidate[4]*prior[4]+candidate[5]*prior[5]+candidate[6]*prior[6]);
-                                if(x*x+y*y+z*z<0.0144&&2*Math.acos(Math.min(1,dot))<Math.toRadians(12)){duplicate=true;break;}
+                                if(x*x+y*y+z*z<0.0144&&dot>VIEW_ROTATION_DOT_THRESHOLD){duplicate=true;break;}
                             }
                         }
                 if(!duplicate){float[] copy=candidate.clone();old.viewpoints.add(copy);indexView(viewIndex,copy);viewpointsChanged=true;}
@@ -200,6 +200,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
             return added;
         }
     }
+    private static final double VIEW_ROTATION_DOT_THRESHOLD=Math.cos(Math.toRadians(6));
     private static long viewCell(double value){return (long)Math.floor(value/0.12);}
     private static void indexView(java.util.HashMap<String,java.util.ArrayList<float[]>> index,float[] pose){
         String key=cellKey(viewCell(pose[0]),viewCell(pose[1]),viewCell(pose[2]));
