@@ -1313,7 +1313,11 @@ public final class ArMeasureActivity extends Activity {
             if(result!=null){
                 if(result.error!=null)throw result.error;
                 applyVisualCaptureStats(result);
-                if(result.sparse)visualSurfaceFallback=true;
+                if(result.sparse){
+                    visualSurfaceFallback=true;
+                    String hint=LocalReferenceCameraGuide.captureHint(result.diagnostic,"gut".equals(visualSavedQuality));
+                    if(!hint.isEmpty())cloudStatus="OpenCV · "+hint;
+                }
                 if(result.captured){
                     visualSurfaceFallback=false;
                     cloudStatus="OpenCV · "+result.views+" Blickwinkel · "+result.landmarks+" neue Merkmale · Referenzqualität: "+visualSavedQuality+visualChainSuffix();
@@ -1367,13 +1371,21 @@ public final class ArMeasureActivity extends Activity {
                 long started=android.os.SystemClock.elapsedRealtime();boolean collected=false;
                 try{collected=captureEngine.collect(frame,transform);}
                 finally{visualPerformance.record(LocalReferencePerformance.Stage.SURFACE,android.os.SystemClock.elapsedRealtime()-started,collected);}
-                if(!collected)return;
+                if(!collected){
+                    String hint=LocalReferenceCameraGuide.captureHint(captureEngine.captureDiagnostic(),strongReference);
+                    if(!hint.isEmpty())cloudStatus="OpenCV · "+hint;
+                    return;
+                }
                 cloudStatus="OpenCV · "+captureEngine.views()+" Blickwinkel · "+captureEngine.landmarks()+" neue Merkmale · Referenzqualität: "+visualSavedQuality+visualChainSuffix();
                 if(captureEngine.views()>=checkpointViews&&captureEngine.landmarks()>=checkpointLandmarks)
                     visualCaptureWorker.submit(position,true);
             }else{
                 LocalReferenceRecovery.CaptureFrame snapshot=captureEngine.snapshotCapture(frame,transform);
                 if(snapshot!=null)visualCaptureWorker.submitFrame(snapshot,checkpointViews,checkpointLandmarks);
+                else{
+                    String hint=LocalReferenceCameraGuide.captureHint(captureEngine.captureDiagnostic(),strongReference);
+                    if(!hint.isEmpty())cloudStatus="OpenCV · "+hint;
+                }
             }
         }catch(com.google.ar.core.exceptions.NotYetAvailableException e){
             visualCaptureNext=now+visualCaptureInterval();
