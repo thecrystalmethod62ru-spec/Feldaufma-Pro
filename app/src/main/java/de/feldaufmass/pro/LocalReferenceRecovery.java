@@ -218,9 +218,18 @@ final class LocalReferenceRecovery implements AutoCloseable {
             int added=0;
             java.util.HashMap<String,java.util.ArrayList<Point3>> index=new java.util.HashMap<>();
             java.util.Map<String,Integer> cellCounts=new java.util.HashMap<>();
+            java.util.List<Point3> correctedPoints=new java.util.ArrayList<>();
+            java.util.Set<String> densityCells=new java.util.HashSet<>();
+            for(int i=evidence.points.nextSetBit(0);i>=0;i=evidence.points.nextSetBit(i+1)){
+                Point3 p=evidence.correct(pending.points.get(i));
+                correctedPoints.add(p);
+                densityCells.add(LocalReferenceSelection.cell(p,0.25));
+            }
+            java.util.Set<String> duplicateCells=LocalReferenceSelection.neighborCells(correctedPoints,0.02);
             for(Point3 q:old.points){
-                indexLandmark(index,q);
-                cellCounts.merge(LocalReferenceSelection.cell(q,0.25),1,Integer::sum);
+                if(duplicateCells.contains(LocalReferenceSelection.cell(q,0.02)))indexLandmark(index,q);
+                String cell=LocalReferenceSelection.cell(q,0.25);
+                if(densityCells.contains(cell))cellCounts.merge(cell,1,Integer::sum);
             }
             for(int i=0;i<pending.points.size();i++){
                 if(!evidence.points.get(i))continue;
@@ -247,8 +256,15 @@ final class LocalReferenceRecovery implements AutoCloseable {
             }
 
             java.util.HashMap<String,java.util.ArrayList<float[]>> viewIndex=new java.util.HashMap<>();
-            if(!pending.viewpoints.isEmpty())
-                for(float[] prior:old.viewpoints)indexView(viewIndex,prior);
+            java.util.List<Point3> correctedViews=new java.util.ArrayList<>();
+            for(int i=evidence.views.nextSetBit(0);i>=0;i=evidence.views.nextSetBit(i+1)){
+                float[] pose=evidence.correctView(pending.viewpoints.get(i));
+                correctedViews.add(new Point3(pose[0],pose[1],pose[2]));
+            }
+            java.util.Set<String> nearbyViews=LocalReferenceSelection.neighborCells(correctedViews,0.12);
+            for(float[] prior:old.viewpoints)
+                if(nearbyViews.contains(LocalReferenceSelection.cell(new Point3(prior[0],prior[1],prior[2]),0.12)))
+                    indexView(viewIndex,prior);
             for(int i=0;i<pending.viewpoints.size();i++){
                 if(!evidence.views.get(i))continue;
                 float[] candidate=evidence.correctView(pending.viewpoints.get(i));
