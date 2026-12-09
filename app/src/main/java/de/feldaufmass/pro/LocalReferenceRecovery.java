@@ -95,6 +95,19 @@ final class LocalReferenceRecovery implements AutoCloseable {
         if(views<3||landmarks()<36)throw new IllegalStateException("Mindestens 3 Blickwinkel erforderlich – alte Referenz bleibt erhalten");
         int n=landmarks();store.save(pending,route);cancelCapture();return n;
     }
+    // Append a separately validated capture without changing the original reference.
+    int finishSupplement() throws Exception {
+        if(views<3||landmarks()<36)throw new IllegalStateException("Weitere Blickwinkel erforderlich");
+        String fingerprint=store.fingerprint();
+        int index=0;
+        while(store.supplement(fingerprint,index).exists()){
+            if(index==Integer.MAX_VALUE)throw new java.io.IOException("Referenzspeicher voll");
+            index++;
+        }
+        int n=landmarks();
+        store.supplement(fingerprint,index).save(pending);
+        cancelCapture();return n;
+    }
     static final class Estimate {
         final double[] cameraPosition;
         final double[] cameraToProjectRotation;
