@@ -457,6 +457,12 @@ final class LocalReferenceStore {
             System.arraycopy(descriptor,0,packed,pendingCount*32,32);
             if(++pendingCount==BLOCK_ROWS)flush();
         }
+        void addCachedBlock(byte[] descriptors,int first,int count){
+            if(pendingCount!=0||count<1||count>BLOCK_ROWS)throw new IllegalArgumentException("Invalid cached batch");
+            System.arraycopy(descriptors,first*32,packed,0,count*32);
+            for(int i=0;i<count;i++)pendingIds[i]=first+i;
+            pendingCount=count;flush();
+        }
         void flush(){
             if(pendingCount==0)return;
             block.create(pendingCount,32,CvType.CV_8UC1);
@@ -688,16 +694,16 @@ final class LocalReferenceStore {
         boolean ok=false;
         index.reader.clearCache();
         try(GlobalCollector global=new GlobalCollector(query)){
-            byte[] descriptor=new byte[32];
-            for(int id=0;id<index.total;id++){
-                if(id%GlobalCollector.BLOCK_ROWS==0)checkSearch(cancelled);
-                System.arraycopy(cache.descriptors,id*32,descriptor,0,32);
-                global.add(id,null,descriptor);
+            for(int id=0;id<index.total;id+=GlobalCollector.BLOCK_ROWS){
+                checkSearch(cancelled);
+                global.addCachedBlock(cache.descriptors,id,Math.min(GlobalCollector.BLOCK_ROWS,index.total-id));
             }
             checkSearch(cancelled);
             java.util.List<SpatialRow> rows=global.finish();
             // The cache contains only descriptors and physical offsets.
             // Re-read every winning row from its SHA-verified storage block.
+            // Physical order lets adjacent winners share the block-reader cache.
+            rows.sort(java.util.Comparator.comparingLong(row->cache.offsets[row.index]));
             for(int i=0;i<rows.size();i++){
                 checkSearch(cancelled);
                 SpatialRow winner=rows.get(i);
