@@ -1201,8 +1201,9 @@ public final class ArMeasureActivity extends Activity {
     private LocalReferenceRecovery visualRecovery;
     private LocalReferenceAsyncRecovery visualSearch;
     private boolean visualSearching;
+    private long visualStableRevision=-1;
     private void invalidateVisualSearch(){
-        if(visualSearching){visualSearching=false;visualStability.reset();if(visualSearch!=null)visualSearch.invalidate();}
+        if(visualSearching){visualSearching=false;visualStability.reset();visualStableRevision=-1;if(visualSearch!=null)visualSearch.invalidate();}
         if(visualSearch!=null)visualSearch.discardCompleted();
     }
     private final LocalReferenceStability visualStability=new LocalReferenceStability();
@@ -1313,6 +1314,7 @@ public final class ArMeasureActivity extends Activity {
                 cloudStatus="OpenCV · Position nicht bestätigt · Manuell ausrichten möglich";
                 visualNextAttempt=Math.max(visualNextAttempt,now+2500);
             }
+            if(visualStableRevision!=result.mapRevision){visualStability.reset();visualStableRevision=result.mapRevision;}
             LocalReferenceRecovery.Estimate e=result.estimate;
             // Check pose drift at every kind of saved geometry, not only the trench centerline.
             java.util.ArrayList<ArMeasure.Point> geometry=new java.util.ArrayList<>(savedForRegistration.points());
