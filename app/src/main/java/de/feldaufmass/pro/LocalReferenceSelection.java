@@ -79,12 +79,46 @@ final class LocalReferenceSelection {
         final java.util.Set<Integer> confirmed=new java.util.HashSet<>();
     }
 
+    static java.util.Set<String> neighborCells(List<Point3> points,double size){
+        java.util.Set<String> cells=new java.util.HashSet<>();
+        for(Point3 p:points){
+            long x=(long)Math.floor(p.x/size),y=(long)Math.floor(p.y/size),z=(long)Math.floor(p.z/size);
+            for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++)for(int dz=-1;dz<=1;dz++)
+                cells.add((x+dx)+":"+(y+dy)+":"+(z+dz));
+        }
+        return cells;
+    }
+
+    private static Evidence restoreIndices(Evidence evidence,List<Integer> original){
+        java.util.Set<Integer> confirmed=new java.util.HashSet<>();
+        for(int i:evidence.confirmed)confirmed.add(original.get(i));
+        Map<Integer,Integer> paths=new HashMap<>();
+        for(Map.Entry<Integer,Integer> e:evidence.shorterPaths.entrySet())paths.put(original.get(e.getKey()),e.getValue());
+        Map<Integer,LocalReferenceChainRisk> risks=new HashMap<>();
+        for(Map.Entry<Integer,LocalReferenceChainRisk> e:evidence.riskImprovements.entrySet())risks.put(original.get(e.getKey()),e.getValue());
+        evidence.confirmed.clear();evidence.confirmed.addAll(confirmed);
+        evidence.shorterPaths.clear();evidence.shorterPaths.putAll(paths);
+        evidence.riskImprovements.clear();evidence.riskImprovements.putAll(risks);
+        return evidence;
+    }
+
     static Evidence overlapAgreement(LocalReferenceLandmarks seed, LocalReferenceLandmarks fresh,List<Integer> viewEnds){
+        // Only cells touching a fresh observation can supply overlap evidence.
+        // Preserve the original index order for tie-breaking and persistence.
+        java.util.Set<String> relevant=neighborCells(fresh.points,0.05);
+        List<Integer> original=new ArrayList<>();
+        List<Point3> saved=new ArrayList<>();
         Map<String,List<Integer>> grid=new HashMap<>();
-        for(int i=0;i<seed.points.size();i++)
-            grid.computeIfAbsent(cell(seed.points.get(i),0.05),k->new ArrayList<>()).add(i);
-        byte[] reference=new byte[seed.points.size()*32], observations=new byte[fresh.points.size()*32];
-        seed.descriptors.get(0,0,reference);
+        int seedCount=0;
+        for(int i=0;i<seed.points.size();i++){
+            Point3 point=seed.points.get(i);
+            String key=cell(point,0.05);
+            if(!relevant.contains(key))continue;
+            grid.computeIfAbsent(key,k->new ArrayList<>()).add(saved.size());
+            original.add(i);saved.add(point);
+            if(i<seed.seedCount)seedCount++;
+        }
+        byte[] reference=new byte[32], observations=new byte[fresh.points.size()*32];
         fresh.descriptors.get(0,0,observations);
         int[] matched=new int[fresh.points.size()];
         for(int i=0;i<fresh.points.size();i++){
@@ -95,32 +129,33 @@ final class LocalReferenceSelection {
                 List<Integer> near=grid.get((x+dx)+":"+(y+dy)+":"+(z+dz));
                 if(near==null)continue;
                 for(int j:near){
-                    Point3 q=seed.points.get(j);
+                    Point3 q=saved.get(j);
                     double a=q.x-p.x,b=q.y-p.y,c=q.z-p.z;
-                    double limit=j<seed.seedCount?0.04:0.02;
+                    double limit=j<seedCount?0.04:0.02;
                     if(a*a+b*b+c*c>limit*limit)continue;
+                    seed.descriptors.get(original.get(j),0,reference);
                     int bits=0;
                     for(int k=0;k<32&&bits<bestScore;k++)
-                        bits+=Integer.bitCount((reference[j*32+k]^observations[i*32+k])&255);
+                        bits+=Integer.bitCount((reference[k]^observations[i*32+k])&255);
                     if(bits<bestScore){bestScore=bits;best=j;}
                 }
             }
             matched[i]=best;
         }
-        int count=seed.points.size();
+        int count=saved.size();
         int[] levels=new int[count],support=new int[count];
         LocalReferenceChainRisk[] risks=new LocalReferenceChainRisk[count];
-        for(int i=0;i<count;i++){levels[i]=seed.anchorLevel(i);support[i]=seed.support(i);risks[i]=seed.chainRisk(i);}
-        Evidence raw=verifyViews(seed.points,fresh.points,matched,viewEnds,levels,support,risks);
-        RigidCorrection rigid=consistentRotation(seed.points,fresh.points,matched,viewEnds,levels,support,raw);
+        for(int i=0;i<count;i++){int j=original.get(i);levels[i]=seed.anchorLevel(j);support[i]=seed.support(j);risks[i]=seed.chainRisk(j);}
+        Evidence raw=verifyViews(saved,fresh.points,matched,viewEnds,levels,support,risks);
+        RigidCorrection rigid=consistentRotation(saved,fresh.points,matched,viewEnds,levels,support,raw);
         if(rigid!=null){
             for(int i=0;i<fresh.viewpoints.size();i++)if(raw.views.get(i)){
                 float[] p=fresh.viewpoints.get(i);
                 if(!rigid.bounded(new Point3(p[0],p[1],p[2]))){rigid=null;break;}
             }
         }
-        double[] correction=rigid==null?consistentTranslation(seed.points,fresh.points,matched,viewEnds,levels,support,raw):null;
-        if(rigid==null&&correction==null)return raw;
+        double[] correction=rigid==null?consistentTranslation(saved,fresh.points,matched,viewEnds,levels,support,raw):null;
+        if(rigid==null&&correction==null)return restoreIndices(raw,original);
         List<Point3> corrected=new ArrayList<>(fresh.points.size());
         int[] checked=matched.clone();
         for(int i=0;i<fresh.points.size();i++){
@@ -128,25 +163,25 @@ final class LocalReferenceSelection {
             corrected.add(p);
             int j=checked[i];
             if(j>=0){
-                Point3 q=seed.points.get(j);
+                Point3 q=saved.get(j);
                 double x=p.x-q.x,y=p.y-q.y,z=p.z-q.z;
-                double limit=j<seed.seedCount?0.04:0.02;
+                double limit=j<seedCount?0.04:0.02;
                 if(x*x+y*y+z*z>limit*limit)checked[i]=-1;
             }
         }
-        Evidence verified=verifyViews(seed.points,corrected,checked,viewEnds,levels,support,risks);
+        Evidence verified=verifyViews(saved,corrected,checked,viewEnds,levels,support,risks);
         // Corrections must not rescue a rejected zone, alter the accepted
         // witness set, or weaken any previously verified chain.
         if(!verified.points.equals(raw.points)||!verified.views.equals(raw.views)
                 ||!verified.confirmed.equals(raw.confirmed)||!verified.shorterPaths.equals(raw.shorterPaths)
-                ||!java.util.Arrays.equals(verified.levels,raw.levels))return raw;
+                ||!java.util.Arrays.equals(verified.levels,raw.levels))return restoreIndices(raw,original);
         // Existing landmarks are immutable: assess alternative links against
         // the original observations, not the adjusted geometry of new rows.
         verified.riskImprovements.clear();
         verified.riskImprovements.putAll(raw.riskImprovements);
         verified.rigid=rigid;
         if(correction!=null)System.arraycopy(correction,0,verified.correction,0,3);
-        return verified;
+        return restoreIndices(verified,original);
     }
 
     static Point3 translated(Point3 p,double[] correction){
