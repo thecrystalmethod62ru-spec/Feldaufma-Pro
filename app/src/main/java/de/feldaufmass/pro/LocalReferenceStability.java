@@ -14,6 +14,16 @@ final class LocalReferenceStability {
     private void clearSequence(){maxDeviation=0;sequence.clear();count=0;required=0;}
     void reset(){clearSequence();timestamp=-1;}
     int count(){return count;}
+    // Compute relative displacement directly in double precision rather
+    // than subtracting two separately rounded ARCore world coordinates.
+    private static double[] rotation(float[] q,double normSquared){
+        double x=q[0],y=q[1],z=q[2],w=q[3],s=2/normSquared;
+        return new double[]{
+            1-s*(y*y+z*z),s*(x*y-z*w),s*(x*z+y*w),
+            s*(x*y+z*w),1-s*(x*x+z*z),s*(y*z-x*w),
+            s*(x*z-y*w),s*(y*z+x*w),1-s*(x*x+y*y)
+        };
+    }
     Pose accept(long frameTimestamp, Pose candidate, int inliers, int matches, List<float[]> points){
         if(frameTimestamp<=timestamp)return null;
         timestamp=frameTimestamp;
@@ -43,9 +53,16 @@ final class LocalReferenceStability {
             if(2*Math.acos(Math.min(1,Math.abs(dot)/Math.sqrt(na*nb)))>Math.toRadians(3)){
                 consistent=false;break;
             }
+            double[] ra=rotation(a,na),rb=rotation(b,nb);
+            float[] ta=previous.getTranslation(),tb=candidate.getTranslation();
+            for(int i=0;i<9;i++)rb[i]-=ra[i];
             for(float[] p:points){
-                float[] x=previous.transformPoint(p),y=candidate.transformPoint(p);
-                double d=0;for(int i=0;i<3;i++){double v=(double)x[i]-y[i];d+=v*v;}
+                double d=0;
+                for(int i=0;i<3;i++){
+                    double v=(double)tb[i]-ta[i];
+                    for(int k=0;k<3;k++)v+=rb[3*i+k]*p[k];
+                    d+=v*v;
+                }
                 if(!Double.isFinite(d)||d>0.0025){consistent=false;break;}
                 deviation=Math.max(deviation,d);
             }
