@@ -196,7 +196,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
         if(views<3||landmarks()<36)return 0;
         if(!store.exists())return finishCapture();
         try(LocalReferenceStore.SpatialSnapshot snapshot=store.loadCapture(pending)){
-            long revision=store.revision();
+            long revision=snapshot.revision;
             // A recovered backup may legitimately advance the generation.
             // Append checks the revision again inside the store transaction.
             LocalReferenceLandmarks old=snapshot.map;
