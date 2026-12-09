@@ -4023,7 +4023,7 @@ public final class ArMeasureActivity extends Activity {
             alignmentRelease=false;
             alignmentCancel=false;
             ArMeasure current=controller.measurement();
-            if(!draftBlocked&&current.hasObservations())saveDraftIfChanged(current);
+            if(!draftBlocked&&!pointDecisionPending&&current.hasObservations())saveDraftIfChanged(current);
             if(cloudProbePending)controller.cancelCloudProbe();
             controller.cancelCloudResolve();
             controller.cancelCloudHost();
@@ -4036,7 +4036,6 @@ public final class ArMeasureActivity extends Activity {
         markerRegistration=false;registrationRefs.clear();registrationHits.clear();
         // A pending registration dialog belongs to the previous foreground generation.
         if(draftBlocked)registrationMessage="Trasse gespeichert – Trasse wiederfinden antippen";
-        if(draftBlocked&&savedForRegistration!=null)registrationMessage="Trasse gespeichert – Trasse wiederfinden antippen";
         cloudSavePending=false;nextCloudHostAttempt=0;cloudProbePending=false;cloudProbeScanning=false;
         pendingFitting=null;areaCapture=false;
         // Permit the recovery chooser to reopen if a previous dialog was interrupted.
