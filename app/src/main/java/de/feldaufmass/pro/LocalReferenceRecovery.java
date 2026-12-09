@@ -19,6 +19,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
         trace=new LocalReferenceTrace(context);
     }
     private LocalReferenceLandmarks pending;
+    private long pendingRevision=-1;
     private final java.util.List<Integer> viewEnds=new java.util.ArrayList<>();
     private LocalReferenceLandmarks nearbyRecoveryMap;
     private static final double LOCAL_SEARCH_RADIUS_METRES=8.0;
@@ -43,7 +44,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private String captureDiagnostic="Kamera bereit";
     boolean extensionRejected;
     String captureDiagnostic(){return captureDiagnostic;}
-    void cancelCapture(){if(pending!=null)pending.close();pending=null;viewEnds.clear();lastPose=null;views=0;lastCaptureAttemptMs=-1;lastCaptureFrameTimestamp=-1;captureDiagnostic="Kamera bereit";}
+    void cancelCapture(){if(pending!=null)pending.close();pending=null;pendingRevision=-1;viewEnds.clear();lastPose=null;views=0;lastCaptureAttemptMs=-1;lastCaptureFrameTimestamp=-1;captureDiagnostic="Kamera bereit";}
     static String referenceQuality(int landmarks){
         return landmarks>=800?"gut":landmarks>=300?"ausreichend":"unzureichend";
     }
@@ -141,6 +142,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
     boolean collect(Frame frame) throws Exception {return collect(frame,null);}
     boolean collect(Frame frame, com.google.ar.core.Pose worldToReference) throws Exception {
         if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)return false;
+        long capturedRevision=store.revision();
+        if(pending!=null&&pendingRevision!=capturedRevision)cancelCapture();
         com.google.ar.core.Pose pose=frame.getCamera().getPose();
         if(worldToReference!=null)pose=worldToReference.compose(pose);
         if(lastPose!=null){
@@ -168,7 +171,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 captureDiagnostic="Nur "+map.points.size()+"/12 3D-Merkmale · ORB "+sample.pixels.size()+" – "+(sample.pixels.size()<12?"strukturierte Fläche anvisieren":"langsam bewegen, Oberfläche erfassen");return false;
             }
             captureDiagnostic="Blickwinkel akzeptiert · "+map.points.size()+" 3D-Merkmale";
-            if(pending==null)pending=new LocalReferenceLandmarks();
+            if(pending==null){pending=new LocalReferenceLandmarks();pendingRevision=capturedRevision;}
             for(int i=0;i<map.points.size()&&pending.points.size()<6000;i++){
                 Point3 p=map.points.get(i);
                 if(worldToReference!=null){
@@ -190,12 +193,23 @@ final class LocalReferenceRecovery implements AutoCloseable {
         if(views<3||landmarks()<36)throw new IllegalStateException("Mindestens 3 Blickwinkel erforderlich – alte Referenz bleibt erhalten");
         int n=landmarks();store.save(pending,route);clearRecoveryMap();cancelCapture();return n;
     }
+    boolean readyCheckpoint(){return views>=3&&landmarks()>=36;}
+    // A delayed job may never recreate a map deleted or replaced after capture.
+    int checkpoint() throws Exception {
+        if(!readyCheckpoint())return 0;
+        return extendCapture(pendingRevision);
+    }
     // Production maps share a canonical frame; append atomically, retaining old landmarks.
-    int extendCapture() throws Exception {
+    int extendCapture() throws Exception {return extendCapture(-1);}
+    private int extendCapture(long expectedRevision) throws Exception {
         extensionRejected=false;
         if(views<3||landmarks()<36)return 0;
-        if(!store.exists())return finishCapture();
-        try(LocalReferenceStore.SpatialSnapshot snapshot=store.loadCapture(pending)){
+        if(expectedRevision>=0&&store.revision()!=expectedRevision){cancelCapture();throw new java.io.IOException("Referenzkarte wurde geändert");}
+        if(!store.exists()){
+            if(expectedRevision<0)return finishCapture();
+            int n=landmarks();store.saveIfRevision(pending,null,expectedRevision);clearRecoveryMap();cancelCapture();return n;
+        }
+        try(LocalReferenceStore.SpatialSnapshot snapshot=store.loadCapture(pending,expectedRevision)){
             long revision=snapshot.revision;
             // A recovered backup may legitimately advance the generation.
             // Append checks the revision again inside the store transaction.
@@ -307,8 +321,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     store.append(delta);
                 }
             }else{
-                if(store.revision()!=revision)throw new java.io.IOException("Referenzkarte wurde geändert");
-                store.save(old,snapshot.route.isEmpty()?null:snapshot.route);
+                store.saveIfRevision(old,snapshot.route.isEmpty()?null:snapshot.route,revision);
             }
             clearRecoveryMap();
             cancelCapture();
