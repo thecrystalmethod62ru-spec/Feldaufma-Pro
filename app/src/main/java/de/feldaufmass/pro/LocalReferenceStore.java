@@ -634,7 +634,7 @@ final class LocalReferenceStore {
             checkSearch(cancelled);
             if(!present(previous))throw damaged;
             SpatialSnapshot snapshot=readNear(previous,new double[3],0,0,query,null,null,cancelled);
-            try{copy(previous,file);REVISION.incrementAndGet();spatialIndex=null;}
+            try{checkSearch(cancelled);copy(previous,file);REVISION.incrementAndGet();spatialIndex=null;}
             catch(IOException e){snapshot.close();throw e;}
             return snapshot;
         }
@@ -838,11 +838,13 @@ final class LocalReferenceStore {
             rows.sort(java.util.Comparator.comparingInt(row->row.index));
             int cursor=0;
             for(int i=0;i<n;i++){
+                    if((i&1023)==0)checkSearch(cancelled);
                 int support=in.readUnsignedByte();
                 if(cursor<rows.size()&&rows.get(cursor).index==i){selected.support.add(support);cursor++;}
             }
             cursor=0;
             for(int i=0;i<n;i++){
+                    if((i&1023)==0)checkSearch(cancelled);
                 int level=version<MAGIC_EXTENDED?in.readUnsignedShort():in.readInt();
                 if(version<MAGIC_EXTENDED&&level==65535)level=LocalReferenceSelection.UNKNOWN_LEVEL;
                 if(level<0||(level>n&&level!=LocalReferenceSelection.UNKNOWN_LEVEL)||(i<seed)!=(level==0))
@@ -852,6 +854,7 @@ final class LocalReferenceStore {
             if(version>=MAGIC_RISK){
                 cursor=0;
                 for(int i=0;i<n;i++){
+                    if((i&1023)==0)checkSearch(cancelled);
                     LocalReferenceChainRisk risk=readRisk(in);
                     if(cursor<rows.size()&&rows.get(cursor).index==i){selected.chainRisks.add(risk);cursor++;}
                 }
