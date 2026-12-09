@@ -4639,7 +4639,7 @@ public final class ArMeasureActivity extends Activity {
                 marks.add(new ArMeasure.Point(x+dx*tick,center.y,z+dz*tick));
             }
             widthReticleLabel=String.format(Locale.GERMANY,"%.2f m",routeWidth);
-            widthReticle=projectPoints(frame,m,marks,false,true);
+            widthReticle=projectPoints(frame,m,marks,false,true,false);
             if(cutVisible()&&!captureAtSole&&(cutLeft>0||cutRight>0)){
                 java.util.List<ArMeasure.Point> outer=new java.util.ArrayList<>();
                 for(int sign:new int[]{-1,1}){
@@ -4648,7 +4648,7 @@ public final class ArMeasureActivity extends Activity {
                     double x=center.x-sign*dz*(half+extra),z=center.z+sign*dx*(half+extra);
                     outer.add(new ArMeasure.Point(x-dx*tick,center.y,z-dz*tick));outer.add(new ArMeasure.Point(x+dx*tick,center.y,z+dz*tick));
                 }
-                cutReticle=projectPoints(frame,m,outer,false,true);
+                cutReticle=projectPoints(frame,m,outer,false,true,false);
             }
         }
         private float[] project(Frame frame,ArMeasure m,java.util.List<ArMeasure.Point> points) {
@@ -4663,7 +4663,7 @@ public final class ArMeasureActivity extends Activity {
             frame.getCamera().getViewMatrix(cameraView,0);
             frame.getCamera().getProjectionMatrix(cameraProjection,0,.05f,200f);
             for(int i=0;i<widths.length;i++){
-                ArMeasure.Point p=controller.cameraPoint(line.vertices.get(i));
+                ArMeasure.Point p=controller.renderPoint(line.vertices.get(i));
                 android.opengl.Matrix.multiplyMV(cameraSpace,0,cameraView,0,new float[]{(float)p.x,(float)p.y,(float)p.z,1},0);
                 if(cameraSpace[2]<-.05f)widths[i]=(float)(diameter*Math.abs(cameraProjection[5])/(2*-cameraSpace[2]));
             }
@@ -4673,6 +4673,9 @@ public final class ArMeasureActivity extends Activity {
             return projectPoints(frame,m,points,liveCoordinates,false);
         }
         private float[] projectPoints(Frame frame,ArMeasure m,java.util.List<ArMeasure.Point> points,boolean liveCoordinates,boolean allowOutside) {
+            return projectPoints(frame,m,points,liveCoordinates,allowOutside,true);
+        }
+        private float[] projectPoints(Frame frame,ArMeasure m,java.util.List<ArMeasure.Point> points,boolean liveCoordinates,boolean allowOutside,boolean stabilize) {
             float[] out=new float[points.size()*2];
             java.util.Arrays.fill(out,Float.NaN);
             if((liveCoordinates||controller.spatialReady())&&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
@@ -4681,7 +4684,9 @@ public final class ArMeasureActivity extends Activity {
                 android.opengl.Matrix.multiplyMM(vp,0,projection,0,view,0);
                 for(int i=0;i<points.size();i++){
                     ArMeasure.Point original=points.get(i);
-                    ArMeasure.Point p=liveCoordinates?original:m.references().contains(original)?controller.referenceCameraPoint(original):controller.cameraPoint(original);
+                    ArMeasure.Point p=liveCoordinates?original:m.references().contains(original)
+                        ?(stabilize?controller.renderReferencePoint(original):controller.referenceCameraPoint(original))
+                        :(stabilize?controller.renderPoint(original):controller.cameraPoint(original));
                     world[0]=(float)p.x;world[1]=(float)p.y;world[2]=(float)p.z;world[3]=1;
                     android.opengl.Matrix.multiplyMV(clip,0,vp,0,world,0);
                     if(clip[3]>0.05f&&(allowOutside||(Math.abs(clip[0])<=clip[3]&&Math.abs(clip[1])<=clip[3]))&&Math.abs(clip[2])<=clip[3]){
@@ -4699,7 +4704,7 @@ public final class ArMeasureActivity extends Activity {
             android.opengl.Matrix.multiplyMM(vp,0,projection,0,view,0);
             for(int i=0;i+3<edges.size();i+=4){
                 java.util.List<float[]> poly=new java.util.ArrayList<>();
-                for(int j=0;j<4;j++){ArMeasure.Point p=controller.cameraPoint(edges.get(i+j));float[] q=new float[4];android.opengl.Matrix.multiplyMV(q,0,vp,0,new float[]{(float)p.x,(float)p.y,(float)p.z,1},0);poly.add(q);}
+                for(int j=0;j<4;j++){ArMeasure.Point p=controller.renderPoint(edges.get(i+j));float[] q=new float[4];android.opengl.Matrix.multiplyMV(q,0,vp,0,new float[]{(float)p.x,(float)p.y,(float)p.z,1},0);poly.add(q);}
                 for(int plane=0;plane<6&&!poly.isEmpty();plane++){
                     java.util.List<float[]> next=new java.util.ArrayList<>();
                     float[] a=poly.get(poly.size()-1);float da=clipDistance(a,plane);
@@ -4943,6 +4948,10 @@ public final class ArMeasureActivity extends Activity {
                         else draftSaveFailed=true;
                     }
                 }
+                controller.beginRenderFrame(frame.getTimestamp(),!draftBlocked&&!alignmentMode
+                        &&!alignmentHeld&&!alignmentRelease&&!alignmentCancel
+                        &&stakeTarget==null&&coverTarget==null
+                        &&frame.getCamera().getTrackingState()==TrackingState.TRACKING);
                 routeNames=labels(m,m.points(),"P");helperNames=labels(m,m.helpers(),"H");objectNames=labels(m,m.objects(),"O");
                 registrationProjected=new float[0];
                 if(draftBlocked&&savedForRegistration!=null&&!registrationHits.isEmpty()){
@@ -5140,7 +5149,7 @@ public final class ArMeasureActivity extends Activity {
                             }
                             ArMeasure.Point start=new ArMeasure.Point(a.x+sx*shift,a.y+y,a.z+sz*shift);
                             ArMeasure.Point end=new ArMeasure.Point(b.x+ex*shift,b.y+y,b.z+ez*shift);
-                            tubes.draw(controller.cameraPoint(start),controller.cameraPoint(end),utility.radius/m.scale(),utility.cable);
+                            tubes.draw(controller.renderPoint(start),controller.renderPoint(end),utility.radius/m.scale(),utility.cable);
                             String id=utility.source.optString("utilityId","");
                             if(!id.isEmpty()&&Double.isFinite(w)&&w>0)
                                 positionedUtilitySections.computeIfAbsent(id,key->new java.util.ArrayList<>()).add(new double[]{a.x,a.z,b.x,b.z,w/(2*m.scale())});
@@ -5186,7 +5195,7 @@ public final class ArMeasureActivity extends Activity {
                 routeDepthLabels=depthLabels;
                 routeDirection="";
                 if(!draftBlocked&&!m.isInterrupted()&&frame.getCamera().getTrackingState()==TrackingState.TRACKING&&projected.length>=2&&!Float.isFinite(projected[projected.length-2])){
-                    ArMeasure.Point last=controller.cameraPoint(routeForDisplay.get(routeForDisplay.size()-1));
+                    ArMeasure.Point last=controller.renderPoint(routeForDisplay.get(routeForDisplay.size()-1));
                     float[] local=frame.getCamera().getPose().inverse().transformPoint(new float[]{(float)last.x,(float)last.y,(float)last.z});
                     double bearing=Math.toDegrees(Math.atan2(local[0],-local[2]));
                     String arrow=Math.abs(bearing)>150?"↶ Umdrehen":bearing>12?"→ Rechts":bearing< -12?"← Links":local[1]>0?"↑ Oben":"↓ Unten";
@@ -5278,11 +5287,11 @@ public final class ArMeasureActivity extends Activity {
                             ArMeasure.Point end=new ArMeasure.Point(b.x,b.y-radius,b.z);
                             java.util.List<double[]> sections=positionedUtilitySections.get(line.id);
                             if(sections==null){
-                                tubes.draw(controller.cameraPoint(start),controller.cameraPoint(end),radius/m.scale(),cable);
+                                tubes.draw(controller.renderPoint(start),controller.renderPoint(end),radius/m.scale(),cable);
                                 continue;
                             }
                             for(double[] interval:ArUtilityCoverage.uncovered(a.x,a.z,b.x,b.z,sections)){
-                                tubes.draw(controller.cameraPoint(interpolateUtility(start,end,interval[0])),controller.cameraPoint(interpolateUtility(start,end,interval[1])),radius/m.scale(),cable);
+                                tubes.draw(controller.renderPoint(interpolateUtility(start,end,interval[0])),controller.renderPoint(interpolateUtility(start,end,interval[1])),radius/m.scale(),cable);
                             }
                         }
                     }
