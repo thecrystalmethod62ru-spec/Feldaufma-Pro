@@ -101,6 +101,7 @@ public class LocalReferenceMemoryTest {
             try(LocalReferenceStore.SpatialSnapshot initial=store.loadNear(new double[]{0,0,1},8,20)){
                 assertEquals(5,initial.map.points.size());
             }
+            assertTrue(store.hasCurrentSpatialIndex());
             for(double x:new double[]{-2396,-1200,-4,0,4,1200,2396}){
                 try(LocalReferenceStore.SpatialSnapshot actual=store.loadNear(new double[]{x,0,1},8,20)){
                     int count=0;
@@ -126,6 +127,7 @@ public class LocalReferenceMemoryTest {
                 for(int i=0;i<12;i++)add(replacement,new Point3(4+i*0.01,0,1));
                 store.save(replacement);
             }
+            assertFalse(store.hasCurrentSpatialIndex());
             try(LocalReferenceStore.SpatialSnapshot actual=store.loadNear(new double[]{4,0,1},1,20)){
                 assertEquals(12,actual.total);
                 assertEquals(12,actual.map.points.size());
