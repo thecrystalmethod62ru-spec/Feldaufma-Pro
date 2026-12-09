@@ -25,6 +25,11 @@ final class LocalReferenceExperiment {
      * Intrinsics must correspond to the current camera image, not the reference camera. */
     static Result solve(Mat referenceDescriptors, List<Point3> landmarks,
                         Mat currentDescriptors, List<Point> currentPixels, Mat intrinsics) {
+        return solve(referenceDescriptors,landmarks,currentDescriptors,currentPixels,intrinsics,null);
+    }
+
+    static Result solve(Mat referenceDescriptors, List<Point3> landmarks,
+                        Mat currentDescriptors, List<Point> currentPixels, Mat intrinsics,int[] globalReverse) {
         diagnostic.set("Prüfung läuft");
         if(referenceDescriptors.empty() || currentDescriptors.rows()<2 ||
            referenceDescriptors.rows()!=landmarks.size() ||
@@ -37,13 +42,18 @@ final class LocalReferenceExperiment {
         Mat r=new Mat(), t=new Mat(), inliers=new Mat();
         try {
             matcher.knnMatch(referenceDescriptors,currentDescriptors,pairs,2);
-            matcher.knnMatch(currentDescriptors,referenceDescriptors,reversePairs,2);
-            int[] reverse=new int[currentDescriptors.rows()];
-            java.util.Arrays.fill(reverse,-1);
-            for(MatOfDMatch pair:reversePairs){
-                DMatch[] m=pair.toArray();
-                if(m.length==2 && m[0].distance<0.75*m[1].distance)
-                    reverse[m[0].queryIdx]=m[0].trainIdx;
+            int[] reverse=globalReverse;
+            if(reverse==null){
+                matcher.knnMatch(currentDescriptors,referenceDescriptors,reversePairs,2);
+                reverse=new int[currentDescriptors.rows()];
+                java.util.Arrays.fill(reverse,-1);
+                for(MatOfDMatch pair:reversePairs){
+                    DMatch[] m=pair.toArray();
+                    if(m.length==2 && m[0].distance<0.75*m[1].distance)
+                        reverse[m[0].queryIdx]=m[0].trainIdx;
+                }
+            }else if(reverse.length!=currentDescriptors.rows()){
+                return reject("Ungültige globale Treffer");
             }
             List<Point3> xyz=new ArrayList<>();
             List<Point> uv=new ArrayList<>();
