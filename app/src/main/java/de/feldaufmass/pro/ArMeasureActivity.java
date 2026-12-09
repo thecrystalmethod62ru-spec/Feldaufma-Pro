@@ -1196,6 +1196,7 @@ public final class ArMeasureActivity extends Activity {
         }
     }
     private void tryCloudRestore(){
+        if(!CLOUD_ANCHORS_ENABLED)return;
         if(!active||!draftBlocked||savedForRegistration==null||registrationPending||cloudRestoreStopped)return;
         long now=android.os.SystemClock.elapsedRealtime();
         if(cloudRestoreAttempted&&cloudResolveDeadline==0)return;
@@ -1309,7 +1310,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile boolean cloudSavePending;
     private void requestArExit(){
         boolean needsCloudReference=false;
-        if(cloudSettings().getBoolean("enabled",false)&&!draftBlocked){
+        if(cloudEnabled()&&!draftBlocked){
             try{
                 needsCloudReference=controller.measurement().hasObservations()&&draftStore.loadCloudReference()==null;
             }catch(Exception e){needsCloudReference=true;}
@@ -1400,11 +1401,14 @@ public final class ArMeasureActivity extends Activity {
     private long insufficientScanSince;
     private static final long SCAN_GUIDANCE_TIMEOUT_MS=15000L;
     private String liveScanQuality="";
+    private static final boolean CLOUD_ANCHORS_ENABLED = false;
+    private boolean cloudEnabled(){return CLOUD_ANCHORS_ENABLED && cloudSettings().getBoolean("enabled",false);}
     private android.content.SharedPreferences cloudSettings(){
         return getSharedPreferences("arCloudSettings",MODE_PRIVATE);
     }
     private void confirmCloudHosting(){
         if(!active)return;
+        if(!CLOUD_ANCHORS_ENABLED){new android.app.AlertDialog.Builder(this).setTitle("Cloud Anchors").setMessage("Cloud Anchors sind in dieser Testversion deaktiviert. Lokale Referenzpunkte und manuelle Ausrichtung bleiben verfügbar.").setPositiveButton("OK",null).show();return;}
         new android.app.AlertDialog.Builder(this).setTitle("Automatische AR-Positionssicherung")
             .setMessage("Google ARCore verarbeitet Kameradaten der Umgebung zur räumlichen Wiedererkennung. Internet erforderlich. Lokale Messdaten bleiben erhalten. Die Einstellung kann jederzeit geändert werden.")
             .setNegativeButton("Nur lokal",(d,w)->cloudSettings().edit().putBoolean("enabled",false).apply())
@@ -1418,11 +1422,12 @@ public final class ArMeasureActivity extends Activity {
     }
     private void maybeHostCloud(){
         if(!active)return;
+        if(!CLOUD_ANCHORS_ENABLED){if(cloudSavePending||controller.productionCloudScanning()){controller.cancelCloudHost();cloudSavePending=false;}return;}
         if(!cloudSettings().contains("enabled")){
             if(!cloudConsentPrompted){cloudConsentPrompted=true;runOnUiThread(()->{if(active&&!isFinishing())confirmCloudHosting();});}
             return;
         }
-        if(!cloudSettings().getBoolean("enabled",false)){if(cloudSavePending||controller.productionCloudScanning()){controller.cancelCloudProbe();cloudSavePending=false;}cloudStatus="Cloud deaktiviert · nur lokal gespeichert";return;}
+        if(!cloudEnabled()){if(cloudSavePending||controller.productionCloudScanning()){controller.cancelCloudProbe();cloudSavePending=false;}cloudStatus="Cloud deaktiviert · nur lokal gespeichert";return;}
         if(draftBlocked||!controller.measurement().hasObservations()){if(controller.productionCloudScanning())controller.cancelCloudHost();return;}
         long now=android.os.SystemClock.elapsedRealtime();
         if(cloudSavePending){
@@ -1450,7 +1455,7 @@ public final class ArMeasureActivity extends Activity {
         if(!cloudNetworkAvailable){cloudStatus="Cloud aktiv · wartet auf Internet";return;}
         final int generation=registrationGeneration;
         boolean started=controller.hostReferenceAnchor(hostingReference,(id,pose,state)->surface.queueEvent(()->{
-            if(!active||draftBlocked||generation!=registrationGeneration||!cloudSettings().getBoolean("enabled",false)){cloudSavePending=false;nextCloudHostAttempt=0;return;}
+            if(!active||draftBlocked||generation!=registrationGeneration||!cloudEnabled()){cloudSavePending=false;nextCloudHostAttempt=0;return;}
             boolean ok=false;
             try{
                 if(state==Anchor.CloudAnchorState.SUCCESS){
@@ -3993,7 +3998,7 @@ public final class ArMeasureActivity extends Activity {
             rotation=getWindowManager().getDefaultDisplay().getRotation();
             boolean showPlan=false;
             if(draftBlocked&&!recoveryPlanShown&&savedForRegistration!=null){
-                try{showPlan=!cloudSettings().getBoolean("enabled",false)||draftStore.loadCloudReference()==null;}
+                try{showPlan=!cloudEnabled()||draftStore.loadCloudReference()==null;}
                 catch(org.json.JSONException e){showPlan=true;}
             }
             active=true; surface.onResume();
@@ -4239,18 +4244,18 @@ public final class ArMeasureActivity extends Activity {
                                 registrationGeneration++;controller.cancelCloudHost();cloudSavePending=false;
                                 resetCloudRestoreBudget();cloudRestoreAttempted=false;nextCloudRestoreAttempt=0;cloudRestoreFailures=0;
                                 registrationMessage="Trasse gespeichert – Position wird wiederhergestellt";
-                                if(!cloudSettings().getBoolean("enabled",false))offerRecoveryPlan();
+                                if(!cloudEnabled())offerRecoveryPlan();
                             }
                         }catch(Exception e){android.util.Log.w("Feldaufmass","AR recovery draft load failed",e);}
                     }
                 }
                 updateCloudProbe(recoveryNow);
-                if(!cloudProbePending&&draftBlocked&&savedForRegistration!=null&&cloudSettings().getBoolean("enabled",false)&&!cloudRestoreStopped){
+                if(!cloudProbePending&&draftBlocked&&savedForRegistration!=null&&cloudEnabled()&&!cloudRestoreStopped){
                     if(cloudRestoreStarted==0&&!cloudRestoreAttempted)cloudRestoreStarted=recoveryNow;
                     if(cloudRestoreStarted>0&&recoveryNow-cloudRestoreStarted>=CLOUD_RESTORE_BUDGET_MS)stopCloudRestore();
                 }
                 if(!cloudProbePending&&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
-                    if(cloudSettings().getBoolean("enabled",false))tryCloudRestore();
+                    if(cloudEnabled())tryCloudRestore();
                     else if(draftBlocked)cloudStatus="Cloud deaktiviert · manuelle Wiederherstellung erforderlich";
                     maybeHostCloud();
                 }
