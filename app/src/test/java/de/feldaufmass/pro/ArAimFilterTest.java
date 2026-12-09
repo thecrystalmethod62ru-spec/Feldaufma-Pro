@@ -1,0 +1,56 @@
+package de.feldaufmass.pro;
+
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class ArAimFilterTest {
+    private static final long BASE=1_000_000_000L, STEP=50_000_000L;
+    private static ArMeasure.Point point(double x){return new ArMeasure.Point(x,1,2);}
+    private static void add(ArAimFilter filter,double... xs){
+        for(int i=0;i<xs.length;i++)filter.add(BASE+i*STEP,point(xs[i]));
+    }
+    @Test public void stableJitterAndCachedResult(){
+        ArAimFilter f=new ArAimFilter();
+        add(f,0,.005,-.005,.004);
+        assertTrue(f.ready());
+        ArMeasure.Point p=f.stable();
+        assertNotNull(p);assertEquals(.001,p.x,1e-9);assertSame(p,f.stable());
+    }
+    @Test public void oldOutlierCanBeRejectedButLatestMustAgree(){
+        ArAimFilter f=new ArAimFilter();
+        add(f,0,.2,.001,-.001,0);
+        assertNotNull(f.stable());assertEquals(0,f.stable().x,1e-9);
+        f.add(BASE+5*STEP,point(.2));assertNull(f.stable());
+    }
+    @Test public void competingSurfacesAreRejected(){
+        ArAimFilter f=new ArAimFilter();
+        add(f,0,.2,0,.2,0,.2);
+        assertTrue(f.ready());assertNull(f.stable());
+    }
+    @Test public void repeatedFramesDoNotCount(){
+        ArAimFilter f=new ArAimFilter();
+        for(int i=0;i<20;i++)f.add(BASE,point(0));
+        assertFalse(f.ready());assertNull(f.stable());
+    }
+    @Test public void stallsRewindsAndInvalidSamplesClearHistory(){
+        ArAimFilter f=new ArAimFilter();add(f,0,0,0,0);
+        assertNotNull(f.stable());
+        f.add(BASE+600_000_000L,point(1));assertNull(f.stable());
+        f.add(BASE,point(2));assertNull(f.stable());
+        f.add(0,point(0));assertTrue(f.isEmpty());
+        add(f,0,0,0,0);f.add(BASE+4*STEP,null);assertTrue(f.isEmpty());
+    }
+    @Test public void oldSamplesExpireAndNewTargetCanStabilize(){
+        ArAimFilter f=new ArAimFilter();add(f,0,0,0,0);
+        for(int i=4;i<12;i++)f.add(BASE+i*STEP,point(1));
+        assertNotNull(f.stable());assertEquals(1,f.stable().x,1e-9);
+        f.clear();assertNull(f.stable());
+    }
+    @Test public void finalHitMustMatchStableTargetInThreeDimensions(){
+        ArMeasure.Point target=point(0);
+        assertTrue(ArAimFilter.matches(point(.03),target));
+        assertFalse(ArAimFilter.matches(point(.04),target));
+        assertFalse(ArAimFilter.matches(new ArMeasure.Point(.025,1.025,2.025),target));
+        assertFalse(ArAimFilter.matches(null,target));
+    }
+}
