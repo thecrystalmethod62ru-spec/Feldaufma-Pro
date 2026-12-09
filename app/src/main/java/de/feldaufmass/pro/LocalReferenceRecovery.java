@@ -48,7 +48,10 @@ final class LocalReferenceRecovery implements AutoCloseable {
             if(map.points.size()<12){
                 captureDiagnostic="Nur "+map.points.size()+"/12 3D-Merkmale · ORB "+sample.pixels.size()+" – "+(sample.pixels.size()<12?"strukturierte Fläche anvisieren":"langsam bewegen, Oberfläche erfassen");return false;
             }
-            captureDiagnostic="Blickwinkel akzeptiert · "+map.points.size()+" 3D-Merkmale";
+            if(pending!=null && pending.points.size()>=6000){
+                captureDiagnostic="Referenzspeicher voll – Referenz speichern";return false;
+            }
+            int before=landmarks();
             if(pending==null)pending=new LocalReferenceLandmarks();
             for(int i=0;i<map.points.size()&&pending.points.size()<6000;i++){
                 Point3 p=map.points.get(i);
@@ -60,6 +63,9 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 try{pending.descriptors.push_back(row);}finally{row.release();}
                 pending.points.add(p);
             }
+            int added=landmarks()-before;
+            if(added==0)return false;
+            captureDiagnostic="Blickwinkel akzeptiert · "+added+" neue 3D-Merkmale";
             lastPose=pose;views++;return true;
         }
     }
