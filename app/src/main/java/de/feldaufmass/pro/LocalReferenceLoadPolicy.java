@@ -10,7 +10,7 @@ final class LocalReferenceLoadPolicy {
     private boolean powerSave;
     void update(int reported,boolean saver,long now){
         powerSave=saver;
-        if(reported<0||reported>6)return;
+        if(reported<0||reported>6){lowerCandidate=-1;return;}
         if(reported>=thermal){
             thermal=reported;lowerCandidate=-1;return;
         }
@@ -19,7 +19,7 @@ final class LocalReferenceLoadPolicy {
     }
     boolean paused(){return thermal>=4;}
     long captureInterval(double fps){
-        long base=fps<18?1500:fps<24?750:350;
+        long base=!Double.isFinite(fps)||fps<18?1500:fps<24?750:350;
         if(powerSave)base=Math.max(base,1000);
         if(thermal==2)base=Math.max(base,1500);
         if(thermal>=3)base=Math.max(base,4000);
