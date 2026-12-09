@@ -230,6 +230,31 @@ public class LocalReferenceMemoryTest {
         }finally{store.clear();}
     }
 
+    @Test public void detachedCloudPreservesMetricCoordinatesAndRejectsStaleData(){
+        Mat descriptors=new Mat(3,32,CvType.CV_8UC1),intrinsics=Mat.eye(3,3,CvType.CV_64F);
+        byte[] descriptor=new byte[32];Arrays.fill(descriptor,(byte)23);
+        descriptors.put(0,0,descriptor);
+        intrinsics.put(0,0,100.0);intrinsics.put(1,1,100.0);
+        intrinsics.put(0,2,100.0);intrinsics.put(1,2,100.0);
+        List<Point> pixels=Arrays.asList(new Point(100,100),new Point(150,100),new Point(100,50));
+        com.google.ar.core.Pose camera=new com.google.ar.core.Pose(
+            new float[]{20,0,0},new float[]{0,0,0,1});
+        float[] points={20,0,-2,0.9f,21,0,-2,0.2f,20,1,-2,0.9f,20,0,2,0.9f};
+        try(LocalReferenceFeatures.Sample sample=new LocalReferenceFeatures.Sample(descriptors,intrinsics,pixels,1000000000L);
+            LocalReferenceLandmarks fresh=LocalReferenceLandmarks.captureCloud(
+                new LocalReferenceLandmarks.CloudData(points,100000000L,camera),sample,200,200);
+            LocalReferenceLandmarks stale=LocalReferenceLandmarks.captureCloud(
+                new LocalReferenceLandmarks.CloudData(points,201000000L,camera),sample,200,200)){
+            assertEquals(2,fresh.points.size());
+            assertEquals(20,fresh.points.get(0).x,0);
+            assertEquals(-2,fresh.points.get(0).z,0);
+            assertEquals(1,fresh.points.get(1).y,0);
+            byte[] actual=new byte[32];fresh.descriptors.get(0,0,actual);
+            assertArrayEquals(descriptor,actual);
+            assertTrue(stale.points.isEmpty());
+        }
+    }
+
     @Test public void readingMetadataDoesNotAllocateLandmarkMatrix() throws Exception {
         LocalReferenceStore store=new LocalReferenceStore(
             InstrumentationRegistry.getInstrumentation().getTargetContext(),"metadata-test-"+UUID.randomUUID());
