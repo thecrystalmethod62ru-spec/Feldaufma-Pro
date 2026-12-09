@@ -3292,7 +3292,8 @@ public final class ArMeasureActivity extends Activity {
             double dx=b.x-a.x,dz=b.z-a.z,n=dx*dx+dz*dz;
             if(n<1e-10)continue;
             double t=((hit.x-a.x)*dx+(hit.z-a.z)*dz)/n;
-            if(t<0||t>1)continue;
+            // Include the corridor end caps and bends in the nearest-point test.
+            t=Math.max(0,Math.min(1,t));
             double px=a.x+t*dx,pz=a.z+t*dz,dist=Math.hypot(hit.x-px,hit.z-pz)*m.scale();
             double corridor=i-1<segmentWidths.size()?segmentWidths.get(i-1):routeWidth;
             double offset=utilityOffsets.getOrDefault(id,0.0);
