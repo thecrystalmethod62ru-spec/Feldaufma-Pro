@@ -414,6 +414,65 @@ public class LocalReferenceMemoryTest {
         }finally{store.clear();}
     }
 
+    @Test public void persistedIndexIsDisposableAndBoundToExactGeneration() throws Exception {
+        android.content.Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String project="disk-index-"+UUID.randomUUID();
+        LocalReferenceStore store=new LocalReferenceStore(context,project);
+        String hash=LocalReferenceChunks.key(LocalReferenceChunks.digest(
+            project.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        java.io.File sidecar=new java.io.File(context.getFilesDir(),"opencv_project_"+hash+".bin.index");
+        try(LocalReferenceLandmarks map=new LocalReferenceLandmarks();
+            LocalReferenceLandmarks additions=new LocalReferenceLandmarks()){
+            for(int i=0;i<80;i++){
+                add(map,new Point3(i*4-160,0,1));
+                map.viewpoints.add(new float[]{i*4-160,0,1,0,0,0,1});
+                map.anchorLevels.add(i<12?0:i);
+            }
+            map.seedCount=12;
+            store.save(map,Arrays.asList(new float[]{-160,0,1},new float[]{156,0,1}));
+            try(LocalReferenceStore.SpatialSnapshot first=store.loadNear(new double[]{-160,0,1},1,20)){
+                assertEquals(80,first.total);
+            }
+            assertTrue(sidecar.exists());
+            byte[] old=java.nio.file.Files.readAllBytes(sidecar.toPath());
+            LocalReferenceStore reopened=new LocalReferenceStore(context,project);
+            try(LocalReferenceStore.SpatialSnapshot restored=reopened.loadNear(new double[]{156,0,1},1,20)){
+                assertEquals(80,restored.total);
+                assertEquals(156,restored.map.points.get(0).x,0);
+                assertEquals(1,restored.map.viewpoints.size());
+                assertTrue(reopened.hasRestoredSpatialIndex());
+            }
+            add(additions,new Point3(160,0,1));
+            additions.anchorLevels.add(80);
+            additions.viewpoints.add(new float[]{160,0,1,0,0,0,1});
+            store.append(new LocalReferenceStore.Extension(store.revision(),80,additions));
+            // An intact but stale index must not hide newly appended rows.
+            java.nio.file.Files.write(sidecar.toPath(),old);
+            reopened=new LocalReferenceStore(context,project);
+            try(LocalReferenceStore.SpatialSnapshot restored=reopened.loadNear(new double[]{160,0,1},1,20)){
+                assertEquals(81,restored.total);
+                assertEquals(160,restored.map.points.get(0).x,0);
+                assertFalse(reopened.hasRestoredSpatialIndex());
+            }
+            // Same-length corruption must fall back to a verified scan.
+            try(java.io.RandomAccessFile damaged=new java.io.RandomAccessFile(sidecar,"rw")){
+                damaged.seek(damaged.length()-1);int b=damaged.read();
+                damaged.seek(damaged.length()-1);damaged.write(b^1);
+            }
+            reopened=new LocalReferenceStore(context,project);
+            try(LocalReferenceStore.SpatialSnapshot restored=reopened.loadNear(new double[]{160,0,1},1,20)){
+                assertEquals(81,restored.total);
+                assertFalse(reopened.hasRestoredSpatialIndex());
+            }
+            reopened=new LocalReferenceStore(context,project);
+            try(LocalReferenceStore.SpatialSnapshot restored=reopened.loadNear(new double[]{160,0,1},1,20)){
+                assertEquals(81,restored.total);
+                assertTrue(reopened.hasRestoredSpatialIndex());
+            }
+        }finally{store.clear();}
+        assertFalse(sidecar.exists());
+    }
+
     @Test public void readingMetadataDoesNotAllocateLandmarkMatrix() throws Exception {
         LocalReferenceStore store=new LocalReferenceStore(
             InstrumentationRegistry.getInstrumentation().getTargetContext(),"metadata-test-"+UUID.randomUUID());
