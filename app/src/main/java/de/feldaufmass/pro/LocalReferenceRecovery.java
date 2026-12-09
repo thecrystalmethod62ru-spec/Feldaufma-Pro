@@ -25,11 +25,12 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private long lastRecoveryFrameTimestamp=-1;
     private int views;
     private long lastCaptureAttemptMs=-1;
+    private long lastCaptureFrameTimestamp=-1;
     private static final long INITIAL_CAPTURE_INTERVAL_MS=250L;
     private static final long EXTENDED_CAPTURE_INTERVAL_MS=750L;
     private String captureDiagnostic="Kamera bereit";
     String captureDiagnostic(){return captureDiagnostic;}
-    void cancelCapture(){if(pending!=null)pending.close();pending=null;lastPose=null;views=0;lastCaptureAttemptMs=-1;captureDiagnostic="Kamera bereit";}
+    void cancelCapture(){if(pending!=null)pending.close();pending=null;lastPose=null;views=0;lastCaptureAttemptMs=-1;lastCaptureFrameTimestamp=-1;captureDiagnostic="Kamera bereit";}
     int views(){return views;}
     int landmarks(){return pending==null?0:pending.points.size();}
     boolean collect(Frame frame) throws Exception {return collect(frame,null);}
@@ -52,6 +53,9 @@ final class LocalReferenceRecovery implements AutoCloseable {
         long now=android.os.SystemClock.elapsedRealtime();
         long interval=views>=8?EXTENDED_CAPTURE_INTERVAL_MS:INITIAL_CAPTURE_INTERVAL_MS;
         if(lastCaptureAttemptMs>=0&&now-lastCaptureAttemptMs<interval)return false;
+        long timestamp=frame.getTimestamp();
+        if(timestamp==0||timestamp==lastCaptureFrameTimestamp)return false;
+        lastCaptureFrameTimestamp=timestamp;
         lastCaptureAttemptMs=now;
         try(LocalReferenceFeatures.Sample sample=features.capture(frame);
             LocalReferenceLandmarks map=LocalReferenceLandmarks.capture(frame,sample)){
