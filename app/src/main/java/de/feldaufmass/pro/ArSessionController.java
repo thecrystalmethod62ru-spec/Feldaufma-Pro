@@ -39,6 +39,10 @@ final class ArSessionController implements AutoCloseable {
     }
     static final boolean CLOUD_ANCHORS_ENABLED=false;
     private volatile boolean eisSupported,eisEnabled;
+    private int eisWidth,eisHeight;
+    private final float[] eisView=new float[16],eisProjection=new float[16];
+    private boolean eisAimMismatch;
+    boolean eisAimMismatch(){return eisEnabled&&eisAimMismatch;}
     boolean eisSupported(){return eisSupported;}
     boolean eisEnabled(){return eisEnabled;}
     void open(Activity activity) throws UnavailableException {open(activity,false);}
@@ -88,6 +92,7 @@ final class ArSessionController implements AutoCloseable {
         session.setCameraTextureName(texture);
         session.setDisplayGeometry(rotation,width,height);
         Frame frame = session.update();
+        eisWidth=width;eisHeight=height;eisAimMismatch=false;
         long diagnosticNow=android.os.SystemClock.elapsedRealtime();
         if(diagnosticNow>=nextDiagnosticSample){
             nextDiagnosticSample=diagnosticNow+1000L;
@@ -367,6 +372,14 @@ final class ArSessionController implements AutoCloseable {
             if (t instanceof Plane && !((Plane)t).isPoseInPolygon(hit.getHitPose())) continue;
             if (!(t instanceof Plane) && !(t instanceof DepthPoint)) continue;
             Pose p=hit.getHitPose();
+            if(eisEnabled){
+                frame.getCamera().getViewMatrix(eisView,0);
+                frame.getCamera().getProjectionMatrix(eisProjection,0,.05f,200f);
+                double error=ArEisProjectionCheck.errorPixels(eisView,eisProjection,p.tx(),p.ty(),p.tz(),
+                        eisWidth,eisHeight,x,y);
+                eisAimMismatch=!ArEisProjectionCheck.consistent(error,eisWidth,eisHeight);
+                if(eisAimMismatch)return null;
+            }
             if(createAnchor&&workspaceAnchor==null&&!measure.isInterrupted()&&!measure.hasObservations()){
                 ensureWorkspaceAnchor(p);
                 if(workspaceAnchor==null||workspaceTrackingPaused())return null;
