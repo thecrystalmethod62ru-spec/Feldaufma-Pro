@@ -41,6 +41,10 @@ final class LocalReferenceRecovery implements AutoCloseable {
             }
         }
         if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)return false;
+        if(landmarks()>=6000){
+            captureDiagnostic="Referenzspeicher voll – vorhandene Merkmale bleiben erhalten";
+            return false;
+        }
         long now=android.os.SystemClock.elapsedRealtime();
         long interval=views>=8?EXTENDED_CAPTURE_INTERVAL_MS:INITIAL_CAPTURE_INTERVAL_MS;
         if(lastCaptureAttemptMs>=0&&now-lastCaptureAttemptMs<interval)return false;
