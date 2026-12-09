@@ -65,8 +65,16 @@ public class LocalReferenceSelectionTest {
     }
 
     @Test public void extendsThroughSeventyFiveOverlapsWithoutSeeingStart(){
+        verifyContinuousRoute(75);
+    }
+
+    @Test public void extendsThroughOneKilometreWithoutSeeingStart(){
+        verifyContinuousRoute(250);
+    }
+
+    private void verifyContinuousRoute(int transitions){
         List<Point3> saved=new ArrayList<>();
-        int count=12,zoneCount=76;
+        int count=12,zoneCount=transitions+1;
         int[] levels=new int[count*zoneCount],support=new int[count*zoneCount];
         for(int i=0;i<count;i++)saved.add(new Point3((i%4)*0.4,(i/4)*0.4,1));
         for(int zone=1;zone<zoneCount;zone++){
@@ -90,7 +98,11 @@ public class LocalReferenceSelectionTest {
             LocalReferenceSelection.Evidence repeat=LocalReferenceSelection.verifyViews(saved,frame,matches,ends,levels,support);
             for(int index:repeat.confirmed)support[index]++;
         }
-        assertEquals(300,saved.get(75*count).x,0);
-        assertEquals(75,levels[75*count]);
+        assertEquals(transitions*4,saved.get(transitions*count).x,0);
+        assertEquals(transitions,levels[transitions*count]);
+        // A missing overlap at the far end must still stop new geometry.
+        List<Point3> disconnected=Arrays.asList(new Point3((transitions+2)*4,0,1));
+        assertTrue(LocalReferenceSelection.verifyViews(saved,disconnected,new int[]{-1},
+                Arrays.asList(1),levels,support).points.isEmpty());
     }
 }
