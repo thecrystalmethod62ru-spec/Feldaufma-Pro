@@ -1226,7 +1226,10 @@ public final class ArMeasureActivity extends Activity {
                 if(!org.opencv.android.OpenCVLoader.initLocal()){visualInitFailed=true;return;}
                 visualRecovery=new LocalReferenceRecovery(this,"production:"+sessionProject);
             }
-            if(visualSavedLandmarks<0)refreshVisualReferenceStats();
+            if(visualSavedLandmarks<0){
+                refreshVisualReferenceStats();
+                cloudStatus="OpenCV · "+visualSavedLandmarks+" Merkmale · Referenzqualität: "+visualSavedQuality;
+            }
             if(!visualRecovery.collect(frame,transform))return;
             cloudStatus="OpenCV · "+visualRecovery.views()+" Blickwinkel · "+visualRecovery.landmarks()+" neue Merkmale · Referenzqualität: "+visualSavedQuality;
             if(visualRecovery.views()>=(visualReferenceSaved?4:8)&&visualRecovery.landmarks()>=(visualReferenceSaved?50:300)){
@@ -1234,7 +1237,7 @@ public final class ArMeasureActivity extends Activity {
                 else {visualRecovery.finishCapture();visualReferenceSaved=true;}
                 refreshVisualReferenceStats();
                 cloudStatus="OpenCV · "+visualSavedLandmarks+" Merkmale · Referenzqualität: "+visualSavedQuality;
-                visualCaptureNext=now+5000;
+                visualCaptureNext=now+("gut".equals(visualSavedQuality)?5000:350);
             }
         }catch(Exception e){visualCaptureNext=now+5000;android.util.Log.w("Feldaufmass","OpenCV reference capture",e);}
     }
