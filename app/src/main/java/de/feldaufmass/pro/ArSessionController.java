@@ -81,6 +81,7 @@ final class ArSessionController implements AutoCloseable {
         if (!resumed) { session.resume(); resumed=true; }
     }
     void pause() {
+        resetRenderState();
         if (session != null && resumed) {
             // A lifecycle pause retains this same ARCore session and its coordinate frame.
             // Only a terminal tracking loss requires re-registration.
@@ -267,6 +268,7 @@ final class ArSessionController implements AutoCloseable {
         return dx*dx+dy*dy+dz*dz;
     }
     private void clearWorkspaceAnchor(){
+        resetRenderState();
         for(CheckAnchor check:checkAnchors)check.anchor.detach();
         checkAnchors.clear();anchorDisagreement=false;nearestAnchorDistance=Double.NaN;aimSamples.clear();resetMotion();
         if(workspaceAnchor!=null)workspaceAnchor.detach();
@@ -466,6 +468,14 @@ final class ArSessionController implements AutoCloseable {
     private Pose renderCorrection;
     private Anchor renderAnchor;
     private ArRegistration renderRouteCorrection;
+    // Called after the GL thread is paused, or on the render thread when
+    // the workspace is cleared. Never modify the saved project transform.
+    private void resetRenderState(){
+        renderStabilizer.reset();
+        renderCorrection=null;
+        renderAnchor=null;
+        renderRouteCorrection=null;
+    }
     void beginRenderFrame(long timestamp,boolean stabilize){
         Pose raw=workspaceCorrection();
         ArRegistration route=routeCorrection;
