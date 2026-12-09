@@ -63,6 +63,15 @@ final class LocalReferenceStore {
         if(n<12||n>Integer.MAX_VALUE/32||map.descriptors.rows()!=n||
            map.descriptors.cols()!=32||map.descriptors.type()!=CvType.CV_8UC1)
             throw new IOException("Invalid landmark map");
+        int seed=map.seedCount==0?n:map.seedCount;
+        if(seed<12||seed>n)throw new IOException("Invalid seed");
+        for(int i=0;i<n;i++){
+            int support=map.support(i);
+            LocalReferenceChainRisk risk=map.chainRisk(i);
+            if(support<0||support>255||!validLevel(map.anchorLevel(i),i,seed,n)
+                    ||!LocalReferenceChainRisk.valid(risk.metres,risk.radians))
+                throw new IOException("Invalid landmark metadata");
+        }
         if(present(file)){
             // Rotate only a complete, readable generation.
             boolean valid;
@@ -257,7 +266,7 @@ final class LocalReferenceStore {
                 byte[] buffer=new byte[8192];
                 int n;
                 while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
-                target.finishWrite(out);
+                out.getFD().sync();target.finishWrite(out);
             }catch(IOException|RuntimeException e){target.failWrite(out);throw e;}
         }
     }
