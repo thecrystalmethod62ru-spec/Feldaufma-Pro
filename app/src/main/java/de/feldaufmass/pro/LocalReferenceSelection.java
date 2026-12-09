@@ -128,6 +128,26 @@ final class LocalReferenceSelection {
         return false;
     }
 
+    // Detect coherent translation in an overlap even when every individual
+    // pair passes the descriptor/position gate. This is a conservative drift
+    // gate, not a global accuracy estimate or a pose-graph correction.
+    static boolean overlapResidualAcceptable(List<Point3> saved,List<Point3> fresh,
+            Map<Integer,Integer> observations,List<Integer> witnesses,boolean seed){
+        double x=0,y=0,z=0,sum=0;
+        int n=0;
+        for(int j:witnesses){
+            Integer observation=observations.get(j);
+            if(observation==null)continue;
+            Point3 a=saved.get(j),b=fresh.get(observation);
+            double dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
+            x+=dx;y+=dy;z+=dz;sum+=dx*dx+dy*dy+dz*dz;n++;
+        }
+        if(n==0||!Double.isFinite(sum))return false;
+        double bias=Math.sqrt(x*x+y*y+z*z)/n;
+        double rms=Math.sqrt(sum/n);
+        return bias<=(seed?0.02:0.01)&&rms<=(seed?0.035:0.018);
+    }
+
     static Evidence verifyViews(List<Point3> saved,List<Point3> fresh,int[] matched,List<Integer> viewEnds,
                                 int[] levels,int[] support){
         Evidence result=new Evidence(matched.length);
@@ -135,20 +155,25 @@ final class LocalReferenceSelection {
         for(int view=0;view<viewEnds.size();view++){
             int end=viewEnds.get(view);
             Map<String,List<Integer>> zones=new HashMap<>();
-            java.util.Set<Integer> matches=new java.util.HashSet<>();
+            Map<Integer,Integer> observations=new HashMap<>();
             for(int i=start;i<end;i++){
                 zones.computeIfAbsent(cell(fresh.get(i),4),k->new ArrayList<>()).add(i);
-                if(matched[i]>=0)matches.add(matched[i]);
+                if(matched[i]>=0){
+                    // One observation per stored landmark: repeated samples of
+                    // one point cannot outweigh the remaining spatial evidence.
+                    observations.putIfAbsent(matched[i],i);
+                }
             }
             for(List<Integer> zone:zones.values()){
                 Point3 location=fresh.get(zone.get(0));
                 java.util.Set<String> coverage=new java.util.HashSet<>();
                 List<Point3> witnesses=new ArrayList<>();
+                List<Integer> witnessIndices=new ArrayList<>();
                 java.util.Set<String> distinct=new java.util.HashSet<>();
                 // Try the shortest verified path first. A landmark from a previous
                 // extension needs a second checkpoint before it may support the next one.
                 java.util.SortedMap<Integer,List<Integer>> byLevel=new java.util.TreeMap<>();
-                for(int j:matches){
+                for(int j:observations.keySet()){
                     int level=levels[j];
                     if(level==UNKNOWN_LEVEL||(level>0&&support[j]<2)||!adjacent(location,saved.get(j)))continue;
                     byLevel.computeIfAbsent(level,k->new ArrayList<>()).add(j);
@@ -156,11 +181,14 @@ final class LocalReferenceSelection {
                 for(Map.Entry<Integer,List<Integer>> group:byLevel.entrySet()){
                     int parent=group.getKey();
                     for(int j:group.getValue()){
-                        if(distinct.add(cell(saved.get(j),0.025)))witnesses.add(saved.get(j));
+                        if(distinct.add(cell(saved.get(j),0.025))){
+                            witnesses.add(saved.get(j));witnessIndices.add(j);
+                        }
                         coverage.add(cell(saved.get(j),0.25));
                     }
                     if(distinct.size()<(parent==0?8:12)||coverage.size()<(parent==0?4:6))continue;
                     if(parent>0&&!spansSurface(witnesses))continue;
+                    if(!overlapResidualAcceptable(saved,fresh,observations,witnessIndices,parent==0))continue;
                     result.views.set(view);
                     for(int i:zone){
                         result.points.set(i);
