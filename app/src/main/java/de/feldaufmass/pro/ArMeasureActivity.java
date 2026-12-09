@@ -4653,9 +4653,28 @@ public final class ArMeasureActivity extends Activity {
                             double shift=utility.offset/m.scale();
                             double length=a.horizontalTo(b);
                             double ux=-(b.z-a.z)/length,uz=(b.x-a.x)/length;
-                            // Independent axis offset: trench width and corner clipping must not distort pipe endpoints.
-                            ArMeasure.Point start=new ArMeasure.Point(a.x+ux*shift,a.y+y,a.z+uz*shift);
-                            ArMeasure.Point end=new ArMeasure.Point(b.x+ux*shift,b.y+y,b.z+uz*shift);
+                            double sx=ux,sz=uz,ex=ux,ez=uz;
+                            // Use the same offset intersection at both sides of a shared bend.
+                            if(j>1){
+                                ArMeasure.Point prev=routeForDisplay.get(j-2);
+                                double len=prev.horizontalTo(a);
+                                if(len>0.0001){
+                                    double px=-(a.z-prev.z)/len,pz=(a.x-prev.x)/len;
+                                    double d=1+px*ux+pz*uz;
+                                    if(d>0.25){sx=(px+ux)/d;sz=(pz+uz)/d;}
+                                }
+                            }
+                            if(j+1<count){
+                                ArMeasure.Point next=routeForDisplay.get(j+1);
+                                double len=b.horizontalTo(next);
+                                if(len>0.0001){
+                                    double qx=-(next.z-b.z)/len,qz=(next.x-b.x)/len;
+                                    double d=1+ux*qx+uz*qz;
+                                    if(d>0.25){ex=(ux+qx)/d;ez=(uz+qz)/d;}
+                                }
+                            }
+                            ArMeasure.Point start=new ArMeasure.Point(a.x+sx*shift,a.y+y,a.z+sz*shift);
+                            ArMeasure.Point end=new ArMeasure.Point(b.x+ex*shift,b.y+y,b.z+ez*shift);
                             tubes.draw(controller.cameraPoint(start),controller.cameraPoint(end),utility.radius/m.scale(),utility.cable);
                             String id=utility.source.optString("utilityId","");
                             if(!id.isEmpty()&&Double.isFinite(w)&&w>0)
