@@ -307,15 +307,20 @@ final class ArSessionController implements AutoCloseable {
         if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING){resetMotion();return;}
         long time=frame.getTimestamp();
         long arrival=android.os.SystemClock.elapsedRealtimeNanos();
-        if(time<=0){resetMotion();return;}
+        if(time<=0){resetMotion();renderStabilizer.reset();return;}
         if(time==previousCameraTime){
             // Repeated render frames are not fresh camera observations.
             if(lastFreshCameraArrival==0||arrival-lastFreshCameraArrival>=MAX_CAMERA_STALE_NS){
                 cameraMoving=true;previousCameraPose=null;
+                renderStabilizer.reset();
             }
             return;
         }
-        if(lastFreshCameraArrival!=0&&arrival-lastFreshCameraArrival>=MAX_CAMERA_STALE_NS)previousCameraPose=null;
+        // Camera timestamps alone do not reveal a real-world delivery stall.
+        if(time<previousCameraTime||(lastFreshCameraArrival!=0&&arrival-lastFreshCameraArrival>=MAX_CAMERA_STALE_NS)){
+            previousCameraPose=null;
+            renderStabilizer.reset();
+        }
         lastFreshCameraArrival=arrival;
         Pose pose=frame.getCamera().getPose();
         cameraMoving=true;
@@ -486,7 +491,9 @@ final class ArSessionController implements AutoCloseable {
         }
         if(raw==null){renderStabilizer.reset();renderCorrection=null;return;}
         float[] rotation=raw.getRotationQuaternion();
-        float[] translation=renderStabilizer.update(timestamp,raw.getTranslation(),rotation,stabilize&&spatialReady());
+        float[] translation=renderStabilizer.update(timestamp,raw.getTranslation(),rotation,stabilize&&spatialReady()
+                &&lastFreshCameraArrival!=0
+                &&android.os.SystemClock.elapsedRealtimeNanos()-lastFreshCameraArrival<MAX_CAMERA_STALE_NS);
         renderCorrection=new Pose(translation,rotation);
     }
     ArMeasure.Point renderReferencePoint(ArMeasure.Point saved){
