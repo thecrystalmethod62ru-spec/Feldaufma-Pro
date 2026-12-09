@@ -1261,6 +1261,7 @@ public final class ArMeasureActivity extends Activity {
     private float[] visualGuideQuaternion;
     private long visualGuideAnalysedTime=-1;
     private double visualGuideAnalysedHeading=Double.NaN;
+    private float[] visualGuideAnalysedPosition;
     private boolean visualGuideUsingAnchor;
     private volatile LocalReferenceCameraGuide.Cue visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;
     private long visualStableRevision=-1;
@@ -1269,7 +1270,7 @@ public final class ArMeasureActivity extends Activity {
         if(visualSearching){
             visualSearching=false;visualStability.reset();visualStableRevision=-1;
             visualCameraGuide.reset();visualGuideFrameTime=-1;visualGuideQuaternion=null;visualGuideFastUntil=0;
-            visualGuideAnalysedTime=-1;visualGuideAnalysedHeading=Double.NaN;visualGuideUsingAnchor=false;
+            visualGuideAnalysedTime=-1;visualGuideAnalysedHeading=Double.NaN;visualGuideAnalysedPosition=null;visualGuideUsingAnchor=false;
             visualGuideText="Kamera langsam schwenken – feste Umgebung suchen";
             if(visualSearch!=null)visualSearch.invalidate();
         }
@@ -1398,13 +1399,21 @@ public final class ArMeasureActivity extends Activity {
             invalidateVisualSearch();visualSearching=true;
             visualGeneration=registrationGeneration;visualSearchStarted=now;visualNextAttempt=0;
         }
-        float[] currentQuaternion=frame.getCamera().getPose().getRotationQuaternion();
+        Pose liveCamera=frame.getCamera().getPose();
+        float[] currentQuaternion=liveCamera.getRotationQuaternion();
+        float[] currentPosition=liveCamera.getTranslation();
         long frameTime=frame.getTimestamp();
         if(visualGuideQuaternion!=null&&LocalReferenceCameraGuide.movingTooFast(
                 visualGuideFrameTime,visualGuideQuaternion,frameTime,currentQuaternion))
             visualGuideFastUntil=now+400;
         if(frameTime>visualGuideFrameTime){visualGuideFrameTime=frameTime;visualGuideQuaternion=currentQuaternion;}
         boolean fastMotion=now<visualGuideFastUntil;
+        if(visualStableRevision!=-1&&visualStableRevision!=LocalReferenceStore.currentRevision()){
+            visualStability.reset();visualCameraGuide.reset();visualStableRevision=-1;
+            visualGuideUsingAnchor=false;visualGuideAnalysedPosition=null;
+            visualGuideText="Kamera langsam schwenken – feste Orientierungspunkte suchen";
+            cloudStatus="OpenCV · "+visualGuideText;
+        }
         if(visualGuideUsingAnchor){
             String hint=visualCameraGuide.anchorHint(frameTime,frame.getCamera().getPose().getTranslation(),
                     LocalReferenceCameraGuide.heading(currentQuaternion));
@@ -1413,6 +1422,11 @@ public final class ArMeasureActivity extends Activity {
             cloudStatus="OpenCV · "+visualGuideText;
         }else if(visualGuideText.startsWith("Vorsichtig")&&!LocalReferenceCameraGuide.directionalFresh(
                 visualGuideAnalysedTime,frameTime,visualGuideAnalysedHeading,LocalReferenceCameraGuide.heading(currentQuaternion))){
+            visualGuideText="Kamera langsam schwenken – feste Orientierungspunkte suchen";
+            cloudStatus="OpenCV · "+visualGuideText;
+        }else if(visualGuideText.startsWith("Kamera ruhig halten")&&!LocalReferenceCameraGuide.holdFresh(
+                visualGuideAnalysedTime,frameTime,visualGuideAnalysedHeading,
+                LocalReferenceCameraGuide.heading(currentQuaternion),visualGuideAnalysedPosition,currentPosition)){
             visualGuideText="Kamera langsam schwenken – feste Orientierungspunkte suchen";
             cloudStatus="OpenCV · "+visualGuideText;
         }
@@ -1454,10 +1468,13 @@ public final class ArMeasureActivity extends Activity {
             double analysed=LocalReferenceCameraGuide.heading(result.camera.getRotationQuaternion());
             double current=LocalReferenceCameraGuide.heading(currentQuaternion);
             visualGuideAnalysedTime=result.timestamp;visualGuideAnalysedHeading=analysed;
+            visualGuideAnalysedPosition=result.camera.getTranslation();
             if(visualGuideText.startsWith("Vorsichtig")&&!LocalReferenceCameraGuide.directionalFresh(
                     result.timestamp,frameTime,analysed,current))
                 visualGuideText="Kamera langsam schwenken – feste Orientierungspunkte suchen";
-            visualOverlayCue=LocalReferenceCameraGuide.cue(visualGuideText,fastMotion);
+            if(visualGuideText.startsWith("Kamera ruhig halten")&&!LocalReferenceCameraGuide.holdFresh(
+                    result.timestamp,frameTime,analysed,current,visualGuideAnalysedPosition,currentPosition))
+                visualGuideText="Kamera langsam schwenken – feste Orientierungspunkte suchen";
             // Check pose drift at every kind of saved geometry, not only the trench centerline.
             java.util.ArrayList<ArMeasure.Point> geometry=new java.util.ArrayList<>(savedForRegistration.points());
             geometry.addAll(savedForRegistration.objects());
@@ -1515,11 +1532,11 @@ public final class ArMeasureActivity extends Activity {
             }
         }catch(com.google.ar.core.exceptions.NotYetAvailableException e){visualNextAttempt=now+visualRecoveryInterval(0);}
         catch(java.io.FileNotFoundException e){
-            visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;visualCameraGuide.reset();visualGuideText="";
+            visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;visualCameraGuide.reset();visualGuideUsingAnchor=false;visualGuideText="";
             cloudStatus="OpenCV · keine lokale Referenz";visualNextAttempt=now+Math.max(5000,visualRecoveryInterval(0));
         }
         catch(Exception e){
-            visualStability.reset();visualCameraGuide.reset();visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;visualGuideText="";
+            visualStability.reset();visualCameraGuide.reset();visualGuideUsingAnchor=false;visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;visualGuideText="";
             cloudStatus="OpenCV · Position noch nicht bestätigt";visualNextAttempt=now+Math.max(1000,visualRecoveryInterval(0));
         }
     }
