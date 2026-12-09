@@ -1,0 +1,47 @@
+package de.feldaufmass.pro;
+
+import java.util.Arrays;
+import java.util.List;
+import org.opencv.core.Point;
+
+/** Four-pixel capture radius in native camera coordinates. */
+final class LocalReferencePixelIndex {
+    private final int columns,rows;
+    private final int[] heads,next;
+    private final List<Point> pixels;
+
+    LocalReferencePixelIndex(List<Point> pixels,int width,int height){
+        this.pixels=pixels;
+        columns=(width+7)/8;
+        rows=(height+7)/8;
+        heads=new int[columns*rows];
+        next=new int[pixels.size()];
+        Arrays.fill(heads,-1);
+        for(int i=pixels.size()-1;i>=0;i--){
+            Point p=pixels.get(i);
+            if(!(p.x>=0&&p.x<width&&p.y>=0&&p.y<height))continue;
+            int cell=(int)p.y/8*columns+(int)p.x/8;
+            next[i]=heads[cell];
+            heads[cell]=i;
+        }
+    }
+
+    int nearest(double u,double v,boolean[] used){
+        if(!Double.isFinite(u)||!Double.isFinite(v))return -1;
+        double distance=16;
+        int best=-1;
+        int left=Math.max(0,(int)Math.floor((u-4)/8));
+        int right=Math.min(columns-1,(int)Math.floor((u+4)/8));
+        int top=Math.max(0,(int)Math.floor((v-4)/8));
+        int bottom=Math.min(rows-1,(int)Math.floor((v+4)/8));
+        for(int y=top;y<=bottom;y++)for(int x=left;x<=right;x++){
+            for(int i=heads[y*columns+x];i>=0;i=next[i]){
+                if(used[i])continue;
+                Point p=pixels.get(i);
+                double dx=p.x-u,dy=p.y-v,d=dx*dx+dy*dy;
+                if(d<distance||(d==distance&&i<best)){distance=d;best=i;}
+            }
+        }
+        return best;
+    }
+}

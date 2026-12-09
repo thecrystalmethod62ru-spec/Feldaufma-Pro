@@ -1237,7 +1237,14 @@ public final class ArMeasureActivity extends Activity {
             int checkpointViews=visualReferenceSaved?(strongReference?4:3):3;
             int checkpointLandmarks=visualReferenceSaved?(strongReference?50:36):36;
             if(visualRecovery.views()>=checkpointViews&&visualRecovery.landmarks()>=checkpointLandmarks){
-                if(visualReferenceSaved)visualRecovery.extendCapture();
+                if(visualReferenceSaved){
+                    visualRecovery.extendCapture();
+                    if(visualRecovery.extensionRejected){
+                        cloudStatus="OpenCV · "+visualRecovery.captureDiagnostic();
+                        visualCaptureNext=now+2500;
+                        return;
+                    }
+                }
                 else {visualRecovery.finishCapture();visualReferenceSaved=true;}
                 refreshVisualReferenceStats();
                 cloudStatus="OpenCV · "+visualSavedLandmarks+" Merkmale · Referenzqualität: "+visualSavedQuality;

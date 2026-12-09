@@ -42,14 +42,20 @@ final class LocalReferenceSelection {
 
     // Only the immutable seed can authorize new geometry. A later extension
     // must never become the sole evidence for another coordinate-frame shift.
-    static Map<Integer,Integer> seedAgreement(LocalReferenceLandmarks seed, LocalReferenceLandmarks fresh){
+    static final class Evidence {
+        final java.util.BitSet points=new java.util.BitSet(), views=new java.util.BitSet();
+        final java.util.Set<Integer> confirmed=new java.util.HashSet<>();
+    }
+
+    static Evidence seedAgreement(LocalReferenceLandmarks seed, LocalReferenceLandmarks fresh,List<Integer> viewEnds){
         Map<String,List<Integer>> grid=new HashMap<>();
         for(int i=0;i<seed.seedCount;i++)
             grid.computeIfAbsent(cell(seed.points.get(i),0.05),k->new ArrayList<>()).add(i);
         byte[] reference=new byte[seed.seedCount*32], observations=new byte[fresh.points.size()*32];
         seed.descriptors.get(0,0,reference);
         fresh.descriptors.get(0,0,observations);
-        Map<Integer,Integer> matches=new HashMap<>();
+        Evidence result=new Evidence();
+        int[] matched=new int[fresh.points.size()];
         for(int i=0;i<fresh.points.size();i++){
             Point3 p=fresh.points.get(i);
             long x=(long)Math.floor(p.x/0.05),y=(long)Math.floor(p.y/0.05),z=(long)Math.floor(p.z/0.05);
@@ -67,8 +73,24 @@ final class LocalReferenceSelection {
                     if(bits<bestScore){bestScore=bits;best=j;}
                 }
             }
-            if(best>=0)matches.put(best,i);
+            matched[i]=best;
         }
-        return matches;
+        int start=0;
+        for(int view=0;view<viewEnds.size();view++){
+            int end=viewEnds.get(view);
+            java.util.Set<Integer> confirmed=new java.util.HashSet<>();
+            java.util.Set<String> coverage=new java.util.HashSet<>();
+            for(int i=start;i<end;i++){
+                int j=matched[i];
+                if(j>=0&&confirmed.add(j))coverage.add(cell(seed.points.get(j),0.25));
+            }
+            if(confirmed.size()>=8&&coverage.size()>=4){
+                result.points.set(start,end);
+                result.views.set(view);
+                result.confirmed.addAll(confirmed);
+            }
+            start=end;
+        }
+        return result;
     }
 }

@@ -19,6 +19,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
         trace=new LocalReferenceTrace(context);
     }
     private LocalReferenceLandmarks pending;
+    private final java.util.List<Integer> viewEnds=new java.util.ArrayList<>();
     private LocalReferenceLandmarks recoveryMap;
     private LocalReferenceLandmarks shortlist;
     private long recoveryMapRevision=-1;
@@ -26,18 +27,21 @@ final class LocalReferenceRecovery implements AutoCloseable {
         if(shortlist!=null){shortlist.close();shortlist=null;}
         if(recoveryMap!=null){recoveryMap.close();recoveryMap=null;}
         recoveryMapRevision=-1;
+        searchAttempts=0;fullSearchLocked=false;
         lastRecoveryFrameTimestamp=-1;
     }
     private com.google.ar.core.Pose lastPose;
     private long lastRecoveryFrameTimestamp=-1;
     private int views,searchAttempts;
+    private boolean fullSearchLocked;
     private long lastCaptureAttemptMs=-1;
     private long lastCaptureFrameTimestamp=-1;
     private static final long INITIAL_CAPTURE_INTERVAL_MS=250L;
     private static final long EXTENDED_CAPTURE_INTERVAL_MS=750L;
     private String captureDiagnostic="Kamera bereit";
+    boolean extensionRejected;
     String captureDiagnostic(){return captureDiagnostic;}
-    void cancelCapture(){if(pending!=null)pending.close();pending=null;lastPose=null;views=0;lastCaptureAttemptMs=-1;lastCaptureFrameTimestamp=-1;captureDiagnostic="Kamera bereit";}
+    void cancelCapture(){if(pending!=null)pending.close();pending=null;viewEnds.clear();lastPose=null;views=0;lastCaptureAttemptMs=-1;lastCaptureFrameTimestamp=-1;captureDiagnostic="Kamera bereit";}
     static String referenceQuality(int landmarks){
         return landmarks>=800?"gut":landmarks>=300?"ausreichend":"unzureichend";
     }
@@ -137,6 +141,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
             }
             float[] t=pose.getTranslation(),q=pose.getRotationQuaternion();
             pending.viewpoints.add(new float[]{t[0],t[1],t[2],q[0],q[1],q[2],q[3]});
+            viewEnds.add(pending.points.size());
             lastPose=pose;views++;return true;
         }
     }
@@ -147,26 +152,26 @@ final class LocalReferenceRecovery implements AutoCloseable {
     }
     // Production maps share a canonical frame; append atomically, retaining old landmarks.
     int extendCapture() throws Exception {
+        extensionRejected=false;
         if(views<3||landmarks()<36)return 0;
         if(!store.exists())return finishCapture();
         java.util.ArrayList<float[]> route=new java.util.ArrayList<>();
         try(LocalReferenceLandmarks old=store.load(route)){
-            java.util.Map<Integer,Integer> confirmed=LocalReferenceSelection.seedAgreement(old,pending);
-            java.util.HashSet<String> coverage=new java.util.HashSet<>();
-            for(int index:confirmed.keySet())
-                coverage.add(LocalReferenceSelection.cell(old.points.get(index),0.25));
-            if(confirmed.size()<8||coverage.size()<4){
+            LocalReferenceSelection.Evidence evidence=LocalReferenceSelection.seedAgreement(old,pending,viewEnds);
+            if(evidence.confirmed.isEmpty()){
                 cancelCapture();
+                extensionRejected=true;
                 captureDiagnostic="Erweiterung verworfen · ursprüngliche Referenz erneut anvisieren";
                 return 0;
             }
             while(old.support.size()<old.points.size())old.support.add(1);
-            for(int index:confirmed.keySet())old.support.set(index,Math.min(255,old.support(index)+1));
+            for(int index:evidence.confirmed)old.support.set(index,Math.min(255,old.support(index)+1));
             int added=0;
             java.util.HashMap<String,java.util.ArrayList<Point3>> index=new java.util.HashMap<>();
             if(old.points.size()<20000)
                 for(Point3 q:old.points)indexLandmark(index,q);
             for(int i=0;i<pending.points.size()&&old.points.size()<20000;i++){
+                if(!evidence.points.get(i))continue;
                 Point3 p=pending.points.get(i);
                 boolean duplicate=false;
                 long cx=landmarkCell(p.x),cy=landmarkCell(p.y),cz=landmarkCell(p.z);
@@ -189,7 +194,9 @@ final class LocalReferenceRecovery implements AutoCloseable {
             java.util.HashMap<String,java.util.ArrayList<float[]>> viewIndex=new java.util.HashMap<>();
             if(!pending.viewpoints.isEmpty()&&old.viewpoints.size()<20000)
                 for(float[] prior:old.viewpoints)indexView(viewIndex,prior);
-            for(float[] candidate:pending.viewpoints){
+            for(int i=0;i<pending.viewpoints.size();i++){
+                if(!evidence.views.get(i))continue;
+                float[] candidate=pending.viewpoints.get(i);
                 if(old.viewpoints.size()>=20000)break;
                 boolean duplicate=false;
                 long cx=viewCell(candidate[0]),cy=viewCell(candidate[1]),cz=viewCell(candidate[2]);
@@ -206,11 +213,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
                         }
                 if(!duplicate){float[] copy=candidate.clone();old.viewpoints.add(copy);indexView(viewIndex,copy);}
             }
-            if(!confirmed.isEmpty()){
-                // Preserve optional route payload when extending an existing reference.
-                store.save(old,route.isEmpty()?null:route);
-                clearRecoveryMap();
-            }
+            store.save(old,route.isEmpty()?null:route);
+            clearRecoveryMap();
             cancelCapture();
             return added;
         }
@@ -270,10 +274,11 @@ final class LocalReferenceRecovery implements AutoCloseable {
         if(timestamp==0||timestamp==lastRecoveryFrameTimestamp)return null;
         lastRecoveryFrameTimestamp=timestamp;
         // Periodic full search also covers low-ranking and changed landmarks.
-        LocalReferenceLandmarks map=shortlist!=null&&++searchAttempts%4!=0?shortlist:recoveryMap;
+        LocalReferenceLandmarks map=shortlist!=null&&!fullSearchLocked&&++searchAttempts%4!=0?shortlist:recoveryMap;
         try(LocalReferenceFeatures.Sample sample=features.capture(frame)){
             LocalReferenceExperiment.Result pose=LocalReferenceExperiment.solve(
                 map.descriptors,map.points,sample.descriptors,sample.pixels,sample.intrinsics);
+            fullSearchLocked=pose!=null&&map==recoveryMap;
             trace.record(map,sample,frame.getCamera().getPose(),pose,LocalReferenceExperiment.diagnostic());
             if(pose==null)return null;
             Mat rv=new Mat(3,1,CvType.CV_64F), rotation=new Mat();

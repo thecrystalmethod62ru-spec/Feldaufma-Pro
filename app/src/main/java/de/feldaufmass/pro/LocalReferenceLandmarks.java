@@ -27,6 +27,8 @@ final class LocalReferenceLandmarks implements AutoCloseable {
         double cx=sample.intrinsics.get(0,2)[0],cy=sample.intrinsics.get(1,2)[0];
         com.google.ar.core.Pose inverse=frame.getCamera().getPose().inverse();
         boolean[] used=new boolean[sample.pixels.size()];
+        int[] dimensions=frame.getCamera().getImageIntrinsics().getImageDimensions();
+        LocalReferencePixelIndex index=new LocalReferencePixelIndex(sample.pixels,dimensions[0],dimensions[1]);
         try(PointCloud cloud=frame.acquirePointCloud()){
             // A stale point cloud cannot safely be associated with the current image.
             long age=frame.getTimestamp()-cloud.getTimestamp();
@@ -45,13 +47,7 @@ final class LocalReferenceLandmarks implements AutoCloseable {
                 if(depth<0.2||depth>8){badDepth++;continue;}
                 eligible++;
                 double u=fx*p[0]/depth+cx,v=-fy*p[1]/depth+cy;
-                int best=-1;double distance=16;
-                for(int i=0;i<sample.pixels.size();i++){
-                    if(used[i])continue;
-                    Point pixel=sample.pixels.get(i);
-                    double d=(pixel.x-u)*(pixel.x-u)+(pixel.y-v)*(pixel.y-v);
-                    if(d<distance){distance=d;best=i;}
-                }
+                int best=index.nearest(u,v,used);
                 if(best<0)continue;
                 used[best]=true;
                 Mat row=sample.descriptors.row(best);
