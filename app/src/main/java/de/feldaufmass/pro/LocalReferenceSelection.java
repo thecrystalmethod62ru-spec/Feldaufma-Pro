@@ -67,6 +67,12 @@ final class LocalReferenceSelection {
         final int[] levels;
         // Translation of newly observed landmarks only, in project metres.
         final double[] correction=new double[3];
+        RigidCorrection rigid;
+        Point3 correct(Point3 p){return rigid==null?translated(p,correction):rigid.apply(p);}
+        float[] correctView(float[] p){
+            if(rigid!=null)return rigid.applyView(p);
+            float[] result=p.clone();for(int i=0;i<3;i++)result[i]+=(float)correction[i];return result;
+        }
         Evidence(int count){levels=new int[count];}
         final java.util.Set<Integer> confirmed=new java.util.HashSet<>();
     }
@@ -103,12 +109,19 @@ final class LocalReferenceSelection {
         int[] levels=new int[count],support=new int[count];
         for(int i=0;i<count;i++){levels[i]=seed.anchorLevel(i);support[i]=seed.support(i);}
         Evidence raw=verifyViews(seed.points,fresh.points,matched,viewEnds,levels,support);
-        double[] correction=consistentTranslation(seed.points,fresh.points,matched,viewEnds,levels,support,raw);
-        if(correction==null)return raw;
+        RigidCorrection rigid=consistentRotation(seed.points,fresh.points,matched,viewEnds,levels,support,raw);
+        if(rigid!=null){
+            for(int i=0;i<fresh.viewpoints.size();i++)if(raw.views.get(i)){
+                float[] p=fresh.viewpoints.get(i);
+                if(!rigid.bounded(new Point3(p[0],p[1],p[2]))){rigid=null;break;}
+            }
+        }
+        double[] correction=rigid==null?consistentTranslation(seed.points,fresh.points,matched,viewEnds,levels,support,raw):null;
+        if(rigid==null&&correction==null)return raw;
         List<Point3> corrected=new ArrayList<>(fresh.points.size());
         int[] checked=matched.clone();
         for(int i=0;i<fresh.points.size();i++){
-            Point3 p=translated(fresh.points.get(i),correction);
+            Point3 p=rigid==null?translated(fresh.points.get(i),correction):rigid.apply(fresh.points.get(i));
             corrected.add(p);
             int j=checked[i];
             if(j>=0){
@@ -124,7 +137,8 @@ final class LocalReferenceSelection {
         if(!verified.points.equals(raw.points)||!verified.views.equals(raw.views)
                 ||!verified.confirmed.equals(raw.confirmed)||!verified.shorterPaths.equals(raw.shorterPaths)
                 ||!java.util.Arrays.equals(verified.levels,raw.levels))return raw;
-        System.arraycopy(correction,0,verified.correction,0,3);
+        verified.rigid=rigid;
+        if(correction!=null)System.arraycopy(correction,0,verified.correction,0,3);
         return verified;
     }
 
@@ -183,6 +197,111 @@ final class LocalReferenceSelection {
         return result;
     }
 
+    private static double norm(double[] v){return Math.sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);}
+    static final class RigidCorrection {
+        final Point3 pivot;
+        final double[] shift,vector,q;
+        RigidCorrection(Point3 pivot,double[] shift,double[] vector){
+            this.pivot=pivot;this.shift=shift.clone();this.vector=vector.clone();
+            double angle=norm(vector),factor=angle<1e-12?0.5:Math.sin(angle/2)/angle;
+            q=new double[]{vector[0]*factor,vector[1]*factor,vector[2]*factor,Math.cos(angle/2)};
+        }
+        Point3 apply(Point3 p){
+            double x=p.x-pivot.x,y=p.y-pivot.y,z=p.z-pivot.z;
+            double tx=2*(q[1]*z-q[2]*y),ty=2*(q[2]*x-q[0]*z),tz=2*(q[0]*y-q[1]*x);
+            return new Point3(pivot.x+shift[0]+x+q[3]*tx+q[1]*tz-q[2]*ty,
+                pivot.y+shift[1]+y+q[3]*ty+q[2]*tx-q[0]*tz,
+                pivot.z+shift[2]+z+q[3]*tz+q[0]*ty-q[1]*tx);
+        }
+        boolean bounded(Point3 p){
+            Point3 a=apply(p);
+            return norm(new double[]{a.x-p.x,a.y-p.y,a.z-p.z})<=0.02
+                &&norm(new double[]{p.x-pivot.x,p.y-pivot.y,p.z-pivot.z})<=12;
+        }
+        float[] applyView(float[] p){
+            Point3 a=apply(new Point3(p[0],p[1],p[2]));
+            double x=p[3],y=p[4],z=p[5],w=p[6];
+            double[] v={q[3]*x+q[0]*w+q[1]*z-q[2]*y,
+                        q[3]*y-q[0]*z+q[1]*w+q[2]*x,
+                        q[3]*z+q[0]*y-q[1]*x+q[2]*w,
+                        q[3]*w-q[0]*x-q[1]*y-q[2]*z};
+            double n=Math.sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]+v[3]*v[3]);
+            if(!Double.isFinite(n)||n<1e-8)throw new IllegalArgumentException("Invalid viewpoint rotation");
+            return new float[]{(float)a.x,(float)a.y,(float)a.z,
+                (float)(v[0]/n),(float)(v[1]/n),(float)(v[2]/n),(float)(v[3]/n)};
+        }
+    }
+    // Fit each accepted view independently. Apply only a small common rigid
+    // transform which improves every qualifying view, never rescues rejected
+    // geometry, and stays bounded even at the edge of the newly captured area.
+    static RigidCorrection consistentRotation(List<Point3> saved,List<Point3> fresh,int[] matched,
+            List<Integer> viewEnds,int[] levels,int[] support,Evidence raw){
+        List<RigidCorrection> fits=new ArrayList<>();
+        List<Map<Integer,Integer>> pairs=new ArrayList<>();
+        int start=0;
+        for(int view=0;view<viewEnds.size();view++){
+            int end=viewEnds.get(view);
+            if(raw.views.get(view)){
+                Map<Integer,Integer> unique=new LinkedHashMap<>();
+                java.util.Set<String> fine=new java.util.HashSet<>(),coarse=new java.util.HashSet<>();
+                List<Point3> witnesses=new ArrayList<>();
+                for(int i=start;i<end;i++){
+                    int j=matched[i];
+                    if(j<0||!raw.points.get(i)||!raw.confirmed.contains(j)||support[j]<2
+                            ||levels[j]==UNKNOWN_LEVEL||unique.containsKey(j))continue;
+                    Point3 p=saved.get(j);
+                    if(!fine.add(cell(p,0.025)))continue;
+                    unique.put(j,i);coarse.add(cell(p,0.25));witnesses.add(p);
+                }
+                if(unique.size()<12||coarse.size()<6||!spansSurface(witnesses))return null;
+                double[] vector=overlapRotationVector(saved,fresh,unique,new ArrayList<>(unique.keySet()));
+                if(vector==null||norm(vector)>Math.toRadians(0.35))return null;
+                double[] centroid=new double[3],shift=new double[3];
+                for(Map.Entry<Integer,Integer> pair:unique.entrySet()){
+                    Point3 a=saved.get(pair.getKey()),b=fresh.get(pair.getValue());
+                    centroid[0]+=b.x;centroid[1]+=b.y;centroid[2]+=b.z;
+                    shift[0]+=a.x-b.x;shift[1]+=a.y-b.y;shift[2]+=a.z-b.z;
+                }
+                for(int k=0;k<3;k++){
+                    centroid[k]/=unique.size();shift[k]/=unique.size();vector[k]=-vector[k];
+                }
+                fits.add(new RigidCorrection(new Point3(centroid[0],centroid[1],centroid[2]),shift,vector));
+                pairs.add(unique);
+            }
+            start=end;
+        }
+        if(fits.size()<2)return null;
+        Point3 pivot=fits.get(0).pivot;
+        double[] shift=new double[3],vector=new double[3];
+        for(RigidCorrection fit:fits){
+            if(!fit.bounded(pivot))return null;
+            Point3 moved=fit.apply(pivot);
+            shift[0]+=(moved.x-pivot.x)/fits.size();
+            shift[1]+=(moved.y-pivot.y)/fits.size();
+            shift[2]+=(moved.z-pivot.z)/fits.size();
+            for(int k=0;k<3;k++)vector[k]+=fit.vector[k]/fits.size();
+        }
+        if(norm(vector)<Math.toRadians(0.05)||norm(vector)>Math.toRadians(0.35)||norm(shift)>0.01)return null;
+        RigidCorrection result=new RigidCorrection(pivot,shift,vector);
+        for(int i=0;i<fits.size();i++){
+            RigidCorrection fit=fits.get(i);
+            if(norm(new double[]{fit.vector[0]-vector[0],fit.vector[1]-vector[1],fit.vector[2]-vector[2]})>Math.toRadians(0.08))return null;
+            Point3 a=fit.apply(pivot),b=result.apply(pivot);
+            if(norm(new double[]{a.x-b.x,a.y-b.y,a.z-b.z})>0.004)return null;
+            double before=0,after=0;
+            for(Map.Entry<Integer,Integer> pair:pairs.get(i).entrySet()){
+                Point3 p=saved.get(pair.getKey()),q=fresh.get(pair.getValue()),c=result.apply(q);
+                double d=norm(new double[]{p.x-q.x,p.y-q.y,p.z-q.z});
+                double e=norm(new double[]{p.x-c.x,p.y-c.y,p.z-c.z});
+                before+=d*d;after+=e*e;
+            }
+            if(!Double.isFinite(after)||after>=before*0.8||after/pairs.get(i).size()>0.008*0.008)return null;
+        }
+        for(int i=raw.points.nextSetBit(0);i>=0;i=raw.points.nextSetBit(i+1))
+            if(!result.bounded(fresh.get(i)))return null;
+        return result;
+    }
+
     private static boolean adjacent(Point3 a,Point3 b){
         return Math.abs(Math.floor(a.x/4)-Math.floor(b.x/4))<=1
             && Math.abs(Math.floor(a.y/4)-Math.floor(b.y/4))<=1
@@ -214,6 +333,11 @@ final class LocalReferenceSelection {
     // the small-angle approximation is sufficient; this is not a correction.
     static double overlapRotationRadians(List<Point3> saved,List<Point3> fresh,
             Map<Integer,Integer> observations,List<Integer> witnesses){
+        double[] vector=overlapRotationVector(saved,fresh,observations,witnesses);
+        return vector==null?Double.NaN:norm(vector);
+    }
+    private static double[] overlapRotationVector(List<Point3> saved,List<Point3> fresh,
+            Map<Integer,Integer> observations,List<Integer> witnesses){
         double[] a=new double[3],b=new double[3];
         int n=0;
         for(int j:witnesses){
@@ -223,7 +347,7 @@ final class LocalReferenceSelection {
             a[0]+=p.x;a[1]+=p.y;a[2]+=p.z;
             b[0]+=q.x;b[1]+=q.y;b[2]+=q.z;n++;
         }
-        if(n<3)return Double.NaN;
+        if(n<3)return null;
         for(int k=0;k<3;k++){a[k]/=n;b[k]/=n;}
         double[][] normal=new double[3][4];
         for(int j:witnesses){
@@ -240,12 +364,12 @@ final class LocalReferenceSelection {
             normal[2][3]+=v[0]*d[1]-v[1]*d[0];
         }
         double scale=Math.max(normal[0][0],Math.max(normal[1][1],normal[2][2]));
-        if(!Double.isFinite(scale)||scale<1e-8)return Double.NaN;
+        if(!Double.isFinite(scale)||scale<1e-8)return null;
         for(int col=0;col<3;col++){
             int pivot=col;
             for(int row=col+1;row<3;row++)
                 if(Math.abs(normal[row][col])>Math.abs(normal[pivot][col]))pivot=row;
-            if(Math.abs(normal[pivot][col])<scale*1e-4)return Double.NaN;
+            if(Math.abs(normal[pivot][col])<scale*1e-4)return null;
             double[] tmp=normal[pivot];normal[pivot]=normal[col];normal[col]=tmp;
             double divisor=normal[col][col];
             for(int k=col;k<4;k++)normal[col][k]/=divisor;
@@ -254,8 +378,8 @@ final class LocalReferenceSelection {
                 for(int k=col;k<4;k++)normal[row][k]-=factor*normal[col][k];
             }
         }
-        double x=normal[0][3],y=normal[1][3],z=normal[2][3];
-        return Math.sqrt(x*x+y*y+z*z);
+        double[] result={normal[0][3],normal[1][3],normal[2][3]};
+        return Double.isFinite(norm(result))?result:null;
     }
 
     // Detect coherent translation in an overlap even when every individual
