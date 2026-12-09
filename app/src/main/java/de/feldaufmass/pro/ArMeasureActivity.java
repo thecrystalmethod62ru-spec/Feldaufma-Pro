@@ -798,7 +798,7 @@ public final class ArMeasureActivity extends Activity {
         root.addView(elevationRow,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER);
         Button undoButton=arButton("↶\nZurück","Rückgängig",()->{if(areaMode){final long generation=areaModeGeneration;surface.queueEvent(()->{if(generation==areaModeGeneration&&areaMode&&!draftBlocked&&!pointDecisionPending&&!controller.measurement().isInterrupted()&&!controller.measurement().areaCorners.isEmpty()){controller.measurement().areaClosed=false;areaRedo.add(controller.measurement().areaCorners.remove(controller.measurement().areaCorners.size()-1));if(controller.measurement().hasObservations())saveDraftIfChanged(controller.measurement());}});}else undo=true;},false);
-        captureButton=arButton("+","Punkt setzen",()->{if(!pointDecisionPending){if(areaMode&&!draftBlocked){areaCapture=true;return;}if(referenceMode&&!draftBlocked){referenceCapture=true;return;}if(selectedObjectKind!=null&&!draftBlocked){capture=true;return;}if(constructionCaptureStep>0){capture=true;return;}if(utilityWorkMode&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&!draftBlocked){utilityDialog();return;}if(!draftBlocked&&guidedTrenchStep<0&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&stakeTarget==null&&widthStep==0&&diameterTarget==null&&!Double.isFinite(routeWidth))routeWidthChoice(true);else capture=true;}},true);
+        captureButton=arButton("+","Punkt setzen",this::requestPointCapture,true);
         captureButton.setTextSize(34);
         installCaptureWheel();
 
@@ -1036,6 +1036,30 @@ public final class ArMeasureActivity extends Activity {
         updateWorkTab(tiefbauTab,false);updateWorkTab(leitungenTab,false);updateWorkTab(objekteTab,true);
         if(modePicker!=null)modePicker.setText(kind+" ▾");
         Toast.makeText(this,kind+" anvisieren und + drücken.",Toast.LENGTH_SHORT).show();
+    }
+    // Resolve the capture mode only after previously queued mode changes.
+    private void requestPointCapture(){
+        if(!active||pointDecisionPending||alignmentMode||surface==null)return;
+        final long generation=areaModeGeneration;
+        surface.queueEvent(()->{
+            if(!active||pointDecisionPending||alignmentMode||generation!=areaModeGeneration)return;
+            if(areaMode&&!draftBlocked){areaCapture=true;return;}
+            if(referenceMode&&!draftBlocked){referenceCapture=true;return;}
+            if(selectedObjectKind!=null&&!draftBlocked){capture=true;return;}
+            if(constructionCaptureStep>0){capture=true;return;}
+            if(utilityWorkMode&&activeUtilityId==null&&pendingFitting==null&&coverTarget==null&&!draftBlocked){
+                runOnUiThread(()->{
+                    if(active&&!isFinishing()&&!pointDecisionPending&&!draftBlocked&&generation==areaModeGeneration)utilityDialog();
+                });
+                return;
+            }
+            if(!draftBlocked&&guidedTrenchStep<0&&activeUtilityId==null&&pendingFitting==null
+                    &&coverTarget==null&&stakeTarget==null&&widthStep==0&&diameterTarget==null&&!Double.isFinite(routeWidth)){
+                runOnUiThread(()->{
+                    if(active&&!isFinishing()&&!pointDecisionPending&&!draftBlocked&&generation==areaModeGeneration)routeWidthChoice(true);
+                });
+            }else capture=true;
+        });
     }
     private int captureWheelCategory;
     private void installCaptureWheel(){
