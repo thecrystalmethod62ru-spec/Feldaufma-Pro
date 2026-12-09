@@ -4635,7 +4635,7 @@ public final class ArMeasureActivity extends Activity {
                         if(!Double.isFinite(segmentLength)||segmentLength<0.0001)continue;
                         double w=segmentWidths.get(j-1);
                         double startBase=j>1?Math.min(segmentWidths.get(j-2),w):w;
-                        double endBase=j<segmentWidths.size()?Math.min(w,segmentWidths.get(j)):w;
+                        double endBase=j<count-1?Math.min(w,segmentWidths.get(j)):w;
                         if(!Double.isFinite(w)||w<=0||!Double.isFinite(startBase)||startBase<=0||!Double.isFinite(endBase)||endBase<=0)continue;
                         double f0=w/startBase,f1=w/endBase;
                         edges.add(new ArMeasure.Point(a.x+nx[j-1]*f0,a.y,a.z+nz[j-1]*f0));
