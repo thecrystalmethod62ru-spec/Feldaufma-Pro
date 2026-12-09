@@ -6,7 +6,7 @@ import java.io.*;
 import org.opencv.core.*;
 
 final class LocalReferenceStore {
-    private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAGIC_ROUTE=0x4C524633, MAGIC_VIEWS=0x4C524634, MAGIC_SCORES=0x4C524635, MAGIC_ZONES=0x4C524636, MAGIC_LONG_ROUTE=0x4C524637, MAX=20000;
+    private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAGIC_ROUTE=0x4C524633, MAGIC_VIEWS=0x4C524634, MAGIC_SCORES=0x4C524635, MAGIC_ZONES=0x4C524636, MAGIC_LONG_ROUTE=0x4C524637, MAGIC_PAGES=0x4C524638, MAX=20000;
     private final AtomicFile file, previous;
     private static final java.util.concurrent.atomic.AtomicLong REVISION=new java.util.concurrent.atomic.AtomicLong();
     private static boolean present(AtomicFile source){
@@ -50,14 +50,21 @@ final class LocalReferenceStore {
         try {
             java.util.zip.CRC32 crc=new java.util.zip.CRC32();
             DataOutputStream out=new DataOutputStream(new java.util.zip.CheckedOutputStream(new BufferedOutputStream(stream),crc));
-            out.writeInt(MAGIC_LONG_ROUTE);out.writeInt(n);
+            out.writeInt(MAGIC_PAGES);out.writeInt(n);
             byte[] row=new byte[32];
-            for(int i=0;i<n;i++){
-                Point3 p=map.points.get(i);
-                if(!Double.isFinite(p.x)||!Double.isFinite(p.y)||!Double.isFinite(p.z))
-                    throw new IOException("Invalid coordinates");
-                out.writeDouble(p.x);out.writeDouble(p.y);out.writeDouble(p.z);
-                map.descriptors.get(i,0,row);out.write(row);
+            java.util.List<java.util.List<Integer>> pages=LocalReferenceSelection.spatialPages(map.points);
+            out.writeInt(pages.size());
+            for(java.util.List<Integer> page:pages){
+                out.writeUTF(LocalReferenceSelection.cell(map.points.get(page.get(0)),4));
+                out.writeInt(page.size());
+                for(int i:page){
+                    Point3 p=map.points.get(i);
+                    if(!Double.isFinite(p.x)||!Double.isFinite(p.y)||!Double.isFinite(p.z))
+                        throw new IOException("Invalid coordinates");
+                    out.writeInt(i);
+                    out.writeDouble(p.x);out.writeDouble(p.y);out.writeDouble(p.z);
+                    map.descriptors.get(i,0,row);out.write(row);
+                }
             }
             out.writeInt(route==null?-1:route.size());
             if(route!=null){
@@ -119,17 +126,42 @@ final class LocalReferenceStore {
         java.util.zip.CRC32 crc=new java.util.zip.CRC32();
         try(DataInputStream in=new DataInputStream(new java.util.zip.CheckedInputStream(new BufferedInputStream(source.openRead()),crc))){
             int version=in.readInt();
-            if(version<MAGIC||version>MAGIC_LONG_ROUTE)throw new IOException("Unknown map version");
+            if(version<MAGIC||version>MAGIC_PAGES)throw new IOException("Unknown map version");
             int n=in.readInt();
             if(n<12||n>MAX)throw new IOException("Invalid map size");
             map.descriptors.create(n,32,CvType.CV_8UC1);
             byte[] row=new byte[32];
-            for(int i=0;i<n;i++){
-                double x=in.readDouble(),y=in.readDouble(),z=in.readDouble();
-                if(!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z))
-                    throw new IOException("Invalid coordinates");
-                in.readFully(row);map.descriptors.put(i,0,row);
-                map.points.add(new Point3(x,y,z));
+            if(version>=MAGIC_PAGES){
+                // Restore original indices so seed, support and descriptor rows
+                // remain aligned even when spatial pages reorder their storage.
+                for(int i=0;i<n;i++)map.points.add(null);
+                int pageCount=in.readInt();
+                if(pageCount<1||pageCount>n)throw new IOException("Invalid spatial page count");
+                int loaded=0;
+                for(int page=0;page<pageCount;page++){
+                    String cell=in.readUTF();
+                    int count=in.readInt();
+                    if(count<1||count>LocalReferenceSelection.PAGE_ROWS||count>n-loaded)
+                        throw new IOException("Invalid spatial page size");
+                    for(int j=0;j<count;j++){
+                        int i=in.readInt();
+                        if(i<0||i>=n||map.points.get(i)!=null)
+                            throw new IOException("Invalid spatial row index");
+                        Point3 p=readPoint(in);
+                        if(!cell.equals(LocalReferenceSelection.cell(p,4)))
+                            throw new IOException("Invalid spatial page coordinates");
+                        in.readFully(row);map.descriptors.put(i,0,row);
+                        map.points.set(i,p);
+                    }
+                    loaded+=count;
+                }
+                if(loaded!=n)throw new IOException("Incomplete spatial map");
+            }else{
+                for(int i=0;i<n;i++){
+                    Point3 p=readPoint(in);
+                    in.readFully(row);map.descriptors.put(i,0,row);
+                    map.points.add(p);
+                }
             }
             if(version>=MAGIC_ROUTE){
                 int count=in.readInt();if(count<(version!=MAGIC_ROUTE?-1:0)||count>100)throw new IOException("Invalid route size");
@@ -169,6 +201,12 @@ final class LocalReferenceStore {
             if(in.read()!=-1)throw new IOException("Unexpected map data");
             ok=true;return map;
         }finally{if(!ok)map.close();}
+    }
+    private static Point3 readPoint(DataInputStream in) throws IOException {
+        double x=in.readDouble(),y=in.readDouble(),z=in.readDouble();
+        if(!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z))
+            throw new IOException("Invalid coordinates");
+        return new Point3(x,y,z);
     }
     // A draft journal must belong to exactly this saved reference, not a later rescan.
     synchronized String fingerprint() throws IOException {
