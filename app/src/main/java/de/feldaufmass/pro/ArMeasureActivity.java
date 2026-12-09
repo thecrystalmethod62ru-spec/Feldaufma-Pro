@@ -4565,7 +4565,9 @@ public final class ArMeasureActivity extends Activity {
                         if(j>0&&j+1<count){
                             double shortest=Math.min(p.horizontalTo(routeForDisplay.get(j-1)),p.horizontalTo(routeForDisplay.get(j+1)));
                             double longitudinal=Math.sqrt(Math.max(0,offset*offset-half*half));
-                            if(longitudinal>shortest*0.45)offset=Math.hypot(half,shortest*0.45);
+                            double widthRatio=Math.max(before,after)/Math.min(before,after);
+                            double limit=shortest*0.45/Math.max(1.0,widthRatio);
+                            if(longitudinal>limit)offset=Math.hypot(half,limit);
                         }
                         nx[j]=mx*offset;nz[j]=mz*offset;
                     }
