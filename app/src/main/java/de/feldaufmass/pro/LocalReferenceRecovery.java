@@ -24,6 +24,9 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private LocalReferenceLandmarks shortlist;
     private LocalReferenceLandmarks nearbyRecoveryMap;
     private static final double LOCAL_SEARCH_RADIUS_METRES=8.0;
+    private static final double[] SEARCH_RADII={4.0,8.0,12.0,16.0};
+    private double[] nearbyCenter;
+    private int nearbyRadiusIndex;
     private static final int LOCAL_SEARCH_LIMIT=3000;
     private long recoveryMapRevision=-1;
     private void clearRecoveryMap(){
@@ -31,7 +34,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
         if(shortlist!=null){shortlist.close();shortlist=null;}
         if(recoveryMap!=null){recoveryMap.close();recoveryMap=null;}
         recoveryMapRevision=-1;
-        searchAttempts=0;
+        searchAttempts=0;nearbyCenter=null;nearbyRadiusIndex=0;
         lastRecoveryFrameTimestamp=-1;
     }
     private com.google.ar.core.Pose lastPose;
@@ -280,11 +283,14 @@ final class LocalReferenceRecovery implements AutoCloseable {
     // A successful whole-map pose can narrow subsequent confirmation frames.
     // The local set is only a cache: it never replaces the persistent map.
     static java.util.List<Integer> nearbyIndices(java.util.List<Point3> points,double[] center){
+        return nearbyIndices(points,center,LOCAL_SEARCH_RADIUS_METRES);
+    }
+    static java.util.List<Integer> nearbyIndices(java.util.List<Point3> points,double[] center,double radius){
         java.util.List<Integer> indices=new java.util.ArrayList<>();
         for(int i=0;i<points.size();i++){
             Point3 p=points.get(i);
             double dx=p.x-center[0],dy=p.y-center[1],dz=p.z-center[2];
-            if(dx*dx+dy*dy+dz*dz<=LOCAL_SEARCH_RADIUS_METRES*LOCAL_SEARCH_RADIUS_METRES)indices.add(i);
+            if(dx*dx+dy*dy+dz*dz<=radius*radius)indices.add(i);
         }
         if(indices.size()>LOCAL_SEARCH_LIMIT){
             indices.sort(java.util.Comparator.comparingDouble(i->{
@@ -296,10 +302,35 @@ final class LocalReferenceRecovery implements AutoCloseable {
         }
         return indices;
     }
+    // Count spatially distinct, repeated landmarks rather than raw descriptor rows.
+    static boolean usableLocalCoverage(java.util.List<Point3> points,java.util.List<Integer> indices,
+                                       java.util.function.IntPredicate reliable){
+        java.util.Set<String> distinct=new java.util.HashSet<>(),coverage=new java.util.HashSet<>();
+        for(int i:indices){
+            if(!reliable.test(i))continue;
+            Point3 p=points.get(i);
+            distinct.add(LocalReferenceSelection.cell(p,0.025));
+            coverage.add(LocalReferenceSelection.cell(p,0.25));
+        }
+        return distinct.size()>=36&&coverage.size()>=8;
+    }
     private void refreshNearbyRecoveryMap(double[] center){
+        nearbyCenter=center.clone();
+        selectNearbyRecoveryMap(0);
+    }
+    private boolean selectNearbyRecoveryMap(int startRadius){
         clearNearbyRecoveryMap();
-        java.util.List<Integer> indices=nearbyIndices(recoveryMap.points,center);
-        if(indices.size()<36||indices.size()==recoveryMap.points.size())return;
+        if(nearbyCenter==null)return false;
+        java.util.List<Integer> indices=null;
+        for(int i=startRadius;i<SEARCH_RADII.length;i++){
+            java.util.List<Integer> candidate=nearbyIndices(recoveryMap.points,nearbyCenter,SEARCH_RADII[i]);
+            if(candidate.size()==recoveryMap.points.size())return false;
+            if(usableLocalCoverage(recoveryMap.points,candidate,
+                    j->recoveryMap.support(j)>1&&recoveryMap.anchorLevel(j)!=LocalReferenceSelection.UNKNOWN_LEVEL)){
+                indices=candidate;nearbyRadiusIndex=i;break;
+            }
+        }
+        if(indices==null)return false;
         LocalReferenceLandmarks local=new LocalReferenceLandmarks();
         try{
             for(int index:indices){
@@ -308,6 +339,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 local.points.add(recoveryMap.points.get(index));
             }
             nearbyRecoveryMap=local;
+            return true;
         }catch(RuntimeException e){local.close();throw e;}
     }
     Estimate recover(Frame frame) throws Exception {
@@ -332,9 +364,17 @@ final class LocalReferenceRecovery implements AutoCloseable {
             LocalReferenceExperiment.Result pose=LocalReferenceExperiment.solve(
                 map.descriptors,map.points,sample.descriptors,sample.pixels,sample.intrinsics);
             if(pose==null&&map==nearbyRecoveryMap){
-                clearNearbyRecoveryMap();
-                map=recoveryMap;
-                pose=LocalReferenceExperiment.solve(map.descriptors,map.points,sample.descriptors,sample.pixels,sample.intrinsics);
+                // Expand once on this frame; retain the wider cache on success.
+                // Always fall back to the full map when the wider area fails.
+                if(selectNearbyRecoveryMap(nearbyRadiusIndex+1)){
+                    map=nearbyRecoveryMap;
+                    pose=LocalReferenceExperiment.solve(map.descriptors,map.points,sample.descriptors,sample.pixels,sample.intrinsics);
+                }
+                if(pose==null){
+                    clearNearbyRecoveryMap();
+                    map=recoveryMap;
+                    pose=LocalReferenceExperiment.solve(map.descriptors,map.points,sample.descriptors,sample.pixels,sample.intrinsics);
+                }
             }
             trace.record(map,sample,frame.getCamera().getPose(),pose,LocalReferenceExperiment.diagnostic());
             if(pose==null){
