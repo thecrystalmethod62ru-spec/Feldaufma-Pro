@@ -7,7 +7,7 @@ import org.opencv.core.*;
 
 final class LocalReferenceStore {
     private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAGIC_ROUTE=0x4C524633, MAGIC_VIEWS=0x4C524634, MAGIC_SCORES=0x4C524635, MAGIC_ZONES=0x4C524636, MAGIC_LONG_ROUTE=0x4C524637, MAGIC_PAGES=0x4C524638, MAGIC_EXTENDED=0x4C524639, MAGIC_RISK=0x4C52463A, LEGACY_MAX=20000;
-    private final AtomicFile file, previous;
+    private final AtomicFile file, previous, indexFile;
     private final LocalReferenceChunks chunks;
     private SpatialIndex spatialIndex;
     // Shared across store instances, including the project deletion path.
@@ -48,6 +48,7 @@ final class LocalReferenceStore {
         }
         previous=new AtomicFile(new File(context.getFilesDir(),name+".previous"));
         file=new AtomicFile(new File(context.getFilesDir(),name));
+        indexFile=new AtomicFile(new File(context.getFilesDir(),name+".index"));
         chunks=new LocalReferenceChunks(new File(context.getFilesDir(),name+".blocks"));
     }
     void saveIfRevision(LocalReferenceLandmarks map,java.util.List<float[]> route,long expected) throws IOException {synchronized(IO_LOCK){
@@ -123,7 +124,7 @@ final class LocalReferenceStore {
             }
             long checksum=crc.getValue();
             out.writeLong(checksum);
-            out.flush();stream.commit(file);REVISION.incrementAndGet();spatialIndex=null;
+            out.flush();stream.commit(file);REVISION.incrementAndGet();spatialIndex=null;indexFile.delete();
         }
         if(!present(previous))copy(file,previous);
         try{chunks.prune(file,previous);}
@@ -286,14 +287,14 @@ final class LocalReferenceStore {
             // Publish only after validating the entire old generation.
             out.writeLong(newCrc.getValue());out.flush();
             copy(file,previous);stream.commit(file);
-            long committedRevision=REVISION.incrementAndGet();spatialIndex=null;
+            long committedRevision=REVISION.incrementAndGet();spatialIndex=null;indexFile.delete();
             if(nextIndex!=null&&nextIndex.revision==committedRevision){
                 try{
                     LocalReferenceChunks.RandomReader reader=chunks.openRandom(file);
                     long expectedBytes=nextIndex.riskOffset+16L*total+8;
                     if(reader!=null&&reader.size==expectedBytes){
                         nextIndex.reader=reader;
-                        spatialIndex=nextIndex;
+                        spatialIndex=nextIndex;persistIndex(nextIndex);
                     }
                 }catch(IOException unavailable){
                     // The save has already committed. A later read can rebuild
@@ -339,7 +340,7 @@ final class LocalReferenceStore {
             if(!present(previous))throw damaged;
             staged.clear();
             result=read(previous,staged);
-            try{copy(previous,file);REVISION.incrementAndGet();spatialIndex=null;}catch(IOException e){result.close();throw e;}
+            try{copy(previous,file);REVISION.incrementAndGet();spatialIndex=null;indexFile.delete();}catch(IOException e){result.close();throw e;}
         }
         if(route!=null)route.addAll(staged);
         return result;
@@ -583,6 +584,158 @@ final class LocalReferenceStore {
             this.revision=revision;this.total=total;this.reader=reader;
         }
     }
+    // The disk index is a disposable acceleration cache. It is bound to the
+    // checksum of the exact immutable manifest and has its own SHA-256 footer.
+    private static final int INDEX_MAGIC=0x4c524931;
+    private static java.security.MessageDigest indexDigest(){
+        try{return java.security.MessageDigest.getInstance("SHA-256");}
+        catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+    }
+    private void persistIndex(SpatialIndex index){
+        byte[] identity=index.reader.identity();
+        if(identity==null)return; // old unchecked manifests are not persisted
+        FileOutputStream raw=null;
+        try{
+            raw=indexFile.startWrite();
+            java.security.MessageDigest digest=indexDigest();
+            java.security.DigestOutputStream checked=new java.security.DigestOutputStream(new BufferedOutputStream(raw),digest);
+            DataOutputStream out=new DataOutputStream(checked);
+            out.writeInt(INDEX_MAGIC);out.write(identity);
+            out.writeInt(index.total);out.writeLong(index.reader.size);out.writeInt(index.seed);
+            out.writeLong(index.supportOffset);out.writeLong(index.levelOffset);out.writeLong(index.riskOffset);
+            out.writeInt(index.route.size());
+            for(float[] p:index.route)for(float v:p)out.writeFloat(v);
+            out.writeInt(index.pages.size());
+            for(java.util.Map.Entry<String,java.util.List<IndexedPage>> entry:index.pages.entrySet()){
+                out.writeUTF(entry.getKey());out.writeInt(entry.getValue().size());
+                for(IndexedPage page:entry.getValue()){out.writeLong(page.offset);out.writeInt(page.count);}
+            }
+            out.writeInt(index.views.size());
+            for(java.util.Map.Entry<String,java.util.List<Long>> entry:index.views.entrySet()){
+                out.writeUTF(entry.getKey());out.writeInt(entry.getValue().size());
+                for(long offset:entry.getValue())out.writeLong(offset);
+            }
+            byte[] checksum=digest.digest();checked.on(false);out.write(checksum);out.flush();
+            raw.getFD().sync();indexFile.finishWrite(raw);
+        }catch(IOException|RuntimeException failure){
+            if(raw!=null)indexFile.failWrite(raw);
+            android.util.Log.w("OpenCVStore","Persistent index unavailable",failure);
+        }
+    }
+    private static void validateIndexKey(String key) throws IOException {
+        String[] parts=key.split(":",-1);
+        if(parts.length!=3)throw new IOException("Invalid index cell");
+        try{
+            for(String part:parts)if(!Long.toString(Long.parseLong(part)).equals(part))
+                throw new IOException("Invalid index coordinate");
+        }catch(NumberFormatException e){throw new IOException("Invalid index coordinate",e);}
+    }
+    private SpatialIndex readPersistedIndex() throws IOException {
+        LocalReferenceChunks.RandomReader reader=chunks.openRandom(file);
+        if(reader==null||reader.identity()==null)throw new IOException("Unchecked reference manifest");
+        try(FileInputStream raw=indexFile.openRead()){
+            long bytes=raw.getChannel().size();
+            requireWorkingMemory(bytes*8L);
+            java.security.MessageDigest digest=indexDigest();
+            java.security.DigestInputStream checked=new java.security.DigestInputStream(new BufferedInputStream(raw),digest);
+            DataInputStream in=new DataInputStream(checked);
+            if(in.readInt()!=INDEX_MAGIC)throw new IOException("Unknown index version");
+            byte[] identity=new byte[32];in.readFully(identity);
+            if(!java.security.MessageDigest.isEqual(identity,reader.identity()))throw new IOException("Stale spatial index");
+            int total=in.readInt();long size=in.readLong();int seed=in.readInt();
+            if(total<12||seed<12||seed>total||size!=reader.size||!validStoredCount(total,12,size,60))
+                throw new IOException("Invalid index dimensions");
+            SpatialIndex index=new SpatialIndex(revision(),total,reader);index.seed=seed;
+            index.supportOffset=in.readLong();index.levelOffset=in.readLong();index.riskOffset=in.readLong();
+            if(index.supportOffset<12||index.supportOffset>size||index.levelOffset!=index.supportOffset+total
+                    ||index.riskOffset!=index.levelOffset+4L*total||index.riskOffset+16L*total+8!=size)
+                throw new IOException("Invalid index metadata offsets");
+            int routeCount=in.readInt();
+            if(routeCount<0||routeCount>100)throw new IOException("Invalid index route");
+            index.route=new java.util.ArrayList<>();
+            for(int i=0;i<routeCount;i++){
+                float[] p=new float[3];
+                for(int j=0;j<3;j++){p[j]=in.readFloat();if(!Float.isFinite(p[j]))throw new IOException("Invalid index route");}
+                index.route.add(p);
+            }
+            int cells=in.readInt();
+            if(!validStoredCount(cells,1,bytes,18)||cells>total)throw new IOException("Invalid index cells");
+            int pageCount=0,rows=0;
+            java.util.TreeMap<Long,Long> spans=new java.util.TreeMap<>();
+            for(int i=0;i<cells;i++){
+                String key=in.readUTF();validateIndexKey(key);
+                int count=in.readInt();
+                if(!validStoredCount(count,1,bytes,12)||count>total-pageCount||index.pages.containsKey(key))
+                    throw new IOException("Invalid indexed pages");
+                java.util.List<IndexedPage> pages=new java.util.ArrayList<>();
+                for(int j=0;j<count;j++){
+                    long offset=in.readLong();int n=in.readInt();
+                    long start=offset-6-key.length();
+                    if(n<1||n>LocalReferenceSelection.PAGE_ROWS||n>total-rows||start<12
+                            ||offset>index.supportOffset-60L*n||spans.put(start,offset+60L*n)!=null)
+                        throw new IOException("Invalid page offset");
+                    pages.add(new IndexedPage(offset,n));rows+=n;pageCount++;
+                }
+                index.pages.put(key,pages);
+            }
+            if(rows!=total)throw new IOException("Incomplete index rows");
+            long end=12;
+            for(java.util.Map.Entry<Long,Long> span:spans.entrySet()){
+                if(span.getKey()!=end)throw new IOException("Non-contiguous index pages");
+                end=span.getValue();
+            }
+            try(DataInputStream head=reader.at(0,12)){
+                if(head.readInt()!=MAGIC_RISK||head.readInt()!=total||head.readInt()!=pageCount)
+                    throw new IOException("Index map header mismatch");
+            }
+            int actualRoute;
+            try(DataInputStream route=reader.at(end,4)){
+                actualRoute=route.readInt();
+                if(actualRoute< -1||Math.max(0,actualRoute)!=routeCount)throw new IOException("Index route mismatch");
+            }
+            long viewHeader=end+4+12L*routeCount;
+            int viewCount;
+            try(DataInputStream head=reader.at(viewHeader,4)){
+                viewCount=head.readInt();
+                if(!validStoredCount(viewCount,0,size,28)||viewHeader+8+28L*viewCount!=index.supportOffset)
+                    throw new IOException("Invalid index viewpoint region");
+            }
+            int viewCells=in.readInt();
+            if(viewCells<0||viewCells>viewCount||!validStoredCount(viewCells,0,bytes,14))
+                throw new IOException("Invalid viewpoint index");
+            java.util.BitSet seen=new java.util.BitSet(viewCount);
+            int found=0;
+            for(int i=0;i<viewCells;i++){
+                String key=in.readUTF();validateIndexKey(key);
+                int count=in.readInt();
+                if(count<1||count>viewCount-found||index.views.containsKey(key))
+                    throw new IOException("Invalid viewpoint offsets");
+                java.util.List<Long> offsets=new java.util.ArrayList<>();
+                for(int j=0;j<count;j++){
+                    long offset=in.readLong(),relative=offset-viewHeader-4;
+                    if(relative<0||relative%28!=0||relative/28>=viewCount||seen.get((int)(relative/28)))
+                        throw new IOException("Invalid indexed viewpoint offset");
+                    seen.set((int)(relative/28));offsets.add(offset);found++;
+                }
+                index.views.put(key,offsets);
+            }
+            if(found!=viewCount)throw new IOException("Incomplete viewpoint index");
+            byte[] computed=digest.digest(),expected=new byte[32];checked.on(false);in.readFully(expected);
+            if(in.read()!=-1||!java.security.MessageDigest.isEqual(computed,expected))
+                throw new IOException("Spatial index checksum mismatch");
+            reader.clearCache();return index;
+        }
+    }
+    private void restoreIndex(){
+        if(spatialIndex!=null&&spatialIndex.revision!=revision())spatialIndex=null;
+        if(spatialIndex!=null||!present(indexFile))return;
+        try{spatialIndex=readPersistedIndex();}
+        catch(MapResourceException resources){/* optional cache, leave it on disk */}
+        catch(IOException|RuntimeException invalid){indexFile.delete();}
+    }
+    // Discard only optional acceleration state; never touch reference data.
+    void discardIndexCache(){synchronized(IO_LOCK){spatialIndex=null;indexFile.delete();}}
+
     // A verified generation is indexed once. Subsequent requests enumerate
     // just the intersecting storage cells, not every page on the route.
     static java.util.List<String> intersectingCells(double[] center,double radius) throws IOException {
@@ -799,17 +952,17 @@ final class LocalReferenceStore {
         if(center==null||center.length!=3||!Double.isFinite(radius)||radius<0||limit<1||limit>6000)
             throw new IllegalArgumentException("Invalid local reference request");
         for(double value:center)if(!Double.isFinite(value))throw new IllegalArgumentException("Invalid center");
-        if(spatialIndex!=null&&spatialIndex.revision!=revision())spatialIndex=null;
+        restoreIndex();
         if(spatialIndex!=null&&radius<=32){
             try{return indexedNear(spatialIndex,center,radius,limit);}
-            catch(IOException invalid){spatialIndex=null;}
+            catch(IOException invalid){spatialIndex=null;indexFile.delete();}
         }
         try{return readNear(file,center,radius,limit);}
         catch(MapResourceException resources){throw resources;}
         catch(IOException damaged){
             if(!present(previous))throw damaged;
             SpatialSnapshot snapshot=readNear(previous,center,radius,limit);
-            try{copy(previous,file);REVISION.incrementAndGet();spatialIndex=null;}
+            try{copy(previous,file);REVISION.incrementAndGet();spatialIndex=null;indexFile.delete();}
             catch(IOException e){snapshot.close();throw e;}
             return snapshot;
         }
@@ -834,7 +987,7 @@ final class LocalReferenceStore {
                 return cachedGlobal(spatialIndex,query,cancelled);
             }catch(SearchCancelled stopped){throw stopped;}
             catch(MapResourceException resources){spatialIndex.globalCache=null;}
-            catch(IOException invalid){spatialIndex=null;}
+            catch(IOException invalid){spatialIndex=null;indexFile.delete();}
         }
         try{return readNear(file,new double[3],0,0,query,null,null,cancelled);}
         catch(SearchCancelled stopped){throw stopped;}
@@ -843,7 +996,7 @@ final class LocalReferenceStore {
             checkSearch(cancelled);
             if(!present(previous))throw damaged;
             SpatialSnapshot snapshot=readNear(previous,new double[3],0,0,query,null,null,cancelled);
-            try{checkSearch(cancelled);copy(previous,file);REVISION.incrementAndGet();spatialIndex=null;}
+            try{checkSearch(cancelled);copy(previous,file);REVISION.incrementAndGet();spatialIndex=null;indexFile.delete();}
             catch(IOException e){snapshot.close();throw e;}
             return snapshot;
         }
@@ -860,7 +1013,7 @@ final class LocalReferenceStore {
         catch(IOException damaged){
             if(!present(previous))throw damaged;
             SpatialSnapshot snapshot=readNear(previous,new double[3],0,0);
-            try{copy(previous,file);REVISION.incrementAndGet();spatialIndex=null;}
+            try{copy(previous,file);REVISION.incrementAndGet();spatialIndex=null;indexFile.delete();}
             catch(IOException e){snapshot.close();throw e;}
             return snapshot;
         }
@@ -877,11 +1030,11 @@ final class LocalReferenceStore {
         java.util.List<Point3> views=new java.util.ArrayList<>();
         for(float[] p:fresh.viewpoints)views.add(new Point3(p[0],p[1],p[2]));
         java.util.Set<String> viewCells=LocalReferenceSelection.neighborCells(views,0.25);
-        if(spatialIndex!=null&&spatialIndex.revision!=revision())spatialIndex=null;
+        restoreIndex();
         if(spatialIndex!=null){
             try{return indexedCapture(spatialIndex,cells,viewCells);}
             catch(MapResourceException resources){throw resources;}
-            catch(IOException invalid){spatialIndex=null;}
+            catch(IOException invalid){spatialIndex=null;indexFile.delete();}
         }
         try{
             SpatialSnapshot snapshot=readNear(file,new double[3],0,0,null,cells,viewCells);
@@ -891,7 +1044,7 @@ final class LocalReferenceStore {
         catch(IOException damaged){
             if(!present(previous))throw damaged;
             SpatialSnapshot snapshot=readNear(previous,new double[3],0,0,null,cells,viewCells);
-            try{copy(previous,file);REVISION.incrementAndGet();spatialIndex=null;}
+            try{copy(previous,file);REVISION.incrementAndGet();spatialIndex=null;indexFile.delete();}
             catch(IOException e){snapshot.close();throw e;}
             snapshot.revision=revision();return snapshot;
         }
@@ -1111,7 +1264,7 @@ final class LocalReferenceStore {
                 for(SpatialRow row:rows)snapshot.original.add(row.index);
             }
             checkSearch(cancelled);
-            if(building!=null)spatialIndex=building; // only after CRC and all rows validated
+            if(building!=null){spatialIndex=building;persistIndex(building);} // only after CRC and all rows validated
             if(cacheBuilding!=null&&spatialIndex==cacheIndex)spatialIndex.globalCache=cacheBuilding;
             ok=true;return snapshot;
         }finally{if(!ok)selected.close();}
@@ -1141,7 +1294,7 @@ final class LocalReferenceStore {
         }catch(java.security.NoSuchAlgorithmException e){throw new IOException(e);}
     }}
     void clear(){synchronized(IO_LOCK){
-        previous.delete();file.delete();REVISION.incrementAndGet();spatialIndex=null;
+        previous.delete();file.delete();indexFile.delete();REVISION.incrementAndGet();spatialIndex=null;
         if(!present(file)&&!present(previous)){
             try{chunks.prune(file,previous);}
             catch(IOException cleanup){android.util.Log.w("OpenCVStore","Reference cleanup deferred",cleanup);}
