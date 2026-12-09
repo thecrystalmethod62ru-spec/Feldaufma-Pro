@@ -311,65 +311,18 @@ final class ArSessionController implements AutoCloseable {
         }
         previousCameraPose=pose;previousCameraTime=time;
     }
-    private static final long AIM_WINDOW_NS=350_000_000L;
-    private static final double AIM_SPREAD_M=0.035;
-    private final java.util.ArrayDeque<AimSample> aimSamples=new java.util.ArrayDeque<>();
-    private final double[] aimXs=new double[32],aimYs=new double[32],aimZs=new double[32];
-    private AimSample cachedAimFirst,cachedAimLast;
-    private ArMeasure.Point cachedAim;
-    private int cachedAimCount;
-    private static final class AimSample {
-        final long time; final ArMeasure.Point point;
-        AimSample(long time,ArMeasure.Point point){this.time=time;this.point=point;}
-    }
+    private final ArAimFilter aimSamples=new ArAimFilter();
     private void updateAim(Frame frame,float x,float y){
         if(cameraMoving){aimSamples.clear();return;}
         ArMeasure.Point hit=observe(frame,x,y,false);
         if(hit==null){aimSamples.clear();return;}
-        long now=frame.getTimestamp();
-        if(now<=0){aimSamples.clear();return;}
-        if(!aimSamples.isEmpty()){
-            long previous=aimSamples.getLast().time;
-            if(now==previous)return;
-            if(now<previous||now-previous>AIM_WINDOW_NS)aimSamples.clear();
-        }
-        ArMeasure.Point sample=referenceProjectPoint(hit);
-        if(!finiteAimPoint(sample)){aimSamples.clear();return;}
-        aimSamples.addLast(new AimSample(now,sample));
-        while(!aimSamples.isEmpty()&&now-aimSamples.getFirst().time>AIM_WINDOW_NS)aimSamples.removeFirst();
-        while(aimSamples.size()>32)aimSamples.removeFirst();
-    }
-    private static boolean finiteAimPoint(ArMeasure.Point p){
-        return p!=null&&Double.isFinite(p.x)&&Double.isFinite(p.y)&&Double.isFinite(p.z);
+        aimSamples.add(frame.getTimestamp(),referenceProjectPoint(hit));
     }
     private static boolean matchesAim(ArMeasure.Point p,ArMeasure.Point stable){
-        if(!finiteAimPoint(p)||!finiteAimPoint(stable))return false;
-        double dx=p.x-stable.x,dy=p.y-stable.y,dz=p.z-stable.z;
-        return dx*dx+dy*dy+dz*dz<=AIM_SPREAD_M*AIM_SPREAD_M;
+        return ArAimFilter.matches(p,stable);
     }
     private ArMeasure.Point stableAim(){
-        if(cameraMoving||eisAimMismatch())return null;
-        if(aimSamples.size()<4||aimSamples.getLast().time-aimSamples.getFirst().time<150_000_000L)return null;
-        int n=aimSamples.size();
-        if(cachedAimCount==n&&cachedAimFirst==aimSamples.getFirst()&&cachedAimLast==aimSamples.getLast())return cachedAim;
-        cachedAimCount=n;cachedAimFirst=aimSamples.getFirst();cachedAimLast=aimSamples.getLast();cachedAim=null;
-        int i=0;
-        for(AimSample s:aimSamples){aimXs[i]=s.point.x;aimYs[i]=s.point.y;aimZs[i]=s.point.z;i++;}
-        java.util.Arrays.sort(aimXs,0,n);java.util.Arrays.sort(aimYs,0,n);java.util.Arrays.sort(aimZs,0,n);
-        double x=(aimXs[(n-1)/2]+aimXs[n/2])/2,y=(aimYs[(n-1)/2]+aimYs[n/2])/2,z=(aimZs[(n-1)/2]+aimZs[n/2])/2;
-        double sx=0,sy=0,sz=0;int accepted=0;
-        for(AimSample s:aimSamples){
-            double dx=s.point.x-x,dy=s.point.y-y,dz=s.point.z-z;
-            if(dx*dx+dy*dy+dz*dz>AIM_SPREAD_M*AIM_SPREAD_M)continue;
-            sx+=s.point.x;sy+=s.point.y;sz+=s.point.z;accepted++;
-        }
-        // Reject isolated depth spikes, but never average competing surfaces.
-        if(accepted<4||accepted*5<n*4)return null;
-        AimSample latest=aimSamples.getLast();
-        double dx=latest.point.x-x,dy=latest.point.y-y,dz=latest.point.z-z;
-        if(dx*dx+dy*dy+dz*dz>AIM_SPREAD_M*AIM_SPREAD_M)return null;
-        cachedAim=new ArMeasure.Point(sx/accepted,sy/accepted,sz/accepted);
-        return cachedAim;
+        return cameraMoving||eisAimMismatch()?null:aimSamples.stable();
     }
     boolean aimStable(){return stableAim()!=null;}
     // Advisory state only. It never substitutes for the existing spatial
@@ -379,7 +332,7 @@ final class ArSessionController implements AutoCloseable {
         if(stable)return AimState.STABLE;
         if(cameraMoving)return AimState.MOVING;
         if(aimSamples.isEmpty())return AimState.NO_SURFACE;
-        if(aimSamples.size()<4||aimSamples.getLast().time-aimSamples.getFirst().time<150_000_000L)
+        if(!aimSamples.ready())
             return AimState.COLLECTING;
         return AimState.INCONSISTENT;
     }
@@ -412,8 +365,8 @@ final class ArSessionController implements AutoCloseable {
                 eisAimMismatch=!ArEisProjectionCheck.consistent(error,eisWidth,eisHeight);
                 if(eisAimMismatch)return null;
             }
+            if(!Float.isFinite(p.tx())||!Float.isFinite(p.ty())||!Float.isFinite(p.tz()))return null;
             ArMeasure.Point live=new ArMeasure.Point(p.tx(),p.ty(),p.tz());
-            if(!finiteAimPoint(live))return null;
             if(stable!=null&&!matchesAim(referenceProjectPoint(live),stable))return null;
             if(createAnchor&&workspaceAnchor==null&&!measure.isInterrupted()&&!measure.hasObservations()){
                 ensureWorkspaceAnchor(p);
