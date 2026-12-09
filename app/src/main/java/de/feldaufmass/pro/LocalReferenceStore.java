@@ -6,10 +6,14 @@ import java.io.*;
 import org.opencv.core.*;
 
 final class LocalReferenceStore {
-    private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAGIC_ROUTE=0x4C524633, MAGIC_VIEWS=0x4C524634, MAX=20000;
-    private final AtomicFile file;
+    private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAGIC_ROUTE=0x4C524633, MAGIC_VIEWS=0x4C524634, MAGIC_SCORES=0x4C524635, MAX=20000;
+    private final AtomicFile file, previous;
     private static final java.util.concurrent.atomic.AtomicLong REVISION=new java.util.concurrent.atomic.AtomicLong();
-    boolean exists(){return file.getBaseFile().exists()||new File(file.getBaseFile().getPath()+".bak").exists();}
+    private static boolean present(AtomicFile source){
+        File base=source.getBaseFile();
+        return base.exists()||new File(base.getPath()+".bak").exists();
+    }
+    boolean exists(){return present(file)||present(previous);}
     long revision(){return REVISION.get();}
     LocalReferenceStore(Context context){this(context,null);}
     LocalReferenceStore(Context context,String projectId){
@@ -23,6 +27,7 @@ final class LocalReferenceStore {
                 name="opencv_project_"+key+".bin";
             }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
         }
+        previous=new AtomicFile(new File(context.getFilesDir(),name+".previous"));
         file=new AtomicFile(new File(context.getFilesDir(),name));
     }
     synchronized void save(LocalReferenceLandmarks map) throws IOException {
@@ -34,11 +39,18 @@ final class LocalReferenceStore {
         if(n<12||n>MAX||map.descriptors.rows()!=n||
            map.descriptors.cols()!=32||map.descriptors.type()!=CvType.CV_8UC1)
             throw new IOException("Invalid landmark map");
+        if(present(file)){
+            // Rotate only a complete, readable generation.
+            boolean valid;
+            try(LocalReferenceLandmarks checked=read(file,null)){valid=true;}
+            catch(IOException damaged){valid=false;}
+            if(valid)copy(file,previous);
+        }
         FileOutputStream stream=file.startWrite();
         try {
             java.util.zip.CRC32 crc=new java.util.zip.CRC32();
             DataOutputStream out=new DataOutputStream(new java.util.zip.CheckedOutputStream(stream,crc));
-            out.writeInt(MAGIC_VIEWS);out.writeInt(n);
+            out.writeInt(MAGIC_SCORES);out.writeInt(n);
             byte[] row=new byte[32];
             for(int i=0;i<n;i++){
                 Point3 p=map.points.get(i);
@@ -60,28 +72,53 @@ final class LocalReferenceStore {
                 if(pose==null||pose.length!=7)throw new IOException("Invalid viewpoint");
                 for(float v:pose){if(!Float.isFinite(v))throw new IOException("Invalid viewpoint");out.writeFloat(v);}
             }
+            out.writeInt(map.seedCount==0?n:map.seedCount);
+            for(int i=0;i<n;i++)out.writeByte(map.support(i));
             long checksum=crc.getValue();
             out.writeLong(checksum);
             out.flush();file.finishWrite(stream);REVISION.incrementAndGet();
         }catch(IOException|RuntimeException e){file.failWrite(stream);throw e;}
+        if(!present(previous))copy(file,previous);
     }
     synchronized LocalReferenceLandmarks load() throws IOException {
         return load(null);
     }
     synchronized java.util.ArrayList<float[]> readRoute() throws IOException {
-        try(DataInputStream in=new DataInputStream(file.openRead())){
-            int version=in.readInt();if(version!=MAGIC_ROUTE&&version!=MAGIC_VIEWS)return null;
-        }catch(FileNotFoundException e){return null;}
+        if(!exists())return null;
         java.util.ArrayList<float[]> route=new java.util.ArrayList<>();
         try(LocalReferenceLandmarks ignored=load(route)){return route.isEmpty()?null:route;}
     }
+    private static void copy(AtomicFile source,AtomicFile target) throws IOException {
+        try(InputStream in=source.openRead()){
+            FileOutputStream out=target.startWrite();
+            try{
+                byte[] buffer=new byte[8192];
+                int n;
+                while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
+                target.finishWrite(out);
+            }catch(IOException|RuntimeException e){target.failWrite(out);throw e;}
+        }
+    }
     synchronized LocalReferenceLandmarks load(java.util.List<float[]> route) throws IOException {
+        java.util.ArrayList<float[]> staged=new java.util.ArrayList<>();
+        LocalReferenceLandmarks result;
+        try{result=read(file,staged);}
+        catch(IOException damaged){
+            if(!present(previous))throw damaged;
+            staged.clear();
+            result=read(previous,staged);
+            try{copy(previous,file);}catch(IOException e){result.close();throw e;}
+        }
+        if(route!=null)route.addAll(staged);
+        return result;
+    }
+    private LocalReferenceLandmarks read(AtomicFile source,java.util.List<float[]> route) throws IOException {
         LocalReferenceLandmarks map=new LocalReferenceLandmarks();
         boolean ok=false;
         java.util.zip.CRC32 crc=new java.util.zip.CRC32();
-        try(DataInputStream in=new DataInputStream(new java.util.zip.CheckedInputStream(file.openRead(),crc))){
+        try(DataInputStream in=new DataInputStream(new java.util.zip.CheckedInputStream(source.openRead(),crc))){
             int version=in.readInt();
-            if(version!=MAGIC && version!=MAGIC_CRC && version!=MAGIC_ROUTE && version!=MAGIC_VIEWS)throw new IOException("Unknown map version");
+            if(version!=MAGIC && version!=MAGIC_CRC && version!=MAGIC_ROUTE && version!=MAGIC_VIEWS && version!=MAGIC_SCORES)throw new IOException("Unknown map version");
             int n=in.readInt();
             if(n<12||n>MAX)throw new IOException("Invalid map size");
             map.descriptors.create(n,32,CvType.CV_8UC1);
@@ -93,15 +130,15 @@ final class LocalReferenceStore {
                 in.readFully(row);map.descriptors.put(i,0,row);
                 map.points.add(new Point3(x,y,z));
             }
-            if(version==MAGIC_ROUTE||version==MAGIC_VIEWS){
-                int count=in.readInt();if(count<(version==MAGIC_VIEWS?-1:0)||count>100)throw new IOException("Invalid route size");
+            if(version==MAGIC_ROUTE||version==MAGIC_VIEWS||version==MAGIC_SCORES){
+                int count=in.readInt();if(count<(version!=MAGIC_ROUTE?-1:0)||count>100)throw new IOException("Invalid route size");
                 for(int i=0;i<count;i++){
                     float[] p={in.readFloat(),in.readFloat(),in.readFloat()};
                     for(float v:p)if(!Float.isFinite(v))throw new IOException("Invalid route point");
                     if(route!=null)route.add(p);
                 }
             }
-            if(version==MAGIC_VIEWS){
+            if(version==MAGIC_VIEWS||version==MAGIC_SCORES){
                 int count=in.readInt();if(count<0||count>MAX)throw new IOException("Invalid viewpoint count");
                 for(int i=0;i<count;i++){
                     float[] pose=new float[7];
@@ -109,7 +146,13 @@ final class LocalReferenceStore {
                     map.viewpoints.add(pose);
                 }
             }
-            if(version==MAGIC_CRC||version==MAGIC_ROUTE||version==MAGIC_VIEWS){
+            map.seedCount=n;
+            if(version==MAGIC_SCORES){
+                map.seedCount=in.readInt();
+                if(map.seedCount<12||map.seedCount>n)throw new IOException("Invalid seed size");
+                for(int i=0;i<n;i++)map.support.add(in.readUnsignedByte());
+            }
+            if(version==MAGIC_CRC||version==MAGIC_ROUTE||version==MAGIC_VIEWS||version==MAGIC_SCORES){
                 long expected=crc.getValue();
                 if(in.readLong()!=expected)throw new IOException("Referenzdatei beschädigt");
             }
@@ -128,5 +171,5 @@ final class LocalReferenceStore {
             return android.util.Base64.encodeToString(digest.digest(),android.util.Base64.NO_WRAP);
         }catch(java.security.NoSuchAlgorithmException e){throw new IOException(e);}
     }
-    synchronized void clear(){file.delete();REVISION.incrementAndGet();}
+    synchronized void clear(){previous.delete();file.delete();REVISION.incrementAndGet();}
 }

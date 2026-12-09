@@ -12,6 +12,7 @@ import java.util.List;
 /** Experimental image features in native camera pixel coordinates. */
 final class LocalReferenceFeatures implements AutoCloseable {
     private final ORB orb=ORB.create(1800);
+    private byte[] luminance;
     static final class Sample implements AutoCloseable {
         final Mat descriptors, intrinsics;
         final List<Point> pixels;
@@ -32,7 +33,9 @@ final class LocalReferenceFeatures implements AutoCloseable {
                 throw new IllegalStateException("Ungültiges Kamerabild");
             if(Math.abs(image.getTimestamp()-frame.getTimestamp())>50_000_000L)
                 throw new com.google.ar.core.exceptions.NotYetAvailableException();
-            byte[] data=new byte[Math.multiplyExact(w,h)];
+            int length=Math.multiplyExact(w,h);
+            if(luminance==null||luminance.length!=length)luminance=new byte[length];
+            byte[] data=luminance;
             for(int y=0;y<h;y++){
                 if(step==1){source.position(base+y*stride);source.get(data,y*w,w);}
                 else for(int x=0;x<w;x++)data[y*w+x]=source.get(base+y*stride+x*step);
@@ -43,6 +46,13 @@ final class LocalReferenceFeatures implements AutoCloseable {
             boolean success=false;
             try{
                 gray.put(0,0,data);
+                // Adapt detection only: preserve the ORB descriptor convention of older maps.
+                int min=255,max=0;
+                for(int i=0;i<data.length;i+=257){
+                    int value=data[i]&255;
+                    min=Math.min(min,value);max=Math.max(max,value);
+                }
+                orb.setFastThreshold(Math.max(8,Math.min(20,(max-min)/8)));
                 orb.detectAndCompute(gray,mask,keypoints,descriptors);
                 CameraIntrinsics ci=frame.getCamera().getImageIntrinsics();
                 int[] dimensions=ci.getImageDimensions();

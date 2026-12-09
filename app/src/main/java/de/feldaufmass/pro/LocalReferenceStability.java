@@ -6,9 +6,11 @@ import java.util.List;
 /** Session-local gate; never applies an unverified visual pose. */
 final class LocalReferenceStability {
     private Pose baseline;
+    private double maxDeviation;
+    double deviationCm(){return 100*Math.sqrt(maxDeviation);}
     private int count, required;
     private long timestamp=-1;
-    void reset(){baseline=null;count=0;required=0;timestamp=-1;}
+    void reset(){maxDeviation=0;baseline=null;count=0;required=0;timestamp=-1;}
     int count(){return count;}
     Pose accept(long frameTimestamp, Pose candidate, int inliers, int matches, List<float[]> points){
         if(frameTimestamp<=timestamp)return null;
@@ -26,10 +28,11 @@ final class LocalReferenceStability {
             else for(float[] p:points){
                 float[] x=baseline.transformPoint(p),y=candidate.transformPoint(p);
                 double d=0;for(int i=0;i<3;i++){double v=x[i]-y[i];d+=v*v;}
+                maxDeviation=Math.max(maxDeviation,d);
                 if(!Double.isFinite(d)||d>0.0025){consistent=false;break;}
             }
         }
-        if(!consistent){baseline=candidate;count=1;required=need;}
+        if(!consistent){maxDeviation=0;baseline=candidate;count=1;required=need;}
         else{count++;required=Math.max(required,need);}
         return count>=required?candidate:null;
     }

@@ -1282,8 +1282,10 @@ public final class ArMeasureActivity extends Activity {
                 restoreRouteDimensions(controller.measurement());
                 draftBlocked=false;markerRegistration=false;registrationMessage="";lastSavedDraft="";accept=false;
                 applyPendingSelectedProfile(controller.measurement());
+                cloudStatus=String.format(java.util.Locale.GERMANY,
+                    "OpenCV · wiederhergestellt · Streuung %.1f cm · %.1f px RMS · %d/%d Treffer · Kontrollmaß erforderlich",
+                    visualStability.deviationCm(),e.rmsPixels,e.inliers,e.matches);
                 visualStability.reset();
-                cloudStatus="OpenCV · Position wiederhergestellt · Kontrollmaß erforderlich";
             }
         }catch(java.io.FileNotFoundException e){cloudStatus="OpenCV · keine lokale Referenz";visualNextAttempt=now+5000;}
         catch(Exception e){visualStability.reset();cloudStatus="OpenCV · Position noch nicht bestätigt";visualNextAttempt=now+1000;}

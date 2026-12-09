@@ -14,6 +14,9 @@ final class LocalReferenceLandmarks implements AutoCloseable {
     final List<Point3> points=new ArrayList<>();
     // Camera poses in the canonical project frame: translation + quaternion.
     final List<float[]> viewpoints=new ArrayList<>();
+    int seedCount;
+    final List<Integer> support=new ArrayList<>();
+    int support(int index){return index<support.size()?support.get(index):1;}
     String diagnostic="";
 
     static LocalReferenceLandmarks capture(Frame frame, LocalReferenceFeatures.Sample sample) {
