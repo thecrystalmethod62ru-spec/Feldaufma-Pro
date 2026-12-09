@@ -100,4 +100,20 @@ public class ArMeasureTest {
         catch(IllegalArgumentException expected){}
         assertEquals(.8,m.routeWidths.get(1),1e-9);
     }
+    @Test public void emptyUtilityDraftDoesNotRequireSpatialRegistration() throws Exception {
+        ArMeasure m=new ArMeasure();
+        String id=m.createUtility("Kabel","test","Testkabel");
+        assertTrue(m.hasObservations());
+        assertFalse(m.hasSpatialObservations());
+        ArMeasure restored=new ArMeasure();
+        restored.restoreDraft(m.draft());
+        assertFalse(restored.isInterrupted());
+        assertEquals(id,restored.utilities().get(0).id);
+        assertTrue(restored.appendUtilityPoint(id,new ArMeasure.Point(1,2,3)));
+        assertTrue(restored.hasSpatialObservations());
+        ArMeasure measured=new ArMeasure();
+        measured.restoreDraft(restored.draft());
+        assertTrue(measured.isInterrupted());
+        assertTrue(measured.hasSpatialObservations());
+    }
 }
