@@ -209,8 +209,15 @@ public class LocalReferenceStressTest {
                 started=now();store.append(delta);
                 report("streaming_append",initial+ROWS_PER_CELL,started,ROWS_PER_CELL);
             }
-            assertFalse(store.hasCurrentSpatialIndex());
+            assertTrue(store.hasCurrentSpatialIndex());
+            assertFalse(store.hasGlobalDescriptorCache());
             int total=initial+ROWS_PER_CELL;
+            // Verify immediate reads of old and new cells using the index
+            // published by append, before any full stream or project reopen.
+            for(int row:new int[]{0,initial/2,updated,total-1}){
+                Point3 p=point(row);
+                local(store,total,initial,updated,new double[]{p.x,p.y,p.z},"post_append_indexed");
+            }
             // A new instance simulates reopening a saved project.
             store=new LocalReferenceStore(context,project);
             for(int row:new int[]{0,initial/2,updated,total-1}){
