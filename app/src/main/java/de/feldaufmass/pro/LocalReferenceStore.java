@@ -371,6 +371,7 @@ final class LocalReferenceStore {
         final java.util.List<float[]> route;
         final java.util.List<Integer> original=new java.util.ArrayList<>();
         boolean streaming;
+        int[] globalReverse;
         long revision;
         SpatialSnapshot(LocalReferenceLandmarks map,int total,java.util.List<float[]> route){
             this.map=map;this.total=total;this.route=route;
@@ -397,6 +398,15 @@ final class LocalReferenceStore {
             java.util.Arrays.fill(first,-1);java.util.Arrays.fill(second,-1);
             java.util.Arrays.fill(firstDistance,257);java.util.Arrays.fill(secondDistance,257);
         }
+        int[] verifiedReverse(java.util.Map<Integer,Integer> local){
+            int[] reverse=new int[first.length];
+            java.util.Arrays.fill(reverse,-1);
+            for(int i=0;i<first.length;i++){
+                if(first[i]>=0&&second[i]>=0&&4*firstDistance[i]<3*secondDistance[i])
+                    reverse[i]=local.getOrDefault(first[i],-1);
+            }
+            return reverse;
+        }
         void offer(int query,int index,int distance){
             if(index==first[query]||index==second[query])return;
             if(distance<firstDistance[query]||(distance==firstDistance[query]&&index<first[query])){
@@ -408,7 +418,8 @@ final class LocalReferenceStore {
         }
     }
     private static final class GlobalCollector implements AutoCloseable {
-        private static final int BLOCK_ROWS=1024;
+        static final int BLOCK_ROWS=4096;
+        final byte[] packed=new byte[BLOCK_ROWS*32];
         final Mat query,block=new Mat();
         final org.opencv.features2d.DescriptorMatcher matcher=
                 org.opencv.features2d.DescriptorMatcher.create(org.opencv.features2d.DescriptorMatcher.BRUTEFORCE_HAMMING);
@@ -423,7 +434,8 @@ final class LocalReferenceStore {
         void flush(){
             if(pending.isEmpty())return;
             block.create(pending.size(),32,CvType.CV_8UC1);
-            for(int i=0;i<pending.size();i++)block.put(i,0,pending.get(i).descriptor);
+            for(int i=0;i<pending.size();i++)System.arraycopy(pending.get(i).descriptor,0,packed,i*32,32);
+            block.put(0,0,packed);
             java.util.List<MatOfDMatch> pairs=new java.util.ArrayList<>();
             try{
                 matcher.knnMatch(query,block,pairs,Math.min(2,pending.size()));
@@ -444,6 +456,11 @@ final class LocalReferenceStore {
             }
         }
         java.util.List<SpatialRow> finish(){flush();return new java.util.ArrayList<>(retained.values());}
+        int[] reverse(java.util.List<SpatialRow> rows){
+            java.util.Map<Integer,Integer> local=new java.util.HashMap<>();
+            for(int i=0;i<rows.size();i++)local.put(rows.get(i).index,i);
+            return rank.verifiedReverse(local);
+        }
         @Override public void close(){block.release();matcher.clear();pending.clear();retained.clear();}
     }
     private static final class IndexedPage {
@@ -673,7 +690,9 @@ final class LocalReferenceStore {
                             SpatialRow row=candidates.get(i);
                             selected.points.add(row.point);selected.descriptors.put(i,0,row.descriptor);
                         }
-                        ok=true;return new SpatialSnapshot(selected,old.points.size(),route);
+                        SpatialSnapshot snapshot=new SpatialSnapshot(selected,old.points.size(),route);
+                        snapshot.globalReverse=global.reverse(candidates);
+                        ok=true;return snapshot;
                     }
                     java.util.List<Integer> rows=LocalReferenceRecovery.nearbyIndices(old.points,center,radius);
                     for(int i=0;i<Math.min(limit,rows.size());i++){
@@ -693,9 +712,10 @@ final class LocalReferenceStore {
             if(!validStoredCount(n,12,bytes,60)||(version<MAGIC_EXTENDED&&n>LEGACY_MAX)||pages<1||pages>n)
                 throw new IOException("Invalid spatial map size");
             // Only row-presence flags scale with total map size, not descriptor matrices.
-            requireWorkingMemory(((long)n+7)/8+(long)(global==null?limit:2*query.rows()+1024)*256);
+            requireWorkingMemory(((long)n+7)/8+(long)(global==null?limit:2*query.rows()+GlobalCollector.BLOCK_ROWS)*256);
             SpatialIndex building=null;
-            if(source==file&&version==MAGIC_RISK&&limit>0&&global==null&&captureCells==null){
+            if(source==file&&version==MAGIC_RISK&&(limit>0||global!=null)&&captureCells==null
+                    &&(spatialIndex==null||spatialIndex.revision!=revision())){
                 // Optional acceleration must not prevent recovery on a small heap.
                 try{
                     requireWorkingMemory((long)pages*256);
@@ -818,6 +838,7 @@ final class LocalReferenceStore {
                 if(row.index<seed)selected.seedCount++;
             }
             SpatialSnapshot snapshot=new SpatialSnapshot(selected,n,route);
+            if(global!=null)snapshot.globalReverse=global.reverse(rows);
             if(captureCells!=null){
                 snapshot.streaming=true;
                 for(SpatialRow row:rows)snapshot.original.add(row.index);
