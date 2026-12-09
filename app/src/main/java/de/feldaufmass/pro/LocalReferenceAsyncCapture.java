@@ -33,7 +33,17 @@ final class LocalReferenceAsyncCapture implements AutoCloseable {
     private Future<Result> running;
     private boolean closed;
     private volatile long captureEpoch;
-    synchronized void invalidateCapture(){captureEpoch++;}
+    synchronized void invalidateCapture(){
+        captureEpoch++;
+        if(closed)return;
+        // Serialize cleanup after any in-flight checkpoint. A partial batch
+        // from the old tracking session cannot seed the next one.
+        if(running==null){recovery.cancelCapture();return;}
+        running=executor.submit(()->{
+            recovery.cancelCapture();
+            return new Result(null,null,false,false,"",null,0);
+        });
+    }
     LocalReferenceAsyncCapture(Context context,String project){
         recovery=new LocalReferenceRecovery(context.getApplicationContext(),project);
     }
