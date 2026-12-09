@@ -170,6 +170,21 @@ public class LocalReferenceStressTest {
                 local(store,initial,initial,-1,new double[]{p.x,p.y,p.z},"indexed_local");
             }
             int updated=initial-2;
+            // Explicitly benchmark a cold full scan and a subsequent indexed
+            // capture of the exact same neighborhood, in the same process.
+            LocalReferenceStore coldCaptureStore=new LocalReferenceStore(context,project);
+            try(LocalReferenceLandmarks probe=makeRows(updated,1,initial)){
+                started=now();
+                try(LocalReferenceStore.SpatialSnapshot cold=coldCaptureStore.loadCapture(probe)){
+                    report("capture_cold",initial,started,cold.map.points.size());
+                    assertTrue(coldCaptureStore.hasCurrentSpatialIndex());
+                    started=now();
+                    try(LocalReferenceStore.SpatialSnapshot warm=coldCaptureStore.loadCapture(probe)){
+                        report("capture_indexed",initial,started,warm.map.points.size());
+                        assertEquals(cold.original,warm.original);
+                    }
+                }
+            }
             started=now();
             try(LocalReferenceLandmarks probe=makeRows(updated,1,initial);
                 LocalReferenceStore.SpatialSnapshot capture=store.loadCapture(probe);
