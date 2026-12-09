@@ -4558,7 +4558,7 @@ public final class ArMeasureActivity extends Activity {
                         if(Math.hypot(ax,az)<0.5){ax=bx;az=bz;}
                         if(Math.hypot(bx,bz)<0.5){bx=ax;bz=az;}
                         double mx=ax+bx,mz=az+bz,l=Math.hypot(mx,mz);
-                        if(l<0.0001){nx[j]=bx*half;nz[j]=bz*half;continue;}
+                        if(!Double.isFinite(l)||l<0.0001){nx[j]=Double.isFinite(bx)?bx*half:0;nz[j]=Double.isFinite(bz)?bz*half:0;continue;}
                         mx/=l;mz/=l;
                         double dot=mx*bx+mz*bz;
                         double offset=half/Math.max(0.5,dot);
@@ -4569,6 +4569,7 @@ public final class ArMeasureActivity extends Activity {
                             double longitudinal=Math.sqrt(Math.max(0,offset*offset-half*half));
                             double widthRatio=Math.max(before,after)/Math.min(before,after);
                             double limit=shortest*0.45/Math.max(1.0,widthRatio);
+                            if(!Double.isFinite(limit)||limit<0)limit=0;
                             if(longitudinal>limit)offset=Math.hypot(half,limit);
                         }
                         nx[j]=mx*offset;nz[j]=mz*offset;
