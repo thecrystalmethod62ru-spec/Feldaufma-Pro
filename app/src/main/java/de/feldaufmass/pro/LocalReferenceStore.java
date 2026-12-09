@@ -1048,9 +1048,13 @@ final class LocalReferenceStore {
         return spatialIndex!=null&&spatialIndex.revision==revision()&&spatialIndex.globalCache!=null;
     }}
     SpatialSnapshot loadMetadata() throws IOException {synchronized(IO_LOCK){
+        // Reuse a verified sidecar if present. Otherwise the mandatory full
+        // metadata verification also constructs the spatial index in one pass.
+        restoreIndex();
         try{return readNear(file,new double[3],0,0);}
         catch(MapResourceException resources){throw resources;}
         catch(IOException damaged){
+            spatialIndex=null;indexFile.delete();
             if(!present(previous))throw damaged;
             SpatialSnapshot snapshot=readNear(previous,new double[3],0,0);
             try{copy(previous,file);REVISION.incrementAndGet();spatialIndex=null;indexFile.delete();}
@@ -1155,7 +1159,7 @@ final class LocalReferenceStore {
             // Only row-presence flags scale with total map size, not descriptor matrices.
             requireWorkingMemory(((long)n+7)/8+(long)(global==null?limit:2*query.rows()+GlobalCollector.BLOCK_ROWS)*256);
             SpatialIndex building=null;
-            if(source==file&&version==MAGIC_RISK&&(limit>0||global!=null||captureCells!=null)
+            if(source==file&&version==MAGIC_RISK
                     &&(spatialIndex==null||spatialIndex.revision!=revision())){
                 // Optional acceleration must not prevent recovery on a small heap.
                 try{
