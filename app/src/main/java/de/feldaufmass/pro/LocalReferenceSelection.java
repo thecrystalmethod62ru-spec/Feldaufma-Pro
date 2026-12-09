@@ -208,6 +208,56 @@ final class LocalReferenceSelection {
         return false;
     }
 
+    // Fit the infinitesimal rotation of paired landmarks around their local
+    // centroid. Centering removes translation and avoids a kilometre-scale
+    // lever arm in the numerical fit. For the sub-degree acceptance gate
+    // the small-angle approximation is sufficient; this is not a correction.
+    static double overlapRotationRadians(List<Point3> saved,List<Point3> fresh,
+            Map<Integer,Integer> observations,List<Integer> witnesses){
+        double[] a=new double[3],b=new double[3];
+        int n=0;
+        for(int j:witnesses){
+            Integer i=observations.get(j);
+            if(i==null)continue;
+            Point3 p=saved.get(j),q=fresh.get(i);
+            a[0]+=p.x;a[1]+=p.y;a[2]+=p.z;
+            b[0]+=q.x;b[1]+=q.y;b[2]+=q.z;n++;
+        }
+        if(n<3)return Double.NaN;
+        for(int k=0;k<3;k++){a[k]/=n;b[k]/=n;}
+        double[][] normal=new double[3][4];
+        for(int j:witnesses){
+            Integer i=observations.get(j);
+            if(i==null)continue;
+            Point3 p=saved.get(j),q=fresh.get(i);
+            double[] v={p.x-a[0],p.y-a[1],p.z-a[2]};
+            double[] d={q.x-b[0]-v[0],q.y-b[1]-v[1],q.z-b[2]-v[2]};
+            double norm=v[0]*v[0]+v[1]*v[1]+v[2]*v[2];
+            for(int row=0;row<3;row++)for(int col=0;col<3;col++)
+                normal[row][col]+=(row==col?norm:0)-v[row]*v[col];
+            normal[0][3]+=v[1]*d[2]-v[2]*d[1];
+            normal[1][3]+=v[2]*d[0]-v[0]*d[2];
+            normal[2][3]+=v[0]*d[1]-v[1]*d[0];
+        }
+        double scale=Math.max(normal[0][0],Math.max(normal[1][1],normal[2][2]));
+        if(!Double.isFinite(scale)||scale<1e-8)return Double.NaN;
+        for(int col=0;col<3;col++){
+            int pivot=col;
+            for(int row=col+1;row<3;row++)
+                if(Math.abs(normal[row][col])>Math.abs(normal[pivot][col]))pivot=row;
+            if(Math.abs(normal[pivot][col])<scale*1e-4)return Double.NaN;
+            double[] tmp=normal[pivot];normal[pivot]=normal[col];normal[col]=tmp;
+            double divisor=normal[col][col];
+            for(int k=col;k<4;k++)normal[col][k]/=divisor;
+            for(int row=0;row<3;row++)if(row!=col){
+                double factor=normal[row][col];
+                for(int k=col;k<4;k++)normal[row][k]-=factor*normal[col][k];
+            }
+        }
+        double x=normal[0][3],y=normal[1][3],z=normal[2][3];
+        return Math.sqrt(x*x+y*y+z*z);
+    }
+
     // Detect coherent translation in an overlap even when every individual
     // pair passes the descriptor/position gate. This is a conservative drift
     // gate, not a global accuracy estimate or a pose-graph correction.
@@ -269,6 +319,10 @@ final class LocalReferenceSelection {
                     if(distinct.size()<(parent==0?8:12)||coverage.size()<(parent==0?4:6))continue;
                     if(parent>0&&!spansSurface(witnesses))continue;
                     if(!overlapResidualAcceptable(saved,fresh,observations,witnessIndices,parent==0))continue;
+                    double angular=overlapRotationRadians(saved,fresh,observations,witnessIndices);
+                    // An unobservable rotation is not a verified long-route link.
+                    if(parent>0&&!Double.isFinite(angular))continue;
+                    if(Double.isFinite(angular)&&angular>Math.toRadians(parent==0?0.7:0.35))continue;
                     result.views.set(view);
                     for(int i:zone){
                         result.points.set(i);
