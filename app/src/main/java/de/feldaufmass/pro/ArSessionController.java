@@ -383,17 +383,21 @@ final class ArSessionController implements AutoCloseable {
             if (t instanceof Plane && !((Plane)t).isPoseInPolygon(hit.getHitPose())) continue;
             if (!(t instanceof Plane) && !(t instanceof DepthPoint)) continue;
             Pose p=hit.getHitPose();
+            if(!Float.isFinite(p.tx())||!Float.isFinite(p.ty())||!Float.isFinite(p.tz())){
+                aimSamples.clear();return null;
+            }
             if(eisEnabled){
                 frame.getCamera().getViewMatrix(eisView,0);
                 frame.getCamera().getProjectionMatrix(eisProjection,0,.05f,200f);
                 double error=ArEisProjectionCheck.errorPixels(eisView,eisProjection,p.tx(),p.ty(),p.tz(),
                         eisWidth,eisHeight,x,y);
                 eisAimMismatch=!ArEisProjectionCheck.consistent(error,eisWidth,eisHeight);
-                if(eisAimMismatch)return null;
+                if(eisAimMismatch){aimSamples.clear();return null;}
             }
-            if(!Float.isFinite(p.tx())||!Float.isFinite(p.ty())||!Float.isFinite(p.tz()))return null;
             ArMeasure.Point live=new ArMeasure.Point(p.tx(),p.ty(),p.tz());
-            if(stable!=null&&!matchesAim(referenceProjectPoint(live),stable))return null;
+            if(stable!=null&&!matchesAim(referenceProjectPoint(live),stable)){
+                aimSamples.clear();return null;
+            }
             if(createAnchor&&workspaceAnchor==null&&!measure.isInterrupted()&&!measure.hasObservations()){
                 ensureWorkspaceAnchor(p);
                 if(workspaceAnchor==null||workspaceTrackingPaused())return null;
