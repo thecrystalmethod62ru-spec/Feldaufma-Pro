@@ -344,13 +344,19 @@ final class ArSessionController implements AutoCloseable {
         if(hit==null){aimSamples.clear();return;}
         aimSamples.add(frame.getTimestamp(),referenceProjectPoint(hit));
     }
-    private static boolean matchesAim(ArMeasure.Point p,ArMeasure.Point stable){
-        return ArAimFilter.matches(p,stable);
+    private boolean reducedAimCaptured;
+    boolean consumeReducedAimCapture(){
+        boolean result=reducedAimCaptured;reducedAimCaptured=false;return result;
+    }
+    private ArMeasure.Point measurementAim(boolean strictOnly){
+        if(cameraMoving()||eisAimMismatch())return null;
+        return strictOnly?aimSamples.stable():aimSamples.acceptable();
     }
     private ArMeasure.Point stableAim(){
         return cameraMoving()||eisAimMismatch()?null:aimSamples.stable();
     }
     boolean aimStable(){return stableAim()!=null;}
+    boolean aimAcceptable(){return measurementAim(false)!=null;}
     // Advisory state only. It never substitutes for the existing spatial
     // and sample-consistency checks in the measurement capture methods.
     enum AimState { MOVING, NO_SURFACE, COLLECTING, INCONSISTENT, STABLE }
@@ -376,6 +382,9 @@ final class ArSessionController implements AutoCloseable {
         return observe(frame,x,y,createAnchor,addControlAnchor,null);
     }
     private ArMeasure.Point observe(Frame frame,float x,float y,boolean createAnchor,boolean addControlAnchor,ArMeasure.Point stable) {
+        return observe(frame,x,y,createAnchor,addControlAnchor,stable,ArAimFilter.SPREAD_M);
+    }
+    private ArMeasure.Point observe(Frame frame,float x,float y,boolean createAnchor,boolean addControlAnchor,ArMeasure.Point stable,double tolerance) {
         if (!resumed || frame.getCamera().getTrackingState()!=TrackingState.TRACKING || (!measure.isInterrupted()&&!spatialReady())){
             if(stable!=null)aimSamples.clear();
             return null;
@@ -398,7 +407,7 @@ final class ArSessionController implements AutoCloseable {
                 if(eisAimMismatch){aimSamples.clear();return null;}
             }
             ArMeasure.Point live=new ArMeasure.Point(p.tx(),p.ty(),p.tz());
-            if(stable!=null&&!matchesAim(referenceProjectPoint(live),stable)){
+            if(stable!=null&&!ArAimFilter.matches(referenceProjectPoint(live),stable,tolerance)){
                 aimSamples.clear();return null;
             }
             if(createAnchor&&workspaceAnchor==null&&!measure.isInterrupted()&&!measure.hasSpatialObservations()){
@@ -421,12 +430,16 @@ final class ArSessionController implements AutoCloseable {
     boolean captureReference(Frame frame,float x,float y){return captureInternal(frame,x,y,true,true);}
     private boolean captureInternal(Frame frame,float x,float y,boolean helper,boolean reference) {
         if(measure.isInterrupted())return false;
-        ArMeasure.Point stable=stableAim();
+        ArMeasure.Point stable=measurementAim(reference);
         if(stable==null)return false;
-        ArMeasure.Point point=observe(frame,x,y,true,true,stable);
-        if(point==null||!matchesAim(referenceProjectPoint(point),stable)){
+        boolean reduced=stableAim()==null;
+        double tolerance=reduced?ArAimFilter.ACCEPTABLE_SPREAD_M:ArAimFilter.SPREAD_M;
+        // A reduced-quality measurement must not become a control anchor.
+        ArMeasure.Point point=observe(frame,x,y,true,!reduced,stable,tolerance);
+        if(point==null||!ArAimFilter.matches(referenceProjectPoint(point),stable,tolerance)){
             aimSamples.clear();return false;
         }
+        reducedAimCaptured|=reduced;
         ArRegistration correction=routeCorrection;
         // Stable samples stay in the reference frame even while route alignment changes.
         point=!reference&&correction!=null?correction.inverse(stable):stable;
@@ -438,14 +451,17 @@ final class ArSessionController implements AutoCloseable {
      */
     ArMeasure.Point captureAreaCorner(Frame frame,float x,float y){
         if(measure.isInterrupted())return null;
-        ArMeasure.Point stable=stableAim();
+        ArMeasure.Point stable=measurementAim(false);
         if(stable==null)return null;
         if(cameraMoving()||!spatialReady())return null;
+        boolean reduced=stableAim()==null;
+        double tolerance=reduced?ArAimFilter.ACCEPTABLE_SPREAD_M:ArAimFilter.SPREAD_M;
         // Area corners use the existing workspace frame, not additional route control anchors.
-        ArMeasure.Point observed=observe(frame,x,y,true,false,stable);
-        if(observed==null||!matchesAim(referenceProjectPoint(observed),stable)){
+        ArMeasure.Point observed=observe(frame,x,y,true,false,stable,tolerance);
+        if(observed==null||!ArAimFilter.matches(referenceProjectPoint(observed),stable,tolerance)){
             aimSamples.clear();return null;
         }
+        reducedAimCaptured|=reduced;
         ArRegistration correction=routeCorrection;
         return correction==null?stable:correction.inverse(stable);
     }
@@ -453,12 +469,15 @@ final class ArSessionController implements AutoCloseable {
     // Validate before creating a control anchor, and never store a single noisy hit.
     ArMeasure.Point stableUtilityPoint(Frame frame,float x,float y){
         if(cameraMoving()||!spatialReady())return null;
-        ArMeasure.Point stable=stableAim();
+        ArMeasure.Point stable=measurementAim(false);
         if(stable==null)return null;
-        ArMeasure.Point confirmed=observe(frame,x,y,true,true,stable);
-        if(confirmed==null||!matchesAim(referenceProjectPoint(confirmed),stable)){
+        boolean reduced=stableAim()==null;
+        double tolerance=reduced?ArAimFilter.ACCEPTABLE_SPREAD_M:ArAimFilter.SPREAD_M;
+        ArMeasure.Point confirmed=observe(frame,x,y,true,!reduced,stable,tolerance);
+        if(confirmed==null||!ArAimFilter.matches(referenceProjectPoint(confirmed),stable,tolerance)){
             aimSamples.clear();return null;
         }
+        reducedAimCaptured|=reduced;
         ArRegistration correction=routeCorrection;
         return correction==null?stable:correction.inverse(stable);
     }

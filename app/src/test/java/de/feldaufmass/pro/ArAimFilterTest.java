@@ -9,6 +9,35 @@ public class ArAimFilterTest {
     private static void add(ArAimFilter filter,double... xs){
         for(int i=0;i<xs.length;i++)filter.add(BASE+i*STEP,point(xs[i]));
     }
+    @Test public void reducedQualityPermitsModerateJitterWithoutChangingStrictTarget(){
+        ArAimFilter f=new ArAimFilter();
+        add(f,-.045,.045,-.045,.045);
+        assertNull(f.stable());
+        assertNotNull(f.acceptable());assertEquals(0,f.acceptable().x,1e-9);
+        assertSame(f.acceptable(),f.acceptable());
+        assertTrue(ArAimFilter.matches(point(.06),f.acceptable(),ArAimFilter.ACCEPTABLE_SPREAD_M));
+        assertFalse(ArAimFilter.matches(point(.08),f.acceptable(),ArAimFilter.ACCEPTABLE_SPREAD_M));
+    }
+    @Test public void reducedQualityStillRejectsCompetingSurfacesAndLatestOutlier(){
+        ArAimFilter f=new ArAimFilter();
+        add(f,0,.2,0,.2,0,.2);
+        assertNull(f.acceptable());
+        f.clear();add(f,-.045,.045,-.045,.045);
+        assertNotNull(f.acceptable());
+        f.add(BASE+4*STEP,point(.2));assertNull(f.acceptable());
+        f.clear();assertNull(f.acceptable());
+    }
+    @Test public void reducedQualityDoesNotWaiveDwellOrDuplicateRules(){
+        ArAimFilter f=new ArAimFilter();
+        for(int i=0;i<4;i++)f.add(BASE+i*20_000_000L,point(i%2==0?-.045:.045));
+        assertNull(f.acceptable());
+        f.clear();add(f,-.045,.045,-.045,.045);
+        f.add(BASE+3*STEP,point(.2));assertNull(f.acceptable());
+    }
+    @Test public void strictTargetHasPriority(){
+        ArAimFilter f=new ArAimFilter();add(f,0,.005,-.005,.004);
+        assertSame(f.stable(),f.acceptable());
+    }
     @Test public void stableJitterAndCachedResult(){
         ArAimFilter f=new ArAimFilter();
         add(f,0,.005,-.005,.004);

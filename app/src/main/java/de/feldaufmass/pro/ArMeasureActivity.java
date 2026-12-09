@@ -5061,6 +5061,10 @@ public final class ArMeasureActivity extends Activity {
                 if(areaCapture){areaCapture=false;if(areaMode&&!controller.measurement().areaClosed&&!draftBlocked&&!pointDecisionPending){ArMeasure.Point corner=controller.captureAreaCorner(frame,width/2f,height/2f);if(corner!=null){controller.measurement().areaClosed=false;controller.measurement().areaCorners.add(corner);areaRedo.clear();saveDraftIfChanged(m);}else hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}}
                 if(helperCapture&&!pointDecisionPending){helperCapture=false;if(!draftBlocked&&!controller.capture(frame,width/2f,height/2f,true))hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}
                 hitFailed=android.os.SystemClock.elapsedRealtime()<hitWarningUntil;
+                if(controller.consumeReducedAimCapture()){
+                    runOnUiThread(()->{if(active&&!isFinishing())Toast.makeText(ArMeasureActivity.this,
+                            "Messqualität reduziert – Kontrollmaß empfohlen.",Toast.LENGTH_LONG).show();});
+                }
                 if(!draftBlocked&&!pointDecisionPending&&!m.isInterrupted()){
                     if(m.hasObservations()){
                         if(Double.isFinite(routeWidth)){
@@ -5453,8 +5457,10 @@ public final class ArMeasureActivity extends Activity {
                 boolean registering=draftBlocked&&(requestedReference!=null||markerRegistration)&&!registrationPending;
                 boolean aimBlocked=(!registering&&(draftBlocked||!controller.spatialReady()))||frame.getCamera().getTrackingState()!=TrackingState.TRACKING;
                 boolean aimReady=!aimBlocked&&controller.aimStable();
+                boolean aimReduced=!aimBlocked&&!draftBlocked&&!referenceMode&&!alignmentMode
+                        &&!aimReady&&controller.aimAcceptable();
                 ArSessionController.AimState aimState=controller.aimState(aimReady);
-                aimColor=aimBlocked||aimState==ArSessionController.AimState.NO_SURFACE?0xffef4444:aimReady?teal:0xffeeb64e;
+                aimColor=aimReady?teal:aimReduced?0xffeeb64e:0xffef4444;
                 // Signal only a stable measurement target, never a provisional
                 // OpenCV pose or a manual registration target.
                 boolean feedbackEligible=active&&!draftBlocked&&!pointDecisionPending
@@ -5487,6 +5493,8 @@ public final class ArMeasureActivity extends Activity {
                     quality="Tracking pausiert – Kamera langsam auf bereits erfasste Umgebung richten";
                 else if(!controller.spatialReady())quality=controller.recoveryDiagnostic()+" – bekannte Umgebung anvisieren · manuell ausrichten möglich";
                 else if(controller.eisAimMismatch())quality="EIS: Zielprojektion abweichend – Kamera ruhig halten oder EIS ausschalten";
+                else if(hitFailed)quality="Messung nicht übernommen – erneut anvisieren und + drücken";
+                else if(aimReduced)quality="Ziel ausreichend – + möglich · Kontrollmaß empfohlen";
                 else if(!aimReady){
                     switch(aimState){
                         case MOVING: quality="Kamera ruhig halten";break;
@@ -5495,7 +5503,6 @@ public final class ArMeasureActivity extends Activity {
                         default: quality="Ziel wird geprüft – kurz ruhig halten";break;
                     }
                 }
-                else if(hitFailed)quality="Messung nicht übernommen – erneut anvisieren und + drücken";
                 else quality="Ziel stabil – Genauigkeit ungeprüft";
                 String message=String.format(Locale.GERMANY,"AR-Aufmaß (Beta) | %d Punkte | %.2f m | %s",m.points().size(),m.horizontalLength(),quality);
                 if(controller.anchorRangeWarning())message+=String.format(Locale.GERMANY," | %s: %.1f m zum Anker",controller.anchorRangeExceeded()?"Kontrollpunkt erforderlich":"Ankerabstand erhöht",controller.nearestAnchorDistance());
