@@ -11,6 +11,18 @@ final class LocalReferenceStore {
     LocalReferenceStore(Context context){
         file=new AtomicFile(new File(context.getFilesDir(),"opencv_experiment_v1.bin"));
     }
+    // Production references must never overwrite the isolated experiment or another project.
+    LocalReferenceStore(Context context, String projectId){
+        if(projectId==null||projectId.trim().isEmpty())throw new IllegalArgumentException("Project ID required");
+        try{
+            byte[] digest=java.security.MessageDigest.getInstance("SHA-256")
+                .digest(projectId.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder key=new StringBuilder();
+            for(byte b:digest)key.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
+            file=new AtomicFile(new File(context.getFilesDir(),"opencv_project_"+key+".bin"));
+        }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+    }
+    synchronized boolean exists(){return file.getBaseFile().isFile();}
     synchronized void save(LocalReferenceLandmarks map) throws IOException {
         save(map,null);
     }
