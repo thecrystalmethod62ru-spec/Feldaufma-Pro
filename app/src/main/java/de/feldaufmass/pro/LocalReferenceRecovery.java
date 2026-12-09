@@ -390,12 +390,14 @@ final class LocalReferenceRecovery implements AutoCloseable {
             }
             if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
             if(global){
-                // The global verification is temporary: do not retain its
-                // native descriptor matrix while confirming local frames.
-                try(LocalReferenceLandmarks all=store.load()){
+                // Stream all reference descriptors in bounded blocks. Keep both
+                // global nearest competitors for each current camera feature,
+                // then use the unchanged mutual-ratio and geometric pose checks.
+                if(sample.descriptors.rows()<2){clearNearbyRecoveryMap();return null;}
+                try(LocalReferenceStore.SpatialSnapshot candidates=store.loadGlobalCandidates(sample.descriptors)){
                     if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
-                    pose=solve(all,sample);
-                    trace.record(all,sample,frame.getCamera().getPose(),pose,LocalReferenceExperiment.diagnostic());
+                    pose=solve(candidates.map,sample);
+                    trace.record(candidates.map,sample,frame.getCamera().getPose(),pose,LocalReferenceExperiment.diagnostic());
                 }
             }
             if(pose==null){clearNearbyRecoveryMap();return null;}
