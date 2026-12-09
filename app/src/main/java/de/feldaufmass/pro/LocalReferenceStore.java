@@ -724,6 +724,8 @@ final class LocalReferenceStore {
                     long offset=in.readLong(),relative=offset-viewHeader-4;
                     if(relative<0||relative%28!=0||relative/28>=viewCount||seen.get((int)(relative/28)))
                         throw new IOException("Invalid indexed viewpoint offset");
+                    if(!offsets.isEmpty()&&offset<=offsets.get(offsets.size()-1))
+                        throw new IOException("Unordered viewpoint offsets");
                     seen.set((int)(relative/28));offsets.add(offset);found++;
                 }
                 index.views.put(key,offsets);
@@ -762,6 +764,29 @@ final class LocalReferenceStore {
         }
         return result;
     }
+    // Each cell holds offsets in physical file order. Merge only the head of
+    // each list instead of copying and sorting every viewpoint in the window.
+    private static final class ViewOffsetMerge {
+        private static final class Cursor {
+            final java.util.List<Long> offsets;
+            int position;
+            Cursor(java.util.List<Long> offsets){this.offsets=offsets;}
+            long current(){return offsets.get(position);}
+        }
+        private final java.util.PriorityQueue<Cursor> queue=new java.util.PriorityQueue<>(
+            java.util.Comparator.comparingLong(Cursor::current));
+        void add(java.util.List<Long> offsets){
+            if(offsets!=null&&!offsets.isEmpty())queue.add(new Cursor(offsets));
+        }
+        boolean hasNext(){return !queue.isEmpty();}
+        long next(){
+            Cursor cursor=queue.remove();
+            long offset=cursor.current();
+            if(++cursor.position<cursor.offsets.size())queue.add(cursor);
+            return offset;
+        }
+    }
+
     private SpatialSnapshot indexedNear(SpatialIndex index,double[] center,double radius,int limit) throws IOException {
         LocalReferenceLandmarks map=new LocalReferenceLandmarks();
         boolean ok=false;
@@ -771,7 +796,7 @@ final class LocalReferenceStore {
             java.util.PriorityQueue<SpatialRow> nearest=new java.util.PriorityQueue<>(
                 java.util.Comparator.<SpatialRow>comparingDouble(row->row.distance)
                     .thenComparingInt(row->row.index).reversed());
-            java.util.List<Long> viewOffsets=new java.util.ArrayList<>();
+            ViewOffsetMerge viewOffsets=new ViewOffsetMerge();
             for(String key:cells){
                 java.util.List<IndexedPage> pages=index.pages.get(key);
                 if(pages!=null)for(IndexedPage page:pages){
@@ -790,12 +815,10 @@ final class LocalReferenceStore {
                         }
                     }
                 }
-                java.util.List<Long> offsets=index.views.get(key);
-                if(offsets!=null)viewOffsets.addAll(offsets);
+                viewOffsets.add(index.views.get(key));
             }
-            java.util.Collections.sort(viewOffsets);
-            for(long offset:viewOffsets){
-                if(map.viewpoints.size()>=1024)break;
+            while(viewOffsets.hasNext()&&map.viewpoints.size()<1024){
+                long offset=viewOffsets.next();
                 try(DataInputStream in=index.reader.at(offset,28)){
                     float[] pose=new float[7];
                     for(int i=0;i<7;i++){pose[i]=in.readFloat();if(!Float.isFinite(pose[i]))throw new IOException("Invalid viewpoint");}
@@ -849,13 +872,10 @@ final class LocalReferenceStore {
                     }
                 }
             }
-            java.util.List<Long> offsets=new java.util.ArrayList<>();
-            for(String key:capturePageKeys(viewCells)){
-                java.util.List<Long> matching=index.views.get(key);
-                if(matching!=null)offsets.addAll(matching);
-            }
-            java.util.Collections.sort(offsets);
-            for(long offset:offsets){
+            ViewOffsetMerge offsets=new ViewOffsetMerge();
+            for(String key:capturePageKeys(viewCells))offsets.add(index.views.get(key));
+            while(offsets.hasNext()){
+                long offset=offsets.next();
                 try(DataInputStream in=index.reader.at(offset,28)){
                     float[] pose=new float[7];
                     for(int i=0;i<7;i++){pose[i]=in.readFloat();if(!Float.isFinite(pose[i]))throw new IOException("Invalid viewpoint");}
