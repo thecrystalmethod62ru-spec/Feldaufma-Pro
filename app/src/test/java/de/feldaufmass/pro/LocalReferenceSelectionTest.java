@@ -163,6 +163,19 @@ public class LocalReferenceSelectionTest {
         assertEquals(65536,evidence.levels[12]);
     }
 
+    @Test public void spatialPageIntersectionWorksAtKilometreAndNegativeBoundaries() throws Exception {
+        assertTrue(LocalReferenceStore.pageIntersects("249:0:0",new double[]{1000,0,0},4));
+        assertTrue(LocalReferenceStore.pageIntersects("250:0:0",new double[]{1000,0,0},4));
+        assertFalse(LocalReferenceStore.pageIntersects("247:0:0",new double[]{1000,0,0},4));
+        assertTrue(LocalReferenceStore.pageIntersects("-2:0:0",new double[]{0,0,0},4));
+        assertFalse(LocalReferenceStore.pageIntersects("-2:-2:0",new double[]{0,0,0},4));
+    }
+
+    @Test(expected=java.io.IOException.class)
+    public void invalidSpatialPageKeyIsRejected() throws Exception {
+        LocalReferenceStore.pageIntersects("broken:0:0",new double[]{0,0,0},4);
+    }
+
     private void verifyContinuousRoute(int transitions){
         List<Point3> saved=new ArrayList<>();
         int count=12,zoneCount=transitions+1;
