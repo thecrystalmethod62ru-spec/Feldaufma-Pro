@@ -4152,7 +4152,11 @@ public final class ArMeasureActivity extends Activity {
             alignmentRelease=false;
             alignmentCancel=false;
             ArMeasure current=controller.measurement();
-            if(!draftBlocked&&current.hasObservations())saveDraftIfChanged(current);
+            if(!draftBlocked&&!pointDecisionPending&&current.hasObservations())saveDraftIfChanged(current);
+            // Never carry uncommitted visual samples across a paused tracking session.
+            if(visualRecovery!=null)visualRecovery.cancelCapture();
+            visualCapture=false;automaticVisualCapture=false;supplementalVisualCapture=false;
+            visualStability.reset();visualSearchStarted=0;visualSearchStopped=false;nextVisualAttempt=0;nextVisualCapture=0;
             if(cloudProbePending)controller.cancelCloudProbe();
             controller.cancelCloudResolve();
             controller.cancelCloudHost();
