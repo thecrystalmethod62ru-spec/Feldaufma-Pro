@@ -49,7 +49,7 @@ final class LocalReferenceStore {
         FileOutputStream stream=file.startWrite();
         try {
             java.util.zip.CRC32 crc=new java.util.zip.CRC32();
-            DataOutputStream out=new DataOutputStream(new java.util.zip.CheckedOutputStream(stream,crc));
+            DataOutputStream out=new DataOutputStream(new java.util.zip.CheckedOutputStream(new BufferedOutputStream(stream),crc));
             out.writeInt(MAGIC_ZONES);out.writeInt(n);
             byte[] row=new byte[32];
             for(int i=0;i<n;i++){
@@ -117,7 +117,7 @@ final class LocalReferenceStore {
         LocalReferenceLandmarks map=new LocalReferenceLandmarks();
         boolean ok=false;
         java.util.zip.CRC32 crc=new java.util.zip.CRC32();
-        try(DataInputStream in=new DataInputStream(new java.util.zip.CheckedInputStream(source.openRead(),crc))){
+        try(DataInputStream in=new DataInputStream(new java.util.zip.CheckedInputStream(new BufferedInputStream(source.openRead()),crc))){
             int version=in.readInt();
             if(version<MAGIC||version>MAGIC_ZONES)throw new IOException("Unknown map version");
             int n=in.readInt();

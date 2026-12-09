@@ -56,4 +56,11 @@ public class LocalReferenceSelectionTest {
         assertEquals(Integer.valueOf(1),result.shorterPaths.get(11));
         assertFalse(result.points.get(12));
     }
+
+    @Test public void singleStraightEdgeCannotLinkTwoZones(){
+        List<Point3> saved=new ArrayList<>();
+        int[] matches=new int[12];
+        for(int i=0;i<12;i++){saved.add(new Point3(i*0.3,1,1));matches[i]=i;}
+        assertTrue(verify(saved,matches,Arrays.asList(12),1,3).points.isEmpty());
+    }
 }

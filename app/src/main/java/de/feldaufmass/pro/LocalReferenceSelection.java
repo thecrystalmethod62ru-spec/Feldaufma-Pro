@@ -95,6 +95,25 @@ final class LocalReferenceSelection {
             && Math.abs(Math.floor(a.z/4)-Math.floor(b.z/4))<=1;
     }
 
+    // A long straight edge can supply many matches but weak rotational control.
+    private static boolean spansSurface(List<Point3> witnesses){
+        Point3 origin=witnesses.get(0),end=origin;
+        double spanSquared=0;
+        for(Point3 p:witnesses){
+            double x=p.x-origin.x,y=p.y-origin.y,z=p.z-origin.z;
+            double distance=x*x+y*y+z*z;
+            if(distance>spanSquared){spanSquared=distance;end=p;}
+        }
+        if(spanSquared<0.25)return false;
+        double dx=end.x-origin.x,dy=end.y-origin.y,dz=end.z-origin.z;
+        for(Point3 p:witnesses){
+            double x=p.x-origin.x,y=p.y-origin.y,z=p.z-origin.z;
+            double a=dy*z-dz*y,b=dz*x-dx*z,c=dx*y-dy*x;
+            if(a*a+b*b+c*c>=0.15*0.15*spanSquared)return true;
+        }
+        return false;
+    }
+
     static Evidence verifyViews(List<Point3> saved,List<Point3> fresh,int[] matched,List<Integer> viewEnds,
                                 int[] levels,int[] support){
         Evidence result=new Evidence(matched.length);
@@ -110,16 +129,18 @@ final class LocalReferenceSelection {
             for(List<Integer> zone:zones.values()){
                 Point3 location=fresh.get(zone.get(0));
                 java.util.Set<String> coverage=new java.util.HashSet<>();
+                List<Point3> witnesses=new ArrayList<>();
                 java.util.Set<String> distinct=new java.util.HashSet<>();
                 // Try the shortest verified path first. A landmark from a previous
                 // extension needs a second checkpoint before it may support the next one.
                 for(int parent=0;parent<MAX_LEVEL;parent++){
                     for(int j:matches){
                         if(levels[j]!=parent||(parent>0&&support[j]<2)||!adjacent(location,saved.get(j)))continue;
-                        distinct.add(cell(saved.get(j),0.025));
+                        if(distinct.add(cell(saved.get(j),0.025)))witnesses.add(saved.get(j));
                         coverage.add(cell(saved.get(j),0.25));
                     }
                     if(distinct.size()<(parent==0?8:12)||coverage.size()<(parent==0?4:6))continue;
+                    if(parent>0&&!spansSurface(witnesses))continue;
                     result.views.set(view);
                     for(int i:zone){
                         result.points.set(i);
