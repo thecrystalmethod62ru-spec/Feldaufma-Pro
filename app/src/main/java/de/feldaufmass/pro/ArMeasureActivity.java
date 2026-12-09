@@ -5023,7 +5023,7 @@ public final class ArMeasureActivity extends Activity {
                     if(hitFailed)hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
                     else{hitWarningUntil=0;java.util.List<ArMeasure.Point> helpers=m.helpers();offerInsertion(m,helpers.get(helpers.size()-1),route);}
                 }}
-                hitFailed=android.os.SystemClock.elapsedRealtime()<hitWarningUntil;
+                if(hitFailed)hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;
                 if(referenceCapture&&!pointDecisionPending){
                     referenceCapture=false;
                     if(!draftBlocked&&!m.isInterrupted()&&controller.captureReference(frame,width/2f,height/2f)){
@@ -5037,6 +5037,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 if(areaCapture){areaCapture=false;if(areaMode&&!controller.measurement().areaClosed&&!draftBlocked&&!pointDecisionPending){ArMeasure.Point corner=controller.captureAreaCorner(frame,width/2f,height/2f);if(corner!=null){controller.measurement().areaClosed=false;controller.measurement().areaCorners.add(corner);areaRedo.clear();saveDraftIfChanged(m);}else hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}}
                 if(helperCapture&&!pointDecisionPending){helperCapture=false;if(!draftBlocked&&!controller.capture(frame,width/2f,height/2f,true))hitWarningUntil=android.os.SystemClock.elapsedRealtime()+1800;}
+                hitFailed=android.os.SystemClock.elapsedRealtime()<hitWarningUntil;
                 if(!draftBlocked&&!pointDecisionPending&&!m.isInterrupted()){
                     if(m.hasObservations()){
                         if(Double.isFinite(routeWidth)){
@@ -5467,7 +5468,7 @@ public final class ArMeasureActivity extends Activity {
                         default: quality="Ziel wird geprüft – kurz ruhig halten";break;
                     }
                 }
-                else if(hitFailed)quality="Messung nicht übernommen – Eingaben prüfen";
+                else if(hitFailed)quality="Messung nicht übernommen – erneut anvisieren und + drücken";
                 else quality="Ziel stabil – Genauigkeit ungeprüft";
                 String message=String.format(Locale.GERMANY,"AR-Aufmaß (Beta) | %d Punkte | %.2f m | %s",m.points().size(),m.horizontalLength(),quality);
                 if(controller.anchorRangeWarning())message+=String.format(Locale.GERMANY," | %s: %.1f m zum Anker",controller.anchorRangeExceeded()?"Kontrollpunkt erforderlich":"Ankerabstand erhöht",controller.nearestAnchorDistance());
