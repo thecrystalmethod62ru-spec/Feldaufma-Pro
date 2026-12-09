@@ -1,0 +1,90 @@
+package de.feldaufmass.pro;
+
+import android.util.AtomicFile;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import java.io.*;
+import java.util.Arrays;
+import java.nio.charset.StandardCharsets;
+import static org.junit.Assert.*;
+
+@RunWith(AndroidJUnit4.class)
+public class LocalReferenceChunksTest {
+    private File root,blocks;
+    private LocalReferenceChunks chunks;
+    private AtomicFile manifest;
+    @Before public void prepare() throws IOException {
+        root=java.nio.file.Files.createTempDirectory(
+                InstrumentationRegistry.getInstrumentation().getTargetContext().getCacheDir().toPath(),
+                "reference-chunks").toFile();
+        blocks=new File(root,"blocks");
+        chunks=new LocalReferenceChunks(blocks);
+        manifest=new AtomicFile(new File(root,"map.bin"));
+    }
+    @After public void cleanup(){delete(root);}
+    private static void delete(File file){
+        if(file==null)return;
+        File[] children=file.listFiles();
+        if(children!=null)for(File child:children)delete(child);
+        file.delete();
+    }
+    private static byte[] bytes(String value){return value.getBytes(StandardCharsets.UTF_8);}
+    private byte[] read(AtomicFile file) throws IOException {
+        try(LocalReferenceChunks.SnapshotInput in=chunks.open(file)){
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            byte[] buffer=new byte[4096];int n;
+            while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
+            assertEquals(in.size,out.size());return out.toByteArray();
+        }
+    }
+    private void save(AtomicFile file,String... pages) throws IOException {
+        try(LocalReferenceChunks.Writer writer=chunks.writer()){
+            for(String page:pages){writer.write(bytes(page));writer.flush();}
+            writer.commit(file);
+        }
+    }
+    @Test public void unchangedPagesAreReusedAndPreviousManifestStillWorks() throws Exception {
+        save(manifest,"first","second");
+        assertEquals(2,blocks.list().length);
+        AtomicFile previous=new AtomicFile(new File(root,"previous.bin"));
+        try(FileInputStream in=manifest.openRead()){
+            FileOutputStream out=previous.startWrite();
+            byte[] b=new byte[256];int n;
+            while((n=in.read(b))!=-1)out.write(b,0,n);
+            previous.finishWrite(out);
+        }
+        save(manifest,"first","second","third");
+        assertEquals(3,blocks.list().length);
+        assertArrayEquals(bytes("firstsecondthird"),read(manifest));
+        assertArrayEquals(bytes("firstsecond"),read(previous));
+    }
+    @Test public void abortedGenerationLeavesPublishedMapUntouched() throws Exception {
+        save(manifest,"stable");
+        try(LocalReferenceChunks.Writer writer=chunks.writer()){
+            writer.write(bytes("unfinished"));writer.flush();
+        }
+        assertArrayEquals(bytes("stable"),read(manifest));
+    }
+    @Test public void legacySingleFileRemainsReadable() throws Exception {
+        FileOutputStream out=manifest.startWrite();
+        out.write(bytes("legacy-map"));manifest.finishWrite(out);
+        assertArrayEquals(bytes("legacy-map"),read(manifest));
+    }
+    @Test public void largePayloadSplitsIntoBoundedBlocks() throws Exception {
+        byte[] source=new byte[LocalReferenceChunks.BLOCK_BYTES*2+37];
+        new java.util.Random(43).nextBytes(source);
+        try(LocalReferenceChunks.Writer writer=chunks.writer()){
+            writer.write(source);writer.commit(manifest);
+        }
+        assertEquals(3,blocks.list().length);
+        assertArrayEquals(source,read(manifest));
+    }
+    @Test(expected=IOException.class) public void corruptedBlockCannotBeReadAsValid() throws Exception {
+        save(manifest,"stable");
+        File block=new File(blocks,LocalReferenceChunks.key(LocalReferenceChunks.digest(bytes("stable")))+".block");
+        try(FileOutputStream out=new FileOutputStream(block)){out.write(bytes("broken"));}
+        read(manifest);
+    }
+}
