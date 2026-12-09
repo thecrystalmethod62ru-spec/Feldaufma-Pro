@@ -1262,7 +1262,7 @@ public final class ArMeasureActivity extends Activity {
                     visualSlowCaptureUntil=result.checkpoint?now+("gut".equals(visualSavedQuality)?5000:350):0;
                 }
                 if(result.checkpoint){
-                    visualCaptureNext=now+Math.max(350,Math.min(2500,result.elapsedMs/3));
+                    visualCaptureNext=now+Math.max(visualCaptureInterval(),Math.min(2500,result.elapsedMs/3));
                     return;
                 }
             }
@@ -1301,6 +1301,8 @@ public final class ArMeasureActivity extends Activity {
                 LocalReferenceRecovery.CaptureFrame snapshot=captureEngine.snapshotCapture(frame,transform);
                 if(snapshot!=null)visualCaptureWorker.submitFrame(snapshot,checkpointViews,checkpointLandmarks);
             }
+        }catch(com.google.ar.core.exceptions.NotYetAvailableException e){
+            visualCaptureNext=now+visualCaptureInterval();
         }catch(LocalReferenceStore.MapResourceException e){
             visualCaptureNext=now+5000;
             cloudStatus="OpenCV · Nicht genug Arbeitsspeicher · bisherige Referenz bleibt erhalten";
