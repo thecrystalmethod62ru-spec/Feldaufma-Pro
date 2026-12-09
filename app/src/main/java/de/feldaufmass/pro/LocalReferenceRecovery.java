@@ -102,11 +102,11 @@ final class LocalReferenceRecovery implements AutoCloseable {
     // of landmarks accumulated kilometres away.
     ReferenceStats savedReferenceStats(com.google.ar.core.Pose position) throws Exception {
         if(!store.exists())return new ReferenceStats(0,"unzureichend");
-        try(LocalReferenceLandmarks map=store.load()){
-            double[] center={position.tx(),position.ty(),position.tz()};
-            java.util.List<Integer> indices=nearbyIndices(map.points,center,4.0);
+        double[] center={position.tx(),position.ty(),position.tz()};
+        try(LocalReferenceStore.SpatialSnapshot snapshot=store.loadNear(center,4.0,LOCAL_SEARCH_LIMIT)){
+            LocalReferenceLandmarks map=snapshot.map;
             java.util.Set<String> distinct=new java.util.HashSet<>(),coverage=new java.util.HashSet<>();
-            for(int i:indices){
+            for(int i=0;i<map.points.size();i++){
                 if(map.support(i)<2||map.anchorLevel(i)==LocalReferenceSelection.UNKNOWN_LEVEL)continue;
                 Point3 p=map.points.get(i);
                 distinct.add(LocalReferenceSelection.cell(p,0.025));
@@ -124,7 +124,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
             String quality="unzureichend";
             if(distinct.size()>=36&&coverage.size()>=8&&positions.size()>=2)quality="ausreichend";
             if(distinct.size()>=72&&coverage.size()>=12&&positions.size()>=3&&directions.size()>=3)quality="gut";
-            return new ReferenceStats(map.points.size(),quality);
+            return new ReferenceStats(snapshot.total,quality);
         }
     }
     int savedLandmarks() throws Exception {
