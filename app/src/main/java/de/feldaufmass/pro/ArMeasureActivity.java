@@ -103,6 +103,8 @@ public final class ArMeasureActivity extends Activity {
     private volatile double routeDepth=0;
     private volatile boolean captureAtSole;
     private volatile int aimColor=0xffef4444;
+    private final ArAimFeedback aimFeedback=new ArAimFeedback();
+    private volatile boolean aimFeedbackReady;
     private volatile float[] widthReticle=new float[0],cutReticle=new float[0];
     private double cutLeft,cutRight;
     private boolean pavingSurface;
@@ -5307,6 +5309,20 @@ public final class ArMeasureActivity extends Activity {
                 boolean aimBlocked=(!registering&&(draftBlocked||!controller.spatialReady()))||frame.getCamera().getTrackingState()!=TrackingState.TRACKING;
                 boolean aimReady=!aimBlocked&&controller.aimStable();
                 aimColor=aimBlocked?0xffef4444:aimReady?teal:0xffeeb64e;
+                // Signal only a stable measurement target, never a provisional
+                // OpenCV pose or a manual registration target.
+                boolean feedbackEligible=active&&!draftBlocked&&!pointDecisionPending
+                        &&!m.isInterrupted()&&!registrationPending&&!markerRegistration
+                        &&frame.getCamera().getTrackingState()==TrackingState.TRACKING;
+                aimFeedbackReady=feedbackEligible&&aimReady;
+                if(aimFeedback.update(frame.getTimestamp(),feedbackEligible,aimReady)){
+                    runOnUiThread(()->{
+                        if(active&&!draftBlocked&&aimFeedbackReady&&markerOverlay!=null
+                                &&markerOverlay.isAttachedToWindow()){
+                            markerOverlay.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                        }
+                    });
+                }
                 // Limit only the overlay redraw; camera tracking and measurement still run each frame.
                 long overlayNow=System.nanoTime();
                 long overlayInterval=arQuality()<=1?33_333_333L:16_666_666L;
