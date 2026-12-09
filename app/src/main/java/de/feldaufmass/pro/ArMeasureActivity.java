@@ -1200,6 +1200,28 @@ public final class ArMeasureActivity extends Activity {
     private long visualNextAttempt;
     private int visualGeneration=-1;
     private boolean visualInitFailed;
+    private long visualCaptureNext;
+    private boolean visualReferenceSaved;
+    private void updateVisualCapture(Frame frame,long now){
+        if(!active||draftBlocked||visualInitFailed||visualReferenceSaved||!controller.measurement().hasObservations()||now<visualCaptureNext)return;
+        visualCaptureNext=now+350;
+        Pose transform=controller.localReferenceCaptureTransform();
+        if(transform==null)return;
+        try{
+            if(new LocalReferenceStore(this,"production:"+sessionProject).exists()){visualReferenceSaved=true;return;}
+            if(visualRecovery==null){
+                if(!org.opencv.android.OpenCVLoader.initLocal()){visualInitFailed=true;return;}
+                visualRecovery=new LocalReferenceRecovery(this,"production:"+sessionProject);
+            }
+            visualRecovery.collect(frame,transform);
+            cloudStatus="OpenCV · "+visualRecovery.views()+" Blickwinkel · "+visualRecovery.landmarks()+" Merkmale";
+            if(visualRecovery.views()>=8){
+                visualRecovery.finishCapture();
+                visualReferenceSaved=true;
+                cloudStatus="OpenCV · lokale Referenz gespeichert";
+            }
+        }catch(Exception e){visualCaptureNext=now+1500;}
+    }
     private void updateVisualRecovery(Frame frame,long now){
         if(!active||!draftBlocked||savedForRegistration==null||registrationPending||requestedReference!=null||markerRegistration||visualInitFailed)return;
         if(now<visualNextAttempt)return;
@@ -4293,6 +4315,7 @@ public final class ArMeasureActivity extends Activity {
                     if(cloudEnabled())tryCloudRestore();
                     else if(draftBlocked)updateVisualRecovery(frame,recoveryNow);
                     if(cloudEnabled())maybeHostCloud();
+                    else if(!draftBlocked)updateVisualCapture(frame,recoveryNow);
                 }
                 background.draw(frame);
                 updateHeldAlignment(frame,width,height);
