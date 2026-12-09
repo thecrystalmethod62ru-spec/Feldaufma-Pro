@@ -9,6 +9,8 @@ final class LocalReferenceStore {
     private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAGIC_ROUTE=0x4C524633, MAGIC_VIEWS=0x4C524634, MAGIC_SCORES=0x4C524635, MAGIC_ZONES=0x4C524636, MAGIC_LONG_ROUTE=0x4C524637, MAGIC_PAGES=0x4C524638, MAGIC_EXTENDED=0x4C524639, LEGACY_MAX=20000;
     private final AtomicFile file, previous;
     private final LocalReferenceChunks chunks;
+    // Shared across store instances, including the project deletion path.
+    private static final Object IO_LOCK=new Object();
     // Until page-at-a-time loading is implemented, reject allocations which
     // cannot safely fit in the current process. Never treat resource pressure
     // as corruption or roll the project back to its previous generation.
@@ -28,7 +30,7 @@ final class LocalReferenceStore {
         File base=source.getBaseFile();
         return base.exists()||new File(base.getPath()+".bak").exists();
     }
-    boolean exists(){return present(file)||present(previous);}
+    boolean exists(){synchronized(IO_LOCK){return present(file)||present(previous);}}
     long revision(){return REVISION.get();}
     LocalReferenceStore(Context context){this(context,null);}
     LocalReferenceStore(Context context,String projectId){
@@ -46,10 +48,10 @@ final class LocalReferenceStore {
         file=new AtomicFile(new File(context.getFilesDir(),name));
         chunks=new LocalReferenceChunks(new File(context.getFilesDir(),name+".blocks"));
     }
-    synchronized void save(LocalReferenceLandmarks map) throws IOException {
+    void save(LocalReferenceLandmarks map) throws IOException {synchronized(IO_LOCK){
         save(map,null);
-    }
-    synchronized void save(LocalReferenceLandmarks map, java.util.List<float[]> route) throws IOException {
+    }}
+    void save(LocalReferenceLandmarks map, java.util.List<float[]> route) throws IOException {synchronized(IO_LOCK){
         if(route!=null&&route.size()>100)throw new IOException("Invalid route size");
         int n=map.points.size();
         if(n<12||n>Integer.MAX_VALUE/32||map.descriptors.rows()!=n||
@@ -104,15 +106,17 @@ final class LocalReferenceStore {
             out.flush();stream.commit(file);REVISION.incrementAndGet();
         }
         if(!present(previous))copy(file,previous);
-    }
-    synchronized LocalReferenceLandmarks load() throws IOException {
+        try{chunks.prune(file,previous);}
+        catch(IOException cleanup){android.util.Log.w("OpenCVStore","Reference cleanup deferred",cleanup);}
+    }}
+    LocalReferenceLandmarks load() throws IOException {synchronized(IO_LOCK){
         return load(null);
-    }
-    synchronized java.util.ArrayList<float[]> readRoute() throws IOException {
+    }}
+    java.util.ArrayList<float[]> readRoute() throws IOException {synchronized(IO_LOCK){
         if(!exists())return null;
         java.util.ArrayList<float[]> route=new java.util.ArrayList<>();
         try(LocalReferenceLandmarks ignored=load(route)){return route.isEmpty()?null:route;}
-    }
+    }}
     private static void copy(AtomicFile source,AtomicFile target) throws IOException {
         try(InputStream in=source.openRead()){
             FileOutputStream out=target.startWrite();
@@ -124,7 +128,7 @@ final class LocalReferenceStore {
             }catch(IOException|RuntimeException e){target.failWrite(out);throw e;}
         }
     }
-    synchronized LocalReferenceLandmarks load(java.util.List<float[]> route) throws IOException {
+    LocalReferenceLandmarks load(java.util.List<float[]> route) throws IOException {synchronized(IO_LOCK){
         java.util.ArrayList<float[]> staged=new java.util.ArrayList<>();
         LocalReferenceLandmarks result;
         try{result=read(file,staged);}
@@ -137,7 +141,7 @@ final class LocalReferenceStore {
         }
         if(route!=null)route.addAll(staged);
         return result;
-    }
+    }}
     private LocalReferenceLandmarks read(AtomicFile source,java.util.List<float[]> route) throws IOException {
         LocalReferenceLandmarks map=new LocalReferenceLandmarks();
         boolean ok=false;
@@ -326,7 +330,7 @@ final class LocalReferenceStore {
     }
     // Stream the checksummed file and materialize only a bounded local set.
     // Older, unpaged files keep their original reader for migration.
-    synchronized SpatialSnapshot loadNear(double[] center,double radius,int limit) throws IOException {
+    SpatialSnapshot loadNear(double[] center,double radius,int limit) throws IOException {synchronized(IO_LOCK){
         if(center==null||center.length!=3||!Double.isFinite(radius)||radius<0||limit<1||limit>6000)
             throw new IllegalArgumentException("Invalid local reference request");
         for(double value:center)if(!Double.isFinite(value))throw new IllegalArgumentException("Invalid center");
@@ -339,8 +343,8 @@ final class LocalReferenceStore {
             catch(IOException e){snapshot.close();throw e;}
             return snapshot;
         }
-    }
-    synchronized SpatialSnapshot loadGlobalCandidates(Mat query) throws IOException {
+    }}
+    SpatialSnapshot loadGlobalCandidates(Mat query) throws IOException {synchronized(IO_LOCK){
         if(query==null||query.empty()||query.cols()!=32||query.type()!=CvType.CV_8UC1||query.rows()>1800)
             throw new IllegalArgumentException("Invalid global camera descriptors");
         try{return readNear(file,new double[3],0,0,query);}
@@ -352,7 +356,7 @@ final class LocalReferenceStore {
             catch(IOException e){snapshot.close();throw e;}
             return snapshot;
         }
-    }
+    }}
     private SpatialSnapshot readNear(AtomicFile source,double[] center,double radius,int limit) throws IOException {
         return readNear(source,center,radius,limit,null);
     }
@@ -481,7 +485,7 @@ final class LocalReferenceStore {
         return new Point3(x,y,z);
     }
     // A draft journal must belong to exactly this saved reference, not a later rescan.
-    synchronized String fingerprint() throws IOException {
+    String fingerprint() throws IOException {synchronized(IO_LOCK){
         try {
             java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
             try(InputStream in=chunks.open(file)){
@@ -490,6 +494,12 @@ final class LocalReferenceStore {
             }
             return android.util.Base64.encodeToString(digest.digest(),android.util.Base64.NO_WRAP);
         }catch(java.security.NoSuchAlgorithmException e){throw new IOException(e);}
-    }
-    synchronized void clear(){previous.delete();file.delete();REVISION.incrementAndGet();}
+    }}
+    void clear(){synchronized(IO_LOCK){
+        previous.delete();file.delete();REVISION.incrementAndGet();
+        if(!present(file)&&!present(previous)){
+            try{chunks.prune(file,previous);}
+            catch(IOException cleanup){android.util.Log.w("OpenCVStore","Reference cleanup deferred",cleanup);}
+        }
+    }}
 }
