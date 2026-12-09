@@ -66,6 +66,7 @@ final class LocalReferenceSelection {
         final java.util.Map<Integer,Integer> shorterPaths=new HashMap<>();
         final int[] levels;
         final LocalReferenceChainRisk[] risks;
+        final Map<Integer,LocalReferenceChainRisk> riskImprovements=new HashMap<>();
         // Translation of newly observed landmarks only, in project metres.
         final double[] correction=new double[3];
         RigidCorrection rigid;
@@ -139,6 +140,10 @@ final class LocalReferenceSelection {
         if(!verified.points.equals(raw.points)||!verified.views.equals(raw.views)
                 ||!verified.confirmed.equals(raw.confirmed)||!verified.shorterPaths.equals(raw.shorterPaths)
                 ||!java.util.Arrays.equals(verified.levels,raw.levels))return raw;
+        // Existing landmarks are immutable: assess alternative links against
+        // the original observations, not the adjusted geometry of new rows.
+        verified.riskImprovements.clear();
+        verified.riskImprovements.putAll(raw.riskImprovements);
         verified.rigid=rigid;
         if(correction!=null)System.arraycopy(correction,0,verified.correction,0,3);
         return verified;
@@ -412,6 +417,9 @@ final class LocalReferenceSelection {
     static Evidence verifyViews(List<Point3> saved,List<Point3> fresh,int[] matched,List<Integer> viewEnds,
                                 int[] levels,int[] support,LocalReferenceChainRisk[] priorRisks){
         Evidence result=new Evidence(matched.length);
+        // Keep separate votes per capture view. A repeated descriptor or
+        // another zone in the same frame cannot count as a second check.
+        Map<Integer,Map<Integer,LocalReferenceChainRisk>> riskVotes=new HashMap<>();
         int start=0;
         for(int view=0;view<viewEnds.size();view++){
             int end=viewEnds.get(view);
@@ -479,12 +487,36 @@ final class LocalReferenceSelection {
                         if(j>=0){
                             result.confirmed.add(j);
                             if(levels[j]>parent+1)result.shorterPaths.merge(j,parent+1,Math::min);
+                            if(priorRisks!=null&&levels[j]>parent&&parent!=UNKNOWN_LEVEL
+                                    &&!witnessIndices.contains(j)&&witnessesCount>=12&&coverage.size()>=6
+                                    &&spansSurface(witnesses)&&Double.isFinite(angular)&&prior.known()){
+                                Point3 old=saved.get(j);
+                                double ex=old.x-p.x,ey=old.y-p.y,ez=old.z-p.z;
+                                double residual=Math.sqrt(ex*ex+ey*ey+ez*ez);
+                                double lx=old.x-cx,ly=old.y-cy,lz=old.z-cz;
+                                if(residual<=0.01){
+                                    LocalReferenceChainRisk candidate=prior.extend(rms+residual,angular,
+                                        Math.sqrt(lx*lx+ly*ly+lz*lz));
+                                    if(candidate.betterThan(priorRisks[j])){
+                                        riskVotes.computeIfAbsent(j,k->new HashMap<>())
+                                            .merge(view,candidate,LocalReferenceChainRisk::worst);
+                                    }
+                                }
+                            }
                         }
                     }
                     break;
                 }
             }
             start=end;
+        }
+        for(Map.Entry<Integer,Map<Integer,LocalReferenceChainRisk>> entry:riskVotes.entrySet()){
+            if(entry.getValue().size()<2)continue;
+            LocalReferenceChainRisk candidate=LocalReferenceChainRisk.SEED;
+            for(LocalReferenceChainRisk vote:entry.getValue().values())
+                candidate=LocalReferenceChainRisk.worst(candidate,vote);
+            if(candidate.betterThan(priorRisks[entry.getKey()]))
+                result.riskImprovements.put(entry.getKey(),candidate);
         }
         return result;
     }
