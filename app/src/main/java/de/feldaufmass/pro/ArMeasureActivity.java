@@ -2386,7 +2386,19 @@ public final class ArMeasureActivity extends Activity {
                     try{
                         int index=current.helpers().indexOf(point);
                         if(current.isInterrupted()||index<0||!current.points().equals(route))return;
-                        if(which<count)current.resolveCapturedPoint(point,ArMeasure.PointType.TRASSENPUNKT,positions.get(which));
+                        if(which<count){
+                            int insertion=positions.get(which);
+                            int split=insertion-1;
+                            if(split<0||split>=segmentWidths.size()||split>=segmentDepths.size())return;
+                            double inheritedWidth=segmentWidths.get(split),inheritedDepth=segmentDepths.get(split);
+                            if(current.resolveCapturedPoint(point,ArMeasure.PointType.TRASSENPUNKT,insertion)){
+                                segmentWidths.add(insertion,inheritedWidth);
+                                segmentDepths.add(insertion,inheritedDepth);
+                                current.routeWidths.clear();current.routeWidths.addAll(segmentWidths);
+                                current.routeDepths.clear();current.routeDepths.addAll(segmentDepths);
+                                saveDraftIfChanged(current);
+                            }
+                        }
                         else if(which==count){current.resolveCapturedPoint(point,ArMeasure.PointType.TRASSENPUNKT,route.size());applyAppendedConstruction(current,route);}
                         else if(which==count+2)current.resolveCapturedPoint(point,ArMeasure.PointType.OBJEKTPUNKT,current.objects().size());
                     }finally{pointDecisionPending=false;}
