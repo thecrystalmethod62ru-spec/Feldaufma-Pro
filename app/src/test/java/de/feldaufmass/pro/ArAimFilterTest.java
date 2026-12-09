@@ -61,13 +61,20 @@ public class ArAimFilterTest {
         f.add(BASE+250_000_000L,point(0));
         assertNotNull(f.stable());
     }
-    @Test public void nonFiniteCoordinatesInvalidateHistory(){
+    @Test public void nonFiniteCoordinatesAreRejectedBeforeEnteringFilter(){
         for(double invalid:new double[]{Double.NaN,Double.POSITIVE_INFINITY,Double.NEGATIVE_INFINITY}){
-            ArAimFilter f=new ArAimFilter();add(f,0,0,0,0);
-            assertNotNull(f.stable());
-            f.add(BASE+4*STEP,point(invalid));
-            assertTrue(f.isEmpty());assertNull(f.stable());
+            try{
+                point(invalid);
+                fail("Non-finite measurement point must be rejected");
+            }catch(IllegalArgumentException expected){
+                // ArMeasure.Point enforces the finite-coordinate invariant.
+            }
         }
+        ArAimFilter f=new ArAimFilter();add(f,0,0,0,0);
+        assertNotNull(f.stable());
+        // The observation boundary represents an invalid hit as null.
+        f.add(BASE+4*STEP,null);
+        assertTrue(f.isEmpty());assertNull(f.stable());
     }
     @Test public void contradictoryDuplicateFrameInvalidatesReadyTarget(){
         ArAimFilter f=new ArAimFilter();add(f,0,0,0,0);
