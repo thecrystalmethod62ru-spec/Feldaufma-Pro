@@ -209,7 +209,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
             }
             for(int i=0;i<pending.points.size();i++){
                 if(!evidence.points.get(i))continue;
-                Point3 p=pending.points.get(i);
+                Point3 p=LocalReferenceSelection.translated(pending.points.get(i),evidence.correction);
                 String cell=LocalReferenceSelection.cell(p,0.25);
                 if(cellCounts.getOrDefault(cell,0)>=6)continue;
                 boolean duplicate=false;
@@ -236,7 +236,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 for(float[] prior:old.viewpoints)indexView(viewIndex,prior);
             for(int i=0;i<pending.viewpoints.size();i++){
                 if(!evidence.views.get(i))continue;
-                float[] candidate=pending.viewpoints.get(i);
+                float[] candidate=pending.viewpoints.get(i).clone();
+                for(int axis=0;axis<3;axis++)candidate[axis]+=(float)evidence.correction[axis];
                 boolean duplicate=false;
                 long cx=viewCell(candidate[0]),cy=viewCell(candidate[1]),cz=viewCell(candidate[2]);
                 for(int dx=-1;dx<=1&&!duplicate;dx++)
