@@ -131,6 +131,39 @@ public class LocalReferenceStressTest {
                 report("global_search",initial,started,global.map.points.size());
             }
             assertTrue(store.hasCurrentSpatialIndex());
+            // Production ORB can yield up to 1800 descriptors per image.
+            // Exercise the real query budget, not only the small correctness fixture.
+            int cameraRows=1800;
+            Mat camera=new Mat(cameraRows,32,CvType.CV_8UC1);
+            try{
+                byte[] packed=new byte[cameraRows*32];
+                int first=initial/2;
+                // Simulate 600 known landmarks in one local region and 1200
+                // unrelated image features. Also include the known distant duplicate.
+                Random noise=new Random(91825);
+                noise.nextBytes(packed);
+                System.arraycopy(descriptor(0,initial),0,packed,0,32);
+                for(int i=1;i<=600;i++){
+                    System.arraycopy(descriptor(first+i,initial),0,packed,i*32,32);
+                }
+                camera.put(0,0,packed);
+                started=now();
+                try(LocalReferenceStore.SpatialSnapshot global=store.loadGlobalCandidates(camera)){
+                    assertEquals(initial,global.total);
+                    assertEquals(cameraRows,global.globalReverse.length);
+                    assertEquals(-1,global.globalReverse[0]);
+                    assertTrue(global.map.points.size()<=cameraRows);
+                    for(int i=1;i<=600;i++){
+                        int j=global.globalReverse[i];
+                        assertTrue("missing camera feature "+i,j>=0);
+                        assertRow(global.map,j,first+i,initial,-1);
+                    }
+                    report("global_camera_1800",initial,started,global.map.points.size());
+                    int unrelated=0;
+                    for(int i=601;i<cameraRows;i++)if(global.globalReverse[i]>=0)unrelated++;
+                    Log.i(TAG,"stage=camera_noise total="+initial+" accepted_noise="+unrelated+" noise_queries="+(cameraRows-601));
+                }
+            }finally{camera.release();}
             Random random=new Random(6409);
             for(int i=0;i<20;i++){
                 Point3 p=point(random.nextInt(initial));
