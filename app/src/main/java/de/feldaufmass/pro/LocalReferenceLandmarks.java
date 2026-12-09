@@ -12,6 +12,8 @@ import java.util.List;
 final class LocalReferenceLandmarks implements AutoCloseable {
     final Mat descriptors=new Mat();
     final List<Point3> points=new ArrayList<>();
+    // Camera poses in the canonical project frame: translation + quaternion.
+    final List<float[]> viewpoints=new ArrayList<>();
     String diagnostic="";
 
     static LocalReferenceLandmarks capture(Frame frame, LocalReferenceFeatures.Sample sample) {
@@ -84,5 +86,5 @@ final class LocalReferenceLandmarks implements AutoCloseable {
             return result;
         }catch(RuntimeException e){result.close();throw e;}
     }
-    @Override public void close(){descriptors.release();points.clear();}
+    @Override public void close(){descriptors.release();points.clear();viewpoints.clear();}
 }
