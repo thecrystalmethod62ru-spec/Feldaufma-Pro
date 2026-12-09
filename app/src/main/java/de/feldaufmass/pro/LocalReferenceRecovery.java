@@ -36,6 +36,13 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private String captureDiagnostic="Kamera bereit";
     String captureDiagnostic(){return captureDiagnostic;}
     void cancelCapture(){if(pending!=null)pending.close();pending=null;lastPose=null;views=0;lastCaptureAttemptMs=-1;lastCaptureFrameTimestamp=-1;captureDiagnostic="Kamera bereit";}
+    static String referenceQuality(int landmarks){
+        return landmarks>=800?"gut":landmarks>=300?"ausreichend":"unzureichend";
+    }
+    int savedLandmarks() throws Exception {
+        if(!store.exists())return 0;
+        try(LocalReferenceLandmarks map=store.load()){return map.points.size();}
+    }
     int views(){return views;}
     int landmarks(){return pending==null?0:pending.points.size();}
     boolean collect(Frame frame) throws Exception {return collect(frame,null);}
