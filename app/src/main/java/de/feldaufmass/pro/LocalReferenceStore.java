@@ -50,6 +50,10 @@ final class LocalReferenceStore {
         file=new AtomicFile(new File(context.getFilesDir(),name));
         chunks=new LocalReferenceChunks(new File(context.getFilesDir(),name+".blocks"));
     }
+    void saveIfRevision(LocalReferenceLandmarks map,java.util.List<float[]> route,long expected) throws IOException {synchronized(IO_LOCK){
+        if(revision()!=expected)throw new IOException("Referenzkarte wurde geändert");
+        save(map,route);
+    }}
     void save(LocalReferenceLandmarks map) throws IOException {synchronized(IO_LOCK){
         save(map,null);
     }}
@@ -656,7 +660,11 @@ final class LocalReferenceStore {
     private SpatialSnapshot readNear(AtomicFile source,double[] center,double radius,int limit) throws IOException {
         return readNear(source,center,radius,limit,null);
     }
-    SpatialSnapshot loadCapture(LocalReferenceLandmarks fresh) throws IOException {synchronized(IO_LOCK){
+    SpatialSnapshot loadCapture(LocalReferenceLandmarks fresh) throws IOException {
+        return loadCapture(fresh,-1);
+    }
+    SpatialSnapshot loadCapture(LocalReferenceLandmarks fresh,long expected) throws IOException {synchronized(IO_LOCK){
+        if(expected>=0&&revision()!=expected)throw new IOException("Referenzkarte wurde geändert");
         java.util.Set<String> cells=LocalReferenceSelection.neighborCells(fresh.points,0.25);
         java.util.List<Point3> views=new java.util.ArrayList<>();
         for(float[] p:fresh.viewpoints)views.add(new Point3(p[0],p[1],p[2]));
