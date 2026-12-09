@@ -1006,6 +1006,7 @@ public class MainActivity extends Activity {
   for(String id:targets)if(pendingBackups.contains(id)){notice("Sicherung läuft – bitte erneut versuchen.");return;}
   java.util.Set<String> remaining=new java.util.HashSet<>(projectRegistry().getStringSet("ids",java.util.Collections.emptySet()));
   for(String id:targets){
+   if(!new LocalReferenceStore(this,id).deleteProjectMaps()){notice("AR-Referenzen konnten nicht gelöscht werden.");return;}
    if(!projectStorage(id).edit().clear().commit()){notice("Löschen fehlgeschlagen.");return;}
    getSharedPreferences("history_"+id,MODE_PRIVATE).edit().clear().commit();
    java.io.File[] backups=backupDirectory(id).listFiles();if(backups!=null)for(java.io.File f:backups)if(f.isFile())f.delete();
