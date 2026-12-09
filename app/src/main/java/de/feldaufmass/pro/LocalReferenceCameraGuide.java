@@ -54,6 +54,16 @@ final class LocalReferenceCameraGuide {
             &&Double.isFinite(analysed)&&Double.isFinite(current)
             &&Math.abs(turn(analysed,current))<=Math.toRadians(10);
     }
+    // A provisional HOLD cue must describe the live view, not a pose from
+    // an old frame. This does not invalidate the independent solver result.
+    static boolean holdFresh(long analysedTime,long liveTime,double analysed,double current,
+                             float[] analysedPosition,float[] livePosition){
+        if(!directionalFresh(analysedTime,liveTime,analysed,current)
+                ||analysedPosition==null||livePosition==null)return false;
+        double dx=livePosition[0]-analysedPosition[0],dy=livePosition[1]-analysedPosition[1],
+                dz=livePosition[2]-analysedPosition[2];
+        return dx*dx+dy*dy+dz*dz<=0.35*0.35;
+    }
     // Pick a nearby saved camera orientation, not a guessed object location.
     // Avoid large turns and views captured from a different physical position.
     static double savedHeading(java.util.List<float[]> views,double[] position,double current){
