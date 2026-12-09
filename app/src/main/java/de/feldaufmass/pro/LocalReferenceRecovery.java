@@ -13,7 +13,13 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private final LocalReferenceTrace trace;
     LocalReferenceTrace trace(){return trace;}
     LocalReferenceRecovery(Context context) {
-        store=new LocalReferenceStore(context);
+        this(context,new LocalReferenceStore(context));
+    }
+    LocalReferenceRecovery(Context context,String projectId){
+        this(context,new LocalReferenceStore(context,projectId));
+    }
+    private LocalReferenceRecovery(Context context,LocalReferenceStore referenceStore){
+        store=referenceStore;
         features=new LocalReferenceFeatures();
         trace=new LocalReferenceTrace(context);
     }
