@@ -690,8 +690,10 @@ public final class ArMeasureActivity extends Activity {
         root.addView(referenceBar);
         visualActionButton=arButton("AR sichern","AR-Referenz sichern oder wiederherstellen",()->{
             if(draftBlocked){
-                surface.queueEvent(()->{visualStability.reset();nextVisualAttempt=0;});
-                showSavedRouteRecovery();
+                if(sessionProject!=null&&new LocalReferenceStore(this,sessionProject).exists()){
+                    surface.queueEvent(()->{visualStability.reset();nextVisualAttempt=0;visualSearchStarted=android.os.SystemClock.elapsedRealtime();visualSearchStopped=false;});
+                    Toast.makeText(this,"Umgebung langsam scannen",Toast.LENGTH_SHORT).show();
+                }else showSavedRouteRecovery();
             }else toggleVisualCapture();
         },true);
         root.addView(visualActionButton,new LinearLayout.LayoutParams(-1,dpAr(40)));
@@ -3986,6 +3988,7 @@ public final class ArMeasureActivity extends Activity {
         }
         startSession();
     }
+    private long nextVisualUiRefresh;
     private Button visualActionButton;
     private volatile boolean visualCapture;
     private void refreshVisualAction(){
@@ -4033,11 +4036,16 @@ public final class ArMeasureActivity extends Activity {
     }
     private LocalReferenceRecovery visualRecovery;
     private final LocalReferenceStability visualStability=new LocalReferenceStability();
-    private long nextVisualAttempt;
+    private long nextVisualAttempt,visualSearchStarted;
+    private boolean visualSearchStopped;
+    private boolean hasVisualReference(){return sessionProject!=null&&new LocalReferenceStore(this,sessionProject).exists();}
     private int visualGeneration=-1;
     private void tryVisualRestore(Frame frame,long now){
         if(!draftBlocked||savedForRegistration==null||sessionProject==null||registrationPending||markerRegistration)return;
-        if(now<nextVisualAttempt)return;
+        if(visualSearchStopped||now<nextVisualAttempt)return;
+        if(!hasVisualReference())return;
+        if(visualSearchStarted==0)visualSearchStarted=now;
+        if(now-visualSearchStarted>45000){visualSearchStopped=true;cloudStatus="OpenCV · Nicht gefunden · erneut versuchen oder manuell ausrichten";return;}
         nextVisualAttempt=now+350;
         if(visualGeneration!=registrationGeneration){visualGeneration=registrationGeneration;visualStability.reset();}
         try{
@@ -4085,7 +4093,7 @@ public final class ArMeasureActivity extends Activity {
             rotation=getWindowManager().getDefaultDisplay().getRotation();
             boolean showPlan=false;
             if(draftBlocked&&!recoveryPlanShown&&savedForRegistration!=null){
-                try{showPlan=!cloudEnabled()||draftStore.loadCloudReference()==null;}
+                try{showPlan=cloudEnabled()?draftStore.loadCloudReference()==null:!hasVisualReference();}
                 catch(org.json.JSONException e){showPlan=true;}
             }
             active=true; surface.onResume();
@@ -4332,7 +4340,7 @@ public final class ArMeasureActivity extends Activity {
                                 registrationGeneration++;controller.cancelCloudHost();cloudSavePending=false;
                                 resetCloudRestoreBudget();cloudRestoreAttempted=false;nextCloudRestoreAttempt=0;cloudRestoreFailures=0;
                                 registrationMessage="Trasse gespeichert – Position wird wiederhergestellt";
-                                if(!cloudEnabled())offerRecoveryPlan();
+                                if(!cloudEnabled()&&!hasVisualReference())offerRecoveryPlan();
                             }
                         }catch(Exception e){android.util.Log.w("Feldaufmass","AR recovery draft load failed",e);}
                     }
@@ -4348,7 +4356,7 @@ public final class ArMeasureActivity extends Activity {
                     updateVisualCapture(frame,recoveryNow);
                     maybeHostCloud();
                 }
-                refreshVisualAction();
+                if(recoveryNow>=nextVisualUiRefresh){nextVisualUiRefresh=recoveryNow+250;refreshVisualAction();}
                 background.draw(frame);
                 updateHeldAlignment(frame,width,height);
                 updateRenderQuality();
