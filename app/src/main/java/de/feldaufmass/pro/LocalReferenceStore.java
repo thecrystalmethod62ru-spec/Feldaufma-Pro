@@ -32,7 +32,8 @@ final class LocalReferenceStore {
         return base.exists()||new File(base.getPath()+".bak").exists();
     }
     boolean exists(){synchronized(IO_LOCK){return present(file)||present(previous);}}
-    long revision(){return REVISION.get();}
+    long revision(){return currentRevision();}
+    static long currentRevision(){return REVISION.get();}
     LocalReferenceStore(Context context){this(context,null);}
     LocalReferenceStore(Context context,String projectId){
         String name="opencv_experiment_v1.bin";
@@ -613,14 +614,26 @@ final class LocalReferenceStore {
             return snapshot;
         }
     }}
-    SpatialSnapshot loadGlobalCandidates(Mat query) throws IOException {synchronized(IO_LOCK){
+    SpatialSnapshot loadGlobalCandidates(Mat query) throws IOException {
+        return loadGlobalCandidates(query,()->false);
+    }
+    static final class SearchCancelled extends IOException {
+        SearchCancelled(){super("OpenCV search cancelled");}
+    }
+    private static void checkSearch(java.util.function.BooleanSupplier cancelled) throws SearchCancelled {
+        if(cancelled.getAsBoolean())throw new SearchCancelled();
+    }
+    SpatialSnapshot loadGlobalCandidates(Mat query,java.util.function.BooleanSupplier cancelled) throws IOException {synchronized(IO_LOCK){
         if(query==null||query.empty()||query.cols()!=32||query.type()!=CvType.CV_8UC1||query.rows()>1800)
             throw new IllegalArgumentException("Invalid global camera descriptors");
-        try{return readNear(file,new double[3],0,0,query);}
+        checkSearch(cancelled);
+        try{return readNear(file,new double[3],0,0,query,null,null,cancelled);}
+        catch(SearchCancelled stopped){throw stopped;}
         catch(MapResourceException resources){throw resources;}
         catch(IOException damaged){
+            checkSearch(cancelled);
             if(!present(previous))throw damaged;
-            SpatialSnapshot snapshot=readNear(previous,new double[3],0,0,query);
+            SpatialSnapshot snapshot=readNear(previous,new double[3],0,0,query,null,null,cancelled);
             try{copy(previous,file);REVISION.incrementAndGet();spatialIndex=null;}
             catch(IOException e){snapshot.close();throw e;}
             return snapshot;
@@ -666,6 +679,12 @@ final class LocalReferenceStore {
     }
     private SpatialSnapshot readNear(AtomicFile source,double[] center,double radius,int limit,Mat query,
             java.util.Set<String> captureCells,java.util.Set<String> captureViewCells) throws IOException {
+        return readNear(source,center,radius,limit,query,captureCells,captureViewCells,()->false);
+    }
+    private SpatialSnapshot readNear(AtomicFile source,double[] center,double radius,int limit,Mat query,
+            java.util.Set<String> captureCells,java.util.Set<String> captureViewCells,
+            java.util.function.BooleanSupplier cancelled) throws IOException {
+        checkSearch(cancelled);
         LocalReferenceLandmarks selected=new LocalReferenceLandmarks();
         boolean ok=false;
         java.util.zip.CRC32 crc=new java.util.zip.CRC32();
@@ -686,6 +705,7 @@ final class LocalReferenceStore {
                     if(global!=null){
                         byte[] descriptor=new byte[32];
                         for(int i=0;i<old.points.size();i++){
+                            if((i&127)==0)checkSearch(cancelled);
                             old.descriptors.get(i,0,descriptor);
                             global.add(i,old.points.get(i),descriptor);
                         }
@@ -738,6 +758,7 @@ final class LocalReferenceStore {
             byte[] descriptor=new byte[32];
             int loaded=0;
             for(int page=0;page<pages;page++){
+                checkSearch(cancelled);
                 String key=in.readUTF();
                 int count=in.readInt();
                 if(count<1||count>LocalReferenceSelection.PAGE_ROWS||count>n-loaded)
@@ -812,6 +833,7 @@ final class LocalReferenceStore {
                 building.levelOffset=building.supportOffset+n;
                 building.riskOffset=building.levelOffset+4L*n;
             }
+            checkSearch(cancelled);
             java.util.List<SpatialRow> rows=captureCells!=null?captureRows:global==null?new java.util.ArrayList<>(nearest):global.finish();
             rows.sort(java.util.Comparator.comparingInt(row->row.index));
             int cursor=0;
@@ -849,6 +871,7 @@ final class LocalReferenceStore {
                 snapshot.streaming=true;
                 for(SpatialRow row:rows)snapshot.original.add(row.index);
             }
+            checkSearch(cancelled);
             if(building!=null)spatialIndex=building; // only after CRC and all rows validated
             ok=true;return snapshot;
         }finally{if(!ok)selected.close();}
