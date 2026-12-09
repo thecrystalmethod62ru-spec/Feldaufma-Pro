@@ -4,17 +4,19 @@ package de.feldaufmass.pro;
 final class ArRenderStabilizer {
     private static final double MAX_LAG=0.01, SNAP_METRES=0.02, TAU_SECONDS=0.09;
     private static final double FAST_TAU_SECONDS=0.025, FAST_SPEED=0.20;
-    private float[] previousRaw;
-    private float[] previousRotation;
+    private final float[] previousRaw=new float[3],previousRotation=new float[4];
+    private boolean hasRaw,hasRotation;
     private long timestamp=-1;
     private final float[] filtered=new float[3];
-    void reset(){timestamp=-1;previousRaw=null;previousRotation=null;}
+    void reset(){timestamp=-1;hasRaw=false;hasRotation=false;}
     // Rotation is intentionally never filtered: even a tiny angular lag
     // can shift the far end of a kilometre-long route substantially.
     float[] update(long time,float[] raw,float[] rotation,boolean enabled){
-        if(previousRotation!=null&&rotation!=null&&rotationChanged(previousRotation,rotation))reset();
+        if(hasRotation&&rotation!=null&&rotationChanged(previousRotation,rotation))reset();
         float[] result=update(time,raw,enabled);
-        if(enabled&&time>0&&rotation!=null)previousRotation=rotation.clone();
+        if(enabled&&time>0&&hasRaw&&rotation!=null){
+            System.arraycopy(rotation,0,previousRotation,0,4);hasRotation=true;
+        }else hasRotation=false;
         return result;
     }
     static boolean rotationChanged(float[] a,float[] b){
@@ -35,7 +37,7 @@ final class ArRenderStabilizer {
             System.arraycopy(raw,0,filtered,0,3);
         }else{
             double speed=0;
-            if(previousRaw!=null){
+            if(hasRaw){
                 double vx=raw[0]-previousRaw[0],vy=raw[1]-previousRaw[1],vz=raw[2]-previousRaw[2];
                 speed=Math.sqrt(vx*vx+vy*vy+vz*vz)/dt;
             }
@@ -47,7 +49,7 @@ final class ArRenderStabilizer {
             filtered[1]=(float)(raw[1]-dy*ratio);
             filtered[2]=(float)(raw[2]-dz*ratio);
         }
-        timestamp=time;previousRaw=raw.clone();
+        timestamp=time;System.arraycopy(raw,0,previousRaw,0,3);hasRaw=true;
         return filtered.clone();
     }
 }
