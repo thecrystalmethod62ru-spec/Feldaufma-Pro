@@ -453,7 +453,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 if(sample.descriptors.rows()<2){clearNearbyRecoveryMap();return null;}
                 try(LocalReferenceStore.SpatialSnapshot candidates=store.loadGlobalCandidates(sample.descriptors)){
                     if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
-                    pose=solve(candidates.map,sample);
+                    pose=LocalReferenceExperiment.solve(candidates.map.descriptors,candidates.map.points,
+                            sample.descriptors,sample.pixels,sample.intrinsics,candidates.globalReverse);
                     trace.record(candidates.map,sample,frame.getCamera().getPose(),pose,LocalReferenceExperiment.diagnostic());
                 }
             }
