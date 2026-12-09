@@ -84,6 +84,55 @@ public class LocalReferenceMemoryTest {
         }finally{store.clear();}
     }
 
+    @Test public void indexedLocalReadMatchesVerifiedStreamAcrossDistantCells() throws Exception {
+        LocalReferenceStore store=new LocalReferenceStore(
+            InstrumentationRegistry.getInstrumentation().getTargetContext(),"index-test-"+UUID.randomUUID());
+        try(LocalReferenceLandmarks map=new LocalReferenceLandmarks()){
+            for(int i=0;i<1200;i++)add(map,new Point3((i-600)*4,0,1));
+            map.seedCount=12;
+            for(int i=0;i<1200;i++){
+                map.anchorLevels.add(i<12?0:i);
+                map.support.add(i%250+1);
+                map.chainRisks.add(new LocalReferenceChainRisk(i*0.001,i*0.00001));
+                map.viewpoints.add(new float[]{(i-600)*4,0,1,0,0,0,1});
+            }
+            store.save(map,Arrays.asList(new float[]{0,0,1},new float[]{2000,0,1}));
+            // First read verifies the generation and builds the offset index.
+            try(LocalReferenceStore.SpatialSnapshot initial=store.loadNear(new double[]{0,0,1},8,20)){
+                assertEquals(5,initial.map.points.size());
+            }
+            for(double x:new double[]{-2396,-1200,-4,0,4,1200,2396}){
+                try(LocalReferenceStore.SpatialSnapshot actual=store.loadNear(new double[]{x,0,1},8,20)){
+                    int count=0;
+                    for(int i=0;i<map.points.size();i++){
+                        Point3 p=map.points.get(i);
+                        if(Math.abs(p.x-x)>8)continue;
+                        assertEquals(p.x,actual.map.points.get(count).x,0);
+                        assertEquals(map.support(i),actual.map.support(count));
+                        assertEquals(map.anchorLevel(i),actual.map.anchorLevel(count));
+                        assertEquals(map.chainRisk(i).metres,actual.map.chainRisk(count).metres,0);
+                        byte[] expected=new byte[32],observed=new byte[32];
+                        map.descriptors.get(i,0,expected);actual.map.descriptors.get(count,0,observed);
+                        assertArrayEquals(expected,observed);
+                        assertEquals((float)p.x,actual.map.viewpoints.get(count)[0],0);
+                        count++;
+                    }
+                    assertEquals(count,actual.map.points.size());
+                    assertEquals(2,actual.route.size());
+                }
+            }
+            // New generation must not read stale offsets.
+            try(LocalReferenceLandmarks replacement=new LocalReferenceLandmarks()){
+                for(int i=0;i<12;i++)add(replacement,new Point3(4+i*0.01,0,1));
+                store.save(replacement);
+            }
+            try(LocalReferenceStore.SpatialSnapshot actual=store.loadNear(new double[]{4,0,1},1,20)){
+                assertEquals(12,actual.total);
+                assertEquals(12,actual.map.points.size());
+            }
+        }finally{store.clear();}
+    }
+
     @Test public void readingMetadataDoesNotAllocateLandmarkMatrix() throws Exception {
         LocalReferenceStore store=new LocalReferenceStore(
             InstrumentationRegistry.getInstrumentation().getTargetContext(),"metadata-test-"+UUID.randomUUID());
