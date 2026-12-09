@@ -129,23 +129,40 @@ final class LocalReferenceRecovery implements AutoCloseable {
         if(!store.exists())return finishCapture();
         try(LocalReferenceLandmarks old=store.load()){
             int added=0;
+            java.util.HashMap<String,java.util.ArrayList<Point3>> index=new java.util.HashMap<>();
+            for(Point3 q:old.points)indexLandmark(index,q);
             for(int i=0;i<pending.points.size()&&old.points.size()<20000;i++){
                 Point3 p=pending.points.get(i);
                 boolean duplicate=false;
-                for(Point3 q:old.points){
-                    double x=p.x-q.x,y=p.y-q.y,z=p.z-q.z;
-                    if(x*x+y*y+z*z<0.0004){duplicate=true;break;}
-                }
+                long cx=landmarkCell(p.x),cy=landmarkCell(p.y),cz=landmarkCell(p.z);
+                for(int dx=-1;dx<=1&&!duplicate;dx++)
+                    for(int dy=-1;dy<=1&&!duplicate;dy++)
+                        for(int dz=-1;dz<=1&&!duplicate;dz++){
+                            java.util.ArrayList<Point3> nearby=index.get(cellKey(cx+dx,cy+dy,cz+dz));
+                            if(nearby==null)continue;
+                            for(Point3 q:nearby){
+                                double x=p.x-q.x,y=p.y-q.y,z=p.z-q.z;
+                                if(x*x+y*y+z*z<0.0004){duplicate=true;break;}
+                            }
+                        }
                 if(duplicate)continue;
                 Mat row=pending.descriptors.row(i);
                 try{old.descriptors.push_back(row);}finally{row.release();}
-                old.points.add(p);added++;
+                old.points.add(p);indexLandmark(index,p);added++;
             }
             if(added>0)store.save(old);
             clearRecoveryMap();
             cancelCapture();
             return added;
         }
+    }
+    private static long landmarkCell(double value){return (long)Math.floor(value/0.02);}
+    private static String cellKey(long x,long y,long z){return x+":"+y+":"+z;}
+    private static void indexLandmark(java.util.HashMap<String,java.util.ArrayList<Point3>> index,Point3 p){
+        String key=cellKey(landmarkCell(p.x),landmarkCell(p.y),landmarkCell(p.z));
+        java.util.ArrayList<Point3> bucket=index.get(key);
+        if(bucket==null){bucket=new java.util.ArrayList<>();index.put(key,bucket);}
+        bucket.add(p);
     }
     static final class Estimate {
         final double[] cameraPosition;
