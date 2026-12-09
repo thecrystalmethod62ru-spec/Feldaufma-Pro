@@ -233,19 +233,25 @@ final class LocalReferenceStore {
             out.writeInt(totalViews);
             offset+=8L+Math.max(0,routeCount)*12L;
             if(nextIndex!=null){
-                try{requireWorkingMemory((long)totalViews*128);}
+                try{requireWorkingMemory((long)totalViews*12);}
                 catch(MapResourceException unavailable){nextIndex=null;}
             }
             float[] pose=new float[7];
             for(int i=0;i<views;i++){
                 for(int j=0;j<7;j++){float v=in.readFloat();if(!Float.isFinite(v))throw new IOException("Invalid viewpoint");out.writeFloat(v);pose[j]=v;}
-                if(nextIndex!=null)nextIndex.views.computeIfAbsent(LocalReferenceSelection.cell(new Point3(pose[0],pose[1],pose[2]),4),k->new ViewOffsets()).add(offset+28L*i);
+                if(nextIndex!=null){
+                    try{nextIndex.addView(LocalReferenceSelection.cell(new Point3(pose[0],pose[1],pose[2]),4),offset+28L*i);}
+                    catch(MapResourceException unavailable){nextIndex=null;}
+                }
             }
             for(int i=0;i<fresh.viewpoints.size();i++){
                 float[] p=fresh.viewpoints.get(i);
                 if(p==null||p.length!=7)throw new IOException("Invalid viewpoint");
                 for(float v:p){if(!Float.isFinite(v))throw new IOException("Invalid viewpoint");out.writeFloat(v);}
-                if(nextIndex!=null)nextIndex.views.computeIfAbsent(LocalReferenceSelection.cell(new Point3(p[0],p[1],p[2]),4),k->new ViewOffsets()).add(offset+28L*(views+i));
+                if(nextIndex!=null){
+                    try{nextIndex.addView(LocalReferenceSelection.cell(new Point3(p[0],p[1],p[2]),4),offset+28L*(views+i));}
+                    catch(MapResourceException unavailable){nextIndex=null;}
+                }
             }
             int seed=in.readInt();if(seed<12||seed>delta.total)throw new IOException("Invalid seed");
             out.writeInt(seed);
@@ -583,11 +589,13 @@ final class LocalReferenceStore {
             if(position<0||position>=size)throw new IndexOutOfBoundsException();
             return values[position];
         }
-        void add(long offset){
+        void add(long offset) throws MapResourceException {
             if(size==values.length){
                 int growth=Math.max(1,size/2);
                 int capacity=(int)Math.min(Integer.MAX_VALUE-8L,(long)size+growth);
-                if(capacity<=size)throw new IllegalStateException("View offset capacity exhausted");
+                if(capacity<=size)throw new MapResourceException();
+                // Account for the new array while the old one is still live.
+                if(capacity>=1024)requireWorkingMemory(8L*capacity);
                 values=java.util.Arrays.copyOf(values,capacity);
             }
             values[size++]=offset;
@@ -606,6 +614,16 @@ final class LocalReferenceStore {
         boolean fromDisk;
         SpatialIndex(long revision,int total,LocalReferenceChunks.RandomReader reader){
             this.revision=revision;this.total=total;this.reader=reader;
+        }
+        void addView(String key,long offset) throws MapResourceException {
+            ViewOffsets offsets=views.get(key);
+            if(offsets==null){
+                // Sparse maps have per-cell overhead as well as pose offsets.
+                if((views.size()&127)==0)requireWorkingMemory(128L*256);
+                offsets=new ViewOffsets();
+                views.put(key,offsets);
+            }
+            offsets.add(offset);
         }
     }
     // The disk index is a disposable acceleration cache. It is bound to the
@@ -743,6 +761,7 @@ final class LocalReferenceStore {
                 int count=in.readInt();
                 if(count<1||count>viewCount-found||index.views.containsKey(key))
                     throw new IOException("Invalid viewpoint offsets");
+                if((i&127)==0)requireWorkingMemory(128L*256);
                 ViewOffsets offsets=new ViewOffsets(Math.min(count,1024));
                 for(int j=0;j<count;j++){
                     long offset=in.readLong(),relative=offset-viewHeader-4;
@@ -1274,7 +1293,7 @@ final class LocalReferenceStore {
                 throw new IOException("Invalid viewpoint count");
             offset+=8L+Math.max(0,routeCount)*12L;
             if(building!=null){
-                try{requireWorkingMemory((long)views*128);}
+                try{requireWorkingMemory((long)views*12);}
                 catch(MapResourceException unavailable){building=null;}
             }
             // A cold scan validates every pose but owns arrays only for selected views.
@@ -1284,7 +1303,8 @@ final class LocalReferenceStore {
                 for(int j=0;j<7;j++){pose[j]=in.readFloat();if(!Float.isFinite(pose[j]))throw new IOException("Invalid viewpoint");}
                 if(building!=null){
                     String key=LocalReferenceSelection.cell(new Point3(pose[0],pose[1],pose[2]),4);
-                    building.views.computeIfAbsent(key,k->new ViewOffsets()).add(offset+28L*i);
+                    try{building.addView(key,offset+28L*i);}
+                    catch(MapResourceException unavailable){building=null;}
                 }
                 if(captureViewCells!=null){
                     if(captureViewCells.contains(LocalReferenceSelection.cell(new Point3(pose[0],pose[1],pose[2]),0.25))){
