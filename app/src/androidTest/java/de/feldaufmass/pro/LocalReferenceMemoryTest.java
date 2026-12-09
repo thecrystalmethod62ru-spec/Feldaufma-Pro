@@ -204,6 +204,21 @@ public class LocalReferenceMemoryTest {
                     assertEquals(2,actual.route.size());
                 }
             }
+            // A full heap must reject farther rows without overwriting retained
+            // descriptors; equal distances retain the lower persistent row ID.
+            for(int attempt=0;attempt<3;attempt++){
+                try(LocalReferenceStore.SpatialSnapshot bounded=store.loadNear(new double[]{0,0,1},32,2)){
+                    assertEquals(2,bounded.map.points.size());
+                    for(int i=0;i<2;i++){
+                        int original=599+i;
+                        assertEquals(map.points.get(original).x,bounded.map.points.get(i).x,0);
+                        byte[] expected=new byte[32],observed=new byte[32];
+                        map.descriptors.get(original,0,expected);bounded.map.descriptors.get(i,0,observed);
+                        assertArrayEquals(expected,observed);
+                        assertEquals(map.support(original),bounded.map.support(i));
+                    }
+                }
+            }
             // New generation must not read stale offsets.
             try(LocalReferenceLandmarks replacement=new LocalReferenceLandmarks()){
                 for(int i=0;i<12;i++)add(replacement,new Point3(4+i*0.01,0,1));
