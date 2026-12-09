@@ -1200,7 +1200,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private LocalReferenceRecovery visualRecovery;
     private final LocalReferenceStability visualStability=new LocalReferenceStability();
-    private long visualNextAttempt;
+    private long visualNextAttempt,visualSearchStarted;
     private int visualGeneration=-1;
     private boolean visualInitFailed;
     private long visualCaptureNext;
@@ -1233,7 +1233,8 @@ public final class ArMeasureActivity extends Activity {
         if(!active||!draftBlocked||savedForRegistration==null||registrationPending||requestedReference!=null||markerRegistration||visualInitFailed)return;
         if(now<visualNextAttempt)return;
         visualNextAttempt=now+350;
-        if(visualGeneration!=registrationGeneration){visualStability.reset();visualGeneration=registrationGeneration;}
+        if(visualGeneration!=registrationGeneration){visualStability.reset();visualGeneration=registrationGeneration;visualSearchStarted=now;}
+        if(now-visualSearchStarted>=60000){cloudStatus="OpenCV · Position nicht bestätigt · Manuell ausrichten möglich";visualNextAttempt=now+2500;}
         try{
             if(visualRecovery==null){
                 if(!org.opencv.android.OpenCVLoader.initLocal()){visualInitFailed=true;return;}
@@ -2285,7 +2286,7 @@ public final class ArMeasureActivity extends Activity {
                             if(controller.restoreRegistered(savedForRegistration,refs,hits,.30,yawRadians)){
                                 controller.cancelCloudHost();cloudSavePending=false;nextCloudHostAttempt=0;
                                 if(!draftStore.clearCloudReference())android.util.Log.w("Feldaufmass","Could not invalidate previous cloud reference");
-                                cloudStatus="AR-Referenz wird neu gesichert";
+                                cloudStatus=cloudEnabled()?"AR-Referenz wird neu gesichert":"OpenCV · manuell ausgerichtet · Kontrollmaß erforderlich";
                                 restoreTrenchSections(controller.measurement());
                                 routeDepth=savedForRegistration.nextRouteDepth;segmentDepths.clear();segmentDepths.addAll(savedForRegistration.routeDepths);routeWidth=savedForRegistration.nextRouteWidth;segmentWidths.clear();segmentWidths.addAll(savedForRegistration.routeWidths);
                                 draftBlocked=false;markerRegistration=false;registrationMessage="";registrationError=refs.length==1?Double.NaN:result.maxError;lastSavedDraft="";accept=false;
@@ -4107,7 +4108,7 @@ public final class ArMeasureActivity extends Activity {
         registrationGeneration++;requestedReference=null;registrationPending=false;
         markerRegistration=false;registrationRefs.clear();registrationHits.clear();
         // A pending registration dialog belongs to the previous foreground generation.
-        if(draftBlocked)registrationMessage="Trasse gespeichert – Trasse wiederfinden antippen";
+        if(draftBlocked)registrationMessage=cloudEnabled()?"Trasse gespeichert – Trasse wiederfinden antippen":"Trasse gespeichert – automatische Positionssuche";
         cloudSavePending=false;nextCloudHostAttempt=0;cloudProbePending=false;cloudProbeScanning=false;
         pendingFitting=null;areaCapture=false;
         // Permit the recovery chooser to reopen if a previous dialog was interrupted.
@@ -4820,7 +4821,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 if(!draftBlocked&&pendingFitting!=null)message=(Double.isFinite(pendingFitting.depth)?"Gelände anvisieren (vermutet): ":"Verbindung setzen: ")+pendingFitting.label+" | "+quality;
                 if(!draftBlocked&&(activeUtilityId!=null||pendingFitting!=null)&&!m.isInterrupted()&&Double.isFinite(registrationError))message+=String.format(Locale.GERMANY," | Referenzabweichung: %.2f m – %s",registrationError,registrationError<=.03?"geringe Restabweichung; Kontrolle empfohlen":registrationError<=.10?"Kontrollmessung erforderlich":"ungenaue Registrierung; erneut prüfen");
-                if(draftBlocked)message=registrationMessage.isEmpty()?"Trasse gespeichert – Trasse wiederfinden antippen":registrationMessage;
+                if(draftBlocked)message=registrationMessage.isEmpty()?(cloudEnabled()?"Trasse gespeichert – Trasse wiederfinden antippen":"Trasse gespeichert – automatische Positionssuche"):registrationMessage;
                 if(draftSaveFailed)message+=" | Speichern fehlgeschlagen";
                 else if(!draftBlocked&&!lastSavedDraft.isEmpty())message+=" | Gespeichert";
                 if(!draftBlocked)message+=stakeHint;
@@ -4828,7 +4829,7 @@ public final class ArMeasureActivity extends Activity {
                 if(diameterTarget!=null&&!draftBlocked)message=objectDepthMeasurement?(diameterFirst==null?"Tiefe 1/2: Oberkante anvisieren":"Tiefe 2/2: Boden anvisieren"):rectangleMeasurement?(diameterFirst==null?"Objekt 1/3: erste Ecke":rectangleSecond==null?"Objekt 2/3: zweite Ecke":"Objekt 3/3: benachbarte dritte Ecke"):(diameterFirst==null?"Durchmesser 1/2: ersten Rand anvisieren":"Durchmesser 2/2: gegenüberliegenden Rand anvisieren");
                 else if(widthStep>0&&!draftBlocked)message=widthStep==1?"Breite 1/2: linken Grabenrand anvisieren":"Breite 2/2: rechten Grabenrand anvisieren";
                 long scanNow=android.os.SystemClock.elapsedRealtime();
-                if(!draftBlocked&&!cloudSavePending&&cloudStatus.startsWith("Cloud aktiv · Scanqualität")){
+                if(cloudEnabled()&&!draftBlocked&&!cloudSavePending&&cloudStatus.startsWith("Cloud aktiv · Scanqualität")){
                     if(scanNow>=nextScanQualityUpdate){
                         nextScanQualityUpdate=scanNow+1000L;
                         liveScanQuality=controller.cloudFeatureQualityLabel();
