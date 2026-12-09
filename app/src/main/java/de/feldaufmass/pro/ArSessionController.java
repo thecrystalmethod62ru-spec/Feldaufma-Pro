@@ -772,6 +772,26 @@ final class ArSessionController implements AutoCloseable {
             return true;
         }catch(RuntimeException e){return false;}
     }
+    // OpenCV landmarks are stored in the canonical workspace frame, not the
+    // manually corrected route frame. Capture only while the local anchor is tracked.
+    Pose localReferenceCaptureTransform(){
+        if(!spatialReady()||workspaceAnchor==null||initialAnchorPose==null)return null;
+        Pose correction=workspaceCorrection();
+        return correction==null?null:correction.inverse();
+    }
+    // Called only after independent visual estimates have passed stability checks.
+    boolean applyLocalReferenceWorkspace(ArMeasure saved, Pose projectToWorld) throws org.json.JSONException {
+        if(!resumed||session==null||saved==null||!saved.isInterrupted()||projectToWorld==null)return false;
+        for(float v:projectToWorld.getTranslation())if(!Float.isFinite(v))return false;
+        for(float v:projectToWorld.getRotationQuaternion())if(!Float.isFinite(v))return false;
+        Anchor anchor=session.createAnchor(projectToWorld);
+        try{
+            Pose original=projectToWorld.inverse().compose(anchor.getPose());
+            if(!applyResolvedWorkspace(saved,anchor,original))return false;
+            anchor=null;
+            return true;
+        }finally{if(anchor!=null)anchor.detach();}
+    }
     boolean applyResolvedWorkspace(ArMeasure saved, Anchor anchor, Pose originalPose) throws org.json.JSONException {
         if(!resumed||saved==null||!saved.hasObservations()||anchor==null||originalPose==null||anchor.getTrackingState()!=TrackingState.TRACKING)return false;
         if(measure.hasObservations()&&!measure.isInterrupted())return false;
