@@ -973,6 +973,7 @@ public class MainActivity extends Activity {
   if(!projectStorage(LEGACY_PROJECT).getString("project","").trim().isEmpty()||projectStorage(LEGACY_PROJECT).contains("routeSketch")||projectStorage(LEGACY_PROJECT).contains("segments")||projectStorage(LEGACY_PROJECT).contains("objects")||!projectStorage(LEGACY_PROJECT).getString("length","").trim().isEmpty())ids.add(LEGACY_PROJECT);
   if(ids.remove(activeProject))ids.add(0,activeProject);
   if(ids.isEmpty())content.addView(sheetText("Noch keine Projekte vorhanden.",14,false));
+  else overviewAction(content,"Projekte löschen","objects",()->showProjectDeletion(ids));
   for(String id:ids){
    String name=projectStorage(id).getString("project","").trim();
    overviewAction(content,name.isEmpty()?"Bestandsprojekt":name,"layers",()->{
@@ -992,6 +993,27 @@ public class MainActivity extends Activity {
   String[] labels=new String[ids.size()];
   for(int j=0;j<ids.size();j++){String id=ids.get(j);String name=projectStorage(id).getString("project","");labels[j]=(id.equals(activeProject)?"● ":"")+ (name.trim().isEmpty()?"Bestandsprojekt":name);}
   new android.app.AlertDialog.Builder(this).setTitle("Projekte").setItems(labels,(d,w)->{String id=ids.get(w);if(!id.equals(activeProject)){if(!projectChosen){if(projectRegistry().edit().putString("active",id).commit())restartForProject();else notice("Projektwechsel fehlgeschlagen.");}else confirmProjectSwitch(id);}else if(!projectChosen)enterProject();}).setNeutralButton("Neues Projekt",(d,w)->newProjectDialog()).setNegativeButton("Schließen",null).show();
+ }
+ void showProjectDeletion(java.util.List<String> ids){
+  String[] names=new String[ids.size()+1];for(int i=0;i<ids.size();i++)names[i]=projectStorage(ids.get(i)).getString("project","Bestandsprojekt");names[ids.size()]="Alle Projekte löschen";
+  new android.app.AlertDialog.Builder(this).setTitle("Projekte löschen").setItems(names,(d,w)->{
+   java.util.List<String> targets=w==ids.size()?new java.util.ArrayList<>(ids):java.util.Collections.singletonList(ids.get(w));
+   new android.app.AlertDialog.Builder(this).setTitle("Endgültig löschen?").setMessage(names[w]+" – Projektdaten und lokale Sicherungen werden gelöscht.").setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(a,b)->deleteProjects(targets)).show();
+  }).setNegativeButton("Abbrechen",null).show();
+ }
+ void deleteProjects(java.util.List<String> targets){
+  if(projectChosen){notice("Bitte zuerst zur Projektübersicht zurückkehren.");return;}
+  for(String id:targets)if(pendingBackups.contains(id)){notice("Sicherung läuft – bitte erneut versuchen.");return;}
+  java.util.Set<String> remaining=new java.util.HashSet<>(projectRegistry().getStringSet("ids",java.util.Collections.emptySet()));
+  for(String id:targets){
+   if(!projectStorage(id).edit().clear().commit()){notice("Löschen fehlgeschlagen.");return;}
+   getSharedPreferences("history_"+id,MODE_PRIVATE).edit().clear().commit();
+   java.io.File[] backups=backupDirectory(id).listFiles();if(backups!=null)for(java.io.File f:backups)if(f.isFile())f.delete();
+   backupDirectory(id).delete();remaining.remove(id);
+  }
+  SharedPreferences.Editor ed=projectRegistry().edit().putStringSet("ids",remaining);if(targets.contains(activeProject))ed.remove("active");
+  if(!ed.commit()){notice("Projektliste konnte nicht gespeichert werden.");return;}
+  projectChosen=false;recreate();
  }
  void newProjectDialog(){
   EditText name=new EditText(this);name.setSingleLine(true);name.setHint("Projektname");
