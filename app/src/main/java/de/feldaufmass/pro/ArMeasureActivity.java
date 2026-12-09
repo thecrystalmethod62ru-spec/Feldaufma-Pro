@@ -140,6 +140,10 @@ public final class ArMeasureActivity extends Activity {
             diameterFirst=null;rectangleSecond=null;restart=true;
         }
         if(constructionCaptureStep==2){constructionCaptureStep=1;restart=true;}
+        if(guidedTrenchStep>0){
+            // Previously captured helpers remain in the project; do not silently delete them.
+            guidedTrenchPoints.clear();guidedTrenchStep=0;restart=true;
+        }
         if(restart){
             capture=false;
             runOnUiThread(()->{
@@ -3590,6 +3594,9 @@ public final class ArMeasureActivity extends Activity {
             .setNegativeButton("Abbrechen",null).setPositiveButton("Start",(d,w)->surface.queueEvent(()->{
                 if(draftBlocked||controller.measurement().isInterrupted())return;
                 activeUtilityId=null;pendingFitting=null;coverTarget=null;stakeTarget=null;helperCapture=false;capture=false;
+                constructionCaptureStep=0;widthStep=0;widthFirst=null;
+                diameterTarget=null;diameterFirst=null;rectangleSecond=null;
+                selectedObjectKind=null;
                 guidedTrenchPoints.clear();guidedTrenchStep=0;
             })).show();
     }
