@@ -8,6 +8,8 @@ import org.opencv.core.*;
 final class LocalReferenceStore {
     private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAGIC_ROUTE=0x4C524633, MAX=20000;
     private final AtomicFile file;
+    private static final java.util.concurrent.atomic.AtomicLong REVISION=new java.util.concurrent.atomic.AtomicLong();
+    long revision(){return REVISION.get();}
     LocalReferenceStore(Context context){
         file=new AtomicFile(new File(context.getFilesDir(),"opencv_experiment_v1.bin"));
     }
@@ -42,7 +44,7 @@ final class LocalReferenceStore {
             }
             long checksum=crc.getValue();
             out.writeLong(checksum);
-            out.flush();file.finishWrite(stream);
+            out.flush();file.finishWrite(stream);REVISION.incrementAndGet();
         }catch(IOException|RuntimeException e){file.failWrite(stream);throw e;}
     }
     synchronized LocalReferenceLandmarks load() throws IOException {
@@ -100,5 +102,5 @@ final class LocalReferenceStore {
             return android.util.Base64.encodeToString(digest.digest(),android.util.Base64.NO_WRAP);
         }catch(java.security.NoSuchAlgorithmException e){throw new IOException(e);}
     }
-    synchronized void clear(){file.delete();}
+    synchronized void clear(){file.delete();REVISION.incrementAndGet();}
 }
