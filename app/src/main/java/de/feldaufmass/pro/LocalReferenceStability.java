@@ -10,8 +10,11 @@ final class LocalReferenceStability {
     private double maxDeviation;
     double deviationCm(){return 100*Math.sqrt(maxDeviation);}
     private int count, required;
-    private long timestamp=-1;
-    private void clearSequence(){maxDeviation=0;sequence.clear();count=0;required=0;}
+    // Generous relative to the 5 s thermal-throttle interval; field tune if needed.
+    private static final long MAX_GAP_NS=20_000_000_000L;
+    private static final long MAX_SEQUENCE_NS=45_000_000_000L;
+    private long timestamp=-1,sequenceStart=-1;
+    private void clearSequence(){maxDeviation=0;sequence.clear();count=0;required=0;sequenceStart=-1;}
     void reset(){clearSequence();timestamp=-1;}
     int count(){return count;}
     // Compute relative displacement directly in double precision rather
@@ -25,7 +28,9 @@ final class LocalReferenceStability {
         };
     }
     Pose accept(long frameTimestamp, Pose candidate, int inliers, int matches, List<float[]> points){
-        if(frameTimestamp<=timestamp)return null;
+        if(frameTimestamp<0||frameTimestamp<=timestamp)return null;
+        if(!sequence.isEmpty()&&(frameTimestamp-timestamp>MAX_GAP_NS
+                ||frameTimestamp-sequenceStart>MAX_SEQUENCE_NS))clearSequence();
         timestamp=frameTimestamp;
         int need=LocalReferenceRouteMath.requiredFrames(inliers,matches);
         // A failed observation invalidates the sequence, but must not reopen
@@ -70,6 +75,7 @@ final class LocalReferenceStability {
         }
         if(!consistent)clearSequence();
         else maxDeviation=deviation;
+        if(sequence.isEmpty())sequenceStart=frameTimestamp;
         sequence.add(candidate);
         count=sequence.size();required=Math.max(required,need);
         return count>=required?candidate:null;

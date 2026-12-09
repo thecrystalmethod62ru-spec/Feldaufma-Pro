@@ -96,4 +96,27 @@ public class LocalReferenceStabilityTest {
         assertNotNull(gate.accept(3,pose(0),20,30,ROUTE));
         assertEquals(0,gate.deviationCm(),0);
     }
+
+    @Test public void delayedFramesCannotCompleteOldConfirmation(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        long s=1_000_000_000L;
+        assertNull(gate.accept(s,pose(0),20,30,ROUTE));
+        assertNull(gate.accept(2*s,pose(0),20,30,ROUTE));
+        assertNull(gate.accept(23*s,pose(0),20,30,ROUTE));
+        assertEquals(1,gate.count());
+        assertNull(gate.accept(22*s,pose(0),20,30,ROUTE));
+        assertEquals(1,gate.count());
+        assertNull(gate.accept(24*s,pose(0),20,30,ROUTE));
+        assertNotNull(gate.accept(25*s,pose(0),20,30,ROUTE));
+    }
+    @Test public void slowWeakSequenceExpiresEvenWithoutAnExcessiveSingleGap(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        long s=1_000_000_000L;
+        assertNull(gate.accept(s,pose(0),15,35,ROUTE));
+        assertNull(gate.accept(17*s,pose(0),15,35,ROUTE));
+        assertNull(gate.accept(33*s,pose(0),15,35,ROUTE));
+        assertEquals(3,gate.count());
+        assertNull(gate.accept(49*s,pose(0),15,35,ROUTE));
+        assertEquals(1,gate.count());
+    }
 }
