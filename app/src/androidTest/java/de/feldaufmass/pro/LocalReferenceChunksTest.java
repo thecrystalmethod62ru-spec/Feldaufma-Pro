@@ -86,6 +86,45 @@ public class LocalReferenceChunksTest {
         try{chunks.prune(manifest,previous);fail("Expected damaged manifest");}
         catch(IOException expected){assertEquals(2,blocks.list().length);}
     }
+    @Test public void sameLengthManifestDamageBlocksAllReadsAndGarbageCollection() throws Exception {
+        AtomicFile previous=new AtomicFile(new File(root,"previous.bin"));
+        save(previous,"previous");save(manifest,"active");
+        try(LocalReferenceChunks.Writer writer=chunks.writer()){
+            writer.write(bytes("aborted"));writer.flush();
+        }
+        try(RandomAccessFile out=new RandomAccessFile(manifest.getBaseFile(),"rw")){
+            out.seek(16);int original=out.read();out.seek(16);out.write(original^1);
+        }
+        try{read(manifest);fail("Corrupt manifest accepted");}catch(IOException expected){}
+        try{chunks.openRandom(manifest);fail("Corrupt random-access index accepted");}catch(IOException expected){}
+        try{chunks.prune(manifest,previous);fail("Unsafe pruning");}catch(IOException expected){}
+        assertEquals(3,blocks.list().length);
+        assertArrayEquals(bytes("previous"),read(previous));
+    }
+    @Test public void legacyChunkManifestReadableButNotUsedForPruning() throws Exception {
+        byte[] payload=bytes("legacy-chunk");
+        save(manifest,"legacy-chunk");
+        try(RandomAccessFile raw=new RandomAccessFile(manifest.getBaseFile(),"rw")){
+            raw.seek(0);raw.writeInt(0x4c524d31);raw.setLength(raw.length()-32);
+        }
+        assertArrayEquals(payload,read(manifest));
+        assertArrayEquals(payload,chunks.openRandom(manifest).read(0,payload.length));
+        AtomicFile previous=new AtomicFile(new File(root,"previous.bin"));
+        save(previous,"previous");
+        try{chunks.prune(manifest,previous);fail("Unchecked old manifest used for pruning");}catch(IOException expected){}
+        assertEquals(2,blocks.list().length);
+    }
+    @Test public void interruptedManifestReplacementRetainsLastPublishedGeneration() throws Exception {
+        save(manifest,"stable");
+        FileOutputStream unfinished=manifest.startWrite();
+        unfinished.write(bytes("incomplete"));unfinished.getFD().sync();
+        // Simulate process death before finishWrite; do not call failWrite.
+        unfinished.close();
+        assertArrayEquals(bytes("stable"),read(manifest));
+        save(manifest,"replacement");
+        assertArrayEquals(bytes("replacement"),read(manifest));
+    }
+
     @Test public void abortedGenerationLeavesPublishedMapUntouched() throws Exception {
         save(manifest,"stable");
         try(LocalReferenceChunks.Writer writer=chunks.writer()){
