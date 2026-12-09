@@ -98,6 +98,35 @@ final class LocalReferenceRecovery implements AutoCloseable {
             return new ReferenceStats(map.points.size(),referenceQuality(map));
         }
     }
+    // Capture cadence must reflect the current location, not the total number
+    // of landmarks accumulated kilometres away.
+    ReferenceStats savedReferenceStats(com.google.ar.core.Pose position) throws Exception {
+        if(!store.exists())return new ReferenceStats(0,"unzureichend");
+        try(LocalReferenceLandmarks map=store.load()){
+            double[] center={position.tx(),position.ty(),position.tz()};
+            java.util.List<Integer> indices=nearbyIndices(map.points,center,4.0);
+            java.util.Set<String> distinct=new java.util.HashSet<>(),coverage=new java.util.HashSet<>();
+            for(int i:indices){
+                if(map.support(i)<2||map.anchorLevel(i)==LocalReferenceSelection.UNKNOWN_LEVEL)continue;
+                Point3 p=map.points.get(i);
+                distinct.add(LocalReferenceSelection.cell(p,0.025));
+                coverage.add(LocalReferenceSelection.cell(p,0.25));
+            }
+            java.util.Set<String> positions=new java.util.HashSet<>(),directions=new java.util.HashSet<>();
+            for(float[] p:map.viewpoints){
+                if(p==null||p.length!=7)continue;
+                double dx=p[0]-center[0],dy=p[1]-center[1],dz=p[2]-center[2];
+                if(dx*dx+dy*dy+dz*dz>16)continue;
+                positions.add(LocalReferenceSelection.cell(new Point3(p[0],p[1],p[2]),0.25));
+                double x=p[3],y=p[4],z=p[5],w=p[6];
+                directions.add(LocalReferenceSelection.cell(new Point3(-2*(x*z+w*y),-2*(y*z-w*x),-(1-2*(x*x+y*y))),0.35));
+            }
+            String quality="unzureichend";
+            if(distinct.size()>=36&&coverage.size()>=8&&positions.size()>=2)quality="ausreichend";
+            if(distinct.size()>=72&&coverage.size()>=12&&positions.size()>=3&&directions.size()>=3)quality="gut";
+            return new ReferenceStats(map.points.size(),quality);
+        }
+    }
     int savedLandmarks() throws Exception {
         if(!store.exists())return 0;
         try(LocalReferenceLandmarks map=store.load()){return map.points.size();}
