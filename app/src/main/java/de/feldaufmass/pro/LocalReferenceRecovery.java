@@ -116,6 +116,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 try{pending.descriptors.push_back(row);}finally{row.release();}
                 pending.points.add(p);
             }
+            float[] t=pose.getTranslation(),q=pose.getRotationQuaternion();
+            pending.viewpoints.add(new float[]{t[0],t[1],t[2],q[0],q[1],q[2],q[3]});
             lastPose=pose;views++;return true;
         }
     }
@@ -151,7 +153,18 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 try{old.descriptors.push_back(row);}finally{row.release();}
                 old.points.add(p);indexLandmark(index,p);added++;
             }
-            if(added>0)store.save(old);
+            boolean viewpointsChanged=false;
+            for(float[] candidate:pending.viewpoints){
+                if(old.viewpoints.size()>=20000)break;
+                boolean duplicate=false;
+                for(float[] prior:old.viewpoints){
+                    double x=candidate[0]-prior[0],y=candidate[1]-prior[1],z=candidate[2]-prior[2];
+                    double dot=Math.abs(candidate[3]*prior[3]+candidate[4]*prior[4]+candidate[5]*prior[5]+candidate[6]*prior[6]);
+                    if(x*x+y*y+z*z<0.0144&&2*Math.acos(Math.min(1,dot))<Math.toRadians(12)){duplicate=true;break;}
+                }
+                if(!duplicate){old.viewpoints.add(candidate.clone());viewpointsChanged=true;}
+            }
+            if(added>0||viewpointsChanged)store.save(old);
             clearRecoveryMap();
             cancelCapture();
             return added;
