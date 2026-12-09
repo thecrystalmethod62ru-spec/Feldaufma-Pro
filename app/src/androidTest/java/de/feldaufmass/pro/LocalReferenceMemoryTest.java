@@ -66,6 +66,30 @@ public class LocalReferenceMemoryTest {
                 try{store.append(delta);fail("Stale generation accepted");}
                 catch(java.io.IOException expected){}
             }
+            assertTrue(store.hasCurrentSpatialIndex());
+            long committed=store.revision();
+            // The new row and updated metadata must be visible immediately.
+            try(LocalReferenceStore.SpatialSnapshot actual=store.loadNear(new double[]{796,0,1},2,20)){
+                assertEquals(201,actual.total);
+                assertEquals(2,actual.map.points.size());
+                assertEquals(796,actual.map.points.get(0).x,0);
+                assertEquals(797,actual.map.points.get(1).x,0);
+                assertEquals(2,actual.map.support(0));
+                assertEquals(198,actual.map.anchorLevel(0));
+                assertEquals(0.02,actual.map.chainRisk(0).metres,0);
+                assertEquals(200,actual.map.anchorLevel(1));
+                assertEquals(0.03,actual.map.chainRisk(1).metres,0);
+                assertArrayEquals(route.get(1),actual.route.get(1),0);
+            }
+            // Invalid metadata update fails before publishing the replacement.
+            try(LocalReferenceLandmarks empty=new LocalReferenceLandmarks()){
+                LocalReferenceStore.Extension invalid=new LocalReferenceStore.Extension(committed,201,empty);
+                invalid.levels.put(199,0);
+                try{store.append(invalid);fail("Invalid level committed");}
+                catch(java.io.IOException expected){}
+            }
+            assertEquals(committed,store.revision());
+            assertTrue(store.hasCurrentSpatialIndex());
             try(LocalReferenceLandmarks saved=store.load()){
                 assertEquals(201,saved.points.size());
                 assertEquals(0,saved.points.get(0).x,0);
