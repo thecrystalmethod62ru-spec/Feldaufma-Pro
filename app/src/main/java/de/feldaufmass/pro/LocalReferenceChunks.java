@@ -11,14 +11,25 @@ import java.util.List;
 /** Immutable content-addressed blocks. Only the small generation manifest is
  * replaced atomically. Legacy single-file maps remain readable. */
 final class LocalReferenceChunks {
-    private static final int MAGIC=0x4c524d31;
+    private static final int MAGIC_V1=0x4c524d31, MAGIC=0x4c524d32;
     static final int BLOCK_BYTES=64*1024;
     private final File directory;
     LocalReferenceChunks(File directory){this.directory=directory;}
 
     static byte[] digest(byte[] bytes){
-        try{return MessageDigest.getInstance("SHA-256").digest(bytes);}
+        return sha256().digest(bytes);
+    }
+    private static MessageDigest sha256(){
+        try{return MessageDigest.getInstance("SHA-256");}
         catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+    }
+    private static byte[] header(int magic,long length,int count){
+        return java.nio.ByteBuffer.allocate(16).putInt(magic).putLong(length).putInt(count).array();
+    }
+    private static byte[] encodedEntry(Entry entry){
+        return java.nio.ByteBuffer.allocate(36).put(entry.hash).putInt(entry.length).array();
+    }
+    private static boolean chunked(int magic){return magic==MAGIC||magic==MAGIC_V1;
     }
     static String key(byte[] hash){
         char[] result=new char[hash.length*2];
@@ -51,7 +62,7 @@ final class LocalReferenceChunks {
             catch(IOException damaged){/* Recreate the immutable block from verified bytes. */}
         }
         FileOutputStream out=target.startWrite();
-        try{out.write(bytes);target.finishWrite(out);}
+        try{out.write(bytes);out.getFD().sync();target.finishWrite(out);}
         catch(IOException|RuntimeException e){target.failWrite(out);throw e;}
         return entry;
     }
@@ -85,9 +96,12 @@ final class LocalReferenceChunks {
             FileOutputStream raw=manifest.startWrite();
             try{
                 DataOutputStream out=new DataOutputStream(new BufferedOutputStream(raw));
-                out.writeInt(MAGIC);out.writeLong(length);out.writeInt(entries.size());
-                for(Entry entry:entries){out.write(entry.hash);out.writeInt(entry.length);}
-                out.flush();manifest.finishWrite(raw);committed=true;
+                MessageDigest checksum=sha256();
+                byte[] head=header(MAGIC,length,entries.size());
+                out.write(head);checksum.update(head);
+                for(Entry entry:entries){byte[] encoded=encodedEntry(entry);out.write(encoded);checksum.update(encoded);}
+                out.write(checksum.digest());
+                out.flush();raw.getFD().sync();manifest.finishWrite(raw);committed=true;
             }catch(IOException|RuntimeException e){manifest.failWrite(raw);throw e;}
         }
         // Never publish an incomplete generation when a caller aborts.
@@ -101,25 +115,47 @@ final class LocalReferenceChunks {
         @Override public int read(byte[] b,int off,int len) throws IOException{return source.read(b,off,len);}
         @Override public void close() throws IOException{source.close();}
     }
-    // Do not remove anything if either retained manifest cannot be parsed.
-    // The caller holds the store transaction lock for the entire sweep.
+    private static final class Manifest {
+        final long length;
+        final List<Entry> entries;
+        Manifest(long length,List<Entry> entries){this.length=length;this.entries=entries;}
+    }
+    private static Manifest parse(DataInputStream in,long bytes,int magic) throws IOException {
+        long length=in.readLong();int count=in.readInt();
+        long footer=magic==MAGIC?32:0;
+        if(length<1||count<1||bytes!=16L+36L*count+footer)
+            throw new IOException("Invalid reference manifest");
+        MessageDigest checksum=sha256();
+        checksum.update(header(magic,length,count));
+        List<Entry> entries=new ArrayList<>();long sum=0;
+        for(int i=0;i<count;i++){
+            byte[] hash=new byte[32];in.readFully(hash);
+            int size=in.readInt();
+            if(size<1||size>BLOCK_BYTES||sum>length-size)throw new IOException("Invalid reference block length");
+            Entry entry=new Entry(hash,size);
+            entries.add(entry);sum+=size;checksum.update(encodedEntry(entry));
+        }
+        if(magic==MAGIC){
+            byte[] expected=new byte[32];in.readFully(expected);
+            if(!MessageDigest.isEqual(expected,checksum.digest()))throw new IOException("Referenzmanifest beschädigt");
+        }
+        if(sum!=length||in.read()!=-1)throw new IOException("Incomplete reference manifest");
+        return new Manifest(length,entries);
+    }
+    // Never collect blocks using an unchecked manifest. Old manifests remain
+    // readable but sweeping is deferred until both generations use checksums.
     private void retain(AtomicFile manifest,java.util.Set<String> live) throws IOException {
         File base=manifest.getBaseFile();
         if(!base.exists()&&!new File(base.getPath()+".bak").exists())return;
-        try(FileInputStream raw=manifest.openRead();
-            DataInputStream in=new DataInputStream(raw)){
-            long bytes=raw.getChannel().size();
-            if(in.readInt()!=MAGIC)return; // legacy inline map has no external blocks
-            long length=in.readLong();int count=in.readInt();
-            if(length<1||count<1||bytes!=16L+36L*count)throw new IOException("Invalid reference manifest");
-            long sum=0;
-            for(int i=0;i<count;i++){
-                byte[] hash=new byte[32];in.readFully(hash);
-                int size=in.readInt();
-                if(size<1||size>BLOCK_BYTES||sum>length-size)throw new IOException("Invalid reference block length");
-                live.add(key(hash)+".block");sum+=size;
+        try(FileInputStream raw=manifest.openRead();DataInputStream in=new DataInputStream(raw)){
+            int magic=in.readInt();
+            if(magic==MAGIC_V1)throw new IOException("Legacy manifest: cleanup deferred");
+            if(magic!=MAGIC){
+                if(magic>=0x4C524631&&magic<=0x4C52463A)return;
+                throw new IOException("Unknown reference manifest");
             }
-            if(sum!=length||in.read()!=-1)throw new IOException("Incomplete reference manifest");
+            Manifest parsed=parse(in,raw.getChannel().size(),magic);
+            for(Entry entry:parsed.entries)live.add(key(entry.hash)+".block");
         }
     }
     void prune(AtomicFile active,AtomicFile previous) throws IOException {
@@ -171,18 +207,10 @@ final class LocalReferenceChunks {
     RandomReader openRandom(AtomicFile manifest) throws IOException {
         try(FileInputStream raw=manifest.openRead();DataInputStream in=new DataInputStream(raw)){
             long bytes=raw.getChannel().size();
-            if(in.readInt()!=MAGIC)return null;
-            long length=in.readLong();int count=in.readInt();
-            if(length<1||count<1||bytes!=16L+36L*count)throw new IOException("Invalid reference manifest");
-            List<Entry> entries=new ArrayList<>();long sum=0;
-            for(int i=0;i<count;i++){
-                byte[] hash=new byte[32];in.readFully(hash);
-                int n=in.readInt();
-                if(n<1||n>BLOCK_BYTES||sum>length-n)throw new IOException("Invalid reference block length");
-                entries.add(new Entry(hash,n));sum+=n;
-            }
-            if(sum!=length||in.read()!=-1)throw new IOException("Incomplete reference manifest");
-            return new RandomReader(length,entries);
+            int magic=in.readInt();
+            if(!chunked(magic))return null;
+            Manifest parsed=parse(in,bytes,magic);
+            return new RandomReader(parsed.length,parsed.entries);
         }
     }
 
@@ -193,21 +221,13 @@ final class LocalReferenceChunks {
             long bytes=raw.getChannel().size();
             DataInputStream in=new DataInputStream(raw);
             int magic=in.readInt();
-            if(magic!=MAGIC){
+            if(!chunked(magic)){
                 raw.getChannel().position(0);
                 transfer=true;return new SnapshotInput(bytes,raw);
             }
-            long length=in.readLong();int count=in.readInt();
-            if(length<1||count<1||bytes!=16L+36L*count)throw new IOException("Invalid reference manifest");
-            List<Entry> entries=new ArrayList<>();
-            long sum=0;
-            for(int i=0;i<count;i++){
-                byte[] hash=new byte[32];in.readFully(hash);
-                int size=in.readInt();
-                if(size<1||size>BLOCK_BYTES||sum>length-size)throw new IOException("Invalid reference block length");
-                entries.add(new Entry(hash,size));sum+=size;
-            }
-            if(sum!=length||in.read()!=-1)throw new IOException("Incomplete reference manifest");
+            Manifest parsed=parse(in,bytes,magic);
+            long length=parsed.length;
+            List<Entry> entries=parsed.entries;
             return new SnapshotInput(length,new InputStream(){
                 int next;ByteArrayInputStream current;
                 private boolean ready() throws IOException {
