@@ -4034,6 +4034,13 @@ public final class ArMeasureActivity extends Activity {
             }catch(Exception|LinkageError e){cloudStatus="OpenCV · "+e.getMessage();}
         });
     }
+    // Capture coverage heuristic, not a claim about survey accuracy.
+    private static String visualCoverage(int views,int landmarks){
+        if(views>=16&&landmarks>=1200)return "Sehr gut";
+        if(views>=8&&landmarks>=300)return "Gut";
+        if(views>=3&&landmarks>=36)return "Ausreichend";
+        return "Unzureichend";
+    }
     private void updateVisualCapture(Frame frame,long now){
         if(!visualCapture||visualRecovery==null)return;
         if(draftBlocked||controller.measurement().isInterrupted()){
@@ -4058,7 +4065,7 @@ public final class ArMeasureActivity extends Activity {
                 if(!hasVisualReference())visualRecovery.finishCapture();else visualRecovery.cancelCapture();
                 visualCapture=false;automaticVisualCapture=false;cloudStatus="OpenCV · Referenz automatisch gespeichert";return;
             }
-            cloudStatus="OpenCV · "+visualRecovery.views()+" Blickwinkel · "+visualRecovery.landmarks()+" Merkmale · "+visualRecovery.captureDiagnostic();
+            cloudStatus="OpenCV · Aufnahme: "+visualCoverage(visualRecovery.views(),visualRecovery.landmarks())+" · "+visualRecovery.views()+" Blickwinkel · "+visualRecovery.landmarks()+" Merkmale · "+visualRecovery.captureDiagnostic();
         }catch(com.google.ar.core.exceptions.NotYetAvailableException ignored){}
         catch(Exception e){cloudStatus="OpenCV · Aufnahme nicht verfügbar";}
     }
