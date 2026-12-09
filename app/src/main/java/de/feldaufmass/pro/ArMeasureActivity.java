@@ -1257,10 +1257,22 @@ public final class ArMeasureActivity extends Activity {
                 visualRecovery=new LocalReferenceRecovery(this,"production:"+sessionProject);
             }
             LocalReferenceRecovery.Estimate e=visualRecovery.recover(frame);
+            // Check pose drift at every kind of saved geometry, not only the trench centerline.
+            java.util.ArrayList<ArMeasure.Point> geometry=new java.util.ArrayList<>(savedForRegistration.points());
+            geometry.addAll(savedForRegistration.objects());
+            geometry.addAll(savedForRegistration.helpers());
+            geometry.addAll(savedForRegistration.areaCorners);
+            for(ArMeasure.UtilityLine line:savedForRegistration.utilities())geometry.addAll(line.vertices);
             java.util.ArrayList<float[]> points=new java.util.ArrayList<>();
-            for(ArMeasure.Point p:savedForRegistration.points())points.add(new float[]{(float)p.x,(float)p.y,(float)p.z});
-            for(ArMeasure.Point p:savedForRegistration.objects())points.add(new float[]{(float)p.x,(float)p.y,(float)p.z});
-            for(ArMeasure.Point p:savedForRegistration.helpers())points.add(new float[]{(float)p.x,(float)p.y,(float)p.z});
+            ArRegistration correction=controller.routeCorrection();
+            for(ArMeasure.Point p:geometry){
+                points.add(new float[]{(float)p.x,(float)p.y,(float)p.z});
+                if(correction!=null){
+                    ArMeasure.Point shifted=correction.map(p);
+                    points.add(new float[]{(float)shifted.x,(float)shifted.y,(float)shifted.z});
+                }
+            }
+            for(ArMeasure.Point p:savedForRegistration.references())points.add(new float[]{(float)p.x,(float)p.y,(float)p.z});
             if(points.isEmpty())points.add(new float[3]);
             Pose candidate=e==null?null:LocalReferenceRecovery.projectToWorld(frame.getCamera().getPose(),e);
             Pose verified=visualStability.accept(frame.getTimestamp(),candidate,e==null?0:e.inliers,e==null?0:e.matches,points);
