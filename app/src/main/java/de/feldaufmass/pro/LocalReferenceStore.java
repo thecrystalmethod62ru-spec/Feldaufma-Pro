@@ -130,7 +130,7 @@ final class LocalReferenceStore {
             if(!present(previous))throw damaged;
             staged.clear();
             result=read(previous,staged);
-            try{copy(previous,file);}catch(IOException e){result.close();throw e;}
+            try{copy(previous,file);REVISION.incrementAndGet();}catch(IOException e){result.close();throw e;}
         }
         if(route!=null)route.addAll(staged);
         return result;
