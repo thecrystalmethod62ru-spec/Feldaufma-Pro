@@ -696,6 +696,7 @@ public final class ArMeasureActivity extends Activity {
                 }else showSavedRouteRecovery();
             }else toggleVisualCapture();
         },true);
+        visualActionButton.setVisibility(View.GONE);
         root.addView(visualActionButton,new LinearLayout.LayoutParams(-1,dpAr(40)));
         refreshVisualAction();
 
@@ -3993,13 +3994,16 @@ public final class ArMeasureActivity extends Activity {
     private volatile boolean visualCapture;
     private void refreshVisualAction(){
         runOnUiThread(()->{if(visualActionButton!=null&&!isFinishing()){
-            String label=draftBlocked?"AR wiederherstellen":visualCapture?"Referenz speichern":"AR sichern";
+            boolean retry=draftBlocked&&(visualSearchStopped||!hasVisualReference());
+            boolean manual=visualCapture&&!automaticVisualCapture;
+            visualActionButton.setVisibility(retry||manual?View.VISIBLE:View.GONE);
+            String label=draftBlocked?"AR wiederherstellen":"Referenz speichern";
             if(!label.contentEquals(visualActionButton.getText()))visualActionButton.setText(label);
         }});
     }
     private long nextVisualCapture;
-    private boolean automaticVisualCapture;
-    private boolean supplementalVisualCapture;
+    private volatile boolean automaticVisualCapture;
+    private volatile boolean supplementalVisualCapture;
     private long automaticVisualStart;
     private void maybeStartVisualCapture(long now){
         if(visualCapture||draftBlocked||registrationPending||markerRegistration||sessionProject==null||controller.measurement().isInterrupted()||!controller.measurement().hasObservations()||now<nextVisualCapture)return;
@@ -4021,7 +4025,7 @@ public final class ArMeasureActivity extends Activity {
                     visualRecovery=new LocalReferenceRecovery(this,sessionProject);
                 }
                 if(visualCapture){
-                    if(supplementalVisualCapture){visualRecovery.cancelCapture();supplementalVisualCapture=false;}else visualRecovery.finishCapture();visualCapture=false;automaticVisualCapture=false;
+                    if(supplementalVisualCapture){cloudStatus="OpenCV · Automatische Ergänzung läuft";return;}else visualRecovery.finishCapture();visualCapture=false;automaticVisualCapture=false;
                     cloudStatus="OpenCV · Referenz gespeichert";
                 }else{
                     visualRecovery.cancelCapture();supplementalVisualCapture=false;automaticVisualCapture=false;visualCapture=true;nextVisualCapture=0;
@@ -4061,7 +4065,7 @@ public final class ArMeasureActivity extends Activity {
     private LocalReferenceRecovery visualRecovery;
     private final LocalReferenceStability visualStability=new LocalReferenceStability();
     private long nextVisualAttempt,visualSearchStarted;
-    private boolean visualSearchStopped;
+    private volatile boolean visualSearchStopped;
     private boolean hasVisualReference(){return sessionProject!=null&&new LocalReferenceStore(this,sessionProject).exists();}
     private int visualGeneration=-1;
     private void tryVisualRestore(Frame frame,long now){
