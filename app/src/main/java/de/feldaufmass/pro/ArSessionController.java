@@ -11,6 +11,8 @@ import com.google.ar.core.exceptions.*;
 final class ArSessionController implements AutoCloseable {
     private Session session;
     private boolean resumed;
+    private final ArCameraDiagnostics cameraDiagnostics=new ArCameraDiagnostics();
+    String cameraDiagnostic(){return cameraDiagnostics.report();}
     private long recoveredSince;
     private boolean recovering;
     private Pose recoveryBaseline;
@@ -70,6 +72,7 @@ final class ArSessionController implements AutoCloseable {
                     eisSupported=false;
                 }
             }
+            cameraDiagnostics.inspect(activity,candidate);
             session = candidate;
         } catch (RuntimeException e) {
             candidate.close();
@@ -94,6 +97,7 @@ final class ArSessionController implements AutoCloseable {
         session.setCameraTextureName(texture);
         session.setDisplayGeometry(rotation,width,height);
         Frame frame = session.update();
+        cameraDiagnostics.observe(frame);
         // Samples taken at a different viewport or rotation are not comparable.
         if(eisWidth!=width||eisHeight!=height||lastAimRotation!=rotation){
             aimSamples.clear();
