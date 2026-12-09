@@ -1277,7 +1277,7 @@ public final class ArMeasureActivity extends Activity {
             ()->beginRegistration(),()->showReferenceList(),()->helperCapture=true,()->{showHelpers=!showHelpers;markerOverlay.invalidate();},
             ()->new android.app.AlertDialog.Builder(this).setTitle("Hilfspunkte löschen?").setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(d,w)->{if(active&&!draftBlocked)surface.queueEvent(()->controller.measurement().clearHelpers());}).show(),()->beginRegistration(true),()->confirmCloudHosting());
     }
-    private long pausedAnchorSince;
+    private final ArPausedAnchorRecovery pausedAnchorRecovery=new ArPausedAnchorRecovery();
     private boolean cloudRestoreAttempted;
     private static final long CLOUD_RESTORE_BUDGET_MS=90000L;
     private long cloudResolveDeadline;
@@ -4675,6 +4675,7 @@ public final class ArMeasureActivity extends Activity {
             // the serial worker; no full map write is performed in onPause.
             if(visualCaptureWorker!=null)visualCaptureWorker.pause(!draftBlocked);
             visualStability.reset();
+            pausedAnchorRecovery.reset();
             visualSurfaceFallback=false;visualCaptureTracking=false;visualCaptureGeneration=-1;visualRenderFps=30;visualPowerNext=0;
             visualReportUntil=0;visualNextAttempt=0;visualCaptureNext=0;visualSlowCaptureUntil=0;visualSamplePosition=null;visualQualityCell=null;visualGeneration=-1;visualSavedLandmarks=-1;visualSavedQuality="unzureichend";visualChainWarning="";
 
@@ -4896,16 +4897,24 @@ public final class ArMeasureActivity extends Activity {
                 ArMeasure interrupted=controller.measurement();
                 long recoveryNow=android.os.SystemClock.elapsedRealtime();
                 refreshVisualPower(recoveryNow);
-                if(!draftBlocked&&interrupted.hasSpatialObservations()&&!interrupted.isInterrupted()
-                        &&frame.getCamera().getTrackingState()==TrackingState.TRACKING&&controller.workspaceTrackingPaused()){
-                    if(pausedAnchorSince==0)pausedAnchorSince=recoveryNow;
-                    // A temporarily paused anchor is not a terminal tracking loss.
-                    // Keep the live session and let ARCore recover; STOPPED is handled
-                    // by ArSessionController. Manual registration remains available.
-                    if(recoveryNow-pausedAnchorSince>=5000L){
-                        saveDraftIfChanged(interrupted);
+                boolean pausedFallbackEligible=!cloudProbePending&&!cloudEnabled()&&!draftBlocked
+                        &&!pointDecisionPending&&alignmentOrigin==null
+                        &&interrupted.hasSpatialObservations()&&!interrupted.isInterrupted()
+                        &&frame.getCamera().getTrackingState()==TrackingState.TRACKING
+                        &&controller.workspaceAnchorPaused();
+                if(pausedAnchorRecovery.observe(recoveryNow,pausedFallbackEligible)){
+                    // Prefer recovery within the same ARCore session during the
+                    // grace period. After it, use the existing verified OpenCV
+                    // recovery path, but only with a durable draft and a map.
+                    saveDraftIfChanged(interrupted);
+                    if(!draftSaveFailed&&!visualInitFailed
+                            &&new LocalReferenceStore(ArMeasureActivity.this,"production:"+sessionProject).exists()){
+                        if(visualCaptureWorker!=null)visualCaptureWorker.invalidateCapture();
+                        cloudStatus="OpenCV · Referenzanker pausiert – automatische Positionssuche";
+                        capture=undo=accept=helperCapture=referenceCapture=false;
+                        interrupted.trackingLost();
                     }
-                }else pausedAnchorSince=0;
+                }
                 if(!draftBlocked&&interrupted.isInterrupted()&&interrupted.hasSpatialObservations()){
                     saveDraftIfChanged(interrupted);
                     if(!draftSaveFailed){
@@ -4928,11 +4937,14 @@ public final class ArMeasureActivity extends Activity {
                     if(cloudRestoreStarted>0&&recoveryNow-cloudRestoreStarted>=CLOUD_RESTORE_BUDGET_MS)stopCloudRestore();
                 }
                 boolean captureTracking=!cloudProbePending&&!cloudEnabled()&&!draftBlocked
-                        &&frame.getCamera().getTrackingState()==TrackingState.TRACKING;
+                        &&frame.getCamera().getTrackingState()==TrackingState.TRACKING
+                        &&controller.spatialReady();
                 if((visualCaptureTracking&&!captureTracking)||visualCaptureGeneration!=registrationGeneration){
                     if(visualCaptureWorker!=null)visualCaptureWorker.invalidateCapture();
                     clearVisualCaptureHint();
                     visualSurfaceFallback=false;
+                    visualSamplePosition=null;visualSlowCaptureUntil=0;
+                    if(!captureTracking&&!draftBlocked&&!cloudEnabled())cloudStatus="OpenCV · Erfassung pausiert – Referenzposition fehlt";
                 }
                 visualCaptureTracking=captureTracking;visualCaptureGeneration=registrationGeneration;
                 if(cloudProbePending||cloudEnabled()||!draftBlocked||frame.getCamera().getTrackingState()!=TrackingState.TRACKING)

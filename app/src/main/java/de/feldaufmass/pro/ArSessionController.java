@@ -189,6 +189,7 @@ final class ArSessionController implements AutoCloseable {
         if(Double.isFinite(best))nearestAnchorDistance=Math.sqrt(best);
     }
     boolean workspaceTrackingPaused(){return anchorDisagreement||(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()!=TrackingState.TRACKING);}
+    boolean workspaceAnchorPaused(){return workspaceAnchor!=null&&workspaceAnchor.getTrackingState()==TrackingState.PAUSED;}
     boolean anchorDisagreement(){return anchorDisagreement;}
     private void updateAnchorConsistency(){
         anchorDisagreement=false;
@@ -916,19 +917,27 @@ final class ArSessionController implements AutoCloseable {
         Anchor anchor=session.createAnchor(projectToWorld);
         try{
             Pose original=projectToWorld.inverse().compose(anchor.getPose());
-            if(!applyResolvedWorkspace(saved,anchor,original))return false;
+            if(!applyResolvedWorkspace(saved,anchor,original,true))return false;
             anchor=null;
             return true;
         }finally{if(anchor!=null)anchor.detach();}
     }
     boolean applyResolvedWorkspace(ArMeasure saved, Anchor anchor, Pose originalPose) throws org.json.JSONException {
+        return applyResolvedWorkspace(saved,anchor,originalPose,false);
+    }
+    private boolean applyResolvedWorkspace(ArMeasure saved,Anchor anchor,Pose originalPose,boolean preserveLiveHistory) throws org.json.JSONException {
         if(!resumed||saved==null||!saved.hasSpatialObservations()||anchor==null||originalPose==null||anchor.getTrackingState()!=TrackingState.TRACKING)return false;
         if(measure.hasSpatialObservations()&&!measure.isInterrupted())return false;
-        measure.restoreDraft(saved.draft());
+        // A verified transform changes only the workspace frame. If the
+        // live project geometry is identical, do not reload it or erase undo.
+        boolean sameLive=preserveLiveHistory&&measure.isInterrupted()&&measure.hasSpatialObservations()
+                &&ArDraftStore.sameJson(measure.draft(),saved.draft());
+        if(!sameLive)measure.restoreDraft(saved.draft());
         clearWorkspaceAnchor();
         workspaceAnchor=anchor;initialAnchorPose=originalPose;
         lastWorkspaceCorrection=anchor.getPose().compose(originalPose.inverse());
-        measure.registrationConfirmed();
+        if(sameLive)measure.registrationReconfirmed();
+        else measure.registrationConfirmed();
         recovering=true;recoveredSince=0;recoveryBaseline=null;
         return true;
     }

@@ -419,6 +419,8 @@ final class ArMeasure {
     boolean isInterrupted() { return interrupted; }
     /** Only the session controller may call this after validated registration. */
     void registrationConfirmed(){interrupted=false;past.clear();future.clear();}
+    /** Validated workspace replacement with unchanged live project geometry. */
+    void registrationReconfirmed(){interrupted=false;}
     void reset() { areaCorners.clear();areaClosed=false;referenceMarkers.clear();segmentProfiles.clear();segmentSurfaces.clear();segmentCuts.clear();constructionState.clear();heightFixEnabled=false;objectDimensions.clear();nextRouteWidth=Double.NaN;routeWidths.clear();nextRouteDepth=0;routeDepths.clear();points.clear(); helpers.clear(); objects.clear(); references.clear(); utilities.clear(); fittings.clear(); past.clear(); future.clear(); names.clear(); scale=1;controlMeasured=controlReference=0; interrupted=false; }
     boolean undo() {
         if (past.isEmpty()) return false;
