@@ -326,6 +326,50 @@ public class LocalReferenceSelectionTest {
         assertEquals(0,LocalReferenceSelection.overlapRotationRadians(saved,fresh,pairs,witnesses),1e-8);
     }
 
+    @Test public void rigidCorrectionImprovesAgreeingViewsAcrossArbitraryDistances(){
+        java.util.Random random=new java.util.Random(71);
+        for(int iteration=0;iteration<100;iteration++){
+            int level=1+random.nextInt(25000),axis=random.nextInt(3);
+            double origin=(random.nextBoolean()?1:-1)*level*4.0;
+            List<Point3> saved=new ArrayList<>(),fresh=new ArrayList<>();
+            int[] matched=new int[26],levels=new int[12],support=new int[12];
+            Arrays.fill(levels,level);Arrays.fill(support,3);
+            for(int i=0;i<12;i++)
+                saved.add(new Point3(origin+0.4+(i%4)*0.4,0.4+(i/4)*0.4,1));
+            for(int view=0;view<2;view++){
+                for(int i=0;i<12;i++){
+                    matched[view*13+i]=i;
+                    fresh.add(rotateOverlap(saved.get(i),origin+1,0.8,axis,0.15));
+                }
+                matched[view*13+12]=-1;
+                fresh.add(rotateOverlap(new Point3(origin+4.5,0.8,1),origin+1,0.8,axis,0.15));
+            }
+            List<Integer> ends=Arrays.asList(13,26);
+            LocalReferenceSelection.Evidence raw=LocalReferenceSelection.verifyViews(saved,fresh,matched,ends,levels,support);
+            assertEquals(26,raw.points.cardinality());
+            LocalReferenceSelection.RigidCorrection fit=LocalReferenceSelection.consistentRotation(saved,fresh,matched,ends,levels,support,raw);
+            assertNotNull(fit);
+            Point3 expected=new Point3(origin+4.5,0.8,1);
+            Point3 corrected=fit.apply(fresh.get(12));
+            assertEquals(expected.x,corrected.x,1e-6);
+            assertEquals(expected.y,corrected.y,1e-6);
+            assertEquals(expected.z,corrected.z,1e-6);
+            assertFalse(fit.bounded(new Point3(origin+100,100,100)));
+            for(int i=0;i<12;i++)
+                fresh.set(13+i,rotateOverlap(saved.get(i),origin+1,0.8,axis,-0.15));
+            raw=LocalReferenceSelection.verifyViews(saved,fresh,matched,ends,levels,support);
+            assertEquals(26,raw.points.cardinality());
+            assertNull(LocalReferenceSelection.consistentRotation(saved,fresh,matched,ends,levels,support,raw));
+        }
+    }
+
+    @Test public void rigidCorrectionRotatesCameraOrientationAsWellAsPosition(){
+        LocalReferenceSelection.RigidCorrection fit=new LocalReferenceSelection.RigidCorrection(
+            new Point3(0,0,0),new double[]{0,0,0},new double[]{0,0,Math.PI/2});
+        float[] result=fit.applyView(new float[]{1,0,0,0,0,0,1});
+        assertArrayEquals(new float[]{0,1,0,0,0,(float)Math.sqrt(0.5),(float)Math.sqrt(0.5)},result,1e-6f);
+    }
+
     private void verifyContinuousRoute(int transitions){
         List<Point3> saved=new ArrayList<>();
         int count=12,zoneCount=transitions+1;
