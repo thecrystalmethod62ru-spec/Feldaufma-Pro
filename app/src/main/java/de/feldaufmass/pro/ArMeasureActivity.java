@@ -4950,6 +4950,8 @@ public final class ArMeasureActivity extends Activity {
                     if(!controller.spatialReady()){accept=false;runOnUiThread(()->Toast.makeText(ArMeasureActivity.this,"Position noch nicht stabil – Aufmaß bleibt gespeichert.",Toast.LENGTH_SHORT).show());return;}
                     accept=false;
                     if(!m.isInterrupted() && m.points().size()>=2 && m.horizontalLength()>0){
+                        saveDraftIfChanged(m);
+                        if(draftSaveFailed){runOnUiThread(()->Toast.makeText(ArMeasureActivity.this,"Speichern fehlgeschlagen – bitte erneut versuchen.",Toast.LENGTH_LONG).show());return;}
                         double[] xyz=new double[m.points().size()*3]; int i=0;
                         for(ArMeasure.Point p:m.points()){xyz[i++]=p.x;xyz[i++]=p.y;xyz[i++]=p.z;}
                         double scale=m.scale();
