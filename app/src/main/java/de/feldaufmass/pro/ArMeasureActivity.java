@@ -4570,7 +4570,13 @@ public final class ArMeasureActivity extends Activity {
                             double widthRatio=Math.max(before,after)/Math.min(before,after);
                             double limit=shortest*0.45/Math.max(1.0,widthRatio);
                             if(!Double.isFinite(limit)||limit<0)limit=0;
-                            if(longitudinal>limit)offset=Math.hypot(half,limit);
+                            if(longitudinal>limit){
+                                // Keep the shared cross-section perpendicular component intact.
+                                double tx=mx-bx*dot,tz=mz-bz*dot;
+                                double tangent=Math.hypot(tx,tz);
+                                if(tangent>1e-8){nx[j]=bx*half+tx/tangent*limit;nz[j]=bz*half+tz/tangent*limit;continue;}
+                                offset=half;
+                            }
                         }
                         nx[j]=mx*offset;nz[j]=mz*offset;
                     }
