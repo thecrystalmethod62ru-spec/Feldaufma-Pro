@@ -205,6 +205,23 @@ public class LocalReferenceSelectionTest {
         assertEquals(99999,rank.second[0]);
     }
 
+    @Test public void systematicShiftRejectsExtensionEvenWithTwelveMatches(){
+        List<Point3> saved=new ArrayList<>(),fresh=new ArrayList<>();
+        int[] matched=new int[13],levels=new int[12],support=new int[12];
+        Arrays.fill(levels,75);Arrays.fill(support,3);
+        for(int i=0;i<12;i++){
+            Point3 point=new Point3(300+(i%4)*0.4,(i/4)*0.4,1);
+            saved.add(point);fresh.add(new Point3(point.x+0.015,point.y,point.z));matched[i]=i;
+        }
+        fresh.add(new Point3(304.5,0,1));matched[12]=-1;
+        assertTrue(LocalReferenceSelection.verifyViews(saved,fresh,matched,Arrays.asList(13),levels,support).points.isEmpty());
+        for(int i=0;i<12;i++){
+            Point3 p=saved.get(i);
+            fresh.set(i,new Point3(p.x+0.005,p.y,p.z));
+        }
+        assertTrue(LocalReferenceSelection.verifyViews(saved,fresh,matched,Arrays.asList(13),levels,support).points.get(12));
+    }
+
     private void verifyContinuousRoute(int transitions){
         List<Point3> saved=new ArrayList<>();
         int count=12,zoneCount=transitions+1;
