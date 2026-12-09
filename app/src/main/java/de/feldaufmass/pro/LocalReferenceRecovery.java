@@ -103,15 +103,36 @@ final class LocalReferenceRecovery implements AutoCloseable {
         if(views<3||landmarks()<36)throw new IllegalStateException("Mindestens 3 Blickwinkel erforderlich – alte Referenz bleibt erhalten");
         int n=landmarks();store.save(pending,route);cancelCapture();return n;
     }
+    private void markKnown(LocalReferenceLandmarks known,boolean[] redundant){
+        byte[] descriptor=new byte[32],old=new byte[32];
+        for(int j=0;j<known.points.size();j++){
+            Point3 p=known.points.get(j);long x=(long)Math.floor(p.x/0.04),y=(long)Math.floor(p.y/0.04),z=(long)Math.floor(p.z/0.04);
+            known.descriptors.get(j,0,descriptor);
+            for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++)for(int c=-1;c<=1;c++){
+                java.util.ArrayList<Integer> ids=spatialIndex.get(cell(x+a,y+b,z+c));if(ids==null)continue;
+                for(int i:ids){if(redundant[i])continue;Point3 q=pending.points.get(i);double dx=p.x-q.x,dy=p.y-q.y,dz=p.z-q.z;
+                    if(dx*dx+dy*dy+dz*dz>0.0016)continue;
+                    pending.descriptors.get(i,0,old);int distance=0;for(int k=0;k<32;k++)distance+=Integer.bitCount((old[k]^descriptor[k])&255);
+                    if(distance<=32)redundant[i]=true;
+                }
+            }
+        }
+    }
     // Append a separately validated capture without changing the original reference.
     int finishSupplement() throws Exception {
         if(views<3||landmarks()<36)throw new IllegalStateException("Weitere Blickwinkel erforderlich");
         String fingerprint=store.fingerprint();
+        boolean[] redundant=new boolean[landmarks()];
+        try(LocalReferenceLandmarks base=store.load()){markKnown(base,redundant);}
         int index=0;
         while(store.supplement(fingerprint,index).exists()){
+            try(LocalReferenceLandmarks known=store.supplement(fingerprint,index).load()){markKnown(known,redundant);}
             if(index==Integer.MAX_VALUE)throw new java.io.IOException("Referenzspeicher voll");
             index++;
         }
+        int novel=0;for(boolean duplicate:redundant)if(!duplicate)novel++;
+        // Keep a complete independently recoverable segment only if it adds useful coverage.
+        if(novel<36||novel<landmarks()*0.20){cancelCapture();return 0;}
         int n=landmarks();
         store.supplement(fingerprint,index).save(pending);
         cancelCapture();return n;
