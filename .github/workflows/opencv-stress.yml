@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/opencv-stress.yml'
+      - 'scripts/opencv-stress.sh'
       - 'app/src/androidTest/java/de/feldaufmass/pro/LocalReferenceStressTest.java'
   workflow_dispatch:
     inputs:
@@ -53,15 +54,7 @@ jobs:
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: |
-            mkdir -p stress-results
-            adb logcat -c
-            result=0
-            gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=de.feldaufmass.pro.LocalReferenceStressTest -Pandroid.testInstrumentationRunnerArguments.landmarks="$STRESS_ROWS" --stacktrace >stress-results/gradle.log 2>&1 || result=$?
-            adb logcat -d -s OpenCVStress:I >stress-results/performance.log || true
-            cat stress-results/performance.log
-            tail -100 stress-results/gradle.log
-            exit "$result"
+          script: bash scripts/opencv-stress.sh "$STRESS_ROWS"
       - name: Upload stress measurements and test reports
         if: always()
         uses: actions/upload-artifact@v4
