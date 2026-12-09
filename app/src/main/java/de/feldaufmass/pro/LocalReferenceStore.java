@@ -128,14 +128,6 @@ final class LocalReferenceStore {
         }
     }
 
-    // Only the current paged format is updated in place. Older formats are
-    // migrated with the existing full reader by the caller.
-    boolean supportsStreamingExtension() throws IOException {synchronized(IO_LOCK){
-        try(DataInputStream in=new DataInputStream(chunks.open(file))){
-            return in.readInt()==MAGIC_RISK;
-        }
-    }}
-
     void append(Extension delta) throws IOException {synchronized(IO_LOCK){
         if(delta.revision!=revision())throw new IOException("Referenzkarte wurde geändert");
         LocalReferenceLandmarks fresh=delta.additions;
@@ -378,6 +370,7 @@ final class LocalReferenceStore {
         final java.util.List<float[]> route;
         final java.util.List<Integer> original=new java.util.ArrayList<>();
         boolean streaming;
+        long revision;
         SpatialSnapshot(LocalReferenceLandmarks map,int total,java.util.List<float[]> route){
             this.map=map;this.total=total;this.route=route;
         }
@@ -519,14 +512,17 @@ final class LocalReferenceStore {
         java.util.List<Point3> views=new java.util.ArrayList<>();
         for(float[] p:fresh.viewpoints)views.add(new Point3(p[0],p[1],p[2]));
         java.util.Set<String> viewCells=LocalReferenceSelection.neighborCells(views,0.25);
-        try{return readNear(file,new double[3],0,0,null,cells,viewCells);}
+        try{
+            SpatialSnapshot snapshot=readNear(file,new double[3],0,0,null,cells,viewCells);
+            snapshot.revision=revision();return snapshot;
+        }
         catch(MapResourceException resources){throw resources;}
         catch(IOException damaged){
             if(!present(previous))throw damaged;
             SpatialSnapshot snapshot=readNear(previous,new double[3],0,0,null,cells,viewCells);
             try{copy(previous,file);REVISION.incrementAndGet();}
             catch(IOException e){snapshot.close();throw e;}
-            return snapshot;
+            snapshot.revision=revision();return snapshot;
         }
     }}
     private SpatialSnapshot readNear(AtomicFile source,double[] center,double radius,int limit,Mat query) throws IOException {
