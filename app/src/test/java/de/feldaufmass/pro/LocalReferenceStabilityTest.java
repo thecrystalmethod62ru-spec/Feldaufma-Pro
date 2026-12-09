@@ -119,4 +119,20 @@ public class LocalReferenceStabilityTest {
         assertNull(gate.accept(49*s,pose(0),15,35,ROUTE));
         assertEquals(1,gate.count());
     }
+
+    @Test public void delayedWorkerResultCannotConfirmPosition(){
+        long s=1_000_000_000L;
+        assertTrue(LocalReferenceStability.resultFresh(s,21*s));
+        assertFalse(LocalReferenceStability.resultFresh(s,21*s+1));
+        assertFalse(LocalReferenceStability.resultFresh(2*s,s));
+        assertFalse(LocalReferenceStability.resultFresh(0,s));
+        LocalReferenceStability gate=new LocalReferenceStability();
+        assertNull(gate.accept(s,pose(0),20,30,ROUTE));
+        gate.discardResult(2*s);
+        assertEquals(0,gate.count());
+        assertNull(gate.accept(2*s,pose(0),20,30,ROUTE));
+        assertEquals(0,gate.count());
+        assertNull(gate.accept(3*s,pose(0),20,30,ROUTE));
+        assertEquals(1,gate.count());
+    }
 }

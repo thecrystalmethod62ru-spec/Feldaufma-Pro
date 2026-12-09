@@ -1554,6 +1554,15 @@ public final class ArMeasureActivity extends Activity {
             if(visualStableRevision!=result.mapRevision){
                 visualStability.reset();visualCameraGuide.reset();visualGuideUsingAnchor=false;visualStableRevision=result.mapRevision;
             }
+            if(!LocalReferenceStability.resultFresh(result.timestamp,frameTime)){
+                visualStability.discardResult(result.timestamp<=frameTime?result.timestamp:-1);
+                visualCameraGuide.reset();visualGuideUsingAnchor=false;
+                visualGuideAnalysedPosition=null;
+                visualGuideText="Kamera langsam schwenken – feste Orientierungspunkte suchen";
+                visualOverlayCue=LocalReferenceCameraGuide.cue(visualGuideText,fastMotion);
+                cloudStatus="OpenCV · "+visualGuideText;
+                return;
+            }
             LocalReferenceRecovery.Estimate e=result.estimate;
             visualGuideText=visualCameraGuide.observe(result.timestamp,result.camera.getTranslation(),
                     result.camera.getRotationQuaternion(),result.features,result.matches,e!=null,result.clustered);

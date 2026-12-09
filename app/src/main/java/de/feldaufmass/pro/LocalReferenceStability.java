@@ -17,6 +17,15 @@ final class LocalReferenceStability {
     private void clearSequence(){maxDeviation=0;sequence.clear();count=0;required=0;sequenceStart=-1;}
     void reset(){clearSequence();timestamp=-1;}
     int count(){return count;}
+    // The solver runs asynchronously; the image must still be recent when
+    // its result reaches the render thread, independently of sequence age.
+    static boolean resultFresh(long captured,long live){
+        return captured>0&&live>=captured&&live-captured<=MAX_GAP_NS;
+    }
+    void discardResult(long captured){
+        clearSequence();
+        if(captured>=0)timestamp=Math.max(timestamp,captured);
+    }
     // Compute relative displacement directly in double precision rather
     // than subtracting two separately rounded ARCore world coordinates.
     private static double[] rotation(float[] q,double normSquared){
