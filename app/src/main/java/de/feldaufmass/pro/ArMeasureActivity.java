@@ -4903,12 +4903,12 @@ public final class ArMeasureActivity extends Activity {
                     boolean utility=false;
                     for(ArMeasure.UtilityLine line:m.utilities())if(line.vertices.contains(selected))utility=true;
                     for(ArMeasure.UtilityFitting fitting:m.fittings())if(fitting.position==selected)utility=true;
-                    ArMeasure.Point hit=utility&&selected==stakeTarget&&!m.isInterrupted()?controller.observe(frame,width/2f,height/2f):null;
+                    ArMeasure.Point hit=utility&&selected==stakeTarget&&!m.isInterrupted()?controller.stableUtilityPoint(frame,width/2f,height/2f):null;
                     String report;
-                    if(hit==null)report="Kein gültiger Leitungspunkt oder keine Geländeoberfläche erkannt.";
+                    if(hit==null)report="Kein gültiger Leitungspunkt oder kein stabiles Geländeziel. Kamera ruhig halten und erneut messen.";
                     else{
-                        ArMeasure.Point live=controller.cameraPoint(selected);
-                        double offset=hit.horizontalTo(live)*m.scale(),depth=hit.y-live.y;
+                        // Both points are in saved project coordinates; calibration is horizontal only.
+                        double offset=hit.horizontalTo(selected)*m.scale(),depth=hit.y-selected.y;
                         if(!Double.isFinite(offset)||!Double.isFinite(depth)||offset>0.20||depth<=0)report="Geländepunkt nicht ausreichend senkrecht über dem Ziel oder Ziel liegt nicht darunter. Erneut messen.";
                         else{
                             boolean stored=draftStore.appendCoverObservation(m,selected.id,depth,offset,registrationError);
@@ -5394,8 +5394,8 @@ public final class ArMeasureActivity extends Activity {
                 else if(!draftBlocked&&!lastSavedDraft.isEmpty())message+=" | Gespeichert";
                 if(!draftBlocked)message+=stakeHint;
                 if(!draftBlocked&&guidedTrenchStep>=0&&guidedTrenchStep<4)message="Grabenprofil "+(guidedTrenchStep+1)+"/4: "+TRENCH_STEPS[guidedTrenchStep]+" anvisieren und + drücken | "+quality;
-                if(diameterTarget!=null&&!draftBlocked)message=objectDepthMeasurement?(diameterFirst==null?"Tiefe 1/2: Oberkante anvisieren":"Tiefe 2/2: Boden anvisieren"):rectangleMeasurement?(diameterFirst==null?"Objekt 1/3: erste Ecke":rectangleSecond==null?"Objekt 2/3: zweite Ecke":"Objekt 3/3: benachbarte dritte Ecke"):(diameterFirst==null?"Durchmesser 1/2: ersten Rand anvisieren":"Durchmesser 2/2: gegenüberliegenden Rand anvisieren");
-                else if(widthStep>0&&!draftBlocked)message=widthStep==1?"Breite 1/2: linken Grabenrand anvisieren":"Breite 2/2: rechten Grabenrand anvisieren";
+                if(diameterTarget!=null&&!draftBlocked)message=(objectDepthMeasurement?(diameterFirst==null?"Tiefe 1/2: Oberkante anvisieren":"Tiefe 2/2: Boden anvisieren"):rectangleMeasurement?(diameterFirst==null?"Objekt 1/3: erste Ecke":rectangleSecond==null?"Objekt 2/3: zweite Ecke":"Objekt 3/3: benachbarte dritte Ecke"):(diameterFirst==null?"Durchmesser 1/2: ersten Rand anvisieren":"Durchmesser 2/2: gegenüberliegenden Rand anvisieren"))+" | "+quality;
+                else if(widthStep>0&&!draftBlocked)message=(widthStep==1?"Breite 1/2: linken Grabenrand anvisieren":"Breite 2/2: rechten Grabenrand anvisieren")+" | "+quality;
                 long scanNow=android.os.SystemClock.elapsedRealtime();
                 if(cloudEnabled()&&!draftBlocked&&!cloudSavePending&&cloudStatus.startsWith("Cloud aktiv · Scanqualität")){
                     if(scanNow>=nextScanQualityUpdate){
