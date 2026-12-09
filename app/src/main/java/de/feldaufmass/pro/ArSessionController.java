@@ -38,7 +38,11 @@ final class ArSessionController implements AutoCloseable {
         return ArCoreApk.getInstance().requestInstall(activity,userRequested);
     }
     static final boolean CLOUD_ANCHORS_ENABLED=false;
-    void open(Activity activity) throws UnavailableException {
+    private volatile boolean eisSupported,eisEnabled;
+    boolean eisSupported(){return eisSupported;}
+    boolean eisEnabled(){return eisEnabled;}
+    void open(Activity activity) throws UnavailableException {open(activity,false);}
+    void open(Activity activity,boolean requestEis) throws UnavailableException {
         if (session != null) return;
         if (!hasCameraPermission(activity)) throw new SecurityException("Kamerazugriff fehlt");
         Session candidate = new Session(activity);
@@ -48,7 +52,19 @@ final class ArSessionController implements AutoCloseable {
             if (candidate.isDepthModeSupported(Config.DepthMode.AUTOMATIC))
                 config.setDepthMode(Config.DepthMode.AUTOMATIC);
             config.setCloudAnchorMode(CLOUD_ANCHORS_ENABLED?Config.CloudAnchorMode.ENABLED:Config.CloudAnchorMode.DISABLED);
+            // Establish the known-good measurement configuration first.
             candidate.configure(config);
+            eisSupported=candidate.isImageStabilizationModeSupported(Config.ImageStabilizationMode.EIS);
+            eisEnabled=false;
+            if(requestEis&&eisSupported){
+                config.setImageStabilizationMode(Config.ImageStabilizationMode.EIS);
+                try{candidate.configure(config);eisEnabled=true;}
+                catch(UnsupportedConfigurationException unsupported){
+                    config.setImageStabilizationMode(Config.ImageStabilizationMode.OFF);
+                    candidate.configure(config);
+                    eisSupported=false;
+                }
+            }
             session = candidate;
         } catch (RuntimeException e) {
             candidate.close();
