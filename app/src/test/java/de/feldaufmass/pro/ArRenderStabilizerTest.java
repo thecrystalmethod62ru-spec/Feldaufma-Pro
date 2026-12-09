@@ -84,4 +84,16 @@ public class ArRenderStabilizerTest {
             assertTrue(filter.update(ms(164),new float[]{.018f,0,0},identity,true)[0]<.018f);
         }
     }
+    @Test public void sameFrameCorrectionSnapsButIdenticalRenderIsIdempotent(){
+        ArRenderStabilizer filter=new ArRenderStabilizer();
+        float[] rotation={0,0,0,1};
+        filter.update(ms(100),new float[3],rotation,true);
+        float[] raw={.012f,0,0};
+        float[] display=filter.update(ms(116),raw,rotation,true);
+        assertTrue(display[0]<raw[0]);
+        assertArrayEquals(display,filter.update(ms(116),raw.clone(),rotation,true),0);
+        float[] corrected={.009f,.001f,0};
+        assertArrayEquals(corrected,filter.update(ms(116),corrected,rotation,true),0);
+        assertArrayEquals(corrected,filter.update(ms(116),corrected.clone(),rotation,true),0);
+    }
 }
