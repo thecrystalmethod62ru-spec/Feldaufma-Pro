@@ -18,6 +18,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
         trace=new LocalReferenceTrace(context);
     }
     private LocalReferenceLandmarks pending;
+    private LocalReferenceLandmarks recoveryMap;
+    private void clearRecoveryMap(){if(recoveryMap!=null){recoveryMap.close();recoveryMap=null;}}
     private com.google.ar.core.Pose lastPose;
     private int views;
     private long lastCaptureAttemptMs=-1;
@@ -72,7 +74,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     int finishCapture() throws Exception {return finishCapture(null);}
     int finishCapture(java.util.List<float[]> route) throws Exception {
         if(views<3||landmarks()<36)throw new IllegalStateException("Mindestens 3 Blickwinkel erforderlich – alte Referenz bleibt erhalten");
-        int n=landmarks();store.save(pending,route);cancelCapture();return n;
+        int n=landmarks();store.save(pending,route);clearRecoveryMap();cancelCapture();return n;
     }
     static final class Estimate {
         final double[] cameraPosition;
@@ -85,8 +87,9 @@ final class LocalReferenceRecovery implements AutoCloseable {
     }
     Estimate recover(Frame frame) throws Exception {
         if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)return null;
-        try(LocalReferenceLandmarks map=store.load();
-            LocalReferenceFeatures.Sample sample=features.capture(frame)){
+        if(recoveryMap==null)recoveryMap=store.load();
+        LocalReferenceLandmarks map=recoveryMap;
+        try(LocalReferenceFeatures.Sample sample=features.capture(frame)){
             LocalReferenceExperiment.Result pose=LocalReferenceExperiment.solve(
                 map.descriptors,map.points,sample.descriptors,sample.pixels,sample.intrinsics);
             trace.record(map,sample,frame.getCamera().getPose(),pose,LocalReferenceExperiment.diagnostic());
@@ -113,5 +116,5 @@ final class LocalReferenceRecovery implements AutoCloseable {
             }finally{rv.release();rotation.release();}
         }
     }
-    @Override public void close(){cancelCapture();features.close();}
+    @Override public void close(){cancelCapture();clearRecoveryMap();features.close();}
 }
