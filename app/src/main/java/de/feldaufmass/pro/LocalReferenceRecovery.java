@@ -429,6 +429,11 @@ final class LocalReferenceRecovery implements AutoCloseable {
     }
     void resetSearch(){clearRecoveryMap();}
     Estimate recover(LocalReferenceFeatures.ImageData image,com.google.ar.core.Pose camera,long timestamp) throws Exception {
+        return recover(image,camera,timestamp,()->false);
+    }
+    Estimate recover(LocalReferenceFeatures.ImageData image,com.google.ar.core.Pose camera,long timestamp,
+                     java.util.function.BooleanSupplier cancelled) throws Exception {
+        if(cancelled.getAsBoolean())return null;
         long revision=store.revision();
         if(recoveryMapRevision!=revision){
             clearRecoveryMap();
@@ -454,14 +459,14 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 // global nearest competitors for each current camera feature,
                 // then use the unchanged mutual-ratio and geometric pose checks.
                 if(sample.descriptors.rows()<2){clearNearbyRecoveryMap();return null;}
-                try(LocalReferenceStore.SpatialSnapshot candidates=store.loadGlobalCandidates(sample.descriptors)){
+                try(LocalReferenceStore.SpatialSnapshot candidates=store.loadGlobalCandidates(sample.descriptors,cancelled)){
                     if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
                     pose=LocalReferenceExperiment.solve(candidates.map.descriptors,candidates.map.points,
                             sample.descriptors,sample.pixels,sample.intrinsics,candidates.globalReverse);
                     trace.record(candidates.map,sample,camera,pose,LocalReferenceExperiment.diagnostic());
                 }
             }
-            if(pose==null){clearNearbyRecoveryMap();return null;}
+            if(cancelled.getAsBoolean()||pose==null){clearNearbyRecoveryMap();return null;}
             Mat rv=new Mat(3,1,CvType.CV_64F), rotation=new Mat();
             try {
                 rv.put(0,0,pose.rotationVector);
@@ -480,6 +485,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     inverse[i*3+1]*=-1;
                     inverse[i*3+2]*=-1;
                 }
+                if(cancelled.getAsBoolean())return null;
                 if(global)refreshNearbyRecoveryMap(p);
                 if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
                 return new Estimate(p,inverse,pose.inliers,pose.matches,pose.rmsPixels);
