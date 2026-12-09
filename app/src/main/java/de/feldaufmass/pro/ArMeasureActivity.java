@@ -1198,7 +1198,7 @@ public final class ArMeasureActivity extends Activity {
             }catch(RuntimeException e){cloudNetworkAvailable=true;}
         }
     }
-    private LocalReferenceRecovery visualRecovery;
+    private LocalReferenceAsyncCapture visualCaptureWorker;
     private LocalReferenceAsyncRecovery visualSearch;
     private boolean visualSearching;
     private long visualStableRevision=-1;
@@ -1214,16 +1214,18 @@ public final class ArMeasureActivity extends Activity {
     private Pose visualSamplePosition;
     private String visualQualityCell;
     private String visualReport="";
-    private boolean visualReferenceSaved,visualReferenceChecked;
+    private boolean visualReferenceSaved;
     private int visualSavedLandmarks=-1;
     private String visualSavedQuality="unzureichend",visualChainWarning="";
     private String visualChainSuffix(){return visualChainWarning.isEmpty()?"":" · "+visualChainWarning;}
-    private void refreshVisualReferenceStats(Pose position) throws Exception {
-        LocalReferenceRecovery.ReferenceStats stats=visualRecovery.savedReferenceStats(position);
-        visualSavedLandmarks=stats.landmarks;
-        visualSavedQuality=stats.quality;
+    private void applyVisualCaptureStats(LocalReferenceAsyncCapture.Result result){
+        LocalReferenceRecovery.ReferenceStats stats=result.stats;
+        if(stats==null||result.position==null)return;
+        visualSavedLandmarks=stats.landmarks;visualSavedQuality=stats.quality;
         visualChainWarning=stats.chainWarning;
-        visualQualityCell=LocalReferenceSelection.cell(new org.opencv.core.Point3(position.tx(),position.ty(),position.tz()),4);
+        visualReferenceSaved=stats.landmarks>0;
+        visualQualityCell=LocalReferenceSelection.cell(new org.opencv.core.Point3(
+            result.position.tx(),result.position.ty(),result.position.tz()),4);
     }
     private void updateVisualCapture(Frame frame,long now){
         if(!active||draftBlocked||visualInitFailed||!controller.measurement().hasObservations()||now<visualCaptureNext)return;
@@ -1232,20 +1234,33 @@ public final class ArMeasureActivity extends Activity {
         Pose transform=controller.localReferenceCaptureTransform();
         if(transform==null)return;
         try{
-            if(!visualReferenceChecked){
-                visualReferenceSaved=new LocalReferenceStore(this,"production:"+sessionProject).exists();
-                visualReferenceChecked=true;
-            }
-            if(visualRecovery==null){
+            if(visualCaptureWorker==null){
                 if(!org.opencv.android.OpenCVLoader.initLocal()){visualInitFailed=true;return;}
-                visualRecovery=new LocalReferenceRecovery(this,"production:"+sessionProject);
+                visualCaptureWorker=new LocalReferenceAsyncCapture(this,"production:"+sessionProject);
             }
+            LocalReferenceAsyncCapture.Result result=visualCaptureWorker.poll();
+            if(result!=null){
+                if(result.error!=null)throw result.error;
+                applyVisualCaptureStats(result);
+                if(result.rejected){
+                    cloudStatus="OpenCV · "+result.diagnostic;
+                    visualCaptureNext=now+2500;return;
+                }
+                if(result.stats!=null){
+                    cloudStatus="OpenCV · "+visualSavedLandmarks+" Merkmale · Referenzqualität: "+visualSavedQuality+visualChainSuffix();
+                    visualSlowCaptureUntil=result.checkpoint?now+("gut".equals(visualSavedQuality)?5000:350):0;
+                }
+                if(result.checkpoint){
+                    visualCaptureNext=now+Math.max(350,Math.min(2500,result.elapsedMs/3));
+                    return;
+                }
+            }
+            LocalReferenceRecovery captureEngine=visualCaptureWorker.idle();
+            if(captureEngine==null)return;
             Pose position=transform.compose(frame.getCamera().getPose());
             String qualityCell=LocalReferenceSelection.cell(new org.opencv.core.Point3(position.tx(),position.ty(),position.tz()),4);
             if(visualSavedLandmarks<0||!qualityCell.equals(visualQualityCell)){
-                refreshVisualReferenceStats(position);
-                visualSlowCaptureUntil=0;
-                cloudStatus="OpenCV · "+visualSavedLandmarks+" Merkmale · Referenzqualität: "+visualSavedQuality+visualChainSuffix();
+                visualCaptureWorker.submit(position,false);return;
             }
             if(now<visualSlowCaptureUntil&&visualSamplePosition!=null){
                 double dx=position.tx()-visualSamplePosition.tx(),dy=position.ty()-visualSamplePosition.ty(),dz=position.tz()-visualSamplePosition.tz();
@@ -1253,38 +1268,34 @@ public final class ArMeasureActivity extends Activity {
                 double dot=Math.abs(a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3]);
                 if(dx*dx+dy*dy+dz*dz<0.25&&dot>Math.cos(Math.toRadians(6)))return;
             }
-            visualSamplePosition=position;
-            visualSlowCaptureUntil=now+("gut".equals(visualSavedQuality)?2500:350);
-            if(!visualRecovery.collect(frame,transform))return;
-            cloudStatus="OpenCV · "+visualRecovery.views()+" Blickwinkel · "+visualRecovery.landmarks()+" neue Merkmale · Referenzqualität: "+visualSavedQuality+visualChainSuffix();
-            // Persist an early usable checkpoint; continue enriching it automatically.
             boolean strongReference="gut".equals(visualSavedQuality);
             int checkpointViews=visualReferenceSaved?(strongReference?4:3):3;
             int checkpointLandmarks=visualReferenceSaved?(strongReference?50:36):36;
-            if(visualRecovery.views()>=checkpointViews&&visualRecovery.landmarks()>=checkpointLandmarks){
-                if(visualReferenceSaved){
-                    visualRecovery.extendCapture();
-                    if(visualRecovery.extensionRejected){
-                        cloudStatus="OpenCV · "+visualRecovery.captureDiagnostic();
-                        visualCaptureNext=now+2500;
-                        return;
-                    }
-                }
-                else {visualRecovery.finishCapture();visualReferenceSaved=true;}
-                refreshVisualReferenceStats(position);
-                cloudStatus="OpenCV · "+visualSavedLandmarks+" Merkmale · Referenzqualität: "+visualSavedQuality+visualChainSuffix();
-                visualSlowCaptureUntil=now+("gut".equals(visualSavedQuality)?5000:350);
+            // Retry a failed checkpoint before growing the pending batch.
+            if(captureEngine.views()>=checkpointViews&&captureEngine.landmarks()>=checkpointLandmarks){
+                visualCaptureWorker.submit(position,true);return;
             }
+            visualSamplePosition=position;
+            visualSlowCaptureUntil=now+("gut".equals(visualSavedQuality)?2500:350);
+            if(!captureEngine.collect(frame,transform))return;
+            cloudStatus="OpenCV · "+captureEngine.views()+" Blickwinkel · "+captureEngine.landmarks()+" neue Merkmale · Referenzqualität: "+visualSavedQuality+visualChainSuffix();
+            if(captureEngine.views()>=checkpointViews&&captureEngine.landmarks()>=checkpointLandmarks)
+                visualCaptureWorker.submit(position,true);
         }catch(LocalReferenceStore.MapResourceException e){
             visualCaptureNext=now+5000;
             cloudStatus="OpenCV · Nicht genug Arbeitsspeicher · bisherige Referenz bleibt erhalten";
             android.util.Log.w("Feldaufmass","OpenCV reference memory",e);
-        }catch(Exception e){visualCaptureNext=now+5000;android.util.Log.w("Feldaufmass","OpenCV reference capture",e);}
+        }catch(Exception e){
+            visualCaptureNext=now+5000;
+            cloudStatus="OpenCV · Referenz konnte nicht gespeichert werden";
+            android.util.Log.w("Feldaufmass","OpenCV reference capture",e);
+        }
     }
     private void updateVisualRecovery(Frame frame,long now){
         if(!active||!draftBlocked||savedForRegistration==null||registrationPending||requestedReference!=null||markerRegistration||visualInitFailed){
             invalidateVisualSearch();return;
         }
+        if(visualCaptureWorker!=null&&visualCaptureWorker.busy())return;
         if(!visualSearching||visualGeneration!=registrationGeneration){
             invalidateVisualSearch();visualSearching=true;
             visualGeneration=registrationGeneration;visualSearchStarted=now;visualNextAttempt=0;
@@ -4318,16 +4329,10 @@ public final class ArMeasureActivity extends Activity {
             active=false;
             surface.onPause();
             invalidateVisualSearch();
-            // The GL thread is paused: no concurrent native descriptor capture.
-            if(visualRecovery!=null){
-                try{
-                    if(!draftBlocked&&(visualSearch==null||!visualSearch.busy())&&visualRecovery.views()>=3&&visualRecovery.landmarks()>=36){
-                        if(visualReferenceSaved)visualRecovery.extendCapture();
-                        else {visualRecovery.finishCapture();visualReferenceSaved=true;}
-                    }
-                }catch(Exception e){android.util.Log.w("Feldaufmass","OpenCV pause checkpoint failed",e);}
-                finally{visualRecovery.cancelCapture();visualStability.reset();}
-            }
+            // The GL thread is paused. Transfer any remaining valid batch to
+            // the serial worker; no full map write is performed in onPause.
+            if(visualCaptureWorker!=null)visualCaptureWorker.pause(!draftBlocked);
+            visualStability.reset();
             visualReportUntil=0;visualNextAttempt=0;visualCaptureNext=0;visualSlowCaptureUntil=0;visualSamplePosition=null;visualQualityCell=null;visualGeneration=-1;visualSavedLandmarks=-1;visualSavedQuality="unzureichend";visualChainWarning="";
 
             // A paused activity must never persist an unconfirmed alignment preview.
@@ -4363,7 +4368,7 @@ public final class ArMeasureActivity extends Activity {
     }
     @Override protected void onDestroy() {
         if(visualSearch!=null){visualSearch.close();visualSearch=null;}
-        if(visualRecovery!=null){visualRecovery.close();visualRecovery=null;}
+        if(visualCaptureWorker!=null){visualCaptureWorker.close();visualCaptureWorker=null;}
         if(controller!=null){
             ArMeasure current=controller.measurement();
             if((isFinishing()||isChangingConfigurations())&&!draftBlocked&&!draftSaveFailed&&!pointDecisionPending&&current.hasObservations()&&!current.isInterrupted()&&sessionProject!=null&&draftStore.exists()){
