@@ -4049,7 +4049,7 @@ public final class ArMeasureActivity extends Activity {
                 if(!visualRecovery.agreesWithBase(frame,transform))return;
                 visualRecovery.collect(frame,transform);
                 if(visualRecovery.views()>=3&&visualRecovery.landmarks()>=100){
-                    visualRecovery.finishSupplement();visualCapture=false;automaticVisualCapture=false;supplementalVisualCapture=false;nextVisualCapture=now+60000;cloudStatus="OpenCV · Referenz ergänzt";
+                    int saved=visualRecovery.finishSupplement();visualCapture=false;automaticVisualCapture=false;supplementalVisualCapture=false;nextVisualCapture=now+60000;cloudStatus=saved>0?"OpenCV · Referenz ergänzt":"OpenCV · Referenz aktuell";
                 }
                 return;
             }
