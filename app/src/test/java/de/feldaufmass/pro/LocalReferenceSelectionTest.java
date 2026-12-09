@@ -205,21 +205,38 @@ public class LocalReferenceSelectionTest {
         assertEquals(99999,rank.second[0]);
     }
 
-    @Test public void systematicShiftRejectsExtensionEvenWithTwelveMatches(){
+    @Test public void systematicShiftGateIsIndependentOfRouteLength(){
+        for(int transitions:new int[]{1,4,25,75,250,1250,2500,10000})
+            verifyShiftGate(transitions,transitions*4.0,0);
+        java.util.Random random=new java.util.Random(43);
+        for(int i=0;i<100;i++){
+            int transitions=1+random.nextInt(25000);
+            double origin=(random.nextBoolean()?1:-1)*transitions*4.0;
+            verifyShiftGate(transitions,origin,random.nextInt(3));
+        }
+    }
+
+    private void verifyShiftGate(int transitions,double origin,int axis){
         List<Point3> saved=new ArrayList<>(),fresh=new ArrayList<>();
         int[] matched=new int[13],levels=new int[12],support=new int[12];
-        Arrays.fill(levels,75);Arrays.fill(support,3);
+        Arrays.fill(levels,transitions);Arrays.fill(support,3);
         for(int i=0;i<12;i++){
-            Point3 point=new Point3(300+(i%4)*0.4,(i/4)*0.4,1);
-            saved.add(point);fresh.add(new Point3(point.x+0.015,point.y,point.z));matched[i]=i;
+            Point3 point=new Point3(origin+(i%4)*0.4,(i/4)*0.4,1);
+            saved.add(point);fresh.add(shifted(point,axis,0.015));matched[i]=i;
         }
-        fresh.add(new Point3(304.5,0,1));matched[12]=-1;
-        assertTrue(LocalReferenceSelection.verifyViews(saved,fresh,matched,Arrays.asList(13),levels,support).points.isEmpty());
-        for(int i=0;i<12;i++){
-            Point3 p=saved.get(i);
-            fresh.set(i,new Point3(p.x+0.005,p.y,p.z));
-        }
-        assertTrue(LocalReferenceSelection.verifyViews(saved,fresh,matched,Arrays.asList(13),levels,support).points.get(12));
+        fresh.add(new Point3(origin+4.5,0,1));matched[12]=-1;
+        String context="transitions="+transitions+", origin="+origin+", axis="+axis;
+        assertTrue(context,LocalReferenceSelection.verifyViews(saved,fresh,matched,Arrays.asList(13),levels,support).points.isEmpty());
+        for(int i=0;i<12;i++)fresh.set(i,shifted(saved.get(i),axis,0.005));
+        assertTrue(context,LocalReferenceSelection.verifyViews(saved,fresh,matched,Arrays.asList(13),levels,support).points.get(12));
+    }
+
+    private static Point3 shifted(Point3 p,int axis,double delta){
+        return new Point3(p.x+(axis==0?delta:0),p.y+(axis==1?delta:0),p.z+(axis==2?delta:0));
+    }
+
+    @Test public void extendsThroughTenKilometresWithoutSeeingStart(){
+        verifyContinuousRoute(2500);
     }
 
     private void verifyContinuousRoute(int transitions){
