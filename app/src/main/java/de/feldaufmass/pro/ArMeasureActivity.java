@@ -5308,7 +5308,8 @@ public final class ArMeasureActivity extends Activity {
                 boolean registering=draftBlocked&&(requestedReference!=null||markerRegistration)&&!registrationPending;
                 boolean aimBlocked=(!registering&&(draftBlocked||!controller.spatialReady()))||frame.getCamera().getTrackingState()!=TrackingState.TRACKING;
                 boolean aimReady=!aimBlocked&&controller.aimStable();
-                aimColor=aimBlocked?0xffef4444:aimReady?teal:0xffeeb64e;
+                ArSessionController.AimState aimState=controller.aimState(aimReady);
+                aimColor=aimBlocked||aimState==ArSessionController.AimState.NO_SURFACE?0xffef4444:aimReady?teal:0xffeeb64e;
                 // Signal only a stable measurement target, never a provisional
                 // OpenCV pose or a manual registration target.
                 boolean feedbackEligible=active&&!draftBlocked&&!pointDecisionPending
@@ -5336,7 +5337,14 @@ public final class ArMeasureActivity extends Activity {
                 else if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)
                     quality="Tracking pausiert – Kamera langsam auf bereits erfasste Umgebung richten";
                 else if(!controller.spatialReady())quality=controller.recoveryDiagnostic()+" – bekannte Umgebung anvisieren · manuell ausrichten möglich";
-                else if(!aimReady)quality="Ziel stabilisieren – Kamera ruhig halten";
+                else if(!aimReady){
+                    switch(aimState){
+                        case MOVING: quality="Kamera ruhig halten";break;
+                        case NO_SURFACE: quality="Keine messbare Oberfläche – Ziel neu anvisieren";break;
+                        case INCONSISTENT: quality="Messpunkte streuen – eindeutige Oberfläche anvisieren";break;
+                        default: quality="Ziel wird geprüft – kurz ruhig halten";break;
+                    }
+                }
                 else if(hitFailed)quality="Messung nicht übernommen – Eingaben prüfen";
                 else quality="Ziel stabil – Genauigkeit ungeprüft";
                 String message=String.format(Locale.GERMANY,"AR-Aufmaß (Beta) | %d Punkte | %.2f m | %s",m.points().size(),m.horizontalLength(),quality);
