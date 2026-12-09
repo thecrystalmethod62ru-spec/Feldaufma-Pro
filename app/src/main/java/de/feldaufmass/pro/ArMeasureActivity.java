@@ -1207,6 +1207,11 @@ public final class ArMeasureActivity extends Activity {
     private boolean visualReferenceSaved,visualReferenceChecked;
     private int visualSavedLandmarks=-1;
     private String visualSavedQuality="unzureichend";
+    private void refreshVisualReferenceStats() throws Exception {
+        LocalReferenceRecovery.ReferenceStats stats=visualRecovery.savedReferenceStats();
+        visualSavedLandmarks=stats.landmarks;
+        visualSavedQuality=stats.quality;
+    }
     private void updateVisualCapture(Frame frame,long now){
         if(!active||draftBlocked||visualInitFailed||!controller.measurement().hasObservations()||now<visualCaptureNext)return;
         visualCaptureNext=now+("gut".equals(visualSavedQuality)?2500:350);
@@ -1221,14 +1226,13 @@ public final class ArMeasureActivity extends Activity {
                 if(!org.opencv.android.OpenCVLoader.initLocal()){visualInitFailed=true;return;}
                 visualRecovery=new LocalReferenceRecovery(this,"production:"+sessionProject);
             }
-            if(visualSavedLandmarks<0){visualSavedLandmarks=visualRecovery.savedLandmarks();visualSavedQuality=visualRecovery.savedReferenceQuality();}
+            if(visualSavedLandmarks<0)refreshVisualReferenceStats();
             if(!visualRecovery.collect(frame,transform))return;
             cloudStatus="OpenCV · "+visualRecovery.views()+" Blickwinkel · "+visualRecovery.landmarks()+" neue Merkmale · Referenzqualität: "+visualSavedQuality;
             if(visualRecovery.views()>=(visualReferenceSaved?4:8)&&visualRecovery.landmarks()>=(visualReferenceSaved?50:300)){
                 if(visualReferenceSaved)visualRecovery.extendCapture();
                 else {visualRecovery.finishCapture();visualReferenceSaved=true;}
-                visualSavedLandmarks=visualRecovery.savedLandmarks();
-                visualSavedQuality=visualRecovery.savedReferenceQuality();
+                refreshVisualReferenceStats();
                 cloudStatus="OpenCV · "+visualSavedLandmarks+" Merkmale · Referenzqualität: "+visualSavedQuality;
                 visualCaptureNext=now+5000;
             }
