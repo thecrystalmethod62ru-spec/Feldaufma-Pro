@@ -2800,7 +2800,7 @@ public final class ArMeasureActivity extends Activity {
             if(bedding>=0)try{
                 double wall=0;
                 if("Rohr".equals(line.kind))for(PipeCatalog.Entry entry:PipeCatalog.entries())if(entry.key().equals(line.catalogKey)){wall=entry.wallMetres();break;}
-                preview=new ProfileUtility(new org.json.JSONObject().put("name",line.name+" (AR)").put("catalogKey",line.catalogKey).put("utilityId",line.id).put("cable","Kabel".equals(line.kind)).put("diameter",dia).put("wall",wall).put("offset",offset).put("bedding",bedding).put("fixed",true));
+                preview=new ProfileUtility(new org.json.JSONObject().put("name",line.name+" (AR)").put("catalogKey",line.catalogKey).put("utilityId",line.id).put("cable","Kabel".equals(line.kind)).put("diameter",dia).put("wall",wall).put("offset",offset).put("bedding",bedding).put("fixed",line.vertices.size()<2));
             }catch(org.json.JSONException ignored){}
             if(preview==null)label+=" · unterhalb der Sohle / Profil prüfen";
             result.add(new MeasuredCrossUtility(label,preview));
@@ -2815,14 +2815,16 @@ public final class ArMeasureActivity extends Activity {
         cross.enableViewport();
         panel.addView(cross,0,new LinearLayout.LayoutParams(-1,dpAr(260)));
         final Runnable[] refreshRows={null};
+        final boolean[] movingMeasured={false};
+        final java.util.List<MeasuredCrossUtility> measuredRows=new java.util.ArrayList<>(measured);
         Runnable refresh=refreshRows[0]=()->{
             java.util.List<PipeLayout.Pipe> preview=new java.util.ArrayList<>();
             for(ProfileUtility u:items)preview.add(u.asPipe());
-            for(MeasuredCrossUtility u:measured)if(u.profile!=null)preview.add(u.profile.asPipe());
+            for(MeasuredCrossUtility u:measuredRows)if(u.profile!=null)preview.add(u.profile.asPipe());
             cross.setLayoutData(preview,width,depth);
             cross.setSteppedProfile(geometry);
             rows.removeAllViews();
-            for(MeasuredCrossUtility u:measured){
+            for(MeasuredCrossUtility u:measuredRows){
                 TextView observed=new TextView(this);observed.setText(u.label);observed.setTextColor(teal);observed.setPadding(dpAr(8),dpAr(6),dpAr(8),dpAr(6));rows.addView(observed);
             }
             for(int i=0;i<items.size();i++){
@@ -2849,7 +2851,49 @@ public final class ArMeasureActivity extends Activity {
         };
         cross.setSelection(cross::setSelectedPipe);
         cross.setMove((k,x,y)->{
-            if(k<0||k>=items.size())return;
+            if(k<0||movingMeasured[0]){refreshRows[0].run();return;}
+            if(k>=items.size()){
+                int measuredIndex=k-items.size();
+                MeasuredCrossUtility selected=null;
+                for(MeasuredCrossUtility row:measuredRows)if(row.profile!=null&&measuredIndex--==0){selected=row;break;}
+                if(selected==null){refreshRows[0].run();return;}
+                final ProfileUtility old=selected.profile;
+                final String id=old.source.optString("utilityId","");
+                final double dx=x-old.offset,dy=y-(old.axisHeight-old.radius);
+                refreshRows[0].run();
+                if(id.isEmpty()||old.source.optBoolean("fixed",false)||Math.hypot(dx,dy)<1e-6)return;
+                try{
+                    ProfileUtility next=assignArUtilitySole(new ProfileUtility(old.at(x,y)),geometry);
+                    java.util.List<ProfileUtility> all=new java.util.ArrayList<>(items);
+                    for(MeasuredCrossUtility row:measuredRows)if(row.profile!=null&&!id.equals(row.profile.source.optString("utilityId","")))all.add(row.profile);
+                    validateArUtilityPosition(cross,all,-1,next);
+                }catch(Exception ex){Toast.makeText(this,"Leitungslage prüfen.",Toast.LENGTH_SHORT).show();return;}
+                movingMeasured[0]=true;
+                android.app.AlertDialog confirm=new android.app.AlertDialog.Builder(this).setTitle(old.name)
+                    .setMessage("Die gesamte gemessene Leitung wird verschoben. Die Änderung wird sofort im AR-Aufmaß gespeichert.")
+                    .setNegativeButton("Abbrechen",(d,v)->movingMeasured[0]=false)
+                    .setPositiveButton("Verschieben",(d,v)->surface.queueEvent(()->{
+                        ArMeasure m=controller.measurement();
+                        boolean ok=false;
+                        java.util.List<ArMeasure.Point> route=m.points();
+                        if(!draftBlocked&&!m.isInterrupted()&&index>=0&&index+1<route.size()&&startId.equals(route.get(index).id)&&endId.equals(route.get(index+1).id)){
+                            java.util.List<MeasuredCrossUtility> fresh=measuredCrossUtilities(m,index,width,depth,segmentUtilities(m,index));
+                            for(MeasuredCrossUtility row:fresh)if(row.profile!=null&&id.equals(row.profile.source.optString("utilityId",""))
+                                    &&Math.abs(row.profile.offset-old.offset)<1e-6&&Math.abs(row.profile.axisHeight-old.axisHeight)<1e-6){
+                                ok=m.offsetUtility(id,index,startId,endId,dx,-dy/m.scale());break;
+                            }
+                            if(ok)saveDraftIfChanged(m);
+                        }
+                        final boolean changed=ok,saved=ok&&!draftSaveFailed;
+                        final java.util.List<MeasuredCrossUtility> refreshed=measuredCrossUtilities(m,index,width,depth,segmentUtilities(m,index));
+                        runOnUiThread(()->{
+                            movingMeasured[0]=false;measuredRows.clear();measuredRows.addAll(refreshed);refreshRows[0].run();
+                            Toast.makeText(this,saved?"Leitung verschoben und gespeichert.":changed?"Leitung verschoben – Speicherung fehlgeschlagen.":"Verschiebung nicht möglich. Leitung oder Formstücke prüfen.",Toast.LENGTH_LONG).show();
+                        });
+                    })).create();
+                confirm.setOnCancelListener(d->movingMeasured[0]=false);confirm.show();
+                return;
+            }
             ProfileUtility u=items.get(k);
             try{
                 if(u.source.optBoolean("fixed",false))throw new IllegalArgumentException("Position zuerst entsperren.");
