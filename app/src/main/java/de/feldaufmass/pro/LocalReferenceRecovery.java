@@ -96,6 +96,22 @@ final class LocalReferenceRecovery implements AutoCloseable {
             cameraPosition=p;cameraToProjectRotation=r;inliers=n;this.matches=matches;rmsPixels=rms;
         }
     }
+    // Convert the visual camera estimate into the rigid project-to-session pose.
+    static com.google.ar.core.Pose projectToWorld(com.google.ar.core.Pose camera, Estimate e){
+        double[] r=e.cameraToProjectRotation;
+        // Quaternion of the transposed camera-to-project rotation.
+        double m00=r[0],m01=r[3],m02=r[6],m10=r[1],m11=r[4],m12=r[7],m20=r[2],m21=r[5],m22=r[8];
+        double x,y,z,w,s;
+        if(m00+m11+m22>0){s=2*Math.sqrt(1+m00+m11+m22);w=s/4;x=(m21-m12)/s;y=(m02-m20)/s;z=(m10-m01)/s;}
+        else if(m00>m11&&m00>m22){s=2*Math.sqrt(1+m00-m11-m22);w=(m21-m12)/s;x=s/4;y=(m01+m10)/s;z=(m02+m20)/s;}
+        else if(m11>m22){s=2*Math.sqrt(1+m11-m00-m22);w=(m02-m20)/s;x=(m01+m10)/s;y=s/4;z=(m12+m21)/s;}
+        else{s=2*Math.sqrt(1+m22-m00-m11);w=(m10-m01)/s;x=(m02+m20)/s;y=(m12+m21)/s;z=s/4;}
+        double norm=Math.sqrt(x*x+y*y+z*z+w*w);
+        if(!Double.isFinite(norm)||norm<1e-8)throw new IllegalArgumentException("Invalid visual rotation");
+        com.google.ar.core.Pose rotation=new com.google.ar.core.Pose(new float[3],new float[]{(float)(x/norm),(float)(y/norm),(float)(z/norm),(float)(w/norm)});
+        float[] offset=rotation.rotateVector(new float[]{(float)-e.cameraPosition[0],(float)-e.cameraPosition[1],(float)-e.cameraPosition[2]});
+        return camera.compose(new com.google.ar.core.Pose(offset,rotation.getRotationQuaternion()));
+    }
     Estimate recover(Frame frame) throws Exception {
         if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)return null;
         long revision=store.revision();
