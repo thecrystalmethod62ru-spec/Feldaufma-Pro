@@ -1,0 +1,40 @@
+package de.feldaufmass.pro;
+
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class LocalReferencePerformanceTest {
+    @Test public void reportDoesNotInventMeasurementsBeforeFirstSample(){
+        LocalReferencePerformance p=new LocalReferencePerformance();
+        String report=p.report();
+        assertTrue(report.contains("FPS: –"));
+        assertTrue(report.contains("Positionssuche: –"));
+        assertTrue(report.contains("Thermalstatus Android (0–6): unbekannt"));
+    }
+    @Test public void rollingPercentileKeepsBoundedWindowAndSessionMaximum(){
+        LocalReferencePerformance p=new LocalReferencePerformance();
+        p.record(LocalReferencePerformance.Stage.SEARCH,10000,false);
+        for(int i=0;i<128;i++)p.record(LocalReferencePerformance.Stage.SEARCH,20,true);
+        String report=p.report();
+        assertTrue(report.contains("129 Versuche, 1 ohne Erfolg"));
+        assertTrue(report.contains("P95 20 ms"));
+        assertTrue(report.contains("Max 10000 ms"));
+        assertTrue(report.contains("Referenz-Checkpoint: –"));
+    }
+    @Test public void measurementsRemainSeparatedByStage(){
+        LocalReferencePerformance p=new LocalReferencePerformance();
+        p.render(29);p.render(19);p.render(27);
+        p.memory(1048576,104857600,2097152);
+        p.memory(524288,104857600,1048576);
+        p.power(3,true);p.landmarks(42000);
+        p.record(LocalReferencePerformance.Stage.CHECKPOINT,1234,true);
+        p.record(LocalReferencePerformance.Stage.QUALITY,45,true);
+        String report=p.report();
+        assertTrue(report.contains("FPS: 27,0 · Min 19,0"));
+        assertTrue(report.contains("Spitze 2,0 MiB"));
+        assertTrue(report.contains("Gespeicherte Merkmale: 42000"));
+        assertTrue(report.contains("Thermalstatus Android (0–6): 3"));
+        assertTrue(report.contains("Referenz-Checkpoint: 1 Versuche, 0 ohne Erfolg · Ø 1234 ms"));
+        assertTrue(report.contains("Qualitätsprüfung: 1 Versuche, 0 ohne Erfolg · Ø 45 ms"));
+    }
+}
