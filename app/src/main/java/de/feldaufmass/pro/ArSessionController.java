@@ -12,16 +12,17 @@ final class ArSessionController implements AutoCloseable {
     private Session session;
     private boolean resumed;
     private final ArCameraDiagnostics cameraDiagnostics=new ArCameraDiagnostics();
-    String cameraDiagnostic(){return cameraDiagnostics.report();}
+    String cameraDiagnostic(){return cameraDiagnostics.report()+"\n\n"+workspaceGate.report();}
     private long recoveredSince;
     private boolean recovering;
     private Pose recoveryBaseline;
     private static final double RECOVERY_TRANSLATION_M=0.03;
     private static final double RECOVERY_ROTATION_RAD=Math.toRadians(2);
-    boolean spatialReady(){return resumed&&latestTrackingCameraPose!=null&&!recovering&&!workspaceTrackingPaused()&&!measure.isInterrupted();}
+    boolean spatialReady(){return resumed&&latestTrackingCameraPose!=null&&!recovering&&!workspaceTrackingPaused()&&!measure.isInterrupted()&&(!visualWorkspace||!workspaceGate.pending());}
     String recoveryDiagnostic(){
         if(anchorDisagreement)return "Ankerabweichung";
         if(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()!=TrackingState.TRACKING)return "Referenzanker: "+workspaceAnchor.getTrackingState();
+        if(visualWorkspace&&workspaceGate.pending())return "OpenCV · Ankersprung wird geprüft";
         if(recovering)return "Ankerkorrektur wird stabilisiert";
         if(latestTrackingCameraPose==null)return "Kamera-Tracking fehlt";
         return "AR-Position bereit";
@@ -85,6 +86,7 @@ final class ArSessionController implements AutoCloseable {
     }
     void pause() {
         resetRenderState();
+        workspaceGate.interrupt();
         if (session != null && resumed) {
             // A lifecycle pause retains this same ARCore session and its coordinate frame.
             // Only a terminal tracking loss requires re-registration.
@@ -148,6 +150,7 @@ final class ArSessionController implements AutoCloseable {
         if(frame.getCamera().getTrackingState()==TrackingState.TRACKING&&measure.hasSpatialObservations()
                 &&workspaceAnchor!=null&&workspaceAnchor.getTrackingState()!=TrackingState.TRACKING
                 &&!measure.isInterrupted())tryLocalRecovery(frame);
+        updateVisualWorkspaceCorrection(frame);
         // A stopped primary anchor may still be recoverable from independent check anchors.
         // Give those anchors time to resume tracking before declaring terminal loss.
         if(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()==TrackingState.STOPPED&&measure.hasSpatialObservations()){
@@ -172,6 +175,16 @@ final class ArSessionController implements AutoCloseable {
     private Anchor workspaceAnchor;
     private Pose initialAnchorPose;
     private Pose lastWorkspaceCorrection;
+    private boolean visualWorkspace;
+    private final ArWorkspacePoseGate workspaceGate=new ArWorkspacePoseGate();
+    private void updateVisualWorkspaceCorrection(Frame frame){
+        if(!visualWorkspace)return;
+        if(latestTrackingCameraPose==null||workspaceTrackingPaused()||workspaceAnchor==null||initialAnchorPose==null){workspaceGate.interrupt();return;}
+        boolean wasPending=workspaceGate.pending();
+        Pose raw=workspaceAnchor.getPose().compose(initialAnchorPose.inverse());
+        lastWorkspaceCorrection=workspaceGate.observe(frame.getTimestamp(),raw);
+        if(wasPending||workspaceGate.pending()){aimSamples.clear();renderStabilizer.reset();}
+    }
     private static final double ANCHOR_SPACING_M=2.0, ANCHOR_DISAGREEMENT_M=0.10;
     private static final int MAX_CHECK_ANCHORS=12;
     private static final class CheckAnchor {
@@ -235,7 +248,8 @@ final class ArSessionController implements AutoCloseable {
         workspaceAnchor=candidate.anchor;initialAnchorPose=candidate.original;
         if(old.getTrackingState()==TrackingState.STOPPED)old.detach();
         else checkAnchors.add(new CheckAnchor(old,oldOriginal));
-        lastWorkspaceCorrection=candidateCorrection;
+        if(!visualWorkspace)lastWorkspaceCorrection=candidateCorrection;
+        else workspaceGate.interrupt();
         recovering=true;recoveredSince=0;recoveryBaseline=null;aimSamples.clear();
         updateAnchorConsistency();
     }
@@ -278,6 +292,7 @@ final class ArSessionController implements AutoCloseable {
         checkAnchors.clear();anchorDisagreement=false;nearestAnchorDistance=Double.NaN;aimSamples.clear();resetMotion();
         if(workspaceAnchor!=null)workspaceAnchor.detach();
         workspaceAnchor=null;initialAnchorPose=null;lastWorkspaceCorrection=null;
+        visualWorkspace=false;workspaceGate.clear();
     }
     private void ensureWorkspaceAnchor(Pose pose){
         if(workspaceAnchor==null){
@@ -291,6 +306,7 @@ final class ArSessionController implements AutoCloseable {
     }
     private Pose workspaceCorrection(){
         if(workspaceAnchor==null||initialAnchorPose==null)return null;
+        if(visualWorkspace)return lastWorkspaceCorrection; // only the frame gate may change this transform
         if(workspaceAnchor.getTrackingState()==TrackingState.TRACKING&&!anchorDisagreement){
             // Secondary anchors validate the coordinate frame, but must not move it
             // when their tracking state changes. Use one persistent origin.
@@ -922,6 +938,8 @@ final class ArSessionController implements AutoCloseable {
         try{
             Pose original=projectToWorld.inverse().compose(anchor.getPose());
             if(!applyResolvedWorkspace(saved,anchor,original,true))return false;
+            // Start from the independently confirmed OpenCV transform, not a later anchor sample.
+            visualWorkspace=true;workspaceGate.seed(projectToWorld);lastWorkspaceCorrection=projectToWorld;
             anchor=null;
             return true;
         }finally{if(anchor!=null)anchor.detach();}
