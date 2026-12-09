@@ -20,7 +20,11 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private LocalReferenceLandmarks pending;
     private LocalReferenceLandmarks recoveryMap;
     private long recoveryMapRevision=-1;
-    private void clearRecoveryMap(){if(recoveryMap!=null){recoveryMap.close();recoveryMap=null;}}
+    private void clearRecoveryMap(){
+        if(recoveryMap!=null){recoveryMap.close();recoveryMap=null;}
+        recoveryMapRevision=-1;
+        lastRecoveryFrameTimestamp=-1;
+    }
     private com.google.ar.core.Pose lastPose;
     private long lastRecoveryFrameTimestamp=-1;
     private int views;
