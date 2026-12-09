@@ -25,6 +25,17 @@ public class LocalReferenceCameraGuideTest {
         assertTrue(guide.observe(2,ORIGIN,yaw(0),200,15,false,true).contains("breiter"));
         assertTrue(guide.observe(3,ORIGIN,yaw(0),200,20,true,false).contains("ruhig"));
     }
+    @Test public void overlayCuesExpireWhenCameraTurnsOrFrameBecomesOld(){
+        assertEquals(LocalReferenceCameraGuide.Cue.LEFT,LocalReferenceCameraGuide.cue("Vorsichtig weiter nach links schwenken",false));
+        assertEquals(LocalReferenceCameraGuide.Cue.RIGHT,LocalReferenceCameraGuide.cue("Vorsichtig weiter nach rechts schwenken",false));
+        assertEquals(LocalReferenceCameraGuide.Cue.SLOW,LocalReferenceCameraGuide.cue("Kamera ruhig halten",true));
+        assertEquals(LocalReferenceCameraGuide.Cue.HOLD,LocalReferenceCameraGuide.cue("Kamera ruhig halten – Position wird bestätigt",false));
+        assertEquals(LocalReferenceCameraGuide.Cue.NONE,LocalReferenceCameraGuide.cue("",false));
+        assertTrue(LocalReferenceCameraGuide.directionalFresh(1_000_000_000L,2_000_000_000L,Math.toRadians(179),Math.toRadians(-179)));
+        assertFalse(LocalReferenceCameraGuide.directionalFresh(1_000_000_000L,4_000_000_000L,0,0));
+        assertFalse(LocalReferenceCameraGuide.directionalFresh(1_000_000_000L,2_000_000_000L,0,Math.toRadians(12)));
+        assertFalse(LocalReferenceCameraGuide.directionalFresh(1_000_000_000L,2_000_000_000L,0,Double.NaN));
+    }
     @Test public void angularSpeedUsesFrameTimeAndQuaternionSignInvariant(){
         assertTrue(LocalReferenceCameraGuide.movingTooFast(1_000_000_000L,yaw(0),1_100_000_000L,yaw(15)));
         assertFalse(LocalReferenceCameraGuide.movingTooFast(1_000_000_000L,yaw(0),1_100_000_000L,yaw(2)));
