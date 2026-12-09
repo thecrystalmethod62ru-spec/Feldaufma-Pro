@@ -279,6 +279,53 @@ public class LocalReferenceSelectionTest {
         assertEquals(0.997,corrected.z,1e-8);
     }
 
+    @Test public void angularDriftCannotHideBehindSmallLinearResiduals(){
+        java.util.Random random=new java.util.Random(51);
+        for(int iteration=0;iteration<100;iteration++){
+            int level=1+random.nextInt(25000);
+            double origin=(random.nextBoolean()?1:-1)*level*4.0;
+            List<Point3> saved=new ArrayList<>(),fresh=new ArrayList<>();
+            int[] matched=new int[13],levels=new int[12],support=new int[12];
+            Arrays.fill(levels,level);Arrays.fill(support,3);
+            java.util.Map<Integer,Integer> pairs=new java.util.HashMap<>();
+            List<Integer> witnesses=new ArrayList<>();
+            for(int i=0;i<12;i++){
+                saved.add(new Point3(origin+0.4+(i%4)*0.4,0.4+(i/4)*0.4,1));
+                matched[i]=i;pairs.put(i,i);witnesses.add(i);
+            }
+            int axis=random.nextInt(3);
+            for(Point3 p:saved)fresh.add(rotateOverlap(p,origin+1,0.8,axis,0.6));
+            fresh.add(new Point3(origin+4.5,0.8,1));matched[12]=-1;
+            assertTrue(LocalReferenceSelection.overlapResidualAcceptable(saved,fresh,pairs,witnesses,false));
+            assertEquals(Math.sin(Math.toRadians(0.6)),
+                LocalReferenceSelection.overlapRotationRadians(saved,fresh,pairs,witnesses),1e-8);
+            assertTrue(LocalReferenceSelection.verifyViews(saved,fresh,matched,Arrays.asList(13),levels,support).points.isEmpty());
+            for(int i=0;i<12;i++)fresh.set(i,rotateOverlap(saved.get(i),origin+1,0.8,axis,0.15));
+            assertTrue(LocalReferenceSelection.verifyViews(saved,fresh,matched,Arrays.asList(13),levels,support).points.get(12));
+        }
+    }
+
+    private static Point3 rotateOverlap(Point3 p,double x,double y,int axis,double degrees){
+        double[] pivot={x,y,1},v={p.x-x,p.y-y,p.z-1};
+        int a=(axis+1)%3,b=(axis+2)%3;
+        double rad=Math.toRadians(degrees),c=Math.cos(rad),s=Math.sin(rad);
+        double first=v[a]*c-v[b]*s,second=v[a]*s+v[b]*c;
+        v[a]=first;v[b]=second;
+        return new Point3(v[0]+pivot[0],v[1]+pivot[1],v[2]+pivot[2]);
+    }
+
+    @Test public void angularFitDoesNotConfuseTranslationWithRotation(){
+        List<Point3> saved=new ArrayList<>(),fresh=new ArrayList<>();
+        java.util.Map<Integer,Integer> pairs=new java.util.HashMap<>();
+        List<Integer> witnesses=new ArrayList<>();
+        for(int i=0;i<12;i++){
+            Point3 p=new Point3(-54321+(i%4)*0.4,(i/4)*0.4,1);
+            saved.add(p);fresh.add(new Point3(p.x+0.006,p.y-0.004,p.z+0.003));
+            pairs.put(i,i);witnesses.add(i);
+        }
+        assertEquals(0,LocalReferenceSelection.overlapRotationRadians(saved,fresh,pairs,witnesses),1e-8);
+    }
+
     private void verifyContinuousRoute(int transitions){
         List<Point3> saved=new ArrayList<>();
         int count=12,zoneCount=transitions+1;
