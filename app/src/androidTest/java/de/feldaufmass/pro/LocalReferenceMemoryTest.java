@@ -207,6 +207,29 @@ public class LocalReferenceMemoryTest {
         assertFalse(LocalReferenceAsyncRecovery.current(4,4,10,11));
     }
 
+    @Test public void delayedCheckpointCannotRecreateDeletedMap() throws Exception {
+        LocalReferenceStore store=new LocalReferenceStore(
+            InstrumentationRegistry.getInstrumentation().getTargetContext(),"deferred-test-"+UUID.randomUUID());
+        try(LocalReferenceLandmarks map=new LocalReferenceLandmarks()){
+            for(int i=0;i<36;i++)add(map,new Point3(i*4,0,1));
+            store.save(map);
+            long captured=store.revision();
+            store.clear();
+            try{store.saveIfRevision(map,null,captured);fail("Stale checkpoint recreated a deleted map");}
+            catch(java.io.IOException expected){}
+            assertFalse(store.exists());
+            long current=store.revision();
+            store.saveIfRevision(map,null,current);
+            assertTrue(store.exists());
+            try(LocalReferenceStore.SpatialSnapshot ignored=store.loadCapture(map,captured)){
+                fail("Stale capture snapshot accepted");
+            }catch(java.io.IOException expected){}
+            try(LocalReferenceStore.SpatialSnapshot snapshot=store.loadMetadata()){
+                assertEquals(36,snapshot.total);
+            }
+        }finally{store.clear();}
+    }
+
     @Test public void readingMetadataDoesNotAllocateLandmarkMatrix() throws Exception {
         LocalReferenceStore store=new LocalReferenceStore(
             InstrumentationRegistry.getInstrumentation().getTargetContext(),"metadata-test-"+UUID.randomUUID());
