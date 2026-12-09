@@ -108,6 +108,64 @@ public class LocalReferenceMemoryTest {
         }finally{store.clear();}
     }
 
+    @Test public void repeatedAppendPreservesViewOffsetsAndInvalidatesGlobalCache() throws Exception {
+        LocalReferenceStore store=new LocalReferenceStore(
+            InstrumentationRegistry.getInstrumentation().getTargetContext(),"append-views-"+UUID.randomUUID());
+        Mat query=new Mat(1,32,CvType.CV_8UC1);
+        try(LocalReferenceLandmarks map=new LocalReferenceLandmarks()){
+            Random random=new Random(731);
+            byte[] descriptor=new byte[32];
+            for(int i=0;i<24;i++){
+                add(map,new Point3(-1200+i*4,0,1));
+                random.nextBytes(descriptor);map.descriptors.put(i,0,descriptor);
+            }
+            map.seedCount=24;
+            map.viewpoints.add(new float[]{-1200,0,1,0,0,0,1});
+            store.save(map,Arrays.asList(new float[]{-1200,0,1},new float[]{1200,0,1}));
+            map.descriptors.get(0,0,descriptor);query.put(0,0,descriptor);
+            try(LocalReferenceStore.SpatialSnapshot initial=store.loadGlobalCandidates(query)){
+                assertEquals(24,initial.total);
+                assertTrue(store.hasGlobalDescriptorCache());
+            }
+            for(int step=0;step<3;step++){
+                int oldTotal=24+step;
+                float x=1199+step*4;
+                try(LocalReferenceLandmarks additions=new LocalReferenceLandmarks()){
+                    add(additions,new Point3(x,0,1));
+                    random.nextBytes(descriptor);additions.descriptors.put(0,0,descriptor);
+                    additions.anchorLevels.add(step+1);
+                    additions.viewpoints.add(new float[]{x,0,1,0,0,0,1});
+                    store.append(new LocalReferenceStore.Extension(store.revision(),oldTotal,additions));
+                }
+                assertTrue(store.hasCurrentSpatialIndex());
+                assertFalse(store.hasGlobalDescriptorCache());
+                try(LocalReferenceStore.SpatialSnapshot local=store.loadNear(new double[]{x,0,1},0.1,10)){
+                    assertEquals(oldTotal+1,local.total);
+                    assertEquals(1,local.map.points.size());
+                    assertEquals(x,local.map.points.get(0).x,0);
+                    assertEquals(step+1,local.map.anchorLevel(0));
+                    assertEquals(1,local.map.viewpoints.size());
+                    assertEquals(x,local.map.viewpoints.get(0)[0],0);
+                    assertEquals(2,local.route.size());
+                }
+                query.put(0,0,descriptor);
+                try(LocalReferenceStore.SpatialSnapshot global=store.loadGlobalCandidates(query)){
+                    assertEquals(oldTotal+1,global.total);
+                    assertTrue(global.globalReverse[0]>=0);
+                    assertEquals(x,global.map.points.get(global.globalReverse[0]).x,0);
+                    assertTrue(store.hasGlobalDescriptorCache());
+                }
+            }
+            try(LocalReferenceStore.SpatialSnapshot original=store.loadNear(new double[]{-1200,0,1},0.1,10)){
+                assertEquals(27,original.total);
+                assertEquals(1,original.map.points.size());
+                assertEquals(1,original.map.viewpoints.size());
+                assertEquals(-1200,original.map.viewpoints.get(0)[0],0);
+                assertEquals(0,original.map.anchorLevel(0));
+            }
+        }finally{query.release();store.clear();}
+    }
+
     @Test public void indexedLocalReadMatchesVerifiedStreamAcrossDistantCells() throws Exception {
         LocalReferenceStore store=new LocalReferenceStore(
             InstrumentationRegistry.getInstrumentation().getTargetContext(),"index-test-"+UUID.randomUUID());
