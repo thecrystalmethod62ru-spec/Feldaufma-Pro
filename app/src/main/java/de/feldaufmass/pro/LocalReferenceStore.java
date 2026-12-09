@@ -32,6 +32,17 @@ final class LocalReferenceStore {
             file=new AtomicFile(new File(context.getFilesDir(),"opencv_project_"+key+".bin"));
         }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
     }
+    synchronized boolean deleteProjectMaps(){
+        File base=file.getBaseFile();
+        File[] entries=base.getParentFile().listFiles();if(entries==null)return false;
+        boolean ok=true;
+        for(File entry:entries){String name=entry.getName(),prefix=base.getName();
+            if(name.equals(prefix)||name.equals(prefix+".bak")||name.equals(prefix+".new")||name.startsWith(prefix+".segment.")){
+                if(!entry.isFile()||(!entry.delete()&&entry.exists()))ok=false;
+            }
+        }
+        return ok;
+    }
     synchronized boolean exists(){return file.getBaseFile().isFile();}
     synchronized void save(LocalReferenceLandmarks map) throws IOException {
         save(map,null);
