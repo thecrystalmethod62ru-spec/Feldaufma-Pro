@@ -185,8 +185,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
             if(added>0||viewpointsChanged){
                 // Preserve optional route payload when extending an existing reference.
                 store.save(old,route.isEmpty()?null:route);
+                clearRecoveryMap();
             }
-            clearRecoveryMap();
             cancelCapture();
             return added;
         }
