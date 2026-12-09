@@ -20,7 +20,12 @@ final class ArAimFilter {
         if(now<=0||point==null||!Double.isFinite(point.x)||!Double.isFinite(point.y)||!Double.isFinite(point.z)){clear();return;}
         if(!samples.isEmpty()){
             long previous=samples.getLast().time;
-            if(now==previous)return;
+            if(now==previous){
+                // Duplicate rendering cannot contribute a new observation.
+                // A contradictory hit in the same frame invalidates readiness.
+                if(!matches(point,samples.getLast().point))clear();
+                return;
+            }
             if(now<previous||now-previous>WINDOW_NS)clear();
         }
         samples.addLast(new Sample(now,point));
@@ -47,7 +52,10 @@ final class ArAimFilter {
         // Only mutually consistent observations may establish the dwell time.
         if(accepted<4||accepted*5<n*4||lastAccepted-firstAccepted<MIN_SPAN_NS
                 ||!within(samples.getLast().point,x,y,z))return null;
-        cached=new ArMeasure.Point(sx/accepted,sy/accepted,sz/accepted);
+        ArMeasure.Point candidate=new ArMeasure.Point(sx/accepted,sy/accepted,sz/accepted);
+        // The actual returned target, not just the median, must agree with the latest hit.
+        if(!matches(samples.getLast().point,candidate))return null;
+        cached=candidate;
         return cached;
     }
     static boolean matches(ArMeasure.Point p,ArMeasure.Point target){
