@@ -114,6 +114,135 @@ final class LocalReferenceStore {
         try{chunks.prune(file,previous);}
         catch(IOException cleanup){android.util.Log.w("OpenCVStore","Reference cleanup deferred",cleanup);}
     }}
+    // A sparse extension contains only new rows and metadata updates by
+    // persistent row index. Old spatial pages are copied without a full Mat.
+    static final class Extension {
+        final long revision;
+        final int total;
+        final LocalReferenceLandmarks additions;
+        final java.util.Set<Integer> confirmed=new java.util.HashSet<>();
+        final java.util.Map<Integer,Integer> levels=new java.util.HashMap<>();
+        final java.util.Map<Integer,LocalReferenceChainRisk> risks=new java.util.HashMap<>();
+        Extension(long revision,int total,LocalReferenceLandmarks additions){
+            this.revision=revision;this.total=total;this.additions=additions;
+        }
+    }
+
+    // Only the current paged format is updated in place. Older formats are
+    // migrated with the existing full reader by the caller.
+    boolean supportsStreamingExtension() throws IOException {synchronized(IO_LOCK){
+        try(DataInputStream in=new DataInputStream(chunks.open(file))){
+            return in.readInt()==MAGIC_RISK;
+        }
+    }}
+
+    void append(Extension delta) throws IOException {synchronized(IO_LOCK){
+        if(delta.revision!=revision())throw new IOException("Referenzkarte wurde geändert");
+        LocalReferenceLandmarks fresh=delta.additions;
+        int added=fresh.points.size();
+        if(added>0&&(fresh.descriptors.rows()!=added||fresh.descriptors.cols()!=32
+                ||fresh.descriptors.type()!=CvType.CV_8UC1))throw new IOException("Invalid extension descriptors");
+        if(delta.total<12||added>Integer.MAX_VALUE-delta.total)throw new IOException("Invalid extension size");
+        int total=delta.total+added;
+        for(int j:delta.confirmed)if(j<0||j>=delta.total)throw new IOException("Invalid support index");
+        for(int j:delta.levels.keySet())if(j<0||j>=delta.total)throw new IOException("Invalid level index");
+        for(int j:delta.risks.keySet())if(j<0||j>=delta.total)throw new IOException("Invalid risk index");
+        java.util.List<java.util.List<Integer>> extra=LocalReferenceSelection.spatialPages(fresh.points);
+        java.util.zip.CRC32 oldCrc=new java.util.zip.CRC32(),newCrc=new java.util.zip.CRC32();
+        try(LocalReferenceChunks.SnapshotInput raw=chunks.open(file);
+            DataInputStream in=new DataInputStream(new java.util.zip.CheckedInputStream(new BufferedInputStream(raw),oldCrc));
+            LocalReferenceChunks.Writer stream=chunks.writer()){
+            if(in.readInt()!=MAGIC_RISK||in.readInt()!=delta.total)throw new IOException("Reference version changed");
+            int pages=in.readInt();
+            if(pages<1||pages>delta.total||pages>Integer.MAX_VALUE-extra.size())throw new IOException("Invalid pages");
+            requireWorkingMemory(((long)delta.total+7)/8+1024*1024);
+            java.util.BitSet seen=new java.util.BitSet(delta.total);
+            DataOutputStream out=new DataOutputStream(new java.util.zip.CheckedOutputStream(new BufferedOutputStream(stream),newCrc));
+            out.writeInt(MAGIC_RISK);out.writeInt(total);out.writeInt(pages+extra.size());out.flush();
+            byte[] row=new byte[32];
+            int loaded=0;
+            for(int page=0;page<pages;page++){
+                String key=in.readUTF();int count=in.readInt();
+                if(count<1||count>LocalReferenceSelection.PAGE_ROWS||count>delta.total-loaded)
+                    throw new IOException("Invalid spatial page");
+                out.writeUTF(key);out.writeInt(count);
+                for(int j=0;j<count;j++){
+                    int index=in.readInt();
+                    if(index<0||index>=delta.total||seen.get(index))throw new IOException("Invalid row index");
+                    seen.set(index);
+                    Point3 point=readPoint(in);
+                    if(!key.equals(LocalReferenceSelection.cell(point,4)))throw new IOException("Invalid spatial page coordinates");
+                    in.readFully(row);
+                    out.writeInt(index);out.writeDouble(point.x);out.writeDouble(point.y);out.writeDouble(point.z);out.write(row);
+                }
+                loaded+=count;out.flush();
+            }
+            if(loaded!=delta.total)throw new IOException("Incomplete spatial map");
+            for(java.util.List<Integer> page:extra){
+                out.writeUTF(LocalReferenceSelection.cell(fresh.points.get(page.get(0)),4));out.writeInt(page.size());
+                for(int j:page){
+                    Point3 p=fresh.points.get(j);
+                    if(!Double.isFinite(p.x)||!Double.isFinite(p.y)||!Double.isFinite(p.z))throw new IOException("Invalid coordinates");
+                    out.writeInt(delta.total+j);out.writeDouble(p.x);out.writeDouble(p.y);out.writeDouble(p.z);
+                    fresh.descriptors.get(j,0,row);out.write(row);
+                }
+                out.flush();
+            }
+            int routeCount=in.readInt();
+            if(routeCount< -1||routeCount>100)throw new IOException("Invalid route size");
+            out.writeInt(routeCount);
+            for(int i=0;i<routeCount*3;i++){float v=in.readFloat();if(!Float.isFinite(v))throw new IOException("Invalid route");out.writeFloat(v);}
+            int views=in.readInt();
+            if(!validStoredCount(views,0,raw.size,28)||fresh.viewpoints.size()>Integer.MAX_VALUE-views)throw new IOException("Invalid views");
+            out.writeInt(views+fresh.viewpoints.size());
+            for(long i=0;i<(long)views*7;i++){float v=in.readFloat();if(!Float.isFinite(v))throw new IOException("Invalid viewpoint");out.writeFloat(v);}
+            for(float[] p:fresh.viewpoints){
+                if(p.length!=7)throw new IOException("Invalid viewpoint");
+                for(float v:p){if(!Float.isFinite(v))throw new IOException("Invalid viewpoint");out.writeFloat(v);}
+            }
+            int seed=in.readInt();if(seed<12||seed>delta.total)throw new IOException("Invalid seed");
+            out.writeInt(seed);
+            for(int i=0;i<delta.total;i++){
+                int support=in.readUnsignedByte();
+                out.writeByte(delta.confirmed.contains(i)?Math.min(255,support+1):support);
+            }
+            for(int i=0;i<added;i++)out.writeByte(fresh.support(i));
+            for(int i=0;i<delta.total;i++){
+                int old=in.readInt();
+                if(!validLevel(old,i,seed,delta.total))throw new IOException("Invalid level");
+                int level=Math.min(old,delta.levels.getOrDefault(i,old));
+                if(!validLevel(level,i,seed,total))throw new IOException("Invalid new level");
+                out.writeInt(level);
+            }
+            for(int i=0;i<added;i++){
+                int level=fresh.anchorLevel(i);
+                if(!validLevel(level,delta.total+i,seed,total))throw new IOException("Invalid appended level");
+                out.writeInt(level);
+            }
+            out.flush();
+            for(int i=0;i<delta.total;i++){
+                LocalReferenceChainRisk old=readRisk(in),candidate=delta.risks.get(i);
+                LocalReferenceChainRisk risk=candidate!=null&&candidate.betterThan(old)?candidate:old;
+                out.writeDouble(risk.metres);out.writeDouble(risk.radians);
+            }
+            for(int i=0;i<added;i++){
+                LocalReferenceChainRisk risk=fresh.chainRisk(i);
+                out.writeDouble(risk.metres);out.writeDouble(risk.radians);
+            }
+            long expected=oldCrc.getValue();
+            if(in.readLong()!=expected||in.read()!=-1)throw new IOException("Referenzdatei beschädigt");
+            // Publish only after validating the entire old generation.
+            out.writeLong(newCrc.getValue());out.flush();
+            copy(file,previous);stream.commit(file);REVISION.incrementAndGet();
+        }
+        try{chunks.prune(file,previous);}
+        catch(IOException cleanup){android.util.Log.w("OpenCVStore","Reference cleanup deferred",cleanup);}
+    }}
+    private static boolean validLevel(int level,int index,int seed,int total){
+        return level>=0&&(level<=total||level==LocalReferenceSelection.UNKNOWN_LEVEL)
+                &&(index<seed)==(level==0);
+    }
+
     LocalReferenceLandmarks load() throws IOException {synchronized(IO_LOCK){
         return load(null);
     }}
