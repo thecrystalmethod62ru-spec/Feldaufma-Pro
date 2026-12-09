@@ -10,7 +10,14 @@ final class ArAimFeedback {
     void reset(){readySince=-1;lostSince=-1;lastFrame=-1;armed=true;}
     boolean update(long time,boolean eligible,boolean ready){
         if(!eligible||time<=0){reset();return false;}
-        if(time<=lastFrame)return false;
+        if(time==lastFrame)return false;
+        // A camera restart can rewind its timestamp; a long stall cannot
+        // count towards the continuous readiness period either.
+        if((lastFrame>=0&&time<lastFrame)||(lastPulse>=0&&time<lastPulse)){
+            reset();lastPulse=-1;
+        }else if(lastFrame>=0&&time-lastFrame>=250_000_000L){
+            readySince=-1;lostSince=-1;
+        }
         lastFrame=time;
         if(!ready){
             readySince=-1;
