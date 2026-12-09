@@ -22,6 +22,7 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
     }
     private final Context context;
     private final String project;
+    private final LocalReferencePerformance performance;
     private final ExecutorService executor=Executors.newSingleThreadExecutor(r->{
         Thread t=new Thread(r,"OpenCV-Recovery");
         t.setPriority(Thread.NORM_PRIORITY-1);return t;
@@ -32,8 +33,9 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
     // Access exclusively on the executor.
     private LocalReferenceRecovery recovery;
     private long workerEpoch=-1;
-    LocalReferenceAsyncRecovery(Context context,String project){
-        this.context=context.getApplicationContext();this.project=project;
+    LocalReferenceAsyncRecovery(Context context,String project){this(context,project,new LocalReferencePerformance());}
+    LocalReferenceAsyncRecovery(Context context,String project,LocalReferencePerformance performance){
+        this.context=context.getApplicationContext();this.project=project;this.performance=performance;
     }
     synchronized void invalidate(){epoch++;}
     synchronized boolean busy(){return running!=null&&!running.isDone();}
@@ -51,8 +53,10 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
                 if(workerEpoch!=ticket){recovery.resetSearch();workerEpoch=ticket;}
                 estimate=recovery.recover(image,captured,timestamp,()->closed||epoch!=ticket);
             }catch(Exception e){error=e;}
-            return new Result(ticket,generation,timestamp,captured,estimate,error,
-                    android.os.SystemClock.elapsedRealtime()-start,revision);
+            long elapsed=android.os.SystemClock.elapsedRealtime()-start;
+            if(!closed&&epoch==ticket&&revision==LocalReferenceStore.currentRevision())
+                performance.record(LocalReferencePerformance.Stage.SEARCH,elapsed,estimate!=null&&error==null);
+            return new Result(ticket,generation,timestamp,captured,estimate,error,elapsed,revision);
         });
         return true;
     }
