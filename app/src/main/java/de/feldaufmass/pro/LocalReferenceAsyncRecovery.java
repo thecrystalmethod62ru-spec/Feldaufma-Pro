@@ -1,0 +1,78 @@
+package de.feldaufmass.pro;
+
+import android.content.Context;
+import com.google.ar.core.Pose;
+import java.util.concurrent.*;
+
+/** One in-flight visual search. No live ARCore resources are shared with
+ * the worker, and only the render thread may apply an accepted pose. */
+final class LocalReferenceAsyncRecovery implements AutoCloseable {
+    static final class Result {
+        final long epoch,timestamp;
+        final int generation;
+        final Pose camera;
+        final LocalReferenceRecovery.Estimate estimate;
+        final Exception error;
+        final long elapsedMs;
+        Result(long epoch,int generation,long timestamp,Pose camera,
+               LocalReferenceRecovery.Estimate estimate,Exception error,long elapsedMs){
+            this.epoch=epoch;this.generation=generation;this.timestamp=timestamp;
+            this.camera=camera;this.estimate=estimate;this.error=error;this.elapsedMs=elapsedMs;
+        }
+    }
+    private final Context context;
+    private final String project;
+    private final ExecutorService executor=Executors.newSingleThreadExecutor(r->{
+        Thread t=new Thread(r,"OpenCV-Recovery");
+        t.setPriority(Thread.NORM_PRIORITY-1);return t;
+    });
+    private Future<Result> running;
+    private long epoch;
+    private boolean closed;
+    // Access exclusively on the executor.
+    private LocalReferenceRecovery recovery;
+    private long workerEpoch=-1;
+    LocalReferenceAsyncRecovery(Context context,String project){
+        this.context=context.getApplicationContext();this.project=project;
+    }
+    synchronized void invalidate(){epoch++;}
+    synchronized boolean busy(){return running!=null&&!running.isDone();}
+    synchronized boolean available(){return !closed&&running==null;}
+    synchronized boolean submit(LocalReferenceFeatures.ImageData image,Pose camera,long timestamp,int generation){
+        if(!available())return false;
+        long ticket=epoch;
+        Pose captured=new Pose(camera.getTranslation(),camera.getRotationQuaternion());
+        running=executor.submit(()->{
+            long start=android.os.SystemClock.elapsedRealtime();
+            LocalReferenceRecovery.Estimate estimate=null;Exception error=null;
+            try{
+                if(recovery==null)recovery=new LocalReferenceRecovery(context,project);
+                if(workerEpoch!=ticket){recovery.resetSearch();workerEpoch=ticket;}
+                estimate=recovery.recover(image,captured,timestamp);
+            }catch(Exception e){error=e;}
+            return new Result(ticket,generation,timestamp,captured,estimate,error,
+                    android.os.SystemClock.elapsedRealtime()-start);
+        });
+        return true;
+    }
+    static boolean current(long submittedEpoch,long currentEpoch,int submittedGeneration,int currentGeneration){
+        return submittedEpoch==currentEpoch&&submittedGeneration==currentGeneration;
+    }
+    synchronized Result poll(int generation) throws Exception {
+        if(running==null||!running.isDone())return null;
+        Future<Result> completed=running;running=null;
+        Result result=completed.get();
+        return !closed&&current(result.epoch,epoch,result.generation,generation)?result:null;
+    }
+    synchronized void discardCompleted(){
+        if(running!=null&&running.isDone())running=null;
+    }
+    @Override public synchronized void close(){
+        if(closed)return;
+        closed=true;epoch++;
+        // Native objects are released on their owning thread after any
+        // in-flight native operation, never concurrently with that operation.
+        executor.execute(()->{if(recovery!=null){recovery.close();recovery=null;}});
+        executor.shutdown();
+    }
+}
