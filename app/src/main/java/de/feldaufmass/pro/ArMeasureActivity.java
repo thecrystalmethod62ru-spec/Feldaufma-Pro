@@ -1199,6 +1199,12 @@ public final class ArMeasureActivity extends Activity {
         }
     }
     private LocalReferenceRecovery visualRecovery;
+    private LocalReferenceAsyncRecovery visualSearch;
+    private boolean visualSearching;
+    private void invalidateVisualSearch(){
+        if(visualSearching){visualSearching=false;visualStability.reset();if(visualSearch!=null)visualSearch.invalidate();}
+        if(visualSearch!=null)visualSearch.discardCompleted();
+    }
     private final LocalReferenceStability visualStability=new LocalReferenceStability();
     private long visualNextAttempt,visualSearchStarted;
     private int visualGeneration=-1;
@@ -1220,6 +1226,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private void updateVisualCapture(Frame frame,long now){
         if(!active||draftBlocked||visualInitFailed||!controller.measurement().hasObservations()||now<visualCaptureNext)return;
+        if(visualSearch!=null&&visualSearch.busy())return;
         visualCaptureNext=now+350;
         Pose transform=controller.localReferenceCaptureTransform();
         if(transform==null)return;
@@ -1274,17 +1281,39 @@ public final class ArMeasureActivity extends Activity {
         }catch(Exception e){visualCaptureNext=now+5000;android.util.Log.w("Feldaufmass","OpenCV reference capture",e);}
     }
     private void updateVisualRecovery(Frame frame,long now){
-        if(!active||!draftBlocked||savedForRegistration==null||registrationPending||requestedReference!=null||markerRegistration||visualInitFailed)return;
-        if(now<visualNextAttempt)return;
-        visualNextAttempt=now+350;
-        if(visualGeneration!=registrationGeneration){visualStability.reset();visualGeneration=registrationGeneration;visualSearchStarted=now;}
-        if(now-visualSearchStarted>=60000){cloudStatus="OpenCV · Position nicht bestätigt · Manuell ausrichten möglich";visualNextAttempt=now+2500;}
+        if(!active||!draftBlocked||savedForRegistration==null||registrationPending||requestedReference!=null||markerRegistration||visualInitFailed){
+            invalidateVisualSearch();return;
+        }
+        if(!visualSearching||visualGeneration!=registrationGeneration){
+            invalidateVisualSearch();visualSearching=true;
+            visualGeneration=registrationGeneration;visualSearchStarted=now;visualNextAttempt=0;
+        }
         try{
-            if(visualRecovery==null){
+            if(visualSearch==null){
                 if(!org.opencv.android.OpenCVLoader.initLocal()){visualInitFailed=true;return;}
-                visualRecovery=new LocalReferenceRecovery(this,"production:"+sessionProject);
+                visualSearch=new LocalReferenceAsyncRecovery(this,"production:"+sessionProject);
             }
-            LocalReferenceRecovery.Estimate e=visualRecovery.recover(frame);
+            LocalReferenceAsyncRecovery.Result result=visualSearch.poll(registrationGeneration);
+            if(result==null){
+                if(now>=visualNextAttempt&&visualSearch.available()){
+                    LocalReferenceFeatures.ImageData image=LocalReferenceFeatures.snapshot(frame);
+                    if(visualSearch.submit(image,frame.getCamera().getPose(),frame.getTimestamp(),registrationGeneration)){
+                        visualNextAttempt=now+350;
+                        cloudStatus="OpenCV · Umgebung wird geprüft";
+                    }
+                }
+                return;
+            }
+            if(!active||!draftBlocked||registrationPending||requestedReference!=null||markerRegistration
+                    ||visualGeneration!=registrationGeneration||result.generation!=registrationGeneration)return;
+            if(result.error!=null)throw result.error;
+            // Throttle long or unsuccessful searches without weakening pose checks.
+            visualNextAttempt=now+Math.max(350,Math.min(2500,result.elapsedMs/3));
+            if(now-visualSearchStarted>=60000){
+                cloudStatus="OpenCV · Position nicht bestätigt · Manuell ausrichten möglich";
+                visualNextAttempt=Math.max(visualNextAttempt,now+2500);
+            }
+            LocalReferenceRecovery.Estimate e=result.estimate;
             // Check pose drift at every kind of saved geometry, not only the trench centerline.
             java.util.ArrayList<ArMeasure.Point> geometry=new java.util.ArrayList<>(savedForRegistration.points());
             geometry.addAll(savedForRegistration.objects());
@@ -1302,8 +1331,8 @@ public final class ArMeasureActivity extends Activity {
             }
             for(ArMeasure.Point p:savedForRegistration.references())points.add(new float[]{(float)p.x,(float)p.y,(float)p.z});
             if(points.isEmpty())points.add(new float[3]);
-            Pose candidate=e==null?null:LocalReferenceRecovery.projectToWorld(frame.getCamera().getPose(),e);
-            Pose verified=visualStability.accept(frame.getTimestamp(),candidate,e==null?0:e.inliers,e==null?0:e.matches,points);
+            Pose candidate=e==null?null:LocalReferenceRecovery.projectToWorld(result.camera,e);
+            Pose verified=visualStability.accept(result.timestamp,candidate,e==null?0:e.inliers,e==null?0:e.matches,points);
             cloudStatus="OpenCV · Position prüfen ("+visualStability.count()+")";
             if(verified!=null&&controller.applyLocalReferenceWorkspace(savedForRegistration,verified)){
                 restoreTrenchSections(controller.measurement());
@@ -1316,7 +1345,8 @@ public final class ArMeasureActivity extends Activity {
                     visualStability.deviationCm(),e.rmsPixels,e.inliers,e.matches);
                 visualStability.reset();
             }
-        }catch(java.io.FileNotFoundException e){cloudStatus="OpenCV · keine lokale Referenz";visualNextAttempt=now+5000;}
+        }catch(com.google.ar.core.exceptions.NotYetAvailableException e){visualNextAttempt=now+350;}
+        catch(java.io.FileNotFoundException e){cloudStatus="OpenCV · keine lokale Referenz";visualNextAttempt=now+5000;}
         catch(Exception e){visualStability.reset();cloudStatus="OpenCV · Position noch nicht bestätigt";visualNextAttempt=now+1000;}
     }
     private void tryCloudRestore(){
@@ -4282,10 +4312,11 @@ public final class ArMeasureActivity extends Activity {
         if(active) {
             active=false;
             surface.onPause();
+            invalidateVisualSearch();
             // The GL thread is paused: no concurrent native descriptor capture.
             if(visualRecovery!=null){
                 try{
-                    if(!draftBlocked&&visualRecovery.views()>=3&&visualRecovery.landmarks()>=36){
+                    if(!draftBlocked&&(visualSearch==null||!visualSearch.busy())&&visualRecovery.views()>=3&&visualRecovery.landmarks()>=36){
                         if(visualReferenceSaved)visualRecovery.extendCapture();
                         else {visualRecovery.finishCapture();visualReferenceSaved=true;}
                     }
@@ -4326,6 +4357,7 @@ public final class ArMeasureActivity extends Activity {
         rotation=getWindowManager().getDefaultDisplay().getRotation();
     }
     @Override protected void onDestroy() {
+        if(visualSearch!=null){visualSearch.close();visualSearch=null;}
         if(visualRecovery!=null){visualRecovery.close();visualRecovery=null;}
         if(controller!=null){
             ArMeasure current=controller.measurement();
@@ -4528,6 +4560,8 @@ public final class ArMeasureActivity extends Activity {
                     if(cloudRestoreStarted==0&&!cloudRestoreAttempted)cloudRestoreStarted=recoveryNow;
                     if(cloudRestoreStarted>0&&recoveryNow-cloudRestoreStarted>=CLOUD_RESTORE_BUDGET_MS)stopCloudRestore();
                 }
+                if(cloudProbePending||cloudEnabled()||!draftBlocked||frame.getCamera().getTrackingState()!=TrackingState.TRACKING)
+                    invalidateVisualSearch();
                 if(!cloudProbePending&&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
                     if(cloudEnabled())tryCloudRestore();
                     else if(draftBlocked)updateVisualRecovery(frame,recoveryNow);
