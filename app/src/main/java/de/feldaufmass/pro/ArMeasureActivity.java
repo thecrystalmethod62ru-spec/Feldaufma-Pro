@@ -1203,7 +1203,8 @@ public final class ArMeasureActivity extends Activity {
     private long visualNextAttempt,visualSearchStarted;
     private int visualGeneration=-1;
     private boolean visualInitFailed;
-    private long visualCaptureNext;
+    private long visualCaptureNext,visualReportUntil;
+    private String visualReport="";
     private boolean visualReferenceSaved,visualReferenceChecked;
     private int visualSavedLandmarks=-1;
     private String visualSavedQuality="unzureichend";
@@ -1289,7 +1290,8 @@ public final class ArMeasureActivity extends Activity {
                 restoreRouteDimensions(controller.measurement());
                 draftBlocked=false;markerRegistration=false;registrationMessage="";lastSavedDraft="";accept=false;
                 applyPendingSelectedProfile(controller.measurement());
-                cloudStatus=String.format(java.util.Locale.GERMANY,
+                visualReportUntil=now+12000;
+                visualReport=String.format(java.util.Locale.GERMANY,
                     "OpenCV · wiederhergestellt · Streuung %.1f cm · %.1f px RMS · %d/%d Treffer · Kontrollmaß erforderlich",
                     visualStability.deviationCm(),e.rmsPixels,e.inliers,e.matches);
                 visualStability.reset();
@@ -4277,7 +4279,7 @@ public final class ArMeasureActivity extends Activity {
                 }catch(Exception e){android.util.Log.w("Feldaufmass","OpenCV pause checkpoint failed",e);}
                 finally{visualRecovery.cancelCapture();visualStability.reset();}
             }
-            visualNextAttempt=0;visualCaptureNext=0;visualGeneration=-1;visualSavedLandmarks=-1;visualSavedQuality="unzureichend";
+            visualReportUntil=0;visualNextAttempt=0;visualCaptureNext=0;visualGeneration=-1;visualSavedLandmarks=-1;visualSavedQuality="unzureichend";
 
             // A paused activity must never persist an unconfirmed alignment preview.
             if(alignmentOrigin!=null)controller.setRouteCorrection(alignmentBase);
@@ -5071,7 +5073,8 @@ public final class ArMeasureActivity extends Activity {
                     }
                     cloudStatus="Cloud aktiv · "+liveScanQuality+(insufficientScanSince!=0&&scanNow-insufficientScanSince>=SCAN_GUIDANCE_TIMEOUT_MS&&liveScanQuality.startsWith("Scanqualität: unzureichend")?" · Lokal weiterarbeiten möglich":"");
                 }else{nextScanQualityUpdate=0;liveScanQuality="";}
-                final String displayMessage=(draftBlocked&&savedForRegistration!=null?"Entwurf gespeichert · "+message:message)+(cloudProbePending?" | Cloud-Test: "+cloudProbeResult:cloudStatus.isEmpty()?"":" | "+cloudStatus);
+                String referenceStatus=!draftBlocked&&scanNow<visualReportUntil?visualReport:cloudStatus;
+                final String displayMessage=(draftBlocked&&savedForRegistration!=null?"Entwurf gespeichert · "+message:message)+(cloudProbePending?" | Cloud-Test: "+cloudProbeResult:referenceStatus.isEmpty()?"":" | "+referenceStatus);
                 String mode=draftBlocked?"Registrierung":areaMode?"Fläche":referenceMode?"Referenzpunkte":guidedTrenchStep>=0?"Grabenprofil":coverTarget!=null?"Überdeckung":pendingFitting!=null?"Formstück":activeUtilityId!=null?"Leitung":stakeTarget!=null?"Absteckung":"Trasse";
                 ArMeasure metricModel=draftBlocked&&savedForRegistration!=null?savedForRegistration:m;
                 java.util.List<ArMeasure.Point> metricPoints=metricModel.points();
