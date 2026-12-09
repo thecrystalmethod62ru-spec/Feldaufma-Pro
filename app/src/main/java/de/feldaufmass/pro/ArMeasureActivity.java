@@ -2459,19 +2459,30 @@ public final class ArMeasureActivity extends Activity {
     private int registrationSampleGeneration=-1;
     private ArMeasure.Point registrationSampleReference;
     private long registrationSampleStart,registrationSampleLast;
+    private int registrationSampleWidth,registrationSampleHeight;
     private void captureRegistration(Frame frame,int width,int height){
         if(markerRegistration){captureMarkerRegistration(frame,width,height);return;}
         ArMeasure.Point reference=requestedReference;
         if(reference==null||registrationPending)return;
+        long elapsed=android.os.SystemClock.elapsedRealtime();
         if(registrationSampleGeneration!=registrationGeneration||registrationSampleReference!=reference){
             registrationSamples.clear();registrationSampleGeneration=registrationGeneration;registrationSampleReference=reference;
-            registrationSampleStart=frame.getTimestamp();registrationSampleLast=0;
+            registrationSampleStart=elapsed;registrationSampleLast=0;
+            registrationSampleWidth=width;registrationSampleHeight=height;
         }
         long now=frame.getTimestamp();
-        if(now-registrationSampleStart>1500000000L){registrationSamples.clear();registrationSampleReference=null;registrationMessage="Messung instabil – erneut + drücken";return;}
-        if(now-registrationSampleLast>=60000000L&&!controller.cameraMoving()){
-            ArMeasure.Point hit=controller.observe(frame,width/2f,height/2f);
-            if(hit!=null){registrationSamples.add(hit);registrationSampleLast=now;}
+        if(elapsed-registrationSampleStart>1500L){registrationSamples.clear();registrationSampleReference=null;registrationMessage="Messung instabil – erneut + drücken";return;}
+        boolean changed=width!=registrationSampleWidth||height!=registrationSampleHeight;
+        registrationSampleWidth=width;registrationSampleHeight=height;
+        // Never combine observations across motion, tracking loss or camera stalls.
+        if(changed||now<=0||controller.cameraMoving()||frame.getCamera().getTrackingState()!=TrackingState.TRACKING
+                ||(registrationSampleLast>0&&(now<registrationSampleLast||now-registrationSampleLast>200000000L))){
+            registrationSamples.clear();registrationSampleLast=0;
+        }else if(registrationSampleLast==0||now-registrationSampleLast>=60000000L){
+            ArMeasure.Point hit=controller.previewHit(frame,width/2f,height/2f);
+            if(hit!=null&&Double.isFinite(hit.x)&&Double.isFinite(hit.y)&&Double.isFinite(hit.z)){
+                registrationSamples.add(hit);registrationSampleLast=now;
+            }else {registrationSamples.clear();registrationSampleLast=0;}
         }
         if(registrationSamples.size()<5){registrationMessage="Stillhalten – Referenzmessung "+registrationSamples.size()+"/5";capture=true;return;}
         double x=0,y=0,z=0;
@@ -2479,7 +2490,7 @@ public final class ArMeasureActivity extends Activity {
         ArMeasure.Point mean=new ArMeasure.Point(x/5,y/5,z/5);
         double spread=0;for(ArMeasure.Point p:registrationSamples)spread=Math.max(spread,p.spatialTo(mean));
         registrationSamples.clear();registrationSampleReference=null;
-        if(spread>.03){registrationMessage="Messung instabil – erneut + drücken";return;}
+        if(!Double.isFinite(spread)||spread>.03){registrationMessage="Messung instabil – erneut + drücken";return;}
         requestedReference=null;recordRegistrationHit(reference,mean);
     }
     private void captureMarkerRegistration(Frame frame,int width,int height){
