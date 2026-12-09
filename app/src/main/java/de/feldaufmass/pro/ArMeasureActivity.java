@@ -881,8 +881,12 @@ public final class ArMeasureActivity extends Activity {
     }
     private void routeWidthChoice(boolean start){
         arMenu("Trassenbreite",new String[]{"Breite manuell eingeben","Breite mit AR messen"},()->routeWidthDialog(start),()->{
-            if(draftBlocked)return;
-            widthStep=1;
+            if(!active||draftBlocked||pointDecisionPending)return;
+            setArWorkMode(false);
+            surface.queueEvent(()->{
+                if(!active||draftBlocked||pointDecisionPending)return;
+                widthFirst=null;widthStep=1;
+            });
             Toast.makeText(this,"Linken Grabenrand anvisieren und + drücken.",Toast.LENGTH_LONG).show();
         });
     }
@@ -1135,7 +1139,14 @@ public final class ArMeasureActivity extends Activity {
         refreshReferenceModeButtons();
         selectedObjectKind=null;updateWorkTab(objekteTab,false);updateWorkTab(flaechenTab,false);
         utilityWorkMode=utilities;
-        cancelGuidedTrench();pendingFitting=null;coverTarget=null;stakeTarget=null;
+        // Incomplete dimensions belong to the previous work mode, not the next + action.
+        surface.queueEvent(()->{
+            guidedTrenchStep=-1;guidedTrenchPoints.clear();
+            widthStep=0;widthFirst=null;constructionCaptureStep=0;
+            diameterTarget=null;diameterFirst=null;rectangleSecond=null;
+            rectangleMeasurement=false;objectDepthMeasurement=false;depthMeasurementDimensions=null;
+        });
+        pendingFitting=null;coverTarget=null;stakeTarget=null;
         if(!utilities)activeUtilityId=null;
         updateWorkTab(tiefbauTab,!utilities);updateWorkTab(leitungenTab,utilities);
         if(modePicker!=null)modePicker.setText(utilities?"Leitung wählen ▾":"Grabenmaße ▾");
@@ -2784,8 +2795,12 @@ public final class ArMeasureActivity extends Activity {
         return result;
     }
     private void beginConstructionCapture(){
-        if(draftBlocked)return;
-        constructionCaptureStep=1;
+        if(!active||draftBlocked||pointDecisionPending)return;
+        setArWorkMode(false);
+        surface.queueEvent(()->{
+            if(!active||draftBlocked||pointDecisionPending)return;
+            constructionCaptureStep=1;
+        });
         Toast.makeText(this,"Anfang des Bereichs anvisieren und + drücken.",Toast.LENGTH_LONG).show();
     }
     private boolean captureConstructionBoundary(Frame frame,ArMeasure m,float x,float y){
