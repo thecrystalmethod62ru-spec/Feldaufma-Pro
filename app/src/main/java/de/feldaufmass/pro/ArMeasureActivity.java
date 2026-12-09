@@ -1170,6 +1170,9 @@ public final class ArMeasureActivity extends Activity {
             ()->heightDialog(),()->areaDialog(),()->showTrenchModeMenu(),()->trenchVolumeDialog(),()->controlDialog());
     }
     private void showArReferences(){
+        if(!cloudEnabled()){
+            arMenu("Referenz",new String[]{"Manuell ausrichten","Referenzpunkte","Hilfspunkt setzen","Hilfspunkte ein-/ausblenden","Marker scannen"},()->beginRegistration(),()->showReferenceList(),()->helperCapture=true,()->{showHelpers=!showHelpers;markerOverlay.invalidate();},()->beginRegistration(true));return;
+        }
         arMenu("Referenz",new String[]{"Fortsetzen","Referenzpunkte","Hilfspunkt setzen","Hilfspunkte ein-/ausblenden","Alle Hilfspunkte löschen","Marker scannen","Automatische AR-Positionssicherung"},
             ()->beginRegistration(),()->showReferenceList(),()->helperCapture=true,()->{showHelpers=!showHelpers;markerOverlay.invalidate();},
             ()->new android.app.AlertDialog.Builder(this).setTitle("Hilfspunkte löschen?").setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(d,w)->{if(active&&!draftBlocked)surface.queueEvent(()->controller.measurement().clearHelpers());}).show(),()->beginRegistration(true),()->confirmCloudHosting());
@@ -1549,6 +1552,9 @@ public final class ArMeasureActivity extends Activity {
             ()->{if(!draftBlocked){showExistingUtilities=!showExistingUtilities;markerOverlay.invalidate();}else Toast.makeText(this,"Zuerst Referenzpunkte registrieren.",Toast.LENGTH_SHORT).show();},()->showInventoryArchive(),()->chooseStakeTarget(),()->showCoverHistory());
     }
     private void showArMore(){
+        if(!cloudEnabled()){
+            arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Manuell ausrichten","Kontrollmaß","Toleranz",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","Schließen"},()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->requestArExit());return;
+        }
         arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Fortsetzen","Kontrollmaß","Toleranz","Cloud-Scan erneut starten","Cloud-Diagnose",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","Schließen"},
             ()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->surface.queueEvent(()->{if(!cloudSavePending&&!cloudProbePending){controller.cancelCloudHost();insufficientScanSince=0;nextCloudHostAttempt=0;nextScanQualityUpdate=0;liveScanQuality="";}}),()->cloudProbeMenu(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->requestArExit());
     }
@@ -4059,7 +4065,7 @@ public final class ArMeasureActivity extends Activity {
             rotation=getWindowManager().getDefaultDisplay().getRotation();
             boolean showPlan=false;
             if(draftBlocked&&!recoveryPlanShown&&savedForRegistration!=null){
-                try{showPlan=!cloudEnabled()||draftStore.loadCloudReference()==null;}
+                try{showPlan=cloudEnabled()?draftStore.loadCloudReference()==null:!new LocalReferenceStore(this,"production:"+sessionProject).exists();}
                 catch(org.json.JSONException e){showPlan=true;}
             }
             active=true; surface.onResume();
@@ -4305,7 +4311,7 @@ public final class ArMeasureActivity extends Activity {
                                 registrationGeneration++;controller.cancelCloudHost();cloudSavePending=false;
                                 resetCloudRestoreBudget();cloudRestoreAttempted=false;nextCloudRestoreAttempt=0;cloudRestoreFailures=0;
                                 registrationMessage="Trasse gespeichert – Position wird wiederhergestellt";
-                                if(!cloudEnabled())offerRecoveryPlan();
+                                if(!cloudEnabled()&&!new LocalReferenceStore(ArMeasureActivity.this,"production:"+sessionProject).exists())offerRecoveryPlan();
                             }
                         }catch(Exception e){android.util.Log.w("Feldaufmass","AR recovery draft load failed",e);}
                     }
