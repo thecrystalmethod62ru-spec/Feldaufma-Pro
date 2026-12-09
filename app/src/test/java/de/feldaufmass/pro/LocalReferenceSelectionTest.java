@@ -127,6 +127,25 @@ public class LocalReferenceSelectionTest {
         assertEquals(Integer.valueOf(24999),pages.get(249).get(99));
     }
 
+    @Test public void sparseLocalAreaNeedsWiderSearch(){
+        List<Point3> points=new ArrayList<>();
+        for(int i=0;i<36;i++)points.add(new Point3(5+(i%6)*0.4,(i/6)*0.4,0));
+        double[] center={0,0,0};
+        assertFalse(LocalReferenceRecovery.usableLocalCoverage(points,
+                LocalReferenceRecovery.nearbyIndices(points,center,4),i->true));
+        assertTrue(LocalReferenceRecovery.usableLocalCoverage(points,
+                LocalReferenceRecovery.nearbyIndices(points,center,8),i->true));
+        assertFalse(LocalReferenceRecovery.usableLocalCoverage(points,
+                LocalReferenceRecovery.nearbyIndices(points,center,8),i->i<35));
+    }
+
+    @Test public void repeatedClusterCannotPassSpatialCoverageGate(){
+        List<Point3> points=new ArrayList<>();
+        for(int i=0;i<120;i++)points.add(new Point3(i*0.0001,0,0));
+        assertFalse(LocalReferenceRecovery.usableLocalCoverage(points,
+                LocalReferenceRecovery.nearbyIndices(points,new double[]{0,0,0},4),i->true));
+    }
+
     private void verifyContinuousRoute(int transitions){
         List<Point3> saved=new ArrayList<>();
         int count=12,zoneCount=transitions+1;
