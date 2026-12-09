@@ -17,7 +17,7 @@ final class ArAimFilter {
     boolean isEmpty(){return samples.isEmpty();}
     boolean ready(){return samples.size()>=4&&samples.getLast().time-samples.getFirst().time>=MIN_SPAN_NS;}
     void add(long now,ArMeasure.Point point){
-        if(now<=0||point==null){clear();return;}
+        if(now<=0||point==null||!Double.isFinite(point.x)||!Double.isFinite(point.y)||!Double.isFinite(point.z)){clear();return;}
         if(!samples.isEmpty()){
             long previous=samples.getLast().time;
             if(now==previous)return;
@@ -37,11 +37,16 @@ final class ArAimFilter {
         java.util.Arrays.sort(xs,0,n);java.util.Arrays.sort(ys,0,n);java.util.Arrays.sort(zs,0,n);
         double x=(xs[(n-1)/2]+xs[n/2])/2,y=(ys[(n-1)/2]+ys[n/2])/2,z=(zs[(n-1)/2]+zs[n/2])/2;
         double sx=0,sy=0,sz=0;int accepted=0;
+        long firstAccepted=0,lastAccepted=0;
         for(Sample s:samples){
             if(!within(s.point,x,y,z))continue;
+            if(accepted==0)firstAccepted=s.time;
+            lastAccepted=s.time;
             sx+=s.point.x;sy+=s.point.y;sz+=s.point.z;accepted++;
         }
-        if(accepted<4||accepted*5<n*4||!within(samples.getLast().point,x,y,z))return null;
+        // Only mutually consistent observations may establish the dwell time.
+        if(accepted<4||accepted*5<n*4||lastAccepted-firstAccepted<MIN_SPAN_NS
+                ||!within(samples.getLast().point,x,y,z))return null;
         cached=new ArMeasure.Point(sx/accepted,sy/accepted,sz/accepted);
         return cached;
     }
