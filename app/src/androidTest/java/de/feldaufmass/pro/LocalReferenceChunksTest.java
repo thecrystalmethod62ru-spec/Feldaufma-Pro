@@ -60,6 +60,32 @@ public class LocalReferenceChunksTest {
         assertArrayEquals(bytes("firstsecondthird"),read(manifest));
         assertArrayEquals(bytes("firstsecond"),read(previous));
     }
+    @Test public void pruneKeepsBothGenerationsAndRemovesOrphans() throws Exception {
+        AtomicFile previous=new AtomicFile(new File(root,"previous.bin"));
+        save(previous,"shared","previous-only");
+        save(manifest,"shared","active-only");
+        try(LocalReferenceChunks.Writer writer=chunks.writer()){
+            writer.write(bytes("aborted"));writer.flush();
+        }
+        assertEquals(4,blocks.list().length);
+        chunks.prune(manifest,previous);
+        assertEquals(3,blocks.list().length);
+        assertArrayEquals(bytes("sharedactive-only"),read(manifest));
+        assertArrayEquals(bytes("sharedprevious-only"),read(previous));
+        previous.delete();manifest.delete();
+        chunks.prune(manifest,previous);
+        assertFalse(blocks.exists());
+    }
+    @Test public void pruneAbortsIfRetainedManifestIsDamaged() throws Exception {
+        save(manifest,"active");
+        AtomicFile previous=new AtomicFile(new File(root,"previous.bin"));
+        save(previous,"previous");
+        try(FileOutputStream out=new FileOutputStream(previous.getBaseFile(),true)){
+            out.write(0);
+        }
+        try{chunks.prune(manifest,previous);fail("Expected damaged manifest");}
+        catch(IOException expected){assertEquals(2,blocks.list().length);}
+    }
     @Test public void abortedGenerationLeavesPublishedMapUntouched() throws Exception {
         save(manifest,"stable");
         try(LocalReferenceChunks.Writer writer=chunks.writer()){
