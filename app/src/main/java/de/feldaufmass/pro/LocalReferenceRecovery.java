@@ -42,12 +42,13 @@ final class LocalReferenceRecovery implements AutoCloseable {
     // Conservative spatial coverage estimate, not a guarantee of pose accuracy.
     static String referenceQuality(java.util.List<Point3> points){
         java.util.HashSet<String> cells=new java.util.HashSet<>();
-        int valid=0;
+        java.util.HashSet<String> unique=new java.util.HashSet<>();
         for(Point3 p:points){
             if(!Double.isFinite(p.x)||!Double.isFinite(p.y)||!Double.isFinite(p.z))continue;
-            valid++;
+            unique.add(cellKey(landmarkCell(p.x),landmarkCell(p.y),landmarkCell(p.z)));
             cells.add((long)Math.floor(p.x/0.25)+":"+(long)Math.floor(p.y/0.25)+":"+(long)Math.floor(p.z/0.25));
         }
+        int valid=unique.size();
         if(valid>=800&&cells.size()>=24)return "gut";
         if(valid>=300&&cells.size()>=8)return "ausreichend";
         return "unzureichend";
