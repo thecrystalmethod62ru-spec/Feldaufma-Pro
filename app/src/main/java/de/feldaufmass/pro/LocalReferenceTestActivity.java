@@ -262,7 +262,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
         if(!running){report("Kamera nicht bereit");return;}
         surface.queueEvent(()->{
             try{
-                if(recovery==null)recovery=new LocalReferenceRecovery(this);
+                if(recovery==null)recovery=new LocalReferenceRecovery(this,getIntent().getStringExtra("ar_project_id"));
                 LocalReferenceTrace trace=recovery.trace();
                 if(start){
                     trace.start();
@@ -462,7 +462,7 @@ public final class LocalReferenceTestActivity extends Activity implements GLSurf
                 if(canSaveRouteOnly())try{checkpointRoute();}catch(Exception e){report("Punkt gesetzt · Entwurf nicht gesichert – Trasse speichern");return;}
                 report("Kontrollpunkt "+controlDraft.size()+" gesetzt"+(action==6?" · feste Höhe":action==7?" · manueller Abstand":source)+(canSaveRouteOnly()?" – Trasse speichern":" – Referenz speichern"));return;
             }
-            if(recovery==null)recovery=new LocalReferenceRecovery(this);
+            if(recovery==null)recovery=new LocalReferenceRecovery(this,getIntent().getStringExtra("ar_project_id"));
             if(action==1){
                 long now=android.os.SystemClock.elapsedRealtime();
                 if(now-lastRecoveryAttempt<350){command.compareAndSet(0,1);return;}
