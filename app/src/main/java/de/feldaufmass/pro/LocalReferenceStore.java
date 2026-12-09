@@ -242,6 +242,66 @@ final class LocalReferenceStore {
             this.index=index;this.point=point;this.descriptor=descriptor;this.distance=distance;
         }
     }
+    // Retain the two nearest reference descriptors per camera feature across
+    // ALL blocks. The subsequent mutual ratio test then sees the same global
+    // competitors, rather than accepting a locally plausible repeated pattern.
+    static final class GlobalRank {
+        final int[] first,second,firstDistance,secondDistance;
+        GlobalRank(int count){
+            first=new int[count];second=new int[count];
+            firstDistance=new int[count];secondDistance=new int[count];
+            java.util.Arrays.fill(first,-1);java.util.Arrays.fill(second,-1);
+            java.util.Arrays.fill(firstDistance,257);java.util.Arrays.fill(secondDistance,257);
+        }
+        void offer(int query,int index,int distance){
+            if(index==first[query]||index==second[query])return;
+            if(distance<firstDistance[query]||(distance==firstDistance[query]&&index<first[query])){
+                second[query]=first[query];secondDistance[query]=firstDistance[query];
+                first[query]=index;firstDistance[query]=distance;
+            }else if(distance<secondDistance[query]||(distance==secondDistance[query]&&index<second[query])){
+                second[query]=index;secondDistance[query]=distance;
+            }
+        }
+    }
+    private static final class GlobalCollector implements AutoCloseable {
+        private static final int BLOCK_ROWS=1024;
+        final Mat query,block=new Mat();
+        final org.opencv.features2d.DescriptorMatcher matcher=
+                org.opencv.features2d.DescriptorMatcher.create(org.opencv.features2d.DescriptorMatcher.BRUTEFORCE_HAMMING);
+        final GlobalRank rank;
+        final java.util.List<SpatialRow> pending=new java.util.ArrayList<>();
+        final java.util.Map<Integer,SpatialRow> retained=new java.util.HashMap<>();
+        GlobalCollector(Mat query){this.query=query;rank=new GlobalRank(query.rows());}
+        void add(int index,Point3 p,byte[] descriptor){
+            pending.add(new SpatialRow(index,p,descriptor.clone(),0));
+            if(pending.size()==BLOCK_ROWS)flush();
+        }
+        void flush(){
+            if(pending.isEmpty())return;
+            block.create(pending.size(),32,CvType.CV_8UC1);
+            for(int i=0;i<pending.size();i++)block.put(i,0,pending.get(i).descriptor);
+            java.util.List<MatOfDMatch> pairs=new java.util.ArrayList<>();
+            try{
+                matcher.knnMatch(query,block,pairs,Math.min(2,pending.size()));
+                for(MatOfDMatch pair:pairs)for(DMatch m:pair.toArray()){
+                    SpatialRow row=pending.get(m.trainIdx);
+                    rank.offer(m.queryIdx,row.index,(int)m.distance);
+                }
+                java.util.Set<Integer> keep=new java.util.HashSet<>();
+                for(int i=0;i<rank.first.length;i++){
+                    if(rank.first[i]>=0)keep.add(rank.first[i]);
+                    if(rank.second[i]>=0)keep.add(rank.second[i]);
+                }
+                retained.keySet().retainAll(keep);
+                for(SpatialRow row:pending)if(keep.contains(row.index))retained.put(row.index,row);
+            }finally{
+                for(MatOfDMatch pair:pairs)pair.release();
+                pending.clear();
+            }
+        }
+        java.util.List<SpatialRow> finish(){flush();return new java.util.ArrayList<>(retained.values());}
+        @Override public void close(){block.release();matcher.clear();pending.clear();retained.clear();}
+    }
     private static double distanceSquared(Point3 p,double[] center){
         double x=p.x-center[0],y=p.y-center[1],z=p.z-center[2];
         return x*x+y*y+z*z;
@@ -277,17 +337,49 @@ final class LocalReferenceStore {
             return snapshot;
         }
     }
+    synchronized SpatialSnapshot loadGlobalCandidates(Mat query) throws IOException {
+        if(query==null||query.empty()||query.cols()!=32||query.type()!=CvType.CV_8UC1||query.rows()>1800)
+            throw new IllegalArgumentException("Invalid global camera descriptors");
+        try{return readNear(file,new double[3],0,0,query);}
+        catch(MapResourceException resources){throw resources;}
+        catch(IOException damaged){
+            if(!present(previous))throw damaged;
+            SpatialSnapshot snapshot=readNear(previous,new double[3],0,0,query);
+            try{copy(previous,file);REVISION.incrementAndGet();}
+            catch(IOException e){snapshot.close();throw e;}
+            return snapshot;
+        }
+    }
     private SpatialSnapshot readNear(AtomicFile source,double[] center,double radius,int limit) throws IOException {
+        return readNear(source,center,radius,limit,null);
+    }
+    private SpatialSnapshot readNear(AtomicFile source,double[] center,double radius,int limit,Mat query) throws IOException {
         LocalReferenceLandmarks selected=new LocalReferenceLandmarks();
         boolean ok=false;
         java.util.zip.CRC32 crc=new java.util.zip.CRC32();
-        try(FileInputStream raw=source.openRead();
+        try(GlobalCollector global=query==null?null:new GlobalCollector(query);
+            FileInputStream raw=source.openRead();
             DataInputStream in=new DataInputStream(new java.util.zip.CheckedInputStream(new BufferedInputStream(raw),crc))){
             long bytes=raw.getChannel().size();
             int version=in.readInt();
             if(version<MAGIC||version>MAGIC_EXTENDED)throw new IOException("Unknown map version");
             if(version<MAGIC_PAGES){
                 try(LocalReferenceLandmarks old=read(source,null)){
+                    if(global!=null){
+                        byte[] descriptor=new byte[32];
+                        for(int i=0;i<old.points.size();i++){
+                            old.descriptors.get(i,0,descriptor);
+                            global.add(i,old.points.get(i),descriptor);
+                        }
+                        java.util.List<SpatialRow> candidates=global.finish();
+                        candidates.sort(java.util.Comparator.comparingInt(row->row.index));
+                        if(!candidates.isEmpty())selected.descriptors.create(candidates.size(),32,CvType.CV_8UC1);
+                        for(int i=0;i<candidates.size();i++){
+                            SpatialRow row=candidates.get(i);
+                            selected.points.add(row.point);selected.descriptors.put(i,0,row.descriptor);
+                        }
+                        ok=true;return new SpatialSnapshot(selected,old.points.size());
+                    }
                     java.util.List<Integer> rows=LocalReferenceRecovery.nearbyIndices(old.points,center,radius);
                     for(int i=0;i<Math.min(limit,rows.size());i++){
                         int j=rows.get(i);
@@ -306,7 +398,7 @@ final class LocalReferenceStore {
             if(!validStoredCount(n,12,bytes,60)||(version<MAGIC_EXTENDED&&n>LEGACY_MAX)||pages<1||pages>n)
                 throw new IOException("Invalid spatial map size");
             // Only row-presence flags scale with total map size, not descriptor matrices.
-            requireWorkingMemory(((long)n+7)/8+(long)limit*256);
+            requireWorkingMemory(((long)n+7)/8+(long)(global==null?limit:2*query.rows()+1024)*256);
             java.util.BitSet seen=new java.util.BitSet(n);
             java.util.PriorityQueue<SpatialRow> nearest=new java.util.PriorityQueue<>(
                 java.util.Comparator.<SpatialRow>comparingDouble(row->row.distance)
@@ -318,7 +410,7 @@ final class LocalReferenceStore {
                 int count=in.readInt();
                 if(count<1||count>LocalReferenceSelection.PAGE_ROWS||count>n-loaded)
                     throw new IOException("Invalid spatial page size");
-                boolean relevant=pageIntersects(key,center,radius);
+                boolean relevant=global==null&&pageIntersects(key,center,radius);
                 for(int j=0;j<count;j++){
                     int index=in.readInt();
                     if(index<0||index>=n||seen.get(index))throw new IOException("Invalid spatial row index");
@@ -326,6 +418,7 @@ final class LocalReferenceStore {
                     Point3 point=readPoint(in);
                     if(!key.equals(LocalReferenceSelection.cell(point,4)))throw new IOException("Invalid spatial page coordinates");
                     in.readFully(descriptor);
+                    if(global!=null){global.add(index,point,descriptor);continue;}
                     if(!relevant)continue;
                     double distance=distanceSquared(point,center);
                     if(distance>radius*radius)continue;
@@ -346,12 +439,12 @@ final class LocalReferenceStore {
             for(int i=0;i<views;i++){
                 float[] pose=new float[7];
                 for(int j=0;j<7;j++){pose[j]=in.readFloat();if(!Float.isFinite(pose[j]))throw new IOException("Invalid viewpoint");}
-                if(selected.viewpoints.size()<1024&&distanceSquared(new Point3(pose[0],pose[1],pose[2]),center)<=radius*radius)
+                if(global==null&&selected.viewpoints.size()<1024&&distanceSquared(new Point3(pose[0],pose[1],pose[2]),center)<=radius*radius)
                     selected.viewpoints.add(pose);
             }
             int seed=in.readInt();
             if(seed<12||seed>n)throw new IOException("Invalid seed size");
-            java.util.List<SpatialRow> rows=new java.util.ArrayList<>(nearest);
+            java.util.List<SpatialRow> rows=global==null?new java.util.ArrayList<>(nearest):global.finish();
             rows.sort(java.util.Comparator.comparingInt(row->row.index));
             int cursor=0;
             for(int i=0;i<n;i++){
