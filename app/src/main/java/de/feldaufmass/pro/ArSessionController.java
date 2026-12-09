@@ -426,16 +426,33 @@ final class ArSessionController implements AutoCloseable {
         ArRegistration correction=routeCorrection;
         return correction==null?stable:correction.inverse(stable);
     }
+    // Apply the same reticle stability check to utility and fitting measurements.
+    // Validate before creating a control anchor, and never store a single noisy hit.
+    private ArMeasure.Point stableUtilityPoint(Frame frame,float x,float y){
+        if(cameraMoving||!spatialReady())return null;
+        ArMeasure.Point stable=stableAim();
+        if(stable==null)return null;
+        ArMeasure.Point live=previewHit(frame,x,y);
+        if(live==null)return null;
+        ArMeasure.Point raw=referenceProjectPoint(live);
+        double dx=raw.x-stable.x,dy=raw.y-stable.y,dz=raw.z-stable.z;
+        if(dx*dx+dy*dy+dz*dz>AIM_SPREAD_M*AIM_SPREAD_M)return null;
+        ArMeasure.Point confirmed=observe(frame,x,y);
+        if(confirmed==null)return null;
+        raw=referenceProjectPoint(confirmed);
+        dx=raw.x-stable.x;dy=raw.y-stable.y;dz=raw.z-stable.z;
+        if(dx*dx+dy*dy+dz*dz>AIM_SPREAD_M*AIM_SPREAD_M)return null;
+        ArRegistration correction=routeCorrection;
+        return correction==null?stable:correction.inverse(stable);
+    }
     boolean captureUtility(Frame frame,float x,float y,String id){
         if(measure.isInterrupted())return false;
-        ArMeasure.Point point=observe(frame,x,y);if(point==null)return false;
-        point=projectPoint(point);
+        ArMeasure.Point point=stableUtilityPoint(frame,x,y);if(point==null)return false;
         return measure.appendUtilityPoint(id,point);
     }
     boolean captureFitting(Frame frame,float x,float y,String lineId,String key,String label,double depth){
         if(measure.isInterrupted()||measure.utilities().stream().noneMatch(l->l.id.equals(lineId)))return false;
-        ArMeasure.Point point=observe(frame,x,y);if(point==null)return false;
-        point=projectPoint(point);
+        ArMeasure.Point point=stableUtilityPoint(frame,x,y);if(point==null)return false;
         if(Double.isFinite(depth)){
             if(depth<=0)return false;
             measure.addFitting(lineId,key,label,ArMeasure.LocationQuality.VERMUTET,new ArMeasure.Point(point.x,point.y-depth,point.z),String.format(java.util.Locale.GERMANY,"AR-Geländeoberfläche; geschätzte Tiefe %.3f m",depth));
