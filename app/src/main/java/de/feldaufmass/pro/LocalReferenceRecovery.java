@@ -172,15 +172,24 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 old.points.add(p);indexLandmark(index,p);added++;
             }
             boolean viewpointsChanged=false;
+            java.util.HashMap<String,java.util.ArrayList<float[]>> viewIndex=new java.util.HashMap<>();
+            for(float[] prior:old.viewpoints)indexView(viewIndex,prior);
             for(float[] candidate:pending.viewpoints){
                 if(old.viewpoints.size()>=20000)break;
                 boolean duplicate=false;
-                for(float[] prior:old.viewpoints){
-                    double x=candidate[0]-prior[0],y=candidate[1]-prior[1],z=candidate[2]-prior[2];
-                    double dot=Math.abs(candidate[3]*prior[3]+candidate[4]*prior[4]+candidate[5]*prior[5]+candidate[6]*prior[6]);
-                    if(x*x+y*y+z*z<0.0144&&2*Math.acos(Math.min(1,dot))<Math.toRadians(12)){duplicate=true;break;}
-                }
-                if(!duplicate){old.viewpoints.add(candidate.clone());viewpointsChanged=true;}
+                long cx=viewCell(candidate[0]),cy=viewCell(candidate[1]),cz=viewCell(candidate[2]);
+                for(int dx=-1;dx<=1&&!duplicate;dx++)
+                    for(int dy=-1;dy<=1&&!duplicate;dy++)
+                        for(int dz=-1;dz<=1&&!duplicate;dz++){
+                            java.util.ArrayList<float[]> nearby=viewIndex.get(cellKey(cx+dx,cy+dy,cz+dz));
+                            if(nearby==null)continue;
+                            for(float[] prior:nearby){
+                                double x=candidate[0]-prior[0],y=candidate[1]-prior[1],z=candidate[2]-prior[2];
+                                double dot=Math.abs(candidate[3]*prior[3]+candidate[4]*prior[4]+candidate[5]*prior[5]+candidate[6]*prior[6]);
+                                if(x*x+y*y+z*z<0.0144&&2*Math.acos(Math.min(1,dot))<Math.toRadians(12)){duplicate=true;break;}
+                            }
+                        }
+                if(!duplicate){float[] copy=candidate.clone();old.viewpoints.add(copy);indexView(viewIndex,copy);viewpointsChanged=true;}
             }
             if(added>0||viewpointsChanged){
                 // Preserve optional route payload when extending an existing reference.
@@ -190,6 +199,13 @@ final class LocalReferenceRecovery implements AutoCloseable {
             cancelCapture();
             return added;
         }
+    }
+    private static long viewCell(double value){return (long)Math.floor(value/0.12);}
+    private static void indexView(java.util.HashMap<String,java.util.ArrayList<float[]>> index,float[] pose){
+        String key=cellKey(viewCell(pose[0]),viewCell(pose[1]),viewCell(pose[2]));
+        java.util.ArrayList<float[]> bucket=index.get(key);
+        if(bucket==null){bucket=new java.util.ArrayList<>();index.put(key,bucket);}
+        bucket.add(pose);
     }
     private static long landmarkCell(double value){return (long)Math.floor(value/0.02);}
     private static String cellKey(long x,long y,long z){return x+":"+y+":"+z;}
