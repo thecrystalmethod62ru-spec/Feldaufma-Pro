@@ -138,6 +138,20 @@ final class LocalReferenceRecovery implements AutoCloseable {
             new float[]{(float)(x/norm),(float)(y/norm),(float)(z/norm),(float)(w/norm)});
         return camera.compose(cameraInProject.inverse());
     }
+    boolean agreesWithBase(Frame frame,com.google.ar.core.Pose liveToProject) throws Exception {
+        if(liveToProject==null)return false;
+        Estimate estimate=recover(frame);
+        if(estimate==null||estimate.inliers<25||estimate.matches<25||estimate.inliers<0.6*estimate.matches||!Double.isFinite(estimate.rmsPixels)||estimate.rmsPixels>2.5)return false;
+        com.google.ar.core.Pose camera=frame.getCamera().getPose();
+        com.google.ar.core.Pose expected=liveToProject.compose(camera);
+        com.google.ar.core.Pose candidate=projectToLive(camera,estimate);
+        if(candidate==null)return false;
+        com.google.ar.core.Pose actual=candidate.inverse().compose(camera);
+        double dx=actual.tx()-expected.tx(),dy=actual.ty()-expected.ty(),dz=actual.tz()-expected.tz();
+        float[] a=actual.getRotationQuaternion(),b=expected.getRotationQuaternion();
+        double dot=Math.abs(a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3]);
+        return dx*dx+dy*dy+dz*dz<=0.0025 && 2*Math.acos(Math.min(1,dot))<=Math.toRadians(2);
+    }
     Estimate recover(Frame frame) throws Exception {
         if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)return null;
         try(LocalReferenceLandmarks map=store.load();
