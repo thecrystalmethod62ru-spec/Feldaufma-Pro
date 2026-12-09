@@ -5613,8 +5613,19 @@ public final class ArMeasureActivity extends Activity {
                     }
                 }
             } catch(Exception e) {
-                if(e instanceof com.google.ar.core.exceptions.CameraNotAvailableException && controller.measurement().hasSpatialObservations())
-                    controller.measurement().trackingLost();
+                if(e instanceof com.google.ar.core.exceptions.CameraNotAvailableException){
+                    // An exception may bypass the normal tracking-state transition.
+                    // Never carry a pending visual result or capture across it.
+                    invalidateVisualSearch();
+                    if(visualCaptureWorker!=null)visualCaptureWorker.invalidateCapture();
+                    visualCaptureTracking=false;
+                    clearVisualCaptureHint();
+                    visualSurfaceFallback=false;
+                    aimFeedbackReady=false;
+                    aimFeedback.reset();
+                    if(controller.measurement().hasSpatialObservations())
+                        controller.measurement().trackingLost();
+                }
                 String error="AR-Fehler: "+e.getClass().getSimpleName();
                 if(!error.equals(previous)){android.util.Log.w("Feldaufmass","AR frame failed",e);previous=error;runOnUiThread(()->status.setText(error));}
             }
