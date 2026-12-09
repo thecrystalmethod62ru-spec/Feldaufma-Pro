@@ -20,8 +20,6 @@ final class LocalReferenceRecovery implements AutoCloseable {
     }
     private LocalReferenceLandmarks pending;
     private final java.util.List<Integer> viewEnds=new java.util.ArrayList<>();
-    private LocalReferenceLandmarks recoveryMap;
-    private LocalReferenceLandmarks shortlist;
     private LocalReferenceLandmarks nearbyRecoveryMap;
     private static final double LOCAL_SEARCH_RADIUS_METRES=8.0;
     private static final double[] SEARCH_RADII={4.0,8.0,12.0,16.0};
@@ -31,8 +29,6 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private long recoveryMapRevision=-1;
     private void clearRecoveryMap(){
         clearNearbyRecoveryMap();
-        if(shortlist!=null){shortlist.close();shortlist=null;}
-        if(recoveryMap!=null){recoveryMap.close();recoveryMap=null;}
         recoveryMapRevision=-1;
         searchAttempts=0;nearbyCenter=null;nearbyRadiusIndex=0;
         lastRecoveryFrameTimestamp=-1;
@@ -340,73 +336,69 @@ final class LocalReferenceRecovery implements AutoCloseable {
         }
         return distinct.size()>=36&&coverage.size()>=8;
     }
-    private void refreshNearbyRecoveryMap(double[] center){
+    private void refreshNearbyRecoveryMap(double[] center) throws java.io.IOException {
+        if(nearbyCenter!=null&&nearbyRecoveryMap!=null){
+            double x=center[0]-nearbyCenter[0],y=center[1]-nearbyCenter[1],z=center[2]-nearbyCenter[2];
+            if(x*x+y*y+z*z<1.0)return;
+        }
         nearbyCenter=center.clone();
         selectNearbyRecoveryMap(0);
     }
-    private boolean selectNearbyRecoveryMap(int startRadius){
+    private boolean selectNearbyRecoveryMap(int startRadius) throws java.io.IOException {
         clearNearbyRecoveryMap();
         if(nearbyCenter==null)return false;
-        java.util.List<Integer> indices=null;
         for(int i=startRadius;i<SEARCH_RADII.length;i++){
-            java.util.List<Integer> candidate=nearbyIndices(recoveryMap.points,nearbyCenter,SEARCH_RADII[i]);
-            if(candidate.size()==recoveryMap.points.size())return false;
-            if(usableLocalCoverage(recoveryMap.points,candidate,
-                    j->recoveryMap.support(j)>1&&recoveryMap.anchorLevel(j)!=LocalReferenceSelection.UNKNOWN_LEVEL)){
-                indices=candidate;nearbyRadiusIndex=i;break;
-            }
+            LocalReferenceStore.SpatialSnapshot snapshot=store.loadNear(nearbyCenter,SEARCH_RADII[i],LOCAL_SEARCH_LIMIT);
+            boolean keep=false;
+            try{
+                if(store.revision()!=recoveryMapRevision)return false;
+                LocalReferenceLandmarks candidate=snapshot.map;
+                java.util.List<Integer> rows=new java.util.ArrayList<>();
+                for(int j=0;j<candidate.points.size();j++)rows.add(j);
+                if(usableLocalCoverage(candidate.points,rows,
+                        j->candidate.support(j)>1&&candidate.anchorLevel(j)!=LocalReferenceSelection.UNKNOWN_LEVEL)){
+                    nearbyRecoveryMap=candidate;nearbyRadiusIndex=i;keep=true;return true;
+                }
+            }finally{if(!keep)snapshot.close();}
         }
-        if(indices==null)return false;
-        LocalReferenceLandmarks local=new LocalReferenceLandmarks();
-        try{
-            for(int index:indices){
-                Mat row=recoveryMap.descriptors.row(index);
-                try{local.descriptors.push_back(row);}finally{row.release();}
-                local.points.add(recoveryMap.points.get(index));
-            }
-            nearbyRecoveryMap=local;
-            return true;
-        }catch(RuntimeException e){local.close();throw e;}
+        return false;
+    }
+    private static LocalReferenceExperiment.Result solve(LocalReferenceLandmarks map,LocalReferenceFeatures.Sample sample){
+        return LocalReferenceExperiment.solve(map.descriptors,map.points,sample.descriptors,sample.pixels,sample.intrinsics);
     }
     Estimate recover(Frame frame) throws Exception {
         if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)return null;
         long revision=store.revision();
-        if(recoveryMap==null||recoveryMapRevision!=revision){
+        if(recoveryMapRevision!=revision){
             clearRecoveryMap();
-            recoveryMap=store.load();
-            shortlist=LocalReferenceSelection.shortlist(recoveryMap);
             recoveryMapRevision=revision;
-            lastRecoveryFrameTimestamp=-1;
         }
         long timestamp=frame.getTimestamp();
         if(timestamp==0||timestamp==lastRecoveryFrameTimestamp)return null;
         lastRecoveryFrameTimestamp=timestamp;
-        // Periodic whole-map search protects against repetitive-looking local areas.
-        // On a cache miss, retry globally with the same camera image.
-        boolean globalAttempt=++searchAttempts%4==0;
-        LocalReferenceLandmarks map=globalAttempt?recoveryMap:
-                nearbyRecoveryMap!=null?nearbyRecoveryMap:shortlist!=null?shortlist:recoveryMap;
+        boolean globalAttempt=++searchAttempts%4==0||nearbyRecoveryMap==null;
         try(LocalReferenceFeatures.Sample sample=features.capture(frame)){
-            LocalReferenceExperiment.Result pose=LocalReferenceExperiment.solve(
-                map.descriptors,map.points,sample.descriptors,sample.pixels,sample.intrinsics);
-            if(pose==null&&map==nearbyRecoveryMap){
-                // Expand once on this frame; retain the wider cache on success.
-                // Always fall back to the full map when the wider area fails.
-                if(selectNearbyRecoveryMap(nearbyRadiusIndex+1)){
-                    map=nearbyRecoveryMap;
-                    pose=LocalReferenceExperiment.solve(map.descriptors,map.points,sample.descriptors,sample.pixels,sample.intrinsics);
-                }
-                if(pose==null){
-                    clearNearbyRecoveryMap();
-                    map=recoveryMap;
-                    pose=LocalReferenceExperiment.solve(map.descriptors,map.points,sample.descriptors,sample.pixels,sample.intrinsics);
+            LocalReferenceExperiment.Result pose=null;
+            boolean global=globalAttempt;
+            if(!global){
+                pose=solve(nearbyRecoveryMap,sample);
+                if(pose==null&&selectNearbyRecoveryMap(nearbyRadiusIndex+1))
+                    pose=solve(nearbyRecoveryMap,sample);
+                if(pose!=null)
+                    trace.record(nearbyRecoveryMap,sample,frame.getCamera().getPose(),pose,LocalReferenceExperiment.diagnostic());
+                else global=true;
+            }
+            if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
+            if(global){
+                // The global verification is temporary: do not retain its
+                // native descriptor matrix while confirming local frames.
+                try(LocalReferenceLandmarks all=store.load()){
+                    if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
+                    pose=solve(all,sample);
+                    trace.record(all,sample,frame.getCamera().getPose(),pose,LocalReferenceExperiment.diagnostic());
                 }
             }
-            trace.record(map,sample,frame.getCamera().getPose(),pose,LocalReferenceExperiment.diagnostic());
-            if(pose==null){
-                if(map==recoveryMap)clearNearbyRecoveryMap();
-                return null;
-            }
+            if(pose==null){clearNearbyRecoveryMap();return null;}
             Mat rv=new Mat(3,1,CvType.CV_64F), rotation=new Mat();
             try {
                 rv.put(0,0,pose.rotationVector);
@@ -425,7 +417,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     inverse[i*3+1]*=-1;
                     inverse[i*3+2]*=-1;
                 }
-                if(map==recoveryMap)refreshNearbyRecoveryMap(p);
+                if(global)refreshNearbyRecoveryMap(p);
+                if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
                 return new Estimate(p,inverse,pose.inliers,pose.matches,pose.rmsPixels);
             }finally{rv.release();rotation.release();}
         }
