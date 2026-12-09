@@ -3977,6 +3977,39 @@ public final class ArMeasureActivity extends Activity {
         }
         startSession();
     }
+    private LocalReferenceRecovery visualRecovery;
+    private final LocalReferenceStability visualStability=new LocalReferenceStability();
+    private long nextVisualAttempt;
+    private int visualGeneration=-1;
+    private void tryVisualRestore(Frame frame,long now){
+        if(!draftBlocked||savedForRegistration==null||sessionProject==null||registrationPending||markerRegistration)return;
+        if(now<nextVisualAttempt)return;
+        nextVisualAttempt=now+350;
+        if(visualGeneration!=registrationGeneration){visualGeneration=registrationGeneration;visualStability.reset();}
+        try{
+            if(!new LocalReferenceStore(this,sessionProject).exists())return;
+            if(visualRecovery==null){
+                if(!org.opencv.android.OpenCVLoader.initLocal())return;
+                visualRecovery=new LocalReferenceRecovery(this,sessionProject);
+            }
+            LocalReferenceRecovery.Estimate estimate=visualRecovery.recover(frame);
+            java.util.ArrayList<ArMeasure.Point> points=new java.util.ArrayList<>(savedForRegistration.points());
+            points.addAll(savedForRegistration.references());points.addAll(savedForRegistration.helpers());
+            points.addAll(savedForRegistration.objects());points.addAll(savedForRegistration.areaCorners);
+            java.util.ArrayList<float[]> geometry=new java.util.ArrayList<>();
+            for(ArMeasure.Point p:points)geometry.add(new float[]{(float)p.x,(float)p.y,(float)p.z});
+            Pose candidate=LocalReferenceRecovery.projectToLive(frame.getCamera().getPose(),estimate);
+            Pose stable=visualStability.accept(frame.getTimestamp(),candidate,estimate==null?0:estimate.inliers,estimate==null?0:estimate.matches,geometry);
+            if(stable==null){cloudStatus="OpenCV · Umgebung scannen · "+visualStability.count()+"/"+Math.max(3,visualStability.required());return;}
+            if(controller.restoreVisualWorkspace(savedForRegistration,stable)){
+                restoreTrenchSections(controller.measurement());restoreRouteDimensions(controller.measurement());
+                draftBlocked=false;markerRegistration=false;registrationMessage="";lastSavedDraft="";accept=false;
+                applyPendingSelectedProfile(controller.measurement());
+                cloudStatus="OpenCV · Position wiederhergestellt · Kontrollmaß erforderlich";
+                visualStability.reset();
+            }
+        }catch(Exception|LinkageError e){visualStability.reset();cloudStatus="OpenCV nicht verfügbar · manuell ausrichten";nextVisualAttempt=now+3000;}
+    }
     private boolean recoveryPlanShown;
     private void offerRecoveryPlan(){
         runOnUiThread(()->{
@@ -4053,6 +4086,7 @@ public final class ArMeasureActivity extends Activity {
         rotation=getWindowManager().getDefaultDisplay().getRotation();
     }
     @Override protected void onDestroy() {
+        if(visualRecovery!=null){visualRecovery.close();visualRecovery=null;}
         if(controller!=null){
             ArMeasure current=controller.measurement();
             if((isFinishing()||isChangingConfigurations())&&!draftBlocked&&!draftSaveFailed&&!pointDecisionPending&&current.hasObservations()&&!current.isInterrupted()&&sessionProject!=null&&draftStore.exists()){
@@ -4256,7 +4290,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 if(!cloudProbePending&&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
                     if(cloudEnabled())tryCloudRestore();
-                    else if(draftBlocked)cloudStatus="Cloud deaktiviert · manuelle Wiederherstellung erforderlich";
+                    else if(draftBlocked)tryVisualRestore(frame,recoveryNow);
                     maybeHostCloud();
                 }
                 background.draw(frame);
