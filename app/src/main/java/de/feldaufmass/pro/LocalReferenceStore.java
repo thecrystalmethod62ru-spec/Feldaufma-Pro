@@ -8,6 +8,16 @@ import org.opencv.core.*;
 final class LocalReferenceStore {
     private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAGIC_ROUTE=0x4C524633, MAX=20000;
     private final AtomicFile file;
+    private LocalReferenceStore(File path){file=new AtomicFile(path);}
+    // Supplemental maps are isolated from the original reference and its fingerprint.
+    LocalReferenceStore supplement(String baseFingerprint,int index){
+        if(baseFingerprint==null||baseFingerprint.isEmpty()||index<0)throw new IllegalArgumentException("Invalid reference segment");
+        try{
+            byte[] digest=java.security.MessageDigest.getInstance("SHA-256").digest(baseFingerprint.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder key=new StringBuilder();for(byte b:digest)key.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
+            return new LocalReferenceStore(new File(file.getBaseFile().getPath()+".segment."+key+"."+index));
+        }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+    }
     LocalReferenceStore(Context context){
         file=new AtomicFile(new File(context.getFilesDir(),"opencv_experiment_v1.bin"));
     }
