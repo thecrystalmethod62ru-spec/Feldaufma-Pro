@@ -788,6 +788,7 @@ final class LocalReferenceStore {
     }
 
     private SpatialSnapshot indexedNear(SpatialIndex index,double[] center,double radius,int limit) throws IOException {
+        requireWorkingMemory((long)limit*256+1024L*128);
         LocalReferenceLandmarks map=new LocalReferenceLandmarks();
         boolean ok=false;
         index.reader.clearCache();
@@ -797,13 +798,14 @@ final class LocalReferenceStore {
                 java.util.Comparator.<SpatialRow>comparingDouble(row->row.distance)
                     .thenComparingInt(row->row.index).reversed());
             ViewOffsetMerge viewOffsets=new ViewOffsetMerge();
+            byte[] descriptor=new byte[32];
             for(String key:cells){
                 java.util.List<IndexedPage> pages=index.pages.get(key);
                 if(pages!=null)for(IndexedPage page:pages){
                     try(DataInputStream in=index.reader.at(page.offset,page.count*60)){
                         for(int j=0;j<page.count;j++){
                             int id=in.readInt();Point3 point=readPoint(in);
-                            byte[] descriptor=new byte[32];in.readFully(descriptor);
+                            in.readFully(descriptor);
                             if(id<0||id>=index.total||!key.equals(LocalReferenceSelection.cell(point,4)))
                                 throw new IOException("Invalid indexed reference row");
                             double distance=distanceSquared(point,center);
@@ -811,7 +813,7 @@ final class LocalReferenceStore {
                             SpatialRow worst=nearest.peek();
                             if(nearest.size()==limit&&(distance>worst.distance||(distance==worst.distance&&id>=worst.index)))continue;
                             if(nearest.size()==limit)nearest.poll();
-                            nearest.add(new SpatialRow(id,point,descriptor,distance));
+                            nearest.add(new SpatialRow(id,point,descriptor.clone(),distance));
                         }
                     }
                 }
@@ -984,6 +986,7 @@ final class LocalReferenceStore {
         restoreIndex();
         if(spatialIndex!=null&&radius<=32){
             try{return indexedNear(spatialIndex,center,radius,limit);}
+            catch(MapResourceException resources){throw resources;}
             catch(IOException invalid){spatialIndex=null;indexFile.delete();}
         }
         try{return readNear(file,center,radius,limit);}
