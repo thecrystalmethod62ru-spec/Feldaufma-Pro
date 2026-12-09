@@ -65,6 +65,7 @@ final class LocalReferenceSelection {
         final java.util.BitSet points=new java.util.BitSet(), views=new java.util.BitSet();
         final java.util.Map<Integer,Integer> shorterPaths=new HashMap<>();
         final int[] levels;
+        final LocalReferenceChainRisk[] risks;
         // Translation of newly observed landmarks only, in project metres.
         final double[] correction=new double[3];
         RigidCorrection rigid;
@@ -73,7 +74,7 @@ final class LocalReferenceSelection {
             if(rigid!=null)return rigid.applyView(p);
             float[] result=p.clone();for(int i=0;i<3;i++)result[i]+=(float)correction[i];return result;
         }
-        Evidence(int count){levels=new int[count];}
+        Evidence(int count){levels=new int[count];risks=new LocalReferenceChainRisk[count];}
         final java.util.Set<Integer> confirmed=new java.util.HashSet<>();
     }
 
@@ -107,8 +108,9 @@ final class LocalReferenceSelection {
         }
         int count=seed.points.size();
         int[] levels=new int[count],support=new int[count];
-        for(int i=0;i<count;i++){levels[i]=seed.anchorLevel(i);support[i]=seed.support(i);}
-        Evidence raw=verifyViews(seed.points,fresh.points,matched,viewEnds,levels,support);
+        LocalReferenceChainRisk[] risks=new LocalReferenceChainRisk[count];
+        for(int i=0;i<count;i++){levels[i]=seed.anchorLevel(i);support[i]=seed.support(i);risks[i]=seed.chainRisk(i);}
+        Evidence raw=verifyViews(seed.points,fresh.points,matched,viewEnds,levels,support,risks);
         RigidCorrection rigid=consistentRotation(seed.points,fresh.points,matched,viewEnds,levels,support,raw);
         if(rigid!=null){
             for(int i=0;i<fresh.viewpoints.size();i++)if(raw.views.get(i)){
@@ -131,7 +133,7 @@ final class LocalReferenceSelection {
                 if(x*x+y*y+z*z>limit*limit)checked[i]=-1;
             }
         }
-        Evidence verified=verifyViews(seed.points,corrected,checked,viewEnds,levels,support);
+        Evidence verified=verifyViews(seed.points,corrected,checked,viewEnds,levels,support,risks);
         // Corrections must not rescue a rejected zone, alter the accepted
         // witness set, or weaken any previously verified chain.
         if(!verified.points.equals(raw.points)||!verified.views.equals(raw.views)
@@ -404,6 +406,11 @@ final class LocalReferenceSelection {
 
     static Evidence verifyViews(List<Point3> saved,List<Point3> fresh,int[] matched,List<Integer> viewEnds,
                                 int[] levels,int[] support){
+        return verifyViews(saved,fresh,matched,viewEnds,levels,support,null);
+    }
+
+    static Evidence verifyViews(List<Point3> saved,List<Point3> fresh,int[] matched,List<Integer> viewEnds,
+                                int[] levels,int[] support,LocalReferenceChainRisk[] priorRisks){
         Evidence result=new Evidence(matched.length);
         int start=0;
         for(int view=0;view<viewEnds.size();view++){
@@ -447,8 +454,25 @@ final class LocalReferenceSelection {
                     // An unobservable rotation is not a verified long-route link.
                     if(parent>0&&!Double.isFinite(angular))continue;
                     if(Double.isFinite(angular)&&angular>Math.toRadians(parent==0?0.7:0.35))continue;
+                    LocalReferenceChainRisk prior=LocalReferenceChainRisk.SEED;
+                    double rms=0,cx=0,cy=0,cz=0;
+                    for(int j:witnessIndices){
+                        Point3 p=saved.get(j),q=fresh.get(observations.get(j));
+                        double dx=p.x-q.x,dy=p.y-q.y,dz=p.z-q.z;
+                        rms+=dx*dx+dy*dy+dz*dz;
+                        cx+=p.x;cy+=p.y;cz+=p.z;
+                        LocalReferenceChainRisk risk=priorRisks==null?
+                                (levels[j]==0?LocalReferenceChainRisk.SEED:LocalReferenceChainRisk.UNKNOWN):priorRisks[j];
+                        prior=LocalReferenceChainRisk.worst(prior,risk);
+                    }
+                    int witnessesCount=witnessIndices.size();
+                    rms=Math.sqrt(rms/witnessesCount);
+                    cx/=witnessesCount;cy/=witnessesCount;cz/=witnessesCount;
                     result.views.set(view);
                     for(int i:zone){
+                        Point3 p=fresh.get(i);
+                        double dx=p.x-cx,dy=p.y-cy,dz=p.z-cz;
+                        result.risks[i]=prior.extend(rms,angular,Math.sqrt(dx*dx+dy*dy+dz*dz));
                         result.points.set(i);
                         result.levels[i]=parent+1;
                         int j=matched[i];
