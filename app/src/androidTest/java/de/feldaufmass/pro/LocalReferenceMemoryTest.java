@@ -167,7 +167,29 @@ public class LocalReferenceMemoryTest {
                         assertEquals(map.points.get(matches[0].trainIdx).x,snapshot.map.points.get(local).x,0);
                     }else assertEquals(-1,local);
                 }
+                assertTrue(store.hasGlobalDescriptorCache());
+                try(LocalReferenceStore.SpatialSnapshot warm=store.loadGlobalCandidates(query)){
+                    assertEquals(snapshot.total,warm.total);
+                    assertArrayEquals(snapshot.globalReverse,warm.globalReverse);
+                    assertEquals(snapshot.map.points.size(),warm.map.points.size());
+                    for(int i=0;i<snapshot.map.points.size();i++){
+                        Point3 p=snapshot.map.points.get(i),q=warm.map.points.get(i);
+                        assertEquals(p.x,q.x,0);assertEquals(p.y,q.y,0);assertEquals(p.z,q.z,0);
+                        byte[] a=new byte[32],b=new byte[32];
+                        snapshot.map.descriptors.get(i,0,a);warm.map.descriptors.get(i,0,b);
+                        assertArrayEquals(a,b);
+                    }
+                }
             }
+            long revision=store.revision();
+            java.util.concurrent.atomic.AtomicInteger checks=new java.util.concurrent.atomic.AtomicInteger();
+            try(LocalReferenceStore.SpatialSnapshot ignored=store.loadGlobalCandidates(query,()->checks.incrementAndGet()>2)){
+                fail("Cancelled cached search returned candidates");
+            }catch(LocalReferenceStore.SearchCancelled expected){}
+            assertEquals(revision,store.revision());
+            assertTrue(store.hasGlobalDescriptorCache());
+            store.save(map);
+            assertFalse(store.hasGlobalDescriptorCache());
         }finally{
             for(MatOfDMatch pair:pairs)pair.release();
             matcher.clear();query.release();store.clear();
