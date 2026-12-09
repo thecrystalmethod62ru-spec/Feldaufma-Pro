@@ -157,15 +157,18 @@ final class LocalReferenceRecovery implements AutoCloseable {
         if(!store.exists())return finishCapture();
         java.util.ArrayList<float[]> route=new java.util.ArrayList<>();
         try(LocalReferenceLandmarks old=store.load(route)){
-            LocalReferenceSelection.Evidence evidence=LocalReferenceSelection.seedAgreement(old,pending,viewEnds);
-            if(evidence.confirmed.isEmpty()){
+            LocalReferenceSelection.Evidence evidence=LocalReferenceSelection.overlapAgreement(old,pending,viewEnds);
+            if(evidence.points.isEmpty()){
                 cancelCapture();
                 extensionRejected=true;
-                captureDiagnostic="Erweiterung verworfen · ursprüngliche Referenz erneut anvisieren";
+                captureDiagnostic="Erweiterung verworfen · zuletzt bestätigten Bereich erneut anvisieren";
                 return 0;
             }
             while(old.support.size()<old.points.size())old.support.add(1);
             for(int index:evidence.confirmed)old.support.set(index,Math.min(255,old.support(index)+1));
+            while(old.anchorLevels.size()<old.points.size())old.anchorLevels.add(old.anchorLevel(old.anchorLevels.size()));
+            for(java.util.Map.Entry<Integer,Integer> path:evidence.shorterPaths.entrySet())
+                old.anchorLevels.set(path.getKey(),path.getValue());
             int added=0;
             java.util.HashMap<String,java.util.ArrayList<Point3>> index=new java.util.HashMap<>();
             if(old.points.size()<20000)
@@ -188,7 +191,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 if(duplicate)continue;
                 Mat row=pending.descriptors.row(i);
                 try{old.descriptors.push_back(row);}finally{row.release();}
-                old.points.add(p);indexLandmark(index,p);added++;
+                old.anchorLevels.add(evidence.levels[i]);old.points.add(p);indexLandmark(index,p);added++;
             }
 
             java.util.HashMap<String,java.util.ArrayList<float[]>> viewIndex=new java.util.HashMap<>();

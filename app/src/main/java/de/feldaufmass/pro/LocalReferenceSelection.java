@@ -45,18 +45,21 @@ final class LocalReferenceSelection {
         }catch(RuntimeException e){result.close();throw e;}
     }
 
-    // Only the immutable seed can authorize new geometry. A later extension
-    // must never become the sole evidence for another coordinate-frame shift.
+    // Limit chains without an independent return to earlier control landmarks.
+    static final int MAX_LEVEL=4;
     static final class Evidence {
         final java.util.BitSet points=new java.util.BitSet(), views=new java.util.BitSet();
+        final java.util.Map<Integer,Integer> shorterPaths=new HashMap<>();
+        final int[] levels;
+        Evidence(int count){levels=new int[count];}
         final java.util.Set<Integer> confirmed=new java.util.HashSet<>();
     }
 
-    static Evidence seedAgreement(LocalReferenceLandmarks seed, LocalReferenceLandmarks fresh,List<Integer> viewEnds){
+    static Evidence overlapAgreement(LocalReferenceLandmarks seed, LocalReferenceLandmarks fresh,List<Integer> viewEnds){
         Map<String,List<Integer>> grid=new HashMap<>();
-        for(int i=0;i<seed.seedCount;i++)
+        for(int i=0;i<seed.points.size();i++)
             grid.computeIfAbsent(cell(seed.points.get(i),0.05),k->new ArrayList<>()).add(i);
-        byte[] reference=new byte[seed.seedCount*32], observations=new byte[fresh.points.size()*32];
+        byte[] reference=new byte[seed.points.size()*32], observations=new byte[fresh.points.size()*32];
         seed.descriptors.get(0,0,reference);
         fresh.descriptors.get(0,0,observations);
         int[] matched=new int[fresh.points.size()];
@@ -70,7 +73,8 @@ final class LocalReferenceSelection {
                 for(int j:near){
                     Point3 q=seed.points.get(j);
                     double a=q.x-p.x,b=q.y-p.y,c=q.z-p.z;
-                    if(a*a+b*b+c*c>0.0016)continue;
+                    double limit=j<seed.seedCount?0.04:0.02;
+                    if(a*a+b*b+c*c>limit*limit)continue;
                     int bits=0;
                     for(int k=0;k<32&&bits<bestScore;k++)
                         bits+=Integer.bitCount((reference[j*32+k]^observations[i*32+k])&255);
@@ -79,24 +83,55 @@ final class LocalReferenceSelection {
             }
             matched[i]=best;
         }
-        return verifyViews(seed.points,matched,viewEnds);
+        int count=seed.points.size();
+        int[] levels=new int[count],support=new int[count];
+        for(int i=0;i<count;i++){levels[i]=seed.anchorLevel(i);support[i]=seed.support(i);}
+        return verifyViews(seed.points,fresh.points,matched,viewEnds,levels,support);
     }
 
-    static Evidence verifyViews(List<Point3> seed,int[] matched,List<Integer> viewEnds){
-        Evidence result=new Evidence();
+    private static boolean adjacent(Point3 a,Point3 b){
+        return Math.abs(Math.floor(a.x/4)-Math.floor(b.x/4))<=1
+            && Math.abs(Math.floor(a.y/4)-Math.floor(b.y/4))<=1
+            && Math.abs(Math.floor(a.z/4)-Math.floor(b.z/4))<=1;
+    }
+
+    static Evidence verifyViews(List<Point3> saved,List<Point3> fresh,int[] matched,List<Integer> viewEnds,
+                                int[] levels,int[] support){
+        Evidence result=new Evidence(matched.length);
         int start=0;
         for(int view=0;view<viewEnds.size();view++){
             int end=viewEnds.get(view);
-            java.util.Set<Integer> confirmed=new java.util.HashSet<>();
-            java.util.Set<String> coverage=new java.util.HashSet<>();
+            Map<String,List<Integer>> zones=new HashMap<>();
+            java.util.Set<Integer> matches=new java.util.HashSet<>();
             for(int i=start;i<end;i++){
-                int j=matched[i];
-                if(j>=0&&confirmed.add(j))coverage.add(cell(seed.get(j),0.25));
+                zones.computeIfAbsent(cell(fresh.get(i),4),k->new ArrayList<>()).add(i);
+                if(matched[i]>=0)matches.add(matched[i]);
             }
-            if(confirmed.size()>=8&&coverage.size()>=4){
-                result.points.set(start,end);
-                result.views.set(view);
-                result.confirmed.addAll(confirmed);
+            for(List<Integer> zone:zones.values()){
+                Point3 location=fresh.get(zone.get(0));
+                java.util.Set<String> coverage=new java.util.HashSet<>();
+                java.util.Set<String> distinct=new java.util.HashSet<>();
+                // Try the shortest verified path first. A landmark from a previous
+                // extension needs a second checkpoint before it may support the next one.
+                for(int parent=0;parent<MAX_LEVEL;parent++){
+                    for(int j:matches){
+                        if(levels[j]!=parent||(parent>0&&support[j]<2)||!adjacent(location,saved.get(j)))continue;
+                        distinct.add(cell(saved.get(j),0.025));
+                        coverage.add(cell(saved.get(j),0.25));
+                    }
+                    if(distinct.size()<(parent==0?8:12)||coverage.size()<(parent==0?4:6))continue;
+                    result.views.set(view);
+                    for(int i:zone){
+                        result.points.set(i);
+                        result.levels[i]=parent+1;
+                        int j=matched[i];
+                        if(j>=0){
+                            result.confirmed.add(j);
+                            if(levels[j]>parent+1)result.shorterPaths.merge(j,parent+1,Math::min);
+                        }
+                    }
+                    break;
+                }
             }
             start=end;
         }
