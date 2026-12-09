@@ -403,7 +403,13 @@ final class ArMeasure {
         checkpoint(); helpers.remove(index); return true;
     }
     void clearHelpers() { if(!helpers.isEmpty()){checkpoint();helpers.clear();} }
-    boolean hasObservations() { return !areaCorners.isEmpty() || !points.isEmpty() || !helpers.isEmpty() || !objects.isEmpty() || !references.isEmpty() || !utilities.isEmpty(); }
+    // Empty utility definitions are draft data, not measured spatial coordinates.
+    boolean hasSpatialObservations(){
+        if(!areaCorners.isEmpty()||!points.isEmpty()||!helpers.isEmpty()||!objects.isEmpty()||!references.isEmpty()||!fittings.isEmpty())return true;
+        for(UtilityLine line:utilities)if(!line.vertices.isEmpty())return true;
+        return false;
+    }
+    boolean hasObservations() { return hasSpatialObservations() || !utilities.isEmpty(); }
     void add(Point point, boolean tracking) {
         if (!tracking || interrupted) throw new IllegalStateException("AR-Tracking unterbrochen");
         if (point == null) throw new IllegalArgumentException("Punkt fehlt");
