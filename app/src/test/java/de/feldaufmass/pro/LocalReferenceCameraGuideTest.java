@@ -68,6 +68,16 @@ public class LocalReferenceCameraGuideTest {
         assertEquals("",guide.anchorHint(t+5_000_000_000L,ORIGIN,0));
         assertEquals("",guide.anchorHint(t+1,ORIGIN,0));
     }
+    @Test public void captureHintsDistinguishSparseFeaturesAndIntentionalSkipping(){
+        assertTrue(LocalReferenceCameraGuide.captureHint("Anderen Blickwinkel aufnehmen – seitlich bewegen",false).contains("seitlich"));
+        assertEquals("",LocalReferenceCameraGuide.captureHint("Anderen Blickwinkel aufnehmen – seitlich bewegen",true));
+        assertTrue(LocalReferenceCameraGuide.captureHint("Nur 4/12 3D-Merkmale · ORB 6 – strukturierte Fläche anvisieren",false).contains("Strukturierte"));
+        assertTrue(LocalReferenceCameraGuide.captureHint("Nur 4/12 3D-Merkmale · ORB 90 – langsam bewegen, Oberfläche erfassen",false).contains("Oberfläche"));
+        assertTrue(LocalReferenceCameraGuide.captureHint("Erweiterung verworfen · zuletzt bestätigten Bereich erneut anvisieren",true).contains("bestätigten"));
+        assertEquals("",LocalReferenceCameraGuide.captureHint("Kamera bereit",false));
+        assertEquals("",LocalReferenceCameraGuide.captureHint("Blickwinkel akzeptiert · 80 3D-Merkmale",false));
+        assertEquals("",LocalReferenceCameraGuide.captureHint(null,false));
+    }
     @Test public void provisionalHoldExpiresAfterTranslationOrRotation(){
         long start=1_000_000_000L,live=2_000_000_000L;
         assertTrue(LocalReferenceCameraGuide.holdFresh(start,live,0,0,ORIGIN,new float[]{0.2f,0,0}));
