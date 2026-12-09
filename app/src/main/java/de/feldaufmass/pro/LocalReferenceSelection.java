@@ -65,6 +65,8 @@ final class LocalReferenceSelection {
         final java.util.BitSet points=new java.util.BitSet(), views=new java.util.BitSet();
         final java.util.Map<Integer,Integer> shorterPaths=new HashMap<>();
         final int[] levels;
+        // Translation of newly observed landmarks only, in project metres.
+        final double[] correction=new double[3];
         Evidence(int count){levels=new int[count];}
         final java.util.Set<Integer> confirmed=new java.util.HashSet<>();
     }
@@ -100,7 +102,85 @@ final class LocalReferenceSelection {
         int count=seed.points.size();
         int[] levels=new int[count],support=new int[count];
         for(int i=0;i<count;i++){levels[i]=seed.anchorLevel(i);support[i]=seed.support(i);}
-        return verifyViews(seed.points,fresh.points,matched,viewEnds,levels,support);
+        Evidence raw=verifyViews(seed.points,fresh.points,matched,viewEnds,levels,support);
+        double[] correction=consistentTranslation(seed.points,fresh.points,matched,viewEnds,levels,support,raw);
+        if(correction==null)return raw;
+        List<Point3> corrected=new ArrayList<>(fresh.points.size());
+        int[] checked=matched.clone();
+        for(int i=0;i<fresh.points.size();i++){
+            Point3 p=translated(fresh.points.get(i),correction);
+            corrected.add(p);
+            int j=checked[i];
+            if(j>=0){
+                Point3 q=seed.points.get(j);
+                double x=p.x-q.x,y=p.y-q.y,z=p.z-q.z;
+                double limit=j<seed.seedCount?0.04:0.02;
+                if(x*x+y*y+z*z>limit*limit)checked[i]=-1;
+            }
+        }
+        Evidence verified=verifyViews(seed.points,corrected,checked,viewEnds,levels,support);
+        // Corrections must not rescue a rejected zone, alter the accepted
+        // witness set, or weaken any previously verified chain.
+        if(!verified.points.equals(raw.points)||!verified.views.equals(raw.views)
+                ||!verified.confirmed.equals(raw.confirmed)||!verified.shorterPaths.equals(raw.shorterPaths)
+                ||!java.util.Arrays.equals(verified.levels,raw.levels))return raw;
+        System.arraycopy(correction,0,verified.correction,0,3);
+        return verified;
+    }
+
+    static Point3 translated(Point3 p,double[] correction){
+        return new Point3(p.x+correction[0],p.y+correction[1],p.z+correction[2]);
+    }
+    // Estimate a small, coherent bias from already accepted views. Multiple
+    // views and distributed repeated witnesses must independently agree.
+    // No rotation/scale or historical coordinates are modified.
+    static double[] consistentTranslation(List<Point3> saved,List<Point3> fresh,int[] matched,
+            List<Integer> viewEnds,int[] levels,int[] support,Evidence raw){
+        List<double[]> offsets=new ArrayList<>();
+        int start=0;
+        for(int view=0;view<viewEnds.size();view++){
+            int end=viewEnds.get(view);
+            if(raw.views.get(view)){
+                Map<Integer,Integer> unique=new LinkedHashMap<>();
+                java.util.Set<String> fine=new java.util.HashSet<>(),coarse=new java.util.HashSet<>();
+                List<Point3> witnesses=new ArrayList<>();
+                for(int i=start;i<end;i++){
+                    int j=matched[i];
+                    if(j<0||!raw.points.get(i)||!raw.confirmed.contains(j)
+                            ||support[j]<2||levels[j]==UNKNOWN_LEVEL||unique.containsKey(j))continue;
+                    Point3 p=saved.get(j);
+                    if(!fine.add(cell(p,0.025)))continue;
+                    unique.put(j,i);coarse.add(cell(p,0.25));witnesses.add(p);
+                }
+                if(unique.size()>=12&&coarse.size()>=6&&spansSurface(witnesses)){
+                    double[] offset=new double[3];
+                    for(Map.Entry<Integer,Integer> pair:unique.entrySet()){
+                        Point3 a=saved.get(pair.getKey()),b=fresh.get(pair.getValue());
+                        offset[0]+=a.x-b.x;offset[1]+=a.y-b.y;offset[2]+=a.z-b.z;
+                    }
+                    for(int axis=0;axis<3;axis++)offset[axis]/=unique.size();
+                    double scatter=0;
+                    for(Map.Entry<Integer,Integer> pair:unique.entrySet()){
+                        Point3 a=saved.get(pair.getKey()),b=translated(fresh.get(pair.getValue()),offset);
+                        double x=a.x-b.x,y=a.y-b.y,z=a.z-b.z;
+                        scatter+=x*x+y*y+z*z;
+                    }
+                    if(!Double.isFinite(scatter)||scatter/unique.size()>0.008*0.008)return null;
+                    offsets.add(offset);
+                }
+            }
+            start=end;
+        }
+        if(offsets.size()<2)return null;
+        double[] result=new double[3];
+        for(double[] p:offsets)for(int a=0;a<3;a++)result[a]+=p[a]/offsets.size();
+        double magnitude=Math.sqrt(result[0]*result[0]+result[1]*result[1]+result[2]*result[2]);
+        if(!Double.isFinite(magnitude)||magnitude<0.002||magnitude>0.01)return null;
+        for(double[] p:offsets){
+            double x=p[0]-result[0],y=p[1]-result[1],z=p[2]-result[2];
+            if(x*x+y*y+z*z>0.004*0.004)return null;
+        }
+        return result;
     }
 
     private static boolean adjacent(Point3 a,Point3 b){
