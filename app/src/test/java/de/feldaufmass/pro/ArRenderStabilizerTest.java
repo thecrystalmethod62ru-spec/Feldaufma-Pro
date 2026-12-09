@@ -16,6 +16,23 @@ public class ArRenderStabilizerTest {
         float[] later=filter.update(ms(216),raw,true);
         assertTrue(later[0]>display[0]);
     }
+    @Test public void realMotionReceivesFasterResponseAndRotationForcesSnap(){
+        ArRenderStabilizer fast=new ArRenderStabilizer(),slow=new ArRenderStabilizer();
+        fast.update(ms(100),new float[3],true);
+        slow.update(ms(100),new float[3],true);
+        float fastLag=.015f-fast.update(ms(116),new float[]{.015f,0,0},true)[0];
+        float slowLag=.015f-slow.update(ms(200),new float[]{.015f,0,0},true)[0];
+        assertTrue(fastLag<.01f);
+        assertTrue(slowLag<.01f);
+        float[] identity={0,0,0,1};
+        float[] negative={0,0,0,-1};
+        float[] yaw={0,(float)Math.sin(Math.toRadians(.1)),0,(float)Math.cos(Math.toRadians(.1))};
+        assertFalse(ArRenderStabilizer.rotationChanged(identity,negative));
+        assertTrue(ArRenderStabilizer.rotationChanged(identity,yaw));
+        ArRenderStabilizer filter=new ArRenderStabilizer();
+        filter.update(ms(100),new float[3],identity,true);
+        assertArrayEquals(new float[]{.005f,0,0},filter.update(ms(116),new float[]{.005f,0,0},yaw,true),0);
+    }
     @Test public void jumpsGapsAndDisabledModeNeverInterpolate(){
         ArRenderStabilizer filter=new ArRenderStabilizer();
         filter.update(ms(100),new float[3],true);
