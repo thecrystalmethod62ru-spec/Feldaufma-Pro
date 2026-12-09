@@ -20,9 +20,8 @@ public class LocalReferenceStabilityTest {
         assertNull(gate.accept(10,pose(0),20,30,ROUTE));
         assertNull(gate.accept(20,pose(.02f),20,30,ROUTE));
         assertEquals(2,gate.count());
-        // ARCore Pose.transformPoint returns floats. At 1 km, one ULP
-        // is about 0.0061 cm; allow that rounding, not a looser gate.
-        assertEquals(2,gate.deviationCm(),.007);
+        // Direct relative displacement avoids rounding world coordinates.
+        assertEquals(2,gate.deviationCm(),.00001);
         assertNull(gate.accept(30,null,0,30,ROUTE));
         assertEquals(0,gate.count());
         assertEquals(0,gate.deviationCm(),0);
@@ -78,5 +77,23 @@ public class LocalReferenceStabilityTest {
         assertNotNull(gate.accept(5,pose(-.04f),20,30,ROUTE));
         assertNull(gate.accept(6,pose(-.04f),20,30,ROUTE));
         assertEquals(1,gate.count());
+    }
+
+    @Test public void millimetreTranslationRemainsVisibleAtFiveKilometres(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        List<float[]> far=Collections.singletonList(new float[]{5000,0,0});
+        assertNull(gate.accept(1,pose(0),20,30,far));
+        assertNull(gate.accept(2,pose(.001f),20,30,far));
+        assertEquals(.1,gate.deviationCm(),.00001);
+        assertEquals(2,gate.count());
+    }
+
+    @Test public void oppositeQuaternionSignsRepresentSameOrientation(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        Pose negative=new Pose(new float[3],new float[]{0,0,0,-1});
+        assertNull(gate.accept(1,pose(0),20,30,ROUTE));
+        assertNull(gate.accept(2,negative,20,30,ROUTE));
+        assertNotNull(gate.accept(3,pose(0),20,30,ROUTE));
+        assertEquals(0,gate.deviationCm(),0);
     }
 }
