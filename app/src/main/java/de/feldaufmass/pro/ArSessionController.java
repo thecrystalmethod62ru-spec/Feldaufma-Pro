@@ -376,7 +376,10 @@ final class ArSessionController implements AutoCloseable {
         return observe(frame,x,y,createAnchor,addControlAnchor,null);
     }
     private ArMeasure.Point observe(Frame frame,float x,float y,boolean createAnchor,boolean addControlAnchor,ArMeasure.Point stable) {
-        if (!resumed || frame.getCamera().getTrackingState()!=TrackingState.TRACKING || (!measure.isInterrupted()&&!spatialReady())) return null;
+        if (!resumed || frame.getCamera().getTrackingState()!=TrackingState.TRACKING || (!measure.isInterrupted()&&!spatialReady())){
+            if(stable!=null)aimSamples.clear();
+            return null;
+        }
         for (HitResult hit : frame.hitTest(x,y)) {
             Trackable t=hit.getTrackable();
             if (t.getTrackingState()!=TrackingState.TRACKING) continue;
@@ -400,11 +403,15 @@ final class ArSessionController implements AutoCloseable {
             }
             if(createAnchor&&workspaceAnchor==null&&!measure.isInterrupted()&&!measure.hasObservations()){
                 ensureWorkspaceAnchor(p);
-                if(workspaceAnchor==null||workspaceTrackingPaused())return null;
+                if(workspaceAnchor==null||workspaceTrackingPaused()){
+                    if(stable!=null)aimSamples.clear();
+                    return null;
+                }
             }
             if(addControlAnchor&&!measure.isInterrupted())addCheckAnchor(p);
             return live;
         }
+        if(stable!=null)aimSamples.clear();
         return null;
     }
     boolean capture(Frame frame,float x,float y) { return capture(frame,x,y,false); }
@@ -417,7 +424,9 @@ final class ArSessionController implements AutoCloseable {
         ArMeasure.Point stable=stableAim();
         if(stable==null)return false;
         ArMeasure.Point point=observe(frame,x,y,true,true,stable);
-        if(point==null||!matchesAim(referenceProjectPoint(point),stable))return false;
+        if(point==null||!matchesAim(referenceProjectPoint(point),stable)){
+            aimSamples.clear();return false;
+        }
         ArRegistration correction=routeCorrection;
         // Stable samples stay in the reference frame even while route alignment changes.
         point=!reference&&correction!=null?correction.inverse(stable):stable;
@@ -434,7 +443,9 @@ final class ArSessionController implements AutoCloseable {
         if(cameraMoving()||!spatialReady())return null;
         // Area corners use the existing workspace frame, not additional route control anchors.
         ArMeasure.Point observed=observe(frame,x,y,true,false,stable);
-        if(observed==null||!matchesAim(referenceProjectPoint(observed),stable))return null;
+        if(observed==null||!matchesAim(referenceProjectPoint(observed),stable)){
+            aimSamples.clear();return null;
+        }
         ArRegistration correction=routeCorrection;
         return correction==null?stable:correction.inverse(stable);
     }
@@ -445,7 +456,9 @@ final class ArSessionController implements AutoCloseable {
         ArMeasure.Point stable=stableAim();
         if(stable==null)return null;
         ArMeasure.Point confirmed=observe(frame,x,y,true,true,stable);
-        if(confirmed==null||!matchesAim(referenceProjectPoint(confirmed),stable))return null;
+        if(confirmed==null||!matchesAim(referenceProjectPoint(confirmed),stable)){
+            aimSamples.clear();return null;
+        }
         ArRegistration correction=routeCorrection;
         return correction==null?stable:correction.inverse(stable);
     }
