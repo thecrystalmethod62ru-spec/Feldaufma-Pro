@@ -16,6 +16,9 @@ on:
           - '100000'
           - '250000'
         default: '100000'
+concurrency:
+  group: opencv-stress-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -25,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        landmarks: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.landmarks) || '["25000","100000"]') }}
+        landmarks: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.landmarks) || '["25000","100000","250000"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
