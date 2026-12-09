@@ -11,6 +11,8 @@ import java.util.List;
 final class LocalReferenceExperiment {
     private static final ThreadLocal<String> diagnostic = new ThreadLocal<>();
     static String diagnostic(){return diagnostic.get();}
+    private static final ThreadLocal<Integer> guideMatches=new ThreadLocal<>();
+    static int guideMatches(){Integer value=guideMatches.get();return value==null?0:value;}
     private static Result reject(String reason){diagnostic.set(reason);return null;}
     static final class Result {
         final double[] rotationVector, translation;
@@ -30,7 +32,7 @@ final class LocalReferenceExperiment {
 
     static Result solve(Mat referenceDescriptors, List<Point3> landmarks,
                         Mat currentDescriptors, List<Point> currentPixels, Mat intrinsics,int[] globalReverse) {
-        diagnostic.set("Prüfung läuft");
+        diagnostic.set("Prüfung läuft");guideMatches.set(0);
         if(referenceDescriptors.empty() || currentDescriptors.rows()<2 ||
            referenceDescriptors.rows()!=landmarks.size() ||
            currentDescriptors.rows()!=currentPixels.size()) return reject("Ungültige Merkmale");
@@ -65,6 +67,7 @@ final class LocalReferenceExperiment {
                     uv.add(currentPixels.get(m[0].trainIdx));
                 }
             }
+            guideMatches.set(xyz.size());
             if(xyz.size()<12) return reject("ORB Treffer "+xyz.size()+"/12 · Referenz "+landmarks.size()+" · Bild "+currentPixels.size());
             world.fromList(xyz); pixels.fromList(uv);
             if(!Calib3d.solvePnPRansac(world,pixels,intrinsics,distortion,r,t,false,1000,3f,0.99,inliers,Calib3d.SOLVEPNP_EPNP)) return reject("PnP fehlgeschlagen · Treffer "+xyz.size());
