@@ -75,7 +75,7 @@ final class LocalReferenceStore {
         java.util.ArrayList<float[]> route=new java.util.ArrayList<>();
         try(LocalReferenceLandmarks ignored=load(route)){return route.isEmpty()?null:route;}
     }
-    private LocalReferenceLandmarks load(java.util.List<float[]> route) throws IOException {
+    synchronized LocalReferenceLandmarks load(java.util.List<float[]> route) throws IOException {
         LocalReferenceLandmarks map=new LocalReferenceLandmarks();
         boolean ok=false;
         java.util.zip.CRC32 crc=new java.util.zip.CRC32();
