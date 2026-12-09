@@ -1127,7 +1127,7 @@ public final class ArMeasureActivity extends Activity {
             ()->{setArWorkMode(false);heightDialog();},
             ()->{setArWorkMode(false);areaDialog();});
     }
-    private boolean utilityWorkMode;
+    private volatile boolean utilityWorkMode;
     private void selectReferenceMode(boolean references){
         if(pointDecisionPending)return;
         if(!draftBlocked)setArWorkMode(false);
@@ -4667,7 +4667,14 @@ public final class ArMeasureActivity extends Activity {
             nextCloudRestoreAttempt=0;
             controller.pause();
         }
+        // Invalidate queued requests from the previous foreground session.
+        areaModeGeneration++;
         capture=undo=reset=accept=helperCapture=referenceCapture=referenceMode=false;
+        widthStep=0;widthFirst=null;constructionCaptureStep=0;
+        diameterTarget=null;diameterFirst=null;rectangleSecond=null;
+        rectangleMeasurement=false;objectDepthMeasurement=false;depthMeasurementDimensions=null;
+        guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;
+        registrationSamples.clear();registrationSampleReference=null;registrationSampleLast=0;
         registrationGeneration++;requestedReference=null;registrationPending=false;
         markerRegistration=false;registrationRefs.clear();registrationHits.clear();
         // A pending registration dialog belongs to the previous foreground generation.
