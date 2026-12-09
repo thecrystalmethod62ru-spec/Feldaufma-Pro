@@ -7,7 +7,7 @@ final class LocalReferenceCameraGuide {
     private int matches=-1;
     private long timestamp=-1;
     private String direction="";
-    void reset(){heading=Double.NaN;matches=-1;timestamp=-1;direction="";}
+    void reset(){heading=Double.NaN;matches=-1;timestamp=-1;direction="";clearAnchor();}
     static double heading(float[] q){
         double x=q[0],y=q[1],z=q[2],w=q[3];
         double fx=-2*(x*z+w*y),fz=-(1-2*(x*x+y*y));
@@ -46,13 +46,49 @@ final class LocalReferenceCameraGuide {
         if(hint==null||hint.isEmpty())return Cue.NONE;
         if(hint.startsWith("Vorsichtig weiter nach links"))return Cue.LEFT;
         if(hint.startsWith("Vorsichtig weiter nach rechts"))return Cue.RIGHT;
-        if(hint.startsWith("Kamera ruhig halten"))return Cue.HOLD;
+        if(hint.startsWith("Kamera ruhig halten")||hint.startsWith("Bekannten Blickwinkel halten"))return Cue.HOLD;
         return Cue.SEARCH;
     }
     static boolean directionalFresh(long analysedTime,long liveTime,double analysed,double current){
         return analysedTime>0&&liveTime>=analysedTime&&liveTime-analysedTime<=2_500_000_000L
             &&Double.isFinite(analysed)&&Double.isFinite(current)
             &&Math.abs(turn(analysed,current))<=Math.toRadians(10);
+    }
+    // Pick a nearby saved camera orientation, not a guessed object location.
+    // Avoid large turns and views captured from a different physical position.
+    static double savedHeading(java.util.List<float[]> views,double[] position,double current){
+        if(!Double.isFinite(current))return Double.NaN;
+        double best=Double.POSITIVE_INFINITY,selected=Double.NaN;
+        for(float[] view:views){
+            if(view==null||view.length!=7)continue;
+            double dx=view[0]-position[0],dy=view[1]-position[1],dz=view[2]-position[2];
+            double d=dx*dx+dy*dy+dz*dz;
+            if(!Double.isFinite(d)||d>0.75*0.75)continue;
+            double target=heading(new float[]{view[3],view[4],view[5],view[6]});
+            double angle=Math.abs(turn(current,target));
+            if(!Double.isFinite(angle)||angle>Math.toRadians(45))continue;
+            double score=d+angle*angle;
+            if(score<best){best=score;selected=target;}
+        }
+        return selected;
+    }
+    private long anchorTime=-1;
+    private double anchorHeading=Double.NaN;
+    private float[] anchorPosition;
+    void clearAnchor(){anchorTime=-1;anchorHeading=Double.NaN;anchorPosition=null;}
+    void rememberAnchor(long time,float[] position,double target){
+        if(!Double.isFinite(target)){clearAnchor();return;}
+        anchorTime=time;anchorHeading=target;anchorPosition=position.clone();
+    }
+    String anchorHint(long time,float[] position,double current){
+        if(anchorPosition==null||time<anchorTime||time-anchorTime>4_000_000_000L||!Double.isFinite(current))return "";
+        double dx=position[0]-anchorPosition[0],dy=position[1]-anchorPosition[1],dz=position[2]-anchorPosition[2];
+        if(dx*dx+dy*dy+dz*dz>0.35*0.35)return "";
+        double angle=turn(current,anchorHeading);
+        if(Math.abs(angle)>Math.toRadians(60))return "";
+        if(Math.abs(angle)<Math.toRadians(8))return "Bekannten Blickwinkel halten – Position erneut prüfen";
+        return angle>0?"Vorsichtig weiter nach rechts schwenken – gespeicherter Blickwinkel":
+            "Vorsichtig weiter nach links schwenken – gespeicherter Blickwinkel";
     }
     static boolean movingTooFast(long previousTime,float[] previous,long time,float[] current){
         double seconds=(time-previousTime)/1e9;
