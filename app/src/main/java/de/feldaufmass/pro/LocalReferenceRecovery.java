@@ -85,8 +85,9 @@ final class LocalReferenceRecovery implements AutoCloseable {
     // Read count and quality from the same persisted snapshot.
     static final class ReferenceStats {
         final int landmarks;
-        final String quality;
-        ReferenceStats(int landmarks,String quality){this.landmarks=landmarks;this.quality=quality;}
+        final String quality,chainWarning;
+        ReferenceStats(int landmarks,String quality){this(landmarks,quality,"");}
+        ReferenceStats(int landmarks,String quality,String chainWarning){this.landmarks=landmarks;this.quality=quality;this.chainWarning=chainWarning;}
     }
     ReferenceStats savedReferenceStats() throws Exception {
         if(!store.exists())return new ReferenceStats(0,"unzureichend");
@@ -102,11 +103,17 @@ final class LocalReferenceRecovery implements AutoCloseable {
         try(LocalReferenceStore.SpatialSnapshot snapshot=store.loadNear(center,4.0,LOCAL_SEARCH_LIMIT)){
             LocalReferenceLandmarks map=snapshot.map;
             java.util.Set<String> distinct=new java.util.HashSet<>(),coverage=new java.util.HashSet<>();
+            LocalReferenceChainRisk worst=LocalReferenceChainRisk.SEED;
+            boolean found=false,unknown=false;
             for(int i=0;i<map.points.size();i++){
                 if(map.support(i)<2||map.anchorLevel(i)==LocalReferenceSelection.UNKNOWN_LEVEL)continue;
                 Point3 p=map.points.get(i);
                 distinct.add(LocalReferenceSelection.cell(p,0.025));
                 coverage.add(LocalReferenceSelection.cell(p,0.25));
+                LocalReferenceChainRisk risk=map.chainRisk(i);
+                found=true;
+                if(risk.known())worst=LocalReferenceChainRisk.worst(worst,risk);
+                else unknown=true;
             }
             java.util.Set<String> positions=new java.util.HashSet<>(),directions=new java.util.HashSet<>();
             for(float[] p:map.viewpoints){
@@ -120,7 +127,9 @@ final class LocalReferenceRecovery implements AutoCloseable {
             String quality="unzureichend";
             if(distinct.size()>=36&&coverage.size()>=8&&positions.size()>=2)quality="ausreichend";
             if(distinct.size()>=72&&coverage.size()>=12&&positions.size()>=3&&directions.size()>=3)quality="gut";
-            return new ReferenceStats(snapshot.total,quality);
+            String warning=worst.warning();
+            if(unknown||!found)warning=warning.isEmpty()?LocalReferenceChainRisk.UNKNOWN.warning():warning+" · weitere Historie unbekannt";
+            return new ReferenceStats(snapshot.total,quality,warning);
         }
     }
     int savedLandmarks() throws Exception {
@@ -198,6 +207,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
             while(old.support.size()<old.points.size())old.support.add(1);
             for(int index:evidence.confirmed)old.support.set(index,Math.min(255,old.support(index)+1));
             while(old.anchorLevels.size()<old.points.size())old.anchorLevels.add(old.anchorLevel(old.anchorLevels.size()));
+            while(old.chainRisks.size()<old.points.size())old.chainRisks.add(old.chainRisk(old.chainRisks.size()));
             for(java.util.Map.Entry<Integer,Integer> path:evidence.shorterPaths.entrySet())
                 old.anchorLevels.set(path.getKey(),path.getValue());
             int added=0;
@@ -228,7 +238,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 Mat row=pending.descriptors.row(i);
                 try{old.descriptors.push_back(row);}finally{row.release();}
                 cellCounts.merge(cell,1,Integer::sum);
-                old.anchorLevels.add(evidence.levels[i]);old.points.add(p);indexLandmark(index,p);added++;
+                old.anchorLevels.add(evidence.levels[i]);old.chainRisks.add(evidence.risks[i]);old.points.add(p);indexLandmark(index,p);added++;
             }
 
             java.util.HashMap<String,java.util.ArrayList<float[]>> viewIndex=new java.util.HashMap<>();
