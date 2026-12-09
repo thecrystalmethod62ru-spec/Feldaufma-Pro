@@ -5,7 +5,9 @@ on:
     paths:
       - '.github/workflows/opencv-stress.yml'
       - 'scripts/opencv-stress.sh'
-      - 'app/src/androidTest/java/de/feldaufmass/pro/LocalReferenceStressTest.java'
+      - 'app/src/androidTest/java/de/feldaufmass/pro/LocalReference*.java'
+      - 'app/src/main/java/de/feldaufmass/pro/LocalReferenceStore.java'
+      - 'app/src/main/java/de/feldaufmass/pro/LocalReferenceChunks.java'
   workflow_dispatch:
     inputs:
       landmarks:
