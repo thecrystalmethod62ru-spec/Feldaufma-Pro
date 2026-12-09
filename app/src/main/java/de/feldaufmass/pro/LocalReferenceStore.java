@@ -6,8 +6,22 @@ import java.io.*;
 import org.opencv.core.*;
 
 final class LocalReferenceStore {
-    private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAGIC_ROUTE=0x4C524633, MAGIC_VIEWS=0x4C524634, MAGIC_SCORES=0x4C524635, MAGIC_ZONES=0x4C524636, MAGIC_LONG_ROUTE=0x4C524637, MAGIC_PAGES=0x4C524638, MAX=20000;
+    private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAGIC_ROUTE=0x4C524633, MAGIC_VIEWS=0x4C524634, MAGIC_SCORES=0x4C524635, MAGIC_ZONES=0x4C524636, MAGIC_LONG_ROUTE=0x4C524637, MAGIC_PAGES=0x4C524638, MAGIC_EXTENDED=0x4C524639, LEGACY_MAX=20000;
     private final AtomicFile file, previous;
+    // Until page-at-a-time loading is implemented, reject allocations which
+    // cannot safely fit in the current process. Never treat resource pressure
+    // as corruption or roll the project back to its previous generation.
+    static final class MapResourceException extends IOException {
+        MapResourceException(){super("Nicht genug Arbeitsspeicher für Referenzkarte");}
+    }
+    static boolean validStoredCount(int count,int minimum,long fileBytes,int rowBytes){
+        return count>=minimum&&rowBytes>0&&(long)count*rowBytes<=fileBytes;
+    }
+    private static void requireWorkingMemory(long estimatedBytes) throws MapResourceException {
+        Runtime runtime=Runtime.getRuntime();
+        long available=runtime.maxMemory()-(runtime.totalMemory()-runtime.freeMemory());
+        if(estimatedBytes>available/2)throw new MapResourceException();
+    }
     private static final java.util.concurrent.atomic.AtomicLong REVISION=new java.util.concurrent.atomic.AtomicLong();
     private static boolean present(AtomicFile source){
         File base=source.getBaseFile();
@@ -36,13 +50,14 @@ final class LocalReferenceStore {
     synchronized void save(LocalReferenceLandmarks map, java.util.List<float[]> route) throws IOException {
         if(route!=null&&route.size()>100)throw new IOException("Invalid route size");
         int n=map.points.size();
-        if(n<12||n>MAX||map.descriptors.rows()!=n||
+        if(n<12||n>Integer.MAX_VALUE/32||map.descriptors.rows()!=n||
            map.descriptors.cols()!=32||map.descriptors.type()!=CvType.CV_8UC1)
             throw new IOException("Invalid landmark map");
         if(present(file)){
             // Rotate only a complete, readable generation.
             boolean valid;
             try(LocalReferenceLandmarks checked=read(file,null)){valid=true;}
+            catch(MapResourceException resources){throw resources;}
             catch(IOException damaged){valid=false;}
             if(valid)copy(file,previous);
         }
@@ -50,7 +65,7 @@ final class LocalReferenceStore {
         try {
             java.util.zip.CRC32 crc=new java.util.zip.CRC32();
             DataOutputStream out=new DataOutputStream(new java.util.zip.CheckedOutputStream(new BufferedOutputStream(stream),crc));
-            out.writeInt(MAGIC_PAGES);out.writeInt(n);
+            out.writeInt(MAGIC_EXTENDED);out.writeInt(n);
             byte[] row=new byte[32];
             java.util.List<java.util.List<Integer>> pages=LocalReferenceSelection.spatialPages(map.points);
             out.writeInt(pages.size());
@@ -73,7 +88,6 @@ final class LocalReferenceStore {
                     for(float v:p)out.writeFloat(v);
                 }
             }
-            if(map.viewpoints.size()>MAX)throw new IOException("Invalid viewpoint count");
             out.writeInt(map.viewpoints.size());
             for(float[] pose:map.viewpoints){
                 if(pose==null||pose.length!=7)throw new IOException("Invalid viewpoint");
@@ -81,7 +95,7 @@ final class LocalReferenceStore {
             }
             out.writeInt(map.seedCount==0?n:map.seedCount);
             for(int i=0;i<n;i++)out.writeByte(map.support(i));
-            for(int i=0;i<n;i++)out.writeShort(map.anchorLevel(i));
+            for(int i=0;i<n;i++)out.writeInt(map.anchorLevel(i));
             long checksum=crc.getValue();
             out.writeLong(checksum);
             out.flush();file.finishWrite(stream);REVISION.incrementAndGet();
@@ -111,6 +125,7 @@ final class LocalReferenceStore {
         java.util.ArrayList<float[]> staged=new java.util.ArrayList<>();
         LocalReferenceLandmarks result;
         try{result=read(file,staged);}
+        catch(MapResourceException resources){throw resources;}
         catch(IOException damaged){
             if(!present(previous))throw damaged;
             staged.clear();
@@ -124,11 +139,16 @@ final class LocalReferenceStore {
         LocalReferenceLandmarks map=new LocalReferenceLandmarks();
         boolean ok=false;
         java.util.zip.CRC32 crc=new java.util.zip.CRC32();
-        try(DataInputStream in=new DataInputStream(new java.util.zip.CheckedInputStream(new BufferedInputStream(source.openRead()),crc))){
+        try(FileInputStream raw=source.openRead();
+            DataInputStream in=new DataInputStream(new java.util.zip.CheckedInputStream(new BufferedInputStream(raw),crc))){
+            long fileBytes=raw.getChannel().size();
             int version=in.readInt();
-            if(version<MAGIC||version>MAGIC_PAGES)throw new IOException("Unknown map version");
+            if(version<MAGIC||version>MAGIC_EXTENDED)throw new IOException("Unknown map version");
             int n=in.readInt();
-            if(n<12||n>MAX)throw new IOException("Invalid map size");
+            if(!validStoredCount(n,12,fileBytes,56)||(version<MAGIC_EXTENDED&&n>LEGACY_MAX))
+                throw new IOException("Invalid map size");
+            if(n>Integer.MAX_VALUE/32)throw new MapResourceException();
+            requireWorkingMemory((long)n*192);
             map.descriptors.create(n,32,CvType.CV_8UC1);
             byte[] row=new byte[32];
             if(version>=MAGIC_PAGES){
@@ -172,7 +192,10 @@ final class LocalReferenceStore {
                 }
             }
             if(version>=MAGIC_VIEWS){
-                int count=in.readInt();if(count<0||count>MAX)throw new IOException("Invalid viewpoint count");
+                int count=in.readInt();
+                if(!validStoredCount(count,0,fileBytes,28)||(version<MAGIC_EXTENDED&&count>LEGACY_MAX))
+                    throw new IOException("Invalid viewpoint count");
+                requireWorkingMemory((long)count*64);
                 for(int i=0;i<count;i++){
                     float[] pose=new float[7];
                     for(int j=0;j<7;j++){pose[j]=in.readFloat();if(!Float.isFinite(pose[j]))throw new IOException("Invalid viewpoint");}
@@ -187,8 +210,10 @@ final class LocalReferenceStore {
             }
             if(version>=MAGIC_ZONES){
                 for(int i=0;i<n;i++){
-                    int level=version==MAGIC_ZONES?in.readUnsignedByte():in.readUnsignedShort();
-                    if((version==MAGIC_ZONES&&level>4)||(level>n&&level!=LocalReferenceSelection.UNKNOWN_LEVEL)
+                    int level=version==MAGIC_ZONES?in.readUnsignedByte():
+                            version<MAGIC_EXTENDED?in.readUnsignedShort():in.readInt();
+                    if(version<MAGIC_EXTENDED&&level==65535)level=LocalReferenceSelection.UNKNOWN_LEVEL;
+                    if(level<0||(version==MAGIC_ZONES&&level>4)||(level>n&&level!=LocalReferenceSelection.UNKNOWN_LEVEL)
                             ||(i<map.seedCount)!=(level==0))
                         throw new IOException("Ungültige Zonenverknüpfung");
                     map.anchorLevels.add(level);
