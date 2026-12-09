@@ -22,18 +22,21 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private final java.util.List<Integer> viewEnds=new java.util.ArrayList<>();
     private LocalReferenceLandmarks recoveryMap;
     private LocalReferenceLandmarks shortlist;
+    private LocalReferenceLandmarks nearbyRecoveryMap;
+    private static final double LOCAL_SEARCH_RADIUS_METRES=8.0;
+    private static final int LOCAL_SEARCH_LIMIT=3000;
     private long recoveryMapRevision=-1;
     private void clearRecoveryMap(){
+        clearNearbyRecoveryMap();
         if(shortlist!=null){shortlist.close();shortlist=null;}
         if(recoveryMap!=null){recoveryMap.close();recoveryMap=null;}
         recoveryMapRevision=-1;
-        searchAttempts=0;fullSearchLocked=false;
+        searchAttempts=0;
         lastRecoveryFrameTimestamp=-1;
     }
     private com.google.ar.core.Pose lastPose;
     private long lastRecoveryFrameTimestamp=-1;
     private int views,searchAttempts;
-    private boolean fullSearchLocked;
     private long lastCaptureAttemptMs=-1;
     private long lastCaptureFrameTimestamp=-1;
     private static final long INITIAL_CAPTURE_INTERVAL_MS=250L;
@@ -271,6 +274,42 @@ final class LocalReferenceRecovery implements AutoCloseable {
         float[] offset=rotation.rotateVector(new float[]{(float)-e.cameraPosition[0],(float)-e.cameraPosition[1],(float)-e.cameraPosition[2]});
         return camera.compose(new com.google.ar.core.Pose(offset,rotation.getRotationQuaternion()));
     }
+    private void clearNearbyRecoveryMap(){
+        if(nearbyRecoveryMap!=null){nearbyRecoveryMap.close();nearbyRecoveryMap=null;}
+    }
+    // A successful whole-map pose can narrow subsequent confirmation frames.
+    // The local set is only a cache: it never replaces the persistent map.
+    static java.util.List<Integer> nearbyIndices(java.util.List<Point3> points,double[] center){
+        java.util.List<Integer> indices=new java.util.ArrayList<>();
+        for(int i=0;i<points.size();i++){
+            Point3 p=points.get(i);
+            double dx=p.x-center[0],dy=p.y-center[1],dz=p.z-center[2];
+            if(dx*dx+dy*dy+dz*dz<=LOCAL_SEARCH_RADIUS_METRES*LOCAL_SEARCH_RADIUS_METRES)indices.add(i);
+        }
+        if(indices.size()>LOCAL_SEARCH_LIMIT){
+            indices.sort(java.util.Comparator.comparingDouble(i->{
+                Point3 p=points.get(i);
+                double dx=p.x-center[0],dy=p.y-center[1],dz=p.z-center[2];
+                return dx*dx+dy*dy+dz*dz;
+            }));
+            return new java.util.ArrayList<>(indices.subList(0,LOCAL_SEARCH_LIMIT));
+        }
+        return indices;
+    }
+    private void refreshNearbyRecoveryMap(double[] center){
+        clearNearbyRecoveryMap();
+        java.util.List<Integer> indices=nearbyIndices(recoveryMap.points,center);
+        if(indices.size()<36||indices.size()==recoveryMap.points.size())return;
+        LocalReferenceLandmarks local=new LocalReferenceLandmarks();
+        try{
+            for(int index:indices){
+                Mat row=recoveryMap.descriptors.row(index);
+                try{local.descriptors.push_back(row);}finally{row.release();}
+                local.points.add(recoveryMap.points.get(index));
+            }
+            nearbyRecoveryMap=local;
+        }catch(RuntimeException e){local.close();throw e;}
+    }
     Estimate recover(Frame frame) throws Exception {
         if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)return null;
         long revision=store.revision();
@@ -284,14 +323,24 @@ final class LocalReferenceRecovery implements AutoCloseable {
         long timestamp=frame.getTimestamp();
         if(timestamp==0||timestamp==lastRecoveryFrameTimestamp)return null;
         lastRecoveryFrameTimestamp=timestamp;
-        // Periodic full search also covers low-ranking and changed landmarks.
-        LocalReferenceLandmarks map=shortlist!=null&&!fullSearchLocked&&++searchAttempts%4!=0?shortlist:recoveryMap;
+        // Periodic whole-map search protects against repetitive-looking local areas.
+        // On a cache miss, retry globally with the same camera image.
+        boolean globalAttempt=++searchAttempts%4==0;
+        LocalReferenceLandmarks map=globalAttempt?recoveryMap:
+                nearbyRecoveryMap!=null?nearbyRecoveryMap:shortlist!=null?shortlist:recoveryMap;
         try(LocalReferenceFeatures.Sample sample=features.capture(frame)){
             LocalReferenceExperiment.Result pose=LocalReferenceExperiment.solve(
                 map.descriptors,map.points,sample.descriptors,sample.pixels,sample.intrinsics);
-            fullSearchLocked=pose!=null&&map==recoveryMap;
+            if(pose==null&&map==nearbyRecoveryMap){
+                clearNearbyRecoveryMap();
+                map=recoveryMap;
+                pose=LocalReferenceExperiment.solve(map.descriptors,map.points,sample.descriptors,sample.pixels,sample.intrinsics);
+            }
             trace.record(map,sample,frame.getCamera().getPose(),pose,LocalReferenceExperiment.diagnostic());
-            if(pose==null)return null;
+            if(pose==null){
+                if(map==recoveryMap)clearNearbyRecoveryMap();
+                return null;
+            }
             Mat rv=new Mat(3,1,CvType.CV_64F), rotation=new Mat();
             try {
                 rv.put(0,0,pose.rotationVector);
@@ -310,6 +359,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     inverse[i*3+1]*=-1;
                     inverse[i*3+2]*=-1;
                 }
+                if(map==recoveryMap)refreshNearbyRecoveryMap(p);
                 return new Estimate(p,inverse,pose.inliers,pose.matches,pose.rmsPixels);
             }finally{rv.release();rotation.release();}
         }
