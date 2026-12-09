@@ -195,8 +195,12 @@ final class LocalReferenceRecovery implements AutoCloseable {
         extensionRejected=false;
         if(views<3||landmarks()<36)return 0;
         if(!store.exists())return finishCapture();
-        java.util.ArrayList<float[]> route=new java.util.ArrayList<>();
-        try(LocalReferenceLandmarks old=store.load(route)){
+        try(LocalReferenceStore.SpatialSnapshot snapshot=store.loadCapture(pending)){
+            long revision=store.revision();
+            // A recovered backup may legitimately advance the generation.
+            // Append checks the revision again inside the store transaction.
+            LocalReferenceLandmarks old=snapshot.map;
+            int originalCount=old.points.size(),originalViews=old.viewpoints.size();
             LocalReferenceSelection.Evidence evidence=LocalReferenceSelection.overlapAgreement(old,pending,viewEnds);
             if(evidence.points.isEmpty()){
                 cancelCapture();
@@ -283,7 +287,29 @@ final class LocalReferenceRecovery implements AutoCloseable {
                         }
                 if(!duplicate){float[] copy=candidate.clone();old.viewpoints.add(copy);indexView(viewIndex,copy);}
             }
-            store.save(old,route.isEmpty()?null:route);
+            if(snapshot.streaming){
+                try(LocalReferenceLandmarks additions=new LocalReferenceLandmarks()){
+                    for(int i=originalCount;i<old.points.size();i++){
+                        Mat row=old.descriptors.row(i);
+                        try{additions.descriptors.push_back(row);}finally{row.release();}
+                        additions.points.add(old.points.get(i));
+                        additions.anchorLevels.add(old.anchorLevel(i));
+                        additions.chainRisks.add(old.chainRisk(i));
+                        additions.support.add(old.support(i));
+                    }
+                    for(int i=originalViews;i<old.viewpoints.size();i++)additions.viewpoints.add(old.viewpoints.get(i));
+                    LocalReferenceStore.Extension delta=new LocalReferenceStore.Extension(revision,snapshot.total,additions);
+                    for(int i:evidence.confirmed)delta.confirmed.add(snapshot.original.get(i));
+                    for(java.util.Map.Entry<Integer,Integer> path:evidence.shorterPaths.entrySet())
+                        delta.levels.put(snapshot.original.get(path.getKey()),path.getValue());
+                    for(java.util.Map.Entry<Integer,LocalReferenceChainRisk> risk:evidence.riskImprovements.entrySet())
+                        delta.risks.put(snapshot.original.get(risk.getKey()),risk.getValue());
+                    store.append(delta);
+                }
+            }else{
+                if(store.revision()!=revision)throw new java.io.IOException("Referenzkarte wurde geändert");
+                store.save(old,snapshot.route.isEmpty()?null:snapshot.route);
+            }
             clearRecoveryMap();
             cancelCapture();
             return added;
