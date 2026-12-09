@@ -20,9 +20,12 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private LocalReferenceLandmarks pending;
     private com.google.ar.core.Pose lastPose;
     private int views;
+    private long lastCaptureAttemptMs=-1;
+    private static final long INITIAL_CAPTURE_INTERVAL_MS=250L;
+    private static final long EXTENDED_CAPTURE_INTERVAL_MS=750L;
     private String captureDiagnostic="Kamera bereit";
     String captureDiagnostic(){return captureDiagnostic;}
-    void cancelCapture(){if(pending!=null)pending.close();pending=null;lastPose=null;views=0;captureDiagnostic="Kamera bereit";}
+    void cancelCapture(){if(pending!=null)pending.close();pending=null;lastPose=null;views=0;lastCaptureAttemptMs=-1;captureDiagnostic="Kamera bereit";}
     int views(){return views;}
     int landmarks(){return pending==null?0:pending.points.size();}
     boolean collect(Frame frame) throws Exception {return collect(frame,null);}
@@ -37,6 +40,11 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 captureDiagnostic="Anderen Blickwinkel aufnehmen – seitlich bewegen";return false;
             }
         }
+        if(frame.getCamera().getTrackingState()!=TrackingState.TRACKING)return false;
+        long now=android.os.SystemClock.elapsedRealtime();
+        long interval=views>=8?EXTENDED_CAPTURE_INTERVAL_MS:INITIAL_CAPTURE_INTERVAL_MS;
+        if(lastCaptureAttemptMs>=0&&now-lastCaptureAttemptMs<interval)return false;
+        lastCaptureAttemptMs=now;
         try(LocalReferenceFeatures.Sample sample=features.capture(frame);
             LocalReferenceLandmarks map=LocalReferenceLandmarks.capture(frame,sample)){
             if(map.points.size()<12){
