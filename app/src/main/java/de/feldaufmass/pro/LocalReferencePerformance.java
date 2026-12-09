@@ -1,0 +1,63 @@
+package de.feldaufmass.pro;
+
+import java.util.Arrays;
+import java.util.Locale;
+
+/** Bounded, session-only timing telemetry. No imagery, coordinates or project IDs. */
+final class LocalReferencePerformance {
+    enum Stage { SEARCH, CAPTURE, SURFACE, CHECKPOINT, QUALITY, RESTORE }
+    private static final int WINDOW=128;
+    private static final class Series {
+        final long[] values=new long[WINDOW];
+        long count,failures,max;
+        int size,next;
+        void add(long ms,boolean ok){
+            if(ms<0)return;
+            count++;if(!ok)failures++;
+            max=Math.max(max,ms);values[next]=ms;next=(next+1)%WINDOW;
+            size=Math.min(WINDOW,size+1);
+        }
+        String report(){
+            if(size==0)return "–";
+            long[] sorted=Arrays.copyOf(values,size);Arrays.sort(sorted);
+            double sum=0;for(long ms:sorted)sum+=ms;
+            return String.format(Locale.GERMANY,
+                "%d Versuche, %d ohne Erfolg · Ø %.0f ms · P95 %d ms · Max %d ms",
+                count,failures,sum/size,sorted[(int)Math.ceil(size*0.95)-1],max);
+        }
+    }
+    private final Series[] stages=new Series[Stage.values().length];
+    private double fps=Double.NaN,minFps=Double.POSITIVE_INFINITY;
+    private long javaUsed=-1,javaLimit=-1,nativeUsed=-1,peakJava=-1,peakNative=-1;
+    private int thermal=-1,landmarks=-1;
+    private boolean saver;
+    LocalReferencePerformance(){for(int i=0;i<stages.length;i++)stages[i]=new Series();}
+    synchronized void record(Stage stage,long ms,boolean ok){stages[stage.ordinal()].add(ms,ok);}
+    synchronized void render(double value){
+        if(!Double.isFinite(value)||value<0)return;
+        fps=value;minFps=Math.min(minFps,value);
+    }
+    synchronized void memory(long javaBytes,long limitBytes,long nativeBytes){
+        javaUsed=javaBytes;javaLimit=limitBytes;nativeUsed=nativeBytes;
+        peakJava=Math.max(peakJava,javaBytes);peakNative=Math.max(peakNative,nativeBytes);
+    }
+    synchronized void power(int severity,boolean saving){thermal=severity;saver=saving;}
+    synchronized void landmarks(int count){if(count>=0)landmarks=count;}
+    private static String mib(long bytes){
+        return bytes<0?"–":String.format(Locale.GERMANY,"%.1f MiB",bytes/1048576.0);
+    }
+    synchronized String report(){
+        StringBuilder s=new StringBuilder("OpenCV · Sitzungsdiagnose\n");
+        s.append("FPS: ").append(Double.isFinite(fps)?String.format(Locale.GERMANY,"%.1f · Min %.1f",fps,minFps):"–");
+        s.append("\nJava-Heap: ").append(mib(javaUsed)).append(" / ").append(mib(javaLimit));
+        s.append(" · Spitze ").append(mib(peakJava));
+        s.append("\nNative Heap: ").append(mib(nativeUsed)).append(" · Spitze ").append(mib(peakNative));
+        s.append("\nThermalstatus Android (0–6): ").append(thermal<0?"unbekannt":Integer.toString(thermal));
+        s.append("\nEnergiesparmodus: ").append(saver?"an":"aus");
+        s.append("\nGespeicherte Merkmale: ").append(landmarks<0?"–":Integer.toString(landmarks));
+        String[] labels={"Positionssuche","Merkmalerfassung (Worker)","Oberflächen-Fallback (AR)","Referenz-Checkpoint","Qualitätsprüfung","Bestätigte Wiederherstellung (Gesamtdauer)"};
+        for(Stage stage:Stage.values())s.append("\n\n").append(labels[stage.ordinal()]).append(": ").append(stages[stage.ordinal()].report());
+        s.append("\n\nØ/P95: letzte bis zu 128 Messungen je Vorgang. Max/Anzahl: gesamte Sitzung. Heap-Werte sind keine Gesamtprozess-RAM-Messung. Keine GPS-, Bild- oder Projektdaten.");
+        return s.toString();
+    }
+}
