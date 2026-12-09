@@ -1226,9 +1226,18 @@ public final class ArMeasureActivity extends Activity {
     private long visualRecoveryInterval(long elapsed){return visualLoad.recoveryInterval(visualRenderFps,elapsed);}
     private LocalReferenceAsyncRecovery visualSearch;
     private boolean visualSearching;
+    private final LocalReferenceCameraGuide visualCameraGuide=new LocalReferenceCameraGuide();
+    private String visualGuideText="Kamera langsam schwenken – feste Umgebung suchen";
+    private long visualGuideFrameTime=-1,visualGuideFastUntil;
+    private float[] visualGuideQuaternion;
     private long visualStableRevision=-1;
     private void invalidateVisualSearch(){
-        if(visualSearching){visualSearching=false;visualStability.reset();visualStableRevision=-1;if(visualSearch!=null)visualSearch.invalidate();}
+        if(visualSearching){
+            visualSearching=false;visualStability.reset();visualStableRevision=-1;
+            visualCameraGuide.reset();visualGuideFrameTime=-1;visualGuideQuaternion=null;visualGuideFastUntil=0;
+            visualGuideText="Kamera langsam schwenken – feste Umgebung suchen";
+            if(visualSearch!=null)visualSearch.invalidate();
+        }
         if(visualSearch!=null)visualSearch.discardCompleted();
     }
     private final LocalReferenceStability visualStability=new LocalReferenceStability();
@@ -1354,6 +1363,13 @@ public final class ArMeasureActivity extends Activity {
             invalidateVisualSearch();visualSearching=true;
             visualGeneration=registrationGeneration;visualSearchStarted=now;visualNextAttempt=0;
         }
+        float[] currentQuaternion=frame.getCamera().getPose().getRotationQuaternion();
+        long frameTime=frame.getTimestamp();
+        if(visualGuideQuaternion!=null&&LocalReferenceCameraGuide.movingTooFast(
+                visualGuideFrameTime,visualGuideQuaternion,frameTime,currentQuaternion))
+            visualGuideFastUntil=now+400;
+        if(frameTime>visualGuideFrameTime){visualGuideFrameTime=frameTime;visualGuideQuaternion=currentQuaternion;}
+        boolean fastMotion=now<visualGuideFastUntil;
         try{
             if(visualSearch==null){
                 if(!org.opencv.android.OpenCVLoader.initLocal()){visualInitFailed=true;return;}
@@ -1361,11 +1377,14 @@ public final class ArMeasureActivity extends Activity {
             }
             LocalReferenceAsyncRecovery.Result result=visualSearch.poll(registrationGeneration);
             if(result==null){
+                if(fastMotion)cloudStatus="OpenCV · Kamera langsamer bewegen";
+                else if(cloudStatus.equals("OpenCV · Kamera langsamer bewegen"))
+                    cloudStatus="OpenCV · "+visualGuideText;
                 if(now>=visualNextAttempt&&visualSearch.available()){
                     LocalReferenceFeatures.ImageData image=LocalReferenceFeatures.snapshot(frame);
                     if(visualSearch.submit(image,frame.getCamera().getPose(),frame.getTimestamp(),registrationGeneration)){
                         visualNextAttempt=now+visualRecoveryInterval(0);
-                        cloudStatus="OpenCV · Umgebung wird geprüft";
+                        cloudStatus="OpenCV · "+(fastMotion?"Kamera langsamer bewegen":visualGuideText);
                     }
                 }
                 return;
@@ -1375,12 +1394,21 @@ public final class ArMeasureActivity extends Activity {
             if(result.error!=null)throw result.error;
             // Throttle long or unsuccessful searches without weakening pose checks.
             visualNextAttempt=now+visualRecoveryInterval(result.elapsedMs);
-            if(now-visualSearchStarted>=60000){
-                cloudStatus="OpenCV · Position nicht bestätigt · Manuell ausrichten möglich";
-                visualNextAttempt=Math.max(visualNextAttempt,now+2500);
+            boolean prolonged=now-visualSearchStarted>=60000;
+            if(prolonged)visualNextAttempt=Math.max(visualNextAttempt,now+2500);
+            if(visualStableRevision!=result.mapRevision){
+                visualStability.reset();visualCameraGuide.reset();visualStableRevision=result.mapRevision;
             }
-            if(visualStableRevision!=result.mapRevision){visualStability.reset();visualStableRevision=result.mapRevision;}
             LocalReferenceRecovery.Estimate e=result.estimate;
+            visualGuideText=visualCameraGuide.observe(result.timestamp,result.camera.getTranslation(),
+                    result.camera.getRotationQuaternion(),result.features,result.matches,e!=null,result.clustered);
+            // Do not continue an old directional hint after the phone has
+            // already turned away from the analysed image.
+            double analysed=LocalReferenceCameraGuide.heading(result.camera.getRotationQuaternion());
+            double current=LocalReferenceCameraGuide.heading(currentQuaternion);
+            if(visualGuideText.startsWith("Vorsichtig")&&(!Double.isFinite(current)||!Double.isFinite(analysed)
+                    ||Math.abs(LocalReferenceCameraGuide.turn(analysed,current))>Math.toRadians(10)))
+                visualGuideText="Kamera langsam schwenken – feste Orientierungspunkte suchen";
             // Check pose drift at every kind of saved geometry, not only the trench centerline.
             java.util.ArrayList<ArMeasure.Point> geometry=new java.util.ArrayList<>(savedForRegistration.points());
             geometry.addAll(savedForRegistration.objects());
@@ -1400,7 +1428,9 @@ public final class ArMeasureActivity extends Activity {
             if(points.isEmpty())points.add(new float[3]);
             Pose candidate=e==null?null:LocalReferenceRecovery.projectToWorld(result.camera,e);
             Pose verified=visualStability.accept(result.timestamp,candidate,e==null?0:e.inliers,e==null?0:e.matches,points);
-            cloudStatus="OpenCV · Position prüfen ("+visualStability.count()+")";
+            cloudStatus="OpenCV · "+(fastMotion?"Kamera langsamer bewegen":visualGuideText)
+                    +(e!=null?" ("+visualStability.count()+")":" · Treffer "+result.matches)
+                    +(prolonged?" · Manuell ausrichten möglich":"");
             if(result.mapRevision!=LocalReferenceStore.currentRevision()){
                 visualStability.reset();return;
             }
@@ -1414,7 +1444,7 @@ public final class ArMeasureActivity extends Activity {
                 visualReport=String.format(java.util.Locale.GERMANY,
                     "OpenCV · wiederhergestellt · Streuung %.1f cm · %.1f px RMS · %d/%d Treffer · Kontrollmaß erforderlich",
                     visualStability.deviationCm(),e.rmsPixels,e.inliers,e.matches);
-                visualStability.reset();
+                visualStability.reset();visualCameraGuide.reset();
             }
         }catch(com.google.ar.core.exceptions.NotYetAvailableException e){visualNextAttempt=now+visualRecoveryInterval(0);}
         catch(java.io.FileNotFoundException e){cloudStatus="OpenCV · keine lokale Referenz";visualNextAttempt=now+Math.max(5000,visualRecoveryInterval(0));}
