@@ -97,6 +97,8 @@ final class ArSessionController implements AutoCloseable {
         if(eisWidth!=width||eisHeight!=height||lastAimRotation!=rotation){
             aimSamples.clear();
             resetMotion();
+            // The new viewport must start with the actual workspace pose.
+            renderStabilizer.reset();
             lastAimRotation=rotation;
         }
         eisWidth=width;eisHeight=height;eisAimMismatch=false;
@@ -114,6 +116,8 @@ final class ArSessionController implements AutoCloseable {
             }catch(RuntimeException e){diagnosticFeatureCount=-1;}
         }
         latestTrackingCameraPose=frame.getCamera().getTrackingState()==TrackingState.TRACKING?frame.getCamera().getPose():null;
+        // Reset even if this frame never reaches the overlay renderer.
+        if(latestTrackingCameraPose==null)renderStabilizer.reset();
         if(latestTrackingCameraPose!=null){
             if(diagnosticStart==0)diagnosticStart=diagnosticNow;
             if(diagnosticLastPose==null)diagnosticLastPose=latestTrackingCameraPose;
