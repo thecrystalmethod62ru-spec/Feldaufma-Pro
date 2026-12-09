@@ -135,6 +135,57 @@ final class LocalReferenceChunks {
         }
         directory.delete(); // only succeeds when no retained blocks remain
     }
+    // Random access is restricted to immutable blocks and verifies the hash
+    // of every block actually read. The caller binds it to a verified generation.
+    final class RandomReader {
+        final long size;
+        private final List<Entry> entries;
+        private final long[] starts;
+        private int cached=-1;
+        private byte[] bytes;
+        RandomReader(long size,List<Entry> entries){
+            this.size=size;this.entries=entries;starts=new long[entries.size()+1];
+            for(int i=0;i<entries.size();i++)starts[i+1]=starts[i]+entries.get(i).length;
+        }
+        byte[] read(long offset,int length) throws IOException {
+            if(offset<0||length<0||offset>size-length)throw new EOFException("Invalid reference offset");
+            byte[] result=new byte[length];
+            int written=0;
+            while(written<length){
+                int index=Arrays.binarySearch(starts,offset);
+                if(index<0)index=-index-2;
+                if(index<0||index>=entries.size())throw new EOFException("Missing reference block");
+                if(cached!=index){bytes=readBlock(entries.get(index));cached=index;}
+                int within=(int)(offset-starts[index]);
+                int count=Math.min(length-written,bytes.length-within);
+                System.arraycopy(bytes,within,result,written,count);
+                offset+=count;written+=count;
+            }
+            return result;
+        }
+        DataInputStream at(long offset,int length) throws IOException {
+            return new DataInputStream(new ByteArrayInputStream(read(offset,length)));
+        }
+        void clearCache(){cached=-1;bytes=null;}
+    }
+    RandomReader openRandom(AtomicFile manifest) throws IOException {
+        try(FileInputStream raw=manifest.openRead();DataInputStream in=new DataInputStream(raw)){
+            long bytes=raw.getChannel().size();
+            if(in.readInt()!=MAGIC)return null;
+            long length=in.readLong();int count=in.readInt();
+            if(length<1||count<1||bytes!=16L+36L*count)throw new IOException("Invalid reference manifest");
+            List<Entry> entries=new ArrayList<>();long sum=0;
+            for(int i=0;i<count;i++){
+                byte[] hash=new byte[32];in.readFully(hash);
+                int n=in.readInt();
+                if(n<1||n>BLOCK_BYTES||sum>length-n)throw new IOException("Invalid reference block length");
+                entries.add(new Entry(hash,n));sum+=n;
+            }
+            if(sum!=length||in.read()!=-1)throw new IOException("Incomplete reference manifest");
+            return new RandomReader(length,entries);
+        }
+    }
+
     SnapshotInput open(AtomicFile manifest) throws IOException {
         FileInputStream raw=manifest.openRead();
         boolean transfer=false;
