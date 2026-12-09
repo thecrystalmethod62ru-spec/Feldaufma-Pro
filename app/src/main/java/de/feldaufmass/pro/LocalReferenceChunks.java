@@ -52,12 +52,15 @@ final class LocalReferenceChunks {
         }
         return bytes;
     }
-    private Entry persist(byte[] bytes) throws IOException {
+    private Entry persist(byte[] bytes,java.util.Set<String> verified) throws IOException {
         if(!directory.isDirectory()&&!directory.mkdirs()&&!directory.isDirectory())
             throw new IOException("Referenzordner fehlt");
         Entry entry=new Entry(digest(bytes),bytes.length);
         AtomicFile target=new AtomicFile(block(entry.hash));
         if(target.getBaseFile().exists()){
+            // A source block already verified in the same locked store
+            // transaction need not be opened and hashed a second time.
+            if(verified!=null&&verified.contains(key(entry.hash)))return entry;
             try{if(Arrays.equals(readBlock(entry),bytes))return entry;}
             catch(IOException damaged){/* Recreate the immutable block from verified bytes. */}
         }
@@ -72,6 +75,11 @@ final class LocalReferenceChunks {
         private final List<Entry> entries=new ArrayList<>();
         private long length;
         private boolean committed;
+        private java.util.Set<String> verified;
+        void reuseVerifiedFrom(SnapshotInput input){
+            if(length!=0||pending.size()!=0)throw new IllegalStateException("Writer already started");
+            verified=input.trackVerified();
+        }
         @Override public void write(int value) throws IOException {
             pending.write(value);if(pending.size()==BLOCK_BYTES)flush();
         }
@@ -85,7 +93,7 @@ final class LocalReferenceChunks {
         }
         @Override public void flush() throws IOException {
             if(pending.size()==0)return;
-            Entry entry=persist(pending.toByteArray());
+            Entry entry=persist(pending.toByteArray(),verified);
             entries.add(entry);length+=entry.length;pending.reset();
         }
         // Every referenced block is durable before the manifest is published.
@@ -110,11 +118,19 @@ final class LocalReferenceChunks {
     static final class SnapshotInput extends InputStream {
         final long size;
         private final InputStream source;
-        SnapshotInput(long size,InputStream source){this.size=size;this.source=source;}
+        private final Verification verification;
+        SnapshotInput(long size,InputStream source){this(size,source,null);}
+        SnapshotInput(long size,InputStream source,Verification verification){this.size=size;this.source=source;this.verification=verification;}
+        private java.util.Set<String> trackVerified(){
+            if(verification==null)return null;
+            if(verification.keys==null)verification.keys=new java.util.HashSet<>();
+            return verification.keys;
+        }
         @Override public int read() throws IOException{return source.read();}
         @Override public int read(byte[] b,int off,int len) throws IOException{return source.read(b,off,len);}
         @Override public void close() throws IOException{source.close();}
     }
+    private static final class Verification {java.util.Set<String> keys;}
     private static final class Manifest {
         final long length;
         final List<Entry> entries;
@@ -228,12 +244,15 @@ final class LocalReferenceChunks {
             Manifest parsed=parse(in,bytes,magic);
             long length=parsed.length;
             List<Entry> entries=parsed.entries;
+            Verification verification=new Verification();
             return new SnapshotInput(length,new InputStream(){
                 int next;ByteArrayInputStream current;
                 private boolean ready() throws IOException {
                     while(current==null||current.available()==0){
                         if(next==entries.size())return false;
-                        current=new ByteArrayInputStream(readBlock(entries.get(next++)));
+                        Entry entry=entries.get(next++);
+                        current=new ByteArrayInputStream(readBlock(entry));
+                        if(verification.keys!=null)verification.keys.add(key(entry.hash));
                     }
                     return true;
                 }
@@ -244,7 +263,7 @@ final class LocalReferenceChunks {
                     return ready()?current.read(b,off,len):-1;
                 }
                 @Override public void close(){current=null;next=entries.size();}
-            });
+            },verification);
         }finally{if(!transfer)raw.close();}
     }
 }
