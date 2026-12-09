@@ -93,6 +93,40 @@ public class LocalReferenceSelectionTest {
         assertFalse(selected.contains(1999));
     }
 
+    @Test public void spatialPagesPreserveAllRowsIncludingRevisitedAndNegativeCells(){
+        List<Point3> points=new ArrayList<>();
+        points.add(new Point3(-0.1,0,0));
+        points.add(new Point3(4,0,0));
+        for(int i=0;i<300;i++)points.add(new Point3(0.01*i,0,0));
+        points.add(new Point3(-3.9,0,0));
+        List<List<Integer>> pages=LocalReferenceSelection.spatialPages(points);
+        java.util.BitSet seen=new java.util.BitSet();
+        for(List<Integer> page:pages){
+            assertFalse(page.isEmpty());
+            assertTrue(page.size()<=LocalReferenceSelection.PAGE_ROWS);
+            String key=LocalReferenceSelection.cell(points.get(page.get(0)),4);
+            for(int index:page){
+                assertFalse(seen.get(index));
+                seen.set(index);
+                assertEquals(key,LocalReferenceSelection.cell(points.get(index),4));
+            }
+        }
+        assertEquals(points.size(),seen.cardinality());
+        assertEquals(Arrays.asList(0,302),pages.get(0));
+        assertEquals(Arrays.asList(1),pages.get(1));
+        assertEquals(5,pages.size());
+    }
+
+    @Test public void spatialPartitionHasNoFourCellOrTwentyThousandRowLimit(){
+        List<Point3> points=new ArrayList<>();
+        for(int zone=0;zone<250;zone++)
+            for(int i=0;i<100;i++)
+                points.add(new Point3(zone*4+i*0.01,0,0));
+        List<List<Integer>> pages=LocalReferenceSelection.spatialPages(points);
+        assertEquals(250,pages.size());
+        assertEquals(Integer.valueOf(24999),pages.get(249).get(99));
+    }
+
     private void verifyContinuousRoute(int transitions){
         List<Point3> saved=new ArrayList<>();
         int count=12,zoneCount=transitions+1;
