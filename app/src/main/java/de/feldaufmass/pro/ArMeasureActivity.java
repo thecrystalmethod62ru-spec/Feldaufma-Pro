@@ -3721,9 +3721,8 @@ public final class ArMeasureActivity extends Activity {
     private boolean captureUtilityAlongRoute(Frame frame,ArMeasure m,String id,float x,float y){
         if(!snapUtilityToRoute||m.points().size()<2)return controller.captureUtility(frame,x,y,id);
         if(m.isInterrupted())return false;
-        ArMeasure.Point live=controller.observe(frame,x,y);
-        if(live==null)return false;
-        ArMeasure.Point hit=controller.projectPoint(live);
+        ArMeasure.Point hit=controller.stableUtilityPoint(frame,x,y);
+        if(hit==null)return false;
         java.util.List<ArMeasure.Point> route=m.points();
         double best=Double.POSITIVE_INFINITY,bx=hit.x,bz=hit.z;
         int targetSegment=-1; double targetT=0;
