@@ -4538,7 +4538,7 @@ public final class ArMeasureActivity extends Activity {
                 java.util.Map<String,java.util.List<double[]>> positionedUtilitySections=new java.util.HashMap<>();
                 java.util.List<ArMeasure.Point> routeForDisplay=m.points();
                 edges.clear();routeDepthFaces.clear();fillFaces.clear();cutFaces.clear();pavingFaces.clear();
-                if(!draftBlocked&&Double.isFinite(routeWidth)){
+                if(!draftBlocked&&Double.isFinite(routeWidth)&&Double.isFinite(m.scale())&&m.scale()>0){
                     int count=routeForDisplay.size();
                     while(segmentWidths.size()>Math.max(0,count-1))segmentWidths.remove(segmentWidths.size()-1);
                     while(segmentWidths.size()<count-1)segmentWidths.add(routeWidth);
