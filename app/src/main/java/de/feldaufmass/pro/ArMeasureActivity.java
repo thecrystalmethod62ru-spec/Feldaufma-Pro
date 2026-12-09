@@ -4587,8 +4587,9 @@ public final class ArMeasureActivity extends Activity {
                     if(routeNormalX.length<count){routeNormalX=new double[count];routeNormalZ=new double[count];}
                     double[] nx=routeNormalX,nz=routeNormalZ;
                     for(int j=0;j<count;j++){
-                        double before=segmentWidths.isEmpty()?routeWidth:segmentWidths.get(Math.max(0,j-1));
-                        double after=count<2||segmentWidths.isEmpty()?routeWidth:segmentWidths.get(Math.min(j,count-2));
+                        if(count<2){nx[j]=0;nz[j]=0;continue;}
+                        double before=segmentWidths.get(Math.max(0,j-1));
+                        double after=segmentWidths.get(Math.min(j,count-2));
                         double half=Math.min(before,after)/(2*m.scale());
                         if(!Double.isFinite(half)||half<=0){nx[j]=0;nz[j]=0;continue;}
                         ArMeasure.Point p=routeForDisplay.get(j);
@@ -4632,7 +4633,12 @@ public final class ArMeasureActivity extends Activity {
                     for(int j=1;j<count;j++){
                         ArMeasure.Point a=routeForDisplay.get(j-1),b=routeForDisplay.get(j);
                         double segmentLength=a.horizontalTo(b);
-                        if(!Double.isFinite(segmentLength)||segmentLength<0.0001)continue;
+                        if(!Double.isFinite(segmentLength)||segmentLength<=0)continue;
+                        // Stationing follows the measured centerline, even when a section cannot be rendered.
+                        double stationStart=station,stationEnd=station+segmentLength*m.scale();
+                        if(!Double.isFinite(stationEnd))continue;
+                        station=stationEnd;
+                        if(segmentLength<0.0001||stationEnd<=stationStart)continue;
                         double w=segmentWidths.get(j-1);
                         double startBase=j>1?Math.min(segmentWidths.get(j-2),w):w;
                         double endBase=j<count-1?Math.min(w,segmentWidths.get(j)):w;
@@ -4657,8 +4663,6 @@ public final class ArMeasureActivity extends Activity {
                         }}
                         double h=segmentDepths.get(j-1)/m.scale();
                         if(!Double.isFinite(h)||h<0)h=0;
-                        double stationStart=station,stationEnd=station+segmentLength*m.scale();
-                        station=stationEnd;
                         java.util.TreeSet<Double> boundaries=new java.util.TreeSet<>();
                         boundaries.add(stationStart);boundaries.add(stationEnd);
                         if(showConstructionState)for(ArConstructionState.Range range:constructionRanges){
