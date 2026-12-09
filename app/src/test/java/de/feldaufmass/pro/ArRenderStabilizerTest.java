@@ -44,4 +44,30 @@ public class ArRenderStabilizerTest {
         filter.reset();
         assertArrayEquals(new float[]{.09f,0,0},filter.update(ms(548),new float[]{.09f,0,0},true),0);
     }
+    @Test public void reusedInputAndReturnedBuffersCannotCorruptHistory(){
+        ArRenderStabilizer reused=new ArRenderStabilizer(),independent=new ArRenderStabilizer();
+        float[] raw={0,0,0},rotation={0,0,0,1};
+        for(int i=0;i<30;i++){
+            raw[0]=i%2==0?.005f:.012f;
+            raw[1]=i%3==0?.002f:0;
+            double yaw=Math.toRadians(i==15?.4:0);
+            rotation[1]=(float)Math.sin(yaw/2);
+            rotation[3]=(float)Math.cos(yaw/2);
+            float[] expected=independent.update(ms(100+i*16),raw.clone(),rotation.clone(),true);
+            float[] actual=reused.update(ms(100+i*16),raw,rotation,true);
+            assertArrayEquals(expected,actual,0);
+            actual[0]=100;actual[1]=100;actual[2]=100;
+        }
+    }
+    @Test public void reusedBuffersStillResetAfterDisabledFrame(){
+        ArRenderStabilizer filter=new ArRenderStabilizer();
+        float[] raw={0,0,0},rotation={0,0,0,1};
+        filter.update(ms(100),raw,rotation,true);
+        raw[0]=.012f;
+        filter.update(ms(116),raw,rotation,true);
+        raw[0]=.015f;
+        assertArrayEquals(raw,filter.update(ms(132),raw,rotation,false),0);
+        raw[0]=.016f;
+        assertArrayEquals(raw,filter.update(ms(148),raw,rotation,true),0);
+    }
 }
