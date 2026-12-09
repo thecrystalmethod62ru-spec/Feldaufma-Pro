@@ -1403,8 +1403,12 @@ public final class ArMeasureActivity extends Activity {
                 }
                 if(result.rejected){
                     clearVisualCaptureHint();
-                    cloudStatus="OpenCV · "+result.diagnostic;
-                    visualCaptureNext=now+2500;return;
+                    cloudStatus="OpenCV · "+result.diagnostic+" · "+visualSavedLandmarks
+                            +" gespeichert · Referenzqualität: "+visualSavedQuality+visualChainSuffix();
+                    // A rejected overlap needs more observations, not a retry
+                    // loop on the same batch or a multi-second scan lockout.
+                    visualSlowCaptureUntil=0;
+                    visualCaptureNext=now+visualCaptureInterval();return;
                 }
                 if(result.stats!=null){
                     clearVisualCaptureHint();
@@ -1438,8 +1442,8 @@ public final class ArMeasureActivity extends Activity {
             boolean strongReference="gut".equals(visualSavedQuality);
             int checkpointViews=visualReferenceSaved?(strongReference?4:3):3;
             int checkpointLandmarks=visualReferenceSaved?(strongReference?50:36):36;
-            // Retry a failed checkpoint before growing the pending batch.
-            if(captureEngine.views()>=checkpointViews&&captureEngine.landmarks()>=checkpointLandmarks){
+            // A deferred overlap can only be retried after collecting fresh views.
+            if(captureEngine.readyCheckpoint(checkpointViews,checkpointLandmarks)){
                 visualCaptureWorker.submit(position,true);return;
             }
             visualSamplePosition=position;
@@ -1458,7 +1462,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 clearVisualCaptureHint();
                 cloudStatus="OpenCV · "+captureEngine.views()+" Blickwinkel · "+captureEngine.landmarks()+" neue Merkmale · Referenzqualität: "+visualSavedQuality+visualChainSuffix();
-                if(captureEngine.views()>=checkpointViews&&captureEngine.landmarks()>=checkpointLandmarks)
+                if(captureEngine.readyCheckpoint(checkpointViews,checkpointLandmarks))
                     visualCaptureWorker.submit(position,true);
             }else{
                 LocalReferenceRecovery.CaptureFrame snapshot=captureEngine.snapshotCapture(frame,transform);

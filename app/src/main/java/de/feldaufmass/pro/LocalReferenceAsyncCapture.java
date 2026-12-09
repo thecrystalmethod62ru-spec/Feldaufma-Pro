@@ -98,7 +98,7 @@ final class LocalReferenceAsyncCapture implements AutoCloseable {
                 try{outcome=recovery.collectSnapshot(frame,()->epoch==captureEpoch);}
                 finally{performance.record(LocalReferencePerformance.Stage.CAPTURE,android.os.SystemClock.elapsedRealtime()-start,outcome>0&&epoch==captureEpoch);}
                 if(epoch!=captureEpoch){recovery.cancelCapture();return new Result(null,null,false,false,"",null,0);}
-                if(outcome>0&&recovery.views()>=minViews&&recovery.landmarks()>=minLandmarks)
+                if(outcome>0&&recovery.readyCheckpoint(minViews,minLandmarks))
                     return perform(frame.position,true,false);
                 return new Result(null,frame.position,false,false,recovery.captureDiagnostic(),null,
                     android.os.SystemClock.elapsedRealtime()-start,outcome>0,outcome<0,recovery.views(),recovery.landmarks());
