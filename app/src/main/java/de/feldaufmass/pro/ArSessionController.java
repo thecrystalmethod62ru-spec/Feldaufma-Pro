@@ -37,6 +37,7 @@ final class ArSessionController implements AutoCloseable {
             throws UnavailableException {
         return ArCoreApk.getInstance().requestInstall(activity,userRequested);
     }
+    static final boolean CLOUD_ANCHORS_ENABLED=false;
     void open(Activity activity) throws UnavailableException {
         if (session != null) return;
         if (!hasCameraPermission(activity)) throw new SecurityException("Kamerazugriff fehlt");
@@ -46,7 +47,7 @@ final class ArSessionController implements AutoCloseable {
             config.setPlaneFindingMode(Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL);
             if (candidate.isDepthModeSupported(Config.DepthMode.AUTOMATIC))
                 config.setDepthMode(Config.DepthMode.AUTOMATIC);
-            config.setCloudAnchorMode(Config.CloudAnchorMode.ENABLED);
+            config.setCloudAnchorMode(CLOUD_ANCHORS_ENABLED?Config.CloudAnchorMode.ENABLED:Config.CloudAnchorMode.DISABLED);
             candidate.configure(config);
             session = candidate;
         } catch (RuntimeException e) {
