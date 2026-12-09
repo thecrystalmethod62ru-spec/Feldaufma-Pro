@@ -10,14 +10,20 @@ final class LocalReferenceAsyncCapture implements AutoCloseable {
     static final class Result {
         final LocalReferenceRecovery.ReferenceStats stats;
         final Pose position;
-        final boolean checkpoint,rejected;
+        final boolean checkpoint,rejected,captured,sparse;
+        final int views,landmarks;
         final String diagnostic;
         final Exception error;
         final long elapsedMs;
         Result(LocalReferenceRecovery.ReferenceStats stats,Pose position,boolean checkpoint,
                boolean rejected,String diagnostic,Exception error,long elapsedMs){
+            this(stats,position,checkpoint,rejected,diagnostic,error,elapsedMs,false,false,0,0);
+        }
+        Result(LocalReferenceRecovery.ReferenceStats stats,Pose position,boolean checkpoint,
+               boolean rejected,String diagnostic,Exception error,long elapsedMs,boolean captured,boolean sparse,int views,int landmarks){
             this.stats=stats;this.position=position;this.checkpoint=checkpoint;this.rejected=rejected;
             this.diagnostic=diagnostic;this.error=error;this.elapsedMs=elapsedMs;
+            this.captured=captured;this.sparse=sparse;this.views=views;this.landmarks=landmarks;
         }
     }
     private final LocalReferenceRecovery recovery;
@@ -26,6 +32,8 @@ final class LocalReferenceAsyncCapture implements AutoCloseable {
     });
     private Future<Result> running;
     private boolean closed;
+    private volatile long captureEpoch;
+    synchronized void invalidateCapture(){captureEpoch++;}
     LocalReferenceAsyncCapture(Context context,String project){
         recovery=new LocalReferenceRecovery(context.getApplicationContext(),project);
     }
@@ -58,6 +66,22 @@ final class LocalReferenceAsyncCapture implements AutoCloseable {
         if(closed||running!=null)return false;
         Pose snapshot=position==null?null:new Pose(position.getTranslation(),position.getRotationQuaternion());
         running=executor.submit(()->perform(snapshot,save,false));return true;
+    }
+    synchronized boolean submitFrame(LocalReferenceRecovery.CaptureFrame frame,int minViews,int minLandmarks){
+        if(closed||running!=null||frame==null)return false;
+        long epoch=captureEpoch;
+        running=executor.submit(()->{
+            long start=android.os.SystemClock.elapsedRealtime();
+            try{
+                int outcome=recovery.collectSnapshot(frame,()->epoch==captureEpoch);
+                if(epoch!=captureEpoch){recovery.cancelCapture();return new Result(null,null,false,false,"",null,0);}
+                if(outcome>0&&recovery.views()>=minViews&&recovery.landmarks()>=minLandmarks)
+                    return perform(frame.position,true,false);
+                return new Result(null,frame.position,false,false,recovery.captureDiagnostic(),null,
+                    android.os.SystemClock.elapsedRealtime()-start,outcome>0,outcome<0,recovery.views(),recovery.landmarks());
+            }catch(Exception e){return new Result(null,frame.position,false,false,"",e,android.os.SystemClock.elapsedRealtime()-start);}
+        });
+        return true;
     }
     // Called after GLSurfaceView has paused. Queue a final valid checkpoint
     // after any existing job, and never wait for disk I/O on the UI thread.
