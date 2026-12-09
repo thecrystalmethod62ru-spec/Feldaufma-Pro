@@ -4580,9 +4580,9 @@ public final class ArMeasureActivity extends Activity {
                 edges.clear();routeDepthFaces.clear();fillFaces.clear();cutFaces.clear();pavingFaces.clear();
                 if(!draftBlocked&&Double.isFinite(routeWidth)&&Double.isFinite(m.scale())&&m.scale()>0){
                     int count=routeForDisplay.size();
-                    while(segmentWidths.size()>Math.max(0,count-1))segmentWidths.remove(segmentWidths.size()-1);
+                    // Rendering must not truncate persisted section dimensions when
+                    // the visible route is temporarily incomplete during recovery.
                     while(segmentWidths.size()<count-1)segmentWidths.add(routeWidth);
-                    while(segmentDepths.size()>Math.max(0,count-1))segmentDepths.remove(segmentDepths.size()-1);
                     while(segmentDepths.size()<count-1)segmentDepths.add(routeDepth);
                     if(routeNormalX.length<count){routeNormalX=new double[count];routeNormalZ=new double[count];}
                     double[] nx=routeNormalX,nz=routeNormalZ;
