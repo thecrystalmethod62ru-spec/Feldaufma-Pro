@@ -69,4 +69,18 @@ public class ArAimFilterTest {
             assertTrue(f.isEmpty());assertNull(f.stable());
         }
     }
+    @Test public void contradictoryDuplicateFrameInvalidatesReadyTarget(){
+        ArAimFilter f=new ArAimFilter();add(f,0,0,0,0);
+        ArMeasure.Point stable=f.stable();
+        assertNotNull(stable);
+        f.add(BASE+3*STEP,point(.001));
+        assertSame(stable,f.stable());
+        f.add(BASE+3*STEP,point(.2));
+        assertTrue(f.isEmpty());assertNull(f.stable());
+    }
+    @Test public void latestHitMustMatchReturnedMeanNotOnlyMedian(){
+        ArAimFilter f=new ArAimFilter();
+        add(f,-.034,-.034,0,0,.034);
+        assertTrue(f.ready());assertNull(f.stable());
+    }
 }
