@@ -147,6 +147,8 @@ public class LocalReferenceStressTest {
                     System.arraycopy(descriptor(first+i,initial),0,packed,i*32,32);
                 }
                 camera.put(0,0,packed);
+                // New store instance gives a cold scan of the same generation.
+                store=new LocalReferenceStore(context,project);
                 started=now();
                 try(LocalReferenceStore.SpatialSnapshot global=store.loadGlobalCandidates(camera)){
                     assertEquals(initial,global.total);
@@ -162,6 +164,14 @@ public class LocalReferenceStressTest {
                     int unrelated=0;
                     for(int i=601;i<cameraRows;i++)if(global.globalReverse[i]>=0)unrelated++;
                     Log.i(TAG,"stage=camera_noise total="+initial+" accepted_noise="+unrelated+" noise_queries="+(cameraRows-601));
+                    assertTrue(store.hasGlobalDescriptorCache());
+                    started=now();
+                    try(LocalReferenceStore.SpatialSnapshot warm=store.loadGlobalCandidates(camera)){
+                        report("global_camera_cached",initial,started,warm.map.points.size());
+                        assertArrayEquals(global.globalReverse,warm.globalReverse);
+                        assertEquals(global.map.points.size(),warm.map.points.size());
+                        for(int i=1;i<=600;i++)assertRow(warm.map,warm.globalReverse[i],first+i,initial,-1);
+                    }
                 }
             }finally{camera.release();}
             Random random=new Random(6409);
