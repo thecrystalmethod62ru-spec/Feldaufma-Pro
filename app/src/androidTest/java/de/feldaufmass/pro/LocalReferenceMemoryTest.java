@@ -182,6 +182,13 @@ public class LocalReferenceMemoryTest {
             // First read verifies the generation and builds the offset index.
             try(LocalReferenceStore.SpatialSnapshot initial=store.loadNear(new double[]{0,0,1},8,20)){
                 assertEquals(5,initial.map.points.size());
+                assertEquals(5,initial.map.viewpoints.size());
+                for(int i=0;i<5;i++){
+                    int original=598+i;
+                    assertArrayEquals(map.viewpoints.get(original),initial.map.viewpoints.get(i),0);
+                    assertEquals(map.chainRisk(original).metres,initial.map.chainRisk(i).metres,0);
+                    assertEquals(map.chainRisk(original).radians,initial.map.chainRisk(i).radians,0);
+                }
             }
             assertTrue(store.hasCurrentSpatialIndex());
             for(double x:new double[]{-2396,-1200,-4,0,4,1200,2396}){
@@ -447,6 +454,10 @@ public class LocalReferenceMemoryTest {
             store.save(map);
             try(LocalReferenceStore.SpatialSnapshot cold=store.loadNear(new double[]{0,0,1},1,20)){
                 assertEquals(1024,cold.map.viewpoints.size());
+                for(int i=0;i<1024;i++){
+                    int original=(i/2)*3+1+i%2;
+                    assertArrayEquals(map.viewpoints.get(original),cold.map.viewpoints.get(i),0);
+                }
                 LocalReferenceStore reopened=new LocalReferenceStore(context,project);
                 try(LocalReferenceStore.SpatialSnapshot warm=reopened.loadNear(new double[]{0,0,1},1,20)){
                     assertTrue(reopened.hasRestoredSpatialIndex());
