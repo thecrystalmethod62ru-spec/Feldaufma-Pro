@@ -134,7 +134,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     }
     int savedLandmarks() throws Exception {
         if(!store.exists())return 0;
-        try(LocalReferenceLandmarks map=store.load()){return map.points.size();}
+        try(LocalReferenceStore.SpatialSnapshot snapshot=store.loadMetadata()){return snapshot.total;}
     }
     int views(){return views;}
     int landmarks(){return pending==null?0:pending.points.size();}
