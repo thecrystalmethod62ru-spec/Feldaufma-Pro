@@ -128,6 +128,25 @@ public final class ArMeasureActivity extends Activity {
     private volatile boolean objectDepthMeasurement;
     private ArMeasure.ObjectDimensions depthMeasurementDimensions;
     private ArMeasure.Point widthFirst;
+    private ArRegistration dimensionFrame;
+    // Partial dimensions must never combine coordinates from two route alignments.
+    private void checkDimensionFrame(){
+        ArRegistration current=controller.routeCorrection();
+        if(current==dimensionFrame)return;
+        dimensionFrame=current;
+        boolean restart=false;
+        if(widthStep==2){widthStep=1;widthFirst=null;restart=true;}
+        if(diameterTarget!=null&&diameterFirst!=null){
+            diameterFirst=null;rectangleSecond=null;restart=true;
+        }
+        if(constructionCaptureStep==2){constructionCaptureStep=1;restart=true;}
+        if(restart){
+            capture=false;
+            runOnUiThread(()->{
+                if(active&&!isFinishing())Toast.makeText(this,"Ausrichtung geändert – Messung am ersten Punkt neu beginnen.",Toast.LENGTH_SHORT).show();
+            });
+        }
+    }
     private volatile java.util.List<float[]> corridorProjected=java.util.Collections.emptyList();
     private volatile java.util.List<float[]> routeDepthProjected=java.util.Collections.emptyList();
     private volatile boolean showDepth=true;
@@ -4839,6 +4858,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 background.draw(frame,controller.eisEnabled());
                 updateHeldAlignment(frame,width,height);
+                checkDimensionFrame();
                 updateRenderQuality();
                 ArMeasure m=controller.measurement();
                 if(reset&&!pointDecisionPending){reset=false;constructionCaptureStep=0;nextConstructionState=ArConstructionState.State.UNKNOWN;nextConstructionHeight=0;segmentDepths.clear();segmentWidths.clear();widthStep=0;widthFirst=null;diameterTarget=null;diameterFirst=null;rectangleSecond=null;rectangleMeasurement=false;objectDepthMeasurement=false;depthMeasurementDimensions=null;registrationError=Double.NaN;registrationGeneration++;requestedReference=null;registrationPending=false;registrationMessage="";controller.resetMeasurement();areaModeGeneration++;areaRedo.clear();areaCapture=false;areaMode=false;draftStore.clearRouteCorrection();m.nextRouteWidth=routeWidth;m.nextRouteDepth=routeDepth;guidedTrenchStep=-1;guidedTrenchPoints.clear();coverTarget=null;stakeTarget=null;stakeProjected=new float[0];pendingFitting=null;activeUtilityId=null;trenchSections.clear();hitWarningUntil=0;}
