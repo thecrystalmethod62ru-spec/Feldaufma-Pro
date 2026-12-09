@@ -135,6 +135,45 @@ public class LocalReferenceMemoryTest {
         }finally{store.clear();}
     }
 
+    @Test public void globalBatchRankingAgreesWithFullNativeMatcher() throws Exception {
+        LocalReferenceStore store=new LocalReferenceStore(
+            InstrumentationRegistry.getInstrumentation().getTargetContext(),"global-test-"+UUID.randomUUID());
+        Mat query=new Mat(4,32,CvType.CV_8UC1);
+        org.opencv.features2d.DescriptorMatcher matcher=org.opencv.features2d.DescriptorMatcher.create(
+            org.opencv.features2d.DescriptorMatcher.BRUTEFORCE_HAMMING);
+        List<MatOfDMatch> pairs=new ArrayList<>();
+        try(LocalReferenceLandmarks map=new LocalReferenceLandmarks()){
+            int n=5000;
+            map.descriptors.create(n,32,CvType.CV_8UC1);
+            Random random=new Random(91);
+            byte[] data=new byte[n*32];random.nextBytes(data);
+            System.arraycopy(data,0,data,4999*32,32); // distant ambiguity
+            map.descriptors.put(0,0,data);
+            for(int i=0;i<n;i++)map.points.add(new Point3(i*0.01,0,1));
+            int[] targets={0,42,4095,4998};
+            for(int i=0;i<targets.length;i++)query.put(i,0,Arrays.copyOfRange(data,targets[i]*32,(targets[i]+1)*32));
+            store.save(map);
+            matcher.knnMatch(query,map.descriptors,pairs,2);
+            try(LocalReferenceStore.SpatialSnapshot snapshot=store.loadGlobalCandidates(query)){
+                assertTrue(store.hasCurrentSpatialIndex());
+                assertEquals(4,snapshot.globalReverse.length);
+                assertEquals(-1,snapshot.globalReverse[0]);
+                assertTrue(snapshot.map.points.size()<=4);
+                for(MatOfDMatch pair:pairs){
+                    DMatch[] matches=pair.toArray();
+                    int local=snapshot.globalReverse[matches[0].queryIdx];
+                    if(matches[0].distance<0.75*matches[1].distance){
+                        assertTrue(local>=0);
+                        assertEquals(map.points.get(matches[0].trainIdx).x,snapshot.map.points.get(local).x,0);
+                    }else assertEquals(-1,local);
+                }
+            }
+        }finally{
+            for(MatOfDMatch pair:pairs)pair.release();
+            matcher.clear();query.release();store.clear();
+        }
+    }
+
     @Test public void readingMetadataDoesNotAllocateLandmarkMatrix() throws Exception {
         LocalReferenceStore store=new LocalReferenceStore(
             InstrumentationRegistry.getInstrumentation().getTargetContext(),"metadata-test-"+UUID.randomUUID());
