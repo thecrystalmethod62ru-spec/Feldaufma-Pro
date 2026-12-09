@@ -116,4 +116,36 @@ public class ArMeasureTest {
         assertTrue(measured.isInterrupted());
         assertTrue(measured.hasSpatialObservations());
     }
+    @Test public void utilityDraftUndoRedoPreservesSpatialRegistration() throws Exception {
+        ArMeasure m=new ArMeasure();
+        String id=m.createUtility("Kabel","test","Testkabel");
+        assertTrue(m.appendUtilityPoint(id,new ArMeasure.Point(1,2,3)));
+        assertTrue(m.undo());
+        assertTrue(m.hasObservations());
+        assertFalse(m.hasSpatialObservations());
+        ArMeasure restored=new ArMeasure();
+        restored.restoreDraft(m.draft());
+        assertFalse(restored.isInterrupted());
+        assertEquals(id,restored.utilities().get(0).id);
+        assertTrue(m.redo());
+        assertTrue(m.hasSpatialObservations());
+        restored.restoreDraft(m.draft());
+        assertTrue(restored.isInterrupted());
+        assertFalse(restored.appendUtilityPoint(id,new ArMeasure.Point(4,5,6)));
+    }
+    @Test public void helperAndRouteDraftsRequireSpatialRegistration() throws Exception {
+        ArMeasure m=new ArMeasure();
+        m.addHelper(new ArMeasure.Point(1,2,3),true);
+        assertTrue(m.hasSpatialObservations());
+        ArMeasure restored=new ArMeasure();
+        restored.restoreDraft(m.draft());
+        assertTrue(restored.isInterrupted());
+        m.reset();
+        m.add(new ArMeasure.Point(4,5,6),true);
+        restored.restoreDraft(m.draft());
+        assertTrue(restored.isInterrupted());
+        assertEquals(1,restored.points().size());
+        try { restored.add(new ArMeasure.Point(7,8,9),true); fail("Unregistered route accepted a point"); }
+        catch(IllegalStateException expected) {}
+    }
 }
