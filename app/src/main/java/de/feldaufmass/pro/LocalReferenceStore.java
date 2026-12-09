@@ -10,8 +10,19 @@ final class LocalReferenceStore {
     private final AtomicFile file;
     private static final java.util.concurrent.atomic.AtomicLong REVISION=new java.util.concurrent.atomic.AtomicLong();
     long revision(){return REVISION.get();}
-    LocalReferenceStore(Context context){
-        file=new AtomicFile(new File(context.getFilesDir(),"opencv_experiment_v1.bin"));
+    LocalReferenceStore(Context context){this(context,null);}
+    LocalReferenceStore(Context context,String projectId){
+        String name="opencv_experiment_v1.bin";
+        if(projectId!=null){
+            if(projectId.isEmpty())throw new IllegalArgumentException("Projekt fehlt");
+            try{
+                byte[] hash=java.security.MessageDigest.getInstance("SHA-256").digest(projectId.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                StringBuilder key=new StringBuilder();
+                for(byte b:hash)key.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
+                name="opencv_project_"+key+".bin";
+            }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+        }
+        file=new AtomicFile(new File(context.getFilesDir(),name));
     }
     synchronized void save(LocalReferenceLandmarks map) throws IOException {
         save(map,null);
