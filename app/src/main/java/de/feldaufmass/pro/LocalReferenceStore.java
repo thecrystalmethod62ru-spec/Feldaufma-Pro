@@ -6,7 +6,7 @@ import java.io.*;
 import org.opencv.core.*;
 
 final class LocalReferenceStore {
-    private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAGIC_ROUTE=0x4C524633, MAX=20000;
+    private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAGIC_ROUTE=0x4C524633, MAGIC_VIEWS=0x4C524634, MAX=20000;
     private final AtomicFile file;
     private static final java.util.concurrent.atomic.AtomicLong REVISION=new java.util.concurrent.atomic.AtomicLong();
     boolean exists(){return file.getBaseFile().exists()||new File(file.getBaseFile().getPath()+".bak").exists();}
@@ -38,7 +38,7 @@ final class LocalReferenceStore {
         try {
             java.util.zip.CRC32 crc=new java.util.zip.CRC32();
             DataOutputStream out=new DataOutputStream(new java.util.zip.CheckedOutputStream(stream,crc));
-            out.writeInt(route==null?MAGIC_CRC:MAGIC_ROUTE);out.writeInt(n);
+            out.writeInt(MAGIC_VIEWS);out.writeInt(n);
             byte[] row=new byte[32];
             for(int i=0;i<n;i++){
                 Point3 p=map.points.get(i);
@@ -47,12 +47,18 @@ final class LocalReferenceStore {
                 out.writeDouble(p.x);out.writeDouble(p.y);out.writeDouble(p.z);
                 map.descriptors.get(i,0,row);out.write(row);
             }
+            out.writeInt(route==null?-1:route.size());
             if(route!=null){
-                out.writeInt(route.size());
                 for(float[] p:route){
                     if(p==null||p.length!=3||!Float.isFinite(p[0])||!Float.isFinite(p[1])||!Float.isFinite(p[2]))throw new IOException("Invalid route point");
                     for(float v:p)out.writeFloat(v);
                 }
+            }
+            if(map.viewpoints.size()>MAX)throw new IOException("Invalid viewpoint count");
+            out.writeInt(map.viewpoints.size());
+            for(float[] pose:map.viewpoints){
+                if(pose==null||pose.length!=7)throw new IOException("Invalid viewpoint");
+                for(float v:pose){if(!Float.isFinite(v))throw new IOException("Invalid viewpoint");out.writeFloat(v);}
             }
             long checksum=crc.getValue();
             out.writeLong(checksum);
@@ -64,10 +70,10 @@ final class LocalReferenceStore {
     }
     synchronized java.util.ArrayList<float[]> readRoute() throws IOException {
         try(DataInputStream in=new DataInputStream(file.openRead())){
-            if(in.readInt()!=MAGIC_ROUTE)return null;
+            int version=in.readInt();if(version!=MAGIC_ROUTE&&version!=MAGIC_VIEWS)return null;
         }catch(FileNotFoundException e){return null;}
         java.util.ArrayList<float[]> route=new java.util.ArrayList<>();
-        try(LocalReferenceLandmarks ignored=load(route)){return route;}
+        try(LocalReferenceLandmarks ignored=load(route)){return route.isEmpty()?null:route;}
     }
     private LocalReferenceLandmarks load(java.util.List<float[]> route) throws IOException {
         LocalReferenceLandmarks map=new LocalReferenceLandmarks();
@@ -75,7 +81,7 @@ final class LocalReferenceStore {
         java.util.zip.CRC32 crc=new java.util.zip.CRC32();
         try(DataInputStream in=new DataInputStream(new java.util.zip.CheckedInputStream(file.openRead(),crc))){
             int version=in.readInt();
-            if(version!=MAGIC && version!=MAGIC_CRC && version!=MAGIC_ROUTE)throw new IOException("Unknown map version");
+            if(version!=MAGIC && version!=MAGIC_CRC && version!=MAGIC_ROUTE && version!=MAGIC_VIEWS)throw new IOException("Unknown map version");
             int n=in.readInt();
             if(n<12||n>MAX)throw new IOException("Invalid map size");
             map.descriptors.create(n,32,CvType.CV_8UC1);
@@ -87,15 +93,23 @@ final class LocalReferenceStore {
                 in.readFully(row);map.descriptors.put(i,0,row);
                 map.points.add(new Point3(x,y,z));
             }
-            if(version==MAGIC_ROUTE){
-                int count=in.readInt();if(count<0||count>100)throw new IOException("Invalid route size");
+            if(version==MAGIC_ROUTE||version==MAGIC_VIEWS){
+                int count=in.readInt();if(count<(version==MAGIC_VIEWS?-1:0)||count>100)throw new IOException("Invalid route size");
                 for(int i=0;i<count;i++){
                     float[] p={in.readFloat(),in.readFloat(),in.readFloat()};
                     for(float v:p)if(!Float.isFinite(v))throw new IOException("Invalid route point");
                     if(route!=null)route.add(p);
                 }
             }
-            if(version==MAGIC_CRC||version==MAGIC_ROUTE){
+            if(version==MAGIC_VIEWS){
+                int count=in.readInt();if(count<0||count>MAX)throw new IOException("Invalid viewpoint count");
+                for(int i=0;i<count;i++){
+                    float[] pose=new float[7];
+                    for(int j=0;j<7;j++){pose[j]=in.readFloat();if(!Float.isFinite(pose[j]))throw new IOException("Invalid viewpoint");}
+                    map.viewpoints.add(pose);
+                }
+            }
+            if(version==MAGIC_CRC||version==MAGIC_ROUTE||version==MAGIC_VIEWS){
                 long expected=crc.getValue();
                 if(in.readLong()!=expected)throw new IOException("Referenzdatei beschädigt");
             }
