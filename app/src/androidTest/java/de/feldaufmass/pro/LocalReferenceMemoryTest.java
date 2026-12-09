@@ -255,6 +255,61 @@ public class LocalReferenceMemoryTest {
         }
     }
 
+    @Test public void indexedCaptureMatchesFullScanAcrossSignedCellBorders() throws Exception {
+        android.content.Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String project="capture-index-"+UUID.randomUUID();
+        LocalReferenceStore store=new LocalReferenceStore(context,project);
+        try(LocalReferenceLandmarks map=new LocalReferenceLandmarks();
+            LocalReferenceLandmarks probe=new LocalReferenceLandmarks()){
+            // Dense multi-page cells, negative coordinates and fine-grid borders.
+            for(int i=0;i<1400;i++){
+                double x=(i/350-2)*4+(i%350)*0.01;
+                Point3 p=new Point3(x,-0.01,1);
+                add(map,p);
+                map.anchorLevels.add(i<350?0:i);
+                map.support.add(i%200+1);
+                map.chainRisks.add(new LocalReferenceChainRisk(i*0.00001,i*0.0000001));
+                if(i%7==0)map.viewpoints.add(new float[]{(float)x,-0.01f,1,0,0,0,1});
+            }
+            map.seedCount=350;
+            store.save(map,Arrays.asList(new float[]{-8,0,1},new float[]{8,0,1}));
+            for(double x:new double[]{-4.01,-4,-0.01,0,4,7.2}){
+                add(probe,new Point3(x,-0.01,1));
+                probe.viewpoints.add(new float[]{(float)x,-0.01f,1,0,0,0,1});
+            }
+            LocalReferenceStore reopened=new LocalReferenceStore(context,project);
+            assertFalse(reopened.hasCurrentSpatialIndex());
+            try(LocalReferenceStore.SpatialSnapshot cold=reopened.loadCapture(probe)){
+                assertTrue(reopened.hasCurrentSpatialIndex());
+                try(LocalReferenceStore.SpatialSnapshot warm=reopened.loadCapture(probe)){
+                    assertTrue(cold.streaming);assertTrue(warm.streaming);
+                    assertEquals(cold.revision,warm.revision);
+                    assertEquals(cold.total,warm.total);
+                    assertEquals(cold.original,warm.original);
+                    assertEquals(cold.map.seedCount,warm.map.seedCount);
+                    assertEquals(cold.map.viewpoints.size(),warm.map.viewpoints.size());
+                    assertEquals(cold.route.size(),warm.route.size());
+                    assertFalse(cold.original.isEmpty());
+                    assertTrue(cold.original.size()<map.points.size());
+                    for(int i=0;i<cold.original.size();i++){
+                        Point3 p=cold.map.points.get(i),q=warm.map.points.get(i);
+                        assertEquals(p.x,q.x,0);assertEquals(p.y,q.y,0);assertEquals(p.z,q.z,0);
+                        assertEquals(cold.map.support(i),warm.map.support(i));
+                        assertEquals(cold.map.anchorLevel(i),warm.map.anchorLevel(i));
+                        assertEquals(cold.map.chainRisk(i).metres,warm.map.chainRisk(i).metres,0);
+                        assertEquals(cold.map.chainRisk(i).radians,warm.map.chainRisk(i).radians,0);
+                        byte[] a=new byte[32],b=new byte[32];
+                        cold.map.descriptors.get(i,0,a);warm.map.descriptors.get(i,0,b);
+                        assertArrayEquals(a,b);
+                    }
+                    for(int i=0;i<cold.map.viewpoints.size();i++)
+                        assertArrayEquals(cold.map.viewpoints.get(i),warm.map.viewpoints.get(i),0);
+                    for(int i=0;i<cold.route.size();i++)assertArrayEquals(cold.route.get(i),warm.route.get(i),0);
+                }
+            }
+        }finally{store.clear();}
+    }
+
     @Test public void readingMetadataDoesNotAllocateLandmarkMatrix() throws Exception {
         LocalReferenceStore store=new LocalReferenceStore(
             InstrumentationRegistry.getInstrumentation().getTargetContext(),"metadata-test-"+UUID.randomUUID());
