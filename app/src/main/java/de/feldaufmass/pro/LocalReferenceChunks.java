@@ -201,8 +201,11 @@ final class LocalReferenceChunks {
         final long size;
         private final List<Entry> entries;
         private final long[] starts;
-        private int cached=-1;
-        private byte[] bytes;
+        // A small request-scoped LRU avoids repeated hashing when spatial
+        // cells or metadata reads alternate between nearby physical blocks.
+        static final int CACHE_BLOCKS=4;
+        private final java.util.LinkedHashMap<Integer,byte[]> cache=
+            new java.util.LinkedHashMap<>(CACHE_BLOCKS+1,0.75f,true);
         private final byte[] identity;
         RandomReader(long size,List<Entry> entries,byte[] identity){
             this.identity=identity;
@@ -225,7 +228,15 @@ final class LocalReferenceChunks {
                 int index=Arrays.binarySearch(starts,offset);
                 if(index<0)index=-index-2;
                 if(index<0||index>=entries.size())throw new EOFException("Missing reference block");
-                if(cached!=index){bytes=readBlock(entries.get(index));cached=index;}
+                byte[] bytes=cache.get(index);
+                if(bytes==null){
+                    if(cache.size()>=CACHE_BLOCKS){
+                        java.util.Iterator<Integer> oldest=cache.keySet().iterator();
+                        oldest.next();oldest.remove();
+                    }
+                    bytes=readBlock(entries.get(index));
+                    cache.put(index,bytes);
+                }
                 int within=(int)(offset-starts[index]);
                 int count=Math.min(length-written,bytes.length-within);
                 System.arraycopy(bytes,within,result,destination+written,count);
@@ -236,7 +247,8 @@ final class LocalReferenceChunks {
             return new DataInputStream(new ByteArrayInputStream(read(offset,length)));
         }
         byte[] identity(){return identity==null?null:identity.clone();}
-        void clearCache(){cached=-1;bytes=null;}
+        int cachedBlockCount(){return cache.size();}
+        void clearCache(){cache.clear();}
     }
     RandomReader openRandom(AtomicFile manifest) throws IOException {
         try(FileInputStream raw=manifest.openRead();DataInputStream in=new DataInputStream(raw)){
