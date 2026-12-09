@@ -85,26 +85,36 @@ final class LocalReferenceCameraGuide {
     private long anchorTime=-1;
     private double anchorHeading=Double.NaN;
     private float[] anchorPosition;
-    void clearAnchor(){anchorTime=-1;anchorHeading=Double.NaN;anchorPosition=null;}
+    private boolean anchorHolding;
+    void clearAnchor(){anchorTime=-1;anchorHeading=Double.NaN;anchorPosition=null;anchorHolding=false;}
     void rememberAnchor(long time,float[] position,double target){
         if(!Double.isFinite(target)){clearAnchor();return;}
-        anchorTime=time;anchorHeading=target;anchorPosition=position.clone();
+        anchorTime=time;anchorHeading=target;anchorPosition=position.clone();anchorHolding=false;
     }
     String anchorHint(long time,float[] position,double current){
-        if(anchorPosition==null||time<anchorTime||time-anchorTime>4_000_000_000L||!Double.isFinite(current))return "";
+        if(anchorPosition==null)return "";
+        if(time<anchorTime||time-anchorTime>4_000_000_000L||!Double.isFinite(current)){
+            clearAnchor();return "";
+        }
         double dx=position[0]-anchorPosition[0],dy=position[1]-anchorPosition[1],dz=position[2]-anchorPosition[2];
-        if(dx*dx+dy*dy+dz*dz>0.35*0.35)return "";
+        double distance=dx*dx+dy*dy+dz*dz;
+        if(!Double.isFinite(distance)||distance>0.35*0.35){clearAnchor();return "";}
         double angle=turn(current,anchorHeading);
-        if(Math.abs(angle)>Math.toRadians(60))return "";
-        if(Math.abs(angle)<Math.toRadians(8))return "Bekannten Blickwinkel halten – Position erneut prüfen";
+        if(Math.abs(angle)>Math.toRadians(60)){clearAnchor();return "";}
+        // Enter the hold zone at 8 degrees, leave at 12. Small camera
+        // movements near the boundary no longer flicker between arrow and pause.
+        anchorHolding=Math.abs(angle)<Math.toRadians(anchorHolding?12:8);
+        if(anchorHolding)return "Bekannten Blickwinkel halten – Position erneut prüfen";
         return angle>0?"Vorsichtig weiter nach rechts schwenken – gespeicherter Blickwinkel":
             "Vorsichtig weiter nach links schwenken – gespeicherter Blickwinkel";
     }
     static boolean movingTooFast(long previousTime,float[] previous,long time,float[] current){
         double seconds=(time-previousTime)/1e9;
         if(previousTime<=0||seconds<0.015||seconds>0.5)return false;
-        double dot=0;for(int i=0;i<4;i++)dot+=previous[i]*current[i];
-        double angle=2*Math.acos(Math.min(1,Math.abs(dot)));
+        double dot=0,a=0,b=0;
+        for(int i=0;i<4;i++){dot+=(double)previous[i]*current[i];a+=(double)previous[i]*previous[i];b+=(double)current[i]*current[i];}
+        if(!Double.isFinite(a)||!Double.isFinite(b)||a<1e-12||b<1e-12)return false;
+        double angle=2*Math.acos(Math.min(1,Math.abs(dot)/Math.sqrt(a*b)));
         return angle/seconds>Math.toRadians(75);
     }
 }
