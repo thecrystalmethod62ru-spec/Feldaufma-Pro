@@ -1284,6 +1284,14 @@ public final class ArMeasureActivity extends Activity {
     private Pose visualSamplePosition;
     private String visualQualityCell;
     private String visualReport="";
+    // Capture advice is transient and independent of persisted reference quality.
+    private String visualCaptureHint="";
+    private long visualCaptureHintUntil;
+    private void clearVisualCaptureHint(){visualCaptureHint="";visualCaptureHintUntil=0;}
+    private void updateVisualCaptureHint(String diagnostic,long now){
+        String hint=LocalReferenceCameraGuide.captureHint(diagnostic,"gut".equals(visualSavedQuality));
+        if(!hint.isEmpty()){visualCaptureHint=hint;visualCaptureHintUntil=now+3500;}
+    }
     private boolean visualReferenceSaved;
     private int visualSavedLandmarks=-1;
     private String visualSavedQuality="unzureichend",visualChainWarning="";
@@ -1315,18 +1323,20 @@ public final class ArMeasureActivity extends Activity {
                 applyVisualCaptureStats(result);
                 if(result.sparse){
                     visualSurfaceFallback=true;
-                    String hint=LocalReferenceCameraGuide.captureHint(result.diagnostic,"gut".equals(visualSavedQuality));
-                    if(!hint.isEmpty())cloudStatus="OpenCV · "+hint;
+                    updateVisualCaptureHint(result.diagnostic,now);
                 }
                 if(result.captured){
+                    clearVisualCaptureHint();
                     visualSurfaceFallback=false;
                     cloudStatus="OpenCV · "+result.views+" Blickwinkel · "+result.landmarks+" neue Merkmale · Referenzqualität: "+visualSavedQuality+visualChainSuffix();
                 }
                 if(result.rejected){
+                    clearVisualCaptureHint();
                     cloudStatus="OpenCV · "+result.diagnostic;
                     visualCaptureNext=now+2500;return;
                 }
                 if(result.stats!=null){
+                    clearVisualCaptureHint();
                     cloudStatus="OpenCV · "+visualSavedLandmarks+" Merkmale · Referenzqualität: "+visualSavedQuality+visualChainSuffix();
                     visualSlowCaptureUntil=result.checkpoint?now+("gut".equals(visualSavedQuality)?5000:350):0;
                 }
@@ -1372,10 +1382,10 @@ public final class ArMeasureActivity extends Activity {
                 try{collected=captureEngine.collect(frame,transform);}
                 finally{visualPerformance.record(LocalReferencePerformance.Stage.SURFACE,android.os.SystemClock.elapsedRealtime()-started,collected);}
                 if(!collected){
-                    String hint=LocalReferenceCameraGuide.captureHint(captureEngine.captureDiagnostic(),strongReference);
-                    if(!hint.isEmpty())cloudStatus="OpenCV · "+hint;
+                    updateVisualCaptureHint(captureEngine.captureDiagnostic(),now);
                     return;
                 }
+                clearVisualCaptureHint();
                 cloudStatus="OpenCV · "+captureEngine.views()+" Blickwinkel · "+captureEngine.landmarks()+" neue Merkmale · Referenzqualität: "+visualSavedQuality+visualChainSuffix();
                 if(captureEngine.views()>=checkpointViews&&captureEngine.landmarks()>=checkpointLandmarks)
                     visualCaptureWorker.submit(position,true);
@@ -1383,17 +1393,18 @@ public final class ArMeasureActivity extends Activity {
                 LocalReferenceRecovery.CaptureFrame snapshot=captureEngine.snapshotCapture(frame,transform);
                 if(snapshot!=null)visualCaptureWorker.submitFrame(snapshot,checkpointViews,checkpointLandmarks);
                 else{
-                    String hint=LocalReferenceCameraGuide.captureHint(captureEngine.captureDiagnostic(),strongReference);
-                    if(!hint.isEmpty())cloudStatus="OpenCV · "+hint;
+                    updateVisualCaptureHint(captureEngine.captureDiagnostic(),now);
                 }
             }
         }catch(com.google.ar.core.exceptions.NotYetAvailableException e){
             visualCaptureNext=now+visualCaptureInterval();
         }catch(LocalReferenceStore.MapResourceException e){
+            clearVisualCaptureHint();
             visualCaptureNext=now+5000;
             cloudStatus="OpenCV · Nicht genug Arbeitsspeicher · bisherige Referenz bleibt erhalten";
             android.util.Log.w("Feldaufmass","OpenCV reference memory",e);
         }catch(Exception e){
+            clearVisualCaptureHint();
             visualCaptureNext=now+5000;
             cloudStatus="OpenCV · Referenz konnte nicht gespeichert werden";
             android.util.Log.w("Feldaufmass","OpenCV reference capture",e);
@@ -4775,6 +4786,7 @@ public final class ArMeasureActivity extends Activity {
                         &&frame.getCamera().getTrackingState()==TrackingState.TRACKING;
                 if((visualCaptureTracking&&!captureTracking)||visualCaptureGeneration!=registrationGeneration){
                     if(visualCaptureWorker!=null)visualCaptureWorker.invalidateCapture();
+                    clearVisualCaptureHint();
                     visualSurfaceFallback=false;
                 }
                 visualCaptureTracking=captureTracking;visualCaptureGeneration=registrationGeneration;
@@ -5339,6 +5351,9 @@ public final class ArMeasureActivity extends Activity {
                     cloudStatus="Cloud aktiv · "+liveScanQuality+(insufficientScanSince!=0&&scanNow-insufficientScanSince>=SCAN_GUIDANCE_TIMEOUT_MS&&liveScanQuality.startsWith("Scanqualität: unzureichend")?" · Lokal weiterarbeiten möglich":"");
                 }else{nextScanQualityUpdate=0;liveScanQuality="";}
                 String referenceStatus=!draftBlocked&&scanNow<visualReportUntil?visualReport:cloudStatus;
+                if(scanNow>=visualCaptureHintUntil||!captureTracking||visualLoad.paused())clearVisualCaptureHint();
+                if(captureTracking&&scanNow>=visualReportUntil&&!visualCaptureHint.isEmpty())
+                    referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+visualCaptureHint;
                 if(!cloudEnabled()&&!visualLoad.warning().isEmpty())
                     referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+visualLoad.warning();
                 final String displayMessage=(draftBlocked&&savedForRegistration!=null?"Entwurf gespeichert · "+message:message)+(cloudProbePending?" | Cloud-Test: "+cloudProbeResult:referenceStatus.isEmpty()?"":" | "+referenceStatus);
