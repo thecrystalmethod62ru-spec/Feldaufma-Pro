@@ -39,6 +39,51 @@ public class LocalReferenceMemoryTest {
             assertFalse(evidence.confirmed.contains(0));
         }
     }
+    @Test public void sparseAppendPreservesDistantRowsAndMetadata() throws Exception {
+        LocalReferenceStore store=new LocalReferenceStore(
+            InstrumentationRegistry.getInstrumentation().getTargetContext(),"append-test-"+UUID.randomUUID());
+        try(LocalReferenceLandmarks map=new LocalReferenceLandmarks();
+            LocalReferenceLandmarks capture=new LocalReferenceLandmarks();
+            LocalReferenceLandmarks additions=new LocalReferenceLandmarks()){
+            for(int i=0;i<200;i++)add(map,new Point3(i*4,0,1));
+            map.seedCount=12;
+            for(int i=0;i<200;i++)map.anchorLevels.add(i<12?0:i);
+            List<float[]> route=Arrays.asList(new float[]{0,0,1},new float[]{800,0,1});
+            store.save(map,route);
+            add(capture,new Point3(796.02,0,1));
+            add(additions,new Point3(797,0,1));
+            additions.anchorLevels.add(200);
+            additions.chainRisks.add(new LocalReferenceChainRisk(0.03,0.001));
+            try(LocalReferenceStore.SpatialSnapshot local=store.loadCapture(capture)){
+                assertTrue(local.streaming);
+                assertEquals(200,local.total);
+                assertEquals(Arrays.asList(199),local.original);
+                LocalReferenceStore.Extension delta=new LocalReferenceStore.Extension(local.revision,local.total,additions);
+                delta.confirmed.add(199);
+                delta.levels.put(199,198);
+                delta.risks.put(199,new LocalReferenceChainRisk(0.02,0.001));
+                store.append(delta);
+                try{store.append(delta);fail("Stale generation accepted");}
+                catch(java.io.IOException expected){}
+            }
+            try(LocalReferenceLandmarks saved=store.load()){
+                assertEquals(201,saved.points.size());
+                assertEquals(0,saved.points.get(0).x,0);
+                assertEquals(796,saved.points.get(199).x,0);
+                assertEquals(797,saved.points.get(200).x,0);
+                assertEquals(2,saved.support(199));
+                assertEquals(198,saved.anchorLevel(199));
+                assertEquals(0.02,saved.chainRisk(199).metres,0);
+                assertEquals(200,saved.anchorLevel(200));
+                assertEquals(0.03,saved.chainRisk(200).metres,0);
+                byte[] original=new byte[32],retained=new byte[32];
+                map.descriptors.get(50,0,original);saved.descriptors.get(50,0,retained);
+                assertArrayEquals(original,retained);
+            }
+            assertArrayEquals(route.get(1),store.readRoute().get(1),0);
+        }finally{store.clear();}
+    }
+
     @Test public void readingMetadataDoesNotAllocateLandmarkMatrix() throws Exception {
         LocalReferenceStore store=new LocalReferenceStore(
             InstrumentationRegistry.getInstrumentation().getTargetContext(),"metadata-test-"+UUID.randomUUID());
