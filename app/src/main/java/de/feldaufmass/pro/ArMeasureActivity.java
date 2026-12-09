@@ -3999,13 +3999,14 @@ public final class ArMeasureActivity extends Activity {
     }
     private long nextVisualCapture;
     private boolean automaticVisualCapture;
+    private boolean supplementalVisualCapture;
     private long automaticVisualStart;
     private void maybeStartVisualCapture(long now){
-        if(visualCapture||draftBlocked||registrationPending||markerRegistration||sessionProject==null||controller.measurement().isInterrupted()||!controller.measurement().hasObservations()||now<nextVisualCapture||hasVisualReference())return;
+        if(visualCapture||draftBlocked||registrationPending||markerRegistration||sessionProject==null||controller.measurement().isInterrupted()||!controller.measurement().hasObservations()||now<nextVisualCapture)return;
         try{
             if(controller.liveToWorkspacePose()==null)return;
             if(visualRecovery==null){if(!org.opencv.android.OpenCVLoader.initLocal()){nextVisualCapture=now+10000;return;}visualRecovery=new LocalReferenceRecovery(this,sessionProject);}
-            visualRecovery.cancelCapture();automaticVisualCapture=true;automaticVisualStart=now;visualCapture=true;nextVisualCapture=now;
+            visualRecovery.cancelCapture();supplementalVisualCapture=hasVisualReference();automaticVisualCapture=true;automaticVisualStart=now;visualCapture=true;nextVisualCapture=now;
         }catch(Exception|LinkageError e){nextVisualCapture=now+10000;}
     }
     private void toggleVisualCapture(){
@@ -4020,10 +4021,10 @@ public final class ArMeasureActivity extends Activity {
                     visualRecovery=new LocalReferenceRecovery(this,sessionProject);
                 }
                 if(visualCapture){
-                    visualRecovery.finishCapture();visualCapture=false;automaticVisualCapture=false;
+                    if(supplementalVisualCapture){visualRecovery.cancelCapture();supplementalVisualCapture=false;}else visualRecovery.finishCapture();visualCapture=false;automaticVisualCapture=false;
                     cloudStatus="OpenCV · Referenz gespeichert";
                 }else{
-                    visualRecovery.cancelCapture();automaticVisualCapture=false;visualCapture=true;nextVisualCapture=0;
+                    visualRecovery.cancelCapture();supplementalVisualCapture=false;automaticVisualCapture=false;visualCapture=true;nextVisualCapture=0;
                     cloudStatus="OpenCV · Umgebung aus mehreren Blickwinkeln scannen";
                 }
             }catch(Exception|LinkageError e){cloudStatus="OpenCV · "+e.getMessage();}
@@ -4035,10 +4036,19 @@ public final class ArMeasureActivity extends Activity {
             visualRecovery.cancelCapture();visualCapture=false;automaticVisualCapture=false;return;
         }
         if(now<nextVisualCapture)return;
-        nextVisualCapture=now+500;
+        nextVisualCapture=now+(supplementalVisualCapture?5000:500);
         Pose transform=controller.liveToWorkspacePose();
         if(transform==null)return;
         try{
+            if(supplementalVisualCapture){
+                if(now-automaticVisualStart>120000){visualRecovery.cancelCapture();visualCapture=false;automaticVisualCapture=false;supplementalVisualCapture=false;nextVisualCapture=now+60000;return;}
+                if(!visualRecovery.agreesWithBase(frame,transform))return;
+                visualRecovery.collect(frame,transform);
+                if(visualRecovery.views()>=3&&visualRecovery.landmarks()>=100){
+                    visualRecovery.finishSupplement();visualCapture=false;automaticVisualCapture=false;supplementalVisualCapture=false;nextVisualCapture=now+60000;cloudStatus="OpenCV · Referenz ergänzt";
+                }
+                return;
+            }
             visualRecovery.collect(frame,transform);
             if(automaticVisualCapture && visualRecovery.views()>=8 && visualRecovery.landmarks()>=300 && now-automaticVisualStart>=15000){
                 if(!hasVisualReference())visualRecovery.finishCapture();else visualRecovery.cancelCapture();
