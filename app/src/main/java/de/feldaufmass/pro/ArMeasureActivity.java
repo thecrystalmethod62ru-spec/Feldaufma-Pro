@@ -2810,7 +2810,7 @@ public final class ArMeasureActivity extends Activity {
             if(knownDiameter&&bedding>=-1e-8)try{
                 double wall=0;
                 if("Rohr".equals(line.kind))for(PipeCatalog.Entry entry:PipeCatalog.entries())if(entry.key().equals(line.catalogKey)){wall=entry.wallMetres();break;}
-                preview=new ProfileUtility(new org.json.JSONObject().put("name",line.name+" (AR)").put("catalogKey",line.catalogKey).put("utilityId",line.id).put("cable","Kabel".equals(line.kind)).put("diameter",dia).put("wall",wall).put("offset",offset).put("bedding",Math.max(0,bedding)).put("fixed",line.vertices.size()<2));
+                preview=new ProfileUtility(new org.json.JSONObject().put("name",line.name+" (AR)").put("catalogKey",line.catalogKey).put("utilityId",line.id).put("cable","Kabel".equals(line.kind)).put("diameter",dia).put("wall",wall).put("offset",section.offset).put("bedding",Math.max(0,bedding)).put("fixed",line.vertices.size()<2));
             }catch(org.json.JSONException ignored){}
             if(!knownDiameter)label+=" · Außendurchmesser fehlt";
             else if(preview==null)label+=" · unterhalb der Sohle / Profil prüfen";
