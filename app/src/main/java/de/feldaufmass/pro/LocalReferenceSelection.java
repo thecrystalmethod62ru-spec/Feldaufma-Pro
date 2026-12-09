@@ -14,6 +14,20 @@ final class LocalReferenceSelection {
         return (long)Math.floor(p.x/size)+":"+(long)Math.floor(p.y/size)+":"+(long)Math.floor(p.z/size);
     }
 
+    // Four-metre spatial pages. Keep original row indices because seed and
+    // support metadata are indexed by the same persistent landmark order.
+    static final int PAGE_ROWS=128;
+    static List<List<Integer>> spatialPages(List<Point3> points){
+        Map<String,List<Integer>> cells=new LinkedHashMap<>();
+        for(int i=0;i<points.size();i++)
+            cells.computeIfAbsent(cell(points.get(i),4),k->new ArrayList<>()).add(i);
+        List<List<Integer>> pages=new ArrayList<>();
+        for(List<Integer> rows:cells.values())
+            for(int start=0;start<rows.size();start+=PAGE_ROWS)
+                pages.add(new ArrayList<>(rows.subList(start,Math.min(rows.size(),start+PAGE_ROWS))));
+        return pages;
+    }
+
     static LocalReferenceLandmarks shortlist(LocalReferenceLandmarks source){
         int repeated=0;
         for(int i=0;i<source.points.size();i++)if(source.support(i)>1)repeated++;
