@@ -555,7 +555,7 @@ final class ArMeasure {
         org.json.JSONObject surfaces=in.optJSONObject("segmentSurfaces");if(surfaces!=null){java.util.Iterator<String> keys=surfaces.keys();while(keys.hasNext()){String key=keys.next(),value=surfaces.optString(key);if(java.util.Arrays.asList("Asphalt","Pflaster","Rasen","Unbekannt").contains(value))segmentSurfaces.put(key,value);}}
         org.json.JSONObject cuts=in.optJSONObject("segmentCuts");if(cuts!=null){java.util.Iterator<String> keys=cuts.keys();while(keys.hasNext()){String key=keys.next();org.json.JSONArray values=cuts.getJSONArray(key);double l=values.getDouble(0),r=values.getDouble(1);if(Double.isFinite(l)&&Double.isFinite(r)&&l>=0&&r>=0&&l<=100&&r<=100)segmentCuts.put(key,new double[]{l,r});}}
         scale=savedScale;controlMeasured=measured;controlReference=reference;
-        interrupted=hasObservations();
+        interrupted=hasSpatialObservations();
     }
     /** Horizontal scale only; never silently correct elevation or raw observations. */
     static double controlScale(double measured, double reference) {
