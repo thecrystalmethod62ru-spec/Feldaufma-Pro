@@ -53,6 +53,14 @@ public class LocalReferenceCameraGuideTest {
         guide.reset();
         assertEquals("",guide.anchorHint(2_000_000_000L,ORIGIN,0));
     }
+    @Test public void provisionalHoldExpiresAfterTranslationOrRotation(){
+        long start=1_000_000_000L,live=2_000_000_000L;
+        assertTrue(LocalReferenceCameraGuide.holdFresh(start,live,0,0,ORIGIN,new float[]{0.2f,0,0}));
+        assertFalse(LocalReferenceCameraGuide.holdFresh(start,live,0,0,ORIGIN,new float[]{0.4f,0,0}));
+        assertFalse(LocalReferenceCameraGuide.holdFresh(start,live,0,Math.toRadians(15),ORIGIN,ORIGIN));
+        assertFalse(LocalReferenceCameraGuide.holdFresh(start,4_000_000_000L,0,0,ORIGIN,ORIGIN));
+        assertFalse(LocalReferenceCameraGuide.holdFresh(start,live,0,0,null,ORIGIN));
+    }
     @Test public void angularSpeedUsesFrameTimeAndQuaternionSignInvariant(){
         assertTrue(LocalReferenceCameraGuide.movingTooFast(1_000_000_000L,yaw(0),1_100_000_000L,yaw(15)));
         assertFalse(LocalReferenceCameraGuide.movingTooFast(1_000_000_000L,yaw(0),1_100_000_000L,yaw(2)));
