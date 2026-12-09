@@ -40,6 +40,7 @@ final class ArSessionController implements AutoCloseable {
     static final boolean CLOUD_ANCHORS_ENABLED=false;
     private volatile boolean eisSupported,eisEnabled;
     private int eisWidth,eisHeight;
+    private int lastAimRotation=-1;
     private final float[] eisView=new float[16],eisProjection=new float[16];
     private boolean eisAimMismatch;
     boolean eisAimMismatch(){return eisEnabled&&eisAimMismatch;}
@@ -92,6 +93,12 @@ final class ArSessionController implements AutoCloseable {
         session.setCameraTextureName(texture);
         session.setDisplayGeometry(rotation,width,height);
         Frame frame = session.update();
+        // Samples taken at a different viewport or rotation are not comparable.
+        if(eisWidth!=width||eisHeight!=height||lastAimRotation!=rotation){
+            aimSamples.clear();
+            resetMotion();
+            lastAimRotation=rotation;
+        }
         eisWidth=width;eisHeight=height;eisAimMismatch=false;
         long diagnosticNow=android.os.SystemClock.elapsedRealtime();
         if(diagnosticNow>=nextDiagnosticSample){
@@ -316,13 +323,18 @@ final class ArSessionController implements AutoCloseable {
         ArMeasure.Point hit=observe(frame,x,y,false);
         if(hit==null){aimSamples.clear();return;}
         long now=frame.getTimestamp();
-        if(now<=0)return;
-        if(!aimSamples.isEmpty()&&now<=aimSamples.getLast().time)return;
+        if(now<=0){aimSamples.clear();return;}
+        if(!aimSamples.isEmpty()){
+            long previous=aimSamples.getLast().time;
+            if(now==previous)return;
+            if(now<previous||now-previous>AIM_WINDOW_NS)aimSamples.clear();
+        }
         aimSamples.addLast(new AimSample(now,referenceProjectPoint(hit)));
         while(!aimSamples.isEmpty()&&now-aimSamples.getFirst().time>AIM_WINDOW_NS)aimSamples.removeFirst();
         while(aimSamples.size()>32)aimSamples.removeFirst();
     }
     private ArMeasure.Point stableAim(){
+        if(cameraMoving||eisAimMismatch())return null;
         if(aimSamples.size()<4||aimSamples.getLast().time-aimSamples.getFirst().time<150_000_000L)return null;
         int n=aimSamples.size();
         double[] xs=new double[n],ys=new double[n],zs=new double[n];int i=0;
