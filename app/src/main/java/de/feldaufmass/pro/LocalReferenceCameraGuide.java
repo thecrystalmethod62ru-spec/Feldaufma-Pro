@@ -39,6 +39,21 @@ final class LocalReferenceCameraGuide {
         if(!direction.isEmpty())return direction;
         return "Kamera langsam schwenken – feste Orientierungspunkte suchen";
     }
+    // The overlay is advisory: never use its colour or icon as a pose gate.
+    enum Cue { NONE, LEFT, RIGHT, SLOW, HOLD, SEARCH }
+    static Cue cue(String hint,boolean fastMotion){
+        if(fastMotion)return Cue.SLOW;
+        if(hint==null||hint.isEmpty())return Cue.NONE;
+        if(hint.startsWith("Vorsichtig weiter nach links"))return Cue.LEFT;
+        if(hint.startsWith("Vorsichtig weiter nach rechts"))return Cue.RIGHT;
+        if(hint.startsWith("Kamera ruhig halten"))return Cue.HOLD;
+        return Cue.SEARCH;
+    }
+    static boolean directionalFresh(long analysedTime,long liveTime,double analysed,double current){
+        return analysedTime>0&&liveTime>=analysedTime&&liveTime-analysedTime<=2_500_000_000L
+            &&Double.isFinite(analysed)&&Double.isFinite(current)
+            &&Math.abs(turn(analysed,current))<=Math.toRadians(10);
+    }
     static boolean movingTooFast(long previousTime,float[] previous,long time,float[] current){
         double seconds=(time-previousTime)/1e9;
         if(previousTime<=0||seconds<0.015||seconds>0.5)return false;
