@@ -588,6 +588,8 @@ public final class ArMeasureActivity extends Activity {
                 c.drawCircle(x,y,r,paint);
                 c.drawLine(x-r*1.5f,y,x+r*1.5f,y,paint);
                 c.drawLine(x,y-r*1.5f,x,y+r*1.5f,paint);
+                if(active&&draftBlocked&&requestedReference==null&&!markerRegistration&&!registrationPending&&recoveryPreview==null)
+                    drawCameraGuide(c,x,y,r,visualOverlayCue);
                 if(cutVisible()&&!draftBlocked){
                     paint.setColor(cutColor());paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(dpAr(2));
                     float[] cut=cutReticle;
@@ -605,6 +607,33 @@ public final class ArMeasureActivity extends Activity {
                     paint.setStyle(android.graphics.Paint.Style.FILL);paint.setTextSize(dpAr(12));
                     String label=widthReticleLabel;c.drawText(label,x-paint.measureText(label)/2,y+r*2.7f,paint);
                 }
+            }
+            private void drawCameraGuide(android.graphics.Canvas c,float x,float y,float r,LocalReferenceCameraGuide.Cue cue){
+                if(cue==LocalReferenceCameraGuide.Cue.NONE||cue==LocalReferenceCameraGuide.Cue.SEARCH)return;
+                float cy=y-r-dpAr(36),cx=x;
+                if(cy<dpAr(20))cy=y+r+dpAr(36);
+                int color=cue==LocalReferenceCameraGuide.Cue.HOLD?teal:0xffffd740;
+                paint.setPathEffect(null);paint.setStyle(android.graphics.Paint.Style.FILL);paint.setColor(0xe01a2429);
+                c.drawCircle(cx,cy,dpAr(21),paint);
+                paint.setColor(color);paint.setStrokeWidth(dpAr(2.5f));paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+                if(cue==LocalReferenceCameraGuide.Cue.LEFT||cue==LocalReferenceCameraGuide.Cue.RIGHT){
+                    float direction=cue==LocalReferenceCameraGuide.Cue.RIGHT?1:-1;
+                    float end=cx+direction*dpAr(12);
+                    c.drawLine(cx-direction*dpAr(12),cy,end,cy,paint);
+                    c.drawLine(end,cy,end-direction*dpAr(8),cy-dpAr(8),paint);
+                    c.drawLine(end,cy,end-direction*dpAr(8),cy+dpAr(8),paint);
+                }else if(cue==LocalReferenceCameraGuide.Cue.HOLD){
+                    // Pause, not a check mark: position still needs verification.
+                    c.drawLine(cx-dpAr(4),cy-dpAr(9),cx-dpAr(4),cy+dpAr(9),paint);
+                    c.drawLine(cx+dpAr(4),cy-dpAr(9),cx+dpAr(4),cy+dpAr(9),paint);
+                }else{
+                    c.drawLine(cx,cy-dpAr(10),cx,cy+dpAr(3),paint);
+                    paint.setStyle(android.graphics.Paint.Style.FILL);
+                    c.drawCircle(cx,cy+dpAr(9),dpAr(1.7f),paint);
+                }
+                paint.setStrokeCap(android.graphics.Paint.Cap.BUTT);paint.setStrokeJoin(android.graphics.Paint.Join.MITER);
+                paint.setStyle(android.graphics.Paint.Style.FILL);
             }
             private void drawObjectFaces(android.graphics.Canvas c,float[] coords,int[] colors){
                 for(int i=0;i+7<coords.length;i+=8){
@@ -1230,11 +1259,16 @@ public final class ArMeasureActivity extends Activity {
     private String visualGuideText="Kamera langsam schwenken – feste Umgebung suchen";
     private long visualGuideFrameTime=-1,visualGuideFastUntil;
     private float[] visualGuideQuaternion;
+    private long visualGuideAnalysedTime=-1;
+    private double visualGuideAnalysedHeading=Double.NaN;
+    private volatile LocalReferenceCameraGuide.Cue visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;
     private long visualStableRevision=-1;
     private void invalidateVisualSearch(){
+        visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;
         if(visualSearching){
             visualSearching=false;visualStability.reset();visualStableRevision=-1;
             visualCameraGuide.reset();visualGuideFrameTime=-1;visualGuideQuaternion=null;visualGuideFastUntil=0;
+            visualGuideAnalysedTime=-1;visualGuideAnalysedHeading=Double.NaN;
             visualGuideText="Kamera langsam schwenken – feste Umgebung suchen";
             if(visualSearch!=null)visualSearch.invalidate();
         }
@@ -1370,6 +1404,11 @@ public final class ArMeasureActivity extends Activity {
             visualGuideFastUntil=now+400;
         if(frameTime>visualGuideFrameTime){visualGuideFrameTime=frameTime;visualGuideQuaternion=currentQuaternion;}
         boolean fastMotion=now<visualGuideFastUntil;
+        if(visualGuideText.startsWith("Vorsichtig")&&!LocalReferenceCameraGuide.directionalFresh(
+                visualGuideAnalysedTime,frameTime,visualGuideAnalysedHeading,LocalReferenceCameraGuide.heading(currentQuaternion))){
+            visualGuideText="Kamera langsam schwenken – feste Orientierungspunkte suchen";
+            cloudStatus="OpenCV · "+visualGuideText;
+        }
         try{
             if(visualSearch==null){
                 if(!org.opencv.android.OpenCVLoader.initLocal()){visualInitFailed=true;return;}
@@ -1377,6 +1416,7 @@ public final class ArMeasureActivity extends Activity {
             }
             LocalReferenceAsyncRecovery.Result result=visualSearch.poll(registrationGeneration);
             if(result==null){
+                visualOverlayCue=LocalReferenceCameraGuide.cue(visualGuideText,fastMotion);
                 if(fastMotion)cloudStatus="OpenCV · Kamera langsamer bewegen";
                 else if(cloudStatus.equals("OpenCV · Kamera langsamer bewegen"))
                     cloudStatus="OpenCV · "+visualGuideText;
@@ -1406,9 +1446,11 @@ public final class ArMeasureActivity extends Activity {
             // already turned away from the analysed image.
             double analysed=LocalReferenceCameraGuide.heading(result.camera.getRotationQuaternion());
             double current=LocalReferenceCameraGuide.heading(currentQuaternion);
-            if(visualGuideText.startsWith("Vorsichtig")&&(!Double.isFinite(current)||!Double.isFinite(analysed)
-                    ||Math.abs(LocalReferenceCameraGuide.turn(analysed,current))>Math.toRadians(10)))
+            visualGuideAnalysedTime=result.timestamp;visualGuideAnalysedHeading=analysed;
+            if(visualGuideText.startsWith("Vorsichtig")&&!LocalReferenceCameraGuide.directionalFresh(
+                    result.timestamp,frameTime,analysed,current))
                 visualGuideText="Kamera langsam schwenken – feste Orientierungspunkte suchen";
+            visualOverlayCue=LocalReferenceCameraGuide.cue(visualGuideText,fastMotion);
             // Check pose drift at every kind of saved geometry, not only the trench centerline.
             java.util.ArrayList<ArMeasure.Point> geometry=new java.util.ArrayList<>(savedForRegistration.points());
             geometry.addAll(savedForRegistration.objects());
@@ -1432,7 +1474,7 @@ public final class ArMeasureActivity extends Activity {
                     +(e!=null?" ("+visualStability.count()+")":" · Treffer "+result.matches)
                     +(prolonged?" · Manuell ausrichten möglich":"");
             if(result.mapRevision!=LocalReferenceStore.currentRevision()){
-                visualStability.reset();return;
+                visualStability.reset();visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;return;
             }
             if(verified!=null&&controller.applyLocalReferenceWorkspace(savedForRegistration,verified)){
                 visualPerformance.record(LocalReferencePerformance.Stage.RESTORE,Math.max(0,now-visualSearchStarted),true);
@@ -1444,11 +1486,17 @@ public final class ArMeasureActivity extends Activity {
                 visualReport=String.format(java.util.Locale.GERMANY,
                     "OpenCV · wiederhergestellt · Streuung %.1f cm · %.1f px RMS · %d/%d Treffer · Kontrollmaß erforderlich",
                     visualStability.deviationCm(),e.rmsPixels,e.inliers,e.matches);
-                visualStability.reset();visualCameraGuide.reset();
+                visualStability.reset();visualCameraGuide.reset();visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;
             }
         }catch(com.google.ar.core.exceptions.NotYetAvailableException e){visualNextAttempt=now+visualRecoveryInterval(0);}
-        catch(java.io.FileNotFoundException e){cloudStatus="OpenCV · keine lokale Referenz";visualNextAttempt=now+Math.max(5000,visualRecoveryInterval(0));}
-        catch(Exception e){visualStability.reset();cloudStatus="OpenCV · Position noch nicht bestätigt";visualNextAttempt=now+Math.max(1000,visualRecoveryInterval(0));}
+        catch(java.io.FileNotFoundException e){
+            visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;visualCameraGuide.reset();visualGuideText="";
+            cloudStatus="OpenCV · keine lokale Referenz";visualNextAttempt=now+Math.max(5000,visualRecoveryInterval(0));
+        }
+        catch(Exception e){
+            visualStability.reset();visualCameraGuide.reset();visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;visualGuideText="";
+            cloudStatus="OpenCV · Position noch nicht bestätigt";visualNextAttempt=now+Math.max(1000,visualRecoveryInterval(0));
+        }
     }
     private void tryCloudRestore(){
         if(!cloudEnabled())return;
