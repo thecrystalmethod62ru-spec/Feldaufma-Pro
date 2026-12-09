@@ -45,6 +45,38 @@ public class LocalReferenceChunksTest {
             writer.commit(file);
         }
     }
+    @Test public void verifiedBlockReuseRetainsByteExactGenerations() throws Exception {
+        byte[] source=new byte[LocalReferenceChunks.BLOCK_BYTES+37];
+        new java.util.Random(43).nextBytes(source);
+        try(LocalReferenceChunks.Writer writer=chunks.writer()){
+            writer.write(source);writer.commit(manifest);
+        }
+        AtomicFile next=new AtomicFile(new File(root,"next.bin"));
+        try(LocalReferenceChunks.SnapshotInput input=chunks.open(manifest);
+            LocalReferenceChunks.Writer writer=chunks.writer()){
+            writer.reuseVerifiedFrom(input);
+            byte[] buffer=new byte[4096];int n;
+            while((n=input.read(buffer))!=-1)writer.write(buffer,0,n);
+            writer.commit(next);
+        }
+        assertEquals(2,blocks.list().length);
+        assertArrayEquals(source,read(next));
+        assertArrayEquals(source,read(manifest));
+    }
+    @Test public void verifiedReuseDoesNotBypassSourceCorruption() throws Exception {
+        save(manifest,"first","second");
+        File damaged=new File(blocks,LocalReferenceChunks.key(LocalReferenceChunks.digest(bytes("second")))+".block");
+        try(RandomAccessFile out=new RandomAccessFile(damaged,"rw")){out.seek(0);out.writeByte(0);}
+        AtomicFile next=new AtomicFile(new File(root,"next.bin"));
+        try(LocalReferenceChunks.SnapshotInput input=chunks.open(manifest);
+            LocalReferenceChunks.Writer writer=chunks.writer()){
+            writer.reuseVerifiedFrom(input);
+            byte[] buffer=new byte[1024];int n;
+            while((n=input.read(buffer))!=-1)writer.write(buffer,0,n);
+            writer.commit(next);fail("Corrupt source was published");
+        }catch(IOException expected){}
+        assertFalse(next.getBaseFile().exists());
+    }
     @Test public void unchangedPagesAreReusedAndPreviousManifestStillWorks() throws Exception {
         save(manifest,"first","second");
         assertEquals(2,blocks.list().length);
