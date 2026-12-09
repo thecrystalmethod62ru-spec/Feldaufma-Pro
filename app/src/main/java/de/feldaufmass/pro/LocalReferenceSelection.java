@@ -45,8 +45,8 @@ final class LocalReferenceSelection {
         }catch(RuntimeException e){result.close();throw e;}
     }
 
-    // Limit chains without an independent return to earlier control landmarks.
-    static final int MAX_LEVEL=4;
+    // Older maps may contain non-seed points whose link history was never recorded.
+    static final int UNKNOWN_LEVEL=65535;
     static final class Evidence {
         final java.util.BitSet points=new java.util.BitSet(), views=new java.util.BitSet();
         final java.util.Map<Integer,Integer> shorterPaths=new HashMap<>();
@@ -133,9 +133,15 @@ final class LocalReferenceSelection {
                 java.util.Set<String> distinct=new java.util.HashSet<>();
                 // Try the shortest verified path first. A landmark from a previous
                 // extension needs a second checkpoint before it may support the next one.
-                for(int parent=0;parent<MAX_LEVEL;parent++){
-                    for(int j:matches){
-                        if(levels[j]!=parent||(parent>0&&support[j]<2)||!adjacent(location,saved.get(j)))continue;
+                java.util.SortedMap<Integer,List<Integer>> byLevel=new java.util.TreeMap<>();
+                for(int j:matches){
+                    int level=levels[j];
+                    if(level==UNKNOWN_LEVEL||(level>0&&support[j]<2)||!adjacent(location,saved.get(j)))continue;
+                    byLevel.computeIfAbsent(level,k->new ArrayList<>()).add(j);
+                }
+                for(Map.Entry<Integer,List<Integer>> group:byLevel.entrySet()){
+                    int parent=group.getKey();
+                    for(int j:group.getValue()){
                         if(distinct.add(cell(saved.get(j),0.025)))witnesses.add(saved.get(j));
                         coverage.add(cell(saved.get(j),0.25));
                     }

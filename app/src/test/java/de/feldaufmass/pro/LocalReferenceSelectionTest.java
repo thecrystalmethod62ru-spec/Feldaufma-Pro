@@ -41,7 +41,7 @@ public class LocalReferenceSelectionTest {
         LocalReferenceSelection.Evidence accepted=verify(saved,matches,Arrays.asList(13),1,2);
         assertTrue(accepted.points.get(12));
         assertEquals(2,accepted.levels[12]);
-        assertTrue(verify(saved,matches,Arrays.asList(13),LocalReferenceSelection.MAX_LEVEL,9).points.isEmpty());
+        assertTrue(verify(saved,matches,Arrays.asList(13),LocalReferenceSelection.UNKNOWN_LEVEL,9).points.isEmpty());
     }
 
     @Test public void revisitingSeedShortensPathButCannotAuthorizeDistantZone(){
@@ -62,5 +62,35 @@ public class LocalReferenceSelectionTest {
         int[] matches=new int[12];
         for(int i=0;i<12;i++){saved.add(new Point3(i*0.3,1,1));matches[i]=i;}
         assertTrue(verify(saved,matches,Arrays.asList(12),1,3).points.isEmpty());
+    }
+
+    @Test public void extendsThroughSeventyFiveOverlapsWithoutSeeingStart(){
+        List<Point3> saved=new ArrayList<>();
+        int count=12,zoneCount=76;
+        int[] levels=new int[count*zoneCount],support=new int[count*zoneCount];
+        for(int i=0;i<count;i++)saved.add(new Point3((i%4)*0.4,(i/4)*0.4,1));
+        for(int zone=1;zone<zoneCount;zone++){
+            int parent=(zone-1)*count;
+            List<Point3> frame=new ArrayList<>(saved.subList(parent,parent+count));
+            int[] matches=new int[2*count];
+            for(int i=0;i<count;i++){
+                matches[i]=parent+i;matches[count+i]=-1;
+                frame.add(new Point3(zone*4+(i%4)*0.4,(i/4)*0.4,1));
+            }
+            List<Integer> ends=Arrays.asList(frame.size());
+            LocalReferenceSelection.Evidence first=LocalReferenceSelection.verifyViews(saved,frame,matches,ends,levels,support);
+            assertEquals(2*count,first.points.cardinality());
+            for(int i=count;i<2*count;i++){
+                int index=saved.size();
+                saved.add(frame.get(i));
+                levels[index]=first.levels[i];support[index]=1;matches[i]=index;
+                assertEquals(zone,levels[index]);
+            }
+            // Another checkpoint sees the overlap before the operator walks on.
+            LocalReferenceSelection.Evidence repeat=LocalReferenceSelection.verifyViews(saved,frame,matches,ends,levels,support);
+            for(int index:repeat.confirmed)support[index]++;
+        }
+        assertEquals(300,saved.get(75*count).x,0);
+        assertEquals(75,levels[75*count]);
     }
 }

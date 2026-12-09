@@ -16,7 +16,7 @@ final class LocalReferenceLandmarks implements AutoCloseable {
     final List<float[]> viewpoints=new ArrayList<>();
     int seedCount;
     final List<Integer> anchorLevels=new ArrayList<>();
-    int anchorLevel(int index){return index<anchorLevels.size()?anchorLevels.get(index):index<seedCount||seedCount==0?0:LocalReferenceSelection.MAX_LEVEL;}
+    int anchorLevel(int index){return index<anchorLevels.size()?anchorLevels.get(index):index<seedCount||seedCount==0?0:LocalReferenceSelection.UNKNOWN_LEVEL;}
     final List<Integer> support=new ArrayList<>();
     int support(int index){return index<support.size()?support.get(index):1;}
     String diagnostic="";

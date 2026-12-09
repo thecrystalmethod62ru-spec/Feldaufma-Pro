@@ -6,7 +6,7 @@ import java.io.*;
 import org.opencv.core.*;
 
 final class LocalReferenceStore {
-    private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAGIC_ROUTE=0x4C524633, MAGIC_VIEWS=0x4C524634, MAGIC_SCORES=0x4C524635, MAGIC_ZONES=0x4C524636, MAX=20000;
+    private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAGIC_ROUTE=0x4C524633, MAGIC_VIEWS=0x4C524634, MAGIC_SCORES=0x4C524635, MAGIC_ZONES=0x4C524636, MAGIC_LONG_ROUTE=0x4C524637, MAX=20000;
     private final AtomicFile file, previous;
     private static final java.util.concurrent.atomic.AtomicLong REVISION=new java.util.concurrent.atomic.AtomicLong();
     private static boolean present(AtomicFile source){
@@ -50,7 +50,7 @@ final class LocalReferenceStore {
         try {
             java.util.zip.CRC32 crc=new java.util.zip.CRC32();
             DataOutputStream out=new DataOutputStream(new java.util.zip.CheckedOutputStream(new BufferedOutputStream(stream),crc));
-            out.writeInt(MAGIC_ZONES);out.writeInt(n);
+            out.writeInt(MAGIC_LONG_ROUTE);out.writeInt(n);
             byte[] row=new byte[32];
             for(int i=0;i<n;i++){
                 Point3 p=map.points.get(i);
@@ -74,7 +74,7 @@ final class LocalReferenceStore {
             }
             out.writeInt(map.seedCount==0?n:map.seedCount);
             for(int i=0;i<n;i++)out.writeByte(map.support(i));
-            for(int i=0;i<n;i++)out.writeByte(map.anchorLevel(i));
+            for(int i=0;i<n;i++)out.writeShort(map.anchorLevel(i));
             long checksum=crc.getValue();
             out.writeLong(checksum);
             out.flush();file.finishWrite(stream);REVISION.incrementAndGet();
@@ -119,7 +119,7 @@ final class LocalReferenceStore {
         java.util.zip.CRC32 crc=new java.util.zip.CRC32();
         try(DataInputStream in=new DataInputStream(new java.util.zip.CheckedInputStream(new BufferedInputStream(source.openRead()),crc))){
             int version=in.readInt();
-            if(version<MAGIC||version>MAGIC_ZONES)throw new IOException("Unknown map version");
+            if(version<MAGIC||version>MAGIC_LONG_ROUTE)throw new IOException("Unknown map version");
             int n=in.readInt();
             if(n<12||n>MAX)throw new IOException("Invalid map size");
             map.descriptors.create(n,32,CvType.CV_8UC1);
@@ -153,10 +153,11 @@ final class LocalReferenceStore {
                 if(map.seedCount<12||map.seedCount>n)throw new IOException("Invalid seed size");
                 for(int i=0;i<n;i++)map.support.add(in.readUnsignedByte());
             }
-            if(version==MAGIC_ZONES){
+            if(version>=MAGIC_ZONES){
                 for(int i=0;i<n;i++){
-                    int level=in.readUnsignedByte();
-                    if(level>LocalReferenceSelection.MAX_LEVEL||(i<map.seedCount)!=(level==0))
+                    int level=version==MAGIC_ZONES?in.readUnsignedByte():in.readUnsignedShort();
+                    if((version==MAGIC_ZONES&&level>4)||(level>n&&level!=LocalReferenceSelection.UNKNOWN_LEVEL)
+                            ||(i<map.seedCount)!=(level==0))
                         throw new IOException("Ungültige Zonenverknüpfung");
                     map.anchorLevels.add(level);
                 }

@@ -171,11 +171,18 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 old.anchorLevels.set(path.getKey(),path.getValue());
             int added=0;
             java.util.HashMap<String,java.util.ArrayList<Point3>> index=new java.util.HashMap<>();
-            if(old.points.size()<20000)
-                for(Point3 q:old.points)indexLandmark(index,q);
+            java.util.Map<String,Integer> zoneCounts=new java.util.HashMap<>();
+            java.util.Map<String,Integer> cellCounts=new java.util.HashMap<>();
+            for(Point3 q:old.points){
+                indexLandmark(index,q);
+                zoneCounts.merge(LocalReferenceSelection.cell(q,4),1,Integer::sum);
+                cellCounts.merge(LocalReferenceSelection.cell(q,0.25),1,Integer::sum);
+            }
             for(int i=0;i<pending.points.size()&&old.points.size()<20000;i++){
                 if(!evidence.points.get(i))continue;
                 Point3 p=pending.points.get(i);
+                String zone=LocalReferenceSelection.cell(p,4),cell=LocalReferenceSelection.cell(p,0.25);
+                if(zoneCounts.getOrDefault(zone,0)>=128||cellCounts.getOrDefault(cell,0)>=6)continue;
                 boolean duplicate=false;
                 long cx=landmarkCell(p.x),cy=landmarkCell(p.y),cz=landmarkCell(p.z);
                 for(int dx=-1;dx<=1&&!duplicate;dx++)
@@ -191,6 +198,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 if(duplicate)continue;
                 Mat row=pending.descriptors.row(i);
                 try{old.descriptors.push_back(row);}finally{row.release();}
+                zoneCounts.merge(zone,1,Integer::sum);cellCounts.merge(cell,1,Integer::sum);
                 old.anchorLevels.add(evidence.levels[i]);old.points.add(p);indexLandmark(index,p);added++;
             }
 
