@@ -14,10 +14,14 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
         final LocalReferenceRecovery.Estimate estimate;
         final Exception error;
         final long elapsedMs;
+        final int features,matches;
+        final boolean clustered;
         Result(long epoch,int generation,long timestamp,Pose camera,
-               LocalReferenceRecovery.Estimate estimate,Exception error,long elapsedMs,long mapRevision){
+               LocalReferenceRecovery.Estimate estimate,Exception error,long elapsedMs,long mapRevision,
+               int features,int matches,boolean clustered){
             this.epoch=epoch;this.generation=generation;this.timestamp=timestamp;this.mapRevision=mapRevision;
             this.camera=camera;this.estimate=estimate;this.error=error;this.elapsedMs=elapsedMs;
+            this.features=features;this.matches=matches;this.clustered=clustered;
         }
     }
     private final Context context;
@@ -56,7 +60,9 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
             long elapsed=android.os.SystemClock.elapsedRealtime()-start;
             if(!closed&&epoch==ticket&&revision==LocalReferenceStore.currentRevision())
                 performance.record(LocalReferencePerformance.Stage.SEARCH,elapsed,estimate!=null&&error==null);
-            return new Result(ticket,generation,timestamp,captured,estimate,error,elapsed,revision);
+            return new Result(ticket,generation,timestamp,captured,estimate,error,elapsed,revision,
+                    recovery==null?0:recovery.guideFeatures(),recovery==null?0:recovery.guideMatches(),
+                    recovery!=null&&recovery.guideClustered());
         });
         return true;
     }
