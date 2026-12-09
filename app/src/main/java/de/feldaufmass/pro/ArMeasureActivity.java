@@ -1205,9 +1205,10 @@ public final class ArMeasureActivity extends Activity {
     private boolean visualInitFailed;
     private long visualCaptureNext;
     private boolean visualReferenceSaved,visualReferenceChecked;
+    private int visualSavedLandmarks=-1;
     private void updateVisualCapture(Frame frame,long now){
         if(!active||draftBlocked||visualInitFailed||!controller.measurement().hasObservations()||now<visualCaptureNext)return;
-        visualCaptureNext=now+(visualReferenceSaved?2500:350);
+        visualCaptureNext=now+(visualSavedLandmarks>=300?2500:350);
         Pose transform=controller.localReferenceCaptureTransform();
         if(transform==null)return;
         try{
@@ -1219,12 +1220,14 @@ public final class ArMeasureActivity extends Activity {
                 if(!org.opencv.android.OpenCVLoader.initLocal()){visualInitFailed=true;return;}
                 visualRecovery=new LocalReferenceRecovery(this,"production:"+sessionProject);
             }
+            if(visualSavedLandmarks<0)visualSavedLandmarks=visualRecovery.savedLandmarks();
             if(!visualRecovery.collect(frame,transform))return;
-            cloudStatus="OpenCV · "+visualRecovery.views()+" Blickwinkel · "+visualRecovery.landmarks()+" neue Merkmale";
-            if(visualRecovery.views()>=(visualReferenceSaved?4:8)){
+            cloudStatus="OpenCV · "+visualRecovery.views()+" Blickwinkel · "+visualRecovery.landmarks()+" neue Merkmale · Referenzqualität: "+LocalReferenceRecovery.referenceQuality(visualSavedLandmarks);
+            if(visualRecovery.views()>=(visualReferenceSaved?4:8)&&visualRecovery.landmarks()>=(visualReferenceSaved?50:300)){
                 if(visualReferenceSaved)visualRecovery.extendCapture();
                 else {visualRecovery.finishCapture();visualReferenceSaved=true;}
-                cloudStatus="OpenCV · lokale Referenz gespeichert";
+                visualSavedLandmarks=visualRecovery.savedLandmarks();
+                cloudStatus="OpenCV · "+visualSavedLandmarks+" Merkmale · Referenzqualität: "+LocalReferenceRecovery.referenceQuality(visualSavedLandmarks);
                 visualCaptureNext=now+5000;
             }
         }catch(Exception e){visualCaptureNext=now+5000;android.util.Log.w("Feldaufmass","OpenCV reference capture",e);}
@@ -4098,7 +4101,7 @@ public final class ArMeasureActivity extends Activity {
                 }catch(Exception e){android.util.Log.w("Feldaufmass","OpenCV pause checkpoint failed",e);}
                 finally{visualRecovery.cancelCapture();visualStability.reset();}
             }
-            visualNextAttempt=0;visualCaptureNext=0;visualGeneration=-1;
+            visualNextAttempt=0;visualCaptureNext=0;visualGeneration=-1;visualSavedLandmarks=-1;
 
             // A paused activity must never persist an unconfirmed alignment preview.
             if(alignmentOrigin!=null)controller.setRouteCorrection(alignmentBase);
