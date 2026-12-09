@@ -1203,16 +1203,21 @@ public final class ArMeasureActivity extends Activity {
     private int visualCaptureGeneration=-1;
     private double visualRenderFps=30;
     private final LocalReferenceLoadPolicy visualLoad=new LocalReferenceLoadPolicy();
+    private final LocalReferencePerformance visualPerformance=new LocalReferencePerformance();
     private android.os.PowerManager visualPower;
     private long visualPowerNext;
     private void refreshVisualPower(long now){
         if(now<visualPowerNext)return;
         visualPowerNext=now+2000;
         if(visualPower==null)visualPower=(android.os.PowerManager)getSystemService(POWER_SERVICE);
+        Runtime runtime=Runtime.getRuntime();
+        visualPerformance.memory(runtime.totalMemory()-runtime.freeMemory(),runtime.maxMemory(),android.os.Debug.getNativeHeapAllocatedSize());
         if(visualPower==null)return;
         try{
             int severity=android.os.Build.VERSION.SDK_INT>=29?visualPower.getCurrentThermalStatus():-1;
-            visualLoad.update(severity,visualPower.isPowerSaveMode(),now);
+            boolean saver=visualPower.isPowerSaveMode();
+            visualLoad.update(severity,saver,now);
+            visualPerformance.power(severity,saver);
         }catch(RuntimeException unavailable){
             // Missing thermal information must not be interpreted as cooling.
         }
@@ -1257,7 +1262,7 @@ public final class ArMeasureActivity extends Activity {
             if(visualCaptureWorker==null){
                 if(visualLoad.paused())return;
                 if(!org.opencv.android.OpenCVLoader.initLocal()){visualInitFailed=true;return;}
-                visualCaptureWorker=new LocalReferenceAsyncCapture(this,"production:"+sessionProject);
+                visualCaptureWorker=new LocalReferenceAsyncCapture(this,"production:"+sessionProject,visualPerformance);
             }
             LocalReferenceAsyncCapture.Result result=visualCaptureWorker.poll();
             if(result!=null){
@@ -1314,7 +1319,10 @@ public final class ArMeasureActivity extends Activity {
                 // cadence when rendering is already under pressure.
                 visualSurfaceFallback=false;
                 visualCaptureNext=now+Math.max(1000,visualCaptureInterval());
-                if(!captureEngine.collect(frame,transform))return;
+                long started=android.os.SystemClock.elapsedRealtime();boolean collected=false;
+                try{collected=captureEngine.collect(frame,transform);}
+                finally{visualPerformance.record(LocalReferencePerformance.Stage.SURFACE,android.os.SystemClock.elapsedRealtime()-started,collected);}
+                if(!collected)return;
                 cloudStatus="OpenCV · "+captureEngine.views()+" Blickwinkel · "+captureEngine.landmarks()+" neue Merkmale · Referenzqualität: "+visualSavedQuality+visualChainSuffix();
                 if(captureEngine.views()>=checkpointViews&&captureEngine.landmarks()>=checkpointLandmarks)
                     visualCaptureWorker.submit(position,true);
@@ -1349,7 +1357,7 @@ public final class ArMeasureActivity extends Activity {
         try{
             if(visualSearch==null){
                 if(!org.opencv.android.OpenCVLoader.initLocal()){visualInitFailed=true;return;}
-                visualSearch=new LocalReferenceAsyncRecovery(this,"production:"+sessionProject);
+                visualSearch=new LocalReferenceAsyncRecovery(this,"production:"+sessionProject,visualPerformance);
             }
             LocalReferenceAsyncRecovery.Result result=visualSearch.poll(registrationGeneration);
             if(result==null){
@@ -1397,6 +1405,7 @@ public final class ArMeasureActivity extends Activity {
                 visualStability.reset();return;
             }
             if(verified!=null&&controller.applyLocalReferenceWorkspace(savedForRegistration,verified)){
+                visualPerformance.record(LocalReferencePerformance.Stage.RESTORE,Math.max(0,now-visualSearchStarted),true);
                 restoreTrenchSections(controller.measurement());
                 restoreRouteDimensions(controller.measurement());
                 draftBlocked=false;markerRegistration=false;registrationMessage="";lastSavedDraft="";accept=false;
@@ -1703,9 +1712,20 @@ public final class ArMeasureActivity extends Activity {
         arMenu("Bestand",new String[]{"Bestandsansicht ein-/ausblenden","Archiv","Absteckung","Überdeckung – Verlauf"},
             ()->{if(!draftBlocked){showExistingUtilities=!showExistingUtilities;markerOverlay.invalidate();}else Toast.makeText(this,"Zuerst Referenzpunkte registrieren.",Toast.LENGTH_SHORT).show();},()->showInventoryArchive(),()->chooseStakeTarget(),()->showCoverHistory());
     }
+    private void showOpenCvPerformance(){
+        String report=visualPerformance.report();
+        new android.app.AlertDialog.Builder(this).setTitle("OpenCV-Diagnose").setMessage(report)
+            .setNeutralButton("Kopieren",(d,w)->{
+                android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                if(clipboard!=null){clipboard.setPrimaryClip(android.content.ClipData.newPlainText("OpenCV-Diagnose",report));Toast.makeText(this,"Diagnose kopiert",Toast.LENGTH_SHORT).show();}
+            }).setNegativeButton("Teilen",(d,w)->{
+                Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,report);
+                startActivity(Intent.createChooser(send,"OpenCV-Diagnose teilen"));
+            }).setPositiveButton("Schließen",null).show();
+    }
     private void showArMore(){
         if(!cloudEnabled()){
-            arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Manuell ausrichten","Kontrollmaß","Toleranz",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","Schließen"},()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->requestArExit());return;
+            arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Manuell ausrichten","Kontrollmaß","Toleranz",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","OpenCV-Diagnose","Schließen"},()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->showOpenCvPerformance(),()->requestArExit());return;
         }
         arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Fortsetzen","Kontrollmaß","Toleranz","Cloud-Scan erneut starten","Cloud-Diagnose",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","Schließen"},
             ()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->surface.queueEvent(()->{if(!cloudSavePending&&!cloudProbePending){controller.cancelCloudHost();insufficientScanSince=0;nextCloudHostAttempt=0;nextScanQualityUpdate=0;liveScanQuality="";}}),()->cloudProbeMenu(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->requestArExit());
@@ -4564,7 +4584,7 @@ public final class ArMeasureActivity extends Activity {
             long elapsed=now-qualityWindowStart;
             if(elapsed<2000)return;
             double fps=qualityFrames*1000.0/elapsed;
-            visualRenderFps=fps;
+            visualRenderFps=fps;visualPerformance.render(fps);
             qualityWindowStart=now;qualityFrames=0;
             if(fps<24){
                 fastWindows=0;
