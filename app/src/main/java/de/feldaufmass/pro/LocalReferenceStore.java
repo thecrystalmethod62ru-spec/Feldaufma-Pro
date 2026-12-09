@@ -8,6 +8,7 @@ import org.opencv.core.*;
 final class LocalReferenceStore {
     private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAGIC_ROUTE=0x4C524633, MAGIC_VIEWS=0x4C524634, MAGIC_SCORES=0x4C524635, MAGIC_ZONES=0x4C524636, MAGIC_LONG_ROUTE=0x4C524637, MAGIC_PAGES=0x4C524638, MAGIC_EXTENDED=0x4C524639, LEGACY_MAX=20000;
     private final AtomicFile file, previous;
+    private final LocalReferenceChunks chunks;
     // Until page-at-a-time loading is implemented, reject allocations which
     // cannot safely fit in the current process. Never treat resource pressure
     // as corruption or roll the project back to its previous generation.
@@ -43,6 +44,7 @@ final class LocalReferenceStore {
         }
         previous=new AtomicFile(new File(context.getFilesDir(),name+".previous"));
         file=new AtomicFile(new File(context.getFilesDir(),name));
+        chunks=new LocalReferenceChunks(new File(context.getFilesDir(),name+".blocks"));
     }
     synchronized void save(LocalReferenceLandmarks map) throws IOException {
         save(map,null);
@@ -56,19 +58,19 @@ final class LocalReferenceStore {
         if(present(file)){
             // Rotate only a complete, readable generation.
             boolean valid;
-            try(LocalReferenceLandmarks checked=read(file,null)){valid=true;}
+            try(SpatialSnapshot checked=readNear(file,new double[3],0,1)){valid=true;}
             catch(MapResourceException resources){throw resources;}
             catch(IOException damaged){valid=false;}
             if(valid)copy(file,previous);
         }
-        FileOutputStream stream=file.startWrite();
-        try {
+        try(LocalReferenceChunks.Writer stream=chunks.writer()) {
             java.util.zip.CRC32 crc=new java.util.zip.CRC32();
             DataOutputStream out=new DataOutputStream(new java.util.zip.CheckedOutputStream(new BufferedOutputStream(stream),crc));
             out.writeInt(MAGIC_EXTENDED);out.writeInt(n);
             byte[] row=new byte[32];
             java.util.List<java.util.List<Integer>> pages=LocalReferenceSelection.spatialPages(map.points);
             out.writeInt(pages.size());
+            out.flush(); // keep changing header separate from immutable spatial pages
             for(java.util.List<Integer> page:pages){
                 out.writeUTF(LocalReferenceSelection.cell(map.points.get(page.get(0)),4));
                 out.writeInt(page.size());
@@ -80,6 +82,7 @@ final class LocalReferenceStore {
                     out.writeDouble(p.x);out.writeDouble(p.y);out.writeDouble(p.z);
                     map.descriptors.get(i,0,row);out.write(row);
                 }
+                out.flush(); // each page can be reused independently
             }
             out.writeInt(route==null?-1:route.size());
             if(route!=null){
@@ -98,8 +101,8 @@ final class LocalReferenceStore {
             for(int i=0;i<n;i++)out.writeInt(map.anchorLevel(i));
             long checksum=crc.getValue();
             out.writeLong(checksum);
-            out.flush();file.finishWrite(stream);REVISION.incrementAndGet();
-        }catch(IOException|RuntimeException e){file.failWrite(stream);throw e;}
+            out.flush();stream.commit(file);REVISION.incrementAndGet();
+        }
         if(!present(previous))copy(file,previous);
     }
     synchronized LocalReferenceLandmarks load() throws IOException {
@@ -139,9 +142,9 @@ final class LocalReferenceStore {
         LocalReferenceLandmarks map=new LocalReferenceLandmarks();
         boolean ok=false;
         java.util.zip.CRC32 crc=new java.util.zip.CRC32();
-        try(FileInputStream raw=source.openRead();
+        try(LocalReferenceChunks.SnapshotInput raw=chunks.open(source);
             DataInputStream in=new DataInputStream(new java.util.zip.CheckedInputStream(new BufferedInputStream(raw),crc))){
-            long fileBytes=raw.getChannel().size();
+            long fileBytes=raw.size;
             int version=in.readInt();
             if(version<MAGIC||version>MAGIC_EXTENDED)throw new IOException("Unknown map version");
             int n=in.readInt();
@@ -358,9 +361,9 @@ final class LocalReferenceStore {
         boolean ok=false;
         java.util.zip.CRC32 crc=new java.util.zip.CRC32();
         try(GlobalCollector global=query==null?null:new GlobalCollector(query);
-            FileInputStream raw=source.openRead();
+            LocalReferenceChunks.SnapshotInput raw=chunks.open(source);
             DataInputStream in=new DataInputStream(new java.util.zip.CheckedInputStream(new BufferedInputStream(raw),crc))){
-            long bytes=raw.getChannel().size();
+            long bytes=raw.size;
             int version=in.readInt();
             if(version<MAGIC||version>MAGIC_EXTENDED)throw new IOException("Unknown map version");
             if(version<MAGIC_PAGES){
@@ -481,7 +484,7 @@ final class LocalReferenceStore {
     synchronized String fingerprint() throws IOException {
         try {
             java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
-            try(InputStream in=file.openRead()){
+            try(InputStream in=chunks.open(file)){
                 byte[] buffer=new byte[8192];int count;
                 while((count=in.read(buffer))!=-1)digest.update(buffer,0,count);
             }
