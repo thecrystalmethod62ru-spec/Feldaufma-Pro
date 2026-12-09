@@ -26,9 +26,26 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private LocalReferenceLandmarks pending;
     private com.google.ar.core.Pose lastPose;
     private int views;
+    private final java.util.HashMap<String,java.util.ArrayList<Integer>> spatialIndex=new java.util.HashMap<>();
+    private static String cell(long x,long y,long z){return x+":"+y+":"+z;}
+    private boolean duplicate(Point3 p,byte[] descriptor){
+        long x=(long)Math.floor(p.x/0.04),y=(long)Math.floor(p.y/0.04),z=(long)Math.floor(p.z/0.04);
+        byte[] old=new byte[32];
+        for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++)for(int c=-1;c<=1;c++){
+            java.util.ArrayList<Integer> ids=spatialIndex.get(cell(x+a,y+b,z+c));
+            if(ids==null)continue;
+            for(int i:ids){Point3 q=pending.points.get(i);double dx=p.x-q.x,dy=p.y-q.y,dz=p.z-q.z;
+                if(dx*dx+dy*dy+dz*dz>0.0016)continue;
+                pending.descriptors.get(i,0,old);int distance=0;
+                for(int k=0;k<32;k++)distance+=Integer.bitCount((old[k]^descriptor[k])&255);
+                if(distance<=32)return true;
+            }
+        }
+        return false;
+    }
     private String captureDiagnostic="Kamera bereit";
     String captureDiagnostic(){return captureDiagnostic;}
-    void cancelCapture(){if(pending!=null)pending.close();pending=null;lastPose=null;views=0;captureDiagnostic="Kamera bereit";}
+    void cancelCapture(){if(pending!=null)pending.close();pending=null;spatialIndex.clear();lastPose=null;views=0;captureDiagnostic="Kamera bereit";}
     int views(){return views;}
     int landmarks(){return pending==null?0:pending.points.size();}
     boolean collect(Frame frame) throws Exception {return collect(frame,null);}
@@ -59,12 +76,16 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     float[] local=worldToReference.transformPoint(new float[]{(float)p.x,(float)p.y,(float)p.z});
                     p=new Point3(local[0],local[1],local[2]);
                 }
+                byte[] descriptor=new byte[32];map.descriptors.get(i,0,descriptor);
+                if(duplicate(p,descriptor))continue;
                 Mat row=map.descriptors.row(i);
                 try{pending.descriptors.push_back(row);}finally{row.release();}
+                int index=pending.points.size();
                 pending.points.add(p);
+                spatialIndex.computeIfAbsent(cell((long)Math.floor(p.x/0.04),(long)Math.floor(p.y/0.04),(long)Math.floor(p.z/0.04)),k->new java.util.ArrayList<>()).add(index);
             }
             int added=landmarks()-before;
-            if(added==0)return false;
+            if(added==0){captureDiagnostic="Keine neuen Merkmale – anderen Bereich erfassen";return false;}
             captureDiagnostic="Blickwinkel akzeptiert · "+added+" neue 3D-Merkmale";
             lastPose=pose;views++;return true;
         }
