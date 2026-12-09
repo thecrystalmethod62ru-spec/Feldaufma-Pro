@@ -72,6 +72,27 @@ public class LocalReferenceSelectionTest {
         verifyContinuousRoute(250);
     }
 
+    @Test public void localConfirmationCanSelectFarEndOfKilometreRoute(){
+        List<Point3> points=new ArrayList<>();
+        for(int i=0;i<=1000;i++)points.add(new Point3(i,0,1));
+        List<Integer> selected=LocalReferenceRecovery.nearbyIndices(points,new double[]{996,0,1});
+        assertEquals(13,selected.size());
+        assertTrue(selected.contains(1000));
+        assertTrue(selected.contains(988));
+        assertFalse(selected.contains(987));
+        assertFalse(selected.contains(0));
+    }
+
+    @Test public void denseLocalConfirmationIsBoundedAndUsesNearestPoints(){
+        List<Point3> points=new ArrayList<>();
+        for(int i=0;i<5000;i++)points.add(new Point3((5000-i)*0.001,0,0));
+        List<Integer> selected=LocalReferenceRecovery.nearbyIndices(points,new double[]{0,0,0});
+        assertEquals(3000,selected.size());
+        assertEquals(Integer.valueOf(4999),selected.get(0));
+        assertTrue(selected.contains(2000));
+        assertFalse(selected.contains(1999));
+    }
+
     private void verifyContinuousRoute(int transitions){
         List<Point3> saved=new ArrayList<>();
         int count=12,zoneCount=transitions+1;
