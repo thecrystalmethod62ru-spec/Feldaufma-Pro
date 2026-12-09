@@ -47,8 +47,10 @@ final class LocalReferenceAsyncCapture implements AutoCloseable {
                 rejected=recovery.extensionRejected;diagnostic=recovery.captureDiagnostic();
             }
             if(position!=null)stats=recovery.savedReferenceStats(position);
-        }catch(Exception e){error=e;}
-        finally{if(discard)recovery.cancelCapture();}
+        }catch(Exception e){
+            error=e;
+            android.util.Log.w("OpenCV-Capture",discard?"Final checkpoint failed":"Reference operation failed",e);
+        }finally{if(discard)recovery.cancelCapture();}
         return new Result(stats,position,checkpoint,rejected,diagnostic,error,
             android.os.SystemClock.elapsedRealtime()-start);
     }
