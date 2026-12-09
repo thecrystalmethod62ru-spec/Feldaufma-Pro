@@ -9,6 +9,7 @@ final class LocalReferenceStore {
     private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAGIC_ROUTE=0x4C524633, MAX=20000;
     private final AtomicFile file;
     private static final java.util.concurrent.atomic.AtomicLong REVISION=new java.util.concurrent.atomic.AtomicLong();
+    boolean exists(){return file.getBaseFile().exists()||new File(file.getBaseFile().getPath()+".bak").exists();}
     long revision(){return REVISION.get();}
     LocalReferenceStore(Context context){this(context,null);}
     LocalReferenceStore(Context context,String projectId){
