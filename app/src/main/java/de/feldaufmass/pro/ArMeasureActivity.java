@@ -4642,7 +4642,9 @@ public final class ArMeasureActivity extends Activity {
         if(controlBle!=null){controlBle.close();controlBle=null;}
         if(active) {
             active=false;
+            aimFeedbackReady=false;
             surface.onPause();
+            aimFeedback.reset();
             invalidateVisualSearch();
             // The GL thread is paused. Transfer any remaining valid batch to
             // the serial worker; no full map write is performed in onPause.
@@ -5435,13 +5437,17 @@ public final class ArMeasureActivity extends Activity {
                 // Signal only a stable measurement target, never a provisional
                 // OpenCV pose or a manual registration target.
                 boolean feedbackEligible=active&&!draftBlocked&&!pointDecisionPending
+                        &&!alignmentMode&&!alignmentHeld&&!alignmentRelease&&!alignmentCancel
                         &&!m.isInterrupted()&&!registrationPending&&!markerRegistration
                         &&frame.getCamera().getTrackingState()==TrackingState.TRACKING;
                 aimFeedbackReady=feedbackEligible&&aimReady;
                 if(aimFeedback.update(frame.getTimestamp(),feedbackEligible,aimReady)){
+                    final long feedbackGeneration=areaModeGeneration;
+                    final long feedbackTime=android.os.SystemClock.elapsedRealtime();
                     runOnUiThread(()->{
-                        if(active&&!draftBlocked&&aimFeedbackReady&&markerOverlay!=null
-                                &&markerOverlay.isAttachedToWindow()){
+                        if(active&&!draftBlocked&&!pointDecisionPending&&!alignmentMode
+                                &&feedbackGeneration==areaModeGeneration&&android.os.SystemClock.elapsedRealtime()-feedbackTime<250
+                                &&aimFeedbackReady&&markerOverlay!=null&&markerOverlay.isAttachedToWindow()){
                             markerOverlay.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
                         }
                     });
