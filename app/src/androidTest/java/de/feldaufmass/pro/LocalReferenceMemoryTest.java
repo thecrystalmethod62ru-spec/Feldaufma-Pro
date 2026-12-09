@@ -414,6 +414,41 @@ public class LocalReferenceMemoryTest {
         }finally{store.clear();}
     }
 
+    @Test public void indexedViewpointMergePreservesPhysicalOrderAndLocalLimit() throws Exception {
+        android.content.Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String project="view-merge-"+UUID.randomUUID();
+        LocalReferenceStore store=new LocalReferenceStore(context,project);
+        try(LocalReferenceLandmarks map=new LocalReferenceLandmarks();
+            LocalReferenceLandmarks probe=new LocalReferenceLandmarks()){
+            for(int i=0;i<24;i++)add(map,new Point3(i*0.1,0,1));
+            // Alternate between positive and negative storage cells, plus
+            // out-of-range views that must not consume the local result limit.
+            for(int i=0;i<3600;i++){
+                float x=i%3==0?7f:i%3==1?-0.1f:0.1f;
+                map.viewpoints.add(new float[]{x,0,1,0,0,i,1});
+            }
+            probe.viewpoints.add(new float[]{-0.1f,0,1,0,0,0,1});
+            probe.viewpoints.add(new float[]{0.1f,0,1,0,0,0,1});
+            store.save(map);
+            try(LocalReferenceStore.SpatialSnapshot cold=store.loadNear(new double[]{0,0,1},1,20)){
+                assertEquals(1024,cold.map.viewpoints.size());
+                LocalReferenceStore reopened=new LocalReferenceStore(context,project);
+                try(LocalReferenceStore.SpatialSnapshot warm=reopened.loadNear(new double[]{0,0,1},1,20)){
+                    assertTrue(reopened.hasRestoredSpatialIndex());
+                    assertEquals(1024,warm.map.viewpoints.size());
+                    for(int i=0;i<1024;i++)assertArrayEquals(cold.map.viewpoints.get(i),warm.map.viewpoints.get(i),0);
+                }
+                try(LocalReferenceStore.SpatialSnapshot capture=reopened.loadCapture(probe)){
+                    assertEquals(2400,capture.map.viewpoints.size());
+                    for(int i=0;i<2400;i++){
+                        int original=(i/2)*3+1+i%2;
+                        assertArrayEquals(map.viewpoints.get(original),capture.map.viewpoints.get(i),0);
+                    }
+                }
+            }
+        }finally{store.clear();}
+    }
+
     @Test public void persistedIndexIsDisposableAndBoundToExactGeneration() throws Exception {
         android.content.Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         String project="disk-index-"+UUID.randomUUID();
