@@ -1201,26 +1201,30 @@ public final class ArMeasureActivity extends Activity {
     private int visualGeneration=-1;
     private boolean visualInitFailed;
     private long visualCaptureNext;
-    private boolean visualReferenceSaved;
+    private boolean visualReferenceSaved,visualReferenceChecked;
     private void updateVisualCapture(Frame frame,long now){
-        if(!active||draftBlocked||visualInitFailed||visualReferenceSaved||!controller.measurement().hasObservations()||now<visualCaptureNext)return;
-        visualCaptureNext=now+350;
+        if(!active||draftBlocked||visualInitFailed||!controller.measurement().hasObservations()||now<visualCaptureNext)return;
+        visualCaptureNext=now+(visualReferenceSaved?2500:350);
         Pose transform=controller.localReferenceCaptureTransform();
         if(transform==null)return;
         try{
-            if(new LocalReferenceStore(this,"production:"+sessionProject).exists()){visualReferenceSaved=true;return;}
+            if(!visualReferenceChecked){
+                visualReferenceSaved=new LocalReferenceStore(this,"production:"+sessionProject).exists();
+                visualReferenceChecked=true;
+            }
             if(visualRecovery==null){
                 if(!org.opencv.android.OpenCVLoader.initLocal()){visualInitFailed=true;return;}
                 visualRecovery=new LocalReferenceRecovery(this,"production:"+sessionProject);
             }
-            visualRecovery.collect(frame,transform);
-            cloudStatus="OpenCV · "+visualRecovery.views()+" Blickwinkel · "+visualRecovery.landmarks()+" Merkmale";
-            if(visualRecovery.views()>=8){
-                visualRecovery.finishCapture();
-                visualReferenceSaved=true;
+            if(!visualRecovery.collect(frame,transform))return;
+            cloudStatus="OpenCV · "+visualRecovery.views()+" Blickwinkel · "+visualRecovery.landmarks()+" neue Merkmale";
+            if(visualRecovery.views()>=(visualReferenceSaved?4:8)){
+                if(visualReferenceSaved)visualRecovery.extendCapture();
+                else {visualRecovery.finishCapture();visualReferenceSaved=true;}
                 cloudStatus="OpenCV · lokale Referenz gespeichert";
+                visualCaptureNext=now+5000;
             }
-        }catch(Exception e){visualCaptureNext=now+1500;}
+        }catch(Exception e){visualCaptureNext=now+5000;android.util.Log.w("Feldaufmass","OpenCV reference capture",e);}
     }
     private void updateVisualRecovery(Frame frame,long now){
         if(!active||!draftBlocked||savedForRegistration==null||registrationPending||requestedReference!=null||markerRegistration||visualInitFailed)return;
