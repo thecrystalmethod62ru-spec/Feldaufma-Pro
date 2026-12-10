@@ -3,7 +3,11 @@ on:
   push:
     branches: [main]
     paths:
-      - 'training/tiefbau/**'
+      - 'training/tiefbau/synthetic.py'
+      - 'training/tiefbau/train.py'
+      - 'training/tiefbau/classes.json'
+      - 'training/tiefbau/dataset.py'
+      - 'training/tiefbau/rasterize.py'
       - '.github/workflows/tiefbau-synthetic-training.yml'
   workflow_dispatch:
 permissions:
@@ -30,7 +34,33 @@ jobs:
           echo '## Experimental synthetic 2D results — not field accuracy' >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/tiefbau-output/report.json"
           python -c 'import json,sys; r=json.load(open(sys.argv[1])); print("Class | Synthetic IoU | Test pixels\n---|---:|---:"); [print("{} | {} | {}".format(c["class"], "N/A" if c["iou"] is None else "{:.3f}".format(c["iou"]), c["test_pixels"])) for c in r["class_metrics"]]' "$RUNNER_TEMP/tiefbau-output/report.json" >> "$GITHUB_STEP_SUMMARY"
+          python - "$RUNNER_TEMP/tiefbau-output/report.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, sys
+          r = json.load(open(sys.argv[1]))
+          def pct(v):
+              return "N/A" if v is None else f"{100*v:.2f}%"
+          def mean_iou(metrics):
+              values = [c["iou"] for c in metrics if c["iou"] is not None]
+              return sum(values)/len(values) if values else None
+          print("\n### Robustness — held-out synthetic scenes")
+          print("Condition | Mean IoU | Candidate threshold | Movable pixels wrongly proposed | Stable candidate recall | Abstention")
+          print("---|---:|---:|---:|---:|---:")
+          cases = {"clean": {"mean_iou": mean_iou(r["class_metrics"]), "reference_policy_metrics": r["reference_policy_metrics"]}, **r["stress_metrics"]}
+          for name, result in cases.items():
+              for p in result["reference_policy_metrics"]:
+                  print(f'{name} | {pct(result["mean_iou"])} | {pct(p["confidence_threshold"])} | {pct(p["movable_false_candidate_rate"])} | {pct(p["semantic_stable_recall"])} | {pct(p["abstention_rate"])}')
+          print("\nN/A means insufficient evidence. No semantic prediction establishes physical stability or AR position accuracy.")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: synthetic-tiefbau-experimental-metrics
           path: ${{ runner.temp }}/tiefbau-output/report.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-synthetic-only-tiefbau-model-not-for-release
+          path: |
+            ${{ runner.temp }}/tiefbau-output/tiefbau.tflite
+            ${{ runner.temp }}/tiefbau-output/report.json
+          retention-days: 7
+          if-no-files-found: error
