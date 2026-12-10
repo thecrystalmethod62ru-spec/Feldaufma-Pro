@@ -46,6 +46,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private ArLearningHistory.Method learningMethod=ArLearningHistory.Method.UNKNOWN;
     ArLearningHistory.Method learningMethod(){return learningMethod;}
     private boolean guideClustered;
+    private String guideImageHint="";
+    String guideImageHint(){return guideImageHint;}
     int guideFeatures(){return guideFeatures;}
     int guideMatches(){return guideMatches;}
     boolean guideClustered(){return guideClustered;}
@@ -584,7 +586,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     }
     Estimate recover(LocalReferenceFeatures.ImageData image,com.google.ar.core.Pose camera,long timestamp,
                      java.util.function.BooleanSupplier cancelled) throws Exception {
-        guideFeatures=0;guideMatches=0;guideClustered=false;learningMethod=ArLearningHistory.Method.UNKNOWN;
+        guideFeatures=0;guideMatches=0;guideClustered=false;guideImageHint="";learningMethod=ArLearningHistory.Method.UNKNOWN;
         if(cancelled.getAsBoolean())return null;
         long revision=store.revision();
         if(recoveryMapRevision!=revision){
@@ -597,6 +599,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
         learningMethod=globalAttempt?ArLearningHistory.Method.GLOBAL:ArLearningHistory.Method.NEARBY;
         try(LocalReferenceFeatures.Sample sample=features.extract(image)){
             guideFeatures=sample.descriptors.rows();
+            guideImageHint=sample.scanHint;
             LocalReferenceExperiment.Result pose=null;
             boolean global=globalAttempt;
             if(!global){
