@@ -21,7 +21,7 @@ jobs:
           blender --version
           blender -b --factory-startup --python-exit-code 1 --python-expr 'import numpy; print(numpy.__version__)'
       - name: Render original images and camera-ray labels
-        run: blender -b --factory-startup -t 2 --python-exit-code 1 --python training/tiefbau/synthetic_3d.py -- "$RUNNER_TEMP/tiefbau-3d" --train 6 --val 2 --test 2
+        run: blender -b --factory-startup -t 2 --python-exit-code 1 --python training/tiefbau/synthetic_3d.py -- "$RUNNER_TEMP/tiefbau-3d" --train 8 --val 2 --test 2
       - name: Validate separate splits and grayscale masks
         run: python3 training/tiefbau/dataset.py "$RUNNER_TEMP/tiefbau-3d/manifest.json"
       - name: Check camera coverage and buried utility exclusion
@@ -31,7 +31,7 @@ jobs:
           from pathlib import Path
           root=Path(sys.argv[1])
           rows=json.loads((root/"manifest.json").read_text())["samples"]
-          assert len(rows)==10
+          assert len(rows)==12
           assert {r["camera_view"] for r in rows}=={"overview","inspection","oblique"}
           assert any(r["closed_trench"] for r in rows)
           assert {r["trench_stage"] for r in rows}=={"open","partial","closed"}
@@ -51,7 +51,8 @@ jobs:
           assert {r["weather"] for r in rows}=={"clear","overcast","wet","dusk"}
           assert {r["camera_effect"] for r in rows}=={"clean","handheld","glare","wide_angle"}
           assert len({(r["weather"],r["camera_effect"]) for r in rows})>=8
-          assert all(r["source_type"]=="synthetic_3d_v15" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v16" for r in rows)
+          assert {r["vegetation_season"] for r in rows}=={"leafy","late_summer","autumn","bare"}
           assert {r["street_layout"] for r in rows}=={"asphalt_residential","paved_residential","mixed_roadworks"}
           for r in rows:
               for key in ("image","mask"):
@@ -61,11 +62,12 @@ jobs:
                   assert not set(r["visible_classes"]).intersection(range(9,18))
           sites={}
           for r in rows:sites.setdefault(r["site_group"],[]).append(r)
-          assert len(sites)==5
+          assert len(sites)==6
           for site,visits in sites.items():
               assert {r["visit"] for r in visits}=={0,1}
               assert len({r["split"] for r in visits})==1
               assert len({r["street_layout"] for r in visits})==1
+              assert len({r["vegetation_season"] for r in visits})==1
               assert visits[0]["trench_metadata"]==visits[1]["trench_metadata"]
               assert len({r["stable_geometry_sha256"] for r in visits})==1
               assert len({r["movable_geometry_sha256"] for r in visits})==2
