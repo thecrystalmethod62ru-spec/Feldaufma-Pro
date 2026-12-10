@@ -12,6 +12,16 @@ import java.util.List;
 /** Experimental image features in native camera pixel coordinates. */
 final class LocalReferenceFeatures implements AutoCloseable {
     private final ORB orb=ORB.create(1800);
+    private int activeFeatureBudget=1800;
+    // Keep the proven VGA path unchanged. More high-resolution features
+    // are candidates only; all correspondence and metric gates remain intact.
+    static int featureBudget(int width,int height){
+        if(width<=0||height<=0)return 1800;
+        long pixels=(long)width*height;
+        if(pixels>=1920L*1080)return 4500;
+        if(pixels>=1280L*720)return 3000;
+        return 1800;
+    }
     private byte[] luminance;
     static final class Sample implements AutoCloseable {
         final Mat descriptors, intrinsics;
@@ -78,6 +88,8 @@ final class LocalReferenceFeatures implements AutoCloseable {
             for(int i=0;i<data.length;i+=257){
                 int value=data[i]&255;min=Math.min(min,value);max=Math.max(max,value);
             }
+            int budget=featureBudget(image.width,image.height);
+            if(activeFeatureBudget!=budget){orb.setMaxFeatures(budget);activeFeatureBudget=budget;}
             orb.setFastThreshold(Math.max(8,Math.min(20,(max-min)/8)));
             orb.detectAndCompute(gray,mask,keypoints,descriptors);
             k.put(0,0,(double)image.fx);k.put(1,1,(double)image.fy);
