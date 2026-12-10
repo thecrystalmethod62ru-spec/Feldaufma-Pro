@@ -10,6 +10,10 @@ import java.util.function.BooleanSupplier;
 final class LocalReferencePhotoIndex {
     static final class Signature {
         private static final int MIN_SHARED_EDGES=48;
+        private static final long[] QUADRANTS={
+            0x000000000f0f0f0fL,0x00000000f0f0f0f0L,
+            0x0f0f0f0f00000000L,0xf0f0f0f000000000L
+        };
         final long horizontal,vertical,strongHorizontal,strongVertical;
         final int contrast;
         // Older signatures have no strength mask: they remain readable.
@@ -32,11 +36,41 @@ final class LocalReferencePhotoIndex {
             int different=Long.bitCount((horizontal^oh)&h)+Long.bitCount((vertical^ov)&v);
             return (different*128+shared-1)/shared;
         }
+        // One local obstruction may spoil a quadrant. Require strong,
+        // spatially distributed agreement in ALL three remaining quadrants.
+        // This is a conservative retrieval hint, not a metric observation.
+        int occlusionDistance(Signature other){
+            long h=strongHorizontal&other.strongHorizontal;
+            long v=strongVertical&other.strongVertical;
+            long dh=(horizontal^other.horizontal)&h,dv=(vertical^other.vertical)&v;
+            int total=Long.bitCount(h)+Long.bitCount(v);
+            int errors=Long.bitCount(dh)+Long.bitCount(dv);
+            int best=129,omitted=-1,omittedEdges=0,omittedErrors=0;
+            for(int i=0;i<4;i++){
+                long mask=QUADRANTS[i];
+                int n=Long.bitCount(h&mask)+Long.bitCount(v&mask);
+                int bad=Long.bitCount(dh&mask)+Long.bitCount(dv&mask);
+                // Only one quadrant may be weak or contradictory.
+                if(n<18||bad*128>10*n){
+                    if(omitted!=-1)return 129;
+                    omitted=i;omittedEdges=n;omittedErrors=bad;
+                }
+            }
+            if(omitted==-1)return 129;
+            int shared=total-omittedEdges,different=errors-omittedErrors;
+            if(shared<72)return 129;
+            // Do not reward excluding a mildly mismatched quadrant. The
+            // omitted region must be largely absent or clearly obstructed.
+            if(omittedEdges>=18&&2*omittedErrors<omittedEdges)return 129;
+            best=10+(different*128+shared-1)/shared;
+            return best<=20?best:129;
+        }
         // Coarse one-cell image alignment only, not a homography or pose.
         // Penalize displaced matches and never wrap across image boundaries.
         int alignedDistance(Signature other){
             int best=distance(other);
             if(best<=6)return best;
+            if(best>20)best=Math.min(best,occlusionDistance(other));
             for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
                 if(dx==0&&dy==0)continue;
                 int penalty=6*(Math.abs(dx)+Math.abs(dy));

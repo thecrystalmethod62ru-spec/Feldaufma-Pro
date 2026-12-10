@@ -71,4 +71,20 @@ public class LocalReferencePhotoIndexTest {
         assertEquals(0,LocalReferencePhotoIndex.shift(0xffL,0,-1));
         assertEquals(0xfefefefefefefefeL,LocalReferencePhotoIndex.shift(-1L,1,0));
     }
+    @Test public void oneObstructedQuadrantRetainsDistributedAgreement(){
+        long h=0x9b274dc18e62b539L,v=0x36a1ec58b749d20fL,occluded=0x000000000f0f0f0fL;
+        LocalReferencePhotoIndex.Signature ref=new LocalReferencePhotoIndex.Signature(h,v,100);
+        LocalReferencePhotoIndex.Signature query=new LocalReferencePhotoIndex.Signature(h^occluded,v^occluded,100);
+        assertEquals(32,query.distance(ref));assertEquals(10,query.occlusionDistance(ref));
+        LocalReferencePhotoIndex.Entry near=new LocalReferencePhotoIndex.Entry(ref,new float[]{0,0,0,0,0,0,1});
+        LocalReferencePhotoIndex.Entry far=new LocalReferencePhotoIndex.Entry(ref,new float[]{30,0,0,0,0,0,1});
+        assertEquals(LocalReferencePhotoIndex.Status.MATCH,LocalReferencePhotoIndex.rankDetailed(query,Arrays.asList(near),()->false).status);
+        assertEquals(LocalReferencePhotoIndex.Status.AMBIGUOUS,LocalReferencePhotoIndex.rankDetailed(query,Arrays.asList(near,far),()->false).status);
+    }
+    @Test public void twoObstructionsOrInsufficientDistributedEvidenceCannotPassFallback(){
+        long top=0x00000000ffffffffL;
+        LocalReferencePhotoIndex.Signature ref=new LocalReferencePhotoIndex.Signature(0,0,100);
+        assertEquals(129,new LocalReferencePhotoIndex.Signature(top,top,100).occlusionDistance(ref));
+        assertEquals(129,new LocalReferencePhotoIndex.Signature(0,0,100,top,top).occlusionDistance(ref));
+    }
 }
