@@ -15,6 +15,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private int comparisonBudget=4, failedComparisonBudget=2;
     private long lastPhotoShadowMs=-10000;
     private final ArPhotoRetryPolicy photoRetry=new ArPhotoRetryPolicy();
+    private final ArExpansionLearning expansionLearning=new ArExpansionLearning();
     private boolean photoContinuityEnabled;
     void enablePhotoContinuity(){photoContinuityEnabled=true;}
     void enableSearchComparison(LocalReferencePerformance performance){comparisonPerformance=performance;}
@@ -44,7 +45,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
         clearNearbyRecoveryMap();
         recoveryMapRevision=-1;
         consecutiveLocal=0;nearbyCenter=null;nearbyRadiusIndex=0;insufficientLocalCenter=null;
-        lastRecoveryFrameTimestamp=-1;photoRetry.reset();
+        lastRecoveryFrameTimestamp=-1;photoRetry.reset();expansionLearning.reset();
     }
     private com.google.ar.core.Pose lastPose;
     private long lastRecoveryFrameTimestamp=-1;
@@ -764,7 +765,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
             ArRecoveryStrategy.Cause globalFailure=ArRecoveryStrategy.Cause.UNKNOWN;
             LocalReferenceExperiment.Result pose=null;
             int stable=0,stableCells=0;
-            boolean global=globalAttempt;
+            boolean global=globalAttempt,expansionMiss=false;
+            double[] expansionScope=null;
             if(!global){
                 long localStart=android.os.SystemClock.elapsedRealtime();
                 pose=solve(nearbyRecoveryMap,sample);
@@ -774,12 +776,19 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 if(pose==null){
                     ArRecoveryStrategy.Cause cause=ArRecoveryStrategy.classify(guideFeatures,LocalReferenceExperiment.diagnostic());
                     boolean expand=!photoContinuityEnabled||ArRecoveryStrategy.expandLocal(cause);
+                    boolean skipExpansion=photoContinuityEnabled&&expand&&expansionLearning.skipOnce(
+                            android.os.SystemClock.elapsedRealtime(),revision,nearbyCenter);
+                    if(skipExpansion)expand=false;
                     if(photoContinuityEnabled&&comparisonPerformance!=null)
-                        comparisonPerformance.recoveryStrategy(cause,expand?"Lokalen Suchradius erweitern":"Globale Suche");
+                        comparisonPerformance.recoveryStrategy(cause,expand?"Lokalen Suchradius erweitern":
+                            skipExpansion?"Globale Suche – erfolglose Erweiterung einmal übersprungen":"Globale Suche");
                     if(expand){
                         long expandStart=android.os.SystemClock.elapsedRealtime();
+                        if(photoContinuityEnabled&&nearbyCenter!=null)expansionScope=nearbyCenter.clone();
                         if(selectNearbyRecoveryMap(nearbyRadiusIndex+1,cancelled))
                             pose=solve(nearbyRecoveryMap,sample);
+                        expansionMiss=pose==null;
+                        if(photoContinuityEnabled&&!expansionMiss)expansionLearning.reset();
                         if(comparisonPerformance!=null&&!cancelled.getAsBoolean()&&store.revision()==revision)
                             comparisonPerformance.recoveryAttempt(LocalReferencePerformance.RecoveryPath.EXPANDED,
                                 android.os.SystemClock.elapsedRealtime()-expandStart,pose!=null);
@@ -814,6 +823,11 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     stable=stableInliers(candidates.map,pose);
                     if(photoContinuityEnabled)stableCells=stableInlierCells(candidates.map,pose);
                     long globalNs=System.nanoTime()-globalStart;
+                    if(photoContinuityEnabled&&!cancelled.getAsBoolean()&&store.revision()==revision){
+                        if(expansionMiss&&expansionScope!=null)
+                            expansionLearning.observe(android.os.SystemClock.elapsedRealtime(),revision,expansionScope,false,pose!=null);
+                        else if(pose==null)expansionLearning.reset();
+                    }
                     if(comparisonPerformance!=null&&!cancelled.getAsBoolean()&&store.revision()==revision)
                         comparisonPerformance.recoveryAttempt(LocalReferencePerformance.RecoveryPath.GLOBAL,globalNs/1_000_000L,pose!=null);
                     updateGuideEvidence();
