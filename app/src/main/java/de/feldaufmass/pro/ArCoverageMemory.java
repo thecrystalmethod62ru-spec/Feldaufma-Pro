@@ -82,6 +82,12 @@ final class ArCoverageMemory {
     static void observeRevalidation(File directory,double[] center,boolean needed) throws IOException {
         updateScore(directory,revalidationPath(directory,center),needed);
     }
+    static boolean confirmRefresh(File directory,double[] center) throws IOException {
+        File path=revalidationPath(directory,center);
+        if(scoreAt(path)==0)return false;
+        updateScore(directory,path,false);
+        return true;
+    }
     private static void updateScore(File directory,File path,boolean difficult) throws IOException {
         if(path==null)return;
         int prior=scoreAt(path),score=nextRecoveryScore(prior,difficult);

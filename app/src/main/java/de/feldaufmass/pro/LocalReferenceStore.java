@@ -1478,6 +1478,15 @@ final class LocalReferenceStore {
         try{ArCoverageMemory.observeRevalidation(coverageDirectory,center,needed);}
         catch(IOException|RuntimeException e){android.util.Log.w("OpenCVCoverage","Map revalidation memory skipped",e);}
     }}
+    int confirmMapRefresh(ArMapRefreshEvidence evidence,long expected){synchronized(IO_LOCK){
+        if(revision()!=expected||!present(file)||evidence==null)return 0;
+        int changed=0;
+        for(double[] center:evidence.qualifiedCells()){
+            try{if(ArCoverageMemory.confirmRefresh(coverageDirectory,center))changed++;}
+            catch(IOException|RuntimeException e){android.util.Log.w("OpenCVCoverage","Verified map refresh memory skipped",e);}
+        }
+        return changed;
+    }}
     int recoveryPriority(double[] center,long expected){synchronized(IO_LOCK){
         if(revision()!=expected||!present(file))return 0;
         return Math.max(ArCoverageMemory.recoveryScore(coverageDirectory,center),

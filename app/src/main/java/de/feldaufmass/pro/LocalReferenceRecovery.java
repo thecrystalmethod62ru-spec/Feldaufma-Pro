@@ -425,6 +425,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
             for(java.util.Map.Entry<Integer,Integer> path:evidence.shorterPaths.entrySet())
                 old.anchorLevels.set(path.getKey(),path.getValue());
             int added=0;
+            ArMapRefreshEvidence refresh=new ArMapRefreshEvidence();
             java.util.HashMap<String,java.util.ArrayList<Point3>> index=new java.util.HashMap<>();
             java.util.Map<String,Integer> cellCounts=new java.util.HashMap<>();
             java.util.List<Point3> correctedPoints=new java.util.ArrayList<>();
@@ -462,6 +463,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 try{old.descriptors.push_back(row);}finally{row.release();}
                 cellCounts.merge(cell,1,Integer::sum);
                 old.anchorLevels.add(evidence.levels[i]);old.chainRisks.add(evidence.risks[i]);old.points.add(p);indexLandmark(index,p);added++;
+                refresh.landmark(p.x,p.y,p.z);
             }
 
             java.util.HashMap<String,java.util.ArrayList<float[]>> viewIndex=new java.util.HashMap<>();
@@ -490,7 +492,9 @@ final class LocalReferenceRecovery implements AutoCloseable {
                                 if(x*x+y*y+z*z<0.0144&&dot>VIEW_ROTATION_DOT_THRESHOLD){duplicate=true;break;}
                             }
                         }
-                if(!duplicate){float[] copy=candidate.clone();old.viewpoints.add(copy);indexView(viewIndex,copy);}
+                if(!duplicate){float[] copy=candidate.clone();old.viewpoints.add(copy);indexView(viewIndex,copy);
+                    refresh.view(copy);
+                }
             }
             if(snapshot.streaming){
                 try(LocalReferenceLandmarks additions=new LocalReferenceLandmarks()){
@@ -520,6 +524,10 @@ final class LocalReferenceRecovery implements AutoCloseable {
             long committed=store.revision();
             if(revision==pendingRevision&&committed==revision+1){
                 checkpointDiagnostic+=saveVerifiedPhotos(evidence,committed);
+                // Only newly stored, verified map observations can lower
+                // the refresh priority. Rejected or stale batches never do.
+                int refreshed=store.confirmMapRefresh(refresh,committed);
+                if(refreshed>0)checkpointDiagnostic+=" · "+refreshed+" Referenzbereiche ergänzt";
                 java.util.BitSet keep=LocalReferencePendingPolicy.unverified(views,evidence.views);
                 retainPendingViews(keep);
                 pendingPolicy.attempted();
