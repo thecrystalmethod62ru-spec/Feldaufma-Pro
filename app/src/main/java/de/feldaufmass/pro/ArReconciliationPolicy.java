@@ -14,15 +14,16 @@ final class ArReconciliationPolicy {
         final String label;
         Decision(String label){this.label=label;}
     }
-    static double tolerance(double routeMetres){
+    static double tolerance(double routeMetres){return tolerance(routeMetres,ArAccuracyProfile.ACTIVE);}
+    static double tolerance(double routeMetres,ArAccuracyProfile accuracy){
         if(!Double.isFinite(routeMetres)||routeMetres<0)return Double.NaN;
         // Conservative initial policy, not a measured accuracy guarantee.
         // 1 cm through 2 m, 2 cm at 5 m, 3 cm at 10 m, 4 cm at 20 m, 5 cm at 30 m.
         double[] x={2,5,10,20,30},y={.01,.02,.03,.04,.05};
-        if(routeMetres<=x[0])return y[0];
+        if(routeMetres<=x[0])return Math.min(y[0],accuracy.maxMetres);
         for(int i=1;i<x.length;i++)if(routeMetres<=x[i])
-            return y[i-1]+(y[i]-y[i-1])*(routeMetres-x[i-1])/(x[i]-x[i-1]);
-        return y[y.length-1];
+            return Math.min(accuracy.maxMetres,y[i-1]+(y[i]-y[i-1])*(routeMetres-x[i-1])/(x[i]-x[i-1]));
+        return Math.min(accuracy.maxMetres,y[y.length-1]);
     }
     static Decision assess(ArReconciliationPreview.Result p,double routeMetres,double spreadMetres,double poseDifferenceMetres){
         if(p==null)return Decision.NO_BASELINE;

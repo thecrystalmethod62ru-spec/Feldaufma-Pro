@@ -1532,14 +1532,14 @@ public final class ArMeasureActivity extends Activity {
                             if(Double.isFinite(discrepancy)){
                                 monitorAccepted++;if(discrepancy>ArWorkspacePoseGate.WORKING_M)monitorWarnings++;
                                 monitorDiagnostic=String.format(java.util.Locale.GERMANY,
-                                    "OpenCV · Hintergrundkontrolle: %d/%d Posen · zuletzt %.2f cm · >5 cm: %d · Serie %d · Korrekturen %d",
-                                    monitorAccepted,monitorChecks,100*discrepancy,monitorWarnings,monitorGate.count(),monitorCorrections);
+                                    "OpenCV · Hintergrundkontrolle: %d/%d Posen · zuletzt %.2f cm · >%d cm: %d · Serie %d · Korrekturen %d",
+                                    monitorAccepted,monitorChecks,100*discrepancy,ArAccuracyProfile.ACTIVE.centimetres,monitorWarnings,monitorGate.count(),monitorCorrections);
                             }
                         }else{
                             monitorGate.reset();
                             monitorDiagnostic=String.format(java.util.Locale.GERMANY,
-                                "OpenCV · Hintergrundkontrolle: %d/%d Posen · zuletzt keine unabhängige Position · >5 cm: %d · Korrekturen %d",
-                                monitorAccepted,monitorChecks,monitorWarnings,monitorCorrections);
+                                "OpenCV · Hintergrundkontrolle: %d/%d Posen · zuletzt keine unabhängige Position · >%d cm: %d · Korrekturen %d",
+                                monitorAccepted,monitorChecks,ArAccuracyProfile.ACTIVE.centimetres,monitorWarnings,monitorCorrections);
                         }
                     }else monitorGate.reset();
                 }else if(visualMonitor.available()){monitorTimestamp=-1;monitorWorkspace=null;monitorAnchorIdentity=null;monitorGate.reset();}

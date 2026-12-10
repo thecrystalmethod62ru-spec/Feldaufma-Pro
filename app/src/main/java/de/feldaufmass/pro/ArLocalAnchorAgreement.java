@@ -6,7 +6,7 @@ import com.google.ar.core.Pose;
  * sampled in the same ARCore frame. Common world-frame changes cancel out. */
 final class ArLocalAnchorAgreement {
     static final double MAX_RANGE_M=8, MIN_SPACING_M=2;
-    static final double LOCAL_TOLERANCE_M=.05;
+    static final double LOCAL_TOLERANCE_M=ArAccuracyProfile.ACTIVE.maxMetres;
     private int nearby,agreeing,conflicting;
     private double maxError;
     void reset(){nearby=agreeing=conflicting=0;maxError=0;}

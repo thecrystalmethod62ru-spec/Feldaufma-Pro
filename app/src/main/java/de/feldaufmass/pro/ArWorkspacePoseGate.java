@@ -7,7 +7,7 @@ import com.google.ar.core.Pose;
 final class ArWorkspacePoseGate {
     private static final double STEP_M=.02, STEP_RAD=Math.toRadians(.10);
     // Working tolerance for documented AR geometry, not surveyed accuracy.
-    static final double WORKING_M=.05, EXCELLENT_M=.02, WARNING_M=.10;
+    static final double WORKING_M=ArAccuracyProfile.ACTIVE.maxMetres, EXCELLENT_M=.02, WARNING_M=.10;
     // Only a coarse orientation sanity limit; metric point displacement is
     // the primary gate. Without geometry keep the original strict fallback.
     private static final double MAX_BOUNDED_RAD=Math.toRadians(3);
@@ -175,7 +175,7 @@ final class ArWorkspacePoseGate {
     }
     String report(){return String.format(java.util.Locale.GERMANY,
         "OpenCV · Ankersprung: %d erkannt · %d zurückgekehrt · %d stabil, OpenCV-Prüfung nötig · max. %.2f cm / %.3f° · Geometrie max. %.2f cm · kleine Korrekturen %d · akzeptierte Abweichung %.2f cm · %s",
-        detected,rejected,confirmed,maxMetres*100,Math.toDegrees(maxRadians),maxGeometryMetres*100,boundedCorrections,acceptedGeometryMetres*100,recheckRequired?"OpenCV-Neuregistrierung nötig":pending?"Prüfung läuft":backgroundCheckAdvised()?"Arbeitsbereich 2–5 cm · Kontrollprüfung empfohlen":"keine offene Prüfung");}
+        detected,rejected,confirmed,maxMetres*100,Math.toDegrees(maxRadians),maxGeometryMetres*100,boundedCorrections,acceptedGeometryMetres*100,recheckRequired?"OpenCV-Neuregistrierung nötig":pending?"Prüfung läuft":backgroundCheckAdvised()?"Arbeitsbereich 2–"+ArAccuracyProfile.ACTIVE.centimetres+" cm · Kontrollprüfung empfohlen":"keine offene Prüfung");}
     private static boolean valid(Pose p){
         if(p==null)return false;
         for(float v:p.getTranslation())if(!Float.isFinite(v))return false;

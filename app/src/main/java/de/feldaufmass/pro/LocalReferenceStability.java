@@ -6,6 +6,9 @@ import java.util.ArrayList;
 
 /** Session-local gate; never applies an unverified visual pose. */
 final class LocalReferenceStability {
+    private final ArAccuracyProfile accuracy;
+    LocalReferenceStability(){this(ArAccuracyProfile.ACTIVE);}
+    LocalReferenceStability(ArAccuracyProfile accuracy){this.accuracy=java.util.Objects.requireNonNull(accuracy);}
     private final ArrayList<Pose> sequence=new ArrayList<>(4);
     private double maxDeviation;
     private static final double MIN_VIEW_BASELINE_M=.08;
@@ -149,7 +152,7 @@ final class LocalReferenceStability {
                     for(int k=0;k<3;k++)v+=rb[3*i+k]*p[k];
                     d+=v*v;
                 }
-                if(!Double.isFinite(d)||d>0.0025){geometryRejected++;if(Double.isFinite(d))largestRejectedCm=Math.max(largestRejectedCm,100*Math.sqrt(d));consistent=false;break;}
+                if(!accuracy.acceptsSquared(d)){geometryRejected++;if(Double.isFinite(d))largestRejectedCm=Math.max(largestRejectedCm,100*Math.sqrt(d));consistent=false;break;}
                 deviation=Math.max(deviation,d);
             }
             if(!consistent)break;
@@ -178,7 +181,7 @@ final class LocalReferenceStability {
         // narrow scene may never provide an 8 cm baseline even with a valid
         // pose. Keep all-pair geometric checks; report the missing baseline
         // without blocking the registration.
-        int target=required+(preferPrecision&&maxDeviation>.000625?2:0);
+        int target=required+(preferPrecision&&maxDeviation>accuracy.precisionSquared()?2:0);
         if(count>=required&&count<target)precisionWaits++;
         if(count>=target&&!diverse)parallaxWaits++;
         awaitingParallax=requireParallax&&count>=target&&!diverse;
