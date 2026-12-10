@@ -199,6 +199,24 @@ def main():
             assert q["abstention_rate"]>=p["abstention_rate"]
             assert q["movable_false_candidate_pixels"]<=p["movable_false_candidate_pixels"]
         assert report["split_counts"]=={"train":2,"val":2,"test":2}
+        from compare_reports import compare
+        import copy
+        identical=compare(report,copy.deepcopy(report))
+        assert identical["clean"]["mean_iou_delta"]==0
+        assert all(v["mean_iou_delta"]==0 for v in identical["stress"].values())
+        for key in ("manifest_sha256","schema_version","split_counts"):
+            changed=copy.deepcopy(report);changed[key]=None
+            try:
+                compare(report,changed)
+            except ValueError:pass
+            else:raise AssertionError("Mismatched reports accepted: "+key)
+        changed=copy.deepcopy(report)
+        changed["class_metrics"][1]["test_pixels"]+=1
+        try:
+            compare(report,changed)
+        except ValueError:pass
+        else:raise AssertionError("Mismatched labels accepted")
+        print("REPORT_COMPARISON_OK")
         assert (root/"out/tiefbau.tflite").stat().st_size>0
         proposer=LocalProposer(root/"out/tiefbau.tflite")
         predicted=proposer.suggest(tf.io.decode_png(tf.io.read_file(str(root/"image4.png")),channels=3))
