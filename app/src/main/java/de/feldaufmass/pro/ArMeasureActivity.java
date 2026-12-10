@@ -1771,11 +1771,11 @@ public final class ArMeasureActivity extends Activity {
             visualGuideUsingAnchor=!hint.isEmpty();
             visualGuideText=visualGuideUsingAnchor?hint:"Kamera langsam schwenken – feste Orientierungspunkte suchen";
             cloudStatus="OpenCV · "+visualGuideText;
-        }else if(visualGuideText.startsWith("Vorsichtig")&&!LocalReferenceCameraGuide.directionalFresh(
-                visualGuideAnalysedTime,frameTime,visualGuideAnalysedHeading,LocalReferenceCameraGuide.heading(currentQuaternion))){
+        }else if(visualGuideText.startsWith("Vorsichtig")&&!LocalReferenceCameraGuide.holdFresh(
+                visualGuideAnalysedTime,frameTime,visualGuideAnalysedHeading,LocalReferenceCameraGuide.heading(currentQuaternion),visualGuideAnalysedPosition,currentPosition)){
             visualGuideText="Kamera langsam schwenken – feste Orientierungspunkte suchen";
             cloudStatus="OpenCV · "+visualGuideText;
-        }else if(visualGuideText.startsWith("Kamera ruhig halten")&&!LocalReferenceCameraGuide.holdFresh(
+        }else if((visualGuideText.startsWith("Kamera ruhig halten")||LocalReferenceCameraGuide.isImageHint(visualGuideText))&&!LocalReferenceCameraGuide.holdFresh(
                 visualGuideAnalysedTime,frameTime,visualGuideAnalysedHeading,
                 LocalReferenceCameraGuide.heading(currentQuaternion),visualGuideAnalysedPosition,currentPosition)){
             visualGuideText="Kamera langsam schwenken – feste Orientierungspunkte suchen";
@@ -1830,12 +1830,14 @@ public final class ArMeasureActivity extends Activity {
             double current=LocalReferenceCameraGuide.heading(currentQuaternion);
             visualGuideAnalysedTime=result.timestamp;visualGuideAnalysedHeading=analysed;
             visualGuideAnalysedPosition=result.camera.getTranslation();
-            if(visualGuideText.startsWith("Vorsichtig")&&!LocalReferenceCameraGuide.directionalFresh(
-                    result.timestamp,frameTime,analysed,current))
+            if(visualGuideText.startsWith("Vorsichtig")&&!LocalReferenceCameraGuide.holdFresh(
+                    result.timestamp,frameTime,analysed,current,visualGuideAnalysedPosition,currentPosition))
                 visualGuideText="Kamera langsam schwenken – feste Orientierungspunkte suchen";
             if(visualGuideText.startsWith("Kamera ruhig halten")&&!LocalReferenceCameraGuide.holdFresh(
                     result.timestamp,frameTime,analysed,current,visualGuideAnalysedPosition,currentPosition))
                 visualGuideText="Kamera langsam schwenken – feste Orientierungspunkte suchen";
+            visualGuideText=LocalReferenceCameraGuide.recoveryImageHint(visualGuideText,result.imageHint,e!=null,
+                    result.timestamp,frameTime,analysed,current,visualGuideAnalysedPosition,currentPosition);
             // Check pose drift at every kind of saved geometry, not only the trench centerline.
             java.util.ArrayList<ArMeasure.Point> geometry=new java.util.ArrayList<>(savedForRegistration.points());
             geometry.addAll(savedForRegistration.objects());
