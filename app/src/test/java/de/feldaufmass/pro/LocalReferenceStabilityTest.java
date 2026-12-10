@@ -253,4 +253,18 @@ public class LocalReferenceStabilityTest {
         assertTrue(gate.bridgePhoto(4,pose(.01f),ROUTE));
         assertFalse(gate.bridgePhoto(5,pose(.01f),ROUTE));assertEquals(0,gate.count());
     }
+    @Test public void diagnosticDistinguishesRealResetFromRepeatedFrame(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        gate.accept(1,pose(0),25,30,ROUTE);
+        gate.accept(1,pose(.2f),25,30,ROUTE);
+        assertEquals(LocalReferenceStability.ResetCause.NONE,gate.lastResetCause());
+        assertEquals(1,gate.count());
+        gate.accept(2,pose(.2f),25,30,ROUTE);
+        assertEquals(LocalReferenceStability.ResetCause.GEOMETRY,gate.lastResetCause());
+        gate.accept(3,null,0,30,ROUTE);
+        assertEquals(LocalReferenceStability.ResetCause.MISSING_POSE,gate.lastResetCause());
+        gate.accept(4,pose(0),25,30,ROUTE);
+        gate.accept(22_000_000_004L,pose(0),25,30,ROUTE);
+        assertEquals(LocalReferenceStability.ResetCause.EXPIRED,gate.lastResetCause());
+    }
 }

@@ -1595,6 +1595,7 @@ public final class ArMeasureActivity extends Activity {
     private void invalidateVisualSearch(){
         visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;
         if(visualSearching){
+            visualPerformance.spatial.resetSequence();
             visualSearching=false;visualStability.reset();visualStableRevision=-1;
             visualCameraGuide.reset();visualGuideFrameTime=-1;visualGuideQuaternion=null;visualGuideFastUntil=0;
             visualGuideAnalysedTime=-1;visualGuideAnalysedHeading=Double.NaN;visualGuideAnalysedPosition=null;visualGuideUsingAnchor=false;
@@ -1793,6 +1794,7 @@ public final class ArMeasureActivity extends Activity {
         if(frameTime>visualGuideFrameTime){visualGuideFrameTime=frameTime;visualGuideQuaternion=currentQuaternion;}
         boolean fastMotion=now<visualGuideFastUntil;
         if(visualStableRevision!=-1&&visualStableRevision!=LocalReferenceStore.currentRevision()){
+            visualPerformance.spatial.discard(ArSpatialDiagnostics.Event.MAP_CHANGED);
             visualStability.reset();visualCameraGuide.reset();visualStableRevision=-1;
             visualGuideUsingAnchor=false;visualGuideAnalysedPosition=null;
             visualGuideText="Kamera langsam schwenken – feste Orientierungspunkte suchen";
@@ -1848,7 +1850,7 @@ public final class ArMeasureActivity extends Activity {
                 visualStability.reset();visualCameraGuide.reset();visualGuideUsingAnchor=false;visualStableRevision=result.mapRevision;
             }
             if(!LocalReferenceStability.resultFresh(result.timestamp,frameTime)){
-                visualPerformance.spatial.record(ArSpatialDiagnostics.Event.STALE_FRAME);visualPerformance.spatial.resetSequence();
+                visualPerformance.spatial.discard(ArSpatialDiagnostics.Event.STALE_FRAME);
                 visualStability.discardResult(result.timestamp<=frameTime?result.timestamp:-1);
                 visualCameraGuide.reset();visualGuideUsingAnchor=false;
                 visualGuideAnalysedPosition=null;
@@ -1894,7 +1896,6 @@ public final class ArMeasureActivity extends Activity {
             if(points.isEmpty())points.add(new float[3]);
             Pose candidate=e==null?null:LocalReferenceRecovery.projectToWorld(result.camera,e);
             boolean photoAdvisory=e!=null&&e.photoAdvisory;
-            int evidenceBefore=visualStability.count();
             Pose verified=null;
             if(photoAdvisory){
                 boolean bridged=visualStability.bridgePhoto(result.timestamp,candidate,points);
@@ -1929,12 +1930,12 @@ public final class ArMeasureActivity extends Activity {
                     +(e!=null?" ("+visualStability.count()+"/"+visualStability.requiredCount()+") · bestätigte Merkmale "+e.stableInliers+"/"+e.inliers:" · Treffer "+result.matches)
                     +(prolonged?" · Manuell ausrichten möglich":"");
             if(result.mapRevision!=LocalReferenceStore.currentRevision()){
-                visualPerformance.spatial.record(ArSpatialDiagnostics.Event.MAP_CHANGED);visualPerformance.spatial.resetSequence();
+                visualPerformance.spatial.discard(ArSpatialDiagnostics.Event.MAP_CHANGED);
                 visualStability.reset();visualCameraGuide.reset();visualGuideUsingAnchor=false;
                 visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;return;
             }
             boolean applied=verified!=null&&controller.applyLocalReferenceWorkspace(savedForRegistration,verified);
-            if(!photoAdvisory)visualPerformance.spatial.metricResult(candidate!=null,evidenceBefore,visualStability.count(),verified!=null,applied);
+            if(!photoAdvisory)visualPerformance.spatial.metricResult(candidate!=null,visualStability.lastResetCause(),verified!=null,applied);
             ArLearningHistory.Outcome learningOutcome=applied?ArLearningHistory.Outcome.VISUALLY_APPLIED:
                 verified!=null?ArLearningHistory.Outcome.APPLICATION_REJECTED:candidate!=null?ArLearningHistory.Outcome.CANDIDATE:ArLearningHistory.Outcome.MISS;
             boolean provisionalLearning=ArReferenceMapScope.provisional(visualMapScope);
@@ -1968,7 +1969,7 @@ public final class ArMeasureActivity extends Activity {
             cloudStatus="OpenCV · keine lokale Referenz";visualNextAttempt=now+Math.max(5000,visualRecoveryInterval(0));
         }
         catch(Exception e){
-            visualPerformance.spatial.record(ArSpatialDiagnostics.Event.WORKER_ERROR);visualPerformance.spatial.resetSequence();
+            visualPerformance.spatial.discard(ArSpatialDiagnostics.Event.WORKER_ERROR);
             visualStability.reset();visualCameraGuide.reset();visualGuideUsingAnchor=false;visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;visualGuideText="";
             cloudStatus="OpenCV · Position noch nicht bestätigt";visualNextAttempt=now+Math.max(1000,visualRecoveryInterval(0));
         }

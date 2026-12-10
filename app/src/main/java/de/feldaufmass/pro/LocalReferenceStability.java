@@ -6,6 +6,13 @@ import java.util.ArrayList;
 
 /** Session-local gate; never applies an unverified visual pose. */
 final class LocalReferenceStability {
+    enum ResetCause { NONE, MISSING_POSE, EXPIRED, INVALID_INPUT, ROTATION, GEOMETRY }
+    private ResetCause lastResetCause=ResetCause.NONE;
+    ResetCause lastResetCause(){return lastResetCause;}
+    private void clearFor(ResetCause cause){
+        if(!sequence.isEmpty()&&lastResetCause==ResetCause.NONE)lastResetCause=cause;
+        clearSequence();
+    }
     private final ArAccuracyProfile accuracy;
     LocalReferenceStability(){this(ArAccuracyProfile.ACTIVE);}
     LocalReferenceStability(ArAccuracyProfile accuracy){this.accuracy=java.util.Objects.requireNonNull(accuracy);}
@@ -41,7 +48,7 @@ final class LocalReferenceStability {
     private static final long MAX_SEQUENCE_NS=45_000_000_000L;
     private long timestamp=-1,sequenceStart=-1;
     private void clearSequence(){maxDeviation=0;sequence.clear();cameraPositions.clear();count=0;required=0;sequenceStart=-1;returned=false;awaitingParallax=false;photoGapUsed=false;}
-    void reset(){clearSequence();timestamp=-1;}
+    void reset(){clearSequence();timestamp=-1;lastResetCause=ResetCause.NONE;}
     int count(){return count;}
     int requiredCount(){return required;}
     // The solver runs asynchronously; the image must still be recent when
@@ -141,33 +148,35 @@ final class LocalReferenceStability {
         photoGapUsed=true;photoBridges++;return true;
     }
     private Pose acceptInternal(long frameTimestamp, Pose candidate, int inliers, int matches,List<float[]> points,float[] cameraPosition,boolean trackViewBaseline,boolean preferPrecision,boolean requireParallax,int extraFrames){
+        lastResetCause=ResetCause.NONE;
         if(frameTimestamp<0||frameTimestamp<=timestamp){repeated++;return null;}
         if(!sequence.isEmpty()&&(frameTimestamp-timestamp>MAX_GAP_NS
-                ||frameTimestamp-sequenceStart>MAX_SEQUENCE_NS)){expired++;clearSequence();}
+                ||frameTimestamp-sequenceStart>MAX_SEQUENCE_NS)){expired++;clearFor(ResetCause.EXPIRED);}
         timestamp=frameTimestamp;
         int need=LocalReferenceRouteMath.requiredFrames(inliers,matches);
         // A failed observation invalidates the sequence, but must not reopen
         // the timestamp window for a delayed or duplicate result.
-        if(candidate==null){missing++;clearSequence();return null;}
-        if(need==0||points==null||points.isEmpty()){invalid++;clearSequence();return null;}
-        for(float v:candidate.getTranslation())if(!Float.isFinite(v)){invalid++;clearSequence();return null;}
+        if(candidate==null){missing++;clearFor(ResetCause.MISSING_POSE);return null;}
+        if(need==0||points==null||points.isEmpty()){invalid++;clearFor(ResetCause.INVALID_INPUT);return null;}
+        for(float v:candidate.getTranslation())if(!Float.isFinite(v)){invalid++;clearFor(ResetCause.INVALID_INPUT);return null;}
         double norm=0;
         for(float v:candidate.getRotationQuaternion()){
-            if(!Float.isFinite(v)){invalid++;clearSequence();return null;}
+            if(!Float.isFinite(v)){invalid++;clearFor(ResetCause.INVALID_INPUT);return null;}
             norm+=(double)v*v;
         }
-        if(Math.abs(norm-1)>0.01){invalid++;clearSequence();return null;}
+        if(Math.abs(norm-1)>0.01){invalid++;clearFor(ResetCause.INVALID_INPUT);return null;}
         for(float[] p:points){
-            if(p==null||p.length!=3){invalid++;clearSequence();return null;}
-            for(float v:p)if(!Float.isFinite(v)){invalid++;clearSequence();return null;}
+            if(p==null||p.length!=3){invalid++;clearFor(ResetCause.INVALID_INPUT);return null;}
+            for(float v:p)if(!Float.isFinite(v)){invalid++;clearFor(ResetCause.INVALID_INPUT);return null;}
         }
         if(trackViewBaseline){
-            if(cameraPosition==null||cameraPosition.length!=3){invalid++;clearSequence();return null;}
-            for(float v:cameraPosition)if(!Float.isFinite(v)){invalid++;clearSequence();return null;}
+            if(cameraPosition==null||cameraPosition.length!=3){invalid++;clearFor(ResetCause.INVALID_INPUT);return null;}
+            for(float v:cameraPosition)if(!Float.isFinite(v)){invalid++;clearFor(ResetCause.INVALID_INPUT);return null;}
         }
         // A returned confirmation is single-use. Camera motion is advisory, not a gate.
         if(returned)clearSequence();
         boolean consistent=!sequence.isEmpty();
+        ResetCause inconsistency=ResetCause.NONE;
         double deviation=maxDeviation;
         for(Pose previous:sequence){
             float[] a=previous.getRotationQuaternion(),b=candidate.getRotationQuaternion();
@@ -176,7 +185,7 @@ final class LocalReferenceStability {
             double angle=2*Math.acos(Math.min(1,Math.abs(dot)/Math.sqrt(na*nb)));
             if(angle>Math.toRadians(3)){
                 rotationRejected++;largestRejectedDeg=Math.max(largestRejectedDeg,Math.toDegrees(angle));
-                consistent=false;break;
+                inconsistency=ResetCause.ROTATION;consistent=false;break;
             }
             double[] ra=rotation(a,na),rb=rotation(b,nb);
             float[] ta=previous.getTranslation(),tb=candidate.getTranslation();
@@ -188,12 +197,12 @@ final class LocalReferenceStability {
                     for(int k=0;k<3;k++)v+=rb[3*i+k]*p[k];
                     d+=v*v;
                 }
-                if(!accuracy.acceptsSquared(d)){geometryRejected++;if(Double.isFinite(d))largestRejectedCm=Math.max(largestRejectedCm,100*Math.sqrt(d));consistent=false;break;}
+                if(!accuracy.acceptsSquared(d)){geometryRejected++;if(Double.isFinite(d))largestRejectedCm=Math.max(largestRejectedCm,100*Math.sqrt(d));inconsistency=ResetCause.GEOMETRY;consistent=false;break;}
                 deviation=Math.max(deviation,d);
             }
             if(!consistent)break;
         }
-        if(!consistent)clearSequence();
+        if(!consistent)clearFor(inconsistency);
         else maxDeviation=deviation;
         if(sequence.isEmpty())sequenceStart=frameTimestamp;
         if(sequence.size()>=MAX_EVIDENCE_FRAMES){

@@ -9,7 +9,9 @@ final class ArSpatialDiagnostics {
     enum Event {
         NO_METRIC_POSE, EVIDENCE_RESET, STALE_FRAME, MAP_CHANGED, WORKER_ERROR,
         APPLICATION_REJECTED, RESTORED, PHOTO_BRIDGE_ACCEPTED, PHOTO_BRIDGE_REJECTED,
-        RESTORED_AFTER_BRIDGE, BRIDGE_SEQUENCE_LOST, COVERAGE_DEFICIT_RECURRING
+        RESTORED_AFTER_BRIDGE, BRIDGE_SEQUENCE_LOST, COVERAGE_DEFICIT_RECURRING,
+        RESET_MISSING_POSE, RESET_EXPIRED, RESET_INVALID_INPUT, RESET_ROTATION, RESET_GEOMETRY,
+        BRIDGE_LOST_STALE_FRAME, BRIDGE_LOST_MAP_CHANGE, BRIDGE_LOST_WORKER_ERROR, BRIDGE_LOST_GEOMETRIC_SEQUENCE
     }
     private static final int WINDOW=128;
     private final ArrayDeque<Event> recent=new ArrayDeque<>(WINDOW);
@@ -39,10 +41,29 @@ final class ArSpatialDiagnostics {
     synchronized void resetSequence(){
         if(bridged){record(Event.BRIDGE_SEQUENCE_LOST);bridged=false;}
     }
-    synchronized void metricResult(boolean candidate,int before,int after,boolean verified,boolean applied){
+    synchronized void discard(Event event){
+        record(event);
+        if(bridged){
+            if(event==Event.STALE_FRAME)record(Event.BRIDGE_LOST_STALE_FRAME);
+            else if(event==Event.MAP_CHANGED)record(Event.BRIDGE_LOST_MAP_CHANGE);
+            else if(event==Event.WORKER_ERROR)record(Event.BRIDGE_LOST_WORKER_ERROR);
+        }
+        resetSequence();
+    }
+    synchronized void metricResult(boolean candidate,LocalReferenceStability.ResetCause cause,boolean verified,boolean applied){
         if(!candidate)record(Event.NO_METRIC_POSE);
-        if(!verified&&before>0&&after<=before){
-            record(Event.EVIDENCE_RESET);resetSequence();
+        if(cause!=LocalReferenceStability.ResetCause.NONE){
+            record(Event.EVIDENCE_RESET);
+            switch(cause){
+                case MISSING_POSE:record(Event.RESET_MISSING_POSE);break;
+                case EXPIRED:record(Event.RESET_EXPIRED);break;
+                case INVALID_INPUT:record(Event.RESET_INVALID_INPUT);break;
+                case ROTATION:record(Event.RESET_ROTATION);break;
+                case GEOMETRY:record(Event.RESET_GEOMETRY);break;
+                default:break;
+            }
+            if(bridged)record(Event.BRIDGE_LOST_GEOMETRIC_SEQUENCE);
+            resetSequence();
         }
         if(verified){
             record(applied?Event.RESTORED:Event.APPLICATION_REJECTED);

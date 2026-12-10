@@ -53,6 +53,18 @@ final class AiSpatialSummary {
         focus(b,ArSpatialDiagnostics.Event.APPLICATION_REJECTED,"Registrierungsgate prüfen");
         focus(b,ArSpatialDiagnostics.Event.COVERAGE_DEFICIT_RECURRING,"Lokale Referenzabdeckung prüfen");
         if(before==b.length())b.append(" –");
+        b.append("\nDirekt beobachtete Zusammenhänge (gleicher Verarbeitungsvorgang):");
+        before=b.length();
+        focus(b,ArSpatialDiagnostics.Event.RESET_MISSING_POSE,"Fehlende metrische Pose → Bestätigungsserie unterbrochen");
+        focus(b,ArSpatialDiagnostics.Event.RESET_EXPIRED,"Zeitlimit → Bestätigungsserie unterbrochen");
+        focus(b,ArSpatialDiagnostics.Event.RESET_GEOMETRY,"Geometrische Abweichung → Bestätigungsserie unterbrochen");
+        focus(b,ArSpatialDiagnostics.Event.RESET_ROTATION,"Rotationsabweichung → Bestätigungsserie unterbrochen");
+        focus(b,ArSpatialDiagnostics.Event.RESET_INVALID_INPUT,"Ungültige Eingabedaten → Bestätigungsserie unterbrochen");
+        focus(b,ArSpatialDiagnostics.Event.BRIDGE_LOST_STALE_FRAME,"Veraltetes Bild → Foto-Zwischenserie verloren");
+        focus(b,ArSpatialDiagnostics.Event.BRIDGE_LOST_MAP_CHANGE,"Kartenwechsel → Foto-Zwischenserie verloren");
+        focus(b,ArSpatialDiagnostics.Event.BRIDGE_LOST_WORKER_ERROR,"Worker-Fehler → Foto-Zwischenserie verloren");
+        focus(b,ArSpatialDiagnostics.Event.BRIDGE_LOST_GEOMETRIC_SEQUENCE,"Bestätigungsserie unterbrochen → Foto-Zwischenserie verloren");
+        if(before==b.length())b.append(" –");
         return b.append("\nSchutzablehnungen sind nicht automatisch Programmfehler. Keine Änderung von Messdaten oder Grenzwerten.").toString();
     }
     private void focus(StringBuilder b,ArSpatialDiagnostics.Event event,String label){
