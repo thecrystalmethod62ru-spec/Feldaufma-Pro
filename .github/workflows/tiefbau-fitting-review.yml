@@ -1,0 +1,30 @@
+name: Spatial AI fitting close-up review
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-fitting-review.yml'
+      - 'training/tiefbau/fitting_review.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-fitting-review
+  cancel-in-progress: true
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends blender python3-numpy
+      - name: Render fitting close-ups
+        run: blender -b --factory-startup -t 2 --python-exit-code 1 --python training/tiefbau/fitting_review.py -- "$RUNNER_TEMP/fitting-review" --max-scenes 10 --max-images 6
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fitting-review-not-training-data
+          path: ${{ runner.temp }}/fitting-review/
+          retention-days: 7
+          if-no-files-found: error
