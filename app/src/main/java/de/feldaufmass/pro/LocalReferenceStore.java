@@ -10,10 +10,21 @@ final class LocalReferenceStore {
     private final AtomicFile file, previous, indexFile;
     private final LocalReferenceChunks chunks;
     private final File photoDirectory;
-    private final LocalReferencePhotoIndex photoIndex=new LocalReferencePhotoIndex();
+    private final LocalReferencePhotoIndex photoIndex;
     private SpatialIndex spatialIndex;
     // Shared across store instances, including the project deletion path.
     private static final Object IO_LOCK=new Object();
+    // Capture and recovery use different store instances for the same project.
+    // Share invalidations, without retaining indexes of closed projects.
+    private static final java.util.HashMap<String,java.lang.ref.WeakReference<LocalReferencePhotoIndex>> PHOTO_INDEXES=new java.util.HashMap<>();
+    private static LocalReferencePhotoIndex sharedPhotoIndex(File directory){synchronized(IO_LOCK){
+        PHOTO_INDEXES.entrySet().removeIf(e->e.getValue().get()==null);
+        String key=directory.getAbsolutePath();
+        java.lang.ref.WeakReference<LocalReferencePhotoIndex> ref=PHOTO_INDEXES.get(key);
+        LocalReferencePhotoIndex index=ref==null?null:ref.get();
+        if(index==null){index=new LocalReferencePhotoIndex();PHOTO_INDEXES.put(key,new java.lang.ref.WeakReference<>(index));}
+        return index;
+    }}
     // Until page-at-a-time loading is implemented, reject allocations which
     // cannot safely fit in the current process. Never treat resource pressure
     // as corruption or roll the project back to its previous generation.
@@ -53,6 +64,7 @@ final class LocalReferenceStore {
         indexFile=new AtomicFile(new File(context.getFilesDir(),name+".index"));
         chunks=new LocalReferenceChunks(new File(context.getFilesDir(),name+".blocks"));
         photoDirectory=new File(context.getNoBackupFilesDir(),name+".photos");
+        photoIndex=sharedPhotoIndex(photoDirectory);
     }
     void saveIfRevision(LocalReferenceLandmarks map,java.util.List<float[]> route,long expected) throws IOException {synchronized(IO_LOCK){
         if(revision()!=expected)throw new IOException("Referenzkarte wurde geändert");
@@ -1442,11 +1454,14 @@ final class LocalReferenceStore {
     LocalReferencePhoto.SaveResult savePhotoIfRevision(LocalReferencePhoto photo,float[] pose,long expected) throws IOException {synchronized(IO_LOCK){
         if(revision()!=expected||!present(file))return LocalReferencePhoto.SaveResult.SKIPPED;
         LocalReferencePhoto.SaveResult result=photo.save(photoDirectory,pose);
-        if(result==LocalReferencePhoto.SaveResult.SAVED)photoCaptureCache.remove(LocalReferencePhoto.slot(pose));
+        if(result==LocalReferencePhoto.SaveResult.SAVED){
+            String key=LocalReferencePhoto.slot(pose);
+            photoCaptureCache.remove(key);photoIndex.changed(key);
+        }
         return result;
     }}
     void clear(){synchronized(IO_LOCK){
-        LocalReferencePhoto.clear(photoDirectory);
+        LocalReferencePhoto.clear(photoDirectory);photoIndex.clear();
         previous.delete();file.delete();indexFile.delete();REVISION.incrementAndGet();spatialIndex=null;
         if(!present(file)&&!present(previous)){
             try{chunks.prune(file,previous);}

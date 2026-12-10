@@ -165,10 +165,13 @@ final class LocalReferencePhotoIndex {
         if(cancelled.getAsBoolean())return result(Status.CANCELLED);
         if(!query.usable())return result(Status.LOW_CONTRAST);
         Entry best=null;int score=129;
+        // Scores fit in unsigned bytes, including the 129 sentinel.
+        byte[] scores=new byte[entries.size()];
+        java.util.Arrays.fill(scores,(byte)129);
         for(int i=0;i<entries.size();i++){
             if((i&127)==0&&cancelled.getAsBoolean())return result(Status.CANCELLED);
             Entry e=entries.get(i);if(!e.signature.usable())continue;
-            int d=query.alignedDistance(e.signature);
+            int d=query.alignedDistance(e.signature);scores[i]=(byte)d;
             if(best==null||d<score){score=d;best=e;}
         }
         if(best==null)return result(Status.NO_PHOTOS);
@@ -178,33 +181,71 @@ final class LocalReferencePhotoIndex {
             if((i&127)==0&&cancelled.getAsBoolean())return result(Status.CANCELLED);
             Entry e=entries.get(i);if(!e.signature.usable())continue;
             double dx=e.center[0]-best.center[0],dy=e.center[1]-best.center[1],dz=e.center[2]-best.center[2];
-            if(dx*dx+dy*dy+dz*dz>16&&query.alignedDistance(e.signature)<score+8)return result(Status.AMBIGUOUS);
+            if(dx*dx+dy*dy+dz*dz>16&&(scores[i]&255)<score+8)return result(Status.AMBIGUOUS);
         }
         return cancelled.getAsBoolean()?result(Status.CANCELLED):new Search(Status.MATCH,new Match(best,score));
     }
-    private long revision=-1, listedAt=-1;
+    // The store shares this index per project under its IO lock. A successful
+    // write explicitly invalidates the slot even when length and mtime match.
+    static final class HeaderCache {
+        private static final class Header {
+            final long modified,length;
+            final Entry entry;
+            Header(File file,Entry entry){modified=file.lastModified();length=file.length();this.entry=entry;}
+            boolean unchanged(File file){return modified==file.lastModified()&&length==file.length();}
+        }
+        private final java.util.HashMap<String,Header> headers=new java.util.HashMap<>();
+        boolean known(File file){
+            Header old=headers.get(file.getName());
+            return old!=null&&old.unchanged(file);
+        }
+        Entry get(File file){Header old=headers.get(file.getName());return old==null?null:old.entry;}
+        void remember(File file,Entry entry){headers.put(file.getName(),new Header(file,entry));}
+        void invalidate(String name){headers.remove(name);}
+        void retain(File[] files){
+            java.util.HashSet<String> names=new java.util.HashSet<>();
+            for(File file:files)names.add(file.getName());
+            headers.keySet().retainAll(names);
+        }
+        void clear(){headers.clear();}
+    }
+    private final HeaderCache headers=new HeaderCache();
+    private long revision=-1, completedAt=-1;
+    private boolean dirty;
     private File[] files;
     private int cursor;
     private final List<Entry> entries=new ArrayList<>();
+    void changed(String name){headers.invalidate(name);dirty=true;}
+    void clear(){headers.clear();files=null;entries.clear();cursor=0;dirty=true;completedAt=-1;}
     Search find(File directory,LocalReferenceFeatures.ImageData image,long current,BooleanSupplier cancelled){
         Signature query=signature(image.pixels,image.width,image.height);
         if(cancelled.getAsBoolean())return result(Status.CANCELLED);
         if(!query.usable())return result(Status.LOW_CONTRAST);
         long now=android.os.SystemClock.elapsedRealtime();
-        if(revision!=current||files==null||(cursor==files.length&&now-listedAt>15000)){
+        if(revision!=current||files==null||dirty||(cursor==files.length&&now-completedAt>60000)){
             File[] next=directory.listFiles((dir,name)->name.endsWith(".ref"));
+            // Do not publish a partial or empty index after a failed listing.
+            if(next==null&&directory.isDirectory())return result(Status.INDEX_LOADING);
             if(next==null)next=new File[0];
-            // Rebuild occasionally even at the same map revision: photos are
-            // published just after their map checkpoint.
-            files=next;cursor=0;entries.clear();revision=current;listedAt=now;
+            headers.retain(next);
+            files=next;cursor=0;entries.clear();revision=current;dirty=false;
+            completedAt=files.length==0?now:-1;
         }
         long until=System.nanoTime()+12_000_000L;
-        int budget=24;
-        while(cursor<files.length&&budget-->0&&!cancelled.getAsBoolean()&&System.nanoTime()<until){
+        int reads=24,checks=512;
+        while(cursor<files.length&&reads>0&&checks-->0&&!cancelled.getAsBoolean()&&System.nanoTime()<until){
             File file=files[cursor++];
-            try{Entry entry=LocalReferencePhoto.readSignature(file);if(entry!=null)entries.add(entry);}
-            catch(IOException|RuntimeException ignored){/* one damaged photo cannot block map recovery */}
+            Entry entry;
+            if(headers.known(file))entry=headers.get(file);
+            else{
+                reads--;
+                try{entry=LocalReferencePhoto.readSignature(file);}
+                catch(IOException|RuntimeException ignored){entry=null;}
+                headers.remember(file,entry);
+            }
+            if(entry!=null)entries.add(entry);
         }
+        if(cursor==files.length&&completedAt<0)completedAt=android.os.SystemClock.elapsedRealtime();
         // No winner while unseen distant images could still invalidate it.
         if(cancelled.getAsBoolean())return result(Status.CANCELLED);
         if(cursor<files.length)return result(Status.INDEX_LOADING);

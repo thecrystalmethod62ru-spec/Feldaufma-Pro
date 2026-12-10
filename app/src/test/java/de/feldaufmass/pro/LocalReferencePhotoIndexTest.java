@@ -110,4 +110,32 @@ public class LocalReferencePhotoIndexTest {
         assertFalse(LocalReferencePhotoIndex.redundantCapture(weak,strong,.12));
         assertFalse(LocalReferencePhotoIndex.redundantCapture(strong,new LocalReferencePhotoIndex.Signature(~h,~v,100),.12));
     }
+    @Test public void headerCacheReusesUnchangedFilesAndInvalidatesExplicitWrites() throws Exception {
+        java.io.File dir=java.nio.file.Files.createTempDirectory("photo-index").toFile();
+        java.io.File a=new java.io.File(dir,"a.ref"),b=new java.io.File(dir,"b.ref");
+        try{
+            java.nio.file.Files.write(a.toPath(),new byte[]{1,2});
+            java.nio.file.Files.write(b.toPath(),new byte[]{3});
+            LocalReferencePhotoIndex.HeaderCache cache=new LocalReferencePhotoIndex.HeaderCache();
+            LocalReferencePhotoIndex.Entry e=entry(0,0);
+            cache.remember(a,e);cache.remember(b,null);
+            assertTrue(cache.known(a));assertSame(e,cache.get(a));
+            assertTrue(cache.known(b));assertNull(cache.get(b));
+            cache.invalidate(a.getName());assertFalse(cache.known(a));
+            cache.remember(a,e);
+            java.nio.file.Files.write(a.toPath(),new byte[]{1,2,3});
+            assertFalse(cache.known(a));
+            cache.retain(new java.io.File[]{a});assertFalse(cache.known(b));
+            cache.clear();assertFalse(cache.known(a));
+        }finally{a.delete();b.delete();dir.delete();}
+    }
+    @Test public void distantAmbiguityRemainsCheckedOnLargePhotoIndex(){
+        java.util.ArrayList<LocalReferencePhotoIndex.Entry> entries=new java.util.ArrayList<>();
+        LocalReferencePhotoIndex.Signature q=new LocalReferencePhotoIndex.Signature(0,0,100);
+        entries.add(entry(0,0));
+        for(int i=1;i<=10000;i++)entries.add(entry(-1L,i*4f));
+        assertEquals(LocalReferencePhotoIndex.Status.MATCH,LocalReferencePhotoIndex.rankDetailed(q,entries,()->false).status);
+        entries.add(entry(0,40004));
+        assertEquals(LocalReferencePhotoIndex.Status.AMBIGUOUS,LocalReferencePhotoIndex.rankDetailed(q,entries,()->false).status);
+    }
 }
