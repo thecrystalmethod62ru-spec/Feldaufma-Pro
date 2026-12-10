@@ -44,6 +44,7 @@ final class LocalReferenceLoadPolicy {
         return Math.max(submitDeadline,now+Math.max(80,2*elapsedMs));
     }
     boolean allowBackgroundCheck(double fps){return thermal<=1&&!powerSave&&Double.isFinite(fps)&&fps>=28;}
+    boolean allowReferenceReinforcement(double fps){return thermal==0&&!powerSave&&Double.isFinite(fps)&&fps>=28;}
     long backgroundCheckInterval(boolean advised){return advised?1500:5000;}
     boolean allowSurfaceFallback(){return thermal<4;}
     String warning(){

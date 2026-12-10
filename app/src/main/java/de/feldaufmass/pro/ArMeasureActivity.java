@@ -1638,6 +1638,9 @@ public final class ArMeasureActivity extends Activity {
     }
     private void updateVisualCapture(Frame frame,long now){
         if(!active||draftBlocked||visualInitFailed||!controller.measurement().hasObservations()||now<visualCaptureNext)return;
+        boolean reinforce=trackingRisk.reinforce(now)&&visualLoad.allowReferenceReinforcement(visualRenderFps)
+                &&!controller.visualBackgroundCorrectionNeeded()&&!controller.visualLocalAnchorCheckAdvised()
+                &&!pointDecisionPending&&alignmentOrigin==null;
         if(originalMapBusy()||(visualSearch!=null&&visualSearch.busy())||(visualMonitor!=null&&visualMonitor.busy()))return;
         visualCaptureNext=now+visualCaptureInterval();
         Pose transform=controller.localReferenceCaptureTransform();
@@ -1694,7 +1697,7 @@ public final class ArMeasureActivity extends Activity {
                     ||LocalReferenceCameraGuide.qualityRefreshNeeded(visualQualityPosition,position.getTranslation())){
                 visualCaptureWorker.submit(position,false);return;
             }
-            if(now<visualSlowCaptureUntil&&visualSamplePosition!=null){
+            if(!reinforce&&now<visualSlowCaptureUntil&&visualSamplePosition!=null){
                 double dx=position.tx()-visualSamplePosition.tx(),dy=position.ty()-visualSamplePosition.ty(),dz=position.tz()-visualSamplePosition.tz();
                 float[] a=position.getRotationQuaternion(),b=visualSamplePosition.getRotationQuaternion();
                 double dot=Math.abs(a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3]);
@@ -1727,7 +1730,10 @@ public final class ArMeasureActivity extends Activity {
                     visualCaptureWorker.submit(position,true);
             }else{
                 LocalReferenceRecovery.CaptureFrame snapshot=captureEngine.snapshotCapture(frame,transform);
-                if(snapshot!=null)visualCaptureWorker.submitFrame(snapshot,checkpointViews,checkpointLandmarks);
+                if(snapshot!=null){
+                    if(visualCaptureWorker.submitFrame(snapshot,checkpointViews,checkpointLandmarks)&&reinforce)
+                        trackingRisk.reinforcementCaptured();
+                }
                 else{
                     updateVisualCaptureHint(captureEngine.captureDiagnostic(),now);
                 }
@@ -6488,6 +6494,9 @@ public final class ArMeasureActivity extends Activity {
                     FeldaufmassApplication.record(AiDiagnosticHistory.Event.valueOf("AR_"+recoveryAdvice.name()));
                 }
                 if(!recoveryAdvice.hint.isEmpty())referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+recoveryAdvice.hint;
+                if(captureTracking&&trackingRisk.reinforce(scanNow)&&visualLoad.allowReferenceReinforcement(visualRenderFps)
+                        &&!controller.visualBackgroundCorrectionNeeded()&&!controller.visualLocalAnchorCheckAdvised())
+                    referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+"Spatial AI · Referenz gezielt ergänzen";
                 if(captureTracking&&!trackingRisk.level().hint.isEmpty())
                     referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+trackingRisk.level().hint;
                 if(!cloudEnabled()&&!visualLoad.warning().isEmpty())

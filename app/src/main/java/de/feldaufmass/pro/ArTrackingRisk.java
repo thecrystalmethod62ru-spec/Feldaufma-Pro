@@ -18,14 +18,18 @@ final class ArTrackingRisk {
     private float[] lastQuaternion;
     private boolean fast,far;
     private int drift,misses;
-    private long warnings;
+    private long warnings,reinforcementCaptures;
+    private long reinforcementUntil=-1;
+    private double lastDiscrepancy=Double.NaN;
     private Level level=Level.NONE;
     void reset(){anchor=null;generation=-1;lastCheck=-1;lastMotionFrame=-1;fastSince=slowSince=-1;
-        lastQuaternion=null;fast=far=false;drift=misses=0;level=Level.NONE;}
+        lastQuaternion=null;fast=far=false;drift=misses=0;level=Level.NONE;
+        reinforcementUntil=-1;lastDiscrepancy=Double.NaN;}
     void observe(long now,int generation,Object identity,long frameTime,float[] quaternion,boolean far){
         if(identity==null||quaternion==null||quaternion.length!=4){reset();return;}
         if(anchor!=identity||this.generation!=generation){reset();anchor=identity;this.generation=generation;}
         this.far=far;
+        if(far)reinforcementUntil=now+10000;
         if(lastCheck>=0&&(now<lastCheck||now-lastCheck>12000)){lastCheck=-1;drift=misses=0;}
         if(lastMotionFrame<0||frameTime-lastMotionFrame>=200_000_000L){
             boolean moving=lastQuaternion!=null&&LocalReferenceCameraGuide.movingTooFast(lastMotionFrame,lastQuaternion,frameTime,quaternion);
@@ -43,8 +47,9 @@ final class ArTrackingRisk {
     void checked(long now,Object identity,double discrepancy){
         if(identity==null||anchor!=identity||now<=lastCheck)return;
         if(lastCheck>=0&&now-lastCheck>12000)drift=misses=0;
-        lastCheck=now;
-        if(!Double.isFinite(discrepancy)||discrepancy<0){misses=Math.min(2,misses+1);drift=0;}
+        lastCheck=now;lastDiscrepancy=discrepancy;
+        if(!Double.isFinite(discrepancy)||discrepancy<0){misses=Math.min(2,misses+1);drift=0;
+            if(misses>=2)reinforcementUntil=now+10000;}
         else{
             misses=0;
             // Relative to the active profile: 3 cm for 5 cm, 1.8 cm for 3 cm.
@@ -60,8 +65,17 @@ final class ArTrackingRisk {
         level=next;
     }
     Level level(){return level;}
-    boolean checkSoon(){return level==Level.DRIFT&&!fast;}
+    boolean checkSoon(){return (level==Level.DRIFT||level==Level.WEAK_EVIDENCE)&&!fast;}
+    // A weak or distant area can request more observations, but only after a
+    // recent independent low-discrepancy check in this same workspace.
+    boolean reinforce(long now){
+        return anchor!=null&&!fast&&fastSince<0&&drift==0&&misses==0&&now<=reinforcementUntil
+                &&lastCheck>=0&&now>=lastCheck&&now-lastCheck<=5000
+                &&Double.isFinite(lastDiscrepancy)&&lastDiscrepancy>=0
+                &&lastDiscrepancy<=accuracy.maxMetres*.4;
+    }
+    void reinforcementCaptured(){reinforcementCaptures++;}
     String report(){return "Spatial AI · Tracking-Risiko: "+level.name()+" · Warnwechsel "+warnings+
         " · auffällige Kontrollposen "+drift+" · fehlende Kontrollposen "+misses+
-        " (Hinweis, keine Genauigkeitsmessung)";}
+        " · zusätzliche Referenzbilder "+reinforcementCaptures+" (Hinweis, keine Genauigkeitsmessung)";}
 }

@@ -36,4 +36,29 @@ public class ArTrackingRiskTest {
         for(int i=4;i<=8;i++)risk.observe(i*200,1,a,1+i*200000000L,q,false);
         assertEquals(ArTrackingRisk.Level.NONE,risk.level());
     }
+    @Test public void reinforcementRequiresFreshIndependentAgreement(){
+        Object a=new Object();ArTrackingRisk risk=new ArTrackingRisk(ArAccuracyProfile.WORKING_5_CM);
+        risk.observe(0,1,a,1,Q,true);
+        assertFalse(risk.reinforce(0));
+        risk.checked(100,a,.01);assertTrue(risk.reinforce(200));
+        assertFalse(risk.reinforce(5101));
+        risk.checked(5200,a,.031);assertFalse(risk.reinforce(5200));
+        risk.checked(5300,a,.01);assertTrue(risk.reinforce(5300));
+        risk.observe(5400,2,a,5400000001L,Q,true);assertFalse(risk.reinforce(5400));
+    }
+    @Test public void missingEvidenceRequestsReinforcementOnlyAfterRecoveryOfAgreement(){
+        Object a=new Object();ArTrackingRisk risk=new ArTrackingRisk();
+        risk.observe(0,1,a,1,Q,false);
+        risk.checked(100,a,Double.NaN);risk.checked(200,a,Double.NaN);
+        assertTrue(risk.checkSoon());assertFalse(risk.reinforce(200));
+        risk.checked(300,a,.01);assertTrue(risk.reinforce(300));
+        assertFalse(risk.reinforce(10300));
+    }
+    @Test public void resourcePolicyDoesNotAllowReinforcementUnderLoad(){
+        LocalReferenceLoadPolicy policy=new LocalReferenceLoadPolicy();
+        assertTrue(policy.allowReferenceReinforcement(30));
+        assertFalse(policy.allowReferenceReinforcement(24));
+        policy.update(0,true,0);assertFalse(policy.allowReferenceReinforcement(30));
+        policy.update(1,false,10);assertFalse(policy.allowReferenceReinforcement(30));
+    }
 }
