@@ -592,6 +592,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
         final double savedGuideHeading;
         final int stableInliers;
         final boolean photoAdvisory;
+        private final long[] witnessIds;
+        long[] witnessIds(){return witnessIds.clone();}
         Estimate(double[] p,double[] r,int n,int matches,double rms){
             this(p,r,n,matches,rms,Double.NaN);
         }
@@ -602,7 +604,11 @@ final class LocalReferenceRecovery implements AutoCloseable {
             this(p,r,n,matches,rms,savedGuideHeading,stableInliers,false);
         }
         Estimate(double[] p,double[] r,int n,int matches,double rms,double savedGuideHeading,int stableInliers,boolean photoAdvisory){
+            this(p,r,n,matches,rms,savedGuideHeading,stableInliers,photoAdvisory,new long[0]);
+        }
+        Estimate(double[] p,double[] r,int n,int matches,double rms,double savedGuideHeading,int stableInliers,boolean photoAdvisory,long[] witnesses){
             this.photoAdvisory=photoAdvisory;
+            this.witnessIds=photoAdvisory?new long[0]:witnesses.clone();
             cameraPosition=p;cameraToProjectRotation=r;inliers=n;this.matches=matches;rmsPixels=rms;
             this.savedGuideHeading=savedGuideHeading;this.stableInliers=stableInliers;
         }
@@ -722,6 +728,21 @@ final class LocalReferenceRecovery implements AutoCloseable {
         }
         return cells;
     }
+    private static long[] witnessIdentifiers(LocalReferenceLandmarks map,LocalReferenceExperiment.Result pose){
+        if(pose==null)return new long[0];
+        java.util.TreeSet<Long> ids=new java.util.TreeSet<>();
+        byte[] descriptor=new byte[32];
+        for(int i:pose.inlierReferenceRows){
+            if(i<0||i>=map.points.size()||!reliableLandmark(map,i))continue;
+            Point3 p=map.points.get(i);
+            if(!Double.isFinite(p.x)||!Double.isFinite(p.y)||!Double.isFinite(p.z))continue;
+            if(map.descriptors.get(i,0,descriptor)!=32)continue;
+            ids.add(ArWitnessHistory.identifier(p.x,p.y,p.z,descriptor));
+            if(ids.size()>ArWitnessHistory.MAX_OBSERVATION)ids.pollLast();
+        }
+        long[] result=new long[ids.size()];int n=0;for(long id:ids)result[n++]=id;
+        return result;
+    }
     private static int stableInliers(LocalReferenceLandmarks map,LocalReferenceExperiment.Result pose){
         return pose==null?0:distinctReliableCells(map.points,pose.inlierReferenceRows,
                 i->reliableLandmark(map,i),.025);
@@ -778,6 +799,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
             LocalReferenceExperiment.Result pose=null;
             int stable=0,stableCells=0;
             java.util.Set<String> witnessCells=null;
+            long[] witnessIds=new long[0];
             boolean global=globalAttempt,expansionMiss=false;
             double[] expansionScope=null;
             if(!global){
@@ -814,6 +836,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                         stableCells=stableInlierCells(nearbyRecoveryMap,pose);
                         LocalReferenceLandmarks source=nearbyRecoveryMap;
                         witnessCells=reliableCells(source.points,pose.inlierReferenceRows,i->reliableLandmark(source,i),.025);
+                        witnessIds=witnessIdentifiers(source,pose);
                     }
                     trace.record(nearbyRecoveryMap,sample,camera,pose,LocalReferenceExperiment.diagnostic(),null,timestamp);
                 }
@@ -841,6 +864,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     if(photoContinuityEnabled&&pose!=null){
                         stableCells=stableInlierCells(candidates.map,pose);
                         witnessCells=reliableCells(candidates.map.points,pose.inlierReferenceRows,i->reliableLandmark(candidates.map,i),.025);
+                        witnessIds=witnessIdentifiers(candidates.map,pose);
                     }
                     long globalNs=System.nanoTime()-globalStart;
                     if(photoContinuityEnabled&&!cancelled.getAsBoolean()&&store.revision()==revision){
@@ -921,7 +945,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     double currentHeading=Math.atan2(-inverse[2],inverse[8]);
                     guideHeading=LocalReferenceCameraGuide.savedHeading(nearbyRecoveryMap.viewpoints,p,currentHeading);
                 }
-                return new Estimate(p,inverse,pose.inliers,pose.matches,pose.rmsPixels,guideHeading,stable);
+                return new Estimate(p,inverse,pose.inliers,pose.matches,pose.rmsPixels,guideHeading,stable,false,witnessIds);
             }finally{rv.release();rotation.release();}
         }
     }
