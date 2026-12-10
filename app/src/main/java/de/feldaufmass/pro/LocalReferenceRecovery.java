@@ -607,7 +607,10 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 // Stream all reference descriptors in bounded blocks. Keep both
                 // global nearest competitors for each current camera feature,
                 // then use the unchanged mutual-ratio and geometric pose checks.
-                if(sample.descriptors.rows()<2){clearNearbyRecoveryMap();return null;}
+                if(sample.descriptors.rows()<2){
+                    if(comparisonPerformance!=null)comparisonPerformance.searchFailure("ORB Treffer 0/12",guideFeatures,0);
+                    clearNearbyRecoveryMap();return null;
+                }
                 long globalStart=System.nanoTime();
                 try(LocalReferenceStore.SpatialSnapshot candidates=store.loadGlobalCandidates(sample.descriptors,cancelled)){
                     if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
@@ -615,6 +618,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
                             sample.descriptors,sample.pixels,sample.intrinsics,candidates.globalReverse);
                     long globalNs=System.nanoTime()-globalStart;
                     updateGuideEvidence();
+                    if(pose==null&&comparisonPerformance!=null&&!cancelled.getAsBoolean())
+                        comparisonPerformance.searchFailure(LocalReferenceExperiment.diagnostic(),guideFeatures,guideMatches);
                     trace.record(candidates.map,sample,camera,pose,LocalReferenceExperiment.diagnostic());
                     compareDirectSearch(sample,pose,candidates.total,globalNs,revision,cancelled);
                 }
