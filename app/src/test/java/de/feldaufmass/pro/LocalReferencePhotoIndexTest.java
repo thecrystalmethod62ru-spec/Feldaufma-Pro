@@ -87,4 +87,16 @@ public class LocalReferencePhotoIndexTest {
         assertEquals(129,new LocalReferencePhotoIndex.Signature(top,top,100).occlusionDistance(ref));
         assertEquals(129,new LocalReferencePhotoIndex.Signature(0,0,100,top,top).occlusionDistance(ref));
     }
+    @Test public void stableReferenceIsReplacedOnlyWithBetterMatchingTexture(){
+        long h=0x9b274dc18e62b539L,v=0x36a1ec58b749d20fL;
+        LocalReferencePhotoIndex.Signature previous=new LocalReferencePhotoIndex.Signature(h,v,100,0xeeeeeeeeeeeeeeeeL,0xeeeeeeeeeeeeeeeeL);
+        LocalReferencePhotoIndex.Signature improved=new LocalReferencePhotoIndex.Signature(h,v,100);
+        assertTrue(LocalReferencePhotoIndex.preferReplacement(null,previous));
+        assertTrue(LocalReferencePhotoIndex.preferReplacement(previous,improved));
+        assertFalse(LocalReferencePhotoIndex.preferReplacement(improved,previous));
+        assertFalse(LocalReferencePhotoIndex.preferReplacement(previous,previous));
+        assertFalse(LocalReferencePhotoIndex.preferReplacement(previous,new LocalReferencePhotoIndex.Signature(~h,~v,100)));
+        assertFalse(LocalReferencePhotoIndex.preferReplacement(previous,new LocalReferencePhotoIndex.Signature(h,v,5)));
+        assertFalse(LocalReferencePhotoIndex.preferReplacement(previous,null));
+    }
 }

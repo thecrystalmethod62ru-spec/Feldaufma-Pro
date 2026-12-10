@@ -332,8 +332,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
             if(expectedRevision<0)return finishCapture();
             int n=landmarks();int v=views;
             store.saveIfRevision(pending,null,expectedRevision);
-            saveVerifiedPhotos(null,expectedRevision+1);
-            checkpointDiagnostic="Startkarte gespeichert · "+v+" Ansichten · "+n+" neue Merkmale";
+            String photoReport=saveVerifiedPhotos(null,expectedRevision+1);
+            checkpointDiagnostic="Startkarte gespeichert · "+v+" Ansichten · "+n+" neue Merkmale"+photoReport;
             clearRecoveryMap();cancelCapture();return n;
         }
         try(LocalReferenceStore.SpatialSnapshot snapshot=store.loadCapture(pending,expectedRevision)){
@@ -472,7 +472,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
             // pending batch across a concurrent replacement or backup restore.
             long committed=store.revision();
             if(revision==pendingRevision&&committed==revision+1){
-                saveVerifiedPhotos(evidence,committed);
+                checkpointDiagnostic+=saveVerifiedPhotos(evidence,committed);
                 java.util.BitSet keep=LocalReferencePendingPolicy.unverified(views,evidence.views);
                 retainPendingViews(keep);
                 pendingPolicy.attempted();
@@ -485,14 +485,22 @@ final class LocalReferenceRecovery implements AutoCloseable {
         }
     }
     // Photos are ancillary evidence. Disk errors must never invalidate a committed map.
-    private void saveVerifiedPhotos(LocalReferenceSelection.Evidence evidence,long revision){
+    private String saveVerifiedPhotos(LocalReferenceSelection.Evidence evidence,long revision){
+        int saved=0,retained=0,skipped=0;
         for(int i=0;i<pendingPhotos.size();i++){
+            if(evidence!=null&&!evidence.views.get(i))continue;
             LocalReferencePhoto photo=pendingPhotos.get(i);
-            if(photo==null||(evidence!=null&&!evidence.views.get(i)))continue;
+            if(photo==null){skipped++;continue;}
             float[] pose=evidence==null?pending.viewpoints.get(i):evidence.correctView(pending.viewpoints.get(i));
-            try{store.savePhotoIfRevision(photo,pose,revision);}
-            catch(java.io.IOException|RuntimeException e){android.util.Log.w("OpenCVPhoto","Reference photo not saved",e);}
+            try{
+                switch(store.savePhotoIfRevision(photo,pose,revision)){
+                    case SAVED:saved++;break;
+                    case RETAINED:retained++;break;
+                    case SKIPPED:skipped++;break;
+                }
+            }catch(java.io.IOException|RuntimeException e){skipped++;android.util.Log.w("OpenCVPhoto","Reference photo not saved",e);}
         }
+        return " · Fotos "+saved+" gespeichert / "+retained+" behalten / "+skipped+" übersprungen";
     }
     private static final double VIEW_ROTATION_DOT_THRESHOLD=Math.cos(Math.toRadians(6));
     private static long viewCell(double value){return (long)Math.floor(value/0.12);}

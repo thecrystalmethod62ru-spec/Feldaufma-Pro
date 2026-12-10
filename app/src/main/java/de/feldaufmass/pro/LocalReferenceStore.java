@@ -1414,9 +1414,9 @@ final class LocalReferenceStore {
         if(revision()!=expected||!present(file))return new LocalReferencePhotoIndex.Search(LocalReferencePhotoIndex.Status.MAP_CHANGED,null);
         return photoIndex.find(photoDirectory,image,expected,cancelled);
     }}
-    void savePhotoIfRevision(LocalReferencePhoto photo,float[] pose,long expected) throws IOException {synchronized(IO_LOCK){
-        if(revision()!=expected||!present(file))return;
-        photo.save(photoDirectory,pose);
+    LocalReferencePhoto.SaveResult savePhotoIfRevision(LocalReferencePhoto photo,float[] pose,long expected) throws IOException {synchronized(IO_LOCK){
+        if(revision()!=expected||!present(file))return LocalReferencePhoto.SaveResult.SKIPPED;
+        return photo.save(photoDirectory,pose);
     }}
     void clear(){synchronized(IO_LOCK){
         LocalReferencePhoto.clear(photoDirectory);

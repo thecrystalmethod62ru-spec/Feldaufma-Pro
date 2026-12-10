@@ -26,6 +26,14 @@ final class LocalReferencePhotoIndex {
         }
         boolean usable(){return contrast>=24&&contrast<=255
                 &&Long.bitCount(strongHorizontal)+Long.bitCount(strongVertical)>=MIN_SHARED_EDGES;}
+        // Reward distributed texture rather than a single high-contrast object.
+        int quality(){
+            if(!usable())return 0;
+            int min=32;
+            for(long quadrant:QUADRANTS)min=Math.min(min,
+                    Long.bitCount(strongHorizontal&quadrant)+Long.bitCount(strongVertical&quadrant));
+            return Long.bitCount(strongHorizontal)+Long.bitCount(strongVertical)+2*min+Math.min(contrast,96)/8;
+        }
         int distance(Signature other){
             return distance(other.horizontal,other.vertical,other.strongHorizontal,other.strongVertical);
         }
@@ -121,6 +129,13 @@ final class LocalReferencePhotoIndex {
         Entry(Signature signature,float[] pose){
             this.signature=signature;center=new double[]{pose[0],pose[1],pose[2]};
         }
+    }
+    // Never replace a stable reference merely because a passing object
+    // provides new edges. No shifted or occlusion-tolerant match is used here.
+    static boolean preferReplacement(Signature previous,Signature candidate){
+        if(candidate==null||!candidate.usable())return false;
+        if(previous==null||!previous.usable())return true;
+        return previous.distance(candidate)<=12&&candidate.quality()>=previous.quality()+8;
     }
     static final class Match {
         final double[] center;

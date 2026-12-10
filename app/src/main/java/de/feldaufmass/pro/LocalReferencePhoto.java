@@ -52,11 +52,22 @@ final class LocalReferencePhoto {
         return (long)Math.floor(pose[0]/4.0)+"_"+(long)Math.floor(pose[1]/4.0)+"_"
             +(long)Math.floor(pose[2]/4.0)+"_"+heading+"_"+elevation+".ref";
     }
-    void save(File directory,float[] pose) throws IOException {
-        String key=slot(pose);if(key==null)return;
+    enum SaveResult { SAVED, RETAINED, SKIPPED }
+    SaveResult save(File directory,float[] pose) throws IOException {
+        String key=slot(pose);if(key==null||!signature.usable())return SaveResult.SKIPPED;
         if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("Fotoordner nicht verfügbar");
-        if(directory.getUsableSpace()<FREE_RESERVE+MAX_BYTES)return;
-        AtomicFile target=new AtomicFile(new File(directory,key));
+        File path=new File(directory,key);
+        // Keep the existing valid image if the new one cannot prove that
+        // it depicts the same scene with materially better texture.
+        if(path.exists()||new File(path.getPath()+".bak").exists()){
+            LocalReferencePhotoIndex.Entry previous=null;
+            try{previous=readSignature(path);}
+            catch(IOException damaged){android.util.Log.w("OpenCVPhoto","Unreadable photo retained",damaged);return SaveResult.SKIPPED;}
+            if(previous!=null&&!LocalReferencePhotoIndex.preferReplacement(previous.signature,signature))
+                return SaveResult.RETAINED;
+        }
+        if(directory.getUsableSpace()<FREE_RESERVE+MAX_BYTES)return SaveResult.SKIPPED;
+        AtomicFile target=new AtomicFile(path);
         FileOutputStream stream=target.startWrite();
         try{
             DataOutputStream out=new DataOutputStream(stream);
@@ -68,6 +79,7 @@ final class LocalReferencePhoto {
             out.writeLong(signature.strongHorizontal);out.writeLong(signature.strongVertical);
             out.writeInt(jpeg.length);out.write(jpeg);out.flush();
             target.finishWrite(stream);
+            return SaveResult.SAVED;
         }catch(IOException|RuntimeException e){target.failWrite(stream);throw e;}
     }
     // Legacy images are decoded once during bounded index construction; new files
