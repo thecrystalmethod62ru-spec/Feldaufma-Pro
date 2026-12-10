@@ -161,6 +161,14 @@ public class LocalReferenceStabilityTest {
         assertNotNull(result);assertEquals(.01f,result.tx(),.000001);
         assertEquals(1f,Math.abs(result.getRotationQuaternion()[3]),.000001);
     }
+    @Test public void pausedCaptureRequiresEssentiallyUnchangedWorkspace(){
+        assertTrue(LocalReferenceStability.sameCaptureFrame(pose(0),pose(.01f)));
+        assertFalse(LocalReferenceStability.sameCaptureFrame(pose(0),pose(.03f)));
+        assertTrue(LocalReferenceStability.sameCaptureFrame(yaw(0),yaw(.1)));
+        assertFalse(LocalReferenceStability.sameCaptureFrame(yaw(0),yaw(.5)));
+        assertFalse(LocalReferenceStability.sameCaptureFrame(null,pose(0)));
+        assertFalse(LocalReferenceStability.sameCaptureFrame(pose(0),null));
+    }
     @Test public void delayedWorkerResultCannotConfirmPosition(){
         long s=1_000_000_000L;
         assertTrue(LocalReferenceStability.resultFresh(s,21*s));
