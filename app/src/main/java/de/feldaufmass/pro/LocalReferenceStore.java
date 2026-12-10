@@ -1480,6 +1480,10 @@ final class LocalReferenceStore {
         try{ArCoverageMemory.observeDay(coverageDirectory,center,ArCoverageMemory.utcDay(System.currentTimeMillis()),difficult);}
         catch(IOException|RuntimeException e){android.util.Log.w("OpenCVCoverage","Cross-day recovery memory skipped",e);}
     }}
+    boolean witnessHistoryRecommendsGlobal(double[] center,long[] ids,long expected){synchronized(IO_LOCK){
+        return revision()==expected&&present(file)&&ArWitnessHistory.recommendsGlobal(
+                coverageDirectory,center,ArCoverageMemory.utcDay(System.currentTimeMillis()),ids);
+    }}
     void rememberVerifiedWitnesses(double[] center,long[] ids,long expected){synchronized(IO_LOCK){
         if(revision()!=expected||!present(file))return;
         try{ArWitnessHistory.persist(coverageDirectory,center,ArCoverageMemory.utcDay(System.currentTimeMillis()),ids);}
