@@ -37,4 +37,18 @@ public class ArDetectorRetryPolicyTest {
         assertEquals(0,p.threshold(sec(15)));
         assertEquals(0,p.threshold(sec(16)));
     }
+    @Test public void twoUnproductiveSensitivityTrialsIncreaseCooldownButDoNotStopNormalSearch(){
+        ArDetectorRetryPolicy p=new ArDetectorRetryPolicy();
+        miss(p,1);miss(p,2);
+        assertEquals(6,p.threshold(sec(3)));
+        p.observe(ArRecoveryStrategy.Cause.TOO_FEW_MATCHES,"",false);
+        miss(p,4);miss(p,5);miss(p,6);
+        assertEquals(6,p.threshold(sec(7)));
+        p.observe(ArRecoveryStrategy.Cause.TOO_FEW_MATCHES,"",false);
+        for(int i=8;i<19;i++)miss(p,i);
+        assertEquals(6,p.threshold(sec(19)));
+        p.observe(ArRecoveryStrategy.Cause.UNKNOWN,"",true);
+        miss(p,20);miss(p,21);miss(p,22);
+        assertEquals(6,p.threshold(sec(23)));
+    }
 }
