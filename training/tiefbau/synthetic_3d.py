@@ -108,17 +108,50 @@ def build(seed,closed=False,view="overview"):
         bpy.ops.mesh.primitive_cylinder_add(vertices=24,radius=radius,depth=d.length,location=(a+b)/2)
         ob=bpy.context.object;ob.rotation_euler=d.to_track_quat("Z","Y").to_euler()
         return tag(ob,label)
+    def mesh(label,name,verts,faces):
+        data=bpy.data.meshes.new(name)
+        data.from_pydata(verts,[],faces);data.update()
+        obj=bpy.data.objects.new(name,data)
+        bpy.context.collection.objects.link(obj)
+        return tag(obj,label)
+    def strip(label,name,edge_a,edge_b,reverse=False):
+        verts=[p for pair in zip(edge_a,edge_b) for p in pair]
+        faces=[(2*i,2*i+1,2*i+3,2*i+2) for i in range(len(edge_a)-1)]
+        if reverse:faces=[tuple(reversed(f)) for f in faces]
+        return mesh(label,name,verts,faces)
     width=rng.uniform(.65,1.4);depth=rng.uniform(.65,1.3)
     surface=rng.choice([4,5,6,8])
     if closed:box(surface,(0,0,-.25),(14,24,.5))
     else:
-        side=(14-width)/2
+        ys=[-12+i*.4 for i in range(61)]
+        sides={}
         for sign in (-1,1):
             ground=surface if sign==-1 or rng.random()<.5 else rng.choice([4,5,6,8])
-            box(ground,(sign*(width+side)/2,0,-.1),(side,24,.2))
-            box(10,(sign*(width/2+.15),0,-depth/2-.1),(.3,24,depth-.2))
-            box(11,(sign*(width/2+.035),0,.014),(.07,24,.028))
-        box(9,(0,0,-depth-.08),(width,24,.16))
+            top=[(sign*(width/2+rng.uniform(-.045,.065)),y,rng.uniform(-.012,.012)) for y in ys]
+            # Keep the trench bottom wide enough for all planned utilities.
+            bottom=[(sign*(width/2+rng.uniform(-.025,.035)),y,-depth) for y in ys]
+            middle=[((a[0]+b[0])/2+sign*rng.uniform(-.04,.04),a[1],
+                     (a[2]+b[2])/2+rng.uniform(-.04,.04)) for a,b in zip(top,bottom)]
+            outside=[(sign*7,y,0.) for y in ys]
+            lip=[(x+sign*rng.uniform(.035,.075),y,z) for x,y,z in top]
+            strip(ground,"ground",lip,outside,reverse=sign<0)
+            strip(11,"cut_edge",top,lip,reverse=sign<0)
+            strip(10,"upper_wall",middle,top,reverse=sign<0)
+            strip(10,"lower_wall",bottom,middle,reverse=sign<0)
+            sides[sign]=bottom
+        strip(9,"trench_floor",sides[-1],sides[1])
+        # Loose pieces of earth on trench floor and soil heaps outside.
+        for j in range(30):
+            y=rng.uniform(-9,9)
+            x=rng.choice([-1,1])*rng.uniform(width*.34,width*.44)
+            radius=rng.uniform(.025,.075)
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1,radius=radius,location=(x,y,-depth+radius*.4))
+            ob=bpy.context.object;ob.scale=(1.3,.8,.65);tag(ob,9)
+        for j in range(18):
+            y=rng.uniform(-9,9);x=rng.choice([-1,1])*rng.uniform(width/2+.2,width/2+.8)
+            radius=rng.uniform(.07,.22)
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1,radius=radius,location=(x,y,radius*.25))
+            ob=bpy.context.object;ob.scale=(1.5,1.2,.6);tag(ob,8)
         if rng.random()<.7:box(7,(0,3,-depth+.04),(width,10,.08))
         for j in range(rng.randint(1,3)):
             label=rng.choice([12,13,14,15])
@@ -243,7 +276,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v3",
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v4",
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,
                 "commercial_training_authorized":True,
                 "rights_record":"original procedural geometry and materials; no external assets"})
