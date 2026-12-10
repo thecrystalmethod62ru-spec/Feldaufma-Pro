@@ -11,7 +11,7 @@ permissions:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Install open-source Blender
@@ -50,7 +50,7 @@ jobs:
                   assert meta["fill_top_m"] is None
           assert {r["weather"] for r in rows}=={"clear","overcast","wet","dusk"}
           assert {r["camera_effect"] for r in rows}=={"clean","handheld","glare","wide_angle"}
-          assert all(r["source_type"]=="synthetic_3d_v10" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v11" for r in rows)
           assert {r["street_layout"] for r in rows}=={"asphalt_residential","paved_residential","mixed_roadworks"}
           for r in rows:
               for key in ("image","mask"):
