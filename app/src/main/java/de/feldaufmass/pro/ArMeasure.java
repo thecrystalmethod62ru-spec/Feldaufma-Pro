@@ -426,6 +426,13 @@ final class ArMeasure {
         if (past.isEmpty()) return false;
         future.push(new Snapshot()); past.pop().restore(); return true;
     }
+    // Render-thread traversal without allocating copies of long route lists.
+    void forEachSpatialPoint(java.util.function.Consumer<Point> action){
+        points.forEach(action);helpers.forEach(action);objects.forEach(action);
+        references.forEach(action);areaCorners.forEach(action);
+        for(UtilityLine line:utilities)line.vertices.forEach(action);
+        for(UtilityFitting fitting:fittings)action.accept(fitting.position);
+    }
     List<Point> points() { return Collections.unmodifiableList(new ArrayList<>(points)); }
     double horizontalLength() {
         double sum=0;
