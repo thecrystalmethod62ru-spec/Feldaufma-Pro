@@ -33,6 +33,18 @@ final class LocalReferencePerformance {
     private boolean saver;
     private final java.util.ArrayDeque<String> searchComparisons=new java.util.ArrayDeque<>();
     private long searchComparisonCount;
+    private final java.util.LinkedHashMap<String,Long> searchFailures=new java.util.LinkedHashMap<>();
+    private String lastSearchFailure="";
+    synchronized void searchFailure(String reason,int features,int matches){
+        if(reason==null)reason="Unbekannt";
+        String category=reason.startsWith("ORB Treffer")?"Zu wenige ORB-Treffer":
+            reason.startsWith("RANSAC")?"Zu wenige RANSAC-Inlier":
+            reason.startsWith("Projektionsfehler")?"Projektionsfehler":
+            reason.startsWith("Merkmale zu eng")?"Merkmale zu eng verteilt":
+            reason.startsWith("PnP")?"PnP fehlgeschlagen":"Sonstige";
+        searchFailures.put(category,searchFailures.getOrDefault(category,0L)+1);
+        lastSearchFailure=reason+" · ORB "+features+" · Treffer "+matches;
+    }
     synchronized void searchComparison(int mapRows,long globalNs,long directNs,
             int globalInliers,int directInliers,double globalRms,double directRms,double cameraCm,double rotationDeg){
         if(searchComparisons.size()>=12)searchComparisons.removeFirst();
@@ -75,6 +87,12 @@ final class LocalReferencePerformance {
         s.append("\nGespeicherte Merkmale: ").append(landmarks<0?"–":Integer.toString(landmarks));
         String[] labels={"Positionssuche","Merkmalerfassung (Worker)","Oberflächen-Fallback (AR)","Referenz-Checkpoint","Qualitätsprüfung","Bestätigte Wiederherstellung (Gesamtdauer)"};
         for(Stage stage:Stage.values())s.append("\n\n").append(labels[stage.ordinal()]).append(": ").append(stages[stage.ordinal()].report());
+        s.append("\n\nPositionssuche · Ablehnungsgründe: ");
+        if(searchFailures.isEmpty())s.append("–");
+        else{
+            for(java.util.Map.Entry<String,Long> entry:searchFailures.entrySet())s.append("\n").append(entry.getKey()).append(": ").append(entry.getValue());
+            s.append("\nLetzter Befund: ").append(lastSearchFailure);
+        }
         s.append("\n\nOpenCV · A/B-Suche (identisches Kamerabild, Direkt nur Vergleich, keine Positionsänderung):");
         if(searchComparisons.isEmpty())s.append(" –");
         else for(String comparison:searchComparisons)s.append("\n").append(comparison);
