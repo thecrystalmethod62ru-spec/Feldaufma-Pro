@@ -399,21 +399,21 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 compatible=[]
                 for cable in uc.CATALOG:
                     if cable["class_id"]!=12:continue
-                    cr=cable["outer_mm"]/2000
-                    reach=cr if cable["cores"]==4 else cr*(1+2/math.sqrt(3))
+                    cable_radius=cable["outer_mm"]/2000
+                    reach=cable_radius if cable["cores"]==4 else cable_radius*(1+2/math.sqrt(3))
                     if reach+.003<=inner:compatible.append(cable)
                 contents=[]
                 state=trench.choice(["empty","inserted","exposed_end"]) if compatible else "empty"
                 if state!="empty":
-                    cable=trench.choice(compatible);cr=cable["outer_mm"]/2000
+                    cable=trench.choice(compatible);cable_radius=cable["outer_mm"]/2000
                     if cable["cores"]==4:offsets=[(0,0)]
-                    else:offsets=[(-cr,-cr/math.sqrt(3)),(cr,-cr/math.sqrt(3)),(0,2*cr/math.sqrt(3))]
+                    else:offsets=[(-cable_radius,-cable_radius/math.sqrt(3)),(cable_radius,-cable_radius/math.sqrt(3)),(0,2*cable_radius/math.sqrt(3))]
                     start=begin-.75 if state=="exposed_end" else begin+.04
                     finish_y=end-.04
                     for phase,(dx,dz) in enumerate(offsets,1):
-                        if math.hypot(dx,dz)+cr+.003>inner+1e-9:
+                        if math.hypot(dx,dz)+cable_radius+.003>inner+1e-9:
                             raise RuntimeError("Cable does not fit conduit bore")
-                        tube(12,(x+dx,start,z+dz),(x+dx,finish_y,z+dz),cr)
+                        tube(12,(x+dx,start,z+dz),(x+dx,finish_y,z+dz),cable_radius)
                         contents.append({**cable,"phase":phase,"offset_x_m":dx,
                             "offset_z_m":dz,"start_y_m":start,"end_y_m":finish_y})
                 utilities.append({**product,"diameter_m":d/1000,"inner_mm":inner_mm,
@@ -472,7 +472,11 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             form=None
             if label in (14,15) and not partial and (count==1 or j in (0,count-1)) and trench.random()<.62:
                 modes=["tee"] if side_room>uc.TEE[d][1]/1000+.02 else []
-                if side_room>uc.ELBOW[d][1]/1000+.025:modes.append("elbow")
+                for angle,rows in uc.BENDS.items():
+                    reach=rows[d][1]/1000
+                    if side_room>reach*math.sin(math.radians(angle))+r+.025:
+                        modes.append("elbow_"+str(angle))
+                modes.append("endcap")
                 if any(a==d for a,b in uc.REDUCER):modes.append("reducer")
                 if modes:form=trench.choice(modes)
             if form=="reducer":
@@ -485,15 +489,21 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 tube(label,(x,y+l/2,z),(x,pipe_end,z),small)
                 meta["fittings"].append({"kind":"Reduktion","large_mm":a,"small_mm":b,
                     "length_mm":length,"source":uc.REDUCER_SOURCE})
-            elif form=="elbow":
-                end,overall=uc.ELBOW[d];reach=overall/1000;radius=1.5*d/1000;y=2.
+            elif form and form.startswith("elbow_"):
+                angle=int(form.split("_")[1]);theta_max=math.radians(angle)
+                weld_end,overall=uc.BENDS[angle][d]
+                reach=overall/1000;radius=1.5*d/1000;y=2.
+                tangent=radius*math.tan(theta_max/2)
+                # Nominal centre-to-end positions and centreline radius.
+                # Detailed transition shape is an approximation, not CAD.
+                start=(x,y-tangent,z)
                 tube(label,(x,pipe_start,z),(x,y-reach,z),r)
-                tube(label,(x,y-reach,z),(x,y-radius,z),r)
-                verts=[];faces=[];steps=20;segments=24
+                tube(label,(x,y-reach,z),start,r)
+                verts=[];faces=[];steps=24;segments=32
                 for i in range(steps+1):
-                    theta=math.pi/2*i/steps
+                    theta=theta_max*i/steps
                     cx=x+direction*radius*(1-math.cos(theta))
-                    cy=y-radius+radius*math.sin(theta)
+                    cy=y-tangent+radius*math.sin(theta)
                     for k in range(segments):
                         phi=2*math.pi*k/segments
                         verts.append((cx+direction*r*math.cos(phi)*math.cos(theta),
@@ -502,11 +512,22 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                     for k in range(segments):
                         n=(k+1)%segments
                         faces.append((i*segments+k,(i+1)*segments+k,(i+1)*segments+n,i*segments+n))
-                obj=mesh(label,"PE_Bogen_90",verts,faces)
+                obj=mesh(label,"PE_Bogen_"+str(angle),verts,faces)
                 for poly in obj.data.polygons:poly.use_smooth=True
-                tube(label,(x+direction*radius,y,z),(x+direction*reach,y,z),r)
-                meta["fittings"].append({"kind":"Bogen_90","outer_mm":d,"center_to_end_mm":overall,
-                    "weld_end_mm":end,"bend_radius_mm":1.5*d,"source":uc.ELBOW_SOURCE})
+                last=(x+direction*radius*(1-math.cos(theta_max)),
+                      y-tangent+radius*math.sin(theta_max),z)
+                end=(x+direction*reach*math.sin(theta_max),y+reach*math.cos(theta_max),z)
+                tube(label,last,end,r)
+                meta["fittings"].append({"kind":"Bogen_"+str(angle),"angle_deg":angle,
+                    "outer_mm":d,"center_to_end_mm":overall,"weld_end_mm":weld_end,
+                    "bend_radius_mm":1.5*d,"source":uc.BEND_SOURCES[angle],
+                    "shape_kind":"nominal_envelope_approximation"})
+            elif form=="endcap":
+                length=uc.ENDCAP[d];l=length/1000;y=3.
+                tube(label,(x,pipe_start,z),(x,y-l/2,z),r)
+                profile_y(label,x,y,z,[(-l/2,r),(l/2-min(r*.5,l*.25),r),(l/2,r*.76)])
+                meta["fittings"].append({"kind":"Endkappe","outer_mm":d,"length_mm":length,
+                    "source":uc.CAP_SOURCE,"shape_kind":"nominal_envelope_approximation"})
             else:
                 tube(label,(x,pipe_start,z),(x,pipe_end,z),r)
                 if form=="tee":
@@ -1111,7 +1132,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v16_catalog_ducts","vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v16_catalog_fittings","vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
