@@ -1,0 +1,187 @@
+name: Global stress and regression
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/global-stress.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: global-stress-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  jvm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: All JVM regression tests
+        shell: bash
+        run: |
+          mkdir -p global-results
+          gradle :app:testDebugUnitTest --rerun-tasks --stacktrace --no-configuration-cache 2>&1 | tee global-results/jvm.log
+      - name: Upload JVM reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Global-JVM
+          path: |
+            global-results/
+            app/build/test-results/testDebugUnitTest/
+            app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: warn
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: android34
+            api: 34
+            mode: full
+            target: default
+            rows: 0
+          - id: android36
+            api: 36
+            mode: full
+            target: google_apis
+            rows: 0
+          - id: map25000
+            api: 35
+            mode: stress
+            target: google_apis
+            rows: 25000
+          - id: map100000
+            api: 35
+            mode: stress
+            target: google_apis
+            rows: 100000
+          - id: map250000
+            api: 35
+            mode: stress
+            target: google_apis
+            rows: 250000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Prepare disposable emulator signing key
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prepare test APKs
+        run: gradle :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - name: Full application instrumentation
+        if: matrix.mode == 'full'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: pixel_2
+          script: ANDROID_API=${{ matrix.api }} bash .github/scripts/full-android.sh
+      - name: Native OpenCV large-map stress
+        if: matrix.mode == 'stress'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash scripts/opencv-stress.sh "${{ matrix.rows }}"
+      - name: Upload test and performance reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Global-${{ matrix.id }}
+          path: |
+            stress-results/
+            app/build/outputs/androidTest-results/
+            app/build/reports/androidTests/
+            ui-screenshots/
+            screenshot-test.log
+          if-no-files-found: warn
+  summary:
+    needs: [jvm, emulator]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all available reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: Global-*
+          path: reports
+      - name: Summarize XML results
+        env:
+          JVM_RESULT: ${{ needs.jvm.result }}
+          EMULATOR_RESULT: ${{ needs.emulator.result }}
+        shell: bash
+        run: |
+          python3 - <<'PY' | tee global-summary.txt
+          import os, pathlib, xml.etree.ElementTree as ET
+          print("Commit:", os.environ["GITHUB_SHA"])
+          print("JVM:", os.environ["JVM_RESULT"], "Emulators:", os.environ["EMULATOR_RESULT"])
+          root = pathlib.Path("reports")
+          for name in ("Global-JVM", "Global-android34", "Global-android36", "Global-map25000", "Global-map100000", "Global-map250000"):
+              directory = root / name
+              cases = failures = skipped = 0
+              bad = []
+              for file in directory.rglob("TEST-*.xml"):
+                  try:
+                      doc = ET.parse(file)
+                      for case in doc.iter("testcase"):
+                          cases += 1
+                          issue = case.find("failure")
+                          if issue is None:
+                              issue = case.find("error")
+                          if issue is not None:
+                              failures += 1
+                              bad.append((case.get("classname", "") + "." + case.get("name", ""), issue.get("message", "")[:400]))
+                          if case.find("skipped") is not None:
+                              skipped += 1
+                  except (ET.ParseError, OSError) as exc:
+                      print("Unreadable XML:", file, exc)
+              print(f"{name}: {cases} cases, {failures} failures, {skipped} skipped" if cases else f"{name}: NO PARSED TEST RESULTS")
+              for case, message in bad:
+                  print("FAIL:", case, message)
+              for file in directory.rglob("performance.log"):
+                  print("Performance:", file)
+                  print(file.read_text(errors="replace")[-12000:])
+          PY
+          cat global-summary.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload global summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Global-summary
+          path: global-summary.txt
+          if-no-files-found: warn
