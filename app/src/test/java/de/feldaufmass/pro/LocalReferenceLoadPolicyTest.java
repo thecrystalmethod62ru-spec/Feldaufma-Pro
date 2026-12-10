@@ -4,6 +4,18 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class LocalReferenceLoadPolicyTest {
+    @Test public void backgroundCheckOnlyWhenDeviceHasCapacity(){
+        LocalReferenceLoadPolicy p=new LocalReferenceLoadPolicy();
+        p.update(0,false,0);
+        assertTrue(p.allowBackgroundCheck(30));
+        assertFalse(p.allowBackgroundCheck(27.9));
+        assertEquals(5000,p.backgroundCheckInterval(false));
+        assertEquals(1500,p.backgroundCheckInterval(true));
+        p.update(0,true,100);
+        assertFalse(p.allowBackgroundCheck(30));
+        p.update(2,false,200);
+        assertFalse(p.allowBackgroundCheck(30));
+    }
     @Test public void normalLoadRespectsFrameRateAndWorkDuration(){
         LocalReferenceLoadPolicy p=new LocalReferenceLoadPolicy();
         p.update(0,false,0);
