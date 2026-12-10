@@ -32,6 +32,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0):
     wr=random.Random(seed+703179+visit*100003)
     mr=random.Random(seed+320039+visit*100019)
     cr=random.Random(seed+510047+visit*100043)
+    urban=random.Random(seed+890219)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     for material in list(bpy.data.materials):
@@ -132,12 +133,14 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0):
         return mesh(label,name,verts,faces)
     width=rng.uniform(.65,1.4);depth=rng.uniform(.65,1.3)
     surface=rng.choice([4,5,6,8])
-    if closed:box(surface,(0,0,-.25),(14,24,.5))
+    street_layout=("asphalt_residential","paved_residential","mixed_roadworks")[seed%3]
+    road_label=5 if street_layout=="paved_residential" else 4
+    if closed:box(road_label,(0,0,-.25),(14,24,.5))
     else:
         ys=[-12+i*.4 for i in range(61)]
         sides={}
         for sign in (-1,1):
-            ground=surface if sign==-1 or rng.random()<.5 else rng.choice([4,5,6,8])
+            ground=road_label if street_layout!="mixed_roadworks" else (surface if sign==-1 or rng.random()<.5 else rng.choice([4,5,6,8]))
             top=[(sign*(width/2+rng.uniform(-.045,.065)),y,rng.uniform(-.012,.012)) for y in ys]
             # Keep the trench bottom wide enough for all planned utilities.
             bottom=[(sign*(width/2+rng.uniform(-.025,.035)),y,-depth) for y in ys]
@@ -174,6 +177,29 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0):
                 y=rng.uniform(-2,5);tube(16,(x,y-.13,z),(x,y+.13,z),r*1.3)
             if rng.random()<.45:
                 y=rng.uniform(0,5);tube(17,(x,y,z),(width*.48,y,z),r*.9)
+    # Raised sidewalks physically separated from the roadway.
+    for sign in (-1,1):
+        box(5,(sign*5.78,0,.045),(1.72,24,.12))
+        for k in range(24):
+            box(3,(sign*4.82,-11.5+k,.065),(.20,.985,.18))
+    # Road repair patches and thin irregular sealed cracks, not stable references.
+    if road_label==4:
+        patchmat=bpy.data.materials.new("asphalt_repair");patchmat.use_nodes=True
+        pp=patchmat.node_tree.nodes.get("Principled BSDF")
+        pp.inputs["Base Color"].default_value=(.032,.035,.038,1)
+        pp.inputs["Roughness"].default_value=.85
+        for j in range(7):
+            x=urban.choice([-1,1])*urban.uniform(1.15,3.8);y=urban.uniform(-10,10)
+            dx=urban.uniform(.20,.65);dy=urban.uniform(.3,1.15)
+            verts=[(x+dx*math.cos(k*math.pi/4)*urban.uniform(.8,1.15),
+                    y+dy*math.sin(k*math.pi/4)*urban.uniform(.8,1.15),.015) for k in range(8)]
+            ob=mesh(4,"asphalt_patch",verts,[tuple(range(8))])
+            ob.data.materials.clear();ob.data.materials.append(patchmat)
+            a=Vector((x,y,.018))
+            for k in range(4):
+                b=a+Vector((urban.uniform(-.10,.10),urban.uniform(.12,.25),0))
+                ob=tube(4,a,b,.006);ob.data.materials.clear();ob.data.materials.append(patchmat)
+                a=b
     if weather=="wet":
         # Reflective irregular puddles: unknown class, never stable candidates.
         water=bpy.data.materials.new("wet_puddle");water.use_nodes=True
@@ -190,23 +216,58 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0):
                 verts.append((x+rx*radius*math.cos(angle),y+ry*radius*math.sin(angle),.019))
             ob=mesh(0,"unknown_puddle",verts,[(0,k+1,1+(k+1)%20) for k in range(20)])
             ob.data.materials.clear();ob.data.materials.append(water)
-    box(1,(-6.5,0,2.1),(.4,22,4.2))
+    # Separate houses with varied facade finishes, storeys, plinths and rooflines.
+    def plain(name,color,rough=.75):
+        mat=bpy.data.materials.new(name);mat.use_nodes=True
+        p=mat.node_tree.nodes.get("Principled BSDF")
+        p.inputs["Base Color"].default_value=(*color,1)
+        p.inputs["Roughness"].default_value=rough
+        return mat
+    def finish(obj,mat):
+        obj.data.materials.clear();obj.data.materials.append(mat);return obj
+    facades=[plain("cream_plaster",(.65,.56,.42)),plain("grey_plaster",(.40,.44,.47)),
+             plain("warm_plaster",(.53,.32,.20)),mats[1]]
+    darkroof=plain("roof_tiles",(.13,.065,.045))
+    plinth=plain("stone_plinth",(.18,.19,.19))
+    frames=plain("window_frame",(.63,.62,.56))
+    door=plain("door",(.12,.08,.045))
+    for house in range(3):
+        y=-8+house*8
+        height=urban.choice([4.8,5.5,6.2])
+        material=urban.choice(facades)
+        finish(box(1,(-7.3,y,height/2),(2.1,7.85,height)),material)
+        finish(box(1,(-6.21,y,.36),(.12,7.85,.72)),plinth)
+        verts=[(-8.5,y-3.98,height),(-6.05,y-3.98,height),(-7.28,y-3.98,height+1.35),
+               (-8.5,y+3.98,height),(-6.05,y+3.98,height),(-7.28,y+3.98,height+1.35)]
+        finish(mesh(1,"pitched_roof",verts,[(0,2,1),(3,4,5),(0,3,5,2),(2,5,4,1),(0,1,4,3)]),darkroof)
+        finish(box(2,(-6.20,y-.95,1.12),(.15,1.04,2.24)),door)
+        finish(box(2,(-6.09,y-1.30,1.03),(.05,.07,.07)),frames)
     # Recess-like dark window panels and frames, all tagged as fixed structure.
     glass=bpy.data.materials.new("window_panel");glass.use_nodes=True
     shader=glass.node_tree.nodes.get("Principled BSDF")
     shader.inputs["Base Color"].default_value=(.035,.055,.075,1)
     shader.inputs["Roughness"].default_value=.27
     shader.inputs["Metallic"].default_value=.3
-    for y in range(-9,11,3):
-        box(2,(-6.23,y,1.7),(.18,.95,1.7))
-        panel=box(2,(-6.125,y,1.7),(.035,.78,1.45))
-        panel.data.materials.clear();panel.data.materials.append(glass)
-        box(2,(-6.09,y,1.7),(.045,.045,1.45))
-        box(2,(-6.09,y,1.7),(.045,.78,.045))
-    box(3,(-4.9,0,.07),(.22,24,.14))
-    for y in (-2,4,8):
-        x=rng.choice([-1,1])*rng.uniform(1.7,3.8)
-        tube(18,(x,y,.005),(x,y,.045),rng.uniform(.24,.38))
+    for house in range(3):
+        for offset in (-2.55,1.65):
+            for z in (1.55,3.55):
+                y=-8+house*8+offset
+                finish(box(2,(-6.20,y,z),(.16,1.08,1.48)),frames)
+                finish(box(2,(-6.105,y,z),(.025,.88,1.28)),glass)
+                finish(box(2,(-6.08,y,z),(.045,.045,1.28)),frames)
+                finish(box(2,(-6.08,y,z),(.045,.88,.045)),frames)
+                finish(box(2,(-6.08,y,z-.77),(.24,1.18,.07)),plinth)
+    for j,y in enumerate((-2,4,8)):
+        x=urban.choice([-1,1])*urban.uniform(1.7,3.8)
+        r=urban.uniform(.24,.35)
+        if j==2:
+            box(18,(x,y,.035),(.40,.55,.055))
+            for k in range(5):finish(box(18,(x,y-.20+k*.10,.067),(.32,.025,.009)),plinth)
+        else:
+            tube(18,(x,y,.005),(x,y,.045),r)
+            tube(18,(x,y,.045),(x,y,.054),r*.84)
+            for k in range(5):
+                finish(box(18,(x,y+(k-2)*r*.25,.058),(r*1.25,.025,.008)),plinth)
     if mr.random()<.75:
         x=mr.choice([-1,1])*2.4;y=mr.uniform(-1,5)
         box(20,(x,y,.55),(1.6,2.7,.8))
@@ -275,6 +336,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0):
     cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler()
     cam.data.lens=lens;scene.camera=cam
     bpy.context.view_layer.update()
+    scene["street_layout"]=street_layout
     return scene
 
 def geometry_fingerprint(scene,labels):
@@ -333,7 +395,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v6",
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v7","street_layout":scene["street_layout"],
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
                 "commercial_training_authorized":True,
