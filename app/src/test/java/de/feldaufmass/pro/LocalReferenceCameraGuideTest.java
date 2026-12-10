@@ -124,4 +124,15 @@ public class LocalReferenceCameraGuideTest {
         assertTrue(LocalReferenceCameraGuide.qualityRefreshNeeded(null,ORIGIN));
         assertTrue(LocalReferenceCameraGuide.qualityRefreshNeeded(ORIGIN,new float[]{Float.NaN,0,0}));
     }
+
+    @Test public void recoveryImageAdviceRequiresCurrentViewAndNoCandidate(){
+        String normal="Kamera langsam schwenken",hint="Mehr Licht oder hellere Struktur anvisieren";
+        long start=1_000_000_000L,live=2_000_000_000L;
+        assertEquals(hint,LocalReferenceCameraGuide.recoveryImageHint(normal,hint,false,start,live,0,0,ORIGIN,ORIGIN));
+        assertEquals(normal,LocalReferenceCameraGuide.recoveryImageHint(normal,hint,true,start,live,0,0,ORIGIN,ORIGIN));
+        assertEquals(normal,LocalReferenceCameraGuide.recoveryImageHint(normal,hint,false,start,live,0,0,ORIGIN,new float[]{.4f,0,0}));
+        assertEquals(normal,LocalReferenceCameraGuide.recoveryImageHint(normal,hint,false,start,live,0,Math.toRadians(15),ORIGIN,ORIGIN));
+        assertEquals(normal,LocalReferenceCameraGuide.recoveryImageHint(normal,hint,false,start,4_000_000_000L,0,0,ORIGIN,ORIGIN));
+        assertEquals(normal,LocalReferenceCameraGuide.recoveryImageHint(normal,"",false,start,live,0,0,ORIGIN,ORIGIN));
+    }
 }
