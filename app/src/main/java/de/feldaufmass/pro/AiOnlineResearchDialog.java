@@ -19,8 +19,12 @@ final class AiOnlineResearchDialog {
         text.setText(question.replaceAll("[\\p{Cntrl}]+"," "));text.setSingleLine(true);
         AlertDialog confirm=new AlertDialog.Builder(a).setTitle(ru?"Поиск открытых источников":"Öffentliche Quellen suchen")
             .setMessage(ru?"Проверь запрос и убери конфиденциальные данные. Только этот текст отправляется в Wikipedia.":"Suchtext prüfen und vertrauliche Angaben entfernen. Nur dieser Text wird an Wikipedia gesendet.")
-            .setView(text).setNegativeButton("Abbrechen",null).setPositiveButton("Suchen",null).create();
+            .setView(text).setNegativeButton("Abbrechen",null).setNeutralButton(ru?"Проф. источники":"Fachquellen",null).setPositiveButton("Suchen",null).create();
         confirm.show();
+        confirm.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
+            if(!valid.getAsBoolean()){confirm.dismiss();return;}
+            showProfessional(a,text.getText().toString(),ru);
+        });
         confirm.getButton(-1).setOnClickListener(v->{
             String q=text.getText().toString().trim();
             if(q.isEmpty()){text.setError("Suchtext fehlt");return;}
@@ -51,6 +55,26 @@ final class AiOnlineResearchDialog {
                 });
             },"ai-online-research").start();
         });
+    }
+    private static void showProfessional(Activity a,String question,boolean ru){
+        List<AiProfessionalSources.Source> sources=AiProfessionalSources.relevant(question);
+        if(sources.isEmpty()){
+            new AlertDialog.Builder(a).setTitle(ru?"Профессиональные источники":"Fachquellen")
+                .setMessage(ru?"Уточни тему: кабель, труба, траншея или стандарт.":"Thema präzisieren: Kabel, Rohr, Graben oder Norm.")
+                .setPositiveButton("OK",null).show();return;
+        }
+        String[] labels=new String[sources.size()];
+        for(int i=0;i<sources.size();i++){
+            AiProfessionalSources.Source source=sources.get(i);
+            labels[i]=source.title+"\n"+(ru?source.ru:source.de);
+        }
+        android.widget.ArrayAdapter<String> adapter=new android.widget.ArrayAdapter<>(a,android.R.layout.simple_list_item_1,labels);
+        new AlertDialog.Builder(a).setTitle(ru?"Профессиональные источники · справочно":"Fachquellen · zur Orientierung")
+            .setMessage(AiProfessionalSources.guidance(ru))
+            .setNeutralButton(ru?"Источники":"Quellen",(dialog,w)->new AlertDialog.Builder(a)
+                .setTitle(ru?"Открыть источник":"Quelle öffnen")
+                .setAdapter(adapter,(x,i)->open(a,sources.get(i).url)).setNegativeButton("Schließen",null).show())
+            .setPositiveButton("OK",null).show();
     }
     private static void open(Activity a,String url){
         try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}
