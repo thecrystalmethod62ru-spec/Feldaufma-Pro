@@ -1863,7 +1863,7 @@ public final class ArMeasureActivity extends Activity {
                     boolean provisional=ArReferenceMapScope.provisional(visualMapScope);
                     int learnedInterval=learningHistory.globalInterval(provisional);
                     int searchInterval=visualPerformance.spatial.recoveryGlobalInterval(learnedInterval,
-                            visualLoad.allowReferenceReinforcement(visualRenderFps)&&!fastMotion
+                            visualLoad.allowAdaptiveSearch(visualRenderFps,now)&&!fastMotion
                                     &&learningHistory.allowOptionalAcceleration(provisional));
                     if(visualSearch.submit(image,frame.getCamera().getPose(),frame.getTimestamp(),registrationGeneration,
                             searchInterval,learnedInterval)){
@@ -1892,7 +1892,9 @@ public final class ArMeasureActivity extends Activity {
                 visualPerformance.spatial.resetSequence();
                 visualStability.reset();visualCameraGuide.reset();visualGuideUsingAnchor=false;visualStableRevision=result.mapRevision;
             }
-            if(!LocalReferenceStability.resultFresh(result.timestamp,frameTime)){
+            boolean currentFrame=LocalReferenceStability.resultFresh(result.timestamp,frameTime);
+            visualLoad.observeSearch(now,result.elapsedMs,currentFrame);
+            if(!currentFrame){
                 visualPerformance.spatial.discard(ArSpatialDiagnostics.Event.STALE_FRAME);
                 visualStability.discardResult(result.timestamp<=frameTime?result.timestamp:-1);
                 visualCameraGuide.reset();visualGuideUsingAnchor=false;
@@ -2390,7 +2392,7 @@ public final class ArMeasureActivity extends Activity {
             }).show();
     }
     private void showOpenCvPerformance(){
-        String report=controller.cameraDiagnostic()+"\n"+monitorDiagnostic+"\n"+trackingRiskReport+"\n"+visualCoverageReport+"\n"+originalMapDiagnostic+"\n"+historicalMapDiagnostic()+"\n\n"+lastVisualRegistrationDiagnostic+"\n"+visualConfirmationDiagnostic+"\n\n"+visualPerformance.report()+"\n\n"+learningHistory.report();
+        String report=controller.cameraDiagnostic()+"\n"+monitorDiagnostic+"\n"+trackingRiskReport+"\n"+visualCoverageReport+"\n"+originalMapDiagnostic+"\n"+historicalMapDiagnostic()+"\n\n"+lastVisualRegistrationDiagnostic+"\n"+visualConfirmationDiagnostic+"\n\n"+visualPerformance.report()+"\n"+visualLoad.searchPressureReport(android.os.SystemClock.elapsedRealtime())+"\n\n"+learningHistory.report();
         new android.app.AlertDialog.Builder(this).setTitle("OpenCV-Diagnose").setMessage(report)
             .setNeutralButton("Kopieren",(d,w)->{
                 android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);

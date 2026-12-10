@@ -107,4 +107,33 @@ public class LocalReferenceLoadPolicyTest {
         assertFalse(oldAndroid.paused());
         assertEquals(1000,oldAndroid.captureInterval(30));
     }
+    @Test public void delayedSearchesSuspendOnlyOptionalAccelerationUntilRecovery(){
+        LocalReferenceLoadPolicy p=new LocalReferenceLoadPolicy();
+        assertTrue(p.allowAdaptiveSearch(30,0));
+        p.observeSearch(100,300,true);
+        p.observeSearch(200,350,true);
+        assertTrue(p.allowAdaptiveSearch(30,200));
+        p.observeSearch(300,400,true);
+        assertFalse(p.allowAdaptiveSearch(30,300));
+        assertEquals(150,p.recoveryInterval(30,30));
+        assertTrue(p.allowBackgroundCheck(30));
+        p.observeSearch(400,50,true);
+        p.observeSearch(500,50,true);
+        assertFalse(p.allowAdaptiveSearch(30,500));
+        p.observeSearch(600,50,true);
+        assertTrue(p.allowAdaptiveSearch(30,600));
+    }
+    @Test public void staleFramesTriggerBackoffEvenWhenSolverIsFastAndOldPressureExpires(){
+        LocalReferenceLoadPolicy p=new LocalReferenceLoadPolicy();
+        p.observeSearch(100,20,false);
+        p.observeSearch(200,20,false);
+        assertFalse(p.allowAdaptiveSearch(30,200));
+        assertFalse(p.allowAdaptiveSearch(30,30200));
+        assertTrue(p.allowAdaptiveSearch(30,30201));
+        p.observeSearch(30300,20,true);
+        assertTrue(p.allowAdaptiveSearch(30,30300));
+        assertFalse(p.allowAdaptiveSearch(27,30300));
+        p.update(0,true,30300);
+        assertFalse(p.allowAdaptiveSearch(30,30300));
+    }
 }

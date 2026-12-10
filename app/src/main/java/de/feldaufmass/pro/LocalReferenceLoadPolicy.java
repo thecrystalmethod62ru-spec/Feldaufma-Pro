@@ -8,6 +8,34 @@ final class LocalReferenceLoadPolicy {
     private int thermal,lowerCandidate=-1;
     private long lowerSince;
     private boolean powerSave;
+    // Runtime pressure is separate from thermal/FPS measurements. Only
+    // optional search acceleration is affected, never the baseline cadence.
+    private static final long SEARCH_PRESSURE_AGE_MS=30000;
+    private static final long SLOW_SEARCH_MS=300;
+    private int searchPressure;
+    private boolean searchBackoff;
+    private long lastSearchObservation=-1;
+    private boolean freshSearchPressure(long now){
+        return lastSearchObservation>=0&&now>=lastSearchObservation
+                &&now-lastSearchObservation<=SEARCH_PRESSURE_AGE_MS;
+    }
+    void observeSearch(long now,long elapsedMs,boolean freshFrame){
+        if(now<0||elapsedMs<0)return;
+        if(!freshSearchPressure(now)){searchPressure=0;searchBackoff=false;}
+        lastSearchObservation=now;
+        if(!freshFrame)searchPressure=Math.min(6,searchPressure+2);
+        else if(elapsedMs>=SLOW_SEARCH_MS)searchPressure=Math.min(6,searchPressure+1);
+        else searchPressure=Math.max(0,searchPressure-1);
+        if(searchPressure>=3)searchBackoff=true;
+        else if(searchPressure==0)searchBackoff=false;
+    }
+    boolean allowAdaptiveSearch(double fps,long now){
+        return allowReferenceReinforcement(fps)&&!(freshSearchPressure(now)&&searchBackoff);
+    }
+    String searchPressureReport(long now){
+        return "Spatial AI · Suchlast: "+(freshSearchPressure(now)?searchPressure:0)
+                +"/6 · Zusatzbeschleunigung "+(freshSearchPressure(now)&&searchBackoff?"pausiert":"nicht durch Suchlast blockiert");
+    }
     void update(int reported,boolean saver,long now){
         powerSave=saver;
         if(reported<0||reported>6){lowerCandidate=-1;return;}
