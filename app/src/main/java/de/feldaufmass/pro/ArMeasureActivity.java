@@ -1355,6 +1355,7 @@ public final class ArMeasureActivity extends Activity {
     private Pose visualSamplePosition;
     private String visualQualityCell;
     private String visualReport="";
+    private volatile String lastVisualRegistrationDiagnostic="OpenCV · Wiederherstellung: keine bestätigte Position in dieser Sitzung";
     // Capture advice is transient and independent of persisted reference quality.
     private String visualCaptureHint="";
     private long visualCaptureHintUntil;
@@ -1636,6 +1637,10 @@ public final class ArMeasureActivity extends Activity {
                 visualReport=String.format(java.util.Locale.GERMANY,
                     "OpenCV · wiederhergestellt · Streuung %.1f cm · %.1f px RMS · %d/%d Treffer · Kontrollmaß erforderlich",
                     visualStability.deviationCm(),e.rmsPixels,e.inliers,e.matches);
+                lastVisualRegistrationDiagnostic=String.format(java.util.Locale.GERMANY,
+                    "OpenCV · letzte Wiederherstellung: %d Bestätigungsbilder · Streuung %.2f cm · RMS %.2f px · %d/%d Inlier/Treffer · Bildalter %d ms · Kartenversion %d · absolute Lage nicht unabhängig geprüft",
+                    visualStability.count(),visualStability.deviationCm(),e.rmsPixels,e.inliers,e.matches,
+                    (frameTime-result.timestamp)/1_000_000L,result.mapRevision);
                 visualStability.reset();visualCameraGuide.reset();visualGuideUsingAnchor=false;visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;
             }
         }catch(com.google.ar.core.exceptions.NotYetAvailableException e){visualNextAttempt=now+visualRecoveryInterval(0);}
@@ -1941,7 +1946,7 @@ public final class ArMeasureActivity extends Activity {
             ()->{if(!draftBlocked){showExistingUtilities=!showExistingUtilities;markerOverlay.invalidate();}else Toast.makeText(this,"Zuerst Referenzpunkte registrieren.",Toast.LENGTH_SHORT).show();},()->showInventoryArchive(),()->chooseStakeTarget(),()->showCoverHistory());
     }
     private void showOpenCvPerformance(){
-        String report=controller.cameraDiagnostic()+"\n\n"+visualPerformance.report();
+        String report=controller.cameraDiagnostic()+"\n\n"+lastVisualRegistrationDiagnostic+"\n\n"+visualPerformance.report();
         new android.app.AlertDialog.Builder(this).setTitle("OpenCV-Diagnose").setMessage(report)
             .setNeutralButton("Kopieren",(d,w)->{
                 android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
