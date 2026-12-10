@@ -60,6 +60,29 @@ LV_JOINT=dict(id="Cellpack_M5GG_353742",outer_mm=110,height_mm=120,length_mm=550
 # the internal connector diameter as outer diameter. Pending verified OD.
 MV_JOINT_PENDING=dict(id="Cellpack_CHM_194074",voltage_kv=10,length_mm=650,outer_mm=None,source=MV_JOINT_SOURCE)
 
+# TE Raychem catalogue p.107: D and L refer to the joint body, not the
+# cable sheath or bare connector. Nominal envelope; not installation approval.
+SXSU_SOURCE="https://www.hesselmann.de/data-download/produktinfo/mittelspannung.pdf#page=32"
+MV_JOINTS=[]
+for kv,rows in (
+    (10,(("3111",35,70,550,55),("3121",95,185,600,65),("3131",185,300,650,70),
+         ("3141",300,500,700,75),("4141",400,630,750,80))),
+    (20,(("5121",25,95,600,58),("5131",95,240,650,68),("5141",240,500,750,78),
+         ("5151",630,800,750,95))),
+    (30,(("6122",35,150,750,76),("6132",150,300,750,82),
+         ("6142",400,630,850,95),("6151",500,800,950,105)))):
+    for model,lo,hi,length,od in rows:
+        MV_JOINTS.append(dict(id="Raychem_SXSU-"+model,kind="MV_Schrumpfmuffe",
+            voltage_kv=kv,min_section_mm2=lo,max_section_mm2=hi,
+            outer_mm=od,length_mm=length,source=SXSU_SOURCE,
+            shape_kind="nominal_envelope_approximation"))
+
+def compatible_mv_joints(cable):
+    if cable.get("class_id")!=12 or cable.get("cores")!=1:return []
+    return [j for j in MV_JOINTS if j["voltage_kv"]==cable["voltage_kv"]
+            and j["min_section_mm2"]<=cable["section_mm2"]<=j["max_section_mm2"]
+            and j["outer_mm"]>cable["outer_mm"]]
+
 def compatible_options(lane_width):
     return [p for p in CATALOG if p["outer_mm"]*.001<=lane_width*.64]
 
@@ -71,6 +94,9 @@ def self_test():
         if "wall_mm" in p:assert 0<2*p["wall_mm"]<p["outer_mm"]
     for d,(od,length) in EF.items():assert od>d and length>0
     assert MV_JOINT_PENDING["outer_mm"] is None
+    assert {j["voltage_kv"] for j in MV_JOINTS}=={10,20,30}
+    assert len({j["id"] for j in MV_JOINTS})==len(MV_JOINTS)
+    assert all(j["length_mm"]>0 and j["outer_mm"]>0 for j in MV_JOINTS)
     assert set(BENDS)=={30,45,90}
     for angle,rows in BENDS.items():
         assert set(rows)==set(ENDCAP)
