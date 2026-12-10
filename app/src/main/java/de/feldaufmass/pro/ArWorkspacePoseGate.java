@@ -6,9 +6,14 @@ import com.google.ar.core.Pose;
  * This is a temporal check, not another independent visual registration. */
 final class ArWorkspacePoseGate {
     private static final double STEP_M=.02, STEP_RAD=Math.toRadians(.10);
-    // A larger angle may be harmless for short geometry. Never allow more
-    // than 2 cm at any measured point, even when the angle itself is small.
-    private static final double MAX_BOUNDED_RAD=Math.toRadians(.75);
+    // Working tolerance for documented AR geometry, not surveyed accuracy.
+    static final double WORKING_M=.05, EXCELLENT_M=.02, WARNING_M=.10;
+    // Only a coarse orientation sanity limit; metric point displacement is
+    // the primary gate. Without geometry keep the original strict fallback.
+    private static final double MAX_BOUNDED_RAD=Math.toRadians(3);
+    private static final double FAST_RAD=Math.toRadians(.75);
+    private static final double GEOMETRY_AGREEMENT_M=.01;
+    private static final double GEOMETRY_AGREEMENT_RAD=Math.toRadians(.5);
     private static final double AGREEMENT_M=.008, AGREEMENT_RAD=Math.toRadians(.04);
     private static final long MIN_NS=200_000_000L, MAX_GAP_NS=150_000_000L;
     private static final int MIN_FRAMES=5;
@@ -17,12 +22,17 @@ final class ArWorkspacePoseGate {
     private int frames, detected, rejected, confirmed;
     private double maxMetres,maxRadians,maxGeometryMetres;
     private int boundedCorrections;
+    private double acceptedGeometryMetres,observedGeometryMetres;
+    private boolean geometryKnown;
     private boolean pending, recheckRequired;
     void seed(Pose pose){clear();accepted=pose;confirmedBaseline=pose;}
-    void clear(){accepted=null;confirmedBaseline=null;candidate=null;timestamp=-1;started=-1;frames=0;pending=false;recheckRequired=false;}
+    void clear(){accepted=null;confirmedBaseline=null;candidate=null;timestamp=-1;started=-1;frames=0;pending=false;recheckRequired=false;acceptedGeometryMetres=observedGeometryMetres=0;geometryKnown=false;}
     void interrupt(){candidate=null;frames=0;started=-1;}
     boolean pending(){return pending;}
     boolean recheckRequired(){return recheckRequired;}
+    boolean backgroundCheckAdvised(){return geometryKnown&&!pending&&acceptedGeometryMetres>EXCELLENT_M;}
+    boolean warningPreviewAllowed(){return pending&&geometryKnown&&observedGeometryMetres<=WARNING_M;}
+    double acceptedGeometryMetres(){return acceptedGeometryMetres;}
     /** Exact for small routes; for larger geometry the eight enclosing box
      * corners give a conservative bound on the norm of an affine displacement. */
     static final class Geometry {
@@ -84,27 +94,40 @@ final class ArWorkspacePoseGate {
         double geometryStep=hasGeometry?geometry.displacement(accepted,raw):0;
         double geometryBaseline=hasGeometry?geometry.displacement(confirmedBaseline,raw):0;
         double geometryMax=Math.max(geometryStep,geometryBaseline);
-        boolean withinGeometry=geometry==null||(hasGeometry&&Double.isFinite(geometryMax)&&geometryMax<=STEP_M);
-        double angleLimit=hasGeometry?MAX_BOUNDED_RAD:STEP_RAD;
-        boolean bounded=withinGeometry&&metres<=STEP_M&&baselineMetres<=STEP_M
-                &&radians<=angleLimit&&baselineRadians<=angleLimit;
-        // A newly observed angle above the old step limit needs temporal
-        // corroboration as well as a geometry bound. Never accept a large
-        // displacement merely because it persists.
-        if(bounded&&radians<=STEP_RAD){
+        geometryKnown=hasGeometry&&Double.isFinite(geometryMax);
+        observedGeometryMetres=geometryKnown?geometryMax:Double.POSITIVE_INFINITY;
+        boolean bounded=hasGeometry
+                ?geometryKnown&&geometryMax<=WORKING_M&&radians<=MAX_BOUNDED_RAD&&baselineRadians<=MAX_BOUNDED_RAD
+                :geometry==null&&metres<=STEP_M&&baselineMetres<=STEP_M&&radians<=STEP_RAD&&baselineRadians<=STEP_RAD;
+        // Small steps may follow the anchor without interruption, while the
+        // independent baseline is never moved by an ARCore-only correction.
+        boolean immediate=hasGeometry?geometryStep<=EXCELLENT_M&&radians<=FAST_RAD:radians<=STEP_RAD;
+        if(bounded&&immediate&&!recheckRequired){
             if(pending)rejected++;
-            pending=false;recheckRequired=false;interrupt();accepted=raw;return accepted;
+            pending=false;recheckRequired=false;interrupt();accepted=raw;
+            acceptedGeometryMetres=hasGeometry?geometryBaseline:0;return accepted;
+        }
+        // A return to the already accepted transform can clear a rejected
+        // observation without treating a new large jump as verified.
+        if(bounded&&recheckRequired&&metres<=AGREEMENT_M&&radians<=AGREEMENT_RAD
+                &&(!hasGeometry||geometryStep<=GEOMETRY_AGREEMENT_M)){
+            rejected++;pending=false;recheckRequired=false;interrupt();accepted=raw;
+            acceptedGeometryMetres=hasGeometry?geometryBaseline:0;return accepted;
         }
         if(hasGeometry&&Double.isFinite(geometryMax))maxGeometryMetres=Math.max(maxGeometryMetres,geometryMax);
         maxMetres=Math.max(maxMetres,Math.max(metres,baselineMetres));maxRadians=Math.max(maxRadians,Math.max(radians,baselineRadians));
         if(!pending){detected++;pending=true;}
-        if(candidate==null||distance(candidate,raw)>AGREEMENT_M||angle(candidate,raw)>AGREEMENT_RAD){
+        boolean agrees=candidate!=null&&(hasGeometry
+                ?geometry.displacement(candidate,raw)<=GEOMETRY_AGREEMENT_M&&angle(candidate,raw)<=GEOMETRY_AGREEMENT_RAD
+                :distance(candidate,raw)<=AGREEMENT_M&&angle(candidate,raw)<=AGREEMENT_RAD);
+        if(!agrees){
             candidate=raw;frames=1;started=time;return accepted;
         }
         frames++;
         if(frames>=MIN_FRAMES&&time-started>=MIN_NS){
             if(bounded&&!recheckRequired){
-                boundedCorrections++;pending=false;interrupt();accepted=raw;return accepted;
+                boundedCorrections++;pending=false;interrupt();accepted=raw;
+                acceptedGeometryMetres=hasGeometry?geometryBaseline:0;return accepted;
             }
             // Temporal agreement alone is not a metric validation. Hold the last
             // trusted transform until OpenCV independently registers again.
@@ -114,8 +137,8 @@ final class ArWorkspacePoseGate {
         return accepted;
     }
     String report(){return String.format(java.util.Locale.GERMANY,
-        "OpenCV · Ankersprung: %d erkannt · %d zurückgekehrt · %d stabil, OpenCV-Prüfung nötig · max. %.2f cm / %.3f° · Geometrie max. %.2f cm · kleine Korrekturen %d · %s",
-        detected,rejected,confirmed,maxMetres*100,Math.toDegrees(maxRadians),maxGeometryMetres*100,boundedCorrections,recheckRequired?"OpenCV-Neuregistrierung nötig":pending?"Prüfung läuft":"keine offene Prüfung");}
+        "OpenCV · Ankersprung: %d erkannt · %d zurückgekehrt · %d stabil, OpenCV-Prüfung nötig · max. %.2f cm / %.3f° · Geometrie max. %.2f cm · kleine Korrekturen %d · akzeptierte Abweichung %.2f cm · %s",
+        detected,rejected,confirmed,maxMetres*100,Math.toDegrees(maxRadians),maxGeometryMetres*100,boundedCorrections,acceptedGeometryMetres*100,recheckRequired?"OpenCV-Neuregistrierung nötig":pending?"Prüfung läuft":backgroundCheckAdvised()?"Arbeitsbereich 2–5 cm · Kontrollprüfung empfohlen":"keine offene Prüfung");}
     private static boolean valid(Pose p){
         if(p==null)return false;
         for(float v:p.getTranslation())if(!Float.isFinite(v))return false;
