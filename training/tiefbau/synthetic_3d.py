@@ -14,6 +14,8 @@ import zlib
 import bpy
 import numpy as np
 from mathutils import Vector
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import utility_catalog as uc
 
 SIZE=320
 NUM_CLASSES=23
@@ -343,46 +345,108 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         box(7,(0,2.0,-depth+bedding/2),(width+.08,16,bedding))
         count=trench.randint(1,3)
         lane_width=width/count
+        def profile_y(label,x,y,z,profile):
+            # profile: (axial offset metres, radius metres).
+            verts=[];faces=[];segments=32
+            for offset,rr in profile:
+                for k in range(segments):
+                    ang=2*math.pi*k/segments
+                    verts.append((x+rr*math.cos(ang),y+offset,z+rr*math.sin(ang)))
+            for i in range(len(profile)-1):
+                for k in range(segments):
+                    n=(k+1)%segments
+                    faces.append((i*segments+k,(i+1)*segments+k,(i+1)*segments+n,i*segments+n))
+            faces.extend([tuple(reversed(range(segments))),
+                          tuple((len(profile)-1)*segments+k for k in range(segments))])
+            obj=mesh(label,"dimensional_profile",verts,faces)
+            for poly in obj.data.polygons:poly.use_smooth=len(poly.vertices)==4
+            return obj
+        choices=uc.compatible_options(lane_width)
         for j in range(count):
-            label=trench.choice([12,13,14,15])
-            max_r=min(.105,lane_width*.32)
-            r=trench.uniform(.021,min(.045,max_r)) if label==12 else trench.uniform(.04,max(.041,max_r))
+            label=trench.choice(sorted({p["class_id"] for p in choices}))
+            product=trench.choice([p for p in choices if p["class_id"]==label])
+            d=product["outer_mm"];r=d/2000
             x=-width/2+(j+.5)*lane_width
-            lift=trench.uniform(0,.085)
-            z=-depth+bedding+r+lift
-            tube(label,(x,-6,z),(x,10,z),r)
-            if label==13:
-                # Fine corrugation on a Schutzrohr in one batched mesh.
-                verts=[];faces=[]
-                rings=240;segments=16
-                for k in range(rings):
-                    y=-6+16*k/(rings-1)
-                    rr=r*(1.08 if k%2==0 else .99)
-                    for a in range(segments):
-                        angle=2*math.pi*a/segments
-                        verts.append((x+rr*math.cos(angle),y,z+rr*math.sin(angle)))
-                for k in range(rings-1):
-                    for a in range(segments):
-                        b=(a+1)%segments
-                        faces.append((k*segments+a,(k+1)*segments+a,(k+1)*segments+b,k*segments+b))
-                ob=mesh(13,"corrugated_conduit",verts,faces)
-                for face in ob.data.polygons:face.use_smooth=True
-            utilities.append({"class_id":label,"diameter_m":round(2*r,4),
-                              "center_z_m":round(z,4),"center_x_m":round(x,4)})
-            if trench.random()<.75:
-                y=trench.uniform(-2,3)
-                tube(16,(x,y-.13,z),(x,y+.13,z),r*1.25)
-                for end in (-1,1):
-                    a=y+end*.13
-                    tube(16,(x,a-.018,z),(x,a+.018,z),r*1.32)
-            if j==count-1 and trench.random()<.55:
-                y=trench.uniform(0,3)
-                tube(17,(x,y,z),(width*.48,y,z),r*.78)
+            fitting=None
+            if label in (14,15) and trench.random()<.65:
+                od,length=uc.EF[d]
+                if od*.001<=lane_width*.90:
+                    fitting={"kind":"Elektroschweissmuffe","outer_mm":od,
+                             "length_mm":length,"source":uc.EF_SOURCE}
+            elif label==12 and product["voltage_kv"]==1 and 95<=product["section_mm2"]<=185 and trench.random()<.60:
+                if uc.LV_JOINT["outer_mm"]*.001<=lane_width*.90:
+                    fitting={"kind":"Giessharz-Verbindungsmuffe",**uc.LV_JOINT}
+            envelope=max(d,fitting["outer_mm"] if fitting else d)
+            z=-depth+bedding+envelope/2000+trench.uniform(0,.035)
+            meta={**product,"diameter_m":round(d/1000,4),"center_z_m":round(z,4),
+                  "center_x_m":round(x,4),"max_outer_mm":envelope,"fittings":[]}
+            direction=1 if x>=0 else -1
+            side_room=width/2-abs(x)
+            pipe_start=-6.;pipe_end=10.
+            form=None
+            if label in (14,15) and not partial and (count==1 or j in (0,count-1)) and trench.random()<.62:
+                modes=["tee"] if side_room>uc.TEE[d][1]/1000+.02 else []
+                if side_room>uc.ELBOW[d][1]/1000+.025:modes.append("elbow")
+                if any(a==d for a,b in uc.REDUCER):modes.append("reducer")
+                if modes:form=trench.choice(modes)
+            if form=="reducer":
+                a,b=trench.choice([pair for pair in uc.REDUCER if pair[0]==d])
+                length,end1,end2=uc.REDUCER[(a,b)]
+                l=length/1000;small=b/2000;y=3.
+                tube(label,(x,pipe_start,z),(x,y-l/2,z),r)
+                profile_y(label,x,y,z,[(-l/2,r),(-l/2+end1/1000,r),
+                    (l/2-end2/1000,small),(l/2,small)])
+                tube(label,(x,y+l/2,z),(x,pipe_end,z),small)
+                meta["fittings"].append({"kind":"Reduktion","large_mm":a,"small_mm":b,
+                    "length_mm":length,"source":uc.REDUCER_SOURCE})
+            elif form=="elbow":
+                end,overall=uc.ELBOW[d];reach=overall/1000;radius=1.5*d/1000;y=2.
+                tube(label,(x,pipe_start,z),(x,y-reach,z),r)
+                tube(label,(x,y-reach,z),(x,y-radius,z),r)
+                verts=[];faces=[];steps=20;segments=24
+                for i in range(steps+1):
+                    theta=math.pi/2*i/steps
+                    cx=x+direction*radius*(1-math.cos(theta))
+                    cy=y-radius+radius*math.sin(theta)
+                    for k in range(segments):
+                        phi=2*math.pi*k/segments
+                        verts.append((cx+direction*r*math.cos(phi)*math.cos(theta),
+                                      cy-r*math.cos(phi)*math.sin(theta),z+r*math.sin(phi)))
+                for i in range(steps):
+                    for k in range(segments):
+                        n=(k+1)%segments
+                        faces.append((i*segments+k,(i+1)*segments+k,(i+1)*segments+n,i*segments+n))
+                obj=mesh(label,"PE_Bogen_90",verts,faces)
+                for poly in obj.data.polygons:poly.use_smooth=True
+                tube(label,(x+direction*radius,y,z),(x+direction*reach,y,z),r)
+                meta["fittings"].append({"kind":"Bogen_90","outer_mm":d,"center_to_end_mm":overall,
+                    "weld_end_mm":end,"bend_radius_mm":1.5*d,"source":uc.ELBOW_SOURCE})
+            else:
+                tube(label,(x,pipe_start,z),(x,pipe_end,z),r)
+                if form=="tee":
+                    length,reach=uc.TEE[d];y=3.
+                    # Equal tee: exact catalogue run and branch envelope.
+                    tube(label,(x,y-length/2000,z),(x,y+length/2000,z),r)
+                    tube(label,(x,y,z),(x+direction*reach/1000,y,z),r)
+                    meta["fittings"].append({"kind":"T_Stueck_90","outer_mm":d,"length_mm":length,
+                        "center_to_branch_end_mm":reach,"source":uc.TEE_SOURCE})
+                    if side_room>reach/1000+.025:
+                        tube(17,(x+direction*reach/1000,y,z),(x+direction*side_room,y,z),r)
+                        meta["house_connection_branch"]=True
+            if fitting:
+                y=trench.uniform(-2,0.5);l=fitting["length_mm"]/1000;rr=fitting["outer_mm"]/2000
+                if label==12:
+                    profile_y(16,x,y,z,[(-l/2,r),(-l*.40,rr),(-l*.20,rr),
+                        (l*.20,rr),(l*.40,rr),(l/2,r)])
+                else:
+                    profile_y(16,x,y,z,[(-l/2,rr),(-l*.44,rr),(l*.44,rr),(l/2,rr)])
+                meta["fittings"].append(fitting)
+            utilities.append(meta)
         if partial:
             # Backfill the far section with an opaque volume above all pipe tops.
             # The near section stays open; hidden utilities never label the image.
             fill_top=-depth+min(depth-.08,.57)
-            if any(u["center_z_m"]+u["diameter_m"]/2>=fill_top for u in utilities):
+            if any(u["center_z_m"]+u["max_outer_mm"]/2000>=fill_top for u in utilities):
                 raise RuntimeError("Backfill below utility crown")
             box(7,(0,7.5,(-depth+fill_top)/2),(width+.20,9,fill_top+depth))
             box(8,(0,8.5,fill_top+.055),(width+.20,7,.11))
@@ -929,6 +993,7 @@ def mask_rows(scene):
     return rows
 
 def generate(root,counts):
+    uc.self_test()
     camera_self_test()
     capture_schedule_self_test()
     root=Path(root);root.mkdir(parents=True,exist_ok=False)
@@ -955,7 +1020,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v16","vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v16_catalog","vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
