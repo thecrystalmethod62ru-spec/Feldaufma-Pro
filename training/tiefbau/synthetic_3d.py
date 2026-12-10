@@ -354,6 +354,8 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     junction=None
     crossings=[]
     junction_rng=random.Random(seed+625019)
+    soil_rng=random.Random(seed+773093)
+    earth_detail={"wall_style":"closed","wall_relief_max_m":0.,"wall_faces":0,"slump_meshes":0,"slump_volume_m3":0.}
     branch_sign=(1 if seed%2 else -1) if not closed and not partial and seed%3!=1 else 0
     branch_i0,branch_i1=110,116
     branch_end=3.65
@@ -364,6 +366,20 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     else:
         ys=[-12+i*.15 for i in range(161)]
         sides={}
+        earth_style=("compact_cohesive","mixed_soil","friable_gravel")[soil_rng.randrange(3)]
+        relief={"compact_cohesive":.045,"mixed_soil":.085,"friable_gravel":.12}[earth_style]
+        earth_detail["wall_style"]=earth_style
+        # Site-stable local washouts. Recess away from the nominal utility envelope.
+        pockets={sign:[(soil_rng.uniform(-10.5,10.5),soil_rng.uniform(.28,.90),soil_rng.uniform(.045,relief+.04)) for _ in range(6)]
+                 for sign in (-1,1)}
+        def recess(sign,y,t):
+            # Zero at the floor; upper wall can be scalloped, but preserve branch joins.
+            if sign==branch_sign and ys[branch_i0]-.3<=y<=ys[branch_i1]+.3:return 0.
+            wav=.5+.24*math.sin(y*12.7+t*16.1+sign)+.20*math.cos(y*7.9-t*21.4)
+            local=max((amp*math.exp(-((y-center)/span)**2) for center,span,amp in pockets[sign]),default=0.)
+            return max(0.,min(.19,(relief*wav+local)*math.sin(math.pi*t/2)**1.4))
+        def shift_edge(points,sign,t):
+            return [(x+sign*recess(sign,y,t),y,z) for x,y,z in points]
         for sign in (-1,1):
             ground=road_label if street_layout!="mixed_roadworks" else (surface if sign==-1 or rng.random()<.5 else rng.choice([4,5,6,8]))
             top=[(sign*(width/2+detail.uniform(-.018,.027)+.018*math.sin(y*1.7)),y,detail.uniform(-.009,.009)) for y in ys]
@@ -372,6 +388,9 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             middle=[((a[0]+b[0])/2+sign*detail.uniform(-.055,.065),a[1],
                      (a[2]+b[2])/2+detail.uniform(-.045,.045)) for a,b in zip(top,bottom)]
             outside=[(sign*7,y,0.) for y in ys]
+            # Shift shared vertices once, so cut, wall and ground meet without cracks.
+            top=shift_edge(top,sign,1.)
+            middle=shift_edge(middle,sign,.5)
             lip=[(x+sign*rng.uniform(.035,.075),y,z) for x,y,z in top]
             has_branch=sign==branch_sign
             def interrupted_strip(label,name,low,high):
@@ -387,11 +406,42 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             # Sample edge elevations from the wall so material boundaries remain joined.
             pavement_thickness=detail.uniform(.08,.15)
             base_thickness=detail.uniform(.13,.25)
-            asphalt_base=blend(middle,top,1-pavement_thickness/(depth/2))
-            gravel_base=blend(middle,top,max(.03,1-(pavement_thickness+base_thickness)/(depth/2)))
+            # Vary strata thickness along the cut, while retaining monotonic boundaries.
+            def varied_boundary(thickness,amplitude,phase):
+                points=[]
+                for lo,hi in zip(middle,top):
+                    y=lo[1]
+                    fluct=amplitude*(.65*math.sin(y*2.7+phase)+.35*math.cos(y*6.2))
+                    t=max(.03,min(.96,1-(thickness+fluct)/(hi[2]-lo[2])))
+                    points.append(tuple((1-t)*a+t*b for a,b in zip(lo,hi)))
+                return points
+            asphalt_base=varied_boundary(pavement_thickness,.018,sign)
+            gravel_base=varied_boundary(pavement_thickness+base_thickness,.045,sign+1.3)
+            # Triangulated relief within each band. Shared top/bottom edges unchanged.
+            # Displace only outwards, never into the installed pipe/cable envelope.
             def band(name,low,high,material):
-                for obj in interrupted_strip(10,name,low,high):
+                segments=[(0,len(ys)-1)] if not has_branch else [(0,branch_i0),(branch_i1,len(ys)-1)]
+                for first,last in segments:
+                    vs=[];fs=[];levels=4
+                    for j in range(first,last+1):
+                        a,b=low[j],high[j]
+                        for k in range(levels+1):
+                            t=k/levels
+                            x,y,z=((1-t)*u+t*v for u,v in zip(a,b))
+                            edgefade=min(1.,(j-first)/2,(last-j)/2)
+                            extra=relief*.46*math.sin(math.pi*t)*edgefade*(.52+.24*math.sin(y*19+z*28)+.23*math.cos(y*11-z*19))
+                            earth_detail["wall_relief_max_m"]=max(earth_detail["wall_relief_max_m"],extra)
+                            vs.append((x+sign*extra,y,z))
+                    stride=levels+1
+                    for j in range(last-first):
+                        for k in range(levels):
+                            a=j*stride+k;b=a+stride
+                            faces=[(a,b,b+1),(a,b+1,a+1)] if (j+k)%2 else [(a,b,a+1),(b,b+1,a+1)]
+                            if sign<0:faces=[tuple(reversed(f)) for f in faces]
+                            fs.extend(faces)
+                    obj=mesh(10,name+"_rough",vs,fs)
                     obj.data.materials.clear();obj.data.materials.append(mats[material])
+                    earth_detail["wall_faces"]+=len(fs)
             band("pavement_cut",asphalt_base,top,ground)
             band("granular_subbase",gravel_base,asphalt_base,6)
             band("upper_soil",middle,gravel_base,8)
@@ -424,10 +474,13 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             for j in range(280):
                 idx=detail.randrange(2,len(ys)-2)
                 if has_branch and branch_i0<=idx<=branch_i1:continue
-                lo,hi=bottom[idx],top[idx]
                 t=detail.uniform(.12,.77)
-                x=lo[0]*(1-t)+hi[0]*t-sign*.012
-                z=lo[2]*(1-t)+hi[2]*t
+                # Select the actual band containing the stone's height.
+                edges=(bottom[idx],middle[idx],gravel_base[idx],asphalt_base[idx],top[idx])
+                z=-depth+t*(top[idx][2]+depth)
+                lo,hi=next(((a,b) for a,b in zip(edges,edges[1:]) if a[2]<=z<=b[2]),(edges[0],edges[1]))
+                f=(z-lo[2])/max(1e-6,hi[2]-lo[2])
+                x=lo[0]*(1-f)+hi[0]*f-sign*.012
                 r=detail.uniform(.008,.028)
                 stones.append((x,ys[idx],z,r*.7,r*1.4,r))
             aggregate(10,"embedded_wall_aggregate",stones)
@@ -440,6 +493,31 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             aggregate(11,"cut_edge_fragments",chips)
             sides[sign]=bottom
         strip(9,"trench_floor",sides[-1],sides[1])
+        # Small wall-side slumps limited to the naturally exposed floor before
+        # installed utilities begin at y=-6. No fabricated pipe intersections.
+        for sign in (-1,1):
+            for _ in range(3):
+                y=soil_rng.uniform(-10.9,-7.2)
+                ix=min(len(ys)-1,max(0,round((y+12)/.15)))
+                wall=sides[sign][ix][0]
+                reach=min(width*.20,soil_rng.uniform(.07,.16));span=soil_rng.uniform(.18,.50)
+                height=soil_rng.uniform(.055,.16)
+                vs=[];fs=[];n=12
+                for j in range(n+1):
+                    t=j/n;yy=y-span+2*span*t
+                    fade=math.sin(math.pi*t)**.75
+                    for q in range(4):
+                        u=q/3
+                        x=wall-sign*reach*fade*u
+                        z=-depth+height*fade*(1-u)**1.4
+                        vs.append((x,yy,z))
+                for j in range(n):
+                    for q in range(3):
+                        a=j*4+q
+                        fs.extend([(a,a+4,a+5),(a,a+5,a+1)])
+                mesh(9,"small_wall_slump",vs,fs)
+                earth_detail["slump_meshes"]+=1
+                earth_detail["slump_volume_m3"]+=height*reach*span/2
         # Loose earth and angular aggregate at physically plausible scales.
         floorstones=[]
         for j in range(330):
@@ -1547,6 +1625,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     scene["route_geometry"]=json.dumps({"kind":route_kind,"curvature_per_m":curvature,
         "curve_start_y_m":curve_start,"coordinate_system":"local centreline arc length",
         "centreline_m":[list(route_point(0,y,0,False)) for y in range(-12,13)]})
+    scene["earth_detail"]=json.dumps(earth_detail)
     scene["machine_detail"]=json.dumps(machine_detail)
     scene["surface_detail"]=json.dumps(surface_detail)
     scene["vegetation_season"]=season
@@ -1618,7 +1697,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v22","machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v23","earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
