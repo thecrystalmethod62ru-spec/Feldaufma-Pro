@@ -235,4 +235,29 @@ public class LocalReferenceStressTest {
             }
         }finally{query.release();store.clear();}
     }
+    @Test public void spatialCoverageMemorySurvivesReopenAndRemainsIsolated() throws Exception {
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        java.io.File first=new java.io.File(context.getNoBackupFilesDir(),"coverage-test-"+UUID.randomUUID());
+        java.io.File second=new java.io.File(context.getNoBackupFilesDir(),"coverage-test-"+UUID.randomUUID());
+        double[] a={1000,0,0},b={5000,0,0};
+        ArLocalCoverage.Deficit weak=ArLocalCoverage.Deficit.PROVENANCE;
+        try{
+            assertFalse(ArCoverageMemory.observe(first,a,weak));
+            assertTrue(ArCoverageMemory.observe(new java.io.File(first.getAbsolutePath()),a,weak));
+            assertFalse(ArCoverageMemory.observe(first,b,weak));
+            assertFalse(ArCoverageMemory.observe(second,a,weak));
+            assertTrue(ArCoverageMemory.observe(second,a,weak));
+            assertFalse(ArCoverageMemory.observe(first,a,ArLocalCoverage.Deficit.NONE));
+            assertFalse(new java.io.File(first,ArCoverageMemory.key(a)).exists());
+            assertTrue(ArCoverageMemory.observe(first,b,weak));
+            assertTrue(ArCoverageMemory.observe(second,a,weak));
+            // A damaged record must not become a confirmed historical deficit.
+            java.io.File damaged=new java.io.File(first,ArCoverageMemory.key(b));
+            try(java.io.FileOutputStream out=new java.io.FileOutputStream(damaged)){out.write(1);}
+            assertFalse(ArCoverageMemory.observe(first,b,weak));
+            assertTrue(ArCoverageMemory.observe(first,b,weak));
+            ArCoverageMemory.clear(first);
+            assertFalse(first.exists());assertTrue(ArCoverageMemory.observe(second,a,weak));
+        }finally{ArCoverageMemory.clear(first);ArCoverageMemory.clear(second);}
+    }
 }
