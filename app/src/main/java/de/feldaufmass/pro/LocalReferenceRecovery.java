@@ -766,14 +766,24 @@ final class LocalReferenceRecovery implements AutoCloseable {
             int stable=0,stableCells=0;
             boolean global=globalAttempt;
             if(!global){
+                long localStart=android.os.SystemClock.elapsedRealtime();
                 pose=solve(nearbyRecoveryMap,sample);
+                if(comparisonPerformance!=null&&!cancelled.getAsBoolean()&&store.revision()==revision)
+                    comparisonPerformance.recoveryAttempt(LocalReferencePerformance.RecoveryPath.LOCAL,
+                        android.os.SystemClock.elapsedRealtime()-localStart,pose!=null);
                 if(pose==null){
                     ArRecoveryStrategy.Cause cause=ArRecoveryStrategy.classify(guideFeatures,LocalReferenceExperiment.diagnostic());
                     boolean expand=!photoContinuityEnabled||ArRecoveryStrategy.expandLocal(cause);
                     if(photoContinuityEnabled&&comparisonPerformance!=null)
                         comparisonPerformance.recoveryStrategy(cause,expand?"Lokalen Suchradius erweitern":"Globale Suche");
-                    if(expand&&selectNearbyRecoveryMap(nearbyRadiusIndex+1,cancelled))
-                        pose=solve(nearbyRecoveryMap,sample);
+                    if(expand){
+                        long expandStart=android.os.SystemClock.elapsedRealtime();
+                        if(selectNearbyRecoveryMap(nearbyRadiusIndex+1,cancelled))
+                            pose=solve(nearbyRecoveryMap,sample);
+                        if(comparisonPerformance!=null&&!cancelled.getAsBoolean()&&store.revision()==revision)
+                            comparisonPerformance.recoveryAttempt(LocalReferencePerformance.RecoveryPath.EXPANDED,
+                                android.os.SystemClock.elapsedRealtime()-expandStart,pose!=null);
+                    }
                 }
                 updateGuideEvidence();
                 if(pose!=null){
@@ -804,6 +814,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     stable=stableInliers(candidates.map,pose);
                     if(photoContinuityEnabled)stableCells=stableInlierCells(candidates.map,pose);
                     long globalNs=System.nanoTime()-globalStart;
+                    if(comparisonPerformance!=null&&!cancelled.getAsBoolean()&&store.revision()==revision)
+                        comparisonPerformance.recoveryAttempt(LocalReferencePerformance.RecoveryPath.GLOBAL,globalNs/1_000_000L,pose!=null);
                     updateGuideEvidence();
                     if(pose==null){
                         globalFailure=ArRecoveryStrategy.classify(guideFeatures,LocalReferenceExperiment.diagnostic());
@@ -880,6 +892,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
         float[] position=camera.getTranslation(),cameraRotation=camera.getRotationQuaternion();
         if(photoContinuityEnabled&&!photoRetry.allow(start,revision,signature,position,cameraRotation))return null;
         lastPhotoShadowMs=start;
+        boolean candidateFound=false;
         try{
             LocalReferencePhotoIndex.Search search=store.findPhoto(image,revision,cancelled);
             if(photoContinuityEnabled&&!cancelled.getAsBoolean()&&store.revision()==revision)
@@ -908,10 +921,16 @@ final class LocalReferenceRecovery implements AutoCloseable {
                         inverse[i*3+1]*=-1;inverse[i*3+2]*=-1;
                     }
                     trace.photoAdvisory(region.map,sample,camera,shadow,timestamp);
+                    candidateFound=true;
                     return new Estimate(p,inverse,shadow.inliers,shadow.matches,shadow.rmsPixels,Double.NaN,stable,true);
                 }finally{rv.release();rotation.release();}
             }
         }catch(Exception e){android.util.Log.w("OpenCVPhoto","Photo search comparison skipped",e);}
+        finally{
+            if(comparisonPerformance!=null&&!cancelled.getAsBoolean()&&store.revision()==revision)
+                comparisonPerformance.recoveryAttempt(LocalReferencePerformance.RecoveryPath.PHOTO,
+                    android.os.SystemClock.elapsedRealtime()-start,candidateFound);
+        }
         return null;
     }
 
