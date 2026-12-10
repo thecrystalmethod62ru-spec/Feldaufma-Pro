@@ -48,4 +48,20 @@ public class LocalReferencePerformanceTest {
         assertTrue(report.contains("Referenz-Checkpoint: 1 Versuche, 0 ohne Erfolg · Ø 1234 ms"));
         assertTrue(report.contains("Qualitätsprüfung: 1 Versuche, 0 ohne Erfolg · Ø 45 ms"));
     }
+    @Test public void searchPathCandidatesAreNotConfirmedRestorations(){
+        LocalReferencePerformance p=new LocalReferencePerformance();
+        p.recoveryStrategy(ArRecoveryStrategy.Cause.TOO_FEW_MATCHES,"Lokalen Suchradius erweitern");
+        assertTrue(p.report().contains("Erweitert lokal: –"));
+        p.recoveryAttempt(LocalReferencePerformance.RecoveryPath.LOCAL,15,false);
+        p.recoveryAttempt(LocalReferencePerformance.RecoveryPath.EXPANDED,35,true);
+        p.recoveryAttempt(LocalReferencePerformance.RecoveryPath.GLOBAL,100,false);
+        p.recoveryAttempt(LocalReferencePerformance.RecoveryPath.PHOTO,50,true);
+        String report=p.report();
+        assertTrue(report.contains("Lokal: 1 Versuche, 1 ohne Erfolg"));
+        assertTrue(report.contains("Erweitert lokal: 1 Versuche, 0 ohne Erfolg"));
+        assertTrue(report.contains("Global: 1 Versuche, 1 ohne Erfolg"));
+        assertTrue(report.contains("Foto-Zwischenprüfung: 1 Versuche, 0 ohne Erfolg"));
+        assertTrue(report.contains("Bestätigte Wiederherstellung (Gesamtdauer): –"));
+        assertEquals(0,p.spatial.total(ArSpatialDiagnostics.Event.RESTORED));
+    }
 }
