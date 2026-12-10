@@ -1986,6 +1986,8 @@ public final class ArMeasureActivity extends Activity {
                 visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;return;
             }
             visualPerformance.spatial.observeScene(now,result.imageHint,!photoAdvisory&&candidate!=null,result.clustered);
+            if(e!=null&&candidate!=null)
+                visualPerformance.spatial.observeLandmarkProvenance(e.inliers,e.stableInliers,photoAdvisory);
             boolean applied=verified!=null&&controller.applyLocalReferenceWorkspace(savedForRegistration,verified);
             if(applied){
                 long elapsed=Math.max(0,now-visualSearchStarted);

@@ -222,4 +222,19 @@ public class ArSpatialDiagnosticsTest {
         d.startRecoveryAdvice();
         assertTrue(d.allowSceneAcceleration(10200));
     }
+    @Test public void recurringWeakProvenanceRequestsGlobalCheckWithoutDiscardingCompetitors(){
+        ArSpatialDiagnostics d=new ArSpatialDiagnostics();
+        for(int i=0;i<3;i++)d.observeLandmarkProvenance(24,7,true);
+        d.observeLandmarkProvenance(11,2,false);
+        d.observeLandmarkProvenance(20,21,false);
+        assertEquals(0L,d.total(ArSpatialDiagnostics.Event.WEAK_LANDMARK_PROVENANCE));
+        for(int i=0;i<3;i++)d.observeLandmarkProvenance(24,12,false);
+        assertEquals(4,d.recoveryGlobalInterval(4,true));
+        for(int i=0;i<3;i++)d.observeLandmarkProvenance(24,7,false);
+        assertEquals(3L,d.total(ArSpatialDiagnostics.Event.WEAK_LANDMARK_PROVENANCE));
+        assertEquals(2,d.recoveryGlobalInterval(4,true));
+        assertEquals(4,d.recoveryGlobalInterval(4,false));
+        d.startRecoveryAdvice();
+        assertEquals(4,d.recoveryGlobalInterval(4,true));
+    }
 }

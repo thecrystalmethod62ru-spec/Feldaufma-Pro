@@ -57,6 +57,7 @@ final class AiSpatialSummary {
         focus(b,ArSpatialDiagnostics.Event.SOLVER_INVALID_INPUT,"Ungültige Solver-Eingaben prüfen");
         focus(b,ArSpatialDiagnostics.Event.APPLICATION_REJECTED,"Registrierungsgate prüfen");
         focus(b,ArSpatialDiagnostics.Event.COVERAGE_DEFICIT_RECURRING,"Lokale Referenzabdeckung prüfen");
+        focus(b,ArSpatialDiagnostics.Event.WEAK_LANDMARK_PROVENANCE,"Wenige wiederholt geometrisch bestätigte Treffer; feste Referenzen prüfen (keine Bewegungserkennung)");
         if(before==b.length())b.append(" –");
         b.append("\nWiederkehrende Entscheidungsmuster (gezählte Vorgänge, keine bewiesene physische Ursache):");
         before=b.length();

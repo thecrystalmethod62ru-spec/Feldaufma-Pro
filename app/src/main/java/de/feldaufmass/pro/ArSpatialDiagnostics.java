@@ -15,7 +15,8 @@ final class ArSpatialDiagnostics {
         SOLVER_FEW_FEATURES, SOLVER_FEW_MATCHES, SOLVER_CLUSTERED, SOLVER_GEOMETRY_REJECTED, SOLVER_INVALID_INPUT,
         PATTERN_VISUAL_LIMIT, PATTERN_GEOMETRY_CONFLICT, PATTERN_TIMING_LIMIT, PATTERN_TECHNICAL_LIMIT,
         EXTRA_GLOBAL_MISS, EXTRA_GLOBAL_CANDIDATE, EXTRA_GLOBAL_APPLIED, EXTRA_GLOBAL_COOLDOWN,
-        SCENE_DARK, SCENE_GLARE, SCENE_LOW_CONTRAST, SCENE_BLUR_OR_SMOOTH, SCENE_POOR_DISTRIBUTION
+        SCENE_DARK, SCENE_GLARE, SCENE_LOW_CONTRAST, SCENE_BLUR_OR_SMOOTH, SCENE_POOR_DISTRIBUTION,
+        WEAK_LANDMARK_PROVENANCE
     }
     private static final int WINDOW=128;
     private final ArrayDeque<Event> recent=new ArrayDeque<>(WINDOW);
@@ -57,6 +58,12 @@ final class ArSpatialDiagnostics {
         }
         if(event!=null){record(event);scenePressure=Math.min(6,scenePressure+1);}
         else scenePressure=Math.max(0,scenePressure-1);
+    }
+    // A weakly supported inlier set is not proof of moving objects.
+    // Keep all global descriptor competitors; only advise search scheduling.
+    synchronized void observeLandmarkProvenance(int inliers,int stableInliers,boolean photoAdvisory){
+        if(photoAdvisory||inliers<12||stableInliers<0||stableInliers>inliers)return;
+        if(stableInliers<8||2L*stableInliers<inliers)record(Event.WEAK_LANDMARK_PROVENANCE);
     }
     synchronized boolean allowSceneAcceleration(long now){
         return sceneObservedAt<0||now<sceneObservedAt||now-sceneObservedAt>10000||scenePressure<3;
@@ -131,7 +138,8 @@ final class ArSpatialDiagnostics {
         if(countAdvice(Event.PATTERN_TECHNICAL_LIMIT)>=3||countAdvice(Event.PATTERN_TIMING_LIMIT)>=3)return safe;
         int conflicts=adviceCounts.getOrDefault(Event.RESET_GEOMETRY,0)
                 +adviceCounts.getOrDefault(Event.RESET_ROTATION,0);
-        if((conflicts>=3||countAdvice(Event.PATTERN_GEOMETRY_CONFLICT)>=3)&&adviceCounts.getOrDefault(Event.STALE_FRAME,0)<3
+        if((conflicts>=3||countAdvice(Event.PATTERN_GEOMETRY_CONFLICT)>=3
+                ||countAdvice(Event.WEAK_LANDMARK_PROVENANCE)>=3)&&adviceCounts.getOrDefault(Event.STALE_FRAME,0)<3
                 &&adviceCounts.getOrDefault(Event.WORKER_ERROR,0)<3
                 &&adviceCounts.getOrDefault(Event.RESET_EXPIRED,0)<3)
             return Math.min(safe,2);
