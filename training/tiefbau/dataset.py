@@ -20,6 +20,29 @@ def digest(path):
     with path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
+def validate_real_world(row,image,mask):
+    """Require explicit independent review records tied to actual file bytes.
+    A record is an attestation, not automatic proof of legal rights or accuracy.
+    """
+    review=row.get("real_world_review")
+    if not isinstance(review,dict):raise ValueError("Missing real-world review record")
+    if review.get("rights_status")!="reviewed_approved" or review.get("privacy_status")!="reviewed_approved" or review.get("label_status")!="independently_reviewed":
+        raise ValueError("Real photo review incomplete")
+    for key in ("rights_reviewer","label_reviewer","reviewed_at","license","source_page","author","rights_evidence"):
+        if not isinstance(review.get(key),str) or not review[key].strip():
+            raise ValueError("Missing real photo review provenance: "+key)
+    if review["license"] not in ("CC0-1.0","CC-BY-2.0","CC-BY-2.5","CC-BY-3.0","CC-BY-4.0"):
+        raise ValueError("Real photo license not allowed")
+    if review.get("image_sha256")!=digest(image) or review.get("mask_sha256")!=digest(mask):
+        raise ValueError("Reviewed real photo or label bytes changed")
+    if review.get("label_method") not in ("manual_independent","model_assisted_human_corrected"):
+        raise ValueError("Unverified real photo labels")
+    if review["label_method"]=="model_assisted_human_corrected":
+        if row["split"]!="train" or row.get("reviewed_model_sha256") is None:
+            raise ValueError("Assisted real photo labels require training-only model provenance")
+    elif row.get("reviewed_model_sha256") is not None:
+        raise ValueError("Manual independent labels must not use model proposals")
+
 def validate(manifest):
     manifest = Path(manifest).resolve()
     root = manifest.parent
@@ -41,6 +64,10 @@ def validate(manifest):
             if split != "train" or not isinstance(assisted, str) or len(assisted)!=64 or any(c not in "0123456789abcdef" for c in assisted):
                 raise ValueError("Model-assisted labels permitted only in training with valid model provenance")
         image, mask = local_path(root, row["image"]), local_path(root, row["mask"])
+        if row.get("source_type")=="real_world_reviewed" or "real_world_review" in row:
+            validate_real_world(row,image,mask)
+        elif str(row.get("source_type","")).startswith("real_world") or row.get("training_eligible") is False:
+            raise ValueError("Quarantined real photos and unreviewed proposals are not datasets")
         if image.suffix.lower() not in (".jpg", ".jpeg", ".png") or mask.suffix.lower() != ".png":
             raise ValueError("Use JPEG/PNG images and grayscale PNG masks")
         if image == mask or image in masks or mask in masks or mask in images:
