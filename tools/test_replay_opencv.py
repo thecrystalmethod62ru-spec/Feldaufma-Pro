@@ -3,7 +3,7 @@ import base64
 import unittest
 import cv2
 import numpy as np
-from replay_opencv import replay, compare, reprojection_scale
+from replay_opencv import replay, compare, reprojection_scale, replay_gate, recorded_transform
 
 def case(inliers=35, total=35, clustered=False):
     rng = np.random.default_rng(42)
@@ -69,6 +69,34 @@ class ReplayTests(unittest.TestCase):
         d["detector_shadow"]["timestamp_ns"] = 124
         with self.assertRaises(ValueError):
             compare([d])
+
+    def test_recorded_gate_geometry_and_confirmation(self):
+        def frame(i, shift=0.):
+            return dict(frame=i, frame_timestamp_ns=i*200_000_000,
+                        registration_generation=1, map_revision=1,
+                        route=[[0.,0.,0.],[2.,0.,0.]], gate_verified=False,
+                        accepted=True, inliers=20, matches=30,
+                        rvec=[0.,0.,0.], tvec=[0.,0.,0.],
+                        camera_translation=[shift,0.,0.],
+                        camera_quaternion=[0.,0.,0.,1.])
+        good = replay_gate([frame(1),frame(2,.01),frame(3,.02)])
+        self.assertEqual(1,good["verified"])
+        bad = replay_gate([frame(1),frame(2,.06),frame(3,.01)])
+        self.assertEqual(0,bad["verified"])
+        self.assertEqual("geometry",bad["details"][1]["decision"])
+        missing = frame(2)
+        del missing["route"]
+        self.assertEqual(0,replay_gate([frame(1),missing,frame(3)])["verified"])
+        changed = frame(3)
+        changed["map_revision"] = 2
+        self.assertEqual(0,replay_gate([frame(1),frame(2),changed])["verified"])
+
+    def test_recorded_transform_inverts_opencv_camera_convention(self):
+        d = dict(rvec=[0.,0.,0.],tvec=[1.,2.,3.],
+                 camera_quaternion=[0.,0.,0.,1.],camera_translation=[4.,5.,6.])
+        t,r = recorded_transform(d)
+        np.testing.assert_allclose(r,np.diag([1.,-1.,-1.]))
+        np.testing.assert_allclose(t,[5.,3.,3.])
 
     def test_exact_pose(self):
         result = replay(case())
