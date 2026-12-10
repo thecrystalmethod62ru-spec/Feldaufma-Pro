@@ -38,6 +38,20 @@ public class ArVisualCorrectionGateTest {
         g.add(1000,0,0);
         assertFalse(ArVisualCorrectionGate.boundedTransition(displayed,yaw(0,.01),g));
     }
+    @Test public void sequentialBackgroundCorrectionsCannotRenewTheirOwnDriftBudget(){
+        ArWorkspacePoseGate gate=new ArWorkspacePoseGate();
+        ArWorkspacePoseGate.Geometry g=geometry();
+        gate.seed(p(0));
+        assertTrue(gate.acceptBackground(p(.02f),p(.02f),g));
+        assertTrue(gate.acceptBackground(p(.04f),p(.02f),g));
+        assertFalse(gate.acceptBackground(p(.06f),p(.02f),g));
+        assertTrue(gate.recheckRequired());
+        assertEquals(.04,gate.observe(1,p(.06f),g).tx(),1e-6);
+        gate.seed(p(.06f));
+        assertFalse(gate.pending());
+        assertTrue(gate.acceptBackground(p(.07f),p(.01f),g));
+    }
+
     @Test public void lowerConsensusNeedsFourFramesAndRejectsDuplicate(){
         ArVisualCorrectionGate gate=new ArVisualCorrectionGate();
         Object anchor=new Object();ArWorkspacePoseGate.Geometry g=geometry();

@@ -25,8 +25,21 @@ final class ArWorkspacePoseGate {
     private double acceptedGeometryMetres,observedGeometryMetres;
     private boolean geometryKnown;
     private boolean pending, recheckRequired;
+    private Pose netVisualCorrection;
+    private boolean fullRegistrationRequired;
+    boolean acceptBackground(Pose target,Pose relative,Geometry geometry){
+        if(fullRegistrationRequired||!ArVisualCorrectionGate.boundedTransition(accepted,target,geometry))return false;
+        Pose net=netVisualCorrection==null?relative:netVisualCorrection.compose(relative);
+        if(!ArVisualCorrectionGate.bounded(net,geometry)){
+            fullRegistrationRequired=true;pending=true;recheckRequired=true;interrupt();
+            return false;
+        }
+        seed(target);
+        netVisualCorrection=net;
+        return true;
+    }
     void seed(Pose pose){clear();accepted=pose;confirmedBaseline=pose;}
-    void clear(){accepted=null;confirmedBaseline=null;candidate=null;timestamp=-1;started=-1;frames=0;pending=false;recheckRequired=false;acceptedGeometryMetres=observedGeometryMetres=0;geometryKnown=false;}
+    void clear(){netVisualCorrection=null;fullRegistrationRequired=false;accepted=null;confirmedBaseline=null;candidate=null;timestamp=-1;started=-1;frames=0;pending=false;recheckRequired=false;acceptedGeometryMetres=observedGeometryMetres=0;geometryKnown=false;}
     void interrupt(){candidate=null;frames=0;started=-1;}
     boolean pending(){return pending;}
     boolean recheckRequired(){return recheckRequired;}
@@ -90,7 +103,7 @@ final class ArWorkspacePoseGate {
     }
     Pose observe(long time,Pose raw){return observe(time,raw,null);}
     Pose observe(long time,Pose raw,Geometry geometry){
-        if(time<=0||time<=timestamp)return accepted;
+        if(fullRegistrationRequired||time<=0||time<=timestamp)return accepted;
         if(timestamp>=0&&time-timestamp>MAX_GAP_NS)interrupt();
         timestamp=time;
         if(accepted==null||!valid(raw)){interrupt();geometryKnown=false;observedGeometryMetres=Double.POSITIVE_INFINITY;if(accepted!=null)pending=true;return accepted;}

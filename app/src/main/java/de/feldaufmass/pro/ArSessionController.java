@@ -258,7 +258,7 @@ final class ArSessionController implements AutoCloseable {
         if(Double.isFinite(best))nearestAnchorDistance=Math.sqrt(best);
     }
     boolean workspaceTrackingPaused(){return anchorDisagreement||(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()!=TrackingState.TRACKING);}
-    boolean visualWorkspaceNeedsRecheck(){return visualWorkspace&&workspaceGate.recheckRequired();}
+    boolean visualWorkspaceNeedsRecheck(){return visualWorkspace&&(workspaceGate.recheckRequired()||anchorDisagreement);}
     boolean visualWorkspacePreviewNeeded(){
         return visualWorkspace&&lastWorkspaceCorrection!=null&&(workspaceGate.pending()||workspaceTrackingPaused());
     }
@@ -285,8 +285,6 @@ final class ArSessionController implements AutoCloseable {
         if(!ArVisualCorrectionGate.bounded(relative,workspaceGeometry))return false;
         Pose anchorNow=workspaceAnchor.getPose();
         Pose target=anchorNow.compose(initialAnchorPose.inverse()).compose(relative);
-        // The raw anchor may have jumped while the worker was running.
-        if(!ArVisualCorrectionGate.boundedTransition(lastWorkspaceCorrection,target,workspaceGeometry))return false;
         // Existing secondary anchors remain independent; do not rewrite their
         // project coordinates merely to make them agree with a new correction.
         for(CheckAnchor check:checkAnchors){
@@ -296,9 +294,9 @@ final class ArSessionController implements AutoCloseable {
         }
         // Change only the mapping of the existing anchor, not the measurement,
         // its undo history or the stored landmark map.
+        if(!workspaceGate.acceptBackground(target,relative,workspaceGeometry))return false;
         initialAnchorPose=target.inverse().compose(anchorNow);
         lastWorkspaceCorrection=target;
-        workspaceGate.seed(target);
         aimSamples.clear();renderStabilizer.reset();
         return true;
     }
