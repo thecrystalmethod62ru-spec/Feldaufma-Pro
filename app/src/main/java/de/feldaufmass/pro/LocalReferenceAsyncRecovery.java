@@ -59,7 +59,7 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
             }catch(Exception e){failed.accept(e);}
         });
     }
-    synchronized void recordAlignment(Result result,java.util.List<float[]> points,int count,int required,double shift,String diagnostic,boolean verified,boolean applied){
+    synchronized void recordAlignment(Result result,java.util.List<float[]> points,int count,int required,double shift,String diagnostic,boolean verified,boolean applied,String recoveryTrigger,String anchorDiagnostic){
         if(closed||!recordingAlignment)return;
         // The GL thread owns this freshly allocated geometry list; copy its
         // coordinates before handing them to the trace worker.
@@ -67,7 +67,7 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
         for(float[] p:points)snapshot.add(p.clone());
         executor.execute(()->{
             if(recovery!=null)recovery.trace().productionAlignment(result.timestamp,result.generation,result.mapRevision,
-                snapshot,count,required,shift,diagnostic,verified,applied);
+                snapshot,count,required,shift,diagnostic,verified,applied,recoveryTrigger,anchorDiagnostic);
         });
     }
     synchronized void invalidate(){epoch++;}
