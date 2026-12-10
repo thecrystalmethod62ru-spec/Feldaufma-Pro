@@ -382,6 +382,9 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 if abs(math.hypot(v.co.x-x,v.co.z-z)-expected)>1e-6:
                     raise RuntimeError("Conduit mesh diameter mismatch")
             return obj
+        def mark_fitting(obj,kind):
+            obj["fitting_kind"]=kind
+            return obj
         choices=uc.compatible_options(lane_width)
         for j in range(count):
             label=trench.choice(sorted({p["class_id"] for p in choices}))
@@ -440,8 +443,8 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         for phase,dx in enumerate((-pitch,0,pitch),1):
                             xx=x+dx;yy=-2+(phase-1)*(l+.25)
                             tube(12,(xx,-6,z),(xx,10,z),r)
-                            profile_y(16,xx,yy,z,[(-l/2,r),(-l*.38,r),(-l*.28,jr),
-                                (l*.28,jr),(l*.38,r),(l/2,r)])
+                            mark_fitting(profile_y(16,xx,yy,z,[(-l/2,r),(-l*.38,r),(-l*.28,jr),
+                                (l*.28,jr),(l*.38,r),(l/2,r)]),"MV_Schrumpfmuffe")
                             phases.append({"phase":phase,"center_x_m":xx,"center_z_m":z,"outer_mm":d})
                             fittings.append({**joint,"phase":phase,"center_y_m":yy,
                                 "center_x_m":xx,"center_z_m":z})
@@ -494,7 +497,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         tube(label,(x,-6,z),(x,y-l/2,z),r)
                         tube(label,(x,y+l/2,z),(x,10,z),r)
                         tube(label,(x,y-l/2,z),(x,y+l/2,z),r)
-                        ob=box(label,(x,y,z),(w,body,w))
+                        ob=mark_fitting(box(label,(x,y,z),(w,body,w)),"Schieber")
                         # H treated as nominal axis-to-top in this approximate shape.
                         top=z+height/1000
                         box(label,(x,y,(z+w/2+top-spindle/1000)/2),(w*.60,body*.72,top-spindle/1000-z-w/2))
@@ -507,7 +510,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         w=wide/1000;l=length/1000
                         z=-depth+bedding+r+.015
                         tube(label,(x,-6,z),(x,10,z),r)
-                        tube(label,(x,y-l/2,z),(x,y+l/2,z),r+.012)
+                        mark_fitting(tube(label,(x,y-l/2,z),(x,y+l/2,z),r+.012),"Anbohrbruecke")
                         for sign in (-1,1):
                             box(label,(x+sign*(r+.012+(w/2-r-.012)/2),y,z),
                                 (w/2-r-.012,l,.028))
@@ -527,7 +530,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         # are catalogue based. Ring/adapter interior not resolved.
                         for sign in (-1,1):
                             yy=y+sign*(t/2+.003)
-                            tube(label,(x,yy-t/2,z),(x,yy+t/2,z),w/2)
+                            mark_fitting(tube(label,(x,yy-t/2,z),(x,yy+t/2,z),w/2),"Flanschverbindung")
                         for k in range(n):
                             a=2*math.pi*(k+.5)/n
                             xx=x+pcd/2000*math.cos(a);zz=z+pcd/2000*math.sin(a)
@@ -576,8 +579,8 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 length,end1,end2=uc.REDUCER[(a,b)]
                 l=length/1000;small=b/2000;y=3.
                 tube(label,(x,pipe_start,z),(x,y-l/2,z),r)
-                profile_y(label,x,y,z,[(-l/2,r),(-l/2+end1/1000,r),
-                    (l/2-end2/1000,small),(l/2,small)])
+                mark_fitting(profile_y(label,x,y,z,[(-l/2,r),(-l/2+end1/1000,r),
+                    (l/2-end2/1000,small),(l/2,small)]),"Reduktion")
                 tube(label,(x,y+l/2,z),(x,pipe_end,z),small)
                 meta["fittings"].append({"kind":"Reduktion","large_mm":a,"small_mm":b,
                     "length_mm":length,"source":uc.REDUCER_SOURCE})
@@ -604,7 +607,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                     for k in range(segments):
                         n=(k+1)%segments
                         faces.append((i*segments+k,(i+1)*segments+k,(i+1)*segments+n,i*segments+n))
-                obj=mesh(label,"PE_Bogen_"+str(angle),verts,faces)
+                obj=mark_fitting(mesh(label,"PE_Bogen_"+str(angle),verts,faces),"Bogen_"+str(angle))
                 for poly in obj.data.polygons:poly.use_smooth=True
                 last=(x+direction*radius*(1-math.cos(theta_max)),
                       y-tangent+radius*math.sin(theta_max),z)
@@ -617,7 +620,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             elif form=="endcap":
                 length=uc.ENDCAP[d];l=length/1000;y=3.
                 tube(label,(x,pipe_start,z),(x,y-l/2,z),r)
-                profile_y(label,x,y,z,[(-l/2,r),(l/2-min(r*.5,l*.25),r),(l/2,r*.76)])
+                mark_fitting(profile_y(label,x,y,z,[(-l/2,r),(l/2-min(r*.5,l*.25),r),(l/2,r*.76)]),"Endkappe")
                 meta["fittings"].append({"kind":"Endkappe","outer_mm":d,"length_mm":length,
                     "source":uc.CAP_SOURCE,"shape_kind":"nominal_envelope_approximation"})
             else:
@@ -626,7 +629,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                     length,reach=uc.TEE[d];y=3.
                     # Equal tee: exact catalogue run and branch envelope.
                     tube(label,(x,y-length/2000,z),(x,y+length/2000,z),r)
-                    tube(label,(x,y,z),(x+direction*reach/1000,y,z),r)
+                    mark_fitting(tube(label,(x,y,z),(x+direction*reach/1000,y,z),r),"T_Stueck_90")
                     meta["fittings"].append({"kind":"T_Stueck_90","outer_mm":d,"length_mm":length,
                         "center_to_branch_end_mm":reach,"source":uc.TEE_SOURCE})
                     if side_room>reach/1000+.025:
@@ -637,13 +640,14 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 if label==12:
                     obj=profile_y(16,x,y,z,[(-l/2,r),(-l*.40,rr),(-l*.20,rr),
                         (l*.20,rr),(l*.40,rr),(l/2,r)])
+                    mark_fitting(obj,"Giessharz-Verbindungsmuffe")
                     # Cast-resin housing has different width and height. Preserve
                     # the cable entry diameter and scale only the body rings.
                     for vert in obj.data.vertices:
                         if abs(vert.co.y-y)<l*.49:
                             vert.co.z=z+(vert.co.z-z)*fitting["height_mm"]/fitting["outer_mm"]
                 else:
-                    profile_y(16,x,y,z,[(-l/2,rr),(-l*.44,rr),(l*.44,rr),(l/2,rr)])
+                    mark_fitting(profile_y(16,x,y,z,[(-l/2,rr),(-l*.44,rr),(l*.44,rr),(l/2,rr)]),"Elektroschweissmuffe")
                 meta["fittings"].append(fitting)
             utilities.append(meta)
         if partial:
