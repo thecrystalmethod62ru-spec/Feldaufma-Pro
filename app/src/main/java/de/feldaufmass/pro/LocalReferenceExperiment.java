@@ -26,12 +26,16 @@ final class LocalReferenceExperiment {
         final int inliers, matches;
         final double rmsPixels;
         final int[] inlierReferenceRows,inlierImageRows;
+        final ArSceneMotionEvidence.Result sceneEvidence;
         Result(double[] r,double[] t,int n,int matches,double rms){
             this(r,t,n,matches,rms,new int[0],new int[0]);
         }
         Result(double[] r,double[] t,int n,int matches,double rms,int[] reference,int[] image){
+            this(r,t,n,matches,rms,reference,image,new ArSceneMotionEvidence.Result(0,0));
+        }
+        Result(double[] r,double[] t,int n,int matches,double rms,int[] reference,int[] image,ArSceneMotionEvidence.Result sceneEvidence){
             rotationVector=r;translation=t;inliers=n;this.matches=matches;rmsPixels=rms;
-            inlierReferenceRows=reference;inlierImageRows=image;
+            inlierReferenceRows=reference;inlierImageRows=image;this.sceneEvidence=sceneEvidence;
         }
     }
 
@@ -221,7 +225,16 @@ final class LocalReferenceExperiment {
                 int k=(int)inliers.get(i,0)[0];reference[i]=referenceRows.get(k);image[i]=imageRows.get(k);
             }
             diagnostic.set(spatialShadow(xyz,uv,inliers,intrinsics,distortion,fx,fy,pixelScale));
-            return new Result(rv,tv,inliers.rows(),xyz.size(),rms,reference,image);
+            int n=xyz.size();
+            double[] px=new double[n],py=new double[n],ux=new double[n],uy=new double[n];
+            boolean[] accepted=new boolean[n];
+            for(int i=0;i<inliers.rows();i++)accepted[(int)inliers.get(i,0)[0]]=true;
+            for(int i=0;i<n;i++){
+                px[i]=predicted[i].x;py[i]=predicted[i].y;ux[i]=uv.get(i).x;uy[i]=uv.get(i).y;
+            }
+            ArSceneMotionEvidence.Result scene=ArSceneMotionEvidence.assess(px,py,ux,uy,accepted,
+                    intrinsics.get(0,2)[0],intrinsics.get(1,2)[0],fx,fy,pixelScale);
+            return new Result(rv,tv,inliers.rows(),xyz.size(),rms,reference,image,scene);
         } finally {
             for(MatOfDMatch pair:pairs) pair.release();
             for(MatOfDMatch pair:reversePairs) pair.release();
