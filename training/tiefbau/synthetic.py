@@ -28,13 +28,17 @@ def scene(seed,style):
     def rect(label,x,y,w,h):
         poly(label,[(x,y),(x+w,y),(x+w,y+h),(x,y+h)])
     horizon=int(r.integers(65,118))
-    center=int(r.integers(105,215))
-    left=int(r.integers(-70,40));right=int(r.integers(255,390))
-    topw=int(r.integers(20,54))
+    center=int(r.integers(65,255))
+    near_center=int(r.integers(65,255))
+    span=int(r.integers(120,390))
+    left=near_center-span//2;right=near_center+span//2
+    topw=int(r.integers(18,80))
     # Perspective-like ground, facade, curb, open excavation and visible sole.
     rect(1,0,0,n,horizon)
+    if r.random()<.45:
+        rect(0,0,0,n,int(r.integers(12,35)))  # unclassified sky/background
     for x in range(-10,n, int(r.integers(42,72))):
-        rect(2,x+10,18,14,34)
+        rect(2,x+10,18,int(r.integers(8,24)),int(r.integers(20,42)))
     if r.random()<.7:rect(22,int(r.integers(0,55)),15,35,horizon-12)
     rect(int(r.choice([4,5,6,8])),0,horizon,n,n-horizon)
     rect(3,0,horizon,n,int(r.integers(3,9)))
@@ -50,22 +54,30 @@ def scene(seed,style):
     poly(11,[(farL-2,y0),(farL+2,y0),(nearL+5,n),(nearL-5,n)])
     poly(11,[(farR-2,y0),(farR+2,y0),(nearR+5,n),(nearR-5,n)])
     if r.random()<.65:
-        poly(int(r.choice([6,7,8])),[(floorFarL,y0+12),(floorFarR,y0+12),
-            (floorR,n),(floorL,n)])
+        # Partial bedding leaves independently visible trench bottom.
+        t=r.uniform(.15,.65)
+        by=y0+10+(n-y0-10)*t
+        bl=floorFarL+(floorL-floorFarL)*t
+        br=floorFarR+(floorR-floorFarR)*t
+        poly(int(r.choice([6,7,8])),[(bl,by),(br,by),(floorR,n),(floorL,n)])
     # Several utilities of varying projected width and color, with occlusion.
-    count=int(r.integers(1,4))
+    count=int(r.integers(0,5))
     for j in range(count):
         label=int(r.choice([12,13,14,15]))
         fraction=(j+1)/(count+1)
         a=floorFarL+(floorFarR-floorFarL)*fraction
         b=floorL+(floorR-floorL)*fraction
-        width=int(r.integers(3,13))
+        width=int(r.integers(2,7) if label==12 else r.integers(5,19))
         poly(label,[(a-1,y0+10),(a+1,y0+10),(b+width,n),(b-width,n)])
         if r.random()<.45:
             y=int(r.integers(y0+25,n-20)); t=(y-y0-10)/(n-y0-10)
             x=a+(b-a)*t;w=max(3,width*t)
             rect(16,x-w-2,y,2*w+4,int(r.integers(5,12)))
-    if r.random()<.25:rect(17,center-5,y0+8,10,20)
+    # Closed or not-yet-excavated scenes must not contain visible buried utilities.
+    if r.random()<.18:
+        rect(int(r.choice([4,5,6,8])),0,horizon+9,n,n-horizon-9)
+    elif r.random()<.35:
+        rect(17,center-5,y0+8,10,20)
     if r.random()<.45:rect(18,int(r.integers(0,45)),horizon+25,20,10)
     if r.random()<.5:
         x=int(r.integers(20,270));y=int(r.integers(horizon-25,horizon+65))
@@ -79,6 +91,12 @@ def scene(seed,style):
     rgb=PALETTE[mask].copy()
     # Domain randomization: per-class color changes, grain, lighting and shadow.
     rgb+=r.normal(0,13,(NUM_CLASSES,3))[mask]
+    # Several utilities can share a material/color; color is not proof of type.
+    if r.random()<.55:
+        pipe_color=np.array(r.choice([[48,49,52],[115,116,112],[190,104,51],[51,100,165]]))
+        for label in (12,13,14,15):
+            if r.random()<.6:
+                rgb[mask==label]=pipe_color+r.normal(0,10,3)
     yy,xx=np.mgrid[:n,:n]
     noise=r.normal(0,1,(n,n))
     texture=np.where(np.isin(mask,[6,7,8,9,10,22]),15.,4.)
@@ -94,25 +112,39 @@ def scene(seed,style):
     if r.random()<.25:
         # Simulated camera blur. Label boundaries remain original geometry.
         rgb=tf.nn.avg_pool2d(rgb.astype(np.float32)[None],3,1,"SAME")[0].numpy()
-    return np.clip(rgb,0,255).astype(np.uint8),mask
+    # Simulate different viewing orientations with identical label transforms.
+    if r.random()<.5:
+        rgb=rgb[:,::-1];mask=mask[:,::-1]
+    if r.random()<.20:
+        k=int(r.integers(1,4))
+        rgb=np.rot90(rgb,k);mask=np.rot90(mask,k)
+    return np.ascontiguousarray(np.clip(rgb,0,255).astype(np.uint8)),np.ascontiguousarray(mask)
 
 def generate(root,counts):
     root=Path(root);root.mkdir(parents=True,exist_ok=False)
     (root/"images").mkdir();(root/"masks").mkdir()
     rows=[];hist=np.zeros(NUM_CLASSES,np.int64)
+    split_hist={}
     for split,count,base in zip(("train","val","test"),counts,(10000,50000,90000)):
+        split_hist[split]=np.zeros(NUM_CLASSES,np.int64)
         for i in range(count):
             seed=base+i
             rgb,mask=scene(seed,split)
-            hist+=np.bincount(mask.ravel(),minlength=NUM_CLASSES)
+            pixels=np.bincount(mask.ravel(),minlength=NUM_CLASSES)
+            if rgb.shape!=(SIZE,SIZE,3) or mask.shape!=(SIZE,SIZE) or len(pixels)!=NUM_CLASSES:
+                raise RuntimeError("Invalid generated scene")
+            hist+=pixels
+            split_hist[split]+=pixels
             img=f"images/{split}_{seed}.png";lab=f"masks/{split}_{seed}.png"
             tf.io.write_file(str(root/img),tf.io.encode_png(rgb))
             tf.io.write_file(str(root/lab),tf.io.encode_png(mask[...,None]))
             rows.append({"image":img,"mask":lab,"split":split,"site_group":f"procedural_{seed}",
                          "commercial_training_authorized":True,"rights_record":"original procedural assets; no external source",
-                         "source_type":"synthetic_2d_v1","seed":seed})
+                         "source_type":"synthetic_2d_v2","seed":seed})
     (root/"manifest.json").write_text(json.dumps({"schema_version":1,"samples":rows},indent=2))
-    print("SYNTHETIC_2D",len(rows),"images; class pixels",hist.tolist())
+    print("SYNTHETIC_2D_V2",len(rows),"images; class pixels",hist.tolist())
+    for split,counts in split_hist.items():
+        print(split,"class pixels",counts.tolist(),"missing classes",np.flatnonzero(counts==0).tolist())
 
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("output");p.add_argument("--train",type=int,default=80)
