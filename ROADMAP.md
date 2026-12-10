@@ -193,3 +193,5 @@ Android / Java, deutsche Oberfläche, Offline-first. Bestehendes schwarz-türkis
 - [x] Automatischer Entwickler-Installer für gepinntes ARM64-CPU-llama.cpp und Qwen-GGUF, SHA-256-Prüfung vor und nach ADB-Transfer; Geräteausführung offen. Kein Modell im APK.
 
 - [x] Strukturierter lokaler LLM-Benchmark mit 4 Smoke-/12 erweiterten Fällen, exakter JSON-Prüfung, Modell-SHA-256 und AR-Ressourcenbericht; keine Ausführung von Modellbefehlen. Zielgeräte-Ergebnisse offen.
+
+- [x] AR-Objektkontext für AI: vorhandene Leitungen anhand des Fadenkreuzes vorschlagen (nur aktuelle Tracking-Projektion), eindeutige ID nach expliziter Auswahl merken, überlappende Kandidaten nicht automatisch entscheiden, AI-Markierung ohne Wechsel des Messmodus. Kontext sitzungsbezogen; keine Sprachänderungen oder automatische Erkennung neuer physischer Rohre. Geräteprüfung offen.

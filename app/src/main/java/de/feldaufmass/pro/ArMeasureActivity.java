@@ -65,6 +65,8 @@ public final class ArMeasureActivity extends Activity {
     private String pendingPhotoId;
     private volatile boolean draftBlocked;
     private volatile String activeUtilityId;
+    private final ArAiObjectContext aiObjectContext=new ArAiObjectContext();
+    private volatile long aiProjectionTime;
     private volatile ArMeasure.UtilityLine confirmedAxisLine;
     private volatile float[] axisProjected=new float[0];
     private static final class PendingFitting {
@@ -539,7 +541,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 if(!draftBlocked&&showExistingUtilities)for(UtilityOverlay line:utilityOverlays){
                     if("Rohr".equals(line.kind)?!showPipeLayer:!showCableLayer)continue;
-                    boolean selected=line.id.equals(activeUtilityId);
+                    boolean selected=line.id.equals(activeUtilityId)||line.id.equals(aiObjectContext.selected());
                     paint.setColor("Rohr".equals(line.kind)?0xff65bdde:0xffeeb64e);
                     paint.setStrokeWidth((selected?3:1.5f)*getResources().getDisplayMetrics().density);
                     float[] v=line.points;boolean labelled=false;
@@ -554,7 +556,7 @@ public final class ArMeasureActivity extends Activity {
                         }
                         paint.setStrokeWidth((selected?3:1.5f)*getResources().getDisplayMetrics().density);
                         c.drawCircle(px,py,4*getResources().getDisplayMetrics().density,paint);
-                        if(!labelled){paint.setStyle(android.graphics.Paint.Style.FILL);c.drawText(line.label,px+8,py-12,paint);labelled=true;}
+                        if(!labelled){paint.setStyle(android.graphics.Paint.Style.FILL);c.drawText(line.label+(line.id.equals(aiObjectContext.selected())?" · AI":""),px+8,py-12,paint);labelled=true;}
                     }
                 }
                 if(!draftBlocked&&showExistingUtilities&&confirmedAxisLine!=null&&("Rohr".equals(confirmedAxisLine.kind)?showPipeLayer:showCableLayer)){
@@ -2323,15 +2325,60 @@ public final class ArMeasureActivity extends Activity {
                 Toast.makeText(this,"EIS ein beim nächsten AR-Start",Toast.LENGTH_SHORT).show();
             }).show();
     }
+    private void showArAiContext(){
+        if(!active||draftBlocked||pointDecisionPending||alignmentMode||surface==null)return;
+        long age=android.os.SystemClock.elapsedRealtime()-aiProjectionTime;
+        final java.util.List<String> aimed=new java.util.ArrayList<>();
+        if(aiProjectionTime>0&&age>=0&&age<=500&&showExistingUtilities&&markerOverlay!=null){
+            double w=markerOverlay.getWidth(),h=markerOverlay.getHeight();
+            for(UtilityOverlay line:utilityOverlays){
+                if("Rohr".equals(line.kind)?!showPipeLayer:!showCableLayer)continue;
+                if(ArAiObjectContext.distance(line.points,w/2,h/2,w,h)<=dpAr(28))aimed.add(line.id);
+            }
+        }
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();
+            if(!active||draftBlocked||pointDecisionPending||alignmentMode||m.isInterrupted()||!controller.spatialReady())return;
+            ArMeasure.UtilityLine remembered=aiObjectContext.resolve(m);
+            java.util.List<ArMeasure.UtilityLine> lines=m.utilities();
+            java.util.List<ArMeasure.UtilityLine> ordered=new java.util.ArrayList<>();
+            for(ArMeasure.UtilityLine line:lines)if(aimed.contains(line.id))ordered.add(line);
+            for(ArMeasure.UtilityLine line:lines)if(!aimed.contains(line.id))ordered.add(line);
+            String[] labels=new String[ordered.size()];
+            for(int i=0;i<labels.length;i++){
+                ArMeasure.UtilityLine line=ordered.get(i);
+                labels[i]=(aimed.contains(line.id)?"◎ ":"")+(line==remembered?"AI · ":"")+line.name+" · "+line.id.substring(0,Math.min(8,line.id.length()));
+            }
+            final int generation=registrationGeneration;
+            runOnUiThread(()->{
+                if(!active||isFinishing()||draftBlocked||generation!=registrationGeneration)return;
+                if(ordered.isEmpty()){Toast.makeText(this,"Zuerst eine Leitung erfassen.",Toast.LENGTH_SHORT).show();return;}
+                new android.app.AlertDialog.Builder(this).setTitle(aimed.size()>1?"AI · Mehrere Leitungen am Fadenkreuz":"AI · Leitung auswählen")
+                    .setItems(labels,(d,i)->{
+                        String id=ordered.get(i).id;
+                        surface.queueEvent(()->{
+                            ArMeasure current=controller.measurement();
+                            if(!active||draftBlocked||pointDecisionPending||alignmentMode||generation!=registrationGeneration||current.isInterrupted()||!controller.spatialReady())return;
+                            for(ArMeasure.UtilityLine line:current.utilities())if(id.equals(line.id)){
+                                aiObjectContext.select(id);
+                                runOnUiThread(()->{markerOverlay.invalidate();Toast.makeText(this,"AI-Kontext: "+line.name,Toast.LENGTH_SHORT).show();});
+                                return;
+                            }
+                        });
+                    }).setNeutralButton("Auswahl löschen",(d,w)->{aiObjectContext.clear();markerOverlay.invalidate();})
+                    .setNegativeButton("Abbrechen",null).show();
+            });
+        });
+    }
     private void showArMore(){
         if(!cloudEnabled()){
-            arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Manuell ausrichten","Kontrollmaß","Toleranz",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","OpenCV-Diagnose","Feldaufmaß AI · Diagnose","AR-Lerndaten exportieren","Replay-Test","Kamerastabilisierung (Beta)","Kameraauflösung (Beta)","Schließen"},()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->showOpenCvPerformance(),()->AiDiagnosticExport.show(this),()->exportTrainingDataset(),()->showReplayControls(),()->showCameraStabilization(),()->showCpuCameraResolution(),()->requestArExit());return;
+            arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Manuell ausrichten","Kontrollmaß","Toleranz",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","OpenCV-Diagnose","Feldaufmaß AI · Leitung wählen","Feldaufmaß AI · Diagnose","AR-Lerndaten exportieren","Replay-Test","Kamerastabilisierung (Beta)","Kameraauflösung (Beta)","Schließen"},()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->showOpenCvPerformance(),()->showArAiContext(),()->AiDiagnosticExport.show(this),()->exportTrainingDataset(),()->showReplayControls(),()->showCameraStabilization(),()->showCpuCameraResolution(),()->requestArExit());return;
         }
         arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Fortsetzen","Kontrollmaß","Toleranz","Cloud-Scan erneut starten","Cloud-Diagnose",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","Schließen"},
             ()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->surface.queueEvent(()->{if(!cloudSavePending&&!cloudProbePending){controller.cancelCloudHost();insufficientScanSince=0;nextCloudHostAttempt=0;nextScanQualityUpdate=0;liveScanQuality="";}}),()->cloudProbeMenu(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->requestArExit());
     }
     private void newArDraft(){
-        new android.app.AlertDialog.Builder(this).setTitle("Neues AR-Aufmaß?").setMessage("Der gespeicherte AR-Entwurf wird gelöscht. Die Projektzeichnung bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Neu",(d,w)->{if(draftStore.clear()){draftBlocked=false;lastSavedDraft="";reset=true;}else Toast.makeText(this,"Entwurf konnte nicht gelöscht werden.",Toast.LENGTH_LONG).show();}).show();
+        new android.app.AlertDialog.Builder(this).setTitle("Neues AR-Aufmaß?").setMessage("Der gespeicherte AR-Entwurf wird gelöscht. Die Projektzeichnung bleibt unverändert.").setNegativeButton("Abbrechen",null).setPositiveButton("Neu",(d,w)->{if(draftStore.clear()){aiObjectContext.clear();draftBlocked=false;lastSavedDraft="";reset=true;}else Toast.makeText(this,"Entwurf konnte nicht gelöscht werden.",Toast.LENGTH_LONG).show();}).show();
     }
     private void showReferenceOverview(){
         if(!active)return;
@@ -5044,6 +5091,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private android.content.SharedPreferences arVisibility;
     @Override protected void onPause() {
+        aiProjectionTime=0;
         if(arVisibility!=null)arVisibility.edit().putBoolean("depth",showDepth).putBoolean("utilities",showExistingUtilities).putBoolean("pipes",showPipeLayer).putBoolean("cables",showCableLayer).putBoolean("areas",showAreaLayer).apply();
         if(controlBle!=null){controlBle.close();controlBle=null;}
         if(active) {
@@ -5904,6 +5952,8 @@ public final class ArMeasureActivity extends Activity {
                 java.util.ArrayList<UtilityOverlay> lines=new java.util.ArrayList<>();
                 if(!draftBlocked&&!m.isInterrupted())for(ArMeasure.UtilityLine line:m.utilities())lines.add(new UtilityOverlay(line,project(frame,m,line.vertices),utilityScreenWidths(frame,m,line)));
                 utilityOverlays=java.util.Collections.unmodifiableList(lines);
+                aiProjectionTime=!draftBlocked&&!m.isInterrupted()&&controller.spatialReady()&&frame.getCamera().getTrackingState()==TrackingState.TRACKING?android.os.SystemClock.elapsedRealtime():0;
+                aiObjectContext.resolve(m);
                 axisProjected=new float[0];
                 ArMeasure.UtilityLine axisLine=confirmedAxisLine;
                 if(axisLine!=null){
