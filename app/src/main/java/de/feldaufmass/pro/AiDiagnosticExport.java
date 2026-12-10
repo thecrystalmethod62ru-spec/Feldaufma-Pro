@@ -35,7 +35,7 @@ final class AiDiagnosticExport {
         note.setHint("Problem beschreiben (optional)");
         note.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2000)});
         new AlertDialog.Builder(activity).setTitle("Problem melden / Diagnosepaket")
-            .setMessage("ZIP enthält App-Version, Android-Gerätetyp, technische Ereignisse und Ihre optionale Beschreibung. Keine Projektdateien, Fotos, GPS-Daten oder Sprachaufnahmen. Bitte keine vertraulichen Angaben eingeben. Teilen nur über Ihre Auswahl.")
+            .setMessage("ZIP enthält App-Version, Android-Gerätetyp, technische Ereignisse, aggregierte Lernwartungsstatistik und Ihre optionale Beschreibung. Keine Projektdateien, Fotos, GPS-Daten oder Sprachaufnahmen. Bitte keine vertraulichen Angaben eingeben. Teilen nur über Ihre Auswahl.")
             .setView(note).setNegativeButton("Abbrechen",null)
             .setPositiveButton("ZIP erstellen",(d,w)->share(activity,note.getText().toString())).show();
     }

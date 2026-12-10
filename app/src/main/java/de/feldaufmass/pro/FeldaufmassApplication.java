@@ -11,7 +11,9 @@ public final class FeldaufmassApplication extends Application {
     private static volatile FeldaufmassApplication instance;
     private static final String KEY="eventsV1";
     private SharedPreferences prefs;
-    private AiDiagnosticHistory history;
+    private volatile AiDiagnosticHistory history;
+    private int startedActivities;
+    private volatile boolean foreground;
     @Override public void onCreate(){
         super.onCreate();
         try{
@@ -21,10 +23,10 @@ public final class FeldaufmassApplication extends Application {
             record(AiDiagnosticHistory.Event.APP_START);
             registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks(){
                 @Override public void onActivityCreated(Activity a,Bundle b){}
-                @Override public void onActivityStarted(Activity a){}
+                @Override public void onActivityStarted(Activity a){startedActivities++;foreground=true;}
                 @Override public void onActivityResumed(Activity a){lifecycle(a,true);}
                 @Override public void onActivityPaused(Activity a){lifecycle(a,false);}
-                @Override public void onActivityStopped(Activity a){}
+                @Override public void onActivityStopped(Activity a){startedActivities=Math.max(0,startedActivities-1);foreground=startedActivities>0;}
                 @Override public void onActivitySaveInstanceState(Activity a,Bundle b){}
                 @Override public void onActivityDestroyed(Activity a){}
             });
@@ -38,7 +40,9 @@ public final class FeldaufmassApplication extends Application {
                 finally{previous.uncaughtException(thread,error);}
             });
         }catch(RuntimeException ignored){instance=null;}
+        AiLearningJob.schedule(this);
     }
+    static boolean isForeground(){FeldaufmassApplication a=instance;return a==null||a.foreground;}
     private static void lifecycle(Activity a,boolean resumed){
         if(a instanceof MainActivity)record(resumed?AiDiagnosticHistory.Event.MAIN_RESUME:AiDiagnosticHistory.Event.MAIN_PAUSE);
         else if(a instanceof ArMeasureActivity)record(resumed?AiDiagnosticHistory.Event.AR_RESUME:AiDiagnosticHistory.Event.AR_PAUSE);
@@ -53,7 +57,7 @@ public final class FeldaufmassApplication extends Application {
     }
     static String diagnosticReport(){
         FeldaufmassApplication a=instance;
-        return a==null?"Diagnose nicht verfügbar":a.history.report();
+        return a==null?"Diagnose nicht verfügbar":a.history.report()+"\n"+AiLearningJob.report(a);
     }
     static void clearDiagnostics(){
         FeldaufmassApplication a=instance;if(a==null)return;

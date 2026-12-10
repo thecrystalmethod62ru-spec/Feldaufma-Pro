@@ -174,3 +174,5 @@ Android / Java, deutsche Oberfläche, Offline-first. Bestehendes schwarz-türkis
 - [x] Leichtgewichtige Diagnostic-AI-Grundfunktion beim App-Prozessstart, Ereignisringpuffer und freiwilliger ZIP-Export mit optionaler Problembeschreibung (Implementierung; Geräteabnahme offen).
 - [ ] Bestehende automatische Builds/Regressionstests bleiben aktiv. Fachfunktionen der vereinbarten AI-Roadmap zuerst implementieren; erweiterte Feld-, UI- und Belastungsabnahme danach. Keine automatische Mikrofon-/Kameraaktivierung außerhalb der benötigten Funktionen.
 - [ ] Weitere Diagnosequellen (Speicherung, Mengen, Regelprofil, Zeichnung, KI, Performance, optional getrennt freigegebene Replay-Daten) anschließen; vollständige Fehlerdiagnose noch offen.
+
+- [x] Automatische lokale Lernwartung per Android JobScheduler bei Laden, Leerlauf und ausreichender Batterie/Speicher; höchstens 64 Projekte pro Durchlauf, Bericht in Diagnose, keine Änderung von Messwerten oder Produktionsprofilen. Geräteabnahme offen. Hintergrundaufgaben sind nicht zeitgenau garantiert; nach App-Start erneut geplant. Echtes Modelltraining und kontrollierte Profilfreigabe bleiben offen.
