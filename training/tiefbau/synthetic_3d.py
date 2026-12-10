@@ -1062,13 +1062,19 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     shader.inputs["Base Color"].default_value=(.035,.055,.075,1)
     shader.inputs["Roughness"].default_value=.19
     shader.inputs["Metallic"].default_value=.42
+    district=("detached_houses","historic_rowhouses","apartment_street","mixed_commercial")[seed%4]
+    architecture_detail={"district":district,"houses":0,"flat_roofs":0,"pitched_roofs":0,
+                         "balconies":0,"garage_doors":0,"street_lamps":0,"address_plaques":0}
     for house in range(3):
         y=-8+house*8
-        height=urban.choice([4.8,5.5,6.2])
+        height=urban.choice({"detached_houses":[4.2,4.8,5.5],"historic_rowhouses":[6.2,7.2,8.0],
+                             "apartment_street":[7.5,8.5,9.3],"mixed_commercial":[4.8,6.2,7.4]}[district])
+        architecture_detail["houses"]+=1
         material=urban.choice(facades)
         # Independent site-stable dimensions; no visit/weather RNG in geometry.
         front=-6.42-architecture.uniform(0,.35)
-        span=architecture.uniform(6.7,7.65)
+        if district=="detached_houses":front-=architecture.uniform(.10,.9)
+        span=architecture.uniform(5.5,6.6) if district=="detached_houses" else architecture.uniform(7.5,7.85)
         depth_house=architecture.uniform(4.5,6.7)
         back=front-depth_house
         center=(front+back)/2
@@ -1078,7 +1084,18 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         finish(box(1,(front+.045,y,.36),(.12,span,.72)),plinth)
         verts=[(back-.18,y-span/2-.16,height),(front+.20,y-span/2-.16,height),(center,y-span/2-.16,ridge),
                (back-.18,y+span/2+.16,height),(front+.20,y+span/2+.16,height),(center,y+span/2+.16,ridge)]
-        finish(mesh(1,"pitched_roof",verts,[(0,2,1),(3,4,5),(0,3,5,2),(2,5,4,1),(0,1,4,3)]),roofmat)
+        flat=(district=="apartment_street" or (district=="mixed_commercial" and house!=1))
+        if flat:
+            finish(box(1,(center,y,height+.10),(depth_house+.20,span+.18,.20)),roofgrey)
+            for x in (back,front):
+                finish(box(1,(x,y,height+.32),(.17,span,.36)),plinth)
+            for sy in (-1,1):
+                finish(box(1,(center,y+sy*span/2,height+.32),(depth_house,.17,.36)),plinth)
+            finish(box(1,(center-.4,y+.7,height+.40),(.48,.58,.55)),gutter)
+            architecture_detail["flat_roofs"]+=1
+        else:
+            finish(mesh(1,"pitched_roof",verts,[(0,2,1),(3,4,5),(0,3,5,2),(2,5,4,1),(0,1,4,3)]),roofmat)
+            architecture_detail["pitched_roofs"]+=1
         # Roof tile ridges and verge: raised strips on the visible roof slope.
         tileverts=[];tilefaces=[]
         for k in range(1,13):
@@ -1093,11 +1110,11 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 tileverts.extend([(xx-.023,yy-.07,zz),(xx+.023,yy-.07,zz),
                                   (xx+.023,yy+.07,zz+.012),(xx-.023,yy+.07,zz+.012)])
                 tilefaces.append((a,a+1,a+2,a+3))
-        finish(mesh(1,"roof_tile_relief",tileverts,tilefaces),roofmat)
+        if not flat:finish(mesh(1,"roof_tile_relief",tileverts,tilefaces),roofmat)
         finish(tube(2,(front+.23,y-span/2,height-.045),(front+.23,y+span/2,height-.045),.065),gutter)
         pipe_y=y+architecture.choice([-1,1])*(span/2-.20)
         finish(tube(2,(front+.085,pipe_y,.18),(front+.085,pipe_y,height-.12),.048),gutter)
-        finish(box(1,(center-.4,y+.7,ridge-.1),(.48,.58,1.35)),mats[1])
+        if not flat:finish(box(1,(center-.4,y+.7,ridge-.1),(.48,.58,1.35)),mats[1])
         dy=y+architecture.uniform(-.6,.6)
         door_w=architecture.uniform(.90,1.10)
         finish(box(2,(front+.035,dy,1.10),(.10,door_w+.16,2.20)),trim)
@@ -1108,7 +1125,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         # Window sizes, spacing, shutters and sills vary by house and floor.
         window_w=architecture.uniform(.85,1.25)
         window_h=architecture.uniform(1.18,1.50)
-        levels=(1.65,3.55) if height<5.8 else (1.65,3.85)
+        levels=(1.65,3.55) if height<5.8 else tuple(1.65+2.35*k for k in range(1+int((height-2.4)/2.35)))
         for offset in (-span*.30,span*.30):
             for z in levels:
                 wy=y+offset+architecture.uniform(-.12,.12)
@@ -1122,11 +1139,53 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                     for side in (-1,1):
                         sy=wy+side*(window_w/2+.18)
                         finish(box(2,(front+.08,sy,z),(.085,.29,window_h)),door)
+        if district=="historic_rowhouses":
+            for z in (2.65,5.0):
+                if z<height-.3:
+                    finish(box(1,(front+.07,y,z),(.15,span,.12)),trim)
+            for sy in (-1,1):
+                for z in (1.1,2.1,3.1,4.1,5.1):
+                    finish(box(1,(front+.06,y+sy*(span/2-.16),z),(.15,.27,.25)),trim)
+        if district=="apartment_street":
+            for z in levels[1:]:
+                if z+.8>=height:continue
+                for off in (-span*.30,span*.30):
+                    wy=y+off
+                    finish(box(2,(front+.50,wy,z-.83),(.97,1.67,.17)),plinth)
+                    for sy in (-1,1):
+                        finish(box(2,(front+.53,wy+sy*.78,z-.39),(.92,.065,.72)),frames)
+                    for k in range(9):
+                        finish(box(2,(front+.98,wy-.72+k*.18,z-.40),(.045,.045,.72)),gutter)
+                    finish(box(2,(front+.98,wy,z-.04),(.07,1.64,.07)),gutter)
+                    architecture_detail["balconies"]+=1
+        if district=="mixed_commercial" and house!=1:
+            wy=y+span*.23
+            finish(box(2,(front+.22,wy,1.18),(.22,2.35,2.34)),frames)
+            for k in range(12):
+                finish(box(2,(front+.35,wy,.16+k*.18),(.055,2.12,.14)),gutter)
+            finish(box(2,(front+.57,wy,2.48),(.70,2.6,.12)),plinth)
+            architecture_detail["garage_doors"]+=1
+        finish(box(2,(front+.15,dy-.72,1.62),(.035,.22,.15)),trim)
+        for k in range(2+house%2):
+            finish(box(2,(front+.172,dy-.78+k*.047,1.62),(.012,.025,.085)),plinth)
+        architecture_detail["address_plaques"]+=1
         # Fixed wall-mounted utility cabinet and ventilation grille.
         if architecture.random()<.65:
             yy=y+span*.43
             finish(box(2,(front+.12,yy,.85),(.20,.36,.48)),gutter)
             for k in range(4):finish(box(2,(front+.235,yy,.75+k*.065),(.018,.28,.014)),plinth)
+    lampmetal=plain("streetlamp_galvanized",(.29,.32,.34),.48)
+    lampmetal.node_tree.nodes.get("Principled BSDF").inputs["Metallic"].default_value=.55
+    for j in range(3):
+        sx=(-1 if j%2==0 else 1)*5.35
+        sy=-9+9*j
+        h=4.2 if district=="detached_houses" else 5.2
+        finish(tube(2,(sx,sy,.02),(sx,sy,h),.064),lampmetal)
+        finish(tube(2,(sx,sy,.02),(sx,sy,.19),.115),plinth)
+        end=(sx-math.copysign(.65,sx),sy,h+.12)
+        finish(tube(2,(sx,sy,h),end,.035),lampmetal)
+        finish(box(2,end,(.42,.19,.09)),gutter)
+        architecture_detail["street_lamps"]+=1
     for j,y in enumerate((-2,4,8)):
         x=urban.choice([-1,1])*urban.uniform(1.7,3.8)
         r=urban.uniform(.24,.35)
@@ -1625,6 +1684,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     scene["route_geometry"]=json.dumps({"kind":route_kind,"curvature_per_m":curvature,
         "curve_start_y_m":curve_start,"coordinate_system":"local centreline arc length",
         "centreline_m":[list(route_point(0,y,0,False)) for y in range(-12,13)]})
+    scene["architecture_detail"]=json.dumps(architecture_detail)
     scene["earth_detail"]=json.dumps(earth_detail)
     scene["machine_detail"]=json.dumps(machine_detail)
     scene["surface_detail"]=json.dumps(surface_detail)
@@ -1697,7 +1757,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v23","earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v24","architecture_detail":json.loads(scene["architecture_detail"]),"earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
