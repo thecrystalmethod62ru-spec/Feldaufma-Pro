@@ -39,3 +39,12 @@ dependencies { implementation 'com.google.ar:core:1.48.0'; implementation 'com.g
 
 // On-device fiducial detection (AprilTag tag36h11).
 dependencies { implementation 'org.opencv:opencv:4.10.0' }
+
+
+// Opt-in offline model evaluation only. Never adds LiteRT or model weights
+// to the production APK; ordinary builds retain minSdk 26 and dependencies.
+if (project.hasProperty('semanticPrototype')) {
+ android.sourceSets.androidTest.java.srcDir 'src/semanticTest/java'
+ android.sourceSets.androidTest.assets.srcDir 'src/semanticTest/assets'
+ dependencies { androidTestImplementation 'com.google.ai.edge.litert:litert:1.4.1' }
+}
