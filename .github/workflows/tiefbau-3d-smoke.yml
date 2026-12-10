@@ -66,6 +66,19 @@ jobs:
                       assert abs(u["assembly_top_m"]-max(p["center_z_m"]+diameter/2 for p in phases))<.00001
                   else:
                       assert u["formation"]=="single"
+                  if u["class_id"]==13:
+                      import math
+                      assert abs(u["inner_mm"]-(u["outer_mm"]-2*u["wall_mm"]))<.00001
+                      assert u["duct_state"] in ("empty","inserted","exposed_end")
+                      inside=u["contained_cables"]
+                      assert bool(inside)==(u["duct_state"]!="empty")
+                      if inside:
+                          assert len(inside)==(3 if inside[0]["cores"]==1 else 1)
+                      for c in inside:
+                          assert c["outer_mm"]==catalog[c["id"]]["outer_mm"]
+                          assert math.hypot(c["offset_x_m"],c["offset_z_m"])+c["outer_mm"]/2000+.003<=u["inner_mm"]/2000+1e-8
+                          assert c["end_y_m"]<u["duct_end_y_m"]
+                          assert (c["start_y_m"]<u["duct_start_y_m"])==(u["duct_state"]=="exposed_end")
                   for fitting in u["fittings"]:
                       assert fitting["source"].startswith("https://")
                       if fitting["kind"]=="Elektroschweissmuffe":
@@ -89,7 +102,7 @@ jobs:
           assert {r["weather"] for r in rows}=={"clear","overcast","wet","dusk"}
           assert {r["camera_effect"] for r in rows}=={"clean","handheld","glare","wide_angle"}
           assert len({(r["weather"],r["camera_effect"]) for r in rows})>=8
-          assert all(r["source_type"]=="synthetic_3d_v16_catalog_circuits" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v16_catalog_ducts" for r in rows)
           assert {r["vegetation_season"] for r in rows}=={"leafy","late_summer","autumn","bare"}
           assert {r["street_layout"] for r in rows}=={"asphalt_residential","paved_residential","mixed_roadworks"}
           for r in rows:
