@@ -29,13 +29,37 @@ final class AiOnlineResearch {
     }
     static final class Hit {
         final String title,snippet,url;
+        final long pageId;
+        final boolean russian;
         Hit(String title,String snippet,long id,boolean russian){
             if(id<=0)throw new IllegalArgumentException("Invalid page ID");
-            this.title=title;this.snippet=snippet;this.url="https://"+host(russian)+"/?curid="+id;
+            this.pageId=id;this.russian=russian;this.title=title;this.snippet=snippet;this.url="https://"+host(russian)+"/?curid="+id;
         }
     }
     static List<Hit> search(String phrase,boolean russian) throws Exception {
-        String address=queryUrl(phrase,russian);
+        JSONObject root=request(queryUrl(phrase,russian));
+            JSONArray hits=root.getJSONObject("query").getJSONArray("search");
+            List<Hit> result=new ArrayList<>();
+            for(int i=0;i<Math.min(5,hits.length());i++){
+                JSONObject h=hits.getJSONObject(i);
+                long id=h.optLong("pageid",-1);
+                String title=h.optString("title","");
+                if(id>0&&!title.isEmpty())result.add(new Hit(title,h.optString("snippet",""),id,russian));
+            }
+            return result;
+    }
+    static String extractUrl(Hit hit){
+        if(hit==null)throw new IllegalArgumentException("Missing article");
+        return "https://"+host(hit.russian)+"/w/api.php?action=query&prop=extracts&format=json&formatversion=2&exintro=1&explaintext=1&exchars=1000&pageids="+hit.pageId;
+    }
+    static String extract(Hit hit) throws Exception {
+        JSONObject page=request(extractUrl(hit)).getJSONObject("query").getJSONArray("pages").getJSONObject(0);
+        if(page.optLong("pageid",-1)!=hit.pageId)throw new IOException("Article mismatch");
+        String text=page.optString("extract","").trim();
+        if(text.isEmpty()||text.length()>2000)throw new IOException("No usable excerpt");
+        return text;
+    }
+    private static JSONObject request(String address) throws Exception {
         if(!BUSY.compareAndSet(false,true))throw new IOException("Search already running");
         HttpsURLConnection c=null;
         try{
@@ -55,16 +79,7 @@ final class AiOnlineResearch {
                     data.write(buffer,0,n);
                 }
             }
-            JSONObject root=new JSONObject(new String(data.toByteArray(),StandardCharsets.UTF_8));
-            JSONArray hits=root.getJSONObject("query").getJSONArray("search");
-            List<Hit> result=new ArrayList<>();
-            for(int i=0;i<Math.min(5,hits.length());i++){
-                JSONObject h=hits.getJSONObject(i);
-                long id=h.optLong("pageid",-1);
-                String title=h.optString("title","");
-                if(id>0&&!title.isEmpty())result.add(new Hit(title,h.optString("snippet",""),id,russian));
-            }
-            return result;
+            return new JSONObject(new String(data.toByteArray(),StandardCharsets.UTF_8));
         }finally{
             if(c!=null)c.disconnect();
             BUSY.set(false);
