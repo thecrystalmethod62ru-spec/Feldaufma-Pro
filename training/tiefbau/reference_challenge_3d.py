@@ -12,7 +12,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from synthetic_3d import bpy,Vector,build,geometry_fingerprint
 
 CASES=("repeat_facade","low_texture","occluded","low_light")
-def configure(scene,case,seed):
+def configure(scene,case,seed,variant):
     # A deliberately hard reference wall outside the work corridor, with
     # either repeated indistinguishable bays or almost featureless concrete.
     x=4.8;span=18.;height=3.0
@@ -41,10 +41,12 @@ def configure(scene,case,seed):
         else:
             # Remove distinct geometry behind the wall from this view.
             pass
-    if case=="occluded":
-        # Temporary screen occludes reference view; never a stable candidate.
-        box("temporary_occlusion",(2.75,.0,1.35),(.20,2.4,2.7),21,dark)
-    if case=="low_light":
+    if case=="occluded" and variant!="reference":
+        # Screen appears only at revisit, directly in the camera's line of sight.
+        y={"revisit":-1.80,"decoy":0.0}[variant]
+        ob=box("temporary_occlusion",(1.20,y+.75,1.15),(1.60,.14,2.30),21,dark)
+        ob.rotation_euler.z=math.atan2(-1.80,3.0)
+    if case=="low_light" and variant!="reference":
         scene.view_settings.exposure=-2.2
         for ob in scene.objects:
             if ob.type=="LIGHT":ob.data.energy*=.12
@@ -53,7 +55,7 @@ def configure(scene,case,seed):
 
 def render(root,case,seed,variant):
     scene=build(seed,closed=False,view="overview",weather="clear",visit=0,partial=False)
-    configure(scene,case,seed)
+    configure(scene,case,seed,variant)
     cam=scene.camera
     # Fixed geometric baseline: one true revisit with a small camera shift,
     # and a deliberately misleading repeated-bay view shifted by two metres.
@@ -71,6 +73,8 @@ def render(root,case,seed,variant):
     return dict(image=name,sha256=hashlib.sha256((root/name).read_bytes()).hexdigest(),
         case=case,variant=variant,site_id=str(seed),camera_location_m=list(cam.location),
         camera_rotation_rad=list(cam.rotation_euler),
+        screen_present=case=="occluded" and variant!="reference",
+        low_light_applied=case=="low_light" and variant!="reference",
         stable_geometry_sha256=geometry_fingerprint(scene,{1,2,3,18}))
 
 def generate(root):
