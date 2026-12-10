@@ -26,6 +26,26 @@ public class ArWorkspacePoseGateTest {
         assertEquals(0,g.observe(250_000_001,p(.18f)).tx(),0);
         assertEquals(0,g.observe(500_000_001,p(.18f)).tx(),0);assertTrue(g.pending());
     }
+    @Test public void cumulativeSmallStepsCannotBypassGate(){
+        ArWorkspacePoseGate g=new ArWorkspacePoseGate();g.seed(p(0));
+        assertEquals(.009f,g.observe(1,p(.009f)).tx(),0);
+        assertEquals(.018f,g.observe(50_000_001,p(.018f)).tx(),0);
+        assertEquals(.018f,g.observe(100_000_001,p(.027f)).tx(),0);
+        assertTrue(g.pending());
+        assertEquals(.018f,g.observe(150_000_001,p(.036f)).tx(),0);
+        assertEquals(.018f,g.observe(200_000_001,p(.045f)).tx(),0);
+        assertEquals(.009f,g.observe(250_000_001,p(.009f)).tx(),0);
+        assertFalse(g.pending());
+    }
+    @Test public void confirmedCorrectionEstablishesNewBaseline(){
+        ArWorkspacePoseGate g=new ArWorkspacePoseGate();g.seed(p(0));
+        for(int i=0;i<5;i++)g.observe(1+i*50_000_000L,p(.12f));
+        assertFalse(g.pending());
+        assertEquals(.129f,g.observe(250_000_001,p(.129f)).tx(),0);
+        assertEquals(.138f,g.observe(300_000_001,p(.138f)).tx(),0);
+        assertEquals(.138f,g.observe(350_000_001,p(.147f)).tx(),0);
+        assertTrue(g.pending());
+    }
     @Test public void smallCorrectionsAndResetRemainAvailable(){
         ArWorkspacePoseGate g=new ArWorkspacePoseGate();g.seed(p(0));
         assertEquals(.005f,g.observe(1,p(.005f)).tx(),0);
