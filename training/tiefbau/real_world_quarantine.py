@@ -29,7 +29,13 @@ def verify(row,raw):
     if source!=sha and int(source,36)!=int(sha,16):raise ValueError("Source SHA1 mismatch")
     with Image.open(io.BytesIO(raw)) as im:
         if im.format!={"image/jpeg":"JPEG","image/png":"PNG"}[row["mime"]]:raise ValueError("Image format mismatch")
-        if im.size!=(row["width"],row["height"]) or im.width*im.height>MAX_PIXELS:raise ValueError("Image size mismatch")
+        if im.width*im.height>MAX_PIXELS:raise ValueError("Decoded image exceeds pixel budget")
+        expected=(row["width"],row["height"])
+        # Some Commons metadata describes orientation-corrected dimensions.
+        # Accept the swap only when EXIF actually specifies a quarter-turn.
+        orientation=im.getexif().get(274,1)
+        if im.size!=expected and not (orientation in (5,6,7,8) and im.size==expected[::-1]):
+            raise ValueError(f"Image dimensions differ: decoded {im.size}, source {expected}, orientation {orientation}")
         im.verify()
     with Image.open(io.BytesIO(raw)) as im:
         out=ImageOps.exif_transpose(im).convert("RGB")
@@ -81,6 +87,16 @@ def self_test():
     try:verify({**row,"source_sha1":"0"*40},payload)
     except ValueError:pass
     else:raise AssertionError("Corrupt source accepted")
+    oriented=io.BytesIO()
+    exif=Image.Exif();exif[274]=6
+    Image.new("RGB",(640,800)).save(oriented,format="JPEG",exif=exif)
+    payload=oriented.getvalue()
+    rotated={**row,"source_sha1":hashlib.sha1(payload).hexdigest(),
+             "bytes":len(payload),"mime":"image/jpeg","width":800,"height":640}
+    assert verify(rotated,payload).size==(800,640)
+    try:verify({**rotated,"width":801},payload)
+    except ValueError:pass
+    else:raise AssertionError("Mismatched dimensions accepted")
     print("QUARANTINE_SELF_TEST_OK")
 
 if __name__=="__main__":
