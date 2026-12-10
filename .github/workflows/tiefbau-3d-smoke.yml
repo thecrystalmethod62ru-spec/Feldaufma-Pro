@@ -51,7 +51,7 @@ jobs:
                   assert abs(u["diameter_m"]-p["outer_mm"]/1000)<.00001
                   assert abs(u["center_x_m"])+u["max_outer_mm"]/2000<=meta["width_m"]/2+.0001
                   if u.get("cores")==1:
-                      assert u["formation"] in ("trefoil","flat_touching","flat_spaced")
+                      assert u["formation"] in ("trefoil","flat_touching","flat_spaced","flat_staggered_joints")
                       phases=u["phases"]
                       assert len(phases)==3 and {p["phase"] for p in phases}=={1,2,3}
                       import math
@@ -62,8 +62,17 @@ jobs:
                           assert p["center_z_m"]-diameter/2>=-meta["depth_m"]-.0001
                       distances=sorted(math.hypot(p["center_x_m"]-q["center_x_m"],p["center_z_m"]-q["center_z_m"]) for i,p in enumerate(phases) for q in phases[i+1:])
                       expected=[diameter]*3 if u["formation"]=="trefoil" else [diameter,diameter,2*diameter] if u["formation"]=="flat_touching" else [2*diameter,2*diameter,4*diameter]
-                      assert all(abs(a-b)<.00001 for a,b in zip(distances,expected))
-                      assert abs(u["assembly_top_m"]-max(p["center_z_m"]+diameter/2 for p in phases))<.00001
+                      if u["formation"]=="flat_staggered_joints":
+                          joints=sorted(u["fittings"],key=lambda j:j["center_y_m"])
+                          assert len(joints)==3 and {j["phase"] for j in joints}=={1,2,3}
+                          jr=joints[0]["outer_mm"]/2000
+                          pitch=max(2*diameter,jr+diameter/2+.004)
+                          assert all(abs(a-b)<.00001 for a,b in zip(distances,[pitch,pitch,2*pitch]))
+                          assert all(b["center_y_m"]-a["center_y_m"]>=(a["length_mm"]+b["length_mm"])/2000 for a,b in zip(joints,joints[1:]))
+                          assert abs(u["assembly_top_m"]-max(j["center_z_m"]+j["outer_mm"]/2000 for j in joints))<.00001
+                      else:
+                          assert all(abs(a-b)<.00001 for a,b in zip(distances,expected))
+                          assert abs(u["assembly_top_m"]-max(p["center_z_m"]+diameter/2 for p in phases))<.00001
                   else:
                       assert u["formation"]=="single"
                   if u["class_id"]==13:
@@ -86,6 +95,10 @@ jobs:
                       elif fitting["kind"]=="Giessharz-Verbindungsmuffe":
                           assert u["voltage_kv"]==1 and 95<=u["section_mm2"]<=185
                           assert fitting["outer_mm"]==110 and fitting["length_mm"]==550
+                      elif fitting["kind"]=="MV_Schrumpfmuffe":
+                          candidates=uc.compatible_mv_joints(u)
+                          match=next(j for j in candidates if j["id"]==fitting["id"])
+                          assert (fitting["outer_mm"],fitting["length_mm"])==(match["outer_mm"],match["length_mm"])
                       elif fitting["kind"].startswith("Bogen_"):
                           angle=fitting["angle_deg"]
                           assert angle in (30,45,90)
@@ -108,7 +121,7 @@ jobs:
           assert {r["weather"] for r in rows}=={"clear","overcast","wet","dusk"}
           assert {r["camera_effect"] for r in rows}=={"clean","handheld","glare","wide_angle"}
           assert len({(r["weather"],r["camera_effect"]) for r in rows})>=8
-          assert all(r["source_type"]=="synthetic_3d_v16_catalog_fittings" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v16_catalog_mv_joints" for r in rows)
           assert {r["vegetation_season"] for r in rows}=={"leafy","late_summer","autumn","bare"}
           assert {r["street_layout"] for r in rows}=={"asphalt_residential","paved_residential","mixed_roadworks"}
           for r in rows:
