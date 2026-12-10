@@ -807,7 +807,7 @@ final class LocalReferenceStore {
     void discardIndexCache(){synchronized(IO_LOCK){spatialIndex=null;indexFile.delete();}}
     void trimOptionalMemory(){synchronized(IO_LOCK){
         if(spatialIndex!=null){spatialIndex.globalCache=null;spatialIndex.reader.clearCache();}
-        photoIndex.clear();photoCaptureCache.clear();
+        photoIndex.trimForPressure(android.os.SystemClock.elapsedRealtime());photoCaptureCache.clear();
         // Keep verified persisted indexes and all reference data.
     }}
 
