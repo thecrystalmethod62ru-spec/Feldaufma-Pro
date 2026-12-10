@@ -17,8 +17,9 @@ jobs:
       - name: Install open-source Blender
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends blender
+          sudo apt-get install -y --no-install-recommends blender python3-numpy
           blender --version
+          blender -b --factory-startup --python-exit-code 1 --python-expr 'import numpy; print(numpy.__version__)'
       - name: Render original images and camera-ray labels
         run: blender -b --factory-startup -t 2 --python-exit-code 1 --python training/tiefbau/synthetic_3d.py -- "$RUNNER_TEMP/tiefbau-3d" --train 6 --val 2 --test 2
       - name: Validate separate splits and grayscale masks
