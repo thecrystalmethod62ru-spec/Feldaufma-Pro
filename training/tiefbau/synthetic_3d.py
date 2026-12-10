@@ -3,6 +3,7 @@ No imported assets. RGB rendered by Cycles, masks by first-hit camera rays.
 Experimental synthetic data only, not a substitute for field validation.
 """
 import argparse
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -25,10 +26,12 @@ def grayscale_png(path, rows):
 
 WEATHER=("clear","overcast","wet","dusk")
 
-def build(seed,closed=False,view="overview",weather="clear"):
+def build(seed,closed=False,view="overview",weather="clear",visit=0):
     if weather not in WEATHER:raise ValueError("Unknown weather")
     rng=random.Random(seed)
-    wr=random.Random(seed+703179)
+    wr=random.Random(seed+703179+visit*100003)
+    mr=random.Random(seed+320039+visit*100019)
+    cr=random.Random(seed+510047+visit*100043)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     for material in list(bpy.data.materials):
@@ -204,22 +207,22 @@ def build(seed,closed=False,view="overview",weather="clear"):
     for y in (-2,4,8):
         x=rng.choice([-1,1])*rng.uniform(1.7,3.8)
         tube(18,(x,y,.005),(x,y,.045),rng.uniform(.24,.38))
-    if rng.random()<.75:
-        x=rng.choice([-1,1])*2.4;y=rng.uniform(-1,5)
+    if mr.random()<.75:
+        x=mr.choice([-1,1])*2.4;y=mr.uniform(-1,5)
         box(20,(x,y,.55),(1.6,2.7,.8))
         box(20,(x,y+.3,1.25),(1.25,1.2,.9))
         for s in (-1,1):box(20,(x+s*.76,y,.22),(.35,2.8,.4))
         tube(20,(x,y-1,1),(x*.6,y-2,2),.12)
         tube(20,(x*.6,y-2,2),(x*.3,y-3,.6),.10)
-    if rng.random()<.7:
-        x=rng.choice([-1,1])*1.9;y=rng.uniform(-2,4)
+    if mr.random()<.7:
+        x=mr.choice([-1,1])*1.9;y=mr.uniform(-2,4)
         tube(19,(x,y,.65),(x,y,1.4),.15)
         bpy.ops.mesh.primitive_uv_sphere_add(radius=.13,location=(x,y,1.56));tag(bpy.context.object,19)
         for s in (-1,1):
             tube(19,(x+s*.09,y,.08),(x+s*.09,y,.72),.065)
             tube(19,(x+s*.18,y,.85),(x+s*.13,y,1.35),.05)
     for j in range(4):
-        x=rng.choice([-1,1])*rng.uniform(1.1,3);y=rng.uniform(-4,7)
+        x=mr.choice([-1,1])*mr.uniform(1.1,3);y=mr.uniform(-4,7)
         box(21,(x,y,.16),(.38,.48,.32))
         tube(21,(x+.3,y,.08),(x+.7,y+.6,.08),.025)
     for j in range(5):
@@ -255,24 +258,35 @@ def build(seed,closed=False,view="overview",weather="clear"):
         light.data.angle=wr.uniform(.01,.08)
     # Separate walking, downward trench inspection and oblique views.
     if view=="inspection" and not closed:
-        y=rng.uniform(-2,4)
-        location=(rng.choice([-1,1])*rng.uniform(.65,1.15),y,rng.uniform(1.1,1.8))
-        target=Vector((rng.uniform(-.25,.25),y+rng.uniform(.2,1.5),-depth+.10))
-        lens=rng.uniform(21,32)
+        y=cr.uniform(-2,4)
+        location=(cr.choice([-1,1])*cr.uniform(.65,1.15),y,cr.uniform(1.1,1.8))
+        target=Vector((cr.uniform(-.25,.25),y+cr.uniform(.2,1.5),-depth+.10))
+        lens=cr.uniform(21,32)
     elif view=="oblique":
-        location=(rng.choice([-1,1])*rng.uniform(2.1,3.8),rng.uniform(-5,-2),rng.uniform(1.3,2.1))
-        target=Vector((0,rng.uniform(0,4),-.25))
-        lens=rng.uniform(20,30)
+        location=(cr.choice([-1,1])*cr.uniform(2.1,3.8),cr.uniform(-5,-2),cr.uniform(1.3,2.1))
+        target=Vector((0,cr.uniform(0,4),-.25))
+        lens=cr.uniform(20,30)
     else:
-        location=(rng.uniform(-2.2,2.2),rng.uniform(-8,-5),rng.uniform(1.2,2.2))
-        target=Vector((rng.uniform(-.45,.45),rng.uniform(1,5),-.25))
-        lens=rng.uniform(19,30)
+        location=(cr.uniform(-2.2,2.2),cr.uniform(-8,-5),cr.uniform(1.2,2.2))
+        target=Vector((cr.uniform(-.45,.45),cr.uniform(1,5),-.25))
+        lens=cr.uniform(19,30)
     bpy.ops.object.camera_add(location=location)
     cam=bpy.context.object
     cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler()
     cam.data.lens=lens;scene.camera=cam
     bpy.context.view_layer.update()
     return scene
+
+def geometry_fingerprint(scene,labels):
+    # Hash actual world-space vertices of tagged objects, independent of names.
+    objects=[]
+    for obj in scene.objects:
+        label=obj.get("semantic_id")
+        if obj.type!="MESH" or label not in labels:continue
+        verts=sorted(tuple(round(float(c),5) for c in obj.matrix_world@v.co) for v in obj.data.vertices)
+        objects.append((label,verts))
+    payload=json.dumps(sorted(objects),separators=(",",":")).encode()
+    return hashlib.sha256(payload).hexdigest()
 
 def mask_rows(scene):
     cam=scene.camera
@@ -302,13 +316,16 @@ def generate(root,counts):
     samples=[]
     for split,count,base in zip(("train","val","test"),counts,(110000,150000,190000)):
         for i in range(count):
-            seed=base+i
-            closed=i%5==4
+            site_index=i//2;visit=i%2
+            seed=base+site_index
+            closed=site_index%3==2
             view=("overview","inspection","oblique")[i%3]
             if closed and view=="inspection":view="overview"
             weather=WEATHER[i%len(WEATHER)]
-            scene=build(seed,closed=closed,view=view,weather=weather)
-            img=f"images/{split}_{seed}.png";mask=f"masks/{split}_{seed}.png"
+            scene=build(seed,closed=closed,view=view,weather=weather,visit=visit)
+            stable_hash=geometry_fingerprint(scene,{1,2,3,18})
+            movable_hash=geometry_fingerprint(scene,{19,20,21})
+            img=f"images/{split}_{seed}_{visit}.png";mask=f"masks/{split}_{seed}_{visit}.png"
             scene.render.filepath=str((root/img).resolve())
             bpy.ops.render.render(write_still=True)
             rows=mask_rows(scene)
@@ -316,7 +333,8 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v5",
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v6",
+                "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
                 "commercial_training_authorized":True,
                 "rights_record":"original procedural geometry and materials; no external assets"})
