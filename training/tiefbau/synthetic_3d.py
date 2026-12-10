@@ -64,7 +64,12 @@ def camera_effect(rgb,labels,mode,seed):
     if mode=="wide_angle":
         # Inverse radial distortion. Bilinear RGB, nearest-neighbor class IDs.
         nx=(xx-(w-1)/2)/(w/2);ny=(yy-(h-1)/2)/(h/2)
-        scale=1+rng.uniform(-.10,.10)*(nx*nx+ny*ny)
+        distortion=rng.uniform(-.085,.085)
+        # A phone crops the barrel-corrected sensor footprint. Use the same
+        # inverse map for labels and RGB; the corners stay inside the sensor.
+        crop=1/(1+2*max(0.,distortion))
+        nx*=crop;ny*=crop
+        scale=1+distortion*(nx*nx+ny*ny)
         sx=(w-1)/2+nx*scale*w/2;sy=(h-1)/2+ny*scale*h/2
         valid=(sx>=0)&(sx<=w-1)&(sy>=0)&(sy<=h-1)
         sx=np.clip(sx,0,w-1);sy=np.clip(sy,0,h-1)
@@ -80,14 +85,17 @@ def camera_effect(rgb,labels,mode,seed):
         image*=vignette[...,None]
     elif mode=="handheld":
         # Motion smear across adjacent samples; don't teach mixed labels.
-        axis=int(rng.integers(0,2));radius=int(rng.integers(1,4))
+        axis=int(rng.integers(0,2))
+        radius=1 if rng.random()<.8 else int(rng.integers(2,4))
         coord=np.arange(h if axis==0 else w)
         frames=[];consistent=np.ones((h,w),dtype=bool)
         for offset in range(-radius,radius+1):
             idx=np.clip(coord+offset,0,len(coord)-1)
             frames.append(np.take(image,idx,axis=axis))
             consistent &= np.take(labels,idx,axis=axis)==labels
-        image=np.mean(frames,axis=0);mask[~consistent]=255
+        # Hand tremor rarely spends equal time at both extremes.
+        weights=radius+1-np.abs(np.arange(-radius,radius+1))
+        image=np.average(frames,axis=0,weights=weights);mask[~consistent]=255
     elif mode=="glare":
         # Veiling flare follows bright areas in the actual frame. Dark
         # interiors should not acquire a luminous disk at a random location.
@@ -107,11 +115,16 @@ def camera_effect(rgb,labels,mode,seed):
     meter=float(np.percentile(luminance,55))
     gain=np.clip(.43/max(.075,meter),.78,1.38)*rng.uniform(.91,1.09)
     image=np.clip(image*gain,0,1.6)
-    shoulder=np.maximum(image-.72,0)
-    image=np.minimum(image,.72)+shoulder/(1+2.6*shoulder)
+    # Cycles has already tone-mapped the frame. Only compress the newly
+    # gained highlights so bright sky and road markings retain contrast.
+    shoulder=np.maximum(image-.88,0)
+    image=np.minimum(image,.88)+shoulder/(1+4.0*shoulder)
     shadows=np.clip(1-image/.40,0,1)
     image+=rng.uniform(.005,.028)*shadows
-    image*=rng.uniform(.93,1.07,size=(1,1,3))
+    # Correlated color temperature, with a much smaller independent green
+    # tint. Independent channel gains made neutral skies green or magenta.
+    warmth=rng.uniform(-.03,.03)
+    image*=np.array([1+warmth,rng.uniform(.991,1.009),1-warmth])
     # Shot/read noise is larger in underexposed, handheld frames.
     strength=.010 if mode!="handheld" else .019
     sigma=strength*(.65+.70*np.sqrt(np.maximum(image,0)))+ .006*(meter<.19)
@@ -155,6 +168,8 @@ def camera_self_test():
         if mode=="clean":assert np.array_equal(a,rgb) and np.array_equal(b,labels)
         elif mode=="handheld":assert 255 in b or np.array_equal(b,labels)
         elif mode=="glare":assert np.array_equal(b,labels)
+        elif mode=="wide_angle":
+            assert b[0,0]==labels[0,0] and b[-1,-1]==labels[-1,-1]
     print("CAMERA_EFFECTS_SELF_TEST_OK",flush=True)
 
 def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=False):
@@ -302,6 +317,24 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             wear.inputs["To Max"].default_value=.62 if wet else .94
             links.new(macro.outputs["Fac"],wear.inputs["Value"])
             links.new(wear.outputs["Result"],p.inputs["Roughness"])
+        if i in (7,8,9,10):
+            # Visible mottling follows the physical sand/soil, independent of
+            # its role as a trench wall or floor in the semantic mask.
+            mottling=nodes.new("ShaderNodeTexNoise")
+            mottling.inputs["Scale"].default_value=17 if i==7 else 9
+            mottling.inputs["Detail"].default_value=4.
+            links.new(position,mottling.inputs["Vector"])
+            grains=nodes.new("ShaderNodeValToRGB")
+            grains.color_ramp.elements[0].position=.28
+            grains.color_ramp.elements[1].position=.73
+            grains.color_ramp.elements[0].color=(.42,.37,.31,1)
+            grains.color_ramp.elements[1].color=(1.,.96,.89,1)
+            links.new(mottling.outputs["Fac"],grains.inputs[0])
+            tint=nodes.new("ShaderNodeMixRGB");tint.blend_type="MULTIPLY"
+            tint.inputs[0].default_value=.82
+            links.new(p.inputs["Base Color"].links[0].from_socket,tint.inputs[1])
+            links.new(grains.outputs[0],tint.inputs[2])
+            links.new(tint.outputs[0],p.inputs["Base Color"])
         mats.append(m)
     # Finish variations are site-stable and independent of pipe diameters.
     # No imported textures, logos or fabricated manufacturer markings.
@@ -524,7 +557,12 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 return [strip(label,name+"_before",low[:branch_i0+1],high[:branch_i0+1],reverse=sign<0),
                         strip(label,name+"_after",low[branch_i1:],high[branch_i1:],reverse=sign<0)]
             interrupted_strip(ground,"ground",lip,outside)
-            interrupted_strip(11,"cut_edge",top,lip)
+            # A cut in asphalt or pavers exposes the same surface on its lip.
+            # A class-colored stripe would leak the training label into RGB.
+            def cut_material(obj):
+                obj.data.materials.clear()
+                obj.data.materials.append(mats[ground])
+            for edge in interrupted_strip(11,"cut_edge",top,lip):cut_material(edge)
             # Exposed pavement/sub-base/soil layers are all trench-wall semantics.
             def blend(low,high,t):
                 return [tuple((1-t)*a+t*b for a,b in zip(p,q)) for p,q in zip(low,high)]
@@ -584,8 +622,8 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         obj=mesh(10,"branch_layer", [low[i],end_point(low[i]),end_point(high[i]),high[i]],[(0,1,2,3)])
                         obj.data.materials.clear();obj.data.materials.append(mats[material])
                     outside_lip=(sign*branch_end,ys[i],0.)
-                    mesh(11,"branch_cut_edge",[top[i],outside_lip,
-                         (sign*branch_end,ys[i]+(-.05 if i==i0 else .05),0.),lip[i]],[(0,1,2,3)])
+                    cut_material(mesh(11,"branch_cut_edge",[top[i],outside_lip,
+                         (sign*branch_end,ys[i]+(-.05 if i==i0 else .05),0.),lip[i]],[(0,1,2,3)]))
                 mesh(9,"branch_floor",[bottom[i0],end_point(bottom[i0]),end_point(bottom[i1]),bottom[i1]],[(0,1,2,3)])
                 mesh(10,"branch_end_wall",[(sign*branch_end,y0,-depth),(sign*branch_end,y1,-depth),
                     (sign*branch_end,y1,0),(sign*branch_end,y0,0)],[(0,1,2,3)])
@@ -2077,7 +2115,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     scene.render.image_settings.color_depth="8";scene.render.film_transparent=False
     # AgX preserves highlight detail and avoids clipping saturated materials.
     scene.view_settings.view_transform="AgX"
-    scene.view_settings.look="None"
+    scene.view_settings.look="None" if weather=="dusk" else "AgX - Medium High Contrast"
     scene.view_settings.gamma=1.
     illumination=random.Random(seed+610129+visit*100037)
     azimuth=illumination.uniform(0,2*math.pi)
@@ -2100,8 +2138,8 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         light.data.energy=illumination.uniform(.35,.85)
         light.data.angle=math.radians(illumination.uniform(1,4))
         light.data.color=(1.,.66,.40)
-        exposure=illumination.uniform(-.5,.0)
-        sky_strength=illumination.uniform(.20,.35)
+        exposure=illumination.uniform(.55,1.0)
+        sky_strength=illumination.uniform(.45,.65)
     else:
         light.data.energy=illumination.uniform(.04,.18)
         light.data.angle=math.radians(illumination.uniform(18,32))
