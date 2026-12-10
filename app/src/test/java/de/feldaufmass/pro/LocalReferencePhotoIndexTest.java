@@ -232,7 +232,7 @@ public class LocalReferencePhotoIndexTest {
         entries.add(new LocalReferencePhotoIndex.Entry(ref,new float[]{80004,0,0,0,0,0,1}));
         assertEquals(LocalReferencePhotoIndex.Status.AMBIGUOUS,LocalReferencePhotoIndex.rankDetailed(query,entries,()->false).status);
     }
-    @Test public void changingOnePerspectiveDoesNotInvalidateOtherHeaders(){
+    @Test public void changingOnePerspectiveDoesNotInvalidateOtherHeaders() throws Exception {
         java.io.File dir=java.nio.file.Files.createTempDirectory("photo-slots").toFile();
         java.io.File a=new java.io.File(dir,"a.ref"),b=new java.io.File(dir,"a_alt.ref");
         java.io.File backup=new java.io.File(b.getPath()+".bak");
