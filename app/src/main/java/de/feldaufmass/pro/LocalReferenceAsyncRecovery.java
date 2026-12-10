@@ -27,6 +27,7 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
     private final Context context;
     private final String project;
     private final LocalReferencePerformance performance;
+    private final boolean compareSearch;
     private final ExecutorService executor=Executors.newSingleThreadExecutor(r->{
         Thread t=new Thread(r,"OpenCV-Recovery");
         t.setPriority(Thread.NORM_PRIORITY-1);return t;
@@ -40,10 +41,13 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
     private volatile boolean recordingAlignment;
     LocalReferenceAsyncRecovery(Context context,String project){this(context,project,new LocalReferencePerformance());}
     LocalReferenceAsyncRecovery(Context context,String project,LocalReferencePerformance performance){
-        this.context=context.getApplicationContext();this.project=project;this.performance=performance;
+        this(context,project,performance,true);
+    }
+    LocalReferenceAsyncRecovery(Context context,String project,LocalReferencePerformance performance,boolean compareSearch){
+        this.context=context.getApplicationContext();this.project=project;this.performance=performance;this.compareSearch=compareSearch;
     }
     private void ensureRecovery(){
-        if(recovery==null){recovery=new LocalReferenceRecovery(context,project);recovery.enableSearchComparison(performance);}
+        if(recovery==null){recovery=new LocalReferenceRecovery(context,project);if(compareSearch)recovery.enableSearchComparison(performance);}
     }
     synchronized void traceAction(boolean start,java.util.function.Consumer<java.io.File> done,
                                   java.util.function.Consumer<Exception> failed){
