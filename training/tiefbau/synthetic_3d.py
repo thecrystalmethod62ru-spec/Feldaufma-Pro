@@ -367,6 +367,35 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             product=trench.choice([p for p in choices if p["class_id"]==label])
             d=product["outer_mm"];r=d/2000
             x=-width/2+(j+.5)*lane_width
+            if label==12 and product["cores"]==1:
+                # A three-phase single-core circuit. Use actual OD for each phase.
+                # Flat touching, flat spaced one OD, or touching trefoil.
+                formations=["trefoil"] if 2*d/1000<=lane_width*.90 else []
+                if 3*d/1000<=lane_width*.90:formations.append("flat_touching")
+                if 5*d/1000<=lane_width*.90:formations.append("flat_spaced")
+                if not formations:
+                    # Reject an oversized product for this lane rather than scale it.
+                    product=trench.choice([p for p in choices if p["class_id"]==12 and p["cores"]==4])
+                    d=product["outer_mm"];r=d/2000
+                else:
+                    formation=trench.choice(formations)
+                    if formation=="trefoil":
+                        offsets=[(-r,0),(r,0),(0,math.sqrt(3)*r)]
+                    else:
+                        pitch=2*r if formation=="flat_touching" else 4*r
+                        offsets=[(-pitch,0),(0,0),(pitch,0)]
+                    z=-depth+bedding+r
+                    phases=[]
+                    for phase,(dx,dz) in enumerate(offsets,1):
+                        tube(12,(x+dx,-6,z+dz),(x+dx,10,z+dz),r)
+                        phases.append({"phase":phase,"center_x_m":x+dx,"center_z_m":z+dz,
+                                       "outer_mm":d})
+                    envelope_width=2*(max(abs(dx) for dx,dz in offsets)+r)
+                    top=z+max(dz for dx,dz in offsets)+r
+                    utilities.append({**product,"diameter_m":d/1000,
+                        "center_x_m":x,"center_z_m":z,"max_outer_mm":envelope_width*1000,
+                        "assembly_top_m":top,"formation":formation,"phases":phases,"fittings":[]})
+                    continue
             fitting=None
             if label in (14,15) and trench.random()<.65:
                 od,length=uc.EF[d]
@@ -377,9 +406,11 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 if uc.LV_JOINT["outer_mm"]*.001<=lane_width*.90:
                     fitting={"kind":"Giessharz-Verbindungsmuffe",**uc.LV_JOINT}
             envelope=max(d,fitting["outer_mm"] if fitting else d)
-            z=-depth+bedding+envelope/2000+trench.uniform(0,.035)
+            height_envelope=max(d,fitting.get("height_mm",fitting["outer_mm"]) if fitting else d)
+            z=-depth+bedding+height_envelope/2000+trench.uniform(0,.035)
             meta={**product,"diameter_m":round(d/1000,4),"center_z_m":round(z,4),
-                  "center_x_m":round(x,4),"max_outer_mm":envelope,"fittings":[]}
+                  "center_x_m":round(x,4),"max_outer_mm":envelope,
+                  "assembly_top_m":z+height_envelope/2000,"formation":"single","fittings":[]}
             direction=1 if x>=0 else -1
             side_room=width/2-abs(x)
             pipe_start=-6.;pipe_end=10.
@@ -436,8 +467,13 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             if fitting:
                 y=trench.uniform(-2,0.5);l=fitting["length_mm"]/1000;rr=fitting["outer_mm"]/2000
                 if label==12:
-                    profile_y(16,x,y,z,[(-l/2,r),(-l*.40,rr),(-l*.20,rr),
+                    obj=profile_y(16,x,y,z,[(-l/2,r),(-l*.40,rr),(-l*.20,rr),
                         (l*.20,rr),(l*.40,rr),(l/2,r)])
+                    # Cast-resin housing has different width and height. Preserve
+                    # the cable entry diameter and scale only the body rings.
+                    for vert in obj.data.vertices:
+                        if abs(vert.co.y-y)<l*.49:
+                            vert.co.z=z+(vert.co.z-z)*fitting["height_mm"]/fitting["outer_mm"]
                 else:
                     profile_y(16,x,y,z,[(-l/2,rr),(-l*.44,rr),(l*.44,rr),(l/2,rr)])
                 meta["fittings"].append(fitting)
@@ -446,7 +482,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             # Backfill the far section with an opaque volume above all pipe tops.
             # The near section stays open; hidden utilities never label the image.
             fill_top=-depth+min(depth-.08,.57)
-            if any(u["center_z_m"]+u["max_outer_mm"]/2000>=fill_top for u in utilities):
+            if any(u["assembly_top_m"]>=fill_top for u in utilities):
                 raise RuntimeError("Backfill below utility crown")
             box(7,(0,7.5,(-depth+fill_top)/2),(width+.20,9,fill_top+depth))
             box(8,(0,8.5,fill_top+.055),(width+.20,7,.11))
@@ -1020,7 +1056,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v16_catalog","vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v16_catalog_circuits","vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
