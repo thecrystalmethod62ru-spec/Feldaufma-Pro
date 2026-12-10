@@ -178,7 +178,10 @@ final class LocalReferenceRecovery implements AutoCloseable {
             double dot=Math.abs(a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3]);
             double dx=pose.tx()-lastPose.tx(),dy=pose.ty()-lastPose.ty(),dz=pose.tz()-lastPose.tz();
             if(dx*dx+dy*dy+dz*dz<0.0144 && dot>VIEW_ROTATION_DOT_THRESHOLD){
-                captureDiagnostic="Anderen Blickwinkel aufnehmen – seitlich bewegen";return false;
+                String direction=pending==null?"":LocalReferenceCameraGuide.missingViewHint(
+                    pending.viewpoints,pose.getTranslation(),pose.getRotationQuaternion());
+                captureDiagnostic=direction.isEmpty()?"Anderen Blickwinkel aufnehmen – seitlich bewegen":direction;
+                return false;
             }
         }
         long now=android.os.SystemClock.elapsedRealtime();
