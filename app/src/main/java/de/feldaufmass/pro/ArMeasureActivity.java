@@ -1794,7 +1794,8 @@ public final class ArMeasureActivity extends Activity {
                     cloudStatus="OpenCV · "+visualGuideText;
                 if(now>=visualNextAttempt&&visualSearch.available()){
                     LocalReferenceFeatures.ImageData image=LocalReferenceFeatures.snapshot(frame);
-                    if(visualSearch.submit(image,frame.getCamera().getPose(),frame.getTimestamp(),registrationGeneration)){
+                    if(visualSearch.submit(image,frame.getCamera().getPose(),frame.getTimestamp(),registrationGeneration,
+                            learningHistory.globalInterval(ArReferenceMapScope.provisional(visualMapScope)))){
                         visualNextAttempt=now+visualRecoveryInterval(0);
                         cloudStatus="OpenCV · "+(fastMotion?"Kamera langsamer bewegen":visualGuideText);
                     }

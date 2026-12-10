@@ -42,12 +42,14 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private void clearRecoveryMap(){
         clearNearbyRecoveryMap();
         recoveryMapRevision=-1;
-        searchAttempts=0;nearbyCenter=null;nearbyRadiusIndex=0;insufficientLocalCenter=null;
+        consecutiveLocal=0;nearbyCenter=null;nearbyRadiusIndex=0;insufficientLocalCenter=null;
         lastRecoveryFrameTimestamp=-1;
     }
     private com.google.ar.core.Pose lastPose;
     private long lastRecoveryFrameTimestamp=-1;
-    private int views,searchAttempts;
+    private int views,consecutiveLocal;
+    private int globalInterval=ArLearningHistory.DEFAULT_GLOBAL_INTERVAL;
+    void setGlobalInterval(int interval){globalInterval=interval;}
     private int guideFeatures,guideMatches;
     private ArLearningHistory.Method learningMethod=ArLearningHistory.Method.UNKNOWN;
     ArLearningHistory.Method learningMethod(){return learningMethod;}
@@ -695,7 +697,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
         }
         if(timestamp<=0||timestamp<=lastRecoveryFrameTimestamp)return null;
         lastRecoveryFrameTimestamp=timestamp;
-        boolean globalAttempt=++searchAttempts%4==0||nearbyRecoveryMap==null;
+        boolean globalAttempt=ArLearningHistory.globalDue(nearbyRecoveryMap!=null,consecutiveLocal,globalInterval);
         learningMethod=globalAttempt?ArLearningHistory.Method.GLOBAL:ArLearningHistory.Method.NEARBY;
         try(LocalReferenceFeatures.Sample sample=features.extract(image)){
             guideFeatures=sample.descriptors.rows();
@@ -717,6 +719,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
             if(cancelled.getAsBoolean())return null;
             if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
             if(global){
+                consecutiveLocal=0;
                 // Stream all reference descriptors in bounded blocks. Keep both
                 // global nearest competitors for each current camera feature,
                 // then use the unchanged mutual-ratio and geometric pose checks.
@@ -765,6 +768,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 }
                 if(cancelled.getAsBoolean())return null;
                 if(global)refreshNearbyRecoveryMap(p,cancelled);
+                else consecutiveLocal++;
                 if(cancelled.getAsBoolean())return null;
                 if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
                 double guideHeading=Double.NaN;

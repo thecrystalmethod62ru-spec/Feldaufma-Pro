@@ -93,6 +93,9 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
     synchronized boolean busy(){return running!=null&&!running.isDone();}
     synchronized boolean available(){return !closed&&running==null;}
     synchronized boolean submit(LocalReferenceFeatures.ImageData image,Pose camera,long timestamp,int generation){
+        return submit(image,camera,timestamp,generation,ArLearningHistory.DEFAULT_GLOBAL_INTERVAL);
+    }
+    synchronized boolean submit(LocalReferenceFeatures.ImageData image,Pose camera,long timestamp,int generation,int globalInterval){
         if(!available())return false;
         long ticket=epoch;
         Pose captured=new Pose(camera.getTranslation(),camera.getRotationQuaternion());
@@ -103,6 +106,7 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
             try{
                 ensureRecovery();
                 if(workerEpoch!=ticket){recovery.resetSearch();workerEpoch=ticket;}
+                recovery.setGlobalInterval(compareSearch?globalInterval:ArLearningHistory.DEFAULT_GLOBAL_INTERVAL);
                 estimate=recovery.recover(image,captured,timestamp,()->closed||epoch!=ticket);
             }catch(Exception e){error=e;}
             long elapsed=android.os.SystemClock.elapsedRealtime()-start;

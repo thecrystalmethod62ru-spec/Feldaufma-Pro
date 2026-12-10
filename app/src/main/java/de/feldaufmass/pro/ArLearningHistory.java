@@ -37,6 +37,36 @@ final class ArLearningHistory {
         }
         return s;
     }
+    // Only search scheduling learns. A candidate is not ground truth and
+    // history can never reduce the frequency of global verification.
+    static final int DEFAULT_GLOBAL_INTERVAL=4;
+    synchronized int globalInterval(boolean provisional){
+        int local=0,localFailures=0,global=0,globalCandidates=0;
+        // Limit the policy to recent observations in the same map scope.
+        java.util.Iterator<Event> it=events.descendingIterator();
+        int recent=0;
+        while(it.hasNext()&&recent<48){
+            Event e=it.next();
+            if(e.provisional!=provisional||e.method==Method.UNKNOWN)continue;
+            recent++;
+            if(e.method==Method.NEARBY||e.method==Method.NEARBY_THEN_GLOBAL){
+                local++;
+                if(e.method==Method.NEARBY_THEN_GLOBAL||e.outcome==Outcome.MISS||e.outcome==Outcome.APPLICATION_REJECTED)localFailures++;
+            }
+            if(e.method==Method.GLOBAL||e.method==Method.NEARBY_THEN_GLOBAL){
+                global++;
+                if(e.outcome==Outcome.CANDIDATE||e.outcome==Outcome.VISUALLY_APPLIED)globalCandidates++;
+            }
+        }
+        if(local<8||global<4||2*globalCandidates<global)return DEFAULT_GLOBAL_INTERVAL;
+        if(4*localFailures>=3*local)return 2;
+        if(2*localFailures>=local)return 3;
+        return DEFAULT_GLOBAL_INTERVAL;
+    }
+    static boolean globalDue(boolean localAvailable,int consecutiveLocal,int interval){
+        int safe=Math.max(2,Math.min(DEFAULT_GLOBAL_INTERVAL,interval));
+        return !localAvailable||consecutiveLocal>=safe-1;
+    }
     synchronized String encode(){
         StringBuilder b=new StringBuilder("1");
         for(Event e:events)b.append(';').append(e.method.name()).append(',').append(e.outcome.name())
@@ -65,6 +95,8 @@ final class ArLearningHistory {
             b.append(String.format(Locale.GERMANY,"\n%s · %s: %d Versuche, %d Kandidaten, %d übernommen, %d abgelehnt, Ø %.0f ms",
                 provisional?"Vorläufige Karte":"Originalkarte",method.name(),s.attempts,s.candidates,s.applied,s.rejected,s.averageMs()));
         }
+        b.append("\nGlobale Suchprüfung: Originalkarte jedes ").append(globalInterval(false))
+            .append(". Bild / vorläufige Karte jedes ").append(globalInterval(true)).append(". Bild (spätestens)");
         return b.toString();
     }
 }

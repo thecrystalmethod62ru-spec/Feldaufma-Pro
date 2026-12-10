@@ -33,4 +33,31 @@ public class ArLearningHistoryTest {
         assertEquals(0,ArLearningHistory.decode("1;GLOBAL,CANDIDATE,10,0;bad").size());
         assertEquals(0,ArLearningHistory.decode("2;GLOBAL,CANDIDATE,10,0").size());
     }
+    @Test public void recurringLocalFailuresIncreaseGlobalSearchFrequencyOnlyInSameScope(){
+        ArLearningHistory h=new ArLearningHistory();
+        assertEquals(4,h.globalInterval(false));
+        for(int i=0;i<8;i++)h.record(ArLearningHistory.Method.NEARBY_THEN_GLOBAL,ArLearningHistory.Outcome.CANDIDATE,200,true);
+        assertEquals(2,h.globalInterval(true));assertEquals(4,h.globalInterval(false));
+        for(int i=0;i<4;i++){
+            h.record(ArLearningHistory.Method.NEARBY_THEN_GLOBAL,ArLearningHistory.Outcome.CANDIDATE,200,false);
+            h.record(ArLearningHistory.Method.NEARBY,ArLearningHistory.Outcome.CANDIDATE,50,false);
+        }
+        assertEquals(3,h.globalInterval(false));
+        assertEquals(3,ArLearningHistory.decode(h.encode()).globalInterval(false));
+    }
+    @Test public void noGlobalCandidatesOrInsufficientHistoryCannotChangeScheduling(){
+        ArLearningHistory h=new ArLearningHistory();
+        for(int i=0;i<7;i++)h.record(ArLearningHistory.Method.NEARBY_THEN_GLOBAL,ArLearningHistory.Outcome.CANDIDATE,200,false);
+        assertEquals(4,h.globalInterval(false));
+        for(int i=0;i<48;i++)h.record(ArLearningHistory.Method.NEARBY_THEN_GLOBAL,ArLearningHistory.Outcome.MISS,200,false);
+        assertEquals(4,h.globalInterval(false));
+    }
+    @Test public void scheduleNeverSuppressesGlobalCheckOrSearchesWithoutLocalMap(){
+        assertTrue(ArLearningHistory.globalDue(false,0,4));
+        assertFalse(ArLearningHistory.globalDue(true,0,2));
+        assertTrue(ArLearningHistory.globalDue(true,1,2));
+        assertTrue(ArLearningHistory.globalDue(true,2,3));
+        assertTrue(ArLearningHistory.globalDue(true,3,100));
+        assertFalse(ArLearningHistory.globalDue(true,2,4));
+    }
 }
