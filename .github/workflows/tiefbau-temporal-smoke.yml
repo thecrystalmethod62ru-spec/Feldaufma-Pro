@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'training/tiefbau/synthetic_3d.py'
       - 'training/tiefbau/temporal_3d.py'
       - '.github/workflows/tiefbau-temporal-smoke.yml'
   workflow_dispatch:
@@ -13,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   render:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4

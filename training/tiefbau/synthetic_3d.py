@@ -89,10 +89,17 @@ def camera_effect(rgb,labels,mode,seed):
             consistent &= np.take(labels,idx,axis=axis)==labels
         image=np.mean(frames,axis=0);mask[~consistent]=255
     elif mode=="glare":
-        gx=rng.uniform(0,w);gy=rng.uniform(0,h*.5)
-        glow=np.exp(-((xx-gx)**2+(yy-gy)**2)/(2*(w*.16)**2))
-        strength=rng.uniform(.25,.60)*glow
-        image=image*(1-strength[...,None])+strength[...,None]
+        # Veiling flare follows bright areas in the actual frame. Dark
+        # interiors should not acquire a luminous disk at a random location.
+        luma=image@np.array([.2126,.7152,.0722],dtype=np.float32)
+        bright=np.maximum(luma-.65,0)**3
+        total=bright.sum()
+        if total>1e-6:
+            gx=float((bright*xx).sum()/total);gy=float((bright*yy).sum()/total)
+            radius=rng.uniform(.25,.55)*max(w,h)
+            glow=np.exp(-((xx-gx)**2+(yy-gy)**2)/(2*radius**2))
+            strength=min(.22,2.*float(bright.mean())**.5)*glow
+            image=image*(1-strength[...,None])+strength[...,None]
     # Approximate phone ISP: percentile-based metering, shadow recovery,
     # highlight compression, white balance and signal-dependent sensor noise.
     # All are photometric only; semantic boundaries stay unchanged.
@@ -165,6 +172,10 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     architecture=random.Random(seed+451039)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
+    # Deleted objects leave meshes holding material users across visits.
+    for blocks in (bpy.data.meshes,bpy.data.cameras,bpy.data.lights):
+        for block in list(blocks):
+            if block.users==0:blocks.remove(block)
     for material in list(bpy.data.materials):
         if material.users==0:bpy.data.materials.remove(material)
     palette=[(.3,.4,.5),(.45,.32,.24),(.2,.22,.24),(.42,.42,.39),
@@ -391,10 +402,15 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                     j=(k+1)%4;faces.append((4*i+k,4*(i+1)+k,4*(i+1)+j,4*i+j))
             faces.extend([(3,2,1,0),tuple(4*n+k for k in range(4))])
             return mesh(label,"segmented_bedding",verts,faces)
-        bpy.ops.mesh.primitive_cube_add(size=1,location=loc)
-        ob=bpy.context.object;ob.dimensions=size
-        bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
-        return tag(ob,label)
+        # Construct local coordinates directly. Hundreds of boxes per site
+        # otherwise force a dependency graph evaluation for each operator.
+        hx,hy,hz=(value*.5 for value in size)
+        verts=[(x,y,z) for z in (-hz,hz) for x,y in
+               ((-hx,-hy),(hx,-hy),(hx,hy),(-hx,hy))]
+        faces=[(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)]
+        ob=mesh(label,"box",verts,faces)
+        ob.location=loc
+        return ob
     def tube(label,a,b,radius):
         a,b=Vector(a),Vector(b);d=b-a
         if curvature and label in (12,13,14,15,16,17) and d.length>1.5 and min(a.y,b.y)<curve_start:
@@ -694,7 +710,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 b=(k+1)%n;a=steps*n
                 faces.extend([(k,ring_count+k,ring_count+b,b),
                               (a+k,a+b,ring_count+a+b,ring_count+a+k)])
-            obj=mesh(13,"hollow_Kabelschutzrohr",verts,faces)
+            obj=mesh(13,"hollow_Kabelschutzrohr",verts,[face[::-1] for face in faces])
             for i,face in enumerate(obj.data.polygons):face.use_smooth=i<steps*n*2
             for i,v in enumerate(obj.data.vertices):
                 expected=outer if i<ring_count else inner
@@ -1029,24 +1045,28 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     elif context=="rural_road":
         for sign in (-1,1):
             box(6,(sign*5.0,0,-.02),(.6,24,.04))
-    # Road repair patches and thin irregular sealed cracks, not stable references.
+    # Repaired binder is part of the asphalt surface. Overlapping coplanar
+    # patch polygons previously produced solid black facets in phone views.
     if road_label==4:
-        patchmat=bpy.data.materials.new("asphalt_repair");patchmat.use_nodes=True
-        pp=patchmat.node_tree.nodes.get("Principled BSDF")
-        pp.inputs["Base Color"].default_value=(.032,.035,.038,1)
-        pp.inputs["Roughness"].default_value=.85
-        for j in range(7):
-            x=urban.choice([-1,1])*urban.uniform(1.15,3.8);y=urban.uniform(-10,10)
-            dx=urban.uniform(.20,.65);dy=urban.uniform(.3,1.15)
-            verts=[(x+dx*math.cos(k*math.pi/4)*urban.uniform(.8,1.15),
-                    y+dy*math.sin(k*math.pi/4)*urban.uniform(.8,1.15),.015) for k in range(8)]
-            ob=mesh(4,"asphalt_patch",verts,[tuple(range(8))])
-            ob.data.materials.clear();ob.data.materials.append(patchmat)
-            a=Vector((x,y,.018))
-            for k in range(4):
-                b=a+Vector((urban.uniform(-.10,.10),urban.uniform(.12,.25),0))
-                ob=tube(4,a,b,.006);ob.data.materials.clear();ob.data.materials.append(patchmat)
-                a=b
+        asphalt=mats[4].node_tree
+        bs=asphalt.nodes.get("Principled BSDF")
+        base=bs.inputs["Base Color"].links[0].from_socket
+        coordinates=asphalt.nodes.new("ShaderNodeNewGeometry").outputs["Position"]
+        stretch=asphalt.nodes.new("ShaderNodeVectorMath");stretch.operation="MULTIPLY"
+        stretch.inputs[1].default_value=(1.9,.75,1)
+        asphalt.links.new(coordinates,stretch.inputs[0])
+        repair=asphalt.nodes.new("ShaderNodeTexNoise")
+        repair.inputs["Scale"].default_value=.85
+        repair.inputs["Detail"].default_value=3.5
+        asphalt.links.new(stretch.outputs[0],repair.inputs["Vector"])
+        edge=asphalt.nodes.new("ShaderNodeValToRGB")
+        edge.color_ramp.elements[0].position=.60
+        edge.color_ramp.elements[1].position=.635
+        asphalt.links.new(repair.outputs["Fac"],edge.inputs[0])
+        stain=asphalt.nodes.new("ShaderNodeMixRGB");stain.blend_type="MULTIPLY"
+        stain.inputs[2].default_value=(.51,.54,.58,1)
+        asphalt.links.new(base,stain.inputs[1]);asphalt.links.new(edge.outputs[0],stain.inputs[0])
+        asphalt.links.new(stain.outputs[0],bs.inputs["Base Color"])
     # Transient construction surface clutter. Independent visit RNG keeps
     # stable reference geometry and catalogued utilities unchanged.
     dirt_rng=random.Random(seed+912073+visit*530039)
@@ -1107,6 +1127,33 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                     tread_faces.append((a,a+1,a+2,a+3))
                     surface_detail["track_imprints"]+=1
     if tread_faces:mud_mesh(8,"broken_tyre_tread",tread_verts,tread_faces)
+    # Fractured pieces of removed pavement collect in groups near the cut.
+    debris=random.Random(seed+visit*73013+9233)
+    chips=[];faces=[]
+    if not closed and road_label in (4,5):
+        for _ in range(7):
+            x=debris.choice((-1,1))*debris.uniform(1.2,2.4);y=debris.uniform(-9,9)
+            if not on_work_road(x,y,.44):continue
+            for _ in range(debris.randint(3,8)):
+                cx=x+debris.uniform(-.24,.24);cy=y+debris.uniform(-.32,.32)
+                r=debris.uniform(.022,.11);angle=debris.uniform(0,math.tau)
+                count=debris.randint(4,7);offset=len(chips)
+                rim=[]
+                for k in range(count):
+                    theta=angle+math.tau*k/count
+                    radius=r*debris.uniform(.65,1.1)
+                    rim.append((cx+radius*math.cos(theta),cy+.7*radius*math.sin(theta)))
+                for xx,yy in rim:chips.append(road_coord(xx,yy,.003))
+                for xx,yy in rim:chips.append(road_coord(xx,yy,.01+.20*r+(xx-cx)*.09))
+                faces.append(tuple(offset+count+k for k in range(count)))
+                for k in range(count):
+                    n=(k+1)%count;faces.append((offset+k,offset+n,offset+n+count,offset+k+count))
+        if chips:
+            chunks=mesh(21,"loose_demolition_fragments",chips,faces)
+            chunks.data.materials.clear();chunks.data.materials.append(mats[road_label])
+            chunks.data.materials.append(mats[6])
+            for face in chunks.data.polygons:
+                if abs(face.normal.z)<.6:face.material_index=1
     # Mounded excavated soil: continuous triangulated surface with irregular
     # footprint, several heights and fine relief. No solid primitive boulders.
     if not closed:
@@ -1197,6 +1244,30 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     darkroof=textured_finish("roof_tiles",(.13,.065,.045),45)
     roofgrey=textured_finish("slate_roof",(.09,.10,.12),55)
     plinth=textured_finish("stone_plinth",(.18,.19,.19),50)
+    # Rain streaks are long in Z and strongest in the splash zone near
+    # grade. Keep the existing plaster pores, brick bonds and stone relief.
+    for facade in (*facades,plinth):
+        tree=facade.node_tree;bs=tree.nodes.get("Principled BSDF")
+        color=bs.inputs["Base Color"].links[0].from_socket
+        position=tree.nodes.new("ShaderNodeNewGeometry").outputs["Position"]
+        stretch=tree.nodes.new("ShaderNodeVectorMath");stretch.operation="MULTIPLY"
+        stretch.inputs[1].default_value=(6.,6.,.65)
+        tree.links.new(position,stretch.inputs[0])
+        rivulets=tree.nodes.new("ShaderNodeTexNoise")
+        rivulets.inputs["Scale"].default_value=1.5
+        tree.links.new(stretch.outputs[0],rivulets.inputs["Vector"])
+        height=tree.nodes.new("ShaderNodeSeparateXYZ");tree.links.new(position,height.inputs[0])
+        splash=tree.nodes.new("ShaderNodeMapRange")
+        splash.inputs["From Max"].default_value=1.25
+        splash.inputs["To Min"].default_value=.82;splash.inputs["To Max"].default_value=.13
+        tree.links.new(height.outputs["Z"],splash.inputs["Value"])
+        strength=tree.nodes.new("ShaderNodeMath");strength.operation="MULTIPLY"
+        tree.links.new(rivulets.outputs["Fac"],strength.inputs[0])
+        tree.links.new(splash.outputs[0],strength.inputs[1])
+        damp=tree.nodes.new("ShaderNodeMixRGB");damp.blend_type="MULTIPLY"
+        damp.inputs[2].default_value=(.36,.32,.27,1)
+        tree.links.new(strength.outputs[0],damp.inputs[0]);tree.links.new(color,damp.inputs[1])
+        tree.links.new(damp.outputs[0],bs.inputs["Base Color"])
     frames=plain("window_frame",(.63,.62,.56))
     door=textured_finish("door",(.12,.08,.045),25,.55)
     gutter=plain("zinc_gutter",(.29,.31,.32),.34)
@@ -1349,7 +1420,19 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     chrome=plain("hydraulic_chrome",(.48,.51,.53),.19)
     chrome.node_tree.nodes.get("Principled BSDF").inputs["Metallic"].default_value=.94
     cabglass=plain("cab_dark_glazing",(.035,.065,.075),.18)
-    cabglass.node_tree.nodes.get("Principled BSDF").inputs["Metallic"].default_value=.36
+    # Thin glazing mixes an untinted straight-through ray with Fresnel
+    # reflections. This does not refract an entire cab-sized solid.
+    glazing=cabglass.node_tree.nodes
+    glinks=cabglass.node_tree.links
+    gloss=glazing.new("ShaderNodeBsdfGlossy")
+    gloss.inputs["Roughness"].default_value=.055
+    transmit=glazing.new("ShaderNodeBsdfTransparent")
+    transmit.inputs["Color"].default_value=(.82,.91,.92,1)
+    fresnel=glazing.new("ShaderNodeFresnel");fresnel.inputs["IOR"].default_value=1.52
+    blend=glazing.new("ShaderNodeMixShader")
+    glinks.new(fresnel.outputs[0],blend.inputs[0]);glinks.new(transmit.outputs[0],blend.inputs[1])
+    glinks.new(gloss.outputs[0],blend.inputs[2])
+    glinks.new(blend.outputs[0],glazing.get("Material Output").inputs["Surface"])
     paint=textured_finish("excavator_paint",mr.choice([(.68,.39,.035),(.70,.20,.035),(.36,.43,.12)]),95,.43)
     workmud=textured_finish("machine_dried_mud",(.17,.115,.065),64,.93)
     machine_detail={"machines":0,"rounded_panels":0,"track_links":0,"hydraulic_hoses":0,"bucket_teeth":0}
@@ -1409,8 +1492,26 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         rod(20,(x,y,.71),(x,y,.85),.56,steel)
         part(20,(x,y+.35,1.03),(1.42,1.38,.55),paint)
         ellipsoid(20,(x,y+.79,1.03),(.69,.48,.30),paint)
+        # Recessed radiator bank and protective ribs on the engine hood.
+        part(20,(x-.716,y+.44,1.06),(.018,.67,.29),rubber)
+        for k in range(8):
+            part(20,(x-.733,y+.16+k*.08,1.06),(.018,.024,.27),paint)
+        rod(20,(x+.12,y+.91,1.26),(x+.12,y+.91,1.43),.034,steel)
         cx=x+.28
-        part(20,(cx,y-.45,1.31),(.68,.75,1.06),cabglass)
+        # Hollow glazed cab with a raked windscreen; the opening behind a
+        # pane reveals the operator seat instead of a solid dark cuboid.
+        cab_bottom=1.02;cab_top=1.84
+        cab_vertices=[(cx+dx,y+dy,z) for z,front in ((cab_bottom,-.86),(cab_top,-.77))
+                      for dx,dy in ((-.32,front),(.32,front),(.32,-.09),(-.32,-.09))]
+        cab_faces=[(j,(j+1)%4,(j+1)%4+4,j+4) for j in range(4)]
+        finish(mesh(20,"cab_window_panes",cab_vertices,cab_faces),cabglass)
+        part(20,(cx,y-.47,.93),(.68,.76,.19),paint)
+        part(20,(cx,y-.37,1.14),(.37,.33,.09),rubber)
+        seat=part(20,(cx,y-.21,1.30),(.37,.08,.32),rubber)
+        seat.rotation_euler.x=-.12
+        for dx in (-.23,.23):
+            rod(20,(cx+dx,y-.53,1.10),(cx+dx,y-.56,1.27),.014,steel)
+            ellipsoid(20,(cx+dx,y-.56,1.27),(.023,.023,.032),rubber)
         for dx in (-.35,.35):
             for dy in (-.38,.38):
                 part(20,(cx+dx,y-.45+dy,1.31),(.045,.045,1.13),steel)
@@ -1505,12 +1606,21 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         ob=finish(mesh(19,"worker_tapered_limb",vs,fs),mat)
         for p in ob.data.polygons:p.use_smooth=len(p.vertices)==4
         return ob
+    machine_center=(x,y) if machine_detail["machines"] else None
+    worker_positions=[]
     if worker_rng.random()<.92:
         for j in range(worker_rng.randint(1,3)):
             # Exclude trench/branch and avoid clustering on one exact position.
             side=worker_rng.choice([-1,1])
             x=side*worker_rng.uniform(max(1.6,width/2+.7),3.7)
             y=worker_rng.uniform(-4,3.8)
+            # Keep people clear of the tracks, cab and one another.
+            for attempt in range(12):
+                near_machine=machine_center and abs(x-machine_center[0])<1.45 and abs(y-machine_center[1])<1.8
+                if not near_machine and all(math.hypot(x-px,y-py)>.58 for px,py in worker_positions):break
+                x=-x;y=worker_rng.uniform(-6.,3.8)
+            else:continue
+            worker_positions.append((x,y))
             heading=worker_rng.uniform(-math.pi,math.pi)
             h=worker_rng.uniform(.91,1.10)
             pose=("standing","walking","inspecting","crouching","signalling")[(seed+visit*2+j)%5]
@@ -1868,6 +1978,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             rr=radius*botany.random()**(1/3);h=math.sqrt(max(0.,1-z*z))
             pos=Vector(p)+Vector((rr*h*math.cos(angle),rr*h*math.sin(angle),rr*z*.8))
             leaf(pos,botany.uniform(.075,.16),botany.uniform(.035,.085),botany.randrange(len(leafmats)))
+    background_parts=[]
     for j in range(9):
         x=botany.choice([-1,1])*botany.uniform(8.0,12.5)
         y=botany.uniform(-10,30)
@@ -1894,8 +2005,18 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 tip=base+Vector((math.cos(theta)*length,math.sin(theta)*length,botany.uniform(.10,.45)))
                 tapered_branch(base,tip,.012,.003,5)
                 count=0 if season=="bare" else (42 if season=="autumn" else 58)
-                if count:cluster(tip,height*botany.uniform(.045,.085),count)
+                if count:
+                    # Leaves follow the twig as well as its tip. Vary density
+                    # along the shoot so the crown reads as connected foliage.
+                    cluster(tip,height*botany.uniform(.045,.085),count)
+                    cluster(base.lerp(tip,.53),height*.043,count//2)
         if season!="bare":cluster(trunk[-1],height*.12,110)
+        if j==0:
+            for coords,polygons,mat in [(woodverts,woodfaces,bark),*zip(leafverts,leaffaces,leafmats)]:
+                if not coords:continue
+                data=bpy.data.meshes.new("tree_species")
+                data.from_pydata([tuple(Vector(v)-origin) for v in coords],[],polygons)
+                data.update();data.materials.append(mat);background_parts.append(data)
     # Hedges consist of leaf clouds and thin visible stems, not solid ellipsoids.
     for j in range(18):
         y=-10+j*1.25+botany.uniform(-.22,.22)
@@ -1926,6 +2047,21 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     finish(mesh(22,"patchy_grass_blades",grassverts,grassfaces),grass)
     for i,verts in enumerate(leafverts):
         if verts:finish(mesh(22,"individual_leaves_%d"%i,verts,leaffaces[i]),leafmats[i])
+    # Reuse branch and leaf meshes for background trees. Instancing keeps
+    # a distant hedgerow from becoming either a flat horizon or a solid blob.
+    grove_rng=random.Random(seed+119651)
+    for index in range(22):
+        sign=(-1,1)[index%2]
+        x=sign*grove_rng.uniform(12.,55.);y=grove_rng.choice((-1,1))*grove_rng.uniform(34.,72.)
+        if junction_context and y>24 and y<37:continue
+        origin=Vector((x,y,-.04))
+        scale=grove_rng.uniform(.66,1.35)
+        # Branches and each leaf material share the same transform.
+        for proto in background_parts:
+            ob=bpy.data.objects.new("distant_"+proto.name,proto)
+            bpy.context.collection.objects.link(ob)
+            ob.location=origin;ob.scale=(scale,scale,scale)
+            ob.rotation_euler.z=index*2.39996;ob["semantic_id"]=22
     # Record physical season for validation and visual review.
     scene=bpy.context.scene
     scene.render.engine="CYCLES";scene.cycles.device="CPU";scene.cycles.samples=48
@@ -1963,7 +2099,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     elif weather=="dusk":
         light.data.energy=illumination.uniform(.35,.85)
         light.data.angle=math.radians(illumination.uniform(1,4))
-        light.data.color=(1.,.52,.25)
+        light.data.color=(1.,.66,.40)
         exposure=illumination.uniform(-.5,.0)
         sky_strength=illumination.uniform(.20,.35)
     else:
@@ -1989,7 +2125,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         horizon=(.76,.86,1.,1);zenith=(.19,.40,.82,1);cloud_color=(.86,.89,.92,1)
         cloud_low,cloud_high=.53,.76
     elif weather=="dusk":
-        horizon=(.84,.37,.18,1);zenith=(.075,.15,.35,1);cloud_color=(.40,.26,.25,1)
+        horizon=(.76,.55,.44,1);zenith=(.10,.19,.38,1);cloud_color=(.42,.39,.43,1)
         cloud_low,cloud_high=.44,.72
     else:
         horizon=(.74,.77,.81,1);zenith=(.43,.49,.59,1);cloud_color=(.70,.73,.77,1)
