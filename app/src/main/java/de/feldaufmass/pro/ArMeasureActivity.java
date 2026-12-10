@@ -1304,14 +1304,6 @@ public final class ArMeasureActivity extends Activity {
     private Pose pausedCaptureTransform;
     private int pausedCaptureGeneration=-1;
     private long pausedCaptureDeadline;
-    private static boolean sameCaptureFrame(Pose before,Pose after){
-        if(before==null||after==null)return false;
-        Pose delta=after.compose(before.inverse());
-        double distance=Math.sqrt((double)delta.tx()*delta.tx()+(double)delta.ty()*delta.ty()+(double)delta.tz()*delta.tz());
-        float[] q=delta.getRotationQuaternion();
-        double angle=2*Math.acos(Math.min(1,Math.abs(q[3])));
-        return Double.isFinite(distance)&&Double.isFinite(angle)&&distance<=.02&&angle<=Math.toRadians(.25);
-    }
     private double visualRenderFps=30;
     private final LocalReferenceLoadPolicy visualLoad=new LocalReferenceLoadPolicy();
     private final LocalReferencePerformance visualPerformance=new LocalReferencePerformance();
@@ -5001,7 +4993,7 @@ public final class ArMeasureActivity extends Activity {
                     boolean abandoned=draftBlocked||registrationGeneration!=pausedCaptureGeneration
                             ||interrupted.isInterrupted()||recoveryNow>=pausedCaptureDeadline;
                     if(captureTracking||abandoned){
-                        boolean retain=!abandoned&&sameCaptureFrame(pausedCaptureTransform,controller.localReferenceCaptureTransform());
+                        boolean retain=!abandoned&&LocalReferenceStability.sameCaptureFrame(pausedCaptureTransform,controller.localReferenceCaptureTransform());
                         if(!retain&&visualCaptureWorker!=null)visualCaptureWorker.invalidateCapture();
                         pausedCaptureTransform=null;pausedCaptureGeneration=-1;pausedCaptureDeadline=0;
                         visualCaptureGeneration=registrationGeneration;
