@@ -37,7 +37,7 @@ jobs:
           root=Path(sys.argv[1])
           rows=json.loads((root/"manifest.json").read_text())["samples"]
           assert len(rows)==12
-          assert all(r["source_type"]=="synthetic_3d_v23" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v24" for r in rows)
           machines=0
           for r in rows:
               d=r["machine_detail"]
@@ -48,6 +48,21 @@ jobs:
               assert d["bucket_teeth"]==4*d["machines"]
               assert d["rounded_panels"]>=d["track_links"]
           assert machines>0
+          assert {r["architecture_detail"]["district"] for r in rows}=={"detached_houses","historic_rowhouses","apartment_street","mixed_commercial"}
+          for r in rows:
+              a=r["architecture_detail"]
+              assert a["houses"]==3 and a["flat_roofs"]+a["pitched_roofs"]==3
+              assert a["street_lamps"]==3 and a["address_plaques"]==3
+              if a["district"]=="apartment_street":
+                  assert a["flat_roofs"]==3 and a["balconies"]>0
+              elif a["district"]=="mixed_commercial":
+                  assert a["flat_roofs"]==2 and a["garage_doors"]==2
+              else:
+                  assert a["pitched_roofs"]==3
+          for site in {r["site_group"] for r in rows}:
+              samples=[r for r in rows if r["site_group"]==site]
+              assert all(r["architecture_detail"]==samples[0]["architecture_detail"] for r in samples)
+
           for r in rows:
               e=r["earth_detail"]
               assert 0<=e["wall_relief_max_m"]<=.12*.46
@@ -217,7 +232,7 @@ jobs:
                   assert light["direct_energy"]<.19 and light["sun_angle_deg"]>=17.99
           assert {r["camera_effect"] for r in rows}=={"clean","handheld","glare","wide_angle"}
           assert len({(r["weather"],r["camera_effect"]) for r in rows})>=8
-          assert all(r["source_type"]=="synthetic_3d_v23" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v24" for r in rows)
           assert {r["vegetation_season"] for r in rows}=={"leafy","late_summer","autumn","bare"}
           assert {r["street_layout"] for r in rows}=={"asphalt_residential","paved_residential","mixed_roadworks"}
           for r in rows:
