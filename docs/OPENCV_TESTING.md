@@ -55,3 +55,16 @@ Field measurements were made in varying viewing conditions; do not rank algorith
 - Field goal: 95% of cold-start trials recover, median <= 2 s, pairwise spread <= 2 cm, sustained FPS >= 28; report sample size and failures.
 - Use repeated starts in the same scene with independently measured checkpoints for absolute accuracy.
 - One experimental change per comparison. Revert regressions instead of stacking speculative thresholds.
+
+
+## Recorded failure R-001 (APK 2567, Full HD)
+
+Aggregate results only; the private production trace is not committed.
+
+- 19 recorded global solver calls over 37.37 seconds.
+- Phone: 2 accepted single-frame candidates (frames 5 and 19), 11 ORB rejections and 6 RANSAC rejections. No restoration reported by the tester.
+- Desktop replay (OpenCV 4.13.0, fixed RNG seed 42, mirror of production solver): same accept/reject decision on all 19 records, though some inlier counts differ. Fixed-pixel reprojection gates accepted 0/19.
+- Actual extracted features: 328–1739, median 1076. Global candidate subset: 17–73 reference rows. The raised 4500-feature cap was not reached on any recorded frame.
+- Forward descriptor ratio experiment using the original recorded global reverse decisions: ratio .75 accepted 2, .80 accepted 1, .85 accepted 3, .90 accepted 3. No independently surveyed ground truth; these variants did not provide convincing stable recovery evidence. Keep production ratio .75.
+- Separate code audit found global matching still rejected queries with >1800 rows, inconsistent with the new detector budget. Unified cap with extraction. This latent bug did not explain R-001.
+- Next controlled experiment: on explicit production Replay recording, for the first 12 records with HD/FHD global search and a map of 12–1000 landmarks, run FAST threshold 8 on the same detached image and map. Store the shadow solver inputs/result under `detector_shadow` in the same JSONL record. No shadow pose is applied. No raw image recording. The experiment adds processing time to the recorded session, so use ordinary non-recording sessions for production performance measurements. Compare the paired results with `--compare`, including both successful and rejected cases. Do not select a detector purely on acceptance rate.
