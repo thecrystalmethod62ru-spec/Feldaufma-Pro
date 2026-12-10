@@ -85,7 +85,7 @@ final class ArWorkspacePoseGate {
         if(time<=0||time<=timestamp)return accepted;
         if(timestamp>=0&&time-timestamp>MAX_GAP_NS)interrupt();
         timestamp=time;
-        if(accepted==null||!valid(raw)){interrupt();if(accepted!=null)pending=true;return accepted;}
+        if(accepted==null||!valid(raw)){interrupt();geometryKnown=false;observedGeometryMetres=Double.POSITIVE_INFINITY;if(accepted!=null)pending=true;return accepted;}
         double metres=distance(accepted,raw), radians=angle(accepted,raw);
         // Compare with the last confirmed baseline as well: small consecutive
         // changes must not bypass the jump gate by accumulating frame by frame.
@@ -96,6 +96,7 @@ final class ArWorkspacePoseGate {
         double geometryMax=Math.max(geometryStep,geometryBaseline);
         geometryKnown=hasGeometry&&Double.isFinite(geometryMax);
         observedGeometryMetres=geometryKnown?geometryMax:Double.POSITIVE_INFINITY;
+        if(geometryKnown)maxGeometryMetres=Math.max(maxGeometryMetres,geometryMax);
         boolean bounded=hasGeometry
                 ?geometryKnown&&geometryMax<=WORKING_M&&radians<=MAX_BOUNDED_RAD&&baselineRadians<=MAX_BOUNDED_RAD
                 :geometry==null&&metres<=STEP_M&&baselineMetres<=STEP_M&&radians<=STEP_RAD&&baselineRadians<=STEP_RAD;
@@ -114,7 +115,6 @@ final class ArWorkspacePoseGate {
             rejected++;pending=false;recheckRequired=false;interrupt();accepted=raw;
             acceptedGeometryMetres=hasGeometry?geometryBaseline:0;return accepted;
         }
-        if(hasGeometry&&Double.isFinite(geometryMax))maxGeometryMetres=Math.max(maxGeometryMetres,geometryMax);
         maxMetres=Math.max(maxMetres,Math.max(metres,baselineMetres));maxRadians=Math.max(maxRadians,Math.max(radians,baselineRadians));
         if(!pending){detected++;pending=true;}
         boolean agrees=candidate!=null&&(hasGeometry
