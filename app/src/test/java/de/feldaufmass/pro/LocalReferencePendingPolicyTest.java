@@ -45,4 +45,17 @@ public class LocalReferencePendingPolicyTest {
         BitSet keep=LocalReferencePendingPolicy.unverified(3,new BitSet());
         assertEquals(Arrays.asList(12,24,36),LocalReferencePendingPolicy.compactEnds(Arrays.asList(12,24,36),keep));
     }
+
+    @Test public void alternatingViewpointsDoNotCountAsNewEvidence(){
+        float[] a={0,0,0,0,0,0,1},b={.3f,0,0,0,0,0,1};
+        java.util.List<float[]> views=Arrays.asList(a,b);
+        assertTrue(LocalReferencePendingPolicy.repeatsView(views,new float[]{.01f,0,0},new float[]{0,0,0,-1}));
+        assertTrue(LocalReferencePendingPolicy.repeatsView(views,new float[]{.3f,0,0},new float[]{0,0,0,1}));
+        assertFalse(LocalReferencePendingPolicy.repeatsView(views,new float[]{.6f,0,0},new float[]{0,0,0,1}));
+        assertFalse(LocalReferencePendingPolicy.repeatsView(views,new float[]{0,0,0},new float[]{0,.258819f,0,.965926f}));
+    }
+    @Test public void malformedViewsNeverCountAsDuplicate(){
+        assertFalse(LocalReferencePendingPolicy.repeatsView(Arrays.asList(new float[7],null,new float[2]),new float[3],new float[]{0,0,0,1}));
+        assertFalse(LocalReferencePendingPolicy.repeatsView(Arrays.asList(new float[]{0,0,0,0,0,0,1}),new float[]{Float.NaN,0,0},new float[]{0,0,0,1}));
+    }
 }
