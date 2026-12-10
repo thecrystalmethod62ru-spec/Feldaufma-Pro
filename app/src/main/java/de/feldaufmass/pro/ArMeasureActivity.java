@@ -1386,6 +1386,12 @@ public final class ArMeasureActivity extends Activity {
                                         originalMapDiagnostic+=String.format(Locale.GERMANY,
                                             " · Bestand %d · Neu %d · Geändert %d · Entfernt %d · Übergänge %d (max. Längenänderung %.1f cm) · unklare Kanten %d · Neupunkte max. %.1f cm",
                                             preview.unchanged,preview.added,preview.edited,preview.removed,preview.seams,100*preview.maxSeamLengthChange,preview.ambiguousSeams,100*preview.maxNewShift);
+                                        double routeMetres=controller.measurement().horizontalLength();
+                                        ArReconciliationPolicy.Decision decision=ArReconciliationPolicy.assess(
+                                            preview,routeMetres,originalMapEvidence.spreadCm()/100,delta);
+                                        originalMapDiagnostic+=String.format(Locale.GERMANY,
+                                            " · AR-Assistent: %s · Zieltoleranz %.1f cm (keine Freigabe)",
+                                            decision.label,100*ArReconciliationPolicy.tolerance(routeMetres));
                                     }
                                 }
                                 else if(originalMapEvidence.awaitingParallax())
