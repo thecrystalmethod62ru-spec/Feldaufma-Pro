@@ -144,4 +144,24 @@ public class LocalReferenceCameraGuideTest {
         assertFalse(LocalReferenceRecovery.sameInsufficientCoverageLocation(null,a));
         assertFalse(LocalReferenceRecovery.sameInsufficientCoverageLocation(a,new double[]{Double.NaN,0,0}));
     }
+
+    @Test public void supportedHeadingPrefersDistributedWitnessesOverNearestView(){
+        java.util.List<float[]> views=java.util.Arrays.asList(view(0,0),view(.1f,-35));
+        java.util.List<org.opencv.core.Point3> points=new java.util.ArrayList<>();
+        for(int n=0;n<12;n++){
+            double a=Math.toRadians(40),d=2+n*.4;
+            points.add(new org.opencv.core.Point3(d*Math.sin(a),0,-d*Math.cos(a)));
+        }
+        assertEquals(0,LocalReferenceCameraGuide.savedHeading(views,new double[3],0),1e-6);
+        assertEquals(Math.toRadians(35),LocalReferenceCameraGuide.supportedHeading(views,new double[3],0,points,n->true),1e-6);
+        assertEquals(0,LocalReferenceCameraGuide.supportedHeading(views,new double[3],0,points,n->false),1e-6);
+        assertEquals(0,LocalReferenceCameraGuide.supportedHeading(
+            java.util.Arrays.asList(view(0,0),view(2,-35)),new double[3],0,points,n->true),1e-6);
+    }
+    @Test public void manyDuplicatePointsDoNotSteerCamera(){
+        java.util.List<org.opencv.core.Point3> points=new java.util.ArrayList<>();
+        for(int n=0;n<100;n++)points.add(new org.opencv.core.Point3(2,.001*n,-2));
+        assertEquals(0,LocalReferenceCameraGuide.supportedHeading(
+            java.util.Arrays.asList(view(0,0),view(.1f,-35)),new double[3],0,points,n->true),1e-6);
+    }
 }
