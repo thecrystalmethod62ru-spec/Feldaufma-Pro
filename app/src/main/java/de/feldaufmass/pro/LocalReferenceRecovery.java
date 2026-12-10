@@ -599,7 +599,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     pose=solve(nearbyRecoveryMap,sample);
                 updateGuideEvidence();
                 if(pose!=null)
-                    trace.record(nearbyRecoveryMap,sample,camera,pose,LocalReferenceExperiment.diagnostic());
+                    trace.record(nearbyRecoveryMap,sample,camera,pose,LocalReferenceExperiment.diagnostic(),null,timestamp);
                 else global=true;
             }
             if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
@@ -620,7 +620,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     updateGuideEvidence();
                     if(pose==null&&comparisonPerformance!=null&&!cancelled.getAsBoolean())
                         comparisonPerformance.searchFailure(LocalReferenceExperiment.diagnostic(),guideFeatures,guideMatches);
-                    trace.record(candidates.map,sample,camera,pose,LocalReferenceExperiment.diagnostic(),candidates.globalReverse);
+                    trace.record(candidates.map,sample,camera,pose,LocalReferenceExperiment.diagnostic(),candidates.globalReverse,timestamp);
                     compareDirectSearch(sample,pose,candidates.total,globalNs,revision,cancelled);
                     compareDetectorShadow(image,camera,candidates.total,revision,cancelled);
                 }
