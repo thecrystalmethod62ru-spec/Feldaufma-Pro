@@ -50,6 +50,22 @@ jobs:
                   assert u["outer_mm"]==p["outer_mm"]
                   assert abs(u["diameter_m"]-p["outer_mm"]/1000)<.00001
                   assert abs(u["center_x_m"])+u["max_outer_mm"]/2000<=meta["width_m"]/2+.0001
+                  if u.get("cores")==1:
+                      assert u["formation"] in ("trefoil","flat_touching","flat_spaced")
+                      phases=u["phases"]
+                      assert len(phases)==3 and {p["phase"] for p in phases}=={1,2,3}
+                      import math
+                      diameter=u["diameter_m"]
+                      for p in phases:
+                          assert p["outer_mm"]==u["outer_mm"]
+                          assert abs(p["center_x_m"])+diameter/2<=meta["width_m"]/2+.0001
+                          assert p["center_z_m"]-diameter/2>=-meta["depth_m"]-.0001
+                      distances=sorted(math.hypot(p["center_x_m"]-q["center_x_m"],p["center_z_m"]-q["center_z_m"]) for i,p in enumerate(phases) for q in phases[i+1:])
+                      expected=[diameter]*3 if u["formation"]=="trefoil" else [diameter,diameter,2*diameter] if u["formation"]=="flat_touching" else [2*diameter,2*diameter,4*diameter]
+                      assert all(abs(a-b)<.00001 for a,b in zip(distances,expected))
+                      assert abs(u["assembly_top_m"]-max(p["center_z_m"]+diameter/2 for p in phases))<.00001
+                  else:
+                      assert u["formation"]=="single"
                   for fitting in u["fittings"]:
                       assert fitting["source"].startswith("https://")
                       if fitting["kind"]=="Elektroschweissmuffe":
@@ -67,13 +83,13 @@ jobs:
                   assert u["center_z_m"]-u["diameter_m"]/2>=-meta["depth_m"]
               if r["trench_stage"]=="partial":
                   assert meta["fill_top_m"]<0
-                  assert all(u["center_z_m"]+u["max_outer_mm"]/2000<meta["fill_top_m"] for u in pipes)
+                  assert all(u["assembly_top_m"]<meta["fill_top_m"] for u in pipes)
               else:
                   assert meta["fill_top_m"] is None
           assert {r["weather"] for r in rows}=={"clear","overcast","wet","dusk"}
           assert {r["camera_effect"] for r in rows}=={"clean","handheld","glare","wide_angle"}
           assert len({(r["weather"],r["camera_effect"]) for r in rows})>=8
-          assert all(r["source_type"]=="synthetic_3d_v16_catalog" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v16_catalog_circuits" for r in rows)
           assert {r["vegetation_season"] for r in rows}=={"leafy","late_summer","autumn","bare"}
           assert {r["street_layout"] for r in rows}=={"asphalt_residential","paved_residential","mixed_roadworks"}
           for r in rows:
