@@ -1,0 +1,106 @@
+"""Original mobile segmentation baseline; no downloaded pretrained weights.
+Run locally on explicitly authorized datasets. Outputs are experimental, never
+automatically copied into the Android APK."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import tensorflow as tf
+from dataset import validate, CLASSES, NUM_CLASSES, IGNORE
+
+SIZE = 320
+
+def model():
+    L = tf.keras.layers
+    inputs = L.Input((SIZE, SIZE, 3), name="rgb_0_to_1")
+    def block(x, channels, stride=1):
+        x = L.SeparableConv2D(channels, 3, strides=stride, padding="same", use_bias=False)(x)
+        return L.ReLU()(L.BatchNormalization()(x))
+    a = block(inputs, 16, 2)
+    b = block(a, 32, 2)
+    c = block(b, 64, 2)
+    x = block(c, 96, 2)
+    x = block(x, 128)
+    for skip, channels in ((c,64),(b,32),(a,16)):
+        x = L.UpSampling2D(2, interpolation="nearest")(x)
+        x = block(L.Concatenate()([x,skip]),channels)
+    x = L.UpSampling2D(2, interpolation="nearest")(x)
+    outputs = L.Conv2D(NUM_CLASSES, 1, activation="softmax", name="class_probabilities")(x)
+    return tf.keras.Model(inputs, outputs, name="SpatialAI_Tiefbau_v1")
+
+def decode(image, mask):
+    rgb = tf.io.decode_image(tf.io.read_file(image), channels=3, expand_animations=False)
+    label = tf.io.decode_png(tf.io.read_file(mask), channels=1, dtype=tf.uint8)
+    tf.debugging.assert_equal(tf.shape(rgb)[:2], tf.shape(label)[:2])
+    tf.debugging.assert_equal(tf.reduce_all((label < NUM_CLASSES) | (label == IGNORE)), True)
+    tf.debugging.assert_equal(tf.reduce_any(label != IGNORE), True)
+    rgb = tf.image.resize(tf.cast(rgb,tf.float32)/255, (SIZE,SIZE))
+    label = tf.cast(tf.image.resize(label, (SIZE,SIZE), method="nearest"),tf.int32)
+    return rgb, tf.squeeze(label, -1)
+
+def dataset(rows, batch, training=False):
+    a,b=zip(*rows)
+    ds=tf.data.Dataset.from_tensor_slices((list(a),list(b)))
+    if training: ds=ds.shuffle(len(rows),seed=42,reshuffle_each_iteration=True)
+    return ds.map(decode,num_parallel_calls=2).batch(batch).prefetch(1)
+
+def evaluate(net, data):
+    counts=tf.zeros((NUM_CLASSES,NUM_CLASSES),tf.int64)
+    for x,y in data:
+        pred=tf.argmax(net(x,training=False),axis=-1,output_type=tf.int32)
+        valid=y!=IGNORE
+        counts+=tf.math.confusion_matrix(tf.boolean_mask(y,valid),tf.boolean_mask(pred,valid),NUM_CLASSES,dtype=tf.int64)
+    c=counts.numpy()
+    metrics=[]
+    for i,category in enumerate(CLASSES["classes"]):
+        tp=int(c[i,i]); actual=int(c[i,:].sum()); predicted=int(c[:,i].sum())
+        union=actual+predicted-tp
+        metrics.append({"id":i,"class":category["name"],"test_pixels":actual,
+                        "iou":tp/union if union and actual else None,
+                        "precision":tp/predicted if predicted else None,
+                        "recall":tp/actual if actual else None})
+    return metrics
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("manifest")
+    p.add_argument("output")
+    p.add_argument("--epochs",type=int,default=30)
+    p.add_argument("--batch",type=int,default=4)
+    args=p.parse_args()
+    if args.epochs<1 or args.batch<1: p.error("positive epochs and batch required")
+    groups=validate(args.manifest)
+    out=Path(args.output)
+    out.mkdir(parents=True,exist_ok=False)
+    tf.keras.utils.set_random_seed(42)
+    train,val,test=(dataset(groups[s],args.batch,s=="train") for s in ("train","val","test"))
+    net=model()
+    net.compile(optimizer=tf.keras.optimizers.Adam(1e-3),
+                loss=tf.keras.losses.SparseCategoricalCrossentropy(ignore_class=IGNORE))
+    net.fit(train,validation_data=val,epochs=args.epochs,
+            callbacks=[tf.keras.callbacks.EarlyStopping(monitor="val_loss",patience=5,restore_best_weights=True)])
+    net.save(out/"tiefbau.keras")
+    metrics=evaluate(net,test)
+    converter=tf.lite.TFLiteConverter.from_keras_model(net)
+    converter.target_spec.supported_ops=[tf.lite.OpsSet.TFLITE_BUILTINS]
+    binary=converter.convert()
+    interpreter=tf.lite.Interpreter(model_content=binary)
+    interpreter.allocate_tensors()
+    # Export validation: compare an actual held-out image against Keras output.
+    import numpy as np
+    sample=next(iter(test))[0][:1].numpy()
+    inp=interpreter.get_input_details()[0]; output=interpreter.get_output_details()[0]
+    if list(inp["shape"])!=[1,SIZE,SIZE,3]: raise RuntimeError("Unexpected input tensor")
+    interpreter.set_tensor(inp["index"],sample)
+    interpreter.invoke()
+    actual=interpreter.get_tensor(output["index"])
+    expected=net(sample,training=False).numpy()
+    if not np.all(np.isfinite(actual)) or not np.allclose(actual,expected,rtol=1e-3,atol=1e-4):
+        raise RuntimeError("Export parity failed")
+    (out/"tiefbau.tflite").write_bytes(binary)
+    (out/"report.json").write_text(json.dumps({"status":"experimental_not_release_approved",
+        "model_sha256":hashlib.sha256(binary).hexdigest(),"manifest_sha256":hashlib.sha256(Path(args.manifest).read_bytes()).hexdigest(),
+        "schema_version":CLASSES["schema_version"],"input":[1,SIZE,SIZE,3],"class_metrics":metrics,
+        "split_counts":{k:len(v) for k,v in groups.items()}},indent=2),encoding="utf-8")
+if __name__=="__main__":
+    main()
