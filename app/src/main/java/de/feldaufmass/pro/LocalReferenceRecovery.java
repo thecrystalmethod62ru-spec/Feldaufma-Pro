@@ -29,6 +29,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private final java.util.List<Integer> viewEnds=new java.util.ArrayList<>();
     private final java.util.List<LocalReferenceVisualLink.ImageEvidence> pendingImages=new java.util.ArrayList<>();
     private final java.util.List<LocalReferencePhoto> pendingPhotos=new java.util.ArrayList<>();
+    private int redundantPhotoFrames;
     private final LocalReferencePendingPolicy pendingPolicy=new LocalReferencePendingPolicy();
     private LocalReferenceLandmarks nearbyRecoveryMap;
     private static final double LOCAL_SEARCH_RADIUS_METRES=8.0;
@@ -70,7 +71,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private String checkpointDiagnostic="";
     String checkpointDiagnostic(){return checkpointDiagnostic;}
     String captureDiagnostic(){return captureDiagnostic;}
-    void cancelCapture(){if(pending!=null)pending.close();pending=null;pendingRevision=-1;viewEnds.clear();pendingImages.clear();pendingPhotos.clear();pendingPolicy.reset();lastPose=null;views=0;lastCaptureAttemptMs=-1;lastCaptureFrameTimestamp=-1;captureDiagnostic="Kamera bereit";}
+    void cancelCapture(){if(pending!=null)pending.close();pending=null;pendingRevision=-1;viewEnds.clear();pendingImages.clear();pendingPhotos.clear();redundantPhotoFrames=0;pendingPolicy.reset();lastPose=null;views=0;lastCaptureAttemptMs=-1;lastCaptureFrameTimestamp=-1;captureDiagnostic="Kamera bereit";}
     static String referenceQuality(int landmarks){
         return landmarks>=800?"gut":landmarks>=300?"ausreichend":"unzureichend";
     }
@@ -225,11 +226,32 @@ final class LocalReferenceRecovery implements AutoCloseable {
             if(!acceptCapture(map,sample,frame.transform,frame.position,frame.revision))return -1;
             // Only detached worker frames, never a second camera capture.
             if(valid.getAsBoolean()&&store.revision()==frame.revision&&sample.scanHint.isEmpty()){
-                try{pendingPhotos.set(pendingPhotos.size()-1,LocalReferencePhoto.capture(frame.image));}
-                catch(RuntimeException e){android.util.Log.w("OpenCVPhoto","Reference photo skipped",e);}
+                try{
+                    int view=pendingPhotos.size()-1;
+                    float[] position=pending.viewpoints.get(view);
+                    LocalReferencePhotoIndex.Signature sig=LocalReferencePhotoIndex.signature(frame.image.pixels,frame.image.width,frame.image.height);
+                    if(sig.usable()){
+                        if(redundantPendingPhoto(sig,position)||store.redundantPhoto(sig,position,frame.revision))
+                            redundantPhotoFrames++;
+                        else pendingPhotos.set(view,LocalReferencePhoto.capture(frame.image,sig));
+                    }
+                }catch(RuntimeException e){android.util.Log.w("OpenCVPhoto","Reference photo skipped",e);}
             }
             return 1;
         }
+    }
+    private boolean redundantPendingPhoto(LocalReferencePhotoIndex.Signature signature,float[] position){
+        String key=LocalReferencePhoto.slot(position);
+        if(key==null)return false;
+        for(int i=0;i<pendingPhotos.size()-1;i++){
+            LocalReferencePhoto prior=pendingPhotos.get(i);
+            if(prior==null)continue;
+            float[] pose=pending.viewpoints.get(i);
+            if(!key.equals(LocalReferencePhoto.slot(pose)))continue;
+            double distance=Math.hypot(Math.hypot((double)pose[0]-position[0],(double)pose[1]-position[1]),(double)pose[2]-position[2]);
+            if(LocalReferencePhotoIndex.redundantCapture(prior.signature,signature,distance))return true;
+        }
+        return false;
     }
     boolean collect(Frame frame) throws Exception {return collect(frame,null);}
     boolean collect(Frame frame, com.google.ar.core.Pose worldToReference) throws Exception {
@@ -500,7 +522,10 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 }
             }catch(java.io.IOException|RuntimeException e){skipped++;android.util.Log.w("OpenCVPhoto","Reference photo not saved",e);}
         }
-        return " · Fotos "+saved+" gespeichert / "+retained+" behalten / "+skipped+" übersprungen";
+        String report=" · Fotos "+saved+" gespeichert / "+retained+" behalten / "+skipped+" übersprungen"
+                +" · redundante JPEGs vermieden (seit Checkpoint): "+redundantPhotoFrames;
+        redundantPhotoFrames=0;
+        return report;
     }
     private static final double VIEW_ROTATION_DOT_THRESHOLD=Math.cos(Math.toRadians(6));
     private static long viewCell(double value){return (long)Math.floor(value/0.12);}

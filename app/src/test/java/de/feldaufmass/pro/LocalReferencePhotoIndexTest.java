@@ -99,4 +99,15 @@ public class LocalReferencePhotoIndexTest {
         assertFalse(LocalReferencePhotoIndex.preferReplacement(previous,new LocalReferencePhotoIndex.Signature(h,v,5)));
         assertFalse(LocalReferencePhotoIndex.preferReplacement(previous,null));
     }
+    @Test public void adaptiveCaptureSkipsOnlyStrongNearbyDuplicates(){
+        long h=0x9b274dc18e62b539L,v=0x36a1ec58b749d20fL;
+        LocalReferencePhotoIndex.Signature strong=new LocalReferencePhotoIndex.Signature(h,v,100);
+        LocalReferencePhotoIndex.Signature weak=new LocalReferencePhotoIndex.Signature(h,v,100,0xeeeeeeeeeeeeeeeeL,0);
+        assertTrue(LocalReferencePhotoIndex.redundantCapture(strong,strong,.12));
+        assertFalse(LocalReferencePhotoIndex.redundantCapture(strong,strong,.26));
+        assertFalse(LocalReferencePhotoIndex.redundantCapture(strong,strong,Double.NaN));
+        assertFalse(LocalReferencePhotoIndex.redundantCapture(null,strong,0));
+        assertFalse(LocalReferencePhotoIndex.redundantCapture(weak,strong,.12));
+        assertFalse(LocalReferencePhotoIndex.redundantCapture(strong,new LocalReferencePhotoIndex.Signature(~h,~v,100),.12));
+    }
 }

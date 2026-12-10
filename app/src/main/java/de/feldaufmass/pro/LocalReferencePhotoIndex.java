@@ -137,6 +137,15 @@ final class LocalReferencePhotoIndex {
         if(previous==null||!previous.usable())return true;
         return previous.distance(candidate)<=12&&candidate.quality()>=previous.quality()+8;
     }
+    // Skip encoding only near a strong, matching reference. A new scene,
+    // a weak stored image or a potentially better image is still sampled.
+    // This is a workload heuristic, never a measurement quality gate.
+    static boolean redundantCapture(Signature previous,Signature candidate,double separation){
+        return previous!=null&&candidate!=null&&previous.usable()&&candidate.usable()
+                &&Double.isFinite(separation)&&separation>=0&&separation<=.25
+                &&previous.quality()>=120&&previous.distance(candidate)<=8
+                &&!preferReplacement(previous,candidate);
+    }
     static final class Match {
         final double[] center;
         final int distance;

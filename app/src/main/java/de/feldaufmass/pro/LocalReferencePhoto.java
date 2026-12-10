@@ -20,8 +20,10 @@ final class LocalReferencePhoto {
     }
     static LocalReferencePhoto capture(LocalReferenceFeatures.ImageData image){
         if(image.width<=0||image.height<=0||(long)image.width*image.height!=image.pixels.length)return null;
-        LocalReferencePhotoIndex.Signature signature=LocalReferencePhotoIndex.signature(image.pixels,image.width,image.height);
-        if(!signature.usable())return null;
+        return capture(image,LocalReferencePhotoIndex.signature(image.pixels,image.width,image.height));
+    }
+    static LocalReferencePhoto capture(LocalReferenceFeatures.ImageData image,LocalReferencePhotoIndex.Signature signature){
+        if(signature==null||!signature.usable())return null;
         double scale=Math.min(1.0,MAX_SIDE/(double)Math.max(image.width,image.height));
         int w=Math.max(1,(int)Math.round(image.width*scale)),h=Math.max(1,(int)Math.round(image.height*scale));
         int[] pixels=new int[w*h];

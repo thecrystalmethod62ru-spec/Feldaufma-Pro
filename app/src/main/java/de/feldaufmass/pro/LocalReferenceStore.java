@@ -1414,9 +1414,36 @@ final class LocalReferenceStore {
         if(revision()!=expected||!present(file))return new LocalReferencePhotoIndex.Search(LocalReferencePhotoIndex.Status.MAP_CHANGED,null);
         return photoIndex.find(photoDirectory,image,expected,cancelled);
     }}
+    // The provisional camera pose may still be corrected at checkpoint.
+    // Only a very close, high-quality reference can avoid an optional JPEG.
+    // Read a slot at most once per map generation; cap the worker cache.
+    private final java.util.LinkedHashMap<String,LocalReferencePhotoIndex.Entry> photoCaptureCache=
+        new java.util.LinkedHashMap<>(32,.75f,true);
+    private long photoCaptureRevision=-1;
+    boolean redundantPhoto(LocalReferencePhotoIndex.Signature signature,float[] pose,long expected){synchronized(IO_LOCK){
+        if(revision()!=expected)return false;
+        if(photoCaptureRevision!=expected){photoCaptureCache.clear();photoCaptureRevision=expected;}
+        String key=LocalReferencePhoto.slot(pose);if(key==null)return false;
+        if(!photoCaptureCache.containsKey(key)){
+            LocalReferencePhotoIndex.Entry prior=null;
+            File source=new File(photoDirectory,key);
+            if(source.exists()||new File(source.getPath()+".bak").exists()){
+                try{prior=LocalReferencePhoto.readSignature(source);}
+                catch(IOException|RuntimeException ignored){/* optional evidence */}
+            }
+            photoCaptureCache.put(key,prior);
+            if(photoCaptureCache.size()>64)photoCaptureCache.remove(photoCaptureCache.keySet().iterator().next());
+        }
+        LocalReferencePhotoIndex.Entry prior=photoCaptureCache.get(key);
+        if(prior==null)return false;
+        double distance=Math.hypot(Math.hypot(prior.center[0]-pose[0],prior.center[1]-pose[1]),prior.center[2]-pose[2]);
+        return LocalReferencePhotoIndex.redundantCapture(prior.signature,signature,distance);
+    }}
     LocalReferencePhoto.SaveResult savePhotoIfRevision(LocalReferencePhoto photo,float[] pose,long expected) throws IOException {synchronized(IO_LOCK){
         if(revision()!=expected||!present(file))return LocalReferencePhoto.SaveResult.SKIPPED;
-        return photo.save(photoDirectory,pose);
+        LocalReferencePhoto.SaveResult result=photo.save(photoDirectory,pose);
+        if(result==LocalReferencePhoto.SaveResult.SAVED)photoCaptureCache.remove(LocalReferencePhoto.slot(pose));
+        return result;
     }}
     void clear(){synchronized(IO_LOCK){
         LocalReferencePhoto.clear(photoDirectory);
