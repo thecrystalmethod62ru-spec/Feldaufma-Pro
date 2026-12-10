@@ -33,13 +33,15 @@ jobs:
           assert len(rows)==10
           assert {r["camera_view"] for r in rows}=={"overview","inspection","oblique"}
           assert any(r["closed_trench"] for r in rows)
+          assert {r["weather"] for r in rows}=={"clear","overcast","wet","dusk"}
+          assert all(r["source_type"]=="synthetic_3d_v5" for r in rows)
           for r in rows:
               for key in ("image","mask"):
                   with (root/r[key]).open("rb") as f:header=f.read(33)
                   assert struct.unpack(">II",header[16:24])==(320,320)
               if r["closed_trench"]:
                   assert not set(r["visible_classes"]).intersection(range(9,18))
-          print("CAMERA_VIEWS_AND_CLOSED_TRENCH_OK")
+          print("CAMERA_VIEWS_WEATHER_AND_CLOSED_TRENCH_OK")
           PY
       - uses: actions/upload-artifact@v4
         with:
