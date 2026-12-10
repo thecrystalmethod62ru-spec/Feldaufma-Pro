@@ -51,7 +51,8 @@ final class ArSessionController implements AutoCloseable {
     boolean eisEnabled(){return eisEnabled;}
     void open(Activity activity) throws UnavailableException {open(activity,false);}
     void open(Activity activity,boolean requestEis) throws UnavailableException {open(activity,requestEis,false);}
-    void open(Activity activity,boolean requestEis,boolean requestHdCpu) throws UnavailableException {
+    void open(Activity activity,boolean requestEis,boolean requestHdCpu) throws UnavailableException {open(activity,requestEis,requestHdCpu?720:0);}
+    void open(Activity activity,boolean requestEis,int requestedCpuHeight) throws UnavailableException {
         if (session != null) return;
         if (!hasCameraPermission(activity)) throw new SecurityException("Kamerazugriff fehlt");
         Session candidate = new Session(activity);
@@ -65,12 +66,13 @@ final class ArSessionController implements AutoCloseable {
             // frame-rate range and depth/stereo usage. No live-session switch.
             CameraConfig original=candidate.getCameraConfig();
             boolean hdSelected=false;
-            if(requestHdCpu){
+            if(requestedCpuHeight==720||requestedCpuHeight==1080){
+                int requestedCpuWidth=requestedCpuHeight==720?1280:1920;
                 try{
                     CameraConfigFilter filter=new CameraConfigFilter(candidate);
                     filter.setFacingDirection(CameraConfig.FacingDirection.BACK);
                     for(CameraConfig choice:candidate.getSupportedCameraConfigs(filter)){
-                        if(choice.getImageSize().getWidth()==1280&&choice.getImageSize().getHeight()==720
+                        if(choice.getImageSize().getWidth()==requestedCpuWidth&&choice.getImageSize().getHeight()==requestedCpuHeight
                                 &&choice.getCameraId().equals(original.getCameraId())
                                 &&choice.getTextureSize().equals(original.getTextureSize())
                                 &&choice.getFpsRange().equals(original.getFpsRange())
