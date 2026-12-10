@@ -702,13 +702,29 @@ final class LocalReferenceRecovery implements AutoCloseable {
         try(LocalReferenceFeatures.Sample sample=features.extract(image)){
             guideFeatures=sample.descriptors.rows();
             guideImageHint=sample.scanHint;
+            // Fewer than twelve current features cannot produce twelve
+            // distinct matches. Avoid the expensive map read for this frame.
+            if(photoContinuityEnabled&&guideFeatures<12){
+                if(comparisonPerformance!=null){
+                    comparisonPerformance.searchFailure("ORB Treffer 0/12",guideFeatures,0);
+                    comparisonPerformance.recoveryStrategy(ArRecoveryStrategy.Cause.TOO_FEW_FEATURES,"Neues Kamerabild");
+                }
+                clearNearbyRecoveryMap();consecutiveLocal=0;return null;
+            }
+            ArRecoveryStrategy.Cause globalFailure=ArRecoveryStrategy.Cause.UNKNOWN;
             LocalReferenceExperiment.Result pose=null;
             int stable=0;
             boolean global=globalAttempt;
             if(!global){
                 pose=solve(nearbyRecoveryMap,sample);
-                if(pose==null&&selectNearbyRecoveryMap(nearbyRadiusIndex+1,cancelled))
-                    pose=solve(nearbyRecoveryMap,sample);
+                if(pose==null){
+                    ArRecoveryStrategy.Cause cause=ArRecoveryStrategy.classify(guideFeatures,LocalReferenceExperiment.diagnostic());
+                    boolean expand=!photoContinuityEnabled||ArRecoveryStrategy.expandLocal(cause);
+                    if(photoContinuityEnabled&&comparisonPerformance!=null)
+                        comparisonPerformance.recoveryStrategy(cause,expand?"Lokalen Suchradius erweitern":"Globale Suche");
+                    if(expand&&selectNearbyRecoveryMap(nearbyRadiusIndex+1,cancelled))
+                        pose=solve(nearbyRecoveryMap,sample);
+                }
                 updateGuideEvidence();
                 if(pose!=null){
                     stable=stableInliers(nearbyRecoveryMap,pose);
@@ -735,15 +751,22 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     stable=stableInliers(candidates.map,pose);
                     long globalNs=System.nanoTime()-globalStart;
                     updateGuideEvidence();
-                    if(pose==null&&comparisonPerformance!=null&&!cancelled.getAsBoolean())
-                        comparisonPerformance.searchFailure(LocalReferenceExperiment.diagnostic(),guideFeatures,guideMatches);
+                    if(pose==null){
+                        globalFailure=ArRecoveryStrategy.classify(guideFeatures,LocalReferenceExperiment.diagnostic());
+                        if(comparisonPerformance!=null&&!cancelled.getAsBoolean()){
+                            comparisonPerformance.searchFailure(LocalReferenceExperiment.diagnostic(),guideFeatures,guideMatches);
+                            if(photoContinuityEnabled)comparisonPerformance.recoveryStrategy(globalFailure,
+                                ArRecoveryStrategy.photoAdvisory(globalFailure,guideImageHint)?"Foto-Zwischenprüfung möglich":"Neues Kamerabild");
+                        }
+                    }
                     trace.record(candidates.map,sample,camera,pose,LocalReferenceExperiment.diagnostic(),candidates.globalReverse,timestamp);
                     compareDirectSearch(sample,pose,candidates.total,globalNs,revision,cancelled);
                     compareDetectorShadow(image,camera,candidates.total,revision,cancelled);
                 }
             }
             if(cancelled.getAsBoolean()||pose==null){
-                Estimate advisory=global&&!cancelled.getAsBoolean()?comparePhotoShadow(image,sample,camera,timestamp,revision,cancelled):null;
+                boolean tryPhoto=!photoContinuityEnabled||ArRecoveryStrategy.photoAdvisory(globalFailure,guideImageHint);
+                Estimate advisory=global&&tryPhoto&&!cancelled.getAsBoolean()?comparePhotoShadow(image,sample,camera,timestamp,revision,cancelled):null;
                 clearNearbyRecoveryMap();
                 // Do not seed a nearby-only search from an appearance-selected region.
                 return photoContinuityEnabled&&!cancelled.getAsBoolean()&&store.revision()==revision?advisory:null;

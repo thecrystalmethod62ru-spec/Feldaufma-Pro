@@ -1,0 +1,26 @@
+package de.feldaufmass.pro;
+
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class ArRecoveryStrategyTest {
+    @Test public void classifySolverEvidenceWithoutGuessingPhysicalCause(){
+        assertEquals(ArRecoveryStrategy.Cause.TOO_FEW_FEATURES,ArRecoveryStrategy.classify(11,"ORB Treffer 1/12"));
+        assertEquals(ArRecoveryStrategy.Cause.TOO_FEW_MATCHES,ArRecoveryStrategy.classify(100,"ORB Treffer 7/12"));
+        assertEquals(ArRecoveryStrategy.Cause.CLUSTERED,ArRecoveryStrategy.classify(200,"Merkmale zu eng verteilt"));
+        assertEquals(ArRecoveryStrategy.Cause.GEOMETRY_REJECTED,ArRecoveryStrategy.classify(200,"Projektionsfehler 8.0 px"));
+        assertEquals(ArRecoveryStrategy.Cause.GEOMETRY_REJECTED,ArRecoveryStrategy.classify(200,"Ungültige Tiefe"));
+        assertEquals(ArRecoveryStrategy.Cause.INVALID_INPUT,ArRecoveryStrategy.classify(200,"Ungültige Kamerakalibrierung"));
+        assertEquals(ArRecoveryStrategy.Cause.UNKNOWN,ArRecoveryStrategy.classify(200,null));
+    }
+    @Test public void expansionOnlyForMissingCorrespondencesOrUnknown(){
+        for(ArRecoveryStrategy.Cause c:ArRecoveryStrategy.Cause.values())
+            assertEquals(c==ArRecoveryStrategy.Cause.TOO_FEW_MATCHES||c==ArRecoveryStrategy.Cause.UNKNOWN,ArRecoveryStrategy.expandLocal(c));
+    }
+    @Test public void photoCannotBypassGeometryOrPoorImage(){
+        for(ArRecoveryStrategy.Cause c:ArRecoveryStrategy.Cause.values()){
+            assertEquals(c==ArRecoveryStrategy.Cause.TOO_FEW_MATCHES,ArRecoveryStrategy.photoAdvisory(c,""));
+            assertFalse(ArRecoveryStrategy.photoAdvisory(c,"Mehr Licht"));
+        }
+    }
+}

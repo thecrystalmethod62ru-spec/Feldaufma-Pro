@@ -49,6 +49,11 @@ final class LocalReferencePerformance {
         photoCandidates++;if(inliers>0)photoGeometricMatches++;
         lastPhotoShadow="Bilddistanz "+distance+"/128 · Inlier "+inliers+" · stabil "+stable+" · "+ms+" ms";
     }
+    private final java.util.LinkedHashMap<String,Long> recoveryStrategies=new java.util.LinkedHashMap<>();
+    synchronized void recoveryStrategy(ArRecoveryStrategy.Cause cause,String action){
+        String key=cause.name()+" → "+action;
+        recoveryStrategies.put(key,recoveryStrategies.getOrDefault(key,0L)+1);
+    }
     private final java.util.LinkedHashMap<String,Long> searchFailures=new java.util.LinkedHashMap<>();
     private String lastSearchFailure="";
     synchronized void searchFailure(String reason,int features,int matches){
@@ -109,6 +114,10 @@ final class LocalReferencePerformance {
             for(java.util.Map.Entry<String,Long> entry:searchFailures.entrySet())s.append("\n").append(entry.getKey()).append(": ").append(entry.getValue());
             s.append("\nLetzter Befund: ").append(lastSearchFailure);
         }
+        s.append("\n\nSpatial AI · Suchstrategie:");
+        if(recoveryStrategies.isEmpty())s.append(" –");
+        else for(java.util.Map.Entry<String,Long> entry:recoveryStrategies.entrySet())
+            s.append("\n").append(entry.getKey()).append(": ").append(entry.getValue());
         s.append("\n\nOpenCV · A/B-Suche (identisches Kamerabild, Direkt nur Vergleich, keine Positionsänderung):");
         if(searchComparisons.isEmpty())s.append(" –");
         else for(String comparison:searchComparisons)s.append("\n").append(comparison);
