@@ -1962,21 +1962,24 @@ public final class ArMeasureActivity extends Activity {
                 startActivity(Intent.createChooser(send,"OpenCV-Diagnose teilen"));
             }).setPositiveButton("Schließen",null).show();
     }
+    private int requestedCpuResolution(){
+        android.content.SharedPreferences prefs=getSharedPreferences("app_settings",MODE_PRIVATE);
+        int height=prefs.getInt("ar_cpu_resolution",prefs.getBoolean("ar_cpu_720_experimental",false)?720:0);
+        return height==720||height==1080?height:0;
+    }
     private void showCpuCameraResolution(){
         android.content.SharedPreferences prefs=getSharedPreferences("app_settings",MODE_PRIVATE);
-        boolean hd=prefs.getBoolean("ar_cpu_720_experimental",false);
+        int selected=requestedCpuResolution();
         new android.app.AlertDialog.Builder(this).setTitle("OpenCV · Kameraauflösung (Beta)")
-            .setMessage("CPU-Kamerabild für OpenCV. Die GPU-Vorschau bleibt unverändert.\n\n"
-                +"Auswahl für nächsten AR-Start: "+(hd?"1280 × 720 (Beta)":"Standard (ARCore)")
-                +"\n\nNur bei passender ARCore-Konfiguration. Bestehende Referenzkarten bleiben erhalten. AR-Modus nach Auswahl schließen und erneut öffnen.")
-            .setNegativeButton("Standard",(d,w)->{
-                prefs.edit().putBoolean("ar_cpu_720_experimental",false).apply();
-                Toast.makeText(this,"Standardauflösung beim nächsten AR-Start",Toast.LENGTH_SHORT).show();
-            })
-            .setPositiveButton("1280 × 720",(d,w)->{
-                prefs.edit().putBoolean("ar_cpu_720_experimental",true).apply();
-                Toast.makeText(this,"720p beim nächsten AR-Start",Toast.LENGTH_SHORT).show();
-            }).setNeutralButton("Abbrechen",null).show();
+            .setSingleChoiceItems(new String[]{"Standard (ARCore)","1280 × 720 (HD)","1920 × 1080 (Full HD)"},
+                selected==1080?2:selected==720?1:0,(d,w)->{
+                    int height=w==2?1080:w==1?720:0;
+                    prefs.edit().putInt("ar_cpu_resolution",height).apply();
+                    d.dismiss();
+                    Toast.makeText(this,"Auflösung beim nächsten AR-Start aktiv",Toast.LENGTH_SHORT).show();
+                })
+            .setTitle("Aktiv: "+controller.cpuResolution()+" · CPU")
+            .setNegativeButton("Schließen",null).show();
     }
     private void showCameraStabilization(){
         android.content.SharedPreferences prefs=getSharedPreferences("app_settings",MODE_PRIVATE);
@@ -4669,7 +4672,7 @@ public final class ArMeasureActivity extends Activity {
             if(ArSessionController.requestInstall(this,!installRequested)==ArCoreApk.InstallStatus.INSTALL_REQUESTED) {
                 installRequested=true; return;
             }
-            controller.open(this,getSharedPreferences("app_settings",MODE_PRIVATE).getBoolean("ar_eis_experimental",false),getSharedPreferences("app_settings",MODE_PRIVATE).getBoolean("ar_cpu_720_experimental",false)); controller.resume();
+            controller.open(this,getSharedPreferences("app_settings",MODE_PRIVATE).getBoolean("ar_eis_experimental",false),requestedCpuResolution()); controller.resume();
             rotation=getWindowManager().getDefaultDisplay().getRotation();
             boolean showPlan=false;
             if(draftBlocked&&!recoveryPlanShown&&savedForRegistration!=null){
@@ -5580,7 +5583,7 @@ public final class ArMeasureActivity extends Activity {
                     referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+visualCaptureHint;
                 if(!cloudEnabled()&&!visualLoad.warning().isEmpty())
                     referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+visualLoad.warning();
-                final String displayMessage=(draftBlocked&&savedForRegistration!=null?"Entwurf gespeichert · "+message:message)+(cloudProbePending?" | Cloud-Test: "+cloudProbeResult:referenceStatus.isEmpty()?"":" | "+referenceStatus);
+                final String displayMessage="CPU "+controller.cpuResolution()+" | "+(draftBlocked&&savedForRegistration!=null?"Entwurf gespeichert · "+message:message)+(cloudProbePending?" | Cloud-Test: "+cloudProbeResult:referenceStatus.isEmpty()?"":" | "+referenceStatus);
                 String mode=draftBlocked?"Registrierung":areaMode?"Fläche":referenceMode?"Referenzpunkte":guidedTrenchStep>=0?"Grabenprofil":coverTarget!=null?"Überdeckung":pendingFitting!=null?"Formstück":activeUtilityId!=null?"Leitung":stakeTarget!=null?"Absteckung":"Trasse";
                 ArMeasure metricModel=draftBlocked&&savedForRegistration!=null?savedForRegistration:m;
                 java.util.List<ArMeasure.Point> metricPoints=metricModel.points();
