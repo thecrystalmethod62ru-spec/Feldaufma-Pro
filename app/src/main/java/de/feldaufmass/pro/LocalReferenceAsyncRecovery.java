@@ -118,6 +118,16 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
         double[] copy={center[0],center[1],center[2]};
         executor.execute(()->new LocalReferenceStore(context,project).rememberVerifiedRecovery(copy,difficult,revision));
     }
+    synchronized void rememberVerifiedWitnesses(float[] center,Result result){
+        if(closed||center==null||center.length!=3||result==null||result.error!=null
+                ||result.estimate==null||result.estimate.photoAdvisory
+                ||result.epoch!=epoch)return;
+        long[] ids=result.estimate.witnessIds();
+        if(ids.length==0)return;
+        double[] copy={center[0],center[1],center[2]};
+        long revision=result.mapRevision;
+        executor.execute(()->new LocalReferenceStore(context,project).rememberVerifiedWitnesses(copy,ids,revision));
+    }
     synchronized void rememberRevalidation(float[] center,boolean needed,long revision){
         if(closed||center==null||center.length!=3)return;
         double[] copy={center[0],center[1],center[2]};
