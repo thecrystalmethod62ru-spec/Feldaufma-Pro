@@ -2500,7 +2500,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private void showArMore(){
         if(!cloudEnabled()){
-            arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Manuell ausrichten","Kontrollmaß","Toleranz",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","OpenCV-Diagnose","Feldaufmaß AI · Leitung wählen","AI · Rohrdurchmesser ändern","Feldaufmaß AI · Diagnose","AR-Lerndaten exportieren","Replay-Test","Kamerastabilisierung (Beta)","Kameraauflösung (Beta)","Schließen"},()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->showOpenCvPerformance(),()->showArAiContext(),()->showArAiDiameter(),()->AiDiagnosticExport.show(this),()->exportTrainingDataset(),()->showReplayControls(),()->showCameraStabilization(),()->showCpuCameraResolution(),()->requestArExit());return;
+            arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Manuell ausrichten","Kontrollmaß","Toleranz",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","OpenCV-Diagnose","Feldaufmaß AI · Leitung wählen","AI · Rohrdurchmesser ändern","AI · Rohrposition im Profil","Feldaufmaß AI · Diagnose","AR-Lerndaten exportieren","Replay-Test","Kamerastabilisierung (Beta)","Kameraauflösung (Beta)","Schließen"},()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->showOpenCvPerformance(),()->showArAiContext(),()->showArAiDiameter(),()->chooseArAiProfileSection(),()->AiDiagnosticExport.show(this),()->exportTrainingDataset(),()->showReplayControls(),()->showCameraStabilization(),()->showCpuCameraResolution(),()->requestArExit());return;
         }
         arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Fortsetzen","Kontrollmaß","Toleranz","Cloud-Scan erneut starten","Cloud-Diagnose",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","Schließen"},
             ()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->surface.queueEvent(()->{if(!cloudSavePending&&!cloudProbePending){controller.cancelCloudHost();insufficientScanSince=0;nextCloudHostAttempt=0;nextScanQualityUpdate=0;liveScanQuality="";}}),()->cloudProbeMenu(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->requestArExit());
@@ -3511,6 +3511,113 @@ public final class ArMeasureActivity extends Activity {
             runOnUiThread(()->{
                 if(!active||isFinishing()||draftBlocked)return;
                 new android.app.AlertDialog.Builder(this).setTitle("Querschnitt · Abschnitt").setItems(labels,(d,i)->openArCrossSection(i,starts[i],ends[i])).setNegativeButton("Abbrechen",null).show();
+            });
+        });
+    }
+    private void chooseArAiProfileSection(){
+        if(!active||draftBlocked||pointDecisionPending)return;
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();
+            if(m.isInterrupted())return;
+            java.util.List<ArMeasure.Point> points=m.points();
+            int count=Math.min(points.size()-1,Math.min(segmentWidths.size(),segmentDepths.size()));
+            if(count<=0){runOnUiThread(()->Toast.makeText(this,"Zuerst zwei Trassenpunkte setzen.",Toast.LENGTH_SHORT).show());return;}
+            String[] labels=new String[count],starts=new String[count],ends=new String[count];
+            for(int i=0;i<count;i++){
+                starts[i]=points.get(i).id;ends[i]=points.get(i+1).id;
+                labels[i]=String.format(Locale.GERMANY,"A%d · %.2f m · %.2f × %.2f m",i+1,points.get(i).horizontalTo(points.get(i+1))*m.scale(),segmentWidths.get(i),segmentDepths.get(i));
+            }
+            runOnUiThread(()->{
+                if(!active||isFinishing()||draftBlocked)return;
+                new android.app.AlertDialog.Builder(this).setTitle("AI · Abschnitt auswählen").setItems(labels,(d,i)->openArAiProfileSection(i,starts[i],ends[i])).setNegativeButton("Abbrechen",null).show();
+            });
+        });
+    }
+    private void openArAiProfileSection(int index,String startId,String endId){
+        if(!active||draftBlocked||pointDecisionPending||alignmentMode||surface==null)return;
+        final int generation=registrationGeneration;
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();
+            java.util.List<ArMeasure.Point> points=m.points();
+            if(!active||draftBlocked||m.isInterrupted()||!controller.spatialReady()||generation!=registrationGeneration||
+                index<0||index+1>=points.size()||index>=segmentWidths.size()||index>=segmentDepths.size()||
+                !startId.equals(points.get(index).id)||!endId.equals(points.get(index+1).id))return;
+            double w=segmentWidths.get(index),h=segmentDepths.get(index);
+            if(!Double.isFinite(w)||!Double.isFinite(h)||w<=0||h<=0)return;
+            String baseline=m.segmentProfile(index);
+            java.util.List<ProfileUtility> original=new java.util.ArrayList<>(segmentUtilities(m,index));
+            java.util.List<MeasuredCrossUtility> measured=measuredCrossUtilities(m,index,w,h,original);
+            SteppedTrenchGeometry geometry=arSegmentGeometry(m,index,w,h);
+            runOnUiThread(()->{
+                if(!active||isFinishing()||draftBlocked||generation!=registrationGeneration)return;
+                java.util.List<Integer> choices=new java.util.ArrayList<>();
+                java.util.List<String> labels=new java.util.ArrayList<>();
+                for(int i=0;i<original.size();i++){
+                    ProfileUtility p=original.get(i);
+                    if(p.cable||p.source.optBoolean("fixed",false)||!p.source.optString("utilityId","").isEmpty())continue;
+                    choices.add(i);
+                    labels.add(String.format(Locale.GERMANY,"%d · %s · Ø %.0f mm · x %.2f m",i+1,p.name,p.radius*2000,p.offset));
+                }
+                if(choices.isEmpty()){Toast.makeText(this,"Keine freie geplante Rohrposition in diesem Abschnitt.",Toast.LENGTH_LONG).show();return;}
+                new android.app.AlertDialog.Builder(this).setTitle("AI · A"+(index+1)+" · Rohr wählen")
+                    .setItems(labels.toArray(new String[0]),(d,n)->{
+                        final int k=choices.get(n);
+                        ProfileUtility selected=original.get(k);
+                        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+                        EditText phrase=new EditText(this);phrase.setHint("Achsoffset -10 cm, Bettung 15 cm");panel.addView(phrase);
+                        for(String language:new String[]{"de-DE","ru-RU"}){
+                            Button speech=new Button(this);speech.setText("ru-RU".equals(language)?"Русский":"Deutsch");panel.addView(speech);
+                            speech.setOnClickListener(v->startArAiSpeech(phrase,language,generation));
+                        }
+                        PipeLayoutView cross=new PipeLayoutView(this);
+                        panel.addView(cross,new LinearLayout.LayoutParams(-1,dpAr(220)));
+                        cross.setLayoutData(crossSectionPipes(original,measured,0),w,h);cross.setSteppedProfile(geometry);
+                        android.app.AlertDialog ai=new android.app.AlertDialog.Builder(this).setTitle("AI · "+selected.name)
+                            .setMessage("Nur geplante Position. Achsoffset ab Grabenmitte, Bettung ab Profilsohle.")
+                            .setView(panel).setNegativeButton("Abbrechen",null).setPositiveButton("Prüfen",null).create();
+                        ai.setOnDismissListener(x->stopArAiSpeech());ai.show();
+                        ai.getButton(-1).setOnClickListener(v->{
+                            try{
+                                if(!active||generation!=registrationGeneration)throw new IllegalArgumentException("AR-Bezug geändert.");
+                                ArAiProfilePositionCommand parsed=ArAiProfilePositionCommand.parse(phrase.getText().toString());
+                                if(parsed==null)throw new IllegalArgumentException("Achsoffset und Bettung mit Einheiten angeben.");
+                                ProfileUtility next=assignArUtilitySole(new ProfileUtility(selected.at(parsed.offset,parsed.bedding)),geometry);
+                                java.util.List<ProfileUtility> all=new java.util.ArrayList<>(original);
+                                for(MeasuredCrossUtility observed:measured)if(observed.profile!=null)all.add(observed.profile);
+                                validateArUtilityPosition(cross,all,k,next);
+                                ai.dismiss();
+                                new android.app.AlertDialog.Builder(this).setTitle("Profilposition bestätigen")
+                                    .setMessage(String.format(Locale.GERMANY,"A%d · %s\nAchsoffset %.3f m → %.3f m\nBettung %.3f m → %.3f m\nKeine Änderung gemessener Punkte.",index+1,selected.name,selected.offset,next.offset,selected.axisHeight-selected.radius,next.axisHeight-next.radius))
+                                    .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(dd,nn)->surface.queueEvent(()->{
+                                        ArMeasure current=controller.measurement();
+                                        java.util.List<ArMeasure.Point> p=current.points();
+                                        if(!active||draftBlocked||pointDecisionPending||alignmentMode||current.isInterrupted()||!controller.spatialReady()||generation!=registrationGeneration||
+                                            index+1>=p.size()||index>=segmentWidths.size()||index>=segmentDepths.size()||
+                                            !startId.equals(p.get(index).id)||!endId.equals(p.get(index+1).id)||
+                                            !java.util.Objects.equals(baseline,current.segmentProfile(index))||
+                                            Math.abs(w-segmentWidths.get(index))>1e-8||Math.abs(h-segmentDepths.get(index))>1e-8){
+                                            runOnUiThread(()->Toast.makeText(this,"Abschnitt geändert. Erneut wählen.",Toast.LENGTH_LONG).show());return;
+                                        }
+                                        try{
+                                            java.util.List<ProfileUtility> fresh=segmentUtilities(current,index);
+                                            if(fresh.size()!=original.size())throw new IllegalStateException();
+                                            for(int j=0;j<fresh.size();j++)if(!fresh.get(j).source.toString().equals(original.get(j).source.toString()))throw new IllegalStateException();
+                                            java.util.List<MeasuredCrossUtility> observed=measuredCrossUtilities(current,index,w,h,fresh);
+                                            for(MeasuredCrossUtility row:observed){
+                                                if(row.profile==null||PipeLayout.pairClearance(next.asPipe(),row.profile.asPipe())< -1e-9)throw new IllegalStateException();
+                                            }
+                                            org.json.JSONArray utilities=new org.json.JSONArray();
+                                            for(int j=0;j<fresh.size();j++)utilities.put(j==k?next.source:fresh.get(j).source);
+                                            org.json.JSONObject profile=baseline==null?new org.json.JSONObject():new org.json.JSONObject(baseline);
+                                            profile.put("width",w).put("depth",h).put("utilities",utilities);
+                                            current.setSegmentProfile(index,profile);saveDraftIfChanged(current);
+                                            final boolean saved=!draftSaveFailed;
+                                            runOnUiThread(()->{markerOverlay.invalidate();Toast.makeText(this,saved?"Profilposition gespeichert.":"Speicherung fehlgeschlagen.",Toast.LENGTH_LONG).show();});
+                                        }catch(Exception ex){runOnUiThread(()->Toast.makeText(this,"Profil oder gemessene Leitungen geändert. Erneut prüfen.",Toast.LENGTH_LONG).show());}
+                                    })).show();
+                            }catch(Exception ex){phrase.setError(ex.getMessage()==null?"Position prüfen.":ex.getMessage());}
+                        });
+                    }).setNegativeButton("Abbrechen",null).show();
             });
         });
     }
