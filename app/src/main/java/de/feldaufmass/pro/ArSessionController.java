@@ -11,6 +11,8 @@ import com.google.ar.core.exceptions.*;
 final class ArSessionController implements AutoCloseable {
     private Session session;
     private boolean resumed;
+    private volatile String cpuResolution="–";
+    String cpuResolution(){return cpuResolution;}
     private final ArCameraDiagnostics cameraDiagnostics=new ArCameraDiagnostics();
     String cameraDiagnostic(){return cameraDiagnostics.report()+"\n\n"+workspaceGate.report();}
     private long recoveredSince;
@@ -101,6 +103,8 @@ final class ArSessionController implements AutoCloseable {
                     eisSupported=false;
                 }
             }
+            android.util.Size selectedSize=candidate.getCameraConfig().getImageSize();
+            cpuResolution=selectedSize.getWidth()+" × "+selectedSize.getHeight();
             cameraDiagnostics.inspect(activity,candidate);
             session = candidate;
         } catch (RuntimeException e) {
@@ -128,6 +132,11 @@ final class ArSessionController implements AutoCloseable {
         session.setDisplayGeometry(rotation,width,height);
         Frame frame = session.update();
         cameraDiagnostics.observe(frame);
+        int[] cpuSize=frame.getCamera().getImageIntrinsics().getImageDimensions();
+        if(cpuSize[0]>0&&cpuSize[1]>0){
+            String actual=cpuSize[0]+" × "+cpuSize[1];
+            if(!actual.equals(cpuResolution))cpuResolution=actual;
+        }
         // Samples taken at a different viewport or rotation are not comparable.
         if(eisWidth!=width||eisHeight!=height||lastAimRotation!=rotation){
             aimSamples.clear();
