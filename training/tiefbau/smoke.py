@@ -38,6 +38,19 @@ def main():
         raise AssertionError("Invalid probabilities accepted")
     except ValueError:pass
     print("ANNOTATION_PROPOSALS_OK")
+    from train import reference_metrics
+    c=np.zeros((NUM_CLASSES,NUM_CLASSES+1),np.int64)
+    c[1,1]=70; c[1,NUM_CLASSES]=30
+    c[19,1]=5; c[19,19]=10; c[19,NUM_CLASSES]=5
+    c[0,1]=5; c[0,NUM_CLASSES]=5
+    risk=reference_metrics(c)
+    assert risk["movable_false_candidate_rate"]==.25
+    assert risk["semantic_stable_precision"]==.875
+    assert risk["semantic_stable_recall"]==.7
+    assert risk["nonstable_false_candidate_rate"]==10/30
+    assert risk["abstention_rate"]==40/130
+    assert reference_metrics(np.zeros_like(c))["semantic_stable_precision"] is None
+    print("REFERENCE_POLICY_METRICS_OK")
     with tempfile.TemporaryDirectory() as temp:
         root=Path(temp)
         rows=[]
@@ -59,6 +72,11 @@ def main():
         report=json.loads((root/"out/report.json").read_text())
         assert report["status"]=="experimental_not_release_approved"
         assert len(report["class_metrics"])==23
+        policy=report["reference_policy_metrics"]
+        assert [p["confidence_threshold"] for p in policy]==[.85,.95]
+        assert policy[1]["stable_candidate_pixels"]<=policy[0]["stable_candidate_pixels"]
+        assert policy[1]["abstention_rate"]>=policy[0]["abstention_rate"]
+        assert policy[1]["movable_false_candidate_pixels"]<=policy[0]["movable_false_candidate_pixels"]
         assert report["split_counts"]=={"train":2,"val":2,"test":2}
         assert (root/"out/tiefbau.tflite").stat().st_size>0
         proposer=LocalProposer(root/"out/tiefbau.tflite")
