@@ -33,8 +33,22 @@ jobs:
           assert len(rows)==10
           assert {r["camera_view"] for r in rows}=={"overview","inspection","oblique"}
           assert any(r["closed_trench"] for r in rows)
+          assert {r["trench_stage"] for r in rows}=={"open","partial","closed"}
+          for r in rows:
+              meta=r["trench_metadata"]
+              assert .65<=meta["width_m"]<=1.4 and .75<=meta["depth_m"]<=1.45
+              pipes=meta["utilities"]
+              assert bool(pipes)==(r["trench_stage"]!="closed")
+              for u in pipes:
+                  assert abs(u["center_x_m"])+u["diameter_m"]/2<=meta["width_m"]/2
+                  assert u["center_z_m"]-u["diameter_m"]/2>=-meta["depth_m"]
+              if r["trench_stage"]=="partial":
+                  assert meta["fill_top_m"]<0
+                  assert all(u["center_z_m"]+u["diameter_m"]/2<meta["fill_top_m"] for u in pipes)
+              else:
+                  assert meta["fill_top_m"] is None
           assert {r["weather"] for r in rows}=={"clear","overcast","wet","dusk"}
-          assert all(r["source_type"]=="synthetic_3d_v7" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v8" for r in rows)
           assert {r["street_layout"] for r in rows}=={"asphalt_residential","paved_residential","mixed_roadworks"}
           for r in rows:
               for key in ("image","mask"):
@@ -49,6 +63,7 @@ jobs:
               assert {r["visit"] for r in visits}=={0,1}
               assert len({r["split"] for r in visits})==1
               assert len({r["street_layout"] for r in visits})==1
+              assert visits[0]["trench_metadata"]==visits[1]["trench_metadata"]
               assert len({r["stable_geometry_sha256"] for r in visits})==1
               assert len({r["movable_geometry_sha256"] for r in visits})==2
           print("CAMERA_WEATHER_CLOSED_TRENCH_AND_REVISITS_OK")
