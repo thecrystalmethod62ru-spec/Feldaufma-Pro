@@ -12,6 +12,51 @@ import java.util.function.BooleanSupplier;
 final class AiOnlineResearchDialog {
     private AiOnlineResearchDialog(){}
     static void launch(Activity a,String question,BooleanSupplier valid){
+        if(!active(a,valid))return;
+        if(question==null||question.trim().isEmpty())return;
+        AlertDialog loading=new AlertDialog.Builder(a).setTitle("Offline-Referenzen")
+            .setMessage("Lokale Quellen werden gesucht…").setNegativeButton("Abbrechen",null).create();
+        loading.show();
+        new Thread(()->{
+            List<AiReferenceLibrary.Entry> hits=null;
+            try(AiReferenceLibrary db=new AiReferenceLibrary(a.getApplicationContext())){
+                hits=db.search(question);
+            }catch(RuntimeException ignored){}
+            final List<AiReferenceLibrary.Entry> entries=hits;
+            a.runOnUiThread(()->{
+                if(!loading.isShowing())return;
+                loading.dismiss();
+                if(!active(a,valid))return;
+                if(entries==null||entries.isEmpty()){
+                    showOnline(a,question,valid);return;
+                }
+                showLocalHits(a,question,valid,entries);
+            });
+        },"ai-offline-reference-search").start();
+    }
+    private static boolean active(Activity a,BooleanSupplier valid){
+        return !a.isFinishing()&&!a.isDestroyed()&&valid.getAsBoolean();
+    }
+    private static void showLocalHits(Activity a,String question,BooleanSupplier valid,List<AiReferenceLibrary.Entry> entries){
+        if(!active(a,valid))return;
+        String[] labels=new String[entries.size()];
+        for(int i=0;i<entries.size();i++)labels[i]=entries.get(i).title;
+        new AlertDialog.Builder(a).setTitle("AI · Gespeicherte Quellen (ungeprüft)")
+            .setItems(labels,(d,i)->{
+                if(!active(a,valid))return;
+                AiReferenceLibrary.Entry e=entries.get(i);
+                new AlertDialog.Builder(a).setTitle(e.title)
+                    .setMessage("Gespeicherter, ungeprüfter Wikipedia-Auszug:\n\n"+e.excerpt+
+                        "\n\n"+e.url+"\nCC BY-SA 4.0\nGespeichert: "+new java.util.Date(e.savedAt)+
+                        "\n\nKein Ersatz für Normen oder Messungen.")
+                    .setNeutralButton("Quelle",(x,y)->open(a,e.url))
+                    .setNegativeButton("Zurück",(x,y)->showLocalHits(a,question,valid,entries))
+                    .setPositiveButton("OK",null).show();
+            })
+            .setNeutralButton("Online suchen",(d,w)->showOnline(a,question,valid))
+            .setNegativeButton("Schließen",null).show();
+    }
+    private static void showOnline(Activity a,String question,BooleanSupplier valid){
         if(!valid.getAsBoolean()||a.isFinishing()||a.isDestroyed())return;
         boolean ru=ArAiDiameterCommand.russian(question);
         EditText text=new EditText(a);
