@@ -247,6 +247,27 @@ def main():
         except ValueError:pass
         else:raise AssertionError("Mixed runtime comparison accepted")
         print("EXPORTED_MODEL_REEVALUATION_OK")
+        from quality_gate import screen
+        assert screen(exported)["decision"]=="blocked"
+        simulated=copy.deepcopy(exported)
+        simulated["split_counts"]["test"]=64
+        for case in [simulated,*simulated["stress_metrics"].values()]:
+            case["reference_policy_metrics"]=[{
+                "confidence_threshold":.95,"movable_test_pixels":10000,
+                "stable_test_pixels":10000,"stable_candidate_pixels":5000,
+                "semantic_stable_precision":.999,"semantic_stable_recall":.50,
+                "movable_false_candidate_rate":.0005}]
+        accepted=screen(simulated)
+        assert accepted["decision"]=="eligible_for_isolated_field_validation_only"
+        assert accepted["production_approved"] is False
+        for key,value in (("movable_false_candidate_rate",.002),
+                          ("semantic_stable_recall",0.0),
+                          ("semantic_stable_precision",None),
+                          ("movable_test_pixels",0)):
+            bad=copy.deepcopy(simulated)
+            bad["stress_metrics"]["combined"]["reference_policy_metrics"][0][key]=value
+            assert screen(bad)["decision"]=="blocked"
+        print("EXPERIMENTAL_QUALITY_GATE_OK")
         assert (root/"out/tiefbau.tflite").stat().st_size>0
         proposer=LocalProposer(root/"out/tiefbau.tflite")
         predicted=proposer.suggest(tf.io.decode_png(tf.io.read_file(str(root/"image4.png")),channels=3))
