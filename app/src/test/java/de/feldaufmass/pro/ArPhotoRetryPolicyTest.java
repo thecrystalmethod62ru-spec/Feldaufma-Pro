@@ -38,4 +38,18 @@ public class ArPhotoRetryPolicyTest {
         position[0]=10;
         assertFalse(p.allow(2000,1,a,new float[]{0,0,0},q));
     }
+    @Test public void rejectedPhotoGeometryDoesNotBlockNewViewsOrChangedMaps(){
+        ArPhotoRetryPolicy p=new ArPhotoRetryPolicy();
+        float[] position={0,0,0},rotation={0,0,0,1};
+        p.observe(1000,1,a,LocalReferencePhotoIndex.Status.MATCH,position,rotation);
+        assertTrue(p.allow(1100,1,a,position,rotation));
+        p.geometryRejected(1100,1,a,position,rotation);
+        assertFalse(p.allow(5099,1,a,position,rotation));
+        assertTrue(p.allow(5100,1,a,position,rotation));
+        assertTrue(p.allow(1200,1,a,new float[]{.30f,0,0},rotation));
+        assertTrue(p.allow(1200,2,a,position,rotation));
+        assertTrue(p.allow(1200,1,b,position,rotation));
+        p.observe(1300,1,a,LocalReferencePhotoIndex.Status.MATCH,position,rotation);
+        assertTrue(p.allow(1301,1,a,position,rotation));
+    }
 }
