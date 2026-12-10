@@ -68,3 +68,20 @@ Aggregate results only; the private production trace is not committed.
 - Forward descriptor ratio experiment using the original recorded global reverse decisions: ratio .75 accepted 2, .80 accepted 1, .85 accepted 3, .90 accepted 3. No independently surveyed ground truth; these variants did not provide convincing stable recovery evidence. Keep production ratio .75.
 - Separate code audit found global matching still rejected queries with >1800 rows, inconsistent with the new detector budget. Unified cap with extraction. This latent bug did not explain R-001.
 - Next controlled experiment: on explicit production Replay recording, for the first 12 records with HD/FHD global search and a map of 12–1000 landmarks, run FAST threshold 8 on the same detached image and map. Store the shadow solver inputs/result under `detector_shadow` in the same JSONL record. No shadow pose is applied. No raw image recording. The experiment adds processing time to the recorded session, so use ordinary non-recording sessions for production performance measurements. Compare the paired results with `--compare`, including both successful and rejected cases. Do not select a detector purely on acceptance rate.
+
+
+## Recorded failure investigation R-002 (APK 2575)
+
+Aggregate paired results from 11 Full HD frames spanning 3.30 s. No private descriptors or route coordinates committed.
+
+| Metric | Adaptive FAST | FAST 8 shadow |
+|---|---:|---:|
+| Median extracted features | 862 | 4405 |
+| Accepted single-frame poses | 4/11 | 4/11 |
+| ORB rejections | 5 | 5 |
+| RANSAC rejections | 2 | 2 |
+| Max pairwise map-to-live translation difference, frames 9–11 | 6.28 cm | 4.22 cm |
+
+The same frames (8–11) produced accepted poses in both variants. Their paired camera-center differences were 1.51–5.81 cm; angular differences 0.29–0.94 degrees. FAST 8 shadow extraction and solve added mean 60.7 ms on the device. More features did not improve single-frame acceptance in this small sample. The final three shadow transforms were more consistent at the project origin, not necessarily at all route points. Absolute accuracy and actual restoration outcome cannot be inferred. Retain the current production detector.
+
+Next trace captures the actual multiframe gate geometry, frame timestamp, generation, map revision, verified flag, applied flag and sequence counts. `--compare` additionally reports `recorded_gate` and `shadow_gate` from the saved poses and the same checked points. Missing geometry is not treated as an accepted gate result. The shadow gate is counterfactual on observed frames only; it does not simulate subsequent camera movement or search decisions. Android lifecycle and physical accuracy still require field verification.
