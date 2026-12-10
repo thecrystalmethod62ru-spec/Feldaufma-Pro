@@ -1366,6 +1366,7 @@ public final class ArMeasureActivity extends Activity {
         if(!active||draftBlocked||cloudEnabled()||cloudProbePending||visualInitFailed
                 ||!ArReferenceMapScope.provisional(visualMapScope)||!controller.spatialReady()
                 ||alignmentMode||pointDecisionPending||visualMemoryPressure.recentPressure(now)
+                ||!frameLoadDiagnostics.allowOptionalWork()
                 ||controller.visualBackgroundCorrectionNeeded()||controller.visualLocalAnchorCheckAdvised()
                 ||!visualLoad.allowBackgroundCheck(visualRenderFps)){
             cancelOriginalMapCheck();return;
@@ -1675,6 +1676,7 @@ public final class ArMeasureActivity extends Activity {
     private void updateVisualCapture(Frame frame,long now){
         if(!active||draftBlocked||visualInitFailed||!controller.measurement().hasObservations()||now<visualCaptureNext)return;
         boolean resourcesPermit=visualLoad.allowReferenceReinforcement(visualRenderFps)
+                &&frameLoadDiagnostics.allowOptionalWork()
                 &&!visualMemoryPressure.recentPressure(now)
                 &&!controller.visualBackgroundCorrectionNeeded()&&!controller.visualLocalAnchorCheckAdvised()
                 &&!pointDecisionPending&&alignmentOrigin==null;
@@ -1879,7 +1881,8 @@ public final class ArMeasureActivity extends Activity {
                     boolean provisional=ArReferenceMapScope.provisional(visualMapScope);
                     int learnedInterval=learningHistory.globalInterval(provisional);
                     int searchInterval=visualPerformance.spatial.recoveryGlobalInterval(learnedInterval,
-                            visualLoad.allowAdaptiveSearch(visualRenderFps,now)&&!visualMemoryPressure.recentPressure(now)&&!fastMotion
+                            visualLoad.allowAdaptiveSearch(visualRenderFps,now)&&frameLoadDiagnostics.allowOptionalWork()
+                                    &&!visualMemoryPressure.recentPressure(now)&&!fastMotion
                                     &&learningHistory.allowOptionalAcceleration(provisional)
                                     &&visualPerformance.spatial.allowSceneAcceleration(now));
                     if(visualSearch.submit(image,frame.getCamera().getPose(),frame.getTimestamp(),registrationGeneration,
@@ -6642,6 +6645,7 @@ public final class ArMeasureActivity extends Activity {
                         referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+"Spatial AI · "+advice.hint;
                 }
                 if(captureTracking&&trackingRisk.reinforce(scanNow)&&visualLoad.allowReferenceReinforcement(visualRenderFps)
+                        &&frameLoadDiagnostics.allowOptionalWork()
                         &&!visualMemoryPressure.recentPressure(scanNow)
                         &&!controller.visualBackgroundCorrectionNeeded()&&!controller.visualLocalAnchorCheckAdvised())
                     referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+"Spatial AI · Referenz gezielt ergänzen";
