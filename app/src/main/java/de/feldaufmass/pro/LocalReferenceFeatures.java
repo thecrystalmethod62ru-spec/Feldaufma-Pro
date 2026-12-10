@@ -28,8 +28,10 @@ final class LocalReferenceFeatures implements AutoCloseable {
         final Mat descriptors, intrinsics;
         final List<Point> pixels;
         final long timestamp;
-        Sample(Mat d,Mat k,List<Point> p,long time){
-            descriptors=d;intrinsics=k;pixels=p;timestamp=time;
+        final String scanHint;
+        Sample(Mat d,Mat k,List<Point> p,long time){this(d,k,p,time,"");}
+        Sample(Mat d,Mat k,List<Point> p,long time,String hint){
+            descriptors=d;intrinsics=k;pixels=p;timestamp=time;scanHint=hint;
         }
         @Override public void close(){descriptors.release();intrinsics.release();}
     }
@@ -77,6 +79,25 @@ final class LocalReferenceFeatures implements AutoCloseable {
         ImageData image=snapshot(frame,luminance);luminance=image.pixels;
         return extract(image);
     }
+    // Cheap bounded luminance sampling. Advisory only; cannot establish pose quality.
+    static String scanHint(byte[] data,int width,int height){
+        if(data==null||width<=0||height<=0||(long)width*height!=data.length)return "";
+        int[] hist=new int[256];int n=0;
+        int dx=Math.max(1,width/32),dy=Math.max(1,height/24);
+        for(int y=0;y<height;y+=dy)for(int x=0;x<width;x+=dx){
+            hist[data[y*width+x]&255]++;n++;
+        }
+        int dark=0,bright=0;
+        for(int i=0;i<256;i++){if(i<=32)dark+=hist[i];if(i>=240)bright+=hist[i];}
+        if(dark>=.8*n)return "Mehr Licht oder hellere Struktur anvisieren";
+        if(bright>=.8*n)return "Blendung vermeiden – Blickwinkel ändern";
+        int lo=0,hi=255,total=0;
+        while(lo<255&&(total+=hist[lo])<.1*n)lo++;
+        total=0;
+        while(hi>0&&(total+=hist[hi])<.1*n)hi--;
+        if(hi-lo<24)return "Kontrastreiche, feste Struktur anvisieren";
+        return "";
+    }
     Sample extract(ImageData image){return extract(image,0);}
     // Explicit FAST override is used only by the opt-in shadow replay test.
     Sample extract(ImageData image,int fastOverride){
@@ -100,7 +121,7 @@ final class LocalReferenceFeatures implements AutoCloseable {
             k.put(0,2,(double)image.cx);k.put(1,2,(double)image.cy);
             List<Point> pixels=new ArrayList<>();
             for(KeyPoint point:keypoints.toArray())pixels.add(point.pt);
-            Sample sample=new Sample(descriptors,k,pixels,image.timestamp);
+            Sample sample=new Sample(descriptors,k,pixels,image.timestamp,scanHint(data,image.width,image.height));
             success=true;return sample;
         }finally{
             gray.release();mask.release();keypoints.release();
