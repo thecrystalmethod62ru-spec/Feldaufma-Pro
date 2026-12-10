@@ -589,7 +589,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 java.util.List<Integer> rows=new java.util.ArrayList<>();
                 for(int j=0;j<candidate.points.size();j++)rows.add(j);
                 if(usableLocalCoverage(candidate.points,rows,
-                        j->candidate.support(j)>1&&candidate.anchorLevel(j)!=LocalReferenceSelection.UNKNOWN_LEVEL)){
+                        j->reliableLandmark(candidate,j))){
                     nearbyRecoveryMap=candidate;nearbyRadiusIndex=i;keep=true;return true;
                 }
             }finally{if(!keep)snapshot.close();}
@@ -598,14 +598,17 @@ final class LocalReferenceRecovery implements AutoCloseable {
     }
     // Repeated geometrically linked observations are stronger provenance,
     // not proof that the physical object is permanent.
+    private static boolean reliableLandmark(LocalReferenceLandmarks map,int index){
+        LocalReferenceChainRisk risk=map.chainRisk(index);
+        return map.support(index)>1&&map.anchorLevel(index)!=LocalReferenceSelection.UNKNOWN_LEVEL
+                &&risk.known()&&!risk.elevated();
+    }
     private static int stableInliers(LocalReferenceLandmarks map,LocalReferenceExperiment.Result pose){
         if(pose==null)return 0;
         int count=0;
         for(int i:pose.inlierReferenceRows){
             if(i<0||i>=map.points.size())continue;
-            LocalReferenceChainRisk risk=map.chainRisk(i);
-            if(map.support(i)>1&&map.anchorLevel(i)!=LocalReferenceSelection.UNKNOWN_LEVEL
-                    &&risk.known()&&!risk.elevated())count++;
+            if(reliableLandmark(map,i))count++;
         }
         return count;
     }
