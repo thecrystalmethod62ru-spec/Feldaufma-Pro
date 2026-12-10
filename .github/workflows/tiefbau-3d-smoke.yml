@@ -147,6 +147,15 @@ jobs:
           assert any(r["trench_metadata"]["junction"] for r in rows)
           assert {r["weather"] for r in rows}=={"clear","overcast","wet","dusk"}
           for r in rows:
+              view=r["view_metadata"]
+              assert view["candidate_count"]==6
+              assert 19<=view["lens_mm"]<=34
+              assert 1.05<=view["camera_location_m"][2]<=2.05
+              assert 0<=view["sampled_utility_fraction"]<=1
+              assert 0<=view["near_ray_count"]<=225
+              if not view["fallback_no_clear_candidate"]:assert view["near_ray_count"]==0
+          assert any(r["view_metadata"]["sampled_utility_fraction"]>0 for r in rows if r["camera_view"]=="inspection")
+          for r in rows:
               details=r["surface_detail"]
               assert 0<=details["mud_patches"]<=10
               assert 0<=details["track_imprints"]<=600
@@ -184,7 +193,7 @@ jobs:
                   assert light["direct_energy"]<.19 and light["sun_angle_deg"]>=17.99
           assert {r["camera_effect"] for r in rows}=={"clean","handheld","glare","wide_angle"}
           assert len({(r["weather"],r["camera_effect"]) for r in rows})>=8
-          assert all(r["source_type"]=="synthetic_3d_v20" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v21" for r in rows)
           assert {r["vegetation_season"] for r in rows}=={"leafy","late_summer","autumn","bare"}
           assert {r["street_layout"] for r in rows}=={"asphalt_residential","paved_residential","mixed_roadworks"}
           for r in rows:
