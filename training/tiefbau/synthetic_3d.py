@@ -1536,6 +1536,105 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             part(21,(x,y,.18),(.43,.32,.30),paint)
             part(21,(x,y,.35),(.46,.35,.05),rubber)
             rod(21,(x-.10,y,.40),(x+.10,y,.40),.018,steel)
+    # Mobile traffic and temporary roadwork equipment. Independent visit RNG:
+    # these objects must never enter the stable reference classes.
+    traffic_rng=random.Random(seed+621041+visit*702043)
+    traffic_detail={"vehicles":0,"cars":0,"vans":0,"wheels":0,"barriers":0,"signs":0,"vehicle_positions":[]}
+    traffic_paints=[plain("traffic_paint_"+str(i),c,.32) for i,c in enumerate(
+        [(.12,.15,.18),(.52,.55,.57),(.64,.62,.56),(.15,.035,.025),(.045,.11,.21)])]
+    for m in traffic_paints:
+        m.node_tree.nodes.get("Principled BSDF").inputs["Metallic"].default_value=.32
+    lamp_white=plain("vehicle_lamp_white",(.73,.73,.68),.22)
+    lamp_red=plain("vehicle_lamp_red",(.48,.025,.02),.26)
+    barrier_white=textured_finish("barrier_white",(.78,.76,.69),75)
+    barrier_red=textured_finish("barrier_red",(.61,.065,.035),65)
+    sign_blue=plain("temporary_sign_blue",(.025,.16,.50),.45)
+    # A continuous cross-section mesh gives a distinct bonnet/cabin profile.
+    def vehicle(x,y,van,reverse,mat):
+        length=4.8 if van else 4.25
+        width_v=1.86 if van else 1.77
+        roof=2.08 if van else 1.43
+        direction=-1 if reverse else 1
+        def pos(a,b,c):return (x+a,y+direction*b,c)
+        def panel(a,b,c,size,material):return part(20,pos(a,b,c),size,material)
+        def body_sections(sections,material,name):
+            vs=[];fs=[]
+            for yy,w,zlo,zhi in sections:
+                vs.extend([pos(-w*.86,yy,zlo),pos(w*.86,yy,zlo),pos(w,yy,zlo+.10),
+                           pos(w*.92,yy,zhi),pos(-w*.92,yy,zhi),pos(-w,yy,zlo+.10)])
+            for j in range(len(sections)-1):
+                for k in range(6):
+                    n=(k+1)%6
+                    fs.append((j*6+k,j*6+n,(j+1)*6+n,(j+1)*6+k))
+            fs.extend([tuple(reversed(range(6))),tuple((len(sections)-1)*6+k for k in range(6))])
+            if reverse:fs=[tuple(reversed(face)) for face in fs]
+            ob=finish(mesh(20,name,vs,fs),material)
+            bevel=ob.modifiers.new("rounded body edges","BEVEL")
+            bevel.width=.035;bevel.segments=2
+            ob.modifiers.new("panel normals","WEIGHTED_NORMAL")
+            return ob
+        half=length/2;w=width_v/2
+        body_sections([(-half,w*.87,.32,.76),(-half+.34,w,.31,.89),
+                       (half-.30,w,.31,.91),(half,w*.85,.35,.72)],mat,"vehicle_lower_body")
+        # Black glazing, body pillars and roof are independent surfaces.
+        cabfront=-half+.90;cabrear=half-(.23 if van else .87)
+        body_sections([(cabfront,w*.79,.85,1.05),(cabfront+.45,w*.82,.86,roof-.09),
+                       (cabrear-.28,w*.82,.86,roof-.09),(cabrear,w*.78,.86,1.05)],
+                       cabglass,"vehicle_cabin_glazing")
+        panel(0,(cabfront+cabrear)/2,roof-.06,(width_v*.85,cabrear-cabfront-.36,.12),mat)
+        for side in (-1,1):
+            for yy in (cabfront+.45,(cabfront+cabrear)/2,cabrear-.28):
+                panel(side*w*.83,yy,(roof+.91)/2,(.075,.105,roof-.91),mat)
+            if van:
+                panel(side*w*.85,.67,1.48,(.075,1.65,.86),mat)
+            panel(side*w*.98,.02,.78,(.055,.16,.055),steel)
+            panel(side*(w+.085),cabfront+.23,1.03,(.20,.17,.13),rubber)
+            for yy in (-half+.80,half-.83):
+                # Wheels run across the x axis; hubcaps and rubber tread.
+                a=pos(side*(w-.18),yy,.32);b=pos(side*(w+.04),yy,.32)
+                rod(20,a,b,.30,rubber)
+                rod(20,pos(side*(w+.045),yy,.32),pos(side*(w+.06),yy,.32),.18,steel)
+                rod(20,pos(side*(w+.065),yy,.32),pos(side*(w+.075),yy,.32),.07,chrome)
+                traffic_detail["wheels"]+=1
+            panel(side*w*.64,-half-.012,.69,(.30,.045,.13),lamp_white)
+            panel(side*w*.66,half+.012,.69,(.27,.045,.15),lamp_red)
+        for yy in (-half,half):
+            panel(0,yy,.40,(width_v*.90,.12,.15),rubber)
+            panel(0,yy+math.copysign(.07,yy),.59,(.32,.022,.09),lamp_white)
+        traffic_detail["vehicles"]+=1
+        traffic_detail["vans" if van else "cars"]+=1
+        traffic_detail["vehicle_positions"].append([round(x,3),round(y,3)])
+    # Keep parked traffic on the straight, wide road shoulders away from the
+    # excavator (y=-1..5) and the side branch at y=4.5..5.4.
+    for j in range(2):
+        if traffic_rng.random()<.78:
+            side=1 if (j+visit)%2 else -1
+            y=(-9.0 if j==0 else 9.0)+traffic_rng.uniform(-.28,.28)
+            vehicle(side*3.48,y,(seed+j+visit)%3==0,traffic_rng.random()<.5,traffic_rng.choice(traffic_paints))
+    def barrier(x,y):
+        for dy in (-.64,.64):
+            part(21,(x,y+dy,.065),(.46,.22,.13),rubber)
+            part(21,(x,y+dy,.54),(.065,.065,1.0),barrier_white)
+        part(21,(x,y,.78),(.10,1.45,.22),barrier_white)
+        part(21,(x,y,.37),(.075,1.45,.12),barrier_white)
+        for i in range(4):
+            part(21,(x,y-.53+i*.35,.78),(.104,.19,.215),barrier_red)
+        traffic_detail["barriers"]+=1
+    for j in range(4):
+        side=1 if (j+visit)%2 else -1
+        y=-5.4+j*2.7+traffic_rng.uniform(-.16,.16)
+        barrier(side*(width/2+.63),y)
+    # Temporary freestanding sign. Geometric glyph, not a copied road sign.
+    for side in (-1,1):
+        x=side*1.83;y=-6.5+traffic_rng.uniform(-.25,.25)
+        part(21,(x,y,.055),(.52,.44,.11),rubber)
+        rod(21,(x,y,.08),(x,y,1.22),.028,steel)
+        vs=[(x-.25,y,1.08),(x+.25,y,1.08),(x,y,1.55)]
+        finish(mesh(21,"temporary_warning_sign",vs,[(0,1,2)]),barrier_red)
+        inner=[(x-.19,y-.006,1.12),(x+.19,y-.006,1.12),(x,y-.006,1.48)]
+        finish(mesh(21,"temporary_warning_sign_inner",inner,[(0,1,2)]),barrier_white)
+        part(21,(x,y-.015,1.27),(.045,.022,.16),rubber)
+        traffic_detail["signs"]+=1
     # Extended surroundings prevent an artificial empty horizon. Keep geometry
     # outside the work zone, and identical for both visits of a site.
     grass=plain("garden_grass",(.10,.19,.055))
@@ -1853,6 +1952,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     scene["route_geometry"]=json.dumps({"kind":route_kind,"curvature_per_m":curvature,
         "curve_start_y_m":curve_start,"coordinate_system":"local centreline arc length",
         "centreline_m":[list(route_point(0,y,0,False)) for y in range(-12,13)]})
+    scene["traffic_detail"]=json.dumps(traffic_detail)
     scene["worker_detail"]=json.dumps(worker_detail)
     scene["utility_detail"]=json.dumps(utility_detail)
     scene["architecture_detail"]=json.dumps(architecture_detail)
@@ -1928,7 +2028,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v26","worker_detail":json.loads(scene["worker_detail"]),"utility_detail":json.loads(scene["utility_detail"]),"architecture_detail":json.loads(scene["architecture_detail"]),"earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v27","traffic_detail":json.loads(scene["traffic_detail"]),"worker_detail":json.loads(scene["worker_detail"]),"utility_detail":json.loads(scene["utility_detail"]),"architecture_detail":json.loads(scene["architecture_detail"]),"earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
