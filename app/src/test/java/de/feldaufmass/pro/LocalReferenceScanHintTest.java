@@ -21,4 +21,26 @@ public class LocalReferenceScanHintTest {
         assertEquals("",LocalReferenceFeatures.scanHint(new byte[8],32,24));
         assertEquals("",LocalReferenceFeatures.scanHint(new byte[0],0,0));
     }
+
+    @Test public void smoothWideGradientSuggestsHoldingCameraStill() {
+        int w=512,h=512;
+        byte[] image=new byte[w*h];
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            int phase=x%256;
+            image[y*w+x]=(byte)(64+Math.min(phase,256-phase));
+        }
+        assertTrue(LocalReferenceFeatures.scanHint(image,w,h).contains("unscharf"));
+    }
+
+    @Test public void specificHintsSurviveOverlayMapping() {
+        for(String hint:new String[]{"Mehr Licht oder hellere Struktur anvisieren",
+            "Blendung vermeiden – Blickwinkel ändern",
+            "Kontrastreiche, feste Struktur anvisieren",
+            "Kamera ruhig halten – Bild wirkt unscharf oder strukturarm"}){
+            String diagnostic="Nur 4/12 3D-Merkmale · ORB 40 – "+hint;
+            assertEquals(hint,LocalReferenceCameraGuide.captureHint(diagnostic,false));
+            assertEquals(hint,LocalReferenceCameraGuide.captureHint(diagnostic,true));
+        }
+        assertEquals("",LocalReferenceCameraGuide.captureHint("Kamera bereit",false));
+    }
 }
