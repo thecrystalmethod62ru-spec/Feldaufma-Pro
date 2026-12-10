@@ -6,6 +6,7 @@ on:
       - 'training/tiefbau/real_world_discovery.py'
       - 'training/tiefbau/real_world_quarantine.py'
       - 'training/tiefbau/real_world_proposals.py'
+      - 'training/tiefbau/real_world_priority.py'
       - '.github/workflows/tiefbau-real-world-discovery.yml'
   workflow_dispatch:
 permissions:
@@ -32,9 +33,12 @@ jobs:
         run: python training/tiefbau/real_world_quarantine.py --self-test
       - name: Test real-world proposal isolation
         run: python training/tiefbau/real_world_proposals.py --self-test
+      - name: Test quality and near-duplicate review prioritization
+        run: python training/tiefbau/real_world_priority.py --self-test
       - name: Quarantine up to twelve candidate images temporarily
         run: |
           python training/tiefbau/real_world_quarantine.py --inventory "$RUNNER_TEMP/real-world-candidates.json" --quarantine "$RUNNER_TEMP/real-world-quarantine" --report "$RUNNER_TEMP/real-world-quarantine-report.json" --limit 12
+          python training/tiefbau/real_world_priority.py --report "$RUNNER_TEMP/real-world-quarantine-report.json" --quarantine "$RUNNER_TEMP/real-world-quarantine" --output "$RUNNER_TEMP/real-world-priority.json"
           rm -rf "$RUNNER_TEMP/real-world-quarantine"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -43,5 +47,6 @@ jobs:
           path: |
             ${{ runner.temp }}/real-world-candidates.json
             ${{ runner.temp }}/real-world-quarantine-report.json
+            ${{ runner.temp }}/real-world-priority.json
           retention-days: 7
           if-no-files-found: warn
