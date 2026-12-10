@@ -1386,28 +1386,77 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         "direct_energy":light.data.energy,"sun_angle_deg":math.degrees(light.data.angle),
         "sky_strength":sky_strength,"exposure_ev":exposure,"view_transform":"AgX",
         "cycles_samples":48,"adaptive_threshold":.035})
-    # Separate walking, downward trench inspection and oblique views.
-    if view=="inspection" and not closed:
-        y=cr.uniform(-2,4)
-        location=(cr.choice([-1,1])*cr.uniform(.65,1.15),y,cr.uniform(1.1,1.8))
-        target=Vector((cr.uniform(-.25,.25),y+cr.uniform(.2,1.5),-depth+.10))
-        lens=cr.uniform(21,32)
-    elif view=="oblique":
-        location=(cr.choice([-1,1])*cr.uniform(2.1,3.8),cr.uniform(-5,-2),cr.uniform(1.3,2.1))
-        target=Vector((0,cr.uniform(0,4),-.25))
-        lens=cr.uniform(20,30)
-    else:
-        location=(cr.uniform(-2.2,2.2),cr.uniform(-8,-5),cr.uniform(1.2,2.2))
-        target=Vector((cr.uniform(-.45,.45),cr.uniform(1,5),-.25))
-        lens=cr.uniform(19,30)
-    if curvature:
-        location=route_point(*location)
-        target=route_point(*target)
-    bpy.ops.object.camera_add(location=location)
-    cam=bpy.context.object
-    cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler()
-    cam.data.lens=lens;scene.camera=cam
+    # Select among physically plausible phone viewpoints using actual scene
+    # visibility rather than a fixed street perspective. No model predictions
+    # are used to choose or label a frame.
+    bpy.ops.object.camera_add(location=(0,-8,1.6))
+    cam=bpy.context.object;scene.camera=cam
+    def camera_score():
+        corners=cam.data.view_frame(scene=scene)
+        lo_x=min(v.x for v in corners);hi_x=max(v.x for v in corners)
+        lo_y=min(v.y for v in corners);hi_y=max(v.y for v in corners)
+        transform=cam.matrix_world;origin=transform.translation.copy()
+        rotation=transform.to_3x3();deps=bpy.context.evaluated_depsgraph_get()
+        n=15;counts={};near=0
+        for iy in range(n):
+            for ix in range(n):
+                xx=lo_x+(ix+.5)*(hi_x-lo_x)/n
+                yy=hi_y-(iy+.5)*(hi_y-lo_y)/n
+                direction=(rotation@Vector((xx,yy,corners[0].z))).normalized()
+                hit,p,_,_,obj,_=scene.ray_cast(deps,origin,direction)
+                label=int(obj.get("semantic_id",0)) if hit else 0
+                counts[label]=counts.get(label,0)+1
+                if hit and (p-origin).length<.22:near+=1
+        utility=sum(counts.get(k,0) for k in range(12,18))/(n*n)
+        ground=sum(counts.get(k,0) for k in range(4,12))/(n*n)
+        fixed=sum(counts.get(k,0) for k in (1,2,3,18))/(n*n)
+        mobile=sum(counts.get(k,0) for k in (19,20,21))/(n*n)
+        sky=counts.get(0,0)/(n*n)
+        score= -4*near/(n*n) -.65*max(0,mobile-.28)
+        if view=="inspection" and not closed:
+            score+=3.0*min(utility,.38)+.35*min(ground,.45)-.40*sky
+        else:
+            score+=.7*min(fixed,.40)+.6*min(ground,.45)+.8*min(utility,.20)-.4*max(0,sky-.35)
+        return score,utility,near
+    candidates=[]
+    for attempt in range(6):
+        reverse=cr.choice((-1,1))
+        side=cr.choice((-1,1))
+        if view=="inspection" and not closed:
+            y=cr.uniform(-3.,4.)
+            # Never put the camera inside the main trench wall or below grade.
+            location=(side*(width/2+cr.uniform(.30,.75)),y,cr.uniform(1.05,1.75))
+            target=Vector((cr.uniform(-width*.22,width*.22),y+reverse*cr.uniform(.15,1.0),-depth+.16))
+            lens=cr.uniform(22,34)
+        elif view=="oblique":
+            location=(side*cr.uniform(2.1,3.8),reverse*cr.uniform(3.,7.),cr.uniform(1.25,2.0))
+            target=Vector((0,cr.uniform(-2,3),-.22))
+            lens=cr.uniform(20,29)
+        else:
+            location=(cr.uniform(-2.2,2.2),reverse*cr.uniform(6.,9.5),cr.uniform(1.25,2.05))
+            target=Vector((cr.uniform(-.45,.45),-reverse*cr.uniform(1.,4.5),-.18))
+            lens=cr.uniform(19,30)
+        if curvature:
+            location=route_point(*location)
+            target=route_point(*target)
+        cam.location=location
+        cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler()
+        cam.data.lens=lens
+        bpy.context.view_layer.update()
+        score,utility,near=camera_score()
+        # A small deterministic exploration preference preserves diverse views
+        # rather than always selecting the most utility-heavy composition.
+        score+=cr.uniform(0,.14)
+        candidates.append((score,tuple(cam.location),tuple(cam.rotation_euler),lens,utility,near))
+    safe=[candidate for candidate in candidates if candidate[-1]==0]
+    chosen=max(safe or candidates,key=lambda item:item[0])
+    _,location,rotation,lens,utility,near=chosen
+    cam.location=location;cam.rotation_euler=rotation;cam.data.lens=lens
     bpy.context.view_layer.update()
+    scene["view_metadata"]=json.dumps({"candidate_count":len(candidates),
+        "camera_location_m":list(location),"lens_mm":lens,
+        "sampled_utility_fraction":utility,"near_ray_count":near,
+        "fallback_no_clear_candidate":not bool(safe)})
     scene["route_geometry"]=json.dumps({"kind":route_kind,"curvature_per_m":curvature,
         "curve_start_y_m":curve_start,"coordinate_system":"local centreline arc length",
         "centreline_m":[list(route_point(0,y,0,False)) for y in range(-12,13)]})
@@ -1481,7 +1530,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v20","surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v21","view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
