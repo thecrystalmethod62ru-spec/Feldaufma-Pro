@@ -21,6 +21,14 @@ final class LocalReferenceStability {
             peakCount,missing,invalid,expired,repeated,rotationRejected,largestRejectedDeg,geometryRejected,largestRejectedCm,
             parallaxWaits,largestBaselineM*100,confirmations);
     }
+    static boolean sameCaptureFrame(Pose before,Pose after){
+        if(before==null||after==null)return false;
+        Pose delta=after.compose(before.inverse());
+        double distance=Math.sqrt((double)delta.tx()*delta.tx()+(double)delta.ty()*delta.ty()+(double)delta.tz()*delta.tz());
+        float[] q=delta.getRotationQuaternion();
+        double angle=2*Math.atan2(Math.sqrt((double)q[0]*q[0]+(double)q[1]*q[1]+(double)q[2]*q[2]),Math.abs(q[3]));
+        return Double.isFinite(distance)&&Double.isFinite(angle)&&distance<=.02&&angle<=Math.toRadians(.25);
+    }
     boolean awaitingParallax(){return awaitingParallax;}
     double deviationCm(){return 100*Math.sqrt(maxDeviation);}
     private int count, required;
