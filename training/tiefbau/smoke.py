@@ -18,6 +18,26 @@ def main():
     rasterize(mask,[(3,3),(5,3),(5,5),(3,5)],255)
     assert np.count_nonzero(mask==255)==55
     print("ANNOTATION_RASTER_OK")
+    from proposals import proposal_labels, component, expand_labels, LocalProposer
+    from dataset import NUM_CLASSES
+    probs=np.zeros((320,320,NUM_CLASSES),np.float32)
+    probs[:,:,0]=1
+    probs[10:20,10:20,0]=0
+    probs[10:20,10:20,4]=1
+    probs[25:30,25:30,0]=0
+    probs[25:30,25:30,4]=1
+    probs[5,5,0]=.4;probs[5,5,4]=.6
+    labels=proposal_labels(probs)
+    assert labels[0,0]==255 and labels[5,5]==255
+    assert component(labels,15,15).sum()==100
+    assert component(labels,27,27).sum()==25
+    assert not component(labels,0,0).any()
+    assert expand_labels(labels,640,640)[30,30]==4
+    try:
+        proposal_labels(probs*2)
+        raise AssertionError("Invalid probabilities accepted")
+    except ValueError:pass
+    print("ANNOTATION_PROPOSALS_OK")
     with tempfile.TemporaryDirectory() as temp:
         root=Path(temp)
         rows=[]
@@ -41,6 +61,17 @@ def main():
         assert len(report["class_metrics"])==23
         assert report["split_counts"]=={"train":2,"val":2,"test":2}
         assert (root/"out/tiefbau.tflite").stat().st_size>0
+        proposer=LocalProposer(root/"out/tiefbau.tflite")
+        predicted=proposer.suggest(tf.io.decode_png(tf.io.read_file(str(root/"image4.png")),channels=3))
+        assert predicted.shape==(320,320)
+        from dataset import validate
+        rows[-1]["reviewed_model_sha256"]=proposer.sha
+        manifest.write_text(json.dumps({"schema_version":1,"samples":rows}))
+        try:
+            validate(manifest)
+            raise AssertionError("Assisted test annotation accepted")
+        except ValueError:pass
+        print("MODEL_PROPOSAL_SMOKE_OK")
         print("SYNTHETIC_PIPELINE_OK; no real-world recognition accuracy measured")
 if __name__=="__main__":
     main()
