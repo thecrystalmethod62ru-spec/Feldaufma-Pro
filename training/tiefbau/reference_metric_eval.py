@@ -10,12 +10,65 @@ import cv2
 import numpy as np
 from reference_challenge_eval import load
 
-def fit(a,b,xyz,valid,K):
+def spatial_agreement(P,q,src,K,shape,full_pose,tolerance):
+    """Two disjoint groups of matches, split by reference image grid.
+    Independent fitting and cross-validation; never use query ground truth.
+    Agreement is not a guarantee of absolute pose accuracy."""
+    C,R=full_pose
+    h,w=shape
+    grid=np.clip(np.floor(src*np.array([4/w,4/h])).astype(int),0,3)
+    probes=np.array([[0,0,0],[0,0,1],[0,0,5],[0,0,10],[-5,0,10],[5,0,10]],dtype=np.float64)
+    def displacement(a,b):
+        ca,ra=a;cb,rb=b
+        return float(np.max(np.linalg.norm((ca+probes@ra.T)-(cb+probes@rb.T),axis=1)))
+    def subset(indices,heldout):
+        item=dict(points=len(indices),heldout_points=len(heldout),inliers=0,grid_cells=0,
+                  heldout_inlier_ratio=None,heldout_p95_px=None,reason="insufficient_group_support")
+        if min(len(indices),len(heldout))<12:return item,None
+        p=P[indices];u=q[indices]
+        singular=np.linalg.svd(p-p.mean(axis=0),compute_uv=False)
+        if singular[-1]/max(singular[0],1e-9)<.025:
+            item["reason"]="nearly_planar_group";return item,None
+        try:
+            ok,r,t,ids=cv2.solvePnPRansac(p,u,K,None,iterationsCount=300,reprojectionError=2.5,
+                                           confidence=.999,flags=cv2.SOLVEPNP_EPNP)
+            if not ok or ids is None or len(ids)<12:
+                item["reason"]="group_pnp_failed";return item,None
+            ids=ids.ravel()
+            r,t=cv2.solvePnPRefineLM(p[ids],u[ids],K,None,r,t)
+            rot,_=cv2.Rodrigues(r);center=(-rot.T@t).ravel()
+            if not np.isfinite(center).all() or not np.isfinite(rot).all():return item,None
+            cells=len({tuple(v) for v in grid[indices[ids]]})
+            proj,_=cv2.projectPoints(P[heldout],r,t,K,None)
+            errors=np.linalg.norm(proj.reshape(-1,2)-q[heldout],axis=1)
+            depths=(rot@P[heldout].T+t)[2]
+            good=(errors<=2.5)&(depths>0)
+            item.update(inliers=len(ids),grid_cells=cells,heldout_inlier_ratio=float(good.mean()),
+                        heldout_p95_px=float(np.percentile(errors,95)))
+            if len(ids)/len(indices)<.65 or cells<3 or good.mean()<.65:
+                item["reason"]="heldout_disagreement";return item,None
+            item["reason"]="group_fit_supported"
+            return item,(center,rot.T)
+        except cv2.error:
+            item["reason"]="group_pnp_exception";return item,None
+    # Fixed checkerboard partition; no cherry-picking a passing split.
+    membership=(grid[:,0]+grid[:,1])%2
+    a=np.flatnonzero(membership==0);b=np.flatnonzero(membership==1)
+    ga,pa=subset(a,b);gb,pb=subset(b,a)
+    result=dict(passed=False,groups=[ga,gb],max_probe_disagreement_m=None,
+                limit_m=tolerance,reason="independent_support_missing")
+    if pa is None or pb is None:return result
+    delta=max(displacement(pa,pb),displacement(pa,(C,R)),displacement(pb,(C,R)))
+    result.update(max_probe_disagreement_m=delta,passed=delta<=tolerance,
+                  reason="agreement" if delta<=tolerance else "spatial_disagreement")
+    return result
+
+def fit(a,b,xyz,valid,K,tolerance=.05):
     cv2.setRNGSeed(42)
     orb=cv2.ORB_create(nfeatures=1600)
     ka,da=orb.detectAndCompute(a,None);kb,db=orb.detectAndCompute(b,None)
     report=dict(matches=0,depth_matches=0,inliers=0,reprojection_p95_px=None,
-                grid_cells=0,candidate=False,reason="insufficient_matches")
+                grid_cells=0,candidate=False,baseline_candidate=False,independent_agreement=None,reason="insufficient_matches")
     if da is None or db is None or min(len(da),len(db))<2:return report,None
     matcher=cv2.BFMatcher(cv2.NORM_HAMMING)
     def ratio(x,y):
@@ -24,7 +77,7 @@ def fit(a,b,xyz,valid,K):
     forward=ratio(da,db);backward=ratio(db,da)
     pairs=[(i,j) for i,j in forward.items() if backward.get(j)==i]
     report["matches"]=len(pairs)
-    points=[];pixels=[];h,w=valid.shape
+    points=[];pixels=[];reference_pixels=[];h,w=valid.shape
     for i,j in pairs:
         u,v=ka[i].pt;x,y=int(np.floor(u)),int(np.floor(v))
         if not (0<=x<w-1 and 0<=y<h-1):continue
@@ -33,7 +86,7 @@ def fit(a,b,xyz,valid,K):
         if np.max(np.linalg.norm(region-region[0,0],axis=2))>.10:continue
         dx,dy=u-x,v-y
         p=(1-dy)*((1-dx)*region[0,0]+dx*region[0,1])+dy*((1-dx)*region[1,0]+dx*region[1,1])
-        points.append(p);pixels.append(kb[j].pt)
+        points.append(p);pixels.append(kb[j].pt);reference_pixels.append(ka[i].pt)
     report["depth_matches"]=len(points)
     if len(points)<12:return report,None
     P=np.asarray(points,np.float64);q=np.asarray(pixels,np.float64)
@@ -58,7 +111,11 @@ def fit(a,b,xyz,valid,K):
         report["reason"]="weak_geometry";return report,(C,R.T)
     if report["nonplanarity"]<.035:
         report["reason"]="nearly_planar_support";return report,(C,R.T)
-    report["candidate"]=True
+    report["baseline_candidate"]=True
+    agreement=spatial_agreement(P,q,np.asarray(reference_pixels),K,a.shape,(C,R.T),tolerance)
+    report["independent_agreement"]=agreement
+    report["candidate"]=agreement["passed"]
+    report["reason"]="independent_candidate_unverified" if agreement["passed"] else agreement["reason"]
     return report,(C,R.T)
 
 DEPTH_PROFILES={
@@ -119,7 +176,7 @@ def evaluate(manifest,tolerance=.05,depth_profile="ideal"):
             if row["stable_geometry_sha256"]!=ref["stable_geometry_sha256"]:raise ValueError("Stable geometry changed")
             K=np.asarray(row["intrinsics"],np.float64)
             if K.shape!=(3,3) or not np.isfinite(K).all() or min(K[0,0],K[1,1])<=0:raise ValueError("Invalid intrinsics")
-            report,pose=fit(a,load(root,row),xyz,valid,K)
+            report,pose=fit(a,load(root,row),xyz,valid,K,tolerance)
             result=dict(case=case,variant=variant,depth_profile=depth_profile,reference_valid_pixels=int(valid.sum()),**report,translation_error_m=None,
                         rotation_error_deg=None,probe_errors_m=None,within_tolerance=None)
             if pose is not None:
@@ -135,9 +192,11 @@ def evaluate(manifest,tolerance=.05,depth_profile="ideal"):
                               probe_errors_m=probes,within_tolerance=error<=tolerance and max(probes.values())<=tolerance)
             reports.append(result)
     candidates=[r for r in reports if r["candidate"]]
+    baseline=[r for r in reports if r["baseline_candidate"]]
     return dict(status="experimental_depth_metric_diagnostics",production_approved=False,
                 tolerance_m=tolerance,reference_depth="exact_blender_rays" if depth_profile=="ideal" else "synthetically_perturbed_blender_rays",
                 depth_profile=depth_profile,
+                baseline_candidate_count=len(baseline),baseline_outside_tolerance=sum(r["within_tolerance"] is not True for r in baseline),
                 candidate_count=len(candidates),candidate_outside_tolerance=sum(r["within_tolerance"] is not True for r in candidates),
                 pairs=reports)
 
