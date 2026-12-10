@@ -214,12 +214,23 @@ final class ArSessionController implements AutoCloseable {
     private Pose lastWorkspaceCorrection;
     private boolean visualWorkspace;
     private final ArWorkspacePoseGate workspaceGate=new ArWorkspacePoseGate();
+    private final ArWorkspacePoseGate.Geometry workspaceGeometry=new ArWorkspacePoseGate.Geometry();
     private void updateVisualWorkspaceCorrection(Frame frame){
         if(!visualWorkspace)return;
         if(latestTrackingCameraPose==null||workspaceTrackingPaused()||workspaceAnchor==null||initialAnchorPose==null){workspaceGate.interrupt();return;}
         boolean wasPending=workspaceGate.pending();
         Pose raw=workspaceAnchor.getPose().compose(initialAnchorPose.inverse());
-        lastWorkspaceCorrection=workspaceGate.observe(frame.getTimestamp(),raw);
+        workspaceGeometry.reset();
+        ArRegistration correction=routeCorrection;
+        measure.forEachSpatialPoint(p->{
+            workspaceGeometry.add(p.x,p.y,p.z);
+            if(correction!=null){
+                ArMeasure.Point shifted=correction.map(p);
+                workspaceGeometry.add(shifted.x,shifted.y,shifted.z);
+            }
+        });
+        lastWorkspaceCorrection=workspaceGate.observe(frame.getTimestamp(),raw,
+            measure.hasSpatialObservations()?workspaceGeometry:null);
         if(wasPending||workspaceGate.pending()){aimSamples.clear();renderStabilizer.reset();}
     }
     private static final double ANCHOR_SPACING_M=2.0, ANCHOR_DISAGREEMENT_M=0.10;
