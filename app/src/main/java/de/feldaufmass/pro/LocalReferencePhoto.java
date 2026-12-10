@@ -54,6 +54,15 @@ final class LocalReferencePhoto {
         return (long)Math.floor(pose[0]/4.0)+"_"+(long)Math.floor(pose[1]/4.0)+"_"
             +(long)Math.floor(pose[2]/4.0)+"_"+heading+"_"+elevation+".ref";
     }
+    // At most one extra independently verified perspective per original slot.
+    // Preserve legacy filenames and the original appearance when it changes.
+    static String alternateSlot(float[] pose){
+        String key=slot(pose);
+        return key==null?null:key.substring(0,key.length()-4)+"_alt.ref";
+    }
+    static boolean validSlot(String name,float[] pose){
+        return name!=null&&(name.equals(slot(pose))||name.equals(alternateSlot(pose)));
+    }
     enum SaveResult { SAVED, RETAINED, SKIPPED }
     SaveResult save(File directory,float[] pose) throws IOException {
         String key=slot(pose);if(key==null||!signature.usable())return SaveResult.SKIPPED;
@@ -65,8 +74,18 @@ final class LocalReferencePhoto {
             LocalReferencePhotoIndex.Entry previous=null;
             try{previous=readSignature(path);}
             catch(IOException damaged){android.util.Log.w("OpenCVPhoto","Unreadable photo retained",damaged);return SaveResult.SKIPPED;}
-            if(previous!=null&&!LocalReferencePhotoIndex.preferReplacement(previous.signature,signature))
-                return SaveResult.RETAINED;
+            if(previous!=null&&!LocalReferencePhotoIndex.preferReplacement(previous.signature,signature)){
+                if(!LocalReferencePhotoIndex.distinctPerspective(previous,signature,pose))
+                    return SaveResult.RETAINED;
+                path=new File(directory,alternateSlot(pose));
+                if(path.exists()||new File(path.getPath()+".bak").exists()){
+                    LocalReferencePhotoIndex.Entry alternate;
+                    try{alternate=readSignature(path);}
+                    catch(IOException damaged){return SaveResult.SKIPPED;}
+                    if(alternate!=null&&!LocalReferencePhotoIndex.preferReplacement(alternate.signature,signature))
+                        return SaveResult.RETAINED;
+                }
+            }
         }
         if(directory.getUsableSpace()<FREE_RESERVE+MAX_BYTES)return SaveResult.SKIPPED;
         AtomicFile target=new AtomicFile(path);
@@ -93,7 +112,7 @@ final class LocalReferencePhoto {
             for(int i=0;i<4;i++)if(!Float.isFinite(in.readFloat()))return null;
             in.readLong();
             float[] pose=new float[7];for(int i=0;i<7;i++)pose[i]=in.readFloat();
-            if(!file.getName().equals(slot(pose)))return null;
+            if(!validSlot(file.getName(),pose))return null;
             LocalReferencePhotoIndex.Signature sig;
             if(magic==MAGIC_SIGNATURE||magic==MAGIC_EDGE_MASK){
                 long horizontal=in.readLong(),vertical=in.readLong();int contrast=in.readInt();

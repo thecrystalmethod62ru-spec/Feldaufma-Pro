@@ -138,4 +138,15 @@ public class LocalReferencePhotoIndexTest {
         entries.add(entry(0,40004));
         assertEquals(LocalReferencePhotoIndex.Status.AMBIGUOUS,LocalReferencePhotoIndex.rankDetailed(q,entries,()->false).status);
     }
+    @Test public void secondPerspectiveRequiresBothMovementAndDistinctStrongAppearance(){
+        LocalReferencePhotoIndex.Signature ref=new LocalReferencePhotoIndex.Signature(0,0,100);
+        LocalReferencePhotoIndex.Signature different=new LocalReferencePhotoIndex.Signature(-1L,-1L,100);
+        LocalReferencePhotoIndex.Entry e=new LocalReferencePhotoIndex.Entry(ref,new float[]{0,0,0,0,0,0,1});
+        float[] far={1,0,0,0,0,0,1},near={.2f,0,0,0,0,0,1};
+        assertTrue(LocalReferencePhotoIndex.distinctPerspective(e,different,far));
+        assertFalse(LocalReferencePhotoIndex.distinctPerspective(e,different,near));
+        assertFalse(LocalReferencePhotoIndex.distinctPerspective(e,ref,far));
+        assertFalse(LocalReferencePhotoIndex.distinctPerspective(e,new LocalReferencePhotoIndex.Signature(0,0,5),far));
+        assertFalse(LocalReferencePhotoIndex.distinctPerspective(e,different,new float[]{Float.NaN,0,0,0,0,0,1}));
+    }
 }

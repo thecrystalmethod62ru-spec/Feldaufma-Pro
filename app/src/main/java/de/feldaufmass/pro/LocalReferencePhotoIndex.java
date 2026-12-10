@@ -146,6 +146,15 @@ final class LocalReferencePhotoIndex {
                 &&previous.quality()>=120&&previous.distance(candidate)<=8
                 &&!preferReplacement(previous,candidate);
     }
+    // Extra photos are useful when the viewpoint and appearance both
+    // differ. A changing object at the same camera position is not enough.
+    static boolean distinctPerspective(Entry previous,Signature candidate,float[] pose){
+        if(previous==null||candidate==null||!candidate.usable()||candidate.quality()<120
+                ||pose==null||pose.length!=7)return false;
+        double dx=pose[0]-previous.center[0],dy=pose[1]-previous.center[1],dz=pose[2]-previous.center[2];
+        double d=dx*dx+dy*dy+dz*dz;
+        return Double.isFinite(d)&&d>=.75*.75&&previous.signature.alignedDistance(candidate)>20;
+    }
     static final class Match {
         final double[] center;
         final int distance;

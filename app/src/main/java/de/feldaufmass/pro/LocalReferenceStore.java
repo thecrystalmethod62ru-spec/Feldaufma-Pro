@@ -1436,7 +1436,8 @@ final class LocalReferenceStore {
     boolean redundantPhoto(LocalReferencePhotoIndex.Signature signature,float[] pose,long expected){synchronized(IO_LOCK){
         if(revision()!=expected)return false;
         if(photoCaptureRevision!=expected){photoCaptureCache.clear();photoCaptureRevision=expected;}
-        String key=LocalReferencePhoto.slot(pose);if(key==null)return false;
+        String primary=LocalReferencePhoto.slot(pose);if(primary==null)return false;
+        for(String key:new String[]{primary,LocalReferencePhoto.alternateSlot(pose)}){
         if(!photoCaptureCache.containsKey(key)){
             LocalReferencePhotoIndex.Entry prior=null;
             File source=new File(photoDirectory,key);
@@ -1448,16 +1449,19 @@ final class LocalReferenceStore {
             if(photoCaptureCache.size()>64)photoCaptureCache.remove(photoCaptureCache.keySet().iterator().next());
         }
         LocalReferencePhotoIndex.Entry prior=photoCaptureCache.get(key);
-        if(prior==null)return false;
+        if(prior==null)continue;
         double distance=Math.hypot(Math.hypot(prior.center[0]-pose[0],prior.center[1]-pose[1]),prior.center[2]-pose[2]);
-        return LocalReferencePhotoIndex.redundantCapture(prior.signature,signature,distance);
+        if(LocalReferencePhotoIndex.redundantCapture(prior.signature,signature,distance))return true;
+        }
+        return false;
     }}
     LocalReferencePhoto.SaveResult savePhotoIfRevision(LocalReferencePhoto photo,float[] pose,long expected) throws IOException {synchronized(IO_LOCK){
         if(revision()!=expected||!present(file))return LocalReferencePhoto.SaveResult.SKIPPED;
         LocalReferencePhoto.SaveResult result=photo.save(photoDirectory,pose);
         if(result==LocalReferencePhoto.SaveResult.SAVED){
-            String key=LocalReferencePhoto.slot(pose);
-            photoCaptureCache.remove(key);photoIndex.changed(key);
+            for(String key:new String[]{LocalReferencePhoto.slot(pose),LocalReferencePhoto.alternateSlot(pose)}){
+                photoCaptureCache.remove(key);photoIndex.changed(key);
+            }
         }
         return result;
     }}
