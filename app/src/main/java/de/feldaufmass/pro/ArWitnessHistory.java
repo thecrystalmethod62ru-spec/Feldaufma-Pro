@@ -57,6 +57,26 @@ final class ArWitnessHistory {
         if(in.read()!=-1)throw new IOException("Trailing witness data");
         return h;
     }
+    // A lack of history is neutral. Only a well-populated recent history
+    // can suggest another independent search, never certify a pose.
+    boolean recommendsGlobal(long today,long[] keys){
+        if(keys==null||keys.length<8||keys.length>MAX_OBSERVATION)return false;
+        int established=0;
+        for(long key:rows.keySet())if(days(key,today)>=2)established++;
+        if(established<12)return false;
+        Set<Long> unique=new HashSet<>();
+        int shared=0;
+        for(long key:keys)if(unique.add(key)&&days(key,today)>=2)shared++;
+        return unique.size()>=8&&shared*4<unique.size();
+    }
+    static boolean recommendsGlobal(File directory,double[] center,long today,long[] keys){
+        String name=ArCoverageMemory.key(center);
+        if(name==null||keys==null||keys.length<8||keys.length>MAX_OBSERVATION)return false;
+        android.util.AtomicFile file=new android.util.AtomicFile(new File(directory,name+".witness"));
+        try(DataInputStream in=new DataInputStream(file.openRead())){
+            return read(in).recommendsGlobal(today,keys);
+        }catch(IOException|RuntimeException unavailable){return false;}
+    }
     static void persist(File directory,double[] center,long today,long[] keys)throws IOException{
         String name=ArCoverageMemory.key(center);
         if(name==null||keys==null||keys.length==0||keys.length>MAX_OBSERVATION)return;
