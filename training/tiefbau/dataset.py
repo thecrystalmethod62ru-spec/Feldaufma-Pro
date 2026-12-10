@@ -36,6 +36,10 @@ def validate(manifest):
             raise ValueError("Site leakage between splits")
         if row.get("commercial_training_authorized") is not True or not str(row.get("rights_record", "")).strip():
             raise ValueError("Missing documented commercial training permission")
+        assisted = row.get("reviewed_model_sha256")
+        if assisted is not None:
+            if split != "train" or not isinstance(assisted, str) or len(assisted)!=64 or any(c not in "0123456789abcdef" for c in assisted):
+                raise ValueError("Model-assisted labels permitted only in training with valid model provenance")
         image, mask = local_path(root, row["image"]), local_path(root, row["mask"])
         if image.suffix.lower() not in (".jpg", ".jpeg", ".png") or mask.suffix.lower() != ".png":
             raise ValueError("Use JPEG/PNG images and grayscale PNG masks")
