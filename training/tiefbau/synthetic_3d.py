@@ -303,24 +303,117 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             tube(18,(x,y,.045),(x,y,.054),r*.84)
             for k in range(5):
                 finish(box(18,(x,y+(k-2)*r*.25,.058),(r*1.25,.025,.008)),plinth)
-    if mr.random()<.75:
-        x=mr.choice([-1,1])*2.4;y=mr.uniform(-1,5)
-        box(20,(x,y,.55),(1.6,2.7,.8))
-        box(20,(x,y+.3,1.25),(1.25,1.2,.9))
-        for s in (-1,1):box(20,(x+s*.76,y,.22),(.35,2.8,.4))
-        tube(20,(x,y-1,1),(x*.6,y-2,2),.12)
-        tube(20,(x*.6,y-2,2),(x*.3,y-3,.6),.10)
-    if mr.random()<.7:
-        x=mr.choice([-1,1])*1.9;y=mr.uniform(-2,4)
-        tube(19,(x,y,.65),(x,y,1.4),.15)
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=.13,location=(x,y,1.56));tag(bpy.context.object,19)
-        for s in (-1,1):
-            tube(19,(x+s*.09,y,.08),(x+s*.09,y,.72),.065)
-            tube(19,(x+s*.18,y,.85),(x+s*.13,y,1.35),.05)
-    for j in range(4):
-        x=mr.choice([-1,1])*mr.uniform(1.1,3);y=mr.uniform(-4,7)
-        box(21,(x,y,.16),(.38,.48,.32))
-        tube(21,(x+.3,y,.08),(x+.7,y+.6,.08),.025)
+    # Detailed mobile objects use independent visit RNG; all subparts share
+    # their parent's semantic label, including glass, metal and clothing.
+    rubber=plain("track_rubber",(.035,.035,.038))
+    steel=plain("machine_steel",(.20,.22,.24),.32)
+    cabglass=plain("cab_dark_glazing",(.035,.07,.085),.22)
+    paint=plain("excavator_paint",mr.choice([(.8,.47,.045),(.80,.24,.055),(.36,.43,.12)]),.4)
+    black=plain("work_boots",(.035,.03,.025))
+    cloth=plain("workwear",mr.choice([(.10,.15,.23),(.22,.23,.21),(.10,.22,.17)]))
+    vest=plain("hi_vis",mr.choice([(.85,.38,.025),(.62,.75,.035)]))
+    reflective=plain("reflective_band",(.67,.70,.65),.34)
+    skin=plain("skin",mr.choice([(.45,.25,.14),(.62,.40,.25),(.25,.15,.085)]))
+    helmet=plain("hard_hat",mr.choice([(.85,.79,.60),(.86,.64,.035),(.85,.20,.045)]),.38)
+    wood=plain("tool_wood",(.28,.16,.075))
+    def ellipsoid(label,loc,scale,mat):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=16,ring_count=8,radius=1,location=loc)
+        ob=bpy.context.object;ob.scale=scale
+        return finish(tag(ob,label),mat)
+    def part(label,loc,size,mat):
+        return finish(box(label,loc,size),mat)
+    def rod(label,a,b,r,mat):
+        return finish(tube(label,a,b,r),mat)
+    def beam(label,a,b,w,h,mat):
+        a,b=Vector(a),Vector(b);d=b-a
+        ob=part(label,(a+b)/2,(w,h,d.length),mat)
+        ob.rotation_euler=d.to_track_quat("Z","Y").to_euler()
+        return ob
+    if mr.random()<.88:
+        x=mr.choice([-1,1])*2.65;y=mr.uniform(-1,5)
+        for side in (-1,1):
+            xx=x+side*.66
+            part(20,(xx,y,.28),(.42,2.4,.48),rubber)
+            for k in range(12):
+                yy=y-1.08+k*.195
+                for zz in (.065,.51):part(20,(xx,yy,zz),(.46,.13,.045),steel)
+            for yy in (y-.88,y-.44,y,y+.44,y+.88):
+                rod(20,(xx-.22,yy,.29),(xx+.22,yy,.29),.17,steel)
+        part(20,(x,y,.61),(1.24,1.66,.25),steel)
+        rod(20,(x,y,.71),(x,y,.85),.56,steel)
+        part(20,(x,y+.35,1.03),(1.42,1.38,.55),paint)
+        ellipsoid(20,(x,y+.79,1.03),(.69,.48,.30),paint)
+        cx=x+.28
+        part(20,(cx,y-.45,1.31),(.68,.75,1.06),cabglass)
+        for dx in (-.35,.35):
+            for dy in (-.38,.38):
+                part(20,(cx+dx,y-.45+dy,1.31),(.045,.045,1.13),steel)
+        part(20,(cx,y-.45,1.88),(.78,.86,.10),paint)
+        part(20,(cx,y-.83,1.27),(.72,.035,.045),steel)
+        for k in range(5):part(20,(x-.72,y+.12+k*.14,1.07),(.02,.07,.18),rubber)
+        sign=1 if x>0 else -1
+        pivot=Vector((x-.34*sign,y-.35,1.05))
+        elbow=Vector((x-.95*sign,y-1.08,2.36))
+        tip=Vector((x-1.82*sign,y-1.72,1.0))
+        beam(20,pivot,elbow,.24,.28,paint);beam(20,elbow,tip,.20,.22,paint)
+        for p in (pivot,elbow,tip):rod(20,p+Vector((-.14,0,0)),p+Vector((.14,0,0)),.11,steel)
+        h1=pivot+Vector((0,.18,-.22));h2=pivot.lerp(elbow,.64)
+        rod(20,h1,h1.lerp(h2,.60),.075,steel);rod(20,h1.lerp(h2,.55),h2,.045,steel)
+        h3=elbow+Vector((0,.14,.12));h4=elbow.lerp(tip,.65)
+        rod(20,h3,h3.lerp(h4,.62),.065,steel);rod(20,h3.lerp(h4,.58),h4,.038,steel)
+        # Bucket side plates, back and teeth instead of a solid abstract cube.
+        bx,by,bz=tip;bw=.55
+        profile=[(-.26,.11),(.22,.11),(.34,-.13),(.23,-.27),(-.19,-.24)]
+        verts=[(bx+dx,by+yy,bz+zz) for dx in (-bw/2,bw/2) for yy,zz in profile]
+        faces=[(0,1,2,3,4),(9,8,7,6,5),(0,5,6,1),(1,6,7,2),(3,8,9,4),(4,9,5,0)]
+        finish(mesh(20,"bucket",verts,faces),steel)
+        for k in range(4):part(20,(bx-.21+k*.14,by+.35,bz-.15),(.075,.13,.055),steel)
+    if mr.random()<.88:
+        for j in range(mr.randint(1,2)):
+            x=mr.choice([-1,1])*mr.uniform(1.45,3.8);y=mr.uniform(-3,6)
+            h=mr.uniform(.92,1.08)
+            def pt(dx,dy,z):return (x+dx*h,y+dy*h,z*h)
+            ellipsoid(19,pt(0,0,1.19),(.20*h,.125*h,.30*h),vest)
+            ellipsoid(19,pt(0,0,.94),(.16*h,.11*h,.13*h),cloth)
+            rod(19,pt(0,0,1.39),pt(0,0,1.53),.063*h,skin)
+            ellipsoid(19,pt(0,0,1.59),(.105*h,.105*h,.135*h),skin)
+            ellipsoid(19,pt(0,0,1.70),(.13*h,.125*h,.09*h),helmet)
+            ellipsoid(19,pt(0,-.055,1.665),(.145*h,.16*h,.027*h),helmet)
+            for zz in (1.07,1.31):part(19,pt(0,-.121,zz),(.32*h,.022*h,.045*h),reflective)
+            for side in (-1,1):
+                knee=pt(side*.10,mr.uniform(-.07,.08),.47)
+                foot=pt(side*.11,mr.uniform(-.09,.09),.11)
+                rod(19,pt(side*.10,0,.91),knee,.085*h,cloth)
+                rod(19,knee,foot,.067*h,cloth)
+                ellipsoid(19,(foot[0],foot[1]-.06*h,.07*h),(.09*h,.15*h,.07*h),black)
+                shoulder=pt(side*.18,0,1.36)
+                elbow=pt(side*.25,mr.uniform(-.10,.10),1.08)
+                hand=pt(side*.24,mr.uniform(-.17,.12),.88)
+                rod(19,shoulder,elbow,.06*h,cloth)
+                rod(19,elbow,hand,.047*h,cloth)
+                ellipsoid(19,hand,(.045*h,.045*h,.065*h),skin)
+    for j in range(5):
+        x=mr.choice([-1,1])*mr.uniform(1.1,3.7);y=mr.uniform(-4,7)
+        kind=j%4
+        if kind==0:
+            # Pallet and stacked pipe segments.
+            for k in range(3):part(21,(x-.30+k*.30,y,.045),(.13,.70,.09),wood)
+            for k in range(5):part(21,(x,y-.30+k*.15,.12),(.85,.09,.06),wood)
+            for k in range(3):rod(21,(x-.24+k*.24,y-.48,.26),(x-.24+k*.24,y+.48,.26),.09,steel)
+        elif kind==1:
+            part(21,(x,y,.035),(.35,.35,.07),rubber)
+            bpy.ops.mesh.primitive_cone_add(vertices=24,radius1=.145,radius2=.035,depth=.46,location=(x,y,.30))
+            finish(tag(bpy.context.object,21),vest)
+            bpy.ops.mesh.primitive_cone_add(vertices=24,radius1=.105,radius2=.075,depth=.12,location=(x,y,.31))
+            finish(tag(bpy.context.object,21),reflective)
+        elif kind==2:
+            rod(21,(x,y,.09),(x+.65,y+.53,.10),.023,wood)
+            blade=part(21,(x-.09,y-.075,.06),(.24,.18,.025),steel)
+            blade.rotation_euler.z=.68
+        else:
+            part(21,(x,y,.18),(.43,.32,.30),paint)
+            part(21,(x,y,.35),(.46,.35,.05),rubber)
+            rod(21,(x-.10,y,.40),(x+.10,y,.40),.018,steel)
     for j in range(5):
         y=rng.uniform(-10,10)
         bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2,radius=rng.uniform(.3,.65),location=(5.4,y,.4))
@@ -434,7 +527,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v8","street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v9","street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
