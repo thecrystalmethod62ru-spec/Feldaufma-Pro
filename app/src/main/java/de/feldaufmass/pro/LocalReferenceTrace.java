@@ -78,12 +78,14 @@ final class LocalReferenceTrace {
             return data;
     }
     void productionAlignment(long timestamp,int generation,long revision,java.util.List<float[]> points,
-            int stable,int required,double shift,String diagnostic,boolean verified,boolean applied){
+            int stable,int required,double shift,String diagnostic,boolean verified,boolean applied,String recoveryTrigger,String anchorDiagnostic){
         if(pending==null||pending.optLong("frame_timestamp_ns",-1)!=timestamp)return;
         try{
             pending.put("registration_generation",generation);
             pending.put("map_revision",revision);
             pending.put("gate_verified",verified);
+            pending.put("recovery_trigger",recoveryTrigger);
+            pending.put("anchor_diagnostic",anchorDiagnostic);
         }catch(JSONException ex){android.util.Log.w("OpenCVTrace","Gate diagnostic unavailable",ex);}
         alignment(points,stable,required,shift,Double.NaN,diagnostic,applied);
     }
