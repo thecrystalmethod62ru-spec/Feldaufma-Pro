@@ -6541,7 +6541,8 @@ public final class ArMeasureActivity extends Activity {
                     FeldaufmassApplication.record(AiDiagnosticHistory.Event.valueOf("AR_"+recoveryAdvice.name()));
                 }
                 if(!recoveryAdvice.hint.isEmpty())referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+recoveryAdvice.hint;
-                else if(draftBlocked&&!cloudEnabled()&&!cloudProbePending&&visualSearching
+                if(recoveryAdvice==ArRecoveryAssistant.Stage.MANUAL_RECOMMENDED
+                        &&draftBlocked&&!cloudEnabled()&&!cloudProbePending&&visualSearching
                         &&savedForRegistration!=null&&!manualRecoveryActive()
                         &&frame.getCamera().getTrackingState()==TrackingState.TRACKING
                         &&!visualLoad.paused()&&!visualStability.awaitingParallax()
