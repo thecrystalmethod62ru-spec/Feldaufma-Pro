@@ -35,6 +35,16 @@ public class MainActivity extends Activity {
  }
  static final int AUTO_BACKUP_COUNT=5;
  static final long AUTO_BACKUP_LIMIT=256L*1024*1024;
+ static final long PROJECT_ARCHIVE_BYTES=512L*1024*1024;
+ static final long PROJECT_MANIFEST_BYTES=16L*1024*1024;
+ static final int PROJECT_ARCHIVE_ENTRIES=5000;
+ static long archiveRemaining(long remaining,long written)throws java.io.IOException{
+  if(remaining<0||written<0||written>remaining)throw new java.io.IOException("Sicherung überschreitet das Wiederherstellungslimit");
+  return remaining-written;
+ }
+ static void validateArchiveEntryCount(int count)throws java.io.IOException{
+  if(count<1||count>PROJECT_ARCHIVE_ENTRIES)throw new java.io.IOException("Zu viele Archiveinträge");
+ }
  static final java.util.concurrent.ExecutorService backupExecutor=java.util.concurrent.Executors.newSingleThreadExecutor();
  static final java.util.Set<String> pendingBackups=java.util.concurrent.ConcurrentHashMap.newKeySet();
  java.io.File backupDirectory(String id){return new java.io.File(getFilesDir(),"backups/"+id);}
@@ -151,21 +161,21 @@ public class MainActivity extends Activity {
   java.util.Map<String,String> photos=new java.util.HashMap<>();
   org.json.JSONObject manifest=null;
   java.io.File dir=new java.io.File(getFilesDir(),"photos");if(!dir.isDirectory()&&!dir.mkdirs())throw new java.io.IOException("Fotoordner fehlt");
-  long remaining=512L*1024*1024;int count=0;
+  long remaining=PROJECT_ARCHIVE_BYTES;int count=0;
   try(java.util.zip.ZipInputStream zip=new java.util.zip.ZipInputStream(input)){
    java.util.zip.ZipEntry entry;
    while((entry=zip.getNextEntry())!=null){
-    if(++count>5000||entry.isDirectory())throw new java.io.IOException("Ungültiges Archiv");
+    validateArchiveEntryCount(++count);if(entry.isDirectory())throw new java.io.IOException("Ungültiges Archiv");
     String path=entry.getName();
     if(path.equals("project.json")){
      if(manifest!=null)throw new java.io.IOException("Doppeltes Manifest");
      java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();
-     remaining-=copyRestoreBytes(zip,data,Math.min(remaining,16L*1024*1024));
+     remaining=archiveRemaining(remaining,copyRestoreBytes(zip,data,Math.min(remaining,PROJECT_MANIFEST_BYTES)));
      manifest=new org.json.JSONObject(data.toString("UTF-8"));
     }else if(path.matches("photos/[A-Za-z0-9._-]+")){
      String old=path.substring(7);if(old.equals(".")||old.equals("..")||photos.containsKey(old))throw new java.io.IOException("Ungültiger Fotopfad");
      java.io.File f=java.io.File.createTempFile("import_",".jpg",dir);created.add(f);
-     try(java.io.OutputStream out=new java.io.FileOutputStream(f)){remaining-=copyRestoreBytes(zip,out,remaining);}
+     try(java.io.OutputStream out=new java.io.FileOutputStream(f)){remaining=archiveRemaining(remaining,copyRestoreBytes(zip,out,remaining));}
      photos.put(old,f.getName());
     }else throw new java.io.IOException("Unbekannter Archiveintrag");
     zip.closeEntry();
@@ -281,15 +291,22 @@ public class MainActivity extends Activity {
   Object reportsData=snapshot.get(reportKey);
   if(reportsData instanceof String){org.json.JSONArray reports=new org.json.JSONArray((String)reportsData);for(int j=0;j<reports.length();j++){org.json.JSONArray items=dailyPhotos(reports.getJSONObject(j));for(int k=0;k<items.length();k++){String name=items.getJSONObject(k).getString("file");if(!name.matches("[A-Za-z0-9._-]+")||name.equals(".")||name.equals(".."))throw new java.io.IOException("Ungültiger Fotodateiname");photos.add(name);}}}
   }
-  try(java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(new java.io.FileOutputStream(target))){
-   byte[] manifestBytes=manifest.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
-   if(manifestBytes.length>16L*1024*1024)throw new java.io.IOException("Projektmanifest überschreitet das Wiederherstellungslimit");
+  byte[] manifestBytes=manifest.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+  if(manifestBytes.length>PROJECT_MANIFEST_BYTES)throw new java.io.IOException("Projektmanifest überschreitet das Wiederherstellungslimit");
+  validateArchiveEntryCount(photos.size()+1);
+  long remaining=archiveRemaining(PROJECT_ARCHIVE_BYTES,manifestBytes.length);
+  try(java.io.FileOutputStream fileOut=new java.io.FileOutputStream(target);
+      java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(fileOut)){
    zip.putNextEntry(new java.util.zip.ZipEntry("project.json"));zip.write(manifestBytes);zip.closeEntry();
    for(String name:photos){
     java.io.File f=new java.io.File(getFilesDir(),"photos/"+name);
     if(!f.isFile())throw new java.io.IOException("Foto fehlt: "+name);
-    zip.putNextEntry(new java.util.zip.ZipEntry("photos/"+name));try(java.io.InputStream in=new java.io.FileInputStream(f)){copyBackupBytes(in,zip);}zip.closeEntry();
+    if(f.length()>remaining)throw new java.io.IOException("Sicherung überschreitet das Wiederherstellungslimit");
+    zip.putNextEntry(new java.util.zip.ZipEntry("photos/"+name));
+    try(java.io.InputStream in=new java.io.FileInputStream(f)){remaining=archiveRemaining(remaining,copyRestoreBytes(in,zip,remaining));}
+    zip.closeEntry();
    }
+   zip.finish();zip.flush();fileOut.getFD().sync();
   }
  }
  void exportProjectBackup(android.net.Uri target){
