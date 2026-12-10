@@ -476,6 +476,73 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         "center_x_m":x,"center_z_m":z,"max_outer_mm":envelope_width*1000,
                         "assembly_top_m":top,"formation":formation,"phases":phases,"fittings":[]})
                     continue
+            # Additional fittings only in open trenches. Their catalog dimensions
+            # are explicit; unspecified casting surfaces are approximate.
+            if label in (14,15) and not partial:
+                medium=product["medium"]
+                options=[]
+                if d in uc.VALVES[medium] and d*2.15<=lane_width*900 and depth>bedding+d*2.15/2000+uc.VALVES[medium][d][3]/1000+.03:options.append("valve")
+                if label==14 and d in uc.SADDLES and uc.SADDLES[d][3]<=lane_width*900:options.append("saddle")
+                if label==14 and d in uc.FLANGES and uc.FLANGES[d][1]<=lane_width*900:options.append("flange")
+                if options and trench.random()<.48:
+                    kind=trench.choice(options);y=trench.uniform(-1.5,1.5)
+                    fittings=[]
+                    if kind=="valve":
+                        article,length,end,height,spindle=uc.VALVES[medium][d]
+                        l=length/1000;w=d*2.15/1000;body=l-2*end/1000
+                        z=-depth+bedding+w/2
+                        tube(label,(x,-6,z),(x,y-l/2,z),r)
+                        tube(label,(x,y+l/2,z),(x,10,z),r)
+                        tube(label,(x,y-l/2,z),(x,y+l/2,z),r)
+                        ob=box(label,(x,y,z),(w,body,w))
+                        # H treated as nominal axis-to-top in this approximate shape.
+                        top=z+height/1000
+                        box(label,(x,y,(z+w/2+top-spindle/1000)/2),(w*.60,body*.72,top-spindle/1000-z-w/2))
+                        box(label,(x,y,top-spindle/2000),(spindle/1000,spindle/1000,spindle/1000))
+                        fittings.append(dict(kind="Schieber",article=article,length_mm=length,weld_end_mm=end,
+                            H_mm=height,spindle_mm=spindle,source=uc.VALVE_SOURCE[medium],
+                            modeled_width_mm=w*1000,shape_kind="nominal_envelope_approximation"))
+                    elif kind=="saddle":
+                        article,bore,length,wide,h1=uc.SADDLES[d]
+                        w=wide/1000;l=length/1000
+                        z=-depth+bedding+r+.015
+                        tube(label,(x,-6,z),(x,10,z),r)
+                        tube(label,(x,y-l/2,z),(x,y+l/2,z),r+.012)
+                        for sign in (-1,1):
+                            box(label,(x+sign*(r+.012+(w/2-r-.012)/2),y,z),
+                                (w/2-r-.012,l,.028))
+                        top=z+h1/1000
+                        # Outlet housing diameter is an explicitly approximate
+                        # envelope, not the catalogue bore used as outer diameter.
+                        tube(label,(x,y,z+r),(x,y,top),max(.026,bore/2000+.009))
+                        fittings.append(dict(kind="Anbohrbruecke",article=article,bore_mm=bore,
+                            length_mm=length,width_mm=wide,H1_mm=h1,source=uc.SADDLE_SOURCE,
+                            shape_kind="nominal_envelope_approximation"))
+                    else:
+                        article,od,pcd,bore,hole,thick,n=uc.FLANGES[d]
+                        w=od/1000;t=thick/1000
+                        z=-depth+bedding+w/2
+                        tube(label,(x,-6,z),(x,10,z),r)
+                        # Assembled flange: bolt positions and outside envelope
+                        # are catalogue based. Ring/adapter interior not resolved.
+                        for sign in (-1,1):
+                            yy=y+sign*(t/2+.003)
+                            tube(label,(x,yy-t/2,z),(x,yy+t/2,z),w/2)
+                        for k in range(n):
+                            a=2*math.pi*(k+.5)/n
+                            xx=x+pcd/2000*math.cos(a);zz=z+pcd/2000*math.sin(a)
+                            tube(label,(xx,y-t-.012,zz),(xx,y+t+.012,zz),hole/2000*.88)
+                        top=z+w/2
+                        fittings.append(dict(kind="Flanschverbindung",article=article,outer_mm=od,
+                            bolt_circle_mm=pcd,bore_mm=bore,bolt_hole_mm=hole,thickness_mm=thick,
+                            bolt_count=n,source=uc.FLANGE_SOURCE,shape_kind="nominal_envelope_approximation"))
+                    # If the fitting would rise above the ground, reject this
+                    # geometry rather than silently scale it or accept invalid fill.
+                    if top>=-.02:raise RuntimeError("Fitting exceeds trench clearance")
+                    utilities.append({**product,"diameter_m":d/1000,"center_x_m":x,
+                        "center_z_m":z,"max_outer_mm":w*1000,"assembly_top_m":top,
+                        "formation":"single","fittings":fittings})
+                    continue
             fitting=None
             if label in (14,15) and trench.random()<.65:
                 od,length=uc.EF[d]
@@ -1157,7 +1224,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v16_catalog_mv_joints","vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v16_catalog_armaturen","vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
