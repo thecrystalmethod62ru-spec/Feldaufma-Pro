@@ -473,9 +473,12 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 correctedViews.add(new Point3(pose[0],pose[1],pose[2]));
             }
             java.util.Set<String> nearbyViews=LocalReferenceSelection.neighborCells(correctedViews,0.12);
-            for(float[] prior:old.viewpoints)
+            ArViewDensityPolicy viewDensity=new ArViewDensityPolicy();
+            for(float[] prior:old.viewpoints){
                 if(nearbyViews.contains(LocalReferenceSelection.cell(new Point3(prior[0],prior[1],prior[2]),0.12)))
                     indexView(viewIndex,prior);
+                viewDensity.remember(prior);
+            }
             for(int i=0;i<pending.viewpoints.size();i++){
                 if(!evidence.views.get(i))continue;
                 float[] candidate=evidence.correctView(pending.viewpoints.get(i));
@@ -492,8 +495,9 @@ final class LocalReferenceRecovery implements AutoCloseable {
                                 if(x*x+y*y+z*z<0.0144&&dot>VIEW_ROTATION_DOT_THRESHOLD){duplicate=true;break;}
                             }
                         }
-                if(!duplicate){float[] copy=candidate.clone();old.viewpoints.add(copy);indexView(viewIndex,copy);
-                    refresh.view(copy);
+                if(!duplicate&&!viewDensity.redundant(candidate)){
+                    float[] copy=candidate.clone();old.viewpoints.add(copy);indexView(viewIndex,copy);
+                    viewDensity.remember(copy);refresh.view(copy);
                 }
             }
             if(snapshot.streaming){
