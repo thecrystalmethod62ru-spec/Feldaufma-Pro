@@ -39,6 +39,19 @@ public class LocalReferenceLoadPolicyTest {
         p.update(2,false,2000);
         assertEquals(1500,p.recoveryInterval(30,34));
     }
+    @Test public void productiveSearchKeepsSubmitDeadlineAndWorkerRest(){
+        LocalReferenceLoadPolicy policy=new LocalReferenceLoadPolicy();
+        assertEquals(1150,policy.nextRecoveryAttempt(1030,1150,30,30,true,false));
+        assertEquals(1180,policy.nextRecoveryAttempt(1060,1150,30,60,true,false));
+        assertEquals(1225,policy.nextRecoveryAttempt(1075,1150,30,75,true,false));
+        assertEquals(1180,policy.nextRecoveryAttempt(1030,1150,30,30,false,false));
+        assertEquals(3530,policy.nextRecoveryAttempt(1030,1150,30,30,true,true));
+        assertEquals(1380,policy.nextRecoveryAttempt(1030,1150,26,30,true,false));
+        policy.update(1,false,0);
+        assertEquals(1380,policy.nextRecoveryAttempt(1030,1150,30,30,true,false));
+        policy.update(1,true,1);
+        assertEquals(2030,policy.nextRecoveryAttempt(1030,1150,30,30,true,false));
+    }
     @Test public void batterySaverNeverAcceleratesSlowRendering(){
         LocalReferenceLoadPolicy p=new LocalReferenceLoadPolicy();
         p.update(0,true,0);

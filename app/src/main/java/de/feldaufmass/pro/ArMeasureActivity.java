@@ -1661,9 +1661,10 @@ public final class ArMeasureActivity extends Activity {
                     ||visualGeneration!=registrationGeneration||result.generation!=registrationGeneration)return;
             if(result.error!=null)throw result.error;
             // Throttle long or unsuccessful searches without weakening pose checks.
-            visualNextAttempt=now+visualRecoveryInterval(result.elapsedMs);
             boolean prolonged=now-visualSearchStarted>=60000;
-            if(prolonged)visualNextAttempt=Math.max(visualNextAttempt,now+2500);
+            visualNextAttempt=visualLoad.nextRecoveryAttempt(now,visualNextAttempt,visualRenderFps,
+                result.elapsedMs,result.estimate!=null&&!fastMotion&&LocalReferenceStability.resultFresh(result.timestamp,frameTime),
+                prolonged);
             if(visualStableRevision!=result.mapRevision){
                 visualStability.reset();visualCameraGuide.reset();visualGuideUsingAnchor=false;visualStableRevision=result.mapRevision;
             }

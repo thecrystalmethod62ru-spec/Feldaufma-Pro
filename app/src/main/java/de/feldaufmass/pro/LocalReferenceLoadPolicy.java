@@ -33,6 +33,16 @@ final class LocalReferenceLoadPolicy {
         if(thermal>=3)base=Math.max(base,5000);
         return base;
     }
+    // After a usable observation, the submit-time deadline already includes the
+    // worker's runtime. Preserve a quiet interval of at least twice its cost.
+    long nextRecoveryAttempt(long now,long submitDeadline,double fps,long elapsedMs,
+                             boolean candidate,boolean prolonged){
+        long interval=recoveryInterval(fps,elapsedMs);
+        if(prolonged)return now+Math.max(2500,interval);
+        if(!candidate||thermal!=0||powerSave||!Double.isFinite(fps)||fps<28
+                ||elapsedMs<0||elapsedMs>=interval/2)return now+interval;
+        return Math.max(submitDeadline,now+Math.max(80,2*elapsedMs));
+    }
     boolean allowBackgroundCheck(double fps){return thermal<=1&&!powerSave&&Double.isFinite(fps)&&fps>=28;}
     long backgroundCheckInterval(boolean advised){return advised?1500:5000;}
     boolean allowSurfaceFallback(){return thermal<4;}
