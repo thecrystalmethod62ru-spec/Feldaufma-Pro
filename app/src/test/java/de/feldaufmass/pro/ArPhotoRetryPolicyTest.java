@@ -25,4 +25,17 @@ public class ArPhotoRetryPolicyTest {
         p.reset();
         assertTrue(p.allow(3001,1,a));
     }
+    @Test public void actualCameraMotionAllowsRetryEvenWithIdenticalAppearance(){
+        ArPhotoRetryPolicy p=new ArPhotoRetryPolicy();
+        float[] position={0,0,0},q={0,0,0,1};
+        p.observe(1000,1,a,LocalReferencePhotoIndex.Status.NO_MATCH,position,q);
+        assertFalse(p.allow(2000,1,a,new float[]{.10f,0,0},q));
+        assertTrue(p.allow(2000,1,a,new float[]{.25f,0,0},q));
+        assertFalse(p.allow(2000,1,a,position,new float[]{0,0,0,-1}));
+        double angle=Math.toRadians(15)/2;
+        assertTrue(p.allow(2000,1,a,position,new float[]{0,(float)Math.sin(angle),0,(float)Math.cos(angle)}));
+        assertFalse(p.allow(2000,1,a,new float[]{Float.NaN,0,0},new float[4]));
+        position[0]=10;
+        assertFalse(p.allow(2000,1,a,new float[]{0,0,0},q));
+    }
 }
