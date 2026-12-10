@@ -13,11 +13,12 @@ final class ArWorkspacePoseGate {
     private long timestamp=-1, started=-1;
     private int frames, detected, rejected, confirmed;
     private double maxMetres,maxRadians;
-    private boolean pending;
+    private boolean pending, recheckRequired;
     void seed(Pose pose){clear();accepted=pose;confirmedBaseline=pose;}
-    void clear(){accepted=null;confirmedBaseline=null;candidate=null;timestamp=-1;started=-1;frames=0;pending=false;}
+    void clear(){accepted=null;confirmedBaseline=null;candidate=null;timestamp=-1;started=-1;frames=0;pending=false;recheckRequired=false;}
     void interrupt(){candidate=null;frames=0;started=-1;}
     boolean pending(){return pending;}
+    boolean recheckRequired(){return recheckRequired;}
     Pose observe(long time,Pose raw){
         if(time<=0||time<=timestamp)return accepted;
         if(timestamp>=0&&time-timestamp>MAX_GAP_NS)interrupt();
@@ -29,7 +30,7 @@ final class ArWorkspacePoseGate {
         double baselineMetres=distance(confirmedBaseline,raw), baselineRadians=angle(confirmedBaseline,raw);
         if(metres<=STEP_M&&radians<=STEP_RAD&&baselineMetres<=STEP_M&&baselineRadians<=STEP_RAD){
             if(pending)rejected++;
-            pending=false;interrupt();accepted=raw;return accepted;
+            pending=false;recheckRequired=false;interrupt();accepted=raw;return accepted;
         }
         maxMetres=Math.max(maxMetres,Math.max(metres,baselineMetres));maxRadians=Math.max(maxRadians,Math.max(radians,baselineRadians));
         if(!pending){detected++;pending=true;}
@@ -38,13 +39,16 @@ final class ArWorkspacePoseGate {
         }
         frames++;
         if(frames>=MIN_FRAMES&&time-started>=MIN_NS){
-            accepted=raw;confirmedBaseline=raw;confirmed++;pending=false;interrupt();
+            // Temporal agreement is not a metric validation. Hold the last
+            // trusted transform until OpenCV independently registers again.
+            if(!recheckRequired)confirmed++;
+            recheckRequired=true;
         }
         return accepted;
     }
     String report(){return String.format(java.util.Locale.GERMANY,
-        "OpenCV · Ankersprung: %d erkannt · %d zurückgekehrt · %d zeitlich bestätigt · max. %.2f cm / %.3f° · %s",
-        detected,rejected,confirmed,maxMetres*100,Math.toDegrees(maxRadians),pending?"Prüfung läuft":"keine offene Prüfung");}
+        "OpenCV · Ankersprung: %d erkannt · %d zurückgekehrt · %d stabil, OpenCV-Prüfung nötig · max. %.2f cm / %.3f° · %s",
+        detected,rejected,confirmed,maxMetres*100,Math.toDegrees(maxRadians),recheckRequired?"OpenCV-Neuregistrierung nötig":pending?"Prüfung läuft":"keine offene Prüfung");}
     private static boolean valid(Pose p){
         if(p==null)return false;
         for(float v:p.getTranslation())if(!Float.isFinite(v))return false;
