@@ -13,6 +13,8 @@ def compare(base, candidate):
         fingerprint=base[key]
         if not isinstance(fingerprint,str) or len(fingerprint)!=64 or any(c not in "0123456789abcdef" for c in fingerprint):
             raise ValueError("Invalid fingerprint: "+key)
+    if base.get("runtime","keras_float32")!=candidate.get("runtime","keras_float32"):
+        raise ValueError("Different inference runtimes; re-evaluate both exported models")
     if base.get("split_counts",{}).get("test")!=candidate.get("split_counts",{}).get("test"):
         raise ValueError("Different test split size")
     def delta(a,b):
