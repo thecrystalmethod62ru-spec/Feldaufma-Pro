@@ -303,6 +303,24 @@ public class LocalReferenceSelectionTest {
         }
     }
 
+    @Test public void jointTranslationWeightsNeighbouringCellsEquallyAndRejectsOpposingBias(){
+        List<Point3> saved=new ArrayList<>(),fresh=new ArrayList<>();
+        int[] matched=new int[32],levels=new int[16],support=new int[16];
+        Arrays.fill(support,3);
+        for(int i=0;i<16;i++)saved.add(new Point3(2.5+.4*(i%4)+(i>=12?4:0),.4*(i/4),1));
+        LocalReferenceSelection.Evidence evidence=new LocalReferenceSelection.Evidence(32);
+        evidence.views.set(0,2);evidence.points.set(0,32);
+        for(int i=0;i<32;i++){
+            int id=i%16;matched[i]=id;evidence.confirmed.add(id);
+            fresh.add(shifted(saved.get(id),2,id<12?.004:.008));
+        }
+        List<Integer> ends=Arrays.asList(16,32);
+        assertArrayEquals(new double[]{0,0,-.006},
+                LocalReferenceSelection.consistentTranslation(saved,fresh,matched,ends,levels,support,evidence),1e-8);
+        for(int i=0;i<32;i++)if(matched[i]>=12)fresh.set(i,shifted(saved.get(matched[i]),2,-.008));
+        assertNull(LocalReferenceSelection.consistentTranslation(saved,fresh,matched,ends,levels,support,evidence));
+    }
+
     @Test public void correctionDoesNotMoveSavedCoordinates(){
         Point3 original=new Point3(12345.6,-2,1);
         Point3 corrected=LocalReferenceSelection.translated(original,new double[]{0.004,0,-0.003});

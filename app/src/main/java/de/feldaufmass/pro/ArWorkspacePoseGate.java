@@ -54,6 +54,14 @@ final class ArWorkspacePoseGate {
             max[0]=Math.max(max[0],x);max[1]=Math.max(max[1],y);max[2]=Math.max(max[2],z);
         }
         boolean available(){return size>0&&!invalid;}
+        float[][] replayPoints(){
+            int n=available()?(size<=EXACT_LIMIT?size:8):0;
+            float[][] points=new float[n][3];
+            for(int i=0;i<n;i++)for(int axis=0;axis<3;axis++)
+                points[i][axis]=(float)(size<=EXACT_LIMIT?xyz[3*i+axis]:
+                    ((i&(1<<axis))==0?min[axis]:max[axis]));
+            return points;
+        }
         double displacement(Pose a,Pose b){
             if(!available())return Double.POSITIVE_INFINITY;
             double[] ra=matrix(a),rb=matrix(b);

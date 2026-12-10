@@ -74,6 +74,12 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
                 snapshot,count,required,shift,diagnostic,verified,applied,recoveryTrigger,anchorDiagnostic);
         });
     }
+    boolean recordingWorkspace(){return recordingAlignment&&!closed;}
+    synchronized void recordWorkspace(Result result,int anchor,Pose raw,Pose independent,float[][] points){
+        if(!recordingWorkspace())return;
+        executor.execute(()->recovery.trace().workspace(result.timestamp,result.generation,result.mapRevision,
+                anchor,raw,independent,points));
+    }
     synchronized void invalidate(){epoch++;}
     synchronized boolean busy(){return running!=null&&!running.isDone();}
     synchronized boolean available(){return !closed&&running==null;}

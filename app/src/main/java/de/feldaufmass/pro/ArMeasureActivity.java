@@ -1341,7 +1341,8 @@ public final class ArMeasureActivity extends Activity {
     private Object monitorAnchorIdentity;
     private final ArVisualCorrectionGate monitorGate=new ArVisualCorrectionGate();
     private boolean monitorUrgent;
-    private int monitorCorrections;
+    private int monitorCorrections,traceAnchorNumber;
+    private Object lastTraceAnchor;
     private final ArWorkspacePoseGate.Geometry monitorGeometry=new ArWorkspacePoseGate.Geometry();
     private long monitorNext,monitorTimestamp=-1;
     private int monitorChecks,monitorAccepted,monitorWarnings;
@@ -1370,8 +1371,12 @@ public final class ArMeasureActivity extends Activity {
                     if(result.timestamp==captured&&expected!=null&&result.error==null&&identity==controller.visualBackgroundAnchorIdentity()&&
                             frame.getTimestamp()>=captured&&frame.getTimestamp()-captured<=500_000_000L){
                         monitorChecks++;
-                        if(result.estimate!=null){
-                            Pose independent=LocalReferenceRecovery.projectToWorld(result.camera,result.estimate);
+                        Pose independent=result.estimate==null?null:LocalReferenceRecovery.projectToWorld(result.camera,result.estimate);
+                        if(visualSearch!=null&&visualSearch.recordingWorkspace()){
+                            if(identity!=lastTraceAnchor){lastTraceAnchor=identity;traceAnchorNumber++;}
+                            visualSearch.recordWorkspace(result,traceAnchorNumber,expected,independent,monitorGeometry.replayPoints());
+                        }
+                        if(independent!=null){
                             // Both transforms belong to the same captured ARCore frame.
                             // This comparison is unaffected by a common world rebase.
                             Pose relative=ArVisualCorrectionGate.relative(expected,independent);

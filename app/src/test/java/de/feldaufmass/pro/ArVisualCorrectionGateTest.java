@@ -29,6 +29,15 @@ public class ArVisualCorrectionGateTest {
         assertNull(gate.accept(500_000_001,p(.032f),12,20,g,1,1,anchor));
         assertNotNull(gate.accept(1_000_000_001,p(.028f),12,20,g,1,1,anchor));
     }
+    @Test public void lateAnchorJumpCannotCarryASmallVerifiedOffsetAcrossTheRoute(){
+        Pose displayed=p(0),relative=p(.018f);
+        ArWorkspacePoseGate.Geometry g=geometry();
+        assertTrue(ArVisualCorrectionGate.bounded(relative,g));
+        assertTrue(ArVisualCorrectionGate.boundedTransition(displayed,p(.02f).compose(relative),g));
+        assertFalse(ArVisualCorrectionGate.boundedTransition(displayed,p(.08f).compose(relative),g));
+        g.add(1000,0,0);
+        assertFalse(ArVisualCorrectionGate.boundedTransition(displayed,yaw(0,.01),g));
+    }
     @Test public void lowerConsensusNeedsFourFramesAndRejectsDuplicate(){
         ArVisualCorrectionGate gate=new ArVisualCorrectionGate();
         Object anchor=new Object();ArWorkspacePoseGate.Geometry g=geometry();

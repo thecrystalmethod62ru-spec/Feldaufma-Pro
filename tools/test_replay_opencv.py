@@ -98,6 +98,26 @@ class ReplayTests(unittest.TestCase):
         np.testing.assert_allclose(r,np.diag([1.,-1.,-1.]))
         np.testing.assert_allclose(t,[5.,3.,3.])
 
+    def test_workspace_replay_tracks_cumulative_error_across_missing_observations(self):
+        def row(i, drift, yaw=0, anchor=1):
+            t = [20.,1.,-3.]
+            q = [0.,np.sin(yaw/2),0.,np.cos(yaw/2)]
+            d = dict(event="workspace",frame_timestamp_ns=i,registration_generation=1,
+                     map_revision=1,anchor=anchor,route=[[0,0,0],[1000,1,0]],
+                     raw_translation=t,raw_quaternion=q)
+            if drift is not None:
+                d.update(visual_translation=[20+drift*np.cos(yaw),1,-3-drift*np.sin(yaw)],
+                         visual_quaternion=q)
+            return d
+        report = compare([row(1,0),row(2,.02),row(3,None),row(4,.04,1),
+                          row(4,.9),row(5,.06,2),row(6,.03,2,2)])
+        observations = report["workspace"]["details"]
+        self.assertEqual(0,report["summary"]["frames"])
+        self.assertEqual(1,report["workspace"]["over_target"])
+        self.assertAlmostEqual(4,observations[3]["baseline_change_cm"])
+        self.assertAlmostEqual(6,observations[4]["baseline_change_cm"])
+        self.assertEqual(0,observations[5]["baseline_change_cm"])
+
     def test_exact_pose(self):
         result = replay(case())
         self.assertIn("candidate 35/35",result)

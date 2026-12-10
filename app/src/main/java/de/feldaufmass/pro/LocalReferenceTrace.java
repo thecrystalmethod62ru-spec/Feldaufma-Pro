@@ -13,7 +13,7 @@ final class LocalReferenceTrace {
     private final int limit;
     private final File file;
     private boolean active;
-    private int frames;
+    private int frames, workspaceFrames;
     private JSONObject pending;
     LocalReferenceTrace(Context context){this(context,false);}
     LocalReferenceTrace(Context context,boolean production){
@@ -25,7 +25,7 @@ final class LocalReferenceTrace {
         File dir=file.getParentFile();
         if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Testordner fehlt");
         try(FileOutputStream out=new FileOutputStream(file,false)){out.getFD().sync();}
-        frames=0;pending=null;active=true;
+        frames=0;workspaceFrames=0;pending=null;active=true;
     }
     void stop(){flushPending();active=false;}
     boolean detectorShadowPending(){return active&&limit==120&&pending!=null&&frames<12;}
@@ -55,6 +55,27 @@ final class LocalReferenceTrace {
             JSONObject data=encode(map,sample,camera,result,diagnostic,globalReverse);data.put("frame",frames+1);data.put("frame_timestamp_ns",frameTimestamp);
             pending=data;
         }catch(Exception ex){active=false;android.util.Log.w("OpenCVTrace","Recording stopped",ex);}
+    }
+    void workspace(long timestamp,int generation,long revision,int anchor,Pose raw,Pose independent,float[][] points){
+        if(!active||workspaceFrames>=limit)return;
+        try{
+            JSONObject row=new JSONObject();
+            row.put("event","workspace");row.put("frame_timestamp_ns",timestamp);
+            row.put("registration_generation",generation);row.put("map_revision",revision);
+            row.put("anchor",anchor);row.put("raw_translation",numbers(raw.getTranslation()));
+            row.put("raw_quaternion",numbers(raw.getRotationQuaternion()));
+            if(independent!=null){
+                row.put("visual_translation",numbers(independent.getTranslation()));
+                row.put("visual_quaternion",numbers(independent.getRotationQuaternion()));
+            }
+            JSONArray route=new JSONArray();
+            for(float[] point:points)route.put(numbers(point));
+            row.put("route",route);
+            try(FileOutputStream out=new FileOutputStream(file,true)){
+                out.write((row.toString()+"\n").getBytes(StandardCharsets.UTF_8));
+            }
+            workspaceFrames++;
+        }catch(Exception e){android.util.Log.w("OpenCVTrace","Workspace recording failed",e);}
     }
     void detectorShadow(LocalReferenceLandmarks map,LocalReferenceFeatures.Sample sample,Pose camera,LocalReferenceExperiment.Result result,String diagnostic,int[] globalReverse,long elapsedMs){
         if(!detectorShadowPending())return;

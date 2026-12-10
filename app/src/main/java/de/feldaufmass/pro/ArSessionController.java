@@ -285,6 +285,8 @@ final class ArSessionController implements AutoCloseable {
         if(!ArVisualCorrectionGate.bounded(relative,workspaceGeometry))return false;
         Pose anchorNow=workspaceAnchor.getPose();
         Pose target=anchorNow.compose(initialAnchorPose.inverse()).compose(relative);
+        // The raw anchor may have jumped while the worker was running.
+        if(!ArVisualCorrectionGate.boundedTransition(lastWorkspaceCorrection,target,workspaceGeometry))return false;
         // Existing secondary anchors remain independent; do not rewrite their
         // project coordinates merely to make them agree with a new correction.
         for(CheckAnchor check:checkAnchors){

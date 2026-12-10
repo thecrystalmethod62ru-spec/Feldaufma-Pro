@@ -140,8 +140,56 @@ def replay_gate(records, shadow=False):
             sequence, required, first = [], 0, None
     return {"frames":len(rows),"verified":sum(r["verified"] for r in rows),"details":rows}
 
+def workspace_pose(row, prefix):
+    t = np.asarray(row[prefix+"_translation"], dtype=float).reshape(3)
+    q = np.asarray(row[prefix+"_quaternion"], dtype=float).reshape(4)
+    length = np.linalg.norm(q)
+    if not np.isfinite(t).all() or not np.isfinite(length) or abs(length-1) > .01:
+        raise ValueError("Invalid workspace pose")
+    x,y,z,w = q/length
+    rotation = np.array([[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w)],
+                         [2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w)],
+                         [2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]])
+    return t, rotation
+
+def replay_workspace(records):
+    """Same-frame visual/anchor residual and change since the first valid pair."""
+    details = []
+    baseline = context = last = None
+    for row in records:
+        if row.get("event") != "workspace":
+            continue
+        key = (row["registration_generation"],row["map_revision"],row["anchor"])
+        timestamp = row["frame_timestamp_ns"]
+        if context != key:
+            baseline = last = None
+            context = key
+        if last is not None and timestamp <= last:
+            continue
+        last = timestamp
+        if "visual_translation" not in row:
+            details.append({"timestamp_ns":timestamp,"status":"no visual pose"})
+            continue
+        points = np.asarray(row["route"],dtype=float).reshape(-1,3)
+        if not len(points) or not np.isfinite(points).all():
+            raise ValueError("Invalid workspace geometry")
+        a,ar = workspace_pose(row,"raw")
+        v,vr = workspace_pose(row,"visual")
+        t,r = ar.T @ (v-a), ar.T @ vr
+        if baseline is None:
+            baseline = t,r
+        bt,br = baseline
+        residual = np.linalg.norm(points @ (r-np.eye(3)).T+t,axis=1).max()
+        drift = np.linalg.norm(points @ (r-br).T+t-bt,axis=1).max()
+        details.append({"timestamp_ns":timestamp,"residual_cm":100*residual,
+                        "baseline_change_cm":100*drift,"over_target":bool(residual>.05)})
+    return {"samples":len(details),"over_target":sum(d.get("over_target",False) for d in details),
+            "details":details}
+
 def compare(records):
     """Same recorded inputs, fixed RNG seed, no claim of absolute accuracy."""
+    workspace = replay_workspace(records)
+    records = [d for d in records if d.get("event") != "workspace"]
     rows = []
     for i, d in enumerate(records, 1):
         row = {"frame": d.get("frame", i), "original": d.get("diagnostic"),
@@ -173,7 +221,7 @@ def compare(records):
     summary["detector_pairs"] = len(paired)
     summary["detector_baseline_accepted"] = sum(r["angular"]["accepted"] for r in paired)
     summary["detector_shadow_accepted"] = sum(r["detector_shadow"]["accepted"] for r in paired)
-    return {"summary": summary, "frames": rows,
+    return {"summary": summary, "frames": rows, "workspace": workspace,
             "recorded_gate": replay_gate(records), "shadow_gate": replay_gate(records, shadow=True)}
 
 if __name__ == "__main__":
@@ -192,5 +240,7 @@ if __name__ == "__main__":
         print(json.dumps(report["summary"], indent=2))
     else:
         for i, d in enumerate(records, 1):
+            if d.get("event") == "workspace":
+                continue
             cv2.setRNGSeed(42)
             print(f"Frame {d.get('frame', i)}: original={d.get('diagnostic')}; replay={replay(d)}")

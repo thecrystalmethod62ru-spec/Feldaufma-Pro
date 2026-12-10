@@ -16,11 +16,13 @@ final class ArVisualCorrectionGate {
     int count(){return poses.size();}
     static Pose relative(Pose expected,Pose independent){return expected.inverse().compose(independent);}
     static boolean bounded(Pose correction,ArWorkspacePoseGate.Geometry geometry){
-        if(correction==null||geometry==null||!geometry.available())return false;
-        Pose identity=Pose.makeTranslation(0,0,0);
-        double displacement=geometry.displacement(identity,correction);
+        return boundedTransition(Pose.makeTranslation(0,0,0),correction,geometry);
+    }
+    static boolean boundedTransition(Pose previous,Pose target,ArWorkspacePoseGate.Geometry geometry){
+        if(previous==null||target==null||geometry==null||!geometry.available())return false;
+        double displacement=geometry.displacement(previous,target);
         return Double.isFinite(displacement)&&displacement<=ArWorkspacePoseGate.WORKING_M
-                &&angle(identity,correction)<=Math.toRadians(3);
+                &&angle(previous,target)<=Math.toRadians(3);
     }
     private static double angle(Pose a,Pose b){
         float[] x=a.getRotationQuaternion(),y=b.getRotationQuaternion();

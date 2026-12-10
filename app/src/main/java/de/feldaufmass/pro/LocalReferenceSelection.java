@@ -278,6 +278,7 @@ final class LocalReferenceSelection {
     static double[] consistentTranslation(List<Point3> saved,List<Point3> fresh,int[] matched,
             List<Integer> viewEnds,int[] levels,int[] support,Evidence raw){
         List<double[]> offsets=new ArrayList<>();
+        Map<String,double[]> cellOffsets=new LinkedHashMap<>();
         int start=0;
         for(int view=0;view<viewEnds.size();view++){
             int end=viewEnds.get(view);
@@ -308,13 +309,26 @@ final class LocalReferenceSelection {
                     }
                     if(!Double.isFinite(scatter)||scatter/unique.size()>0.008*0.008)return null;
                     offsets.add(offset);
+                    for(Map.Entry<Integer,Integer> pair:unique.entrySet()){
+                        Point3 a=saved.get(pair.getKey()),b=fresh.get(pair.getValue());
+                        double[] sum=cellOffsets.computeIfAbsent(cell(a,4),key->new double[4]);
+                        sum[0]+=a.x-b.x;sum[1]+=a.y-b.y;sum[2]+=a.z-b.z;sum[3]++;
+                    }
                 }
             }
             start=end;
         }
         if(offsets.size()<2)return null;
         double[] result=new double[3];
-        for(double[] p:offsets)for(int a=0;a<3;a++)result[a]+=p[a]/offsets.size();
+        // Shared rigid translation minimizes the sum of squared cell residuals.
+        // Equal cell weight keeps dense neighbouring cells from hiding a seam.
+        for(double[] sum:cellOffsets.values()){
+            for(int axis=0;axis<3;axis++){
+                sum[axis]/=sum[3];
+                result[axis]+=sum[axis]/cellOffsets.size();
+            }
+        }
+        offsets.addAll(cellOffsets.values());
         double magnitude=Math.sqrt(result[0]*result[0]+result[1]*result[1]+result[2]*result[2]);
         if(!Double.isFinite(magnitude)||magnitude<0.002||magnitude>0.01)return null;
         for(double[] p:offsets){
@@ -398,20 +412,41 @@ final class LocalReferenceSelection {
             start=end;
         }
         if(fits.size()<2)return null;
-        Point3 pivot=fits.get(0).pivot;
-        double[] shift=new double[3],vector=new double[3];
-        for(RigidCorrection fit:fits){
-            if(!fit.bounded(pivot))return null;
-            Point3 moved=fit.apply(pivot);
-            shift[0]+=(moved.x-pivot.x)/fits.size();
-            shift[1]+=(moved.y-pivot.y)/fits.size();
-            shift[2]+=(moved.z-pivot.z)/fits.size();
-            for(int k=0;k<3;k++)vector[k]+=fit.vector[k]/fits.size();
+        // Fit one rigid mapping to all accepted checkpoint observations. Repeated
+        // sightings of the same saved witness have one vote in the joint fit.
+        Map<Integer,double[]> means=new LinkedHashMap<>();
+        for(Map<Integer,Integer> view:pairs){
+            for(Map.Entry<Integer,Integer> pair:view.entrySet()){
+                Point3 p=fresh.get(pair.getValue());
+                double[] mean=means.computeIfAbsent(pair.getKey(),key->new double[4]);
+                mean[3]++;
+                mean[0]+=(p.x-mean[0])/mean[3];
+                mean[1]+=(p.y-mean[1])/mean[3];
+                mean[2]+=(p.z-mean[2])/mean[3];
+            }
         }
+        List<Point3> observations=new ArrayList<>(means.size());
+        Map<Integer,Integer> indices=new LinkedHashMap<>();
+        double[] center=new double[3],shift=new double[3];
+        for(Map.Entry<Integer,double[]> entry:means.entrySet()){
+            int id=entry.getKey();
+            double[] mean=entry.getValue();
+            Point3 observed=new Point3(mean[0],mean[1],mean[2]),control=saved.get(id);
+            indices.put(id,observations.size());observations.add(observed);
+            for(int axis=0;axis<3;axis++)center[axis]+=(mean[axis]-center[axis])/observations.size();
+            shift[0]+=(control.x-observed.x)/means.size();
+            shift[1]+=(control.y-observed.y)/means.size();
+            shift[2]+=(control.z-observed.z)/means.size();
+        }
+        double[] vector=overlapRotationVector(saved,observations,indices,new ArrayList<>(indices.keySet()));
+        if(vector==null)return null;
+        for(int k=0;k<3;k++)vector[k]=-vector[k];
+        Point3 pivot=new Point3(center[0],center[1],center[2]);
         if(norm(vector)<Math.toRadians(0.05)||norm(vector)>Math.toRadians(0.35)||norm(shift)>0.01)return null;
         RigidCorrection result=new RigidCorrection(pivot,shift,vector);
         for(int i=0;i<fits.size();i++){
             RigidCorrection fit=fits.get(i);
+            if(!fit.bounded(pivot))return null;
             if(norm(new double[]{fit.vector[0]-vector[0],fit.vector[1]-vector[1],fit.vector[2]-vector[2]})>Math.toRadians(0.08))return null;
             Point3 a=fit.apply(pivot),b=result.apply(pivot);
             if(norm(new double[]{a.x-b.x,a.y-b.y,a.z-b.z})>0.004)return null;
