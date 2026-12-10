@@ -1,0 +1,85 @@
+name: Spatial AI offline segmentation prototype
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/semantic-prototype.yml'
+      - 'app/src/semanticTest/**'
+      - 'app/src/main/java/de/feldaufmass/pro/ArSemanticMask.java'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: semantic-prototype-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Prepare disposable emulator signing key
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+      - name: Fetch and verify exact test model
+        shell: bash
+        run: |
+          mkdir -p app/src/semanticTest/assets
+          curl --fail --location --retry 3 'https://storage.googleapis.com/mediapipe-models/image_segmenter/deeplab_v3/float32/latest/deeplab_v3.tflite?generation=1682480021097695' -o app/src/semanticTest/assets/deeplab_v3.tflite
+          echo 'ff36e24d40547fe9e645e2f4e8745d1876d6e38b332d39a82f0bf0f5d1d561b3  app/src/semanticTest/assets/deeplab_v3.tflite' | sha256sum --check
+          curl --fail --location 'https://www.apache.org/licenses/LICENSE-2.0.txt' -o app/src/semanticTest/assets/Apache-2.0.txt
+          printf '%s\n' 'MediaPipe DeepLab V3; Apache-2.0; upstream Google model generation 1682480021097695; https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-DeepLab-V3' > app/src/semanticTest/assets/Model-NOTICE.txt
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run actual LiteRT inference smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            mkdir -p semantic-results
+            adb logcat -c
+            bash -o pipefail -c 'gradle :app:connectedDebugAndroidTest --no-configuration-cache --stacktrace -PsemanticPrototype -Pandroid.testInstrumentationRunnerArguments.class=de.feldaufmass.pro.ArSemanticPrototypeTest 2>&1 | tee semantic-results/gradle.log; status=$?; adb logcat -d -s ArSemanticSmoke:I > semantic-results/metrics.log; cat semantic-results/metrics.log; exit "$status"'
+      - name: Publish report even on failure
+        if: always()
+        shell: bash
+        run: |
+          echo '## Offline segmentation smoke test' >> "$GITHUB_STEP_SUMMARY"
+          echo "Commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f semantic-results/metrics.log ]; then
+            echo '\`\`\`text' >> "$GITHUB_STEP_SUMMARY"
+            cat semantic-results/metrics.log >> "$GITHUB_STEP_SUMMARY"
+            echo '\`\`\`' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'No metrics available: inspect job logs.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Spatial-AI-semantic-prototype
+          path: |
+            semantic-results/
+            app/build/outputs/androidTest-results/
+            app/build/reports/androidTests/
+          if-no-files-found: warn
