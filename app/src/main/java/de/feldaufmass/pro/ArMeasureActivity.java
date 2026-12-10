@@ -2432,7 +2432,14 @@ public final class ArMeasureActivity extends Activity {
         arAiResourceHandler.removeCallbacks(arAiResourceWatch);
         android.speech.SpeechRecognizer old=arAiSpeech;
         arAiSpeech=null;
-        if(old!=null){try{old.cancel();}finally{old.destroy();}}
+        if(old!=null){
+            try{old.cancel();}catch(RuntimeException e){
+                android.util.Log.w("Feldaufmass","AI speech cancellation failed",e);
+            }
+            try{old.destroy();}catch(RuntimeException e){
+                android.util.Log.w("Feldaufmass","AI speech cleanup failed",e);
+            }
+        }
     }
     private void startArAiSpeech(EditText input,String language,int generation){
         if(!active||!input.isAttachedToWindow()||generation!=registrationGeneration)return;
