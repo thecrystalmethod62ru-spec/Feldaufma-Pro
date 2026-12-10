@@ -98,12 +98,34 @@ def reference_metrics(c):
         "stable_test_pixels":int(c[stable,:].sum())
     }
 
-def evaluate(net, data):
+STRESS_CASES = ("low_light", "motion_blur", "partial_occlusion", "combined")
+
+def stress_frame(x, y, case):
+    # Deterministic held-out perturbations; never used to fit weights.
+    if case not in STRESS_CASES:
+        raise ValueError("Unknown stress case")
+    if case in ("low_light", "combined"):
+        x = tf.clip_by_value(x * .30 + .015, 0., 1.)
+    if case in ("motion_blur", "combined"):
+        x = tf.nn.avg_pool2d(x, ksize=(1, 13), strides=1, padding="SAME")
+    if case in ("partial_occlusion", "combined"):
+        # Simulate a foreground obstruction, not a known permanent structure.
+        yy = tf.range(SIZE)[:, None]
+        xx = tf.range(SIZE)[None, :]
+        covered = (yy >= SIZE//4) & (yy < SIZE*3//4) & (xx >= SIZE//3) & (xx < SIZE*2//3)
+        x = tf.where(covered[None,:,:,None], tf.cast(.18, x.dtype), x)
+        # Occluded pixels are now unknown; retain originally ignored labels.
+        y = tf.where(covered[None,:,:] & (y != IGNORE), tf.zeros_like(y), y)
+    return x, y
+
+def evaluate(net, data, stress_case=None):
     counts=tf.zeros((NUM_CLASSES,NUM_CLASSES),tf.int64)
     # Fixed thresholds, not selected on the test set. Unknown is abstention.
     thresholds=(.85,.95)
     policy_counts={t:tf.zeros((NUM_CLASSES+1,NUM_CLASSES+1),tf.int64) for t in thresholds}
     for x,y in data:
+        if stress_case is not None:
+            x,y=stress_frame(x,y,stress_case)
         probs=net(x,training=False)
         pred=tf.argmax(probs,axis=-1,output_type=tf.int32)
         confidence=tf.reduce_max(probs,axis=-1)
@@ -150,6 +172,13 @@ def main():
             callbacks=[tf.keras.callbacks.EarlyStopping(monitor="val_loss",patience=5,restore_best_weights=True)])
     net.save(out/"tiefbau.keras")
     metrics,reference_report=evaluate(net,test)
+    stress_report={}
+    for case in STRESS_CASES:
+        case_metrics,case_policy=evaluate(net,test,case)
+        measured=[m["iou"] for m in case_metrics if m["iou"] is not None]
+        stress_report[case]={"mean_iou":sum(measured)/len(measured) if measured else None,
+                             "class_metrics":case_metrics,
+                             "reference_policy_metrics":case_policy}
     converter=tf.lite.TFLiteConverter.from_keras_model(net)
     converter.target_spec.supported_ops=[tf.lite.OpsSet.TFLITE_BUILTINS]
     binary=converter.convert()
@@ -171,6 +200,8 @@ def main():
         "model_sha256":hashlib.sha256(binary).hexdigest(),"manifest_sha256":hashlib.sha256(Path(args.manifest).read_bytes()).hexdigest(),
         "schema_version":CLASSES["schema_version"],"input":[1,SIZE,SIZE,3],"class_metrics":metrics,
         "reference_policy_metrics":reference_report,
+        "stress_metrics":stress_report,
+        "stress_scope":"deterministic corruptions of held-out scenes; not an independent field dataset",
         "reference_policy_scope":"semantic candidates only; metric geometry verification mandatory; not field accuracy",
         "training_class_pixels":training_pixels,
         "training_class_weights":weights.numpy().tolist(),
