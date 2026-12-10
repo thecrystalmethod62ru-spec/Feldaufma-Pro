@@ -65,6 +65,81 @@ def replay(d, angular=True):
     accepted = np.isfinite(rms) and rms <= (2.5 if frames == 4 else 3.0)*scale
     return f"{'candidate' if accepted else 'rejected'} {n}/{total} RMS={rms:.3f}px frames={frames} normalized={rms/scale:.3f}px"
 
+def recorded_transform(d):
+    """Project-to-live transform from the recorded Android PnP and camera pose."""
+    r, _ = cv2.Rodrigues(np.asarray(d["rvec"], dtype=np.float64))
+    t = np.asarray(d["tvec"], dtype=np.float64)
+    x,y,z,w = np.asarray(d["camera_quaternion"], dtype=np.float64)
+    n = x*x+y*y+z*z+w*w
+    if not np.isfinite(n) or n < 1e-8:
+        raise ValueError("Invalid camera quaternion")
+    s = 2/n
+    live = np.array([[1-s*(y*y+z*z),s*(x*y-z*w),s*(x*z+y*w)],
+                     [s*(x*y+z*w),1-s*(x*x+z*z),s*(y*z-x*w)],
+                     [s*(x*z-y*w),s*(y*z+x*w),1-s*(x*x+y*y)]])
+    rotation = live @ np.diag([1.,-1.,-1.]) @ r
+    translation = np.asarray(d["camera_translation"], dtype=np.float64) + rotation @ (r.T @ t)
+    return translation, rotation
+
+def replay_gate(records, shadow=False):
+    """Replay the 3/4-frame metric gate on recorded poses and actual checked points.
+
+    Missing observations reset the offline sequence. Only recorded frames are
+    tested; no claim that an alternate detector would have followed this path.
+    """
+    sequence, rows = [], []
+    required = 0
+    last = first = None
+    context = None
+    for d in records:
+        if "gate_verified" not in d or not d.get("route"):
+            sequence, required, last, first, context = [], 0, None, None, None
+            continue
+        time_ns = d["frame_timestamp_ns"]
+        key = (d["registration_generation"], d["map_revision"])
+        if key != context or last is None or time_ns-last > 20_000_000_000 or (
+                first is not None and time_ns-first > 45_000_000_000):
+            sequence, required, first, last = [], 0, None, None
+        context = key
+        if last is not None and time_ns <= last:
+            continue
+        last = time_ns
+        evidence = d.get("detector_shadow") if shadow else d
+        points = np.asarray(d["route"], dtype=np.float64)
+        decision = "no pose"
+        verified = False
+        spread = 0.
+        need = 0
+        if evidence and evidence.get("accepted"):
+            n, m = evidence["inliers"], evidence["matches"]
+            need = 3 if n>=10 and 2*n>=m else 4 if n>=15 and 5*n>=2*m else 0
+        if not need or not np.isfinite(points).all():
+            sequence, required, first = [], 0, None
+        else:
+            translation, rotation = recorded_transform(evidence)
+            decision = "consistent"
+            for previous_t, previous_r in sequence:
+                angle = np.degrees(np.arccos(np.clip((np.trace(previous_r.T @ rotation)-1)/2,-1,1)))
+                delta = points @ (rotation-previous_r).T + translation-previous_t
+                distance = float(np.max(np.linalg.norm(delta,axis=1)))
+                spread = max(spread,distance)
+                if angle > 3 or distance > .05:
+                    decision = "rotation" if angle>3 else "geometry"
+                    sequence, required, first = [], 0, None
+                    break
+            if not sequence:
+                first = time_ns
+            sequence.append((translation,rotation))
+            required = max(required,need)
+            verified = len(sequence)>=required
+        rows.append({"frame":d.get("frame"),"count":len(sequence),"required":required,
+                     "decision":decision,"pairwise_displacement_cm":round(spread*100,3),
+                     "verified":verified,"phone_verified":d["gate_verified"],
+                     "phone_applied":d.get("route_restored")})
+        if verified:
+            sequence, required, first = [], 0, None
+    return {"frames":len(rows),"verified":sum(r["verified"] for r in rows),"details":rows}
+
 def compare(records):
     """Same recorded inputs, fixed RNG seed, no claim of absolute accuracy."""
     rows = []
@@ -98,7 +173,8 @@ def compare(records):
     summary["detector_pairs"] = len(paired)
     summary["detector_baseline_accepted"] = sum(r["angular"]["accepted"] for r in paired)
     summary["detector_shadow_accepted"] = sum(r["detector_shadow"]["accepted"] for r in paired)
-    return {"summary": summary, "frames": rows}
+    return {"summary": summary, "frames": rows,
+            "recorded_gate": replay_gate(records), "shadow_gate": replay_gate(records, shadow=True)}
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
