@@ -1336,7 +1336,75 @@ public final class ArMeasureActivity extends Activity {
     }
     private long visualCaptureInterval(){return visualLoad.captureInterval(visualRenderFps);}
     private long visualRecoveryInterval(long elapsed){return visualLoad.recoveryInterval(visualRenderFps,elapsed);}
-    private LocalReferenceAsyncRecovery visualSearch;
+    private LocalReferenceAsyncRecovery visualSearch,visualMonitor;
+    private Pose monitorWorkspace;
+    private final ArWorkspacePoseGate.Geometry monitorGeometry=new ArWorkspacePoseGate.Geometry();
+    private long monitorNext,monitorTimestamp=-1;
+    private int monitorChecks,monitorAccepted,monitorWarnings;
+    private volatile String monitorDiagnostic="OpenCV · Hintergrundkontrolle: noch keine Prüfung";
+    private void cancelVisualMonitor(){
+        if(monitorTimestamp>=0&&visualMonitor!=null)visualMonitor.invalidate();
+        monitorTimestamp=-1;monitorWorkspace=null;
+        if(visualMonitor!=null)visualMonitor.discardCompleted();
+    }
+    private void updateVisualMonitor(Frame frame,long now){
+        if(!active||draftBlocked||cloudEnabled()||cloudProbePending||visualInitFailed
+                ||pointDecisionPending||alignmentOrigin!=null||!controller.visualBackgroundCheckAvailable()
+                ||!visualLoad.allowBackgroundCheck(visualRenderFps)||visualSavedLandmarks<=0){
+            cancelVisualMonitor();return;
+        }
+        try{
+            if(visualMonitor!=null&&monitorTimestamp>=0){
+                LocalReferenceAsyncRecovery.Result result=visualMonitor.poll(registrationGeneration);
+                if(result!=null){
+                    Pose expected=monitorWorkspace;long captured=monitorTimestamp;
+                    monitorTimestamp=-1;monitorWorkspace=null;
+                    if(result.timestamp==captured&&expected!=null&&result.error==null&&
+                            frame.getTimestamp()>=captured&&frame.getTimestamp()-captured<=2_000_000_000L){
+                        monitorChecks++;
+                        if(result.estimate!=null){
+                            Pose independent=LocalReferenceRecovery.projectToWorld(result.camera,result.estimate);
+                            // Both transforms belong to the same captured ARCore frame.
+                            // This comparison is unaffected by a common world rebase.
+                            double discrepancy=monitorGeometry.displacement(expected,independent);
+                            if(Double.isFinite(discrepancy)){
+                                monitorAccepted++;if(discrepancy>ArWorkspacePoseGate.WORKING_M)monitorWarnings++;
+                                monitorDiagnostic=String.format(java.util.Locale.GERMANY,
+                                    "OpenCV · Hintergrundkontrolle: %d/%d Posen · zuletzt %.2f cm · >5 cm: %d · nur Vergleich",
+                                    monitorAccepted,monitorChecks,100*discrepancy,monitorWarnings);
+                            }
+                        }else monitorDiagnostic=String.format(java.util.Locale.GERMANY,
+                            "OpenCV · Hintergrundkontrolle: %d/%d Posen · zuletzt keine unabhängige Position · >5 cm: %d",
+                            monitorAccepted,monitorChecks,monitorWarnings);
+                    }
+                }else if(visualMonitor.available()){monitorTimestamp=-1;monitorWorkspace=null;}
+            }
+            if(now<monitorNext||monitorTimestamp>=0||(visualSearch!=null&&visualSearch.busy())
+                    ||(visualCaptureWorker!=null&&visualCaptureWorker.busy()))return;
+            if(visualMonitor==null){
+                if(!org.opencv.android.OpenCVLoader.initLocal())return;
+                visualMonitor=new LocalReferenceAsyncRecovery(this,"production:"+sessionProject,new LocalReferencePerformance(),false);
+            }
+            if(!visualMonitor.available())return;
+            Pose worldToProject=controller.localReferenceCaptureTransform();
+            if(worldToProject==null)return;
+            monitorGeometry.reset();
+            ArRegistration correction=controller.routeCorrection();
+            controller.measurement().forEachSpatialPoint(p->{
+                monitorGeometry.add(p.x,p.y,p.z);
+                if(correction!=null){ArMeasure.Point shifted=correction.map(p);monitorGeometry.add(shifted.x,shifted.y,shifted.z);}
+            });
+            if(!monitorGeometry.available())return;
+            monitorNext=now+visualLoad.backgroundCheckInterval(controller.visualBackgroundCheckAdvised());
+            LocalReferenceFeatures.ImageData image=LocalReferenceFeatures.snapshot(frame);
+            if(visualMonitor.submit(image,frame.getCamera().getPose(),frame.getTimestamp(),registrationGeneration)){
+                monitorWorkspace=worldToProject.inverse();monitorTimestamp=frame.getTimestamp();
+            }
+        }catch(Exception e){
+            cancelVisualMonitor();monitorNext=now+5000;
+            android.util.Log.w("Feldaufmass","Background visual control skipped",e);
+        }
+    }
     private boolean visualSearching;
     private final LocalReferenceCameraGuide visualCameraGuide=new LocalReferenceCameraGuide();
     private String visualGuideText="Kamera langsam schwenken – feste Umgebung suchen";
@@ -1393,7 +1461,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private void updateVisualCapture(Frame frame,long now){
         if(!active||draftBlocked||visualInitFailed||!controller.measurement().hasObservations()||now<visualCaptureNext)return;
-        if(visualSearch!=null&&visualSearch.busy())return;
+        if((visualSearch!=null&&visualSearch.busy())||(visualMonitor!=null&&visualMonitor.busy()))return;
         visualCaptureNext=now+visualCaptureInterval();
         Pose transform=controller.localReferenceCaptureTransform();
         if(transform==null)return;
@@ -1507,7 +1575,7 @@ public final class ArMeasureActivity extends Activity {
         if(visualLoad.paused()){
             invalidateVisualSearch();return;
         }
-        if(visualCaptureWorker!=null&&visualCaptureWorker.busy())return;
+        if((visualCaptureWorker!=null&&visualCaptureWorker.busy())||(visualMonitor!=null&&visualMonitor.busy()))return;
         if(!visualSearching||visualGeneration!=registrationGeneration){
             invalidateVisualSearch();visualSearching=true;
             visualGeneration=registrationGeneration;visualSearchStarted=now;visualNextAttempt=0;
@@ -2004,7 +2072,7 @@ public final class ArMeasureActivity extends Activity {
         });
     }
     private void showOpenCvPerformance(){
-        String report=controller.cameraDiagnostic()+"\n\n"+lastVisualRegistrationDiagnostic+"\n"+visualConfirmationDiagnostic+"\n\n"+visualPerformance.report();
+        String report=controller.cameraDiagnostic()+"\n"+monitorDiagnostic+"\n\n"+lastVisualRegistrationDiagnostic+"\n"+visualConfirmationDiagnostic+"\n\n"+visualPerformance.report();
         new android.app.AlertDialog.Builder(this).setTitle("OpenCV-Diagnose").setMessage(report)
             .setNeutralButton("Kopieren",(d,w)->{
                 android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
@@ -4753,6 +4821,7 @@ public final class ArMeasureActivity extends Activity {
             aimFeedbackReady=false;
             surface.onPause();
             anchorRecheckProjected=new float[0];
+            cancelVisualMonitor();monitorNext=0;
             aimFeedback.reset();
             invalidateVisualSearch();
             // The GL thread is paused. Transfer any remaining valid batch to
@@ -4813,6 +4882,7 @@ public final class ArMeasureActivity extends Activity {
     }
     @Override protected void onDestroy() {
         if(visualSearch!=null){visualSearch.close();visualSearch=null;}
+        if(visualMonitor!=null){visualMonitor.close();visualMonitor=null;}
         if(visualCaptureWorker!=null){visualCaptureWorker.close();visualCaptureWorker=null;}
         if(controller!=null){
             ArMeasure current=controller.measurement();
@@ -5079,6 +5149,7 @@ public final class ArMeasureActivity extends Activity {
                 visualCaptureTracking=captureTracking;visualCaptureGeneration=registrationGeneration;
                 if(cloudProbePending||cloudEnabled()||!draftBlocked||frame.getCamera().getTrackingState()!=TrackingState.TRACKING)
                     invalidateVisualSearch();
+                if(captureTracking)updateVisualMonitor(frame,recoveryNow);else cancelVisualMonitor();
                 if(!cloudProbePending&&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
                     if(cloudEnabled())tryCloudRestore();
                     else if(draftBlocked)updateVisualRecovery(frame,recoveryNow);
