@@ -152,6 +152,7 @@ final class LocalReferenceFeatures implements AutoCloseable {
             if(!success){descriptors.release();k.release();releaseScratch();}
         }
     }
+    synchronized void trimScratch(){if(!closed){releaseScratch();luminance=null;}}
     @Override public synchronized void close(){
         if(closed)return;
         closed=true;luminance=null;

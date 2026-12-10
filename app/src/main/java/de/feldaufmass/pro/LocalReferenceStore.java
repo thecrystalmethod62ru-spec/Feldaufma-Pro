@@ -805,6 +805,11 @@ final class LocalReferenceStore {
     }
     // Discard only optional acceleration state; never touch reference data.
     void discardIndexCache(){synchronized(IO_LOCK){spatialIndex=null;indexFile.delete();}}
+    void trimOptionalMemory(){synchronized(IO_LOCK){
+        if(spatialIndex!=null){spatialIndex.globalCache=null;spatialIndex.reader.clearCache();}
+        photoIndex.clear();photoCaptureCache.clear();
+        // Keep verified persisted indexes and all reference data.
+    }}
 
     // A verified generation is indexed once. Subsequent requests enumerate
     // just the intersecting storage cells, not every page on the route.

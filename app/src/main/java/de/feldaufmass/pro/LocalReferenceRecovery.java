@@ -951,5 +951,6 @@ final class LocalReferenceRecovery implements AutoCloseable {
             android.util.Log.w("Feldaufmass","OpenCV shadow comparison skipped",e);
         }
     }
+    void trimOptionalMemory(){features.trimScratch();store.trimOptionalMemory();}
     @Override public void close(){trace.stop();cancelCapture();clearRecoveryMap();features.close();}
 }

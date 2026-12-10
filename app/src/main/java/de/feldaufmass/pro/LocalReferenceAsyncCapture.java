@@ -33,6 +33,9 @@ final class LocalReferenceAsyncCapture implements AutoCloseable {
     });
     private Future<Result> running;
     private boolean closed;
+    private final java.util.concurrent.atomic.AtomicBoolean trimRequested=new java.util.concurrent.atomic.AtomicBoolean();
+    void requestMemoryTrim(){trimRequested.set(true);}
+    private void trimIfRequested(){if(trimRequested.getAndSet(false))recovery.trimOptionalMemory();}
     private volatile long captureEpoch;
     synchronized void invalidateCapture(){
         captureEpoch++;
@@ -63,6 +66,7 @@ final class LocalReferenceAsyncCapture implements AutoCloseable {
         LocalReferenceRecovery.ReferenceStats stats=null;Exception error=null;
         boolean checkpoint=false,rejected=false;String diagnostic="";
         try{
+            trimIfRequested();
             if(save&&recovery.readyCheckpoint()){
                 checkpoint=true;
                 long began=android.os.SystemClock.elapsedRealtime();boolean ok=false;
@@ -99,6 +103,7 @@ final class LocalReferenceAsyncCapture implements AutoCloseable {
         running=executor.submit(()->{
             long start=android.os.SystemClock.elapsedRealtime();
             try{
+                trimIfRequested();
                 int outcome=0;
                 try{outcome=recovery.collectSnapshot(frame,()->epoch==captureEpoch);}
                 finally{performance.record(LocalReferencePerformance.Stage.CAPTURE,android.os.SystemClock.elapsedRealtime()-start,outcome>0&&epoch==captureEpoch);}

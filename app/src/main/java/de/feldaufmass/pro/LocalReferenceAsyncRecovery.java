@@ -53,6 +53,8 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
     private Future<Result> running;
     private volatile long epoch;
     private volatile boolean closed;
+    private final java.util.concurrent.atomic.AtomicBoolean trimRequested=new java.util.concurrent.atomic.AtomicBoolean();
+    void requestMemoryTrim(){trimRequested.set(true);}
     // Access exclusively on the executor.
     private LocalReferenceRecovery recovery;
     private long workerEpoch=-1;
@@ -129,6 +131,7 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
             LocalReferenceRecovery.Estimate estimate=null;Exception error=null;
             try{
                 ensureRecovery();
+                if(trimRequested.getAndSet(false))recovery.trimOptionalMemory();
                 if(workerEpoch!=ticket){recovery.resetSearch();workerEpoch=ticket;}
                 recovery.setGlobalIntervals(compareSearch?globalInterval:ArLearningHistory.DEFAULT_GLOBAL_INTERVAL,
                         compareSearch?baselineInterval:ArLearningHistory.DEFAULT_GLOBAL_INTERVAL);

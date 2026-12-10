@@ -1460,12 +1460,20 @@ public final class ArMeasureActivity extends Activity {
     private final LocalReferencePerformance visualPerformance=new LocalReferencePerformance();
     private android.os.PowerManager visualPower;
     private long visualPowerNext;
+    private final ArMemoryPressure visualMemoryPressure=new ArMemoryPressure();
     private void refreshVisualPower(long now){
         if(now<visualPowerNext)return;
         visualPowerNext=now+2000;
         if(visualPower==null)visualPower=(android.os.PowerManager)getSystemService(POWER_SERVICE);
         Runtime runtime=Runtime.getRuntime();
-        visualPerformance.memory(runtime.totalMemory()-runtime.freeMemory(),runtime.maxMemory(),android.os.Debug.getNativeHeapAllocatedSize());
+        long used=runtime.totalMemory()-runtime.freeMemory(),limit=runtime.maxMemory(),nativeBytes=android.os.Debug.getNativeHeapAllocatedSize();
+        visualPerformance.memory(used,limit,nativeBytes);
+        if(visualMemoryPressure.observe(now,used,limit,nativeBytes)){
+            if(visualSearch!=null)visualSearch.requestMemoryTrim();
+            if(visualMonitor!=null)visualMonitor.requestMemoryTrim();
+            if(originalMapCheck!=null)originalMapCheck.requestMemoryTrim();
+            if(visualCaptureWorker!=null)visualCaptureWorker.requestMemoryTrim();
+        }
         if(visualPower==null)return;
         try{
             int severity=android.os.Build.VERSION.SDK_INT>=29?visualPower.getCurrentThermalStatus():-1;
@@ -1863,7 +1871,7 @@ public final class ArMeasureActivity extends Activity {
                     boolean provisional=ArReferenceMapScope.provisional(visualMapScope);
                     int learnedInterval=learningHistory.globalInterval(provisional);
                     int searchInterval=visualPerformance.spatial.recoveryGlobalInterval(learnedInterval,
-                            visualLoad.allowAdaptiveSearch(visualRenderFps,now)&&!fastMotion
+                            visualLoad.allowAdaptiveSearch(visualRenderFps,now)&&!visualMemoryPressure.recentPressure(now)&&!fastMotion
                                     &&learningHistory.allowOptionalAcceleration(provisional)
                                     &&visualPerformance.spatial.allowSceneAcceleration(now));
                     if(visualSearch.submit(image,frame.getCamera().getPose(),frame.getTimestamp(),registrationGeneration,
@@ -2407,7 +2415,7 @@ public final class ArMeasureActivity extends Activity {
             }).show();
     }
     private void showOpenCvPerformance(){
-        String report=controller.cameraDiagnostic()+"\n"+monitorDiagnostic+"\n"+trackingRiskReport+"\n"+visualCoverageReport+"\n"+originalMapDiagnostic+"\n"+historicalMapDiagnostic()+"\n\n"+lastVisualRegistrationDiagnostic+"\n"+visualConfirmationDiagnostic+"\n\n"+visualPerformance.report()+"\n"+visualLoad.searchPressureReport(android.os.SystemClock.elapsedRealtime())+"\n\n"+learningHistory.report();
+        String report=controller.cameraDiagnostic()+"\n"+monitorDiagnostic+"\n"+trackingRiskReport+"\n"+visualCoverageReport+"\n"+originalMapDiagnostic+"\n"+historicalMapDiagnostic()+"\n\n"+lastVisualRegistrationDiagnostic+"\n"+visualConfirmationDiagnostic+"\n\n"+visualPerformance.report()+"\n"+visualLoad.searchPressureReport(android.os.SystemClock.elapsedRealtime())+"\n"+visualMemoryPressure.report()+"\n\n"+learningHistory.report();
         new android.app.AlertDialog.Builder(this).setTitle("OpenCV-Diagnose").setMessage(report)
             .setNeutralButton("Kopieren",(d,w)->{
                 android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
