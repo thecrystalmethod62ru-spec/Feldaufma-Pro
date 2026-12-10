@@ -1477,6 +1477,8 @@ final class LocalReferenceStore {
         if(revision()!=expected||!present(file))return;
         try{ArCoverageMemory.observeRecovery(coverageDirectory,center,difficult);}
         catch(IOException|RuntimeException e){android.util.Log.w("OpenCVCoverage","Recovery memory skipped",e);}
+        try{ArCoverageMemory.observeDay(coverageDirectory,center,ArCoverageMemory.utcDay(System.currentTimeMillis()),difficult);}
+        catch(IOException|RuntimeException e){android.util.Log.w("OpenCVCoverage","Cross-day recovery memory skipped",e);}
     }}
     void rememberRevalidation(double[] center,boolean needed,long expected){synchronized(IO_LOCK){
         if(revision()!=expected||!present(file))return;
@@ -1494,8 +1496,10 @@ final class LocalReferenceStore {
     }}
     int recoveryPriority(double[] center,long expected){synchronized(IO_LOCK){
         if(revision()!=expected||!present(file))return 0;
-        return Math.max(ArCoverageMemory.recoveryScore(coverageDirectory,center),
+        int ordinary=Math.max(ArCoverageMemory.recoveryScore(coverageDirectory,center),
                 ArCoverageMemory.revalidationScore(coverageDirectory,center));
+        return Math.max(ordinary,ArCoverageMemory.crossDayPriority(coverageDirectory,center,
+                ArCoverageMemory.utcDay(System.currentTimeMillis())));
     }}
     void clear(){synchronized(IO_LOCK){
         ArCoverageMemory.clear(coverageDirectory);
