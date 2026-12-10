@@ -2621,6 +2621,7 @@ public final class ArMeasureActivity extends Activity {
                 switch(skills.get(i)){
                     case SELECT_UTILITY: showArAiContext();break;
                     case UTILITY_INFO: showArAiUtilityInfo();break;
+                    case OFFLINE_REFERENCES: AiOnlineResearchDialog.showLibrary(this,0);break;
                     case PIPE_DIAMETER: showArAiDiameter();break;
                     case PROFILE_POSITION: chooseArAiProfileSection();break;
                 }
