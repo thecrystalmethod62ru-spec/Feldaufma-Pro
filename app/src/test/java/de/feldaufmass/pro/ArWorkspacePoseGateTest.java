@@ -64,6 +64,60 @@ public class ArWorkspacePoseGateTest {
         assertEquals(0,g.observe(2_000_000_001L,p(0)).tx(),0);
         assertFalse(g.pending());assertFalse(g.recheckRequired());
     }
+    private static Pose yaw(float x,double degrees){
+        double half=Math.toRadians(degrees)/2;
+        return new Pose(new float[]{x,0,0},new float[]{0,(float)Math.sin(half),0,(float)Math.cos(half)});
+    }
+    @Test public void boundedShortRouteRotationNeedsFreshTemporalEvidence(){
+        ArWorkspacePoseGate g=new ArWorkspacePoseGate();g.seed(p(0));
+        ArWorkspacePoseGate.Geometry geom=new ArWorkspacePoseGate.Geometry();
+        geom.add(0,0,0);geom.add(0,0,.2);
+        Pose raw=yaw(.0118f,.624);
+        assertTrue(geom.displacement(p(0),raw)<.02);
+        for(int i=0;i<4;i++)assertEquals(0,g.observe(1+i*50_000_000L,raw,geom).tx(),0);
+        assertTrue(g.pending());
+        assertEquals(.0118f,g.observe(200_000_001,raw,geom).tx(),0);
+        assertFalse(g.pending());assertFalse(g.recheckRequired());
+        assertEquals(.0118f,g.observe(250_000_001,raw,geom).tx(),0);
+        assertFalse(g.pending());
+    }
+    @Test public void longRouteRejectsEvenSubTenthDegreeRotation(){
+        ArWorkspacePoseGate g=new ArWorkspacePoseGate();g.seed(p(0));
+        ArWorkspacePoseGate.Geometry geom=new ArWorkspacePoseGate.Geometry();
+        geom.add(0,0,0);geom.add(0,0,300);
+        Pose raw=yaw(0,.09);
+        assertTrue(geom.displacement(p(0),raw)>.4);
+        for(int i=0;i<5;i++)assertEquals(0,g.observe(1+i*50_000_000L,raw,geom).getRotationQuaternion()[1],0);
+        assertTrue(g.recheckRequired());
+    }
+    @Test public void boundedRotationsCannotAccumulatePastBaselineGeometry(){
+        ArWorkspacePoseGate g=new ArWorkspacePoseGate();g.seed(p(0));
+        ArWorkspacePoseGate.Geometry geom=new ArWorkspacePoseGate.Geometry();
+        geom.add(0,0,5);
+        for(int i=1;i<=2;i++){
+            Pose raw=yaw(0,i*.09);
+            assertEquals(raw.getRotationQuaternion()[1],g.observe(i*50_000_000L,raw,geom).getRotationQuaternion()[1],0);
+        }
+        Pose tooFar=yaw(0,.27);
+        assertTrue(geom.displacement(p(0),tooFar)>.02);
+        assertEquals(yaw(0,.18).getRotationQuaternion()[1],g.observe(150_000_000L,tooFar,geom).getRotationQuaternion()[1],0);
+        assertTrue(g.pending());
+    }
+    @Test public void largeGeometryBoxNeverUnderstatesCornerDisplacement(){
+        ArWorkspacePoseGate.Geometry geom=new ArWorkspacePoseGate.Geometry();
+        for(int i=0;i<70;i++)geom.add(i,0,i%3);
+        Pose raw=yaw(.01f,.624);
+        ArWorkspacePoseGate.Geometry single=new ArWorkspacePoseGate.Geometry();
+        single.add(69,0,2);
+        assertTrue(geom.displacement(p(0),raw)>=single.displacement(p(0),raw));
+    }
+    @Test public void invalidGeometryFailsClosed(){
+        ArWorkspacePoseGate g=new ArWorkspacePoseGate();g.seed(p(0));
+        ArWorkspacePoseGate.Geometry geom=new ArWorkspacePoseGate.Geometry();
+        geom.add(Double.NaN,0,0);
+        assertEquals(0,g.observe(1,p(.005f),geom).tx(),0);
+        assertTrue(g.pending());
+    }
     @Test public void smallCorrectionsAndResetRemainAvailable(){
         ArWorkspacePoseGate g=new ArWorkspacePoseGate();g.seed(p(0));
         assertEquals(.005f,g.observe(1,p(.005f)).tx(),0);
