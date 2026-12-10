@@ -34,7 +34,8 @@ jobs:
           assert {r["camera_view"] for r in rows}=={"overview","inspection","oblique"}
           assert any(r["closed_trench"] for r in rows)
           assert {r["weather"] for r in rows}=={"clear","overcast","wet","dusk"}
-          assert all(r["source_type"]=="synthetic_3d_v6" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v7" for r in rows)
+          assert {r["street_layout"] for r in rows}=={"asphalt_residential","paved_residential","mixed_roadworks"}
           for r in rows:
               for key in ("image","mask"):
                   with (root/r[key]).open("rb") as f:header=f.read(33)
@@ -47,6 +48,7 @@ jobs:
           for site,visits in sites.items():
               assert {r["visit"] for r in visits}=={0,1}
               assert len({r["split"] for r in visits})==1
+              assert len({r["street_layout"] for r in visits})==1
               assert len({r["stable_geometry_sha256"] for r in visits})==1
               assert len({r["movable_geometry_sha256"] for r in visits})==2
           print("CAMERA_WEATHER_CLOSED_TRENCH_AND_REVISITS_OK")
