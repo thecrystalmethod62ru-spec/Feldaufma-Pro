@@ -131,3 +131,14 @@ Build 2605 passed CI and is the rollback reference for the preceding read-only b
 - Diagnostics include series length and applied background correction count. Background samples are not yet embedded in the production recovery JSONL trace; use the session diagnostic to inspect them. Phone load, real-world alignment, and actual reduction in full re-registrations require field testing.
 
 Added five JVM tests for common coordinate rebase, 3/4-frame confirmation, duplicates, contradictions, oversized corrections, stale samples and changed identity. These tests validate the math and evidence policy, not physical accuracy or ARCore's actual world-rebase behavior.
+
+
+## Neighbouring anchors / common coordinate updates
+
+The existing in-session background OpenCV correction path now compares independently estimated poses relative to the ARCore anchor in the same captured frame and requires multiple consistent estimates before applying a small correction. This is separate from the new local anchor diagnostic.
+
+For each tracked secondary anchor, compare its actual location expressed in the primary project frame with its previously recorded project location. Only secondary anchors within 8 m of the camera and at least 2 m away from the primary anchor's project location contribute to the new local diagnostic. A 5 cm residual is the working agreement threshold; two agreeing secondary anchors and no conflicting anchor are needed to report local consistency. Common rigid ARCore world-coordinate updates cancel in this comparison. An isolated 7 cm displacement remains visible even after a common rebase. These thresholds are heuristic, not surveyed accuracy.
+
+New diagnostic: `ARCore · Lokale Anker` (nearby, agreeing, conflicting, maximum residual). Local disagreement prioritizes independent background OpenCV checks (when permitted by tracking and load guards), but does not itself authorize a correction or reset the independently confirmed baseline. The existing stricter global recovery and measurement safeguards remain in force. ARCore anchors share the same tracking system and may drift together; agreement does not prove absolute accuracy. This stage uses existing local ARCore control anchors, not yet independent OpenCV map-cell optimization.
+
+Regression tests cover common coordinate changes, isolated drift, insufficient or distant controls, and the five-centimetre operating band. Verify on device with real camera movement and repeated re-registration; do not claim that common world changes are already always accepted by the primary gate.
