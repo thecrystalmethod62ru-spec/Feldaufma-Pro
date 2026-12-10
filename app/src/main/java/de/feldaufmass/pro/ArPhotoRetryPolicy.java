@@ -40,12 +40,17 @@ final class ArPhotoRetryPolicy {
     void observe(long now,long current,LocalReferencePhotoIndex.Signature query,
                  LocalReferencePhotoIndex.Status status,float[] position,float[] rotation){
         if(status==LocalReferencePhotoIndex.Status.NO_MATCH||status==LocalReferencePhotoIndex.Status.AMBIGUOUS){
-            if(query!=null&&query.usable()){
-                missed=query;missedAt=now;revision=current;
-                missedPosition=valid(position,3)?position.clone():null;
-                missedRotation=valid(rotation,4)?rotation.clone():null;
-            }
+            geometryRejected(now,current,query,position,rotation);
         }else reset(); // Incomplete indexing must continue; do not cache misses.
+    }
+    // A matched photo without independently sufficient geometry is also
+    // unproductive for the same view. Do not retry until motion or expiry.
+    void geometryRejected(long now,long current,LocalReferencePhotoIndex.Signature query,
+                          float[] position,float[] rotation){
+        if(query==null||!query.usable())return;
+        missed=query;missedAt=now;revision=current;
+        missedPosition=valid(position,3)?position.clone():null;
+        missedRotation=valid(rotation,4)?rotation.clone():null;
     }
     void reset(){missed=null;missedAt=-1;revision=-1;missedPosition=null;missedRotation=null;}
 }
