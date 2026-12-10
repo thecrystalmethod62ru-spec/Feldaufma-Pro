@@ -52,32 +52,45 @@ final class LocalReferencePhotoIndex {
         final int distance;
         Match(Entry entry,int distance){center=entry.center.clone();this.distance=distance;}
     }
+    enum Status { LOW_CONTRAST, INDEX_LOADING, NO_PHOTOS, NO_MATCH, AMBIGUOUS, MATCH, CANCELLED, MAP_CHANGED }
+    static final class Search {
+        final Status status;
+        final Match match;
+        Search(Status status,Match match){this.status=status;this.match=match;}
+    }
+    private static Search result(Status status){return new Search(status,null);}
     static Match rank(Signature query,List<Entry> entries,BooleanSupplier cancelled){
-        if(!query.usable())return null;
+        return rankDetailed(query,entries,cancelled).match;
+    }
+    static Search rankDetailed(Signature query,List<Entry> entries,BooleanSupplier cancelled){
+        if(cancelled.getAsBoolean())return result(Status.CANCELLED);
+        if(!query.usable())return result(Status.LOW_CONTRAST);
         Entry best=null;int score=129;
         for(int i=0;i<entries.size();i++){
-            if((i&127)==0&&cancelled.getAsBoolean())return null;
+            if((i&127)==0&&cancelled.getAsBoolean())return result(Status.CANCELLED);
             Entry e=entries.get(i);if(!e.signature.usable())continue;
             int d=query.distance(e.signature);
             if(d<score){score=d;best=e;}
         }
-        if(best==null||score>20)return null;
+        if(best==null)return result(Status.NO_PHOTOS);
+        if(score>20)return result(Status.NO_MATCH);
         // Repeated or similar distant scenes are ambiguous even when one wins.
         for(int i=0;i<entries.size();i++){
-            if((i&127)==0&&cancelled.getAsBoolean())return null;
+            if((i&127)==0&&cancelled.getAsBoolean())return result(Status.CANCELLED);
             Entry e=entries.get(i);if(!e.signature.usable())continue;
             double dx=e.center[0]-best.center[0],dy=e.center[1]-best.center[1],dz=e.center[2]-best.center[2];
-            if(dx*dx+dy*dy+dz*dz>16&&query.distance(e.signature)<score+8)return null;
+            if(dx*dx+dy*dy+dz*dz>16&&query.distance(e.signature)<score+8)return result(Status.AMBIGUOUS);
         }
-        return cancelled.getAsBoolean()?null:new Match(best,score);
+        return cancelled.getAsBoolean()?result(Status.CANCELLED):new Search(Status.MATCH,new Match(best,score));
     }
     private long revision=-1, listedAt=-1;
     private File[] files;
     private int cursor;
     private final List<Entry> entries=new ArrayList<>();
-    Match find(File directory,LocalReferenceFeatures.ImageData image,long current,BooleanSupplier cancelled){
+    Search find(File directory,LocalReferenceFeatures.ImageData image,long current,BooleanSupplier cancelled){
         Signature query=signature(image.pixels,image.width,image.height);
-        if(!query.usable()||cancelled.getAsBoolean())return null;
+        if(cancelled.getAsBoolean())return result(Status.CANCELLED);
+        if(!query.usable())return result(Status.LOW_CONTRAST);
         long now=android.os.SystemClock.elapsedRealtime();
         if(revision!=current||files==null||(cursor==files.length&&now-listedAt>15000)){
             File[] next=directory.listFiles((dir,name)->name.endsWith(".ref"));
@@ -94,7 +107,8 @@ final class LocalReferencePhotoIndex {
             catch(IOException|RuntimeException ignored){/* one damaged photo cannot block map recovery */}
         }
         // No winner while unseen distant images could still invalidate it.
-        if(cursor<files.length||cancelled.getAsBoolean())return null;
-        return rank(query,entries,cancelled);
+        if(cancelled.getAsBoolean())return result(Status.CANCELLED);
+        if(cursor<files.length)return result(Status.INDEX_LOADING);
+        return rankDetailed(query,entries,cancelled);
     }
 }

@@ -33,7 +33,17 @@ final class LocalReferencePerformance {
     private boolean saver;
     private final java.util.ArrayDeque<String> searchComparisons=new java.util.ArrayDeque<>();
     private long searchComparisonCount;
-    private long photoCandidates,photoGeometricMatches;
+    private long photoCandidates,photoGeometricMatches,photoBridgesAccepted,photoBridgesRejected;
+    private final java.util.EnumMap<LocalReferencePhotoIndex.Status,Long> photoSearchResults=new java.util.EnumMap<>(LocalReferencePhotoIndex.Status.class);
+    private final Series photoSearchTime=new Series();
+    synchronized void photoSearch(LocalReferencePhotoIndex.Status status,long ms){
+        if(status==LocalReferencePhotoIndex.Status.CANCELLED)return;
+        photoSearchResults.put(status,photoSearchResults.getOrDefault(status,0L)+1);
+        photoSearchTime.add(ms,status==LocalReferencePhotoIndex.Status.MATCH);
+    }
+    synchronized void photoBridge(boolean accepted){
+        if(accepted)photoBridgesAccepted++;else photoBridgesRejected++;
+    }
     private String lastPhotoShadow="";
     synchronized void photoShadow(int distance,int inliers,int stable,long ms){
         photoCandidates++;if(inliers>0)photoGeometricMatches++;
@@ -102,7 +112,12 @@ final class LocalReferencePerformance {
         s.append("\n\nOpenCV · A/B-Suche (identisches Kamerabild, Direkt nur Vergleich, keine Positionsänderung):");
         if(searchComparisons.isEmpty())s.append(" –");
         else for(String comparison:searchComparisons)s.append("\n").append(comparison);
-        s.append("\n\nFoto-Referenz · Schattenprüfung (keine Positionsänderung): ")
+        s.append("\n\nFoto-Referenz · Suche: ").append(photoSearchTime.report());
+        for(java.util.Map.Entry<LocalReferencePhotoIndex.Status,Long> entry:photoSearchResults.entrySet())
+            s.append("\n").append(entry.getKey().name()).append(": ").append(entry.getValue());
+        s.append("\nFoto-Referenz · Zwischenprüfung: ").append(photoBridgesAccepted).append(" erhalten / ")
+                .append(photoBridgesRejected).append(" verworfen (keine Positionsstimme)");
+        s.append("\nFoto-Referenz · Geometrieprüfung (keine Positionsänderung): ")
                 .append(photoCandidates).append(" Kandidaten · ").append(photoGeometricMatches).append(" geometrische Treffer");
         if(!lastPhotoShadow.isEmpty())s.append("\nLetzter Befund: ").append(lastPhotoShadow);
         s.append("\n\nReferenz-Checkpoint · Details (letzte bis zu 24):");

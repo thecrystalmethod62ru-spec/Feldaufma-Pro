@@ -753,7 +753,9 @@ final class LocalReferenceRecovery implements AutoCloseable {
         if(start-lastPhotoShadowMs<1000||store.revision()!=revision||sample.descriptors.rows()<12)return null;
         lastPhotoShadowMs=start;
         try{
-            LocalReferencePhotoIndex.Match match=store.findPhoto(image,revision,cancelled);
+            LocalReferencePhotoIndex.Search search=store.findPhoto(image,revision,cancelled);
+            if(comparisonPerformance!=null&&!cancelled.getAsBoolean())comparisonPerformance.photoSearch(search.status,android.os.SystemClock.elapsedRealtime()-start);
+            LocalReferencePhotoIndex.Match match=search.match;
             if(match==null||cancelled.getAsBoolean()||store.revision()!=revision)return null;
             try(LocalReferenceStore.SpatialSnapshot region=store.loadNear(match.center,8.0,LOCAL_SEARCH_LIMIT)){
                 if(cancelled.getAsBoolean()||store.revision()!=revision)return null;

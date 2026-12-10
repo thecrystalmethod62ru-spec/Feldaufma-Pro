@@ -1807,7 +1807,7 @@ public final class ArMeasureActivity extends Activity {
             // Throttle long or unsuccessful searches without weakening pose checks.
             boolean prolonged=now-visualSearchStarted>=60000;
             visualNextAttempt=visualLoad.nextRecoveryAttempt(now,visualNextAttempt,visualRenderFps,
-                result.elapsedMs,result.estimate!=null&&!fastMotion&&LocalReferenceStability.resultFresh(result.timestamp,frameTime),
+                result.elapsedMs,result.estimate!=null&&!result.estimate.photoAdvisory&&!fastMotion&&LocalReferenceStability.resultFresh(result.timestamp,frameTime),
                 prolonged);
             if(visualStableRevision!=result.mapRevision){
                 visualStability.reset();visualCameraGuide.reset();visualGuideUsingAnchor=false;visualStableRevision=result.mapRevision;
@@ -1860,10 +1860,11 @@ public final class ArMeasureActivity extends Activity {
             boolean photoAdvisory=e!=null&&e.photoAdvisory;
             Pose verified=null;
             if(photoAdvisory){
-                visualStability.bridgePhoto(result.timestamp,candidate,points);
+                boolean bridged=visualStability.bridgePhoto(result.timestamp,candidate,points);
+                visualPerformance.photoBridge(bridged);
                 // Advisory poses cannot drive the view, learning outcome or anchor hints.
                 candidate=null;
-                visualGuideText="Foto-Referenz erkannt – unabhängige Position prüfen";
+                visualGuideText=bridged?"Foto-Referenz erkannt – unabhängige Position prüfen":"Foto-Referenz nicht bestätigt – Position erneut prüfen";
             }else verified=visualStability.acceptRecovery(result.timestamp,candidate,e==null?0:e.inliers,e==null?0:e.matches,points,result.camera.getTranslation(),e==null?0:e.stableInliers);
             visualConfirmationDiagnostic=visualStability.diagnostic();
             visualGuideUsingAnchor=false;

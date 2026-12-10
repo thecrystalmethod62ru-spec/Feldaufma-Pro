@@ -21,4 +21,12 @@ public class LocalReferencePhotoIndexTest {
         assertNotNull(LocalReferencePhotoIndex.rank(q,Arrays.asList(entry(0,0),entry(1,2),entry(-1L,20)),()->false));
         assertNull(LocalReferencePhotoIndex.rank(q,Arrays.asList(entry(0,0)),()->true));
     }
+    @Test public void searchDiagnosticDistinguishesAmbiguityAndMissingReferences(){
+        LocalReferencePhotoIndex.Signature q=new LocalReferencePhotoIndex.Signature(0,0,100);
+        assertEquals(LocalReferencePhotoIndex.Status.NO_PHOTOS,LocalReferencePhotoIndex.rankDetailed(q,java.util.Collections.emptyList(),()->false).status);
+        assertEquals(LocalReferencePhotoIndex.Status.AMBIGUOUS,LocalReferencePhotoIndex.rankDetailed(q,Arrays.asList(entry(0,0),entry(1,20)),()->false).status);
+        assertEquals(LocalReferencePhotoIndex.Status.NO_MATCH,LocalReferencePhotoIndex.rankDetailed(q,Arrays.asList(entry(-1L,20)),()->false).status);
+        assertEquals(LocalReferencePhotoIndex.Status.MATCH,LocalReferencePhotoIndex.rankDetailed(q,Arrays.asList(entry(0,0)),()->false).status);
+        assertEquals(LocalReferencePhotoIndex.Status.CANCELLED,LocalReferencePhotoIndex.rankDetailed(q,Arrays.asList(entry(0,0)),()->true).status);
+    }
 }

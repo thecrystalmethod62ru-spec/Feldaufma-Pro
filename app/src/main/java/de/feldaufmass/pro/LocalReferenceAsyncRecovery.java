@@ -107,7 +107,7 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
             }catch(Exception e){error=e;}
             long elapsed=android.os.SystemClock.elapsedRealtime()-start;
             if(!closed&&epoch==ticket&&revision==LocalReferenceStore.currentRevision())
-                performance.record(LocalReferencePerformance.Stage.SEARCH,elapsed,estimate!=null&&error==null);
+                performance.record(LocalReferencePerformance.Stage.SEARCH,elapsed,estimate!=null&&!estimate.photoAdvisory&&error==null);
             return new Result(ticket,generation,timestamp,captured,estimate,error,elapsed,revision,
                     recovery==null?0:recovery.guideFeatures(),recovery==null?0:recovery.guideMatches(),
                     recovery!=null&&recovery.guideClustered(),recovery==null?ArLearningHistory.Method.UNKNOWN:recovery.learningMethod(),

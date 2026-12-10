@@ -1408,9 +1408,10 @@ final class LocalReferenceStore {
             return android.util.Base64.encodeToString(digest.digest(),android.util.Base64.NO_WRAP);
         }catch(java.security.NoSuchAlgorithmException e){throw new IOException(e);}
     }}
-    LocalReferencePhotoIndex.Match findPhoto(LocalReferenceFeatures.ImageData image,long expected,
+    LocalReferencePhotoIndex.Search findPhoto(LocalReferenceFeatures.ImageData image,long expected,
             java.util.function.BooleanSupplier cancelled){synchronized(IO_LOCK){
-        if(revision()!=expected||!present(file)||cancelled.getAsBoolean())return null;
+        if(cancelled.getAsBoolean())return new LocalReferencePhotoIndex.Search(LocalReferencePhotoIndex.Status.CANCELLED,null);
+        if(revision()!=expected||!present(file))return new LocalReferencePhotoIndex.Search(LocalReferencePhotoIndex.Status.MAP_CHANGED,null);
         return photoIndex.find(photoDirectory,image,expected,cancelled);
     }}
     void savePhotoIfRevision(LocalReferencePhoto photo,float[] pose,long expected) throws IOException {synchronized(IO_LOCK){
