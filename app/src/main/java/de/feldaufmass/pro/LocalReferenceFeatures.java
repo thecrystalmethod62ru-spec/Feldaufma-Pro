@@ -77,7 +77,9 @@ final class LocalReferenceFeatures implements AutoCloseable {
         ImageData image=snapshot(frame,luminance);luminance=image.pixels;
         return extract(image);
     }
-    Sample extract(ImageData image){
+    Sample extract(ImageData image){return extract(image,0);}
+    // Explicit FAST override is used only by the opt-in shadow replay test.
+    Sample extract(ImageData image,int fastOverride){
         byte[] data=image.pixels;
         Mat gray=new Mat(image.height,image.width,CvType.CV_8UC1),mask=new Mat(),descriptors=new Mat();
         MatOfKeyPoint keypoints=new MatOfKeyPoint();
@@ -91,7 +93,8 @@ final class LocalReferenceFeatures implements AutoCloseable {
             }
             int budget=featureBudget(image.width,image.height);
             if(activeFeatureBudget!=budget){orb.setMaxFeatures(budget);activeFeatureBudget=budget;}
-            orb.setFastThreshold(Math.max(8,Math.min(20,(max-min)/8)));
+            int adaptive=Math.max(8,Math.min(20,(max-min)/8));
+            orb.setFastThreshold(fastOverride>0?Math.max(4,Math.min(20,fastOverride)):adaptive);
             orb.detectAndCompute(gray,mask,keypoints,descriptors);
             k.put(0,0,(double)image.fx);k.put(1,1,(double)image.fy);
             k.put(0,2,(double)image.cx);k.put(1,2,(double)image.cy);
