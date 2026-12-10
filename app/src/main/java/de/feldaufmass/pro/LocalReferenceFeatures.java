@@ -11,6 +11,7 @@ import java.util.List;
 
 /** Experimental image features in native camera pixel coordinates. */
 final class LocalReferenceFeatures implements AutoCloseable {
+    static final int MAX_FEATURES=4500;
     private final ORB orb=ORB.create(1800);
     private int activeFeatureBudget=1800;
     // Keep the proven VGA path unchanged. More high-resolution features
@@ -18,7 +19,7 @@ final class LocalReferenceFeatures implements AutoCloseable {
     static int featureBudget(int width,int height){
         if(width<=0||height<=0)return 1800;
         long pixels=(long)width*height;
-        if(pixels>=1920L*1080)return 4500;
+        if(pixels>=1920L*1080)return MAX_FEATURES;
         if(pixels>=1280L*720)return 3000;
         return 1800;
     }
