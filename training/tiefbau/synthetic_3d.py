@@ -12,6 +12,7 @@ import struct
 import sys
 import zlib
 import bpy
+import numpy as np
 from mathutils import Vector
 
 SIZE=320
@@ -25,6 +26,92 @@ def grayscale_png(path, rows):
                      chunk(b"IDAT",zlib.compress(payload))+chunk(b"IEND",b""))
 
 WEATHER=("clear","overcast","wet","dusk")
+CAMERA_MODES=("clean","handheld","glare","wide_angle")
+
+def rgb_png(path,rgb):
+    h,w,_=rgb.shape
+    def chunk(tag,data):
+        return struct.pack(">I",len(data))+tag+data+struct.pack(">I",zlib.crc32(tag+data)&0xffffffff)
+    payload=b"".join(b"\x00"+row.tobytes() for row in rgb)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))+
+                     chunk(b"IDAT",zlib.compress(payload))+chunk(b"IEND",b""))
+
+def camera_effect(rgb,labels,mode,seed):
+    """Approximate phone capture, with shared geometric warp for RGB and labels."""
+    if mode not in CAMERA_MODES:raise ValueError("Unknown camera mode")
+    if mode=="clean":return rgb.copy(),labels.copy()
+    rng=np.random.default_rng(seed)
+    h,w=labels.shape
+    yy,xx=np.indices((h,w),dtype=np.float32)
+    image=rgb.astype(np.float32)/255
+    mask=labels.copy()
+    if mode=="wide_angle":
+        # Inverse radial distortion. Bilinear RGB, nearest-neighbor class IDs.
+        nx=(xx-(w-1)/2)/(w/2);ny=(yy-(h-1)/2)/(h/2)
+        scale=1+rng.uniform(-.10,.10)*(nx*nx+ny*ny)
+        sx=(w-1)/2+nx*scale*w/2;sy=(h-1)/2+ny*scale*h/2
+        valid=(sx>=0)&(sx<=w-1)&(sy>=0)&(sy<=h-1)
+        sx=np.clip(sx,0,w-1);sy=np.clip(sy,0,h-1)
+        x0=np.floor(sx).astype(int);y0=np.floor(sy).astype(int)
+        x1=np.minimum(x0+1,w-1);y1=np.minimum(y0+1,h-1)
+        dx=(sx-x0)[...,None];dy=(sy-y0)[...,None]
+        image=(1-dy)*((1-dx)*image[y0,x0]+dx*image[y0,x1])+dy*((1-dx)*image[y1,x0]+dx*image[y1,x1])
+        mask=labels[np.rint(sy).astype(int),np.rint(sx).astype(int)].copy()
+        # Ignore mixed-class interpolation at edges, and areas outside source.
+        ambiguous=(labels[y0,x0]!=labels[y0,x1])|(labels[y0,x0]!=labels[y1,x0])|(labels[y0,x0]!=labels[y1,x1])
+        mask[~valid|ambiguous]=255;image[~valid]=0
+        vignette=np.clip(1-.12*(nx*nx+ny*ny),.7,1)
+        image*=vignette[...,None]
+    elif mode=="handheld":
+        # Motion smear across adjacent samples; don't teach mixed labels.
+        axis=int(rng.integers(0,2));radius=int(rng.integers(1,4))
+        coord=np.arange(h if axis==0 else w)
+        frames=[];consistent=np.ones((h,w),dtype=bool)
+        for offset in range(-radius,radius+1):
+            idx=np.clip(coord+offset,0,len(coord)-1)
+            frames.append(np.take(image,idx,axis=axis))
+            consistent &= np.take(labels,idx,axis=axis)==labels
+        image=np.mean(frames,axis=0);mask[~consistent]=255
+    elif mode=="glare":
+        gx=rng.uniform(0,w);gy=rng.uniform(0,h*.5)
+        glow=np.exp(-((xx-gx)**2+(yy-gy)**2)/(2*(w*.16)**2))
+        strength=rng.uniform(.25,.60)*glow
+        image=image*(1-strength[...,None])+strength[...,None]
+    # Exposure, sensor noise and modest color balance variation.
+    image*=rng.uniform(.78,1.22)*rng.uniform(.94,1.06,size=(1,1,3))
+    image+=rng.normal(0,.009 if mode!="handheld" else .019,size=image.shape)
+    image=np.clip(np.rint(image*255),0,255).astype(np.uint8)
+    return image,mask
+
+def apply_camera(path,rows,mode,seed):
+    if mode=="clean":return rows
+    im=bpy.data.images.load(str(path.resolve()),check_existing=False)
+    try:
+        # Keep display-encoded RGB values for the approximate camera simulation.
+        im.colorspace_settings.name="Non-Color"
+        w,h=im.size
+        if (w,h)!=(SIZE,SIZE):raise RuntimeError("Unexpected RGB dimensions")
+        flat=np.empty(w*h*4,dtype=np.float32);im.pixels.foreach_get(flat)
+        rgb=np.clip(np.rint(flat.reshape(h,w,4)[::-1,:,:3]*255),0,255).astype(np.uint8)
+    finally:
+        bpy.data.images.remove(im)
+    rgb,mask=camera_effect(rgb,np.asarray(rows,dtype=np.uint8),mode,seed)
+    rgb_png(path,rgb)
+    return mask.tolist()
+
+def camera_self_test():
+    labels=np.zeros((32,32),dtype=np.uint8);labels[:,16:]=18
+    rgb=np.repeat((labels*10)[...,None],3,axis=-1)
+    for mode in CAMERA_MODES:
+        a,b=camera_effect(rgb,labels,mode,123)
+        c,d=camera_effect(rgb,labels,mode,123)
+        assert np.array_equal(a,c) and np.array_equal(b,d)
+        assert a.shape==(32,32,3) and b.shape==(32,32)
+        assert set(np.unique(b))<={0,18,255}
+        if mode=="clean":assert np.array_equal(a,rgb) and np.array_equal(b,labels)
+        elif mode=="handheld":assert 255 in b or np.array_equal(b,labels)
+        elif mode=="glare":assert np.array_equal(b,labels)
+    print("CAMERA_EFFECTS_SELF_TEST_OK",flush=True)
 
 def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=False):
     if weather not in WEATHER:raise ValueError("Unknown weather")
@@ -504,6 +591,7 @@ def mask_rows(scene):
     return rows
 
 def generate(root,counts):
+    camera_self_test()
     root=Path(root);root.mkdir(parents=True,exist_ok=False)
     (root/"images").mkdir();(root/"masks").mkdir()
     samples=[]
@@ -523,11 +611,13 @@ def generate(root,counts):
             scene.render.filepath=str((root/img).resolve())
             bpy.ops.render.render(write_still=True)
             rows=mask_rows(scene)
+            mode=CAMERA_MODES[i%len(CAMERA_MODES)]
+            rows=apply_camera(root/img,rows,mode,seed+visit*100043)
             grayscale_png(root/mask,rows)
-            classes=sorted({v for row in rows for v in row})
+            classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v9","street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v10","camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
