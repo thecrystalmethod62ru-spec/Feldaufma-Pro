@@ -2399,9 +2399,25 @@ public final class ArMeasureActivity extends Activity {
                 if(!active||isFinishing()||draftBlocked||generation!=registrationGeneration)return;
                 EditText input=new EditText(this);
                 input.setSingleLine(true);input.setHint("z. B. 160 mm / нет, 160 мм");
+                android.widget.LinearLayout commandView=new android.widget.LinearLayout(this);
+                commandView.setOrientation(android.widget.LinearLayout.VERTICAL);
+                commandView.addView(input);
+                for(String language:new String[]{"de-DE","ru-RU"}){
+                    android.widget.Button speech=new android.widget.Button(this);
+                    speech.setText("ru-RU".equals(language)?"Русский · Spracheingabe":"Deutsch · Spracheingabe");
+                    speech.setOnClickListener(v->{
+                        if(!active||generation!=registrationGeneration)return;
+                        input.requestFocus();
+                        input.setImeHintLocales(new android.os.LocaleList(java.util.Locale.forLanguageTag(language)));
+                        android.view.inputmethod.InputMethodManager keyboard=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+                        if(keyboard!=null)keyboard.showSoftInput(input,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                        Toast.makeText(this,"Mikrofon der Tastatur verwenden, Text prüfen und bestätigen.",Toast.LENGTH_LONG).show();
+                    });
+                    commandView.addView(speech);
+                }
                 android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("AI · "+selected.name)
                     .setMessage("Außendurchmesser korrigieren. Material, Medium, SDR und gemessene Punkte bleiben unverändert. Nur AR-Entwurf; bereits verknüpfte Leitungen separat bearbeiten.")
-                    .setView(input).setNegativeButton("Abbrechen",null).setPositiveButton("Prüfen",null).create();
+                    .setView(commandView).setNegativeButton("Abbrechen",null).setPositiveButton("Prüfen",null).create();
                 dialog.show();dialog.getButton(-1).setOnClickListener(v->{
                     int mm=ArAiDiameterCommand.millimetres(input.getText().toString());
                     PipeCatalog.Entry replacement=ArAiDiameterCommand.replacement(selected.catalogKey,mm);
