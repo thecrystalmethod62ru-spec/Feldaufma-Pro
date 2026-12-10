@@ -35,6 +35,81 @@ final class LocalReferenceExperiment {
         }
     }
 
+    // Shadow check: fit two disjoint spatial groups without using the
+    // production pose as an initial guess. Shared map bias remains possible.
+    private static double coordinate(Point3 p,int axis){return axis==0?p.x:axis==1?p.y:p.z;}
+    private static double[] groupCamera(List<Point3> xyz,List<Point> uv,Mat intrinsics,
+                                       MatOfDouble distortion,double fx,double fy,double pixelScale){
+        double minX=Double.POSITIVE_INFINITY,minY=minX,maxX=Double.NEGATIVE_INFINITY,maxY=maxX;
+        for(Point p:uv){minX=Math.min(minX,p.x);minY=Math.min(minY,p.y);
+            maxX=Math.max(maxX,p.x);maxY=Math.max(maxY,p.y);}
+        if(xyz.size()<12||maxX-minX<.12*fx||maxY-minY<.12*fy)return null;
+        MatOfPoint3f world=new MatOfPoint3f();
+        MatOfPoint2f image=new MatOfPoint2f(),projected=new MatOfPoint2f();
+        Mat r=new Mat(),t=new Mat(),rotation=new Mat();
+        try{
+            world.fromList(xyz);image.fromList(uv);
+            if(!Calib3d.solvePnP(world,image,intrinsics,distortion,r,t,false,Calib3d.SOLVEPNP_EPNP)
+                ||!Calib3d.solvePnP(world,image,intrinsics,distortion,r,t,true,Calib3d.SOLVEPNP_ITERATIVE))return null;
+            Calib3d.Rodrigues(r,rotation);
+            double[] matrix=new double[9],translation=new double[3],camera=new double[3];
+            rotation.get(0,0,matrix);t.get(0,0,translation);
+            for(Point3 p:xyz){
+                double depth=matrix[6]*p.x+matrix[7]*p.y+matrix[8]*p.z+translation[2];
+                if(!Double.isFinite(depth)||depth<=.05)return null;
+            }
+            Calib3d.projectPoints(world,r,t,intrinsics,distortion,projected);
+            Point[] pixels=projected.toArray();double sum=0;
+            for(int i=0;i<uv.size();i++){
+                double dx=pixels[i].x-uv.get(i).x,dy=pixels[i].y-uv.get(i).y;
+                sum+=dx*dx+dy*dy;
+            }
+            if(!Double.isFinite(sum)||Math.sqrt(sum/uv.size())>2.5*pixelScale)return null;
+            for(int i=0;i<3;i++){
+                for(int j=0;j<3;j++)camera[i]-=matrix[3*j+i]*translation[j];
+                if(!Double.isFinite(camera[i]))return null;
+            }
+            return camera;
+        }finally{world.release();image.release();projected.release();r.release();t.release();rotation.release();}
+    }
+    private static String spatialShadow(List<Point3> xyz,List<Point> uv,Mat inliers,Mat intrinsics,
+                                        MatOfDouble distortion,double fx,double fy,double pixelScale){
+        if(inliers.rows()<24)return "Raumgruppen: zu wenige Inlier";
+        try{
+            List<Integer> indices=new ArrayList<>();
+            double[] lo={Double.POSITIVE_INFINITY,Double.POSITIVE_INFINITY,Double.POSITIVE_INFINITY};
+            double[] hi={Double.NEGATIVE_INFINITY,Double.NEGATIVE_INFINITY,Double.NEGATIVE_INFINITY};
+            for(int i=0;i<inliers.rows();i++){
+                int k=(int)inliers.get(i,0)[0];indices.add(k);
+                for(int a=0;a<3;a++){double v=coordinate(xyz.get(k),a);lo[a]=Math.min(lo[a],v);hi[a]=Math.max(hi[a],v);}
+            }
+            int axis=0;for(int a=1;a<3;a++)if(hi[a]-lo[a]>hi[axis]-lo[axis])axis=a;
+            if(hi[axis]-lo[axis]<.50)return "Raumgruppen: zu geringe Ausdehnung";
+            final int splitAxis=axis;
+            indices.sort(java.util.Comparator.comparingDouble(k->coordinate(xyz.get(k),splitAxis)));
+            int split=-1,balance=Integer.MAX_VALUE;
+            for(int i=12;i<=indices.size()-12;i++){
+                double a=coordinate(xyz.get(indices.get(i-1)),axis),b=coordinate(xyz.get(indices.get(i)),axis);
+                if(b-a<.025)continue;
+                int score=Math.abs(indices.size()-2*i);
+                if(score<balance){balance=score;split=i;}
+            }
+            if(split<0)return "Raumgruppen: keine getrennten Gruppen";
+            List<Point3> a=new ArrayList<>(),b=new ArrayList<>();
+            List<Point> pa=new ArrayList<>(),pb=new ArrayList<>();
+            for(int i=0;i<indices.size();i++){
+                int k=indices.get(i);
+                (i<split?a:b).add(xyz.get(k));(i<split?pa:pb).add(uv.get(k));
+            }
+            double[] ca=groupCamera(a,pa,intrinsics,distortion,fx,fy,pixelScale);
+            double[] cb=groupCamera(b,pb,intrinsics,distortion,fx,fy,pixelScale);
+            if(ca==null||cb==null)return "Raumgruppen: keine belastbare Doppelpose";
+            double d=0;for(int i=0;i<3;i++){double v=ca[i]-cb[i];d+=v*v;}
+            return String.format(java.util.Locale.GERMANY,"Raumgruppen: %d/%d Inlier · Kameradifferenz %.2f cm · %s",
+                a.size(),b.size(),100*Math.sqrt(d),d<=.0025?"innerhalb 5 cm":"über 5 cm");
+        }catch(RuntimeException e){return "Raumgruppen: Prüfung nicht verfügbar";}
+    }
+
     /** Each reference descriptor row must correspond to one measured 3D landmark.
      * Intrinsics must correspond to the current camera image, not the reference camera. */
     static Result solve(Mat referenceDescriptors, List<Point3> landmarks,
@@ -145,6 +220,7 @@ final class LocalReferenceExperiment {
             for(int i=0;i<reference.length;i++){
                 int k=(int)inliers.get(i,0)[0];reference[i]=referenceRows.get(k);image[i]=imageRows.get(k);
             }
+            diagnostic.set(spatialShadow(xyz,uv,inliers,intrinsics,distortion,fx,fy,pixelScale));
             return new Result(rv,tv,inliers.rows(),xyz.size(),rms,reference,image);
         } finally {
             for(MatOfDMatch pair:pairs) pair.release();
