@@ -553,17 +553,22 @@ final class ArMeasure {
             try{parsed.constructionState.set(row.getDouble("from"),row.getDouble("to"),ArConstructionState.State.valueOf(row.getString("state")),row.getDouble("fillHeight"),row.getDouble("to"));}
             catch(IllegalArgumentException ex){throw new org.json.JSONException("Ungültiger Bauzustand");}
         }
+        parsed.nextRouteDepth=in.optDouble("nextRouteDepth",0);if(!Double.isFinite(parsed.nextRouteDepth)||parsed.nextRouteDepth<0||parsed.nextRouteDepth>100)parsed.nextRouteDepth=0;
+        parsed.routeDepths.clear();org.json.JSONArray depths=in.optJSONArray("routeDepths");if(depths!=null)for(int j=0;j<depths.length();j++){double d=depths.optDouble(j,0);parsed.routeDepths.add(Double.isFinite(d)&&d>=0&&d<=100?d:0);}
+        parsed.nextRouteWidth=in.optDouble("nextRouteWidth",Double.NaN);
+        if(!Double.isFinite(parsed.nextRouteWidth)||parsed.nextRouteWidth<=0||parsed.nextRouteWidth>100)parsed.nextRouteWidth=Double.NaN;
+        parsed.routeWidths.clear();org.json.JSONArray widths=in.optJSONArray("routeWidths");
+        if(widths!=null)for(int j=0;j<widths.length();j++){double w=widths.optDouble(j,Double.NaN);if(!Double.isFinite(w)||w<=0||w>100)break;parsed.routeWidths.add(w);}
+        org.json.JSONObject profiles=in.optJSONObject("segmentProfiles");if(profiles!=null){java.util.Iterator<String> keys=profiles.keys();while(keys.hasNext()){String key=keys.next();String raw=profiles.getString(key);org.json.JSONObject p=new org.json.JSONObject(raw);double w=p.getDouble("width"),h=p.getDouble("depth");if(Double.isFinite(w)&&Double.isFinite(h)&&w>0&&h>0&&w<=100&&h<=100)parsed.segmentProfiles.put(key,raw);}}
+        org.json.JSONObject surfaces=in.optJSONObject("segmentSurfaces");if(surfaces!=null){java.util.Iterator<String> keys=surfaces.keys();while(keys.hasNext()){String key=keys.next(),value=surfaces.optString(key);if(java.util.Arrays.asList("Asphalt","Pflaster","Rasen","Unbekannt").contains(value))parsed.segmentSurfaces.put(key,value);}}
+        org.json.JSONObject cuts=in.optJSONObject("segmentCuts");if(cuts!=null){java.util.Iterator<String> keys=cuts.keys();while(keys.hasNext()){String key=keys.next();org.json.JSONArray values=cuts.getJSONArray(key);double l=values.getDouble(0),r=values.getDouble(1);if(Double.isFinite(l)&&Double.isFinite(r)&&l>=0&&r>=0&&l<=100&&r<=100)parsed.segmentCuts.put(key,new double[]{l,r});}}
+        parsed.scale=savedScale;parsed.controlMeasured=measured;parsed.controlReference=reference;
+        // Parse all potentially malformed metadata before mutating this measurement.
         reset();areaCorners.addAll(parsed.areaCorners);areaClosed=parsed.areaClosed;for(ArConstructionState.Range range:parsed.constructionState.snapshot())constructionState.set(range.from,range.to,range.state,range.fillHeight,range.to);fittings.addAll(parsed.fittings);utilities.addAll(parsed.utilities);points.addAll(parsed.points);helpers.addAll(parsed.helpers);objects.addAll(parsed.objects);references.addAll(parsed.references);referenceMarkers.putAll(parsed.referenceMarkers);names.putAll(parsed.names);objectDimensions.putAll(parsed.objectDimensions);
-        nextRouteDepth=in.optDouble("nextRouteDepth",0);if(!Double.isFinite(nextRouteDepth)||nextRouteDepth<0||nextRouteDepth>100)nextRouteDepth=0;
-        routeDepths.clear();org.json.JSONArray depths=in.optJSONArray("routeDepths");if(depths!=null)for(int j=0;j<depths.length();j++){double d=depths.optDouble(j,0);routeDepths.add(Double.isFinite(d)&&d>=0&&d<=100?d:0);}
-        nextRouteWidth=in.optDouble("nextRouteWidth",Double.NaN);
-        if(!Double.isFinite(nextRouteWidth)||nextRouteWidth<=0||nextRouteWidth>100)nextRouteWidth=Double.NaN;
-        routeWidths.clear();org.json.JSONArray widths=in.optJSONArray("routeWidths");
-        if(widths!=null)for(int j=0;j<widths.length();j++){double w=widths.optDouble(j,Double.NaN);if(!Double.isFinite(w)||w<=0||w>100)break;routeWidths.add(w);}
-        org.json.JSONObject profiles=in.optJSONObject("segmentProfiles");if(profiles!=null){java.util.Iterator<String> keys=profiles.keys();while(keys.hasNext()){String key=keys.next();String raw=profiles.getString(key);org.json.JSONObject p=new org.json.JSONObject(raw);double w=p.getDouble("width"),h=p.getDouble("depth");if(Double.isFinite(w)&&Double.isFinite(h)&&w>0&&h>0&&w<=100&&h<=100)segmentProfiles.put(key,raw);}}
-        org.json.JSONObject surfaces=in.optJSONObject("segmentSurfaces");if(surfaces!=null){java.util.Iterator<String> keys=surfaces.keys();while(keys.hasNext()){String key=keys.next(),value=surfaces.optString(key);if(java.util.Arrays.asList("Asphalt","Pflaster","Rasen","Unbekannt").contains(value))segmentSurfaces.put(key,value);}}
-        org.json.JSONObject cuts=in.optJSONObject("segmentCuts");if(cuts!=null){java.util.Iterator<String> keys=cuts.keys();while(keys.hasNext()){String key=keys.next();org.json.JSONArray values=cuts.getJSONArray(key);double l=values.getDouble(0),r=values.getDouble(1);if(Double.isFinite(l)&&Double.isFinite(r)&&l>=0&&r>=0&&l<=100&&r<=100)segmentCuts.put(key,new double[]{l,r});}}
-        scale=savedScale;controlMeasured=measured;controlReference=reference;
+        nextRouteDepth=parsed.nextRouteDepth;routeDepths.addAll(parsed.routeDepths);
+        nextRouteWidth=parsed.nextRouteWidth;routeWidths.addAll(parsed.routeWidths);
+        segmentProfiles.putAll(parsed.segmentProfiles);segmentSurfaces.putAll(parsed.segmentSurfaces);segmentCuts.putAll(parsed.segmentCuts);
+        scale=parsed.scale;controlMeasured=parsed.controlMeasured;controlReference=parsed.controlReference;
         interrupted=hasSpatialObservations();
     }
     /** Horizontal scale only; never silently correct elevation or raw observations. */
