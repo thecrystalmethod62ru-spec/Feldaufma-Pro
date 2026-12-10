@@ -1,0 +1,55 @@
+name: Spatial AI temporal restoration smoke
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'training/tiefbau/temporal_3d.py'
+      - '.github/workflows/tiefbau-temporal-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-temporal-smoke
+  cancel-in-progress: true
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install original scene renderer
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends blender python3-numpy
+      - name: Render paired site transitions
+        run: blender -b --factory-startup -t 2 --python-exit-code 1 --python training/tiefbau/temporal_3d.py -- "$RUNNER_TEMP/temporal" --train-sites 2 --val-sites 1 --test-sites 1
+      - name: Verify temporal invariants and split isolation
+        run: |
+          python3 training/tiefbau/dataset.py "$RUNNER_TEMP/temporal/manifest.json"
+          python3 - "$RUNNER_TEMP/temporal/manifest.json" <<'PY'
+          import json,sys
+          rows=json.load(open(sys.argv[1]))["samples"]
+          assert len(rows)==12
+          sites={}
+          for r in rows:sites.setdefault(r["site_group"],[]).append(r)
+          assert len(sites)==4
+          for site,visits in sites.items():
+              assert [r["trench_stage"] for r in visits]==["open","partial","closed"]
+              assert len({r["split"] for r in visits})==1
+              assert len({r["stable_geometry_sha256"] for r in visits})==1
+              assert len({r["installed_utility_geometry_sha256"] for r in visits})==1
+              assert len({r["movable_geometry_sha256"] for r in visits})==3
+              assert all(r["trench_metadata"]==visits[0]["trench_metadata"] for r in visits)
+              assert not visits[0]["restoration_volumes"]
+              assert visits[1]["restoration_volumes"][0]["y0_m"]==0
+              assert visits[2]["restoration_volumes"][0]["y0_m"]==-12
+              assert not set(visits[2]["visible_classes"])&set(range(9,18))
+          assert any(set(r["visible_classes"])&set(range(12,18)) for r in rows if r["trench_stage"]=="open")
+          print("TEMPORAL_RESTORATION_INVARIANTS_OK")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-temporal-restoration-scenes
+          path: ${{ runner.temp }}/temporal/
+          retention-days: 7
+          if-no-files-found: error
