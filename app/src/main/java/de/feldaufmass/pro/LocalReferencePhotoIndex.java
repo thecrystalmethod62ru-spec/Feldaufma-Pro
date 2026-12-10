@@ -1,0 +1,100 @@
+package de.feldaufmass.pro;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+
+/** Coarse appearance retrieval only. A matching image is not a metric pose. */
+final class LocalReferencePhotoIndex {
+    static final class Signature {
+        final long horizontal,vertical;
+        final int contrast;
+        Signature(long horizontal,long vertical,int contrast){
+            this.horizontal=horizontal;this.vertical=vertical;this.contrast=contrast;
+        }
+        boolean usable(){return contrast>=24&&contrast<=255;}
+        int distance(Signature other){
+            return Long.bitCount(horizontal^other.horizontal)+Long.bitCount(vertical^other.vertical);
+        }
+    }
+    static Signature signature(byte[] pixels,int w,int h){
+        if(pixels==null||w<9||h<9||(long)w*h!=pixels.length)return new Signature(0,0,0);
+        int[] values=new int[81];int min=255,max=0;
+        // Fixed-size stratified samples; work does not grow with camera resolution.
+        for(int y=0;y<9;y++)for(int x=0;x<9;x++){
+            int sum=0;
+            for(int dy=0;dy<4;dy++)for(int dx=0;dx<4;dx++){
+                int sx=(int)((long)(8*x+2*dx+1)*w/72);
+                int sy=(int)((long)(8*y+2*dy+1)*h/72);
+                sum+=pixels[sy*w+sx]&255;
+            }
+            int v=sum/16;values[y*9+x]=v;min=Math.min(min,v);max=Math.max(max,v);
+        }
+        long horizontal=0,vertical=0;
+        for(int y=0;y<8;y++)for(int x=0;x<8;x++){
+            int i=y*9+x;long bit=1L<<(y*8+x);
+            if(values[i+1]>values[i])horizontal|=bit;
+            if(values[i+9]>values[i])vertical|=bit;
+        }
+        return new Signature(horizontal,vertical,max-min);
+    }
+    static final class Entry {
+        final Signature signature;
+        final double[] center;
+        Entry(Signature signature,float[] pose){
+            this.signature=signature;center=new double[]{pose[0],pose[1],pose[2]};
+        }
+    }
+    static final class Match {
+        final double[] center;
+        final int distance;
+        Match(Entry entry,int distance){center=entry.center.clone();this.distance=distance;}
+    }
+    static Match rank(Signature query,List<Entry> entries,BooleanSupplier cancelled){
+        if(!query.usable())return null;
+        Entry best=null;int score=129;
+        for(int i=0;i<entries.size();i++){
+            if((i&127)==0&&cancelled.getAsBoolean())return null;
+            Entry e=entries.get(i);if(!e.signature.usable())continue;
+            int d=query.distance(e.signature);
+            if(d<score){score=d;best=e;}
+        }
+        if(best==null||score>20)return null;
+        // Repeated or similar distant scenes are ambiguous even when one wins.
+        for(int i=0;i<entries.size();i++){
+            if((i&127)==0&&cancelled.getAsBoolean())return null;
+            Entry e=entries.get(i);if(!e.signature.usable())continue;
+            double dx=e.center[0]-best.center[0],dy=e.center[1]-best.center[1],dz=e.center[2]-best.center[2];
+            if(dx*dx+dy*dy+dz*dz>16&&query.distance(e.signature)<score+8)return null;
+        }
+        return cancelled.getAsBoolean()?null:new Match(best,score);
+    }
+    private long revision=-1, listedAt=-1;
+    private File[] files;
+    private int cursor;
+    private final List<Entry> entries=new ArrayList<>();
+    Match find(File directory,LocalReferenceFeatures.ImageData image,long current,BooleanSupplier cancelled){
+        Signature query=signature(image.pixels,image.width,image.height);
+        if(!query.usable()||cancelled.getAsBoolean())return null;
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(revision!=current||files==null||(cursor==files.length&&now-listedAt>15000)){
+            File[] next=directory.listFiles((dir,name)->name.endsWith(".ref"));
+            if(next==null)next=new File[0];
+            // Rebuild occasionally even at the same map revision: photos are
+            // published just after their map checkpoint.
+            files=next;cursor=0;entries.clear();revision=current;listedAt=now;
+        }
+        long until=System.nanoTime()+12_000_000L;
+        int budget=24;
+        while(cursor<files.length&&budget-->0&&!cancelled.getAsBoolean()&&System.nanoTime()<until){
+            File file=files[cursor++];
+            try{Entry entry=LocalReferencePhoto.readSignature(file);if(entry!=null)entries.add(entry);}
+            catch(IOException|RuntimeException ignored){/* one damaged photo cannot block map recovery */}
+        }
+        // No winner while unseen distant images could still invalidate it.
+        if(cursor<files.length||cancelled.getAsBoolean())return null;
+        return rank(query,entries,cancelled);
+    }
+}

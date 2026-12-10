@@ -10,6 +10,7 @@ final class LocalReferenceStore {
     private final AtomicFile file, previous, indexFile;
     private final LocalReferenceChunks chunks;
     private final File photoDirectory;
+    private final LocalReferencePhotoIndex photoIndex=new LocalReferencePhotoIndex();
     private SpatialIndex spatialIndex;
     // Shared across store instances, including the project deletion path.
     private static final Object IO_LOCK=new Object();
@@ -1406,6 +1407,11 @@ final class LocalReferenceStore {
             }
             return android.util.Base64.encodeToString(digest.digest(),android.util.Base64.NO_WRAP);
         }catch(java.security.NoSuchAlgorithmException e){throw new IOException(e);}
+    }}
+    LocalReferencePhotoIndex.Match findPhoto(LocalReferenceFeatures.ImageData image,long expected,
+            java.util.function.BooleanSupplier cancelled){synchronized(IO_LOCK){
+        if(revision()!=expected||!present(file)||cancelled.getAsBoolean())return null;
+        return photoIndex.find(photoDirectory,image,expected,cancelled);
     }}
     void savePhotoIfRevision(LocalReferencePhoto photo,float[] pose,long expected) throws IOException {synchronized(IO_LOCK){
         if(revision()!=expected||!present(file))return;

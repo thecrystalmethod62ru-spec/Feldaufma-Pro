@@ -33,6 +33,12 @@ final class LocalReferencePerformance {
     private boolean saver;
     private final java.util.ArrayDeque<String> searchComparisons=new java.util.ArrayDeque<>();
     private long searchComparisonCount;
+    private long photoCandidates,photoGeometricMatches;
+    private String lastPhotoShadow="";
+    synchronized void photoShadow(int distance,int inliers,int stable,long ms){
+        photoCandidates++;if(inliers>0)photoGeometricMatches++;
+        lastPhotoShadow="Bilddistanz "+distance+"/128 · Inlier "+inliers+" · stabil "+stable+" · "+ms+" ms";
+    }
     private final java.util.LinkedHashMap<String,Long> searchFailures=new java.util.LinkedHashMap<>();
     private String lastSearchFailure="";
     synchronized void searchFailure(String reason,int features,int matches){
@@ -96,6 +102,9 @@ final class LocalReferencePerformance {
         s.append("\n\nOpenCV · A/B-Suche (identisches Kamerabild, Direkt nur Vergleich, keine Positionsänderung):");
         if(searchComparisons.isEmpty())s.append(" –");
         else for(String comparison:searchComparisons)s.append("\n").append(comparison);
+        s.append("\n\nFoto-Referenz · Schattenprüfung (keine Positionsänderung): ")
+                .append(photoCandidates).append(" Kandidaten · ").append(photoGeometricMatches).append(" geometrische Treffer");
+        if(!lastPhotoShadow.isEmpty())s.append("\nLetzter Befund: ").append(lastPhotoShadow);
         s.append("\n\nReferenz-Checkpoint · Details (letzte bis zu 24):");
         if(checkpointDetails.isEmpty())s.append(" –");
         else{

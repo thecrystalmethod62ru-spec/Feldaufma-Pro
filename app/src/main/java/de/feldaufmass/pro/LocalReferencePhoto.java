@@ -8,12 +8,14 @@ import java.io.*;
 final class LocalReferencePhoto {
     static final int MAX_SIDE=320, MAX_BYTES=96*1024;
     private static final long FREE_RESERVE=128L*1024*1024;
-    private static final int MAGIC=0x4C504831;
+    private static final int MAGIC=0x4C504831, MAGIC_SIGNATURE=0x4C504832;
+    final LocalReferencePhotoIndex.Signature signature;
     final byte[] jpeg;
     final int width,height;
     final float fx,fy,cx,cy;
     final long timestamp;
-    private LocalReferencePhoto(byte[] jpeg,int width,int height,float fx,float fy,float cx,float cy,long timestamp){
+    private LocalReferencePhoto(byte[] jpeg,int width,int height,float fx,float fy,float cx,float cy,long timestamp,LocalReferencePhotoIndex.Signature signature){
+        this.signature=signature;
         this.jpeg=jpeg;this.width=width;this.height=height;this.fx=fx;this.fy=fy;this.cx=cx;this.cy=cy;this.timestamp=timestamp;
     }
     static LocalReferencePhoto capture(LocalReferenceFeatures.ImageData image){
@@ -31,7 +33,7 @@ final class LocalReferencePhoto {
             ByteArrayOutputStream out=new ByteArrayOutputStream();
             if(!bitmap.compress(Bitmap.CompressFormat.JPEG,72,out)||out.size()==0||out.size()>MAX_BYTES)return null;
             float sx=w/(float)image.width,sy=h/(float)image.height;
-            return new LocalReferencePhoto(out.toByteArray(),w,h,image.fx*sx,image.fy*sy,image.cx*sx,image.cy*sy,image.timestamp);
+            return new LocalReferencePhoto(out.toByteArray(),w,h,image.fx*sx,image.fy*sy,image.cx*sx,image.cy*sy,image.timestamp,LocalReferencePhotoIndex.signature(image.pixels,image.width,image.height));
         }finally{bitmap.recycle();}
     }
     // A bounded 8 azimuth x 3 elevation slots per four-metre spatial cell.
@@ -56,13 +58,47 @@ final class LocalReferencePhoto {
         FileOutputStream stream=target.startWrite();
         try{
             DataOutputStream out=new DataOutputStream(stream);
-            out.writeInt(MAGIC);out.writeInt(width);out.writeInt(height);
+            out.writeInt(MAGIC_SIGNATURE);out.writeInt(width);out.writeInt(height);
             out.writeFloat(fx);out.writeFloat(fy);out.writeFloat(cx);out.writeFloat(cy);
             out.writeLong(timestamp);
             for(float v:pose)out.writeFloat(v);
+            out.writeLong(signature.horizontal);out.writeLong(signature.vertical);out.writeInt(signature.contrast);
             out.writeInt(jpeg.length);out.write(jpeg);out.flush();
             target.finishWrite(stream);
         }catch(IOException|RuntimeException e){target.failWrite(stream);throw e;}
+    }
+    // Legacy images are decoded once during bounded index construction; new files
+    // expose their signature in the header without reading or decoding the JPEG.
+    static LocalReferencePhotoIndex.Entry readSignature(File file) throws IOException {
+        try(DataInputStream in=new DataInputStream(new BufferedInputStream(new AtomicFile(file).openRead()))){
+            int magic=in.readInt(),w=in.readInt(),h=in.readInt();
+            if((magic!=MAGIC&&magic!=MAGIC_SIGNATURE)||w<1||h<1||w>MAX_SIDE||h>MAX_SIDE)return null;
+            for(int i=0;i<4;i++)if(!Float.isFinite(in.readFloat()))return null;
+            in.readLong();
+            float[] pose=new float[7];for(int i=0;i<7;i++)pose[i]=in.readFloat();
+            if(!file.getName().equals(slot(pose)))return null;
+            LocalReferencePhotoIndex.Signature sig;
+            if(magic==MAGIC_SIGNATURE){
+                sig=new LocalReferencePhotoIndex.Signature(in.readLong(),in.readLong(),in.readInt());
+                int bytes=in.readInt();if(bytes<=0||bytes>MAX_BYTES||file.length()!=88L+bytes)return null;
+            }else{
+                int bytes=in.readInt();if(bytes<=0||bytes>MAX_BYTES)return null;
+                byte[] jpeg=new byte[bytes];in.readFully(jpeg);if(in.read()!=-1)return null;
+                android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();
+                options.inJustDecodeBounds=true;
+                android.graphics.BitmapFactory.decodeByteArray(jpeg,0,bytes,options);
+                if(options.outWidth!=w||options.outHeight!=h)return null;
+                options.inJustDecodeBounds=false;
+                Bitmap bitmap=android.graphics.BitmapFactory.decodeByteArray(jpeg,0,bytes,options);
+                if(bitmap==null)return null;
+                try{
+                    int[] pixels=new int[w*h];bitmap.getPixels(pixels,0,w,0,0,w,h);
+                    byte[] gray=new byte[pixels.length];for(int i=0;i<gray.length;i++)gray[i]=(byte)(pixels[i]&255);
+                    sig=LocalReferencePhotoIndex.signature(gray,w,h);
+                }finally{bitmap.recycle();}
+            }
+            return sig.usable()?new LocalReferencePhotoIndex.Entry(sig,pose):null;
+        }
     }
     static void clear(File directory){
         File[] entries=directory.listFiles();

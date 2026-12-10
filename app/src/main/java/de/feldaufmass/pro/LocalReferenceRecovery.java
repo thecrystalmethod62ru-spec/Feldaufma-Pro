@@ -13,6 +13,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private final LocalReferenceTrace trace;
     private LocalReferencePerformance comparisonPerformance;
     private int comparisonBudget=4, failedComparisonBudget=2;
+    private long lastPhotoShadowMs=-10000;
     void enableSearchComparison(LocalReferencePerformance performance){comparisonPerformance=performance;}
     LocalReferenceTrace trace(){return trace;}
     LocalReferenceRecovery(Context context) {this(context,null);}
@@ -698,7 +699,10 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     compareDetectorShadow(image,camera,candidates.total,revision,cancelled);
                 }
             }
-            if(cancelled.getAsBoolean()||pose==null){clearNearbyRecoveryMap();return null;}
+            if(cancelled.getAsBoolean()||pose==null){
+                if(global&&!cancelled.getAsBoolean())comparePhotoShadow(image,sample,revision,cancelled);
+                clearNearbyRecoveryMap();return null;
+            }
             Mat rv=new Mat(3,1,CvType.CV_64F), rotation=new Mat();
             try {
                 rv.put(0,0,pose.rotationVector);
@@ -732,6 +736,26 @@ final class LocalReferenceRecovery implements AutoCloseable {
             }finally{rv.release();rotation.release();}
         }
     }
+    // Photo similarity selects a possible map region only. Never publish this
+    // shadow pose or narrow the production search on appearance alone.
+    private void comparePhotoShadow(LocalReferenceFeatures.ImageData image,LocalReferenceFeatures.Sample sample,
+            long revision,java.util.function.BooleanSupplier cancelled){
+        long start=android.os.SystemClock.elapsedRealtime();
+        if(start-lastPhotoShadowMs<1000||store.revision()!=revision||sample.descriptors.rows()<12)return;
+        lastPhotoShadowMs=start;
+        try{
+            LocalReferencePhotoIndex.Match match=store.findPhoto(image,revision,cancelled);
+            if(match==null||cancelled.getAsBoolean()||store.revision()!=revision)return;
+            try(LocalReferenceStore.SpatialSnapshot region=store.loadNear(match.center,8.0,LOCAL_SEARCH_LIMIT)){
+                if(cancelled.getAsBoolean()||store.revision()!=revision)return;
+                LocalReferenceExperiment.Result shadow=solve(region.map,sample);
+                if(comparisonPerformance!=null)comparisonPerformance.photoShadow(match.distance,
+                    shadow==null?0:shadow.inliers,stableInliers(region.map,shadow),
+                    android.os.SystemClock.elapsedRealtime()-start);
+            }
+        }catch(Exception e){android.util.Log.w("OpenCVPhoto","Photo search comparison skipped",e);}
+    }
+
     // Shadow comparison: only the production solver result may reach the renderer.
     // Small maps only, four successful and two failed global attempts per worker lifetime.
     private void compareDetectorShadow(LocalReferenceFeatures.ImageData image,com.google.ar.core.Pose camera,
