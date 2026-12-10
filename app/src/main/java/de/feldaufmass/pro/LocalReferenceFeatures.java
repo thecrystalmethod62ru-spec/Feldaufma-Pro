@@ -122,6 +122,24 @@ final class LocalReferenceFeatures implements AutoCloseable {
             return "Kamera ruhig halten – Bild wirkt unscharf oder strukturarm";
         return "";
     }
+    // Robust contrast estimate: a few saturated highlights or dark pixels
+    // must not raise the detector threshold for the rest of the scene.
+    // Only the ORB candidate detector changes; descriptors and pose gates do not.
+    static int adaptiveFastThreshold(byte[] data,int width,int height){
+        if(data==null||width<=0||height<=0||(long)width*height!=data.length)return 20;
+        int[] hist=new int[256];int n=0;
+        int cols=Math.min(32,width),rows=Math.min(24,height);
+        for(int y=0;y<rows;y++)for(int x=0;x<cols;x++){
+            int sx=(int)((2L*x+1)*width/(2L*cols));
+            int sy=(int)((2L*y+1)*height/(2L*rows));
+            hist[data[sy*width+sx]&255]++;n++;
+        }
+        int tail=Math.max(1,(n+9)/10),lo=0,hi=255,count=0;
+        while(lo<255&&(count+=hist[lo])<tail)lo++;
+        count=0;
+        while(hi>0&&(count+=hist[hi])<tail)hi--;
+        return Math.max(8,Math.min(20,(hi-lo)/8));
+    }
     Sample extract(ImageData image){return extract(image,0);}
     // Explicit FAST override is used only by the opt-in shadow replay test.
     synchronized Sample extract(ImageData image,int fastOverride){
@@ -133,13 +151,10 @@ final class LocalReferenceFeatures implements AutoCloseable {
         try{
             grayScratch.create(image.height,image.width,CvType.CV_8UC1);
             grayScratch.put(0,0,data);
-            int min=255,max=0;
-            for(int i=0;i<data.length;i+=257){
-                int value=data[i]&255;min=Math.min(min,value);max=Math.max(max,value);
-            }
+
             int budget=featureBudget(image.width,image.height);
             if(activeFeatureBudget!=budget){orb.setMaxFeatures(budget);activeFeatureBudget=budget;}
-            int adaptive=Math.max(8,Math.min(20,(max-min)/8));
+            int adaptive=adaptiveFastThreshold(data,image.width,image.height);
             orb.setFastThreshold(fastOverride>0?Math.max(4,Math.min(20,fastOverride)):adaptive);
             orb.detectAndCompute(grayScratch,maskScratch,keypointScratch,descriptors);
             k.put(0,0,(double)image.fx);k.put(1,1,(double)image.fy);
