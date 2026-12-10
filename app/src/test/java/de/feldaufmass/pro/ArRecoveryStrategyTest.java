@@ -35,4 +35,13 @@ public class ArRecoveryStrategyTest {
         assertTrue(ArLearningHistory.globalDue(cache,0,2));
         assertFalse(ArLearningHistory.globalDue(ArRecoveryStrategy.retainLocalSearch(30,20),0,4));
     }
+    @Test public void concentratedStableSupportKeepsGlobalSearch(){
+        assertFalse(ArRecoveryStrategy.retainLocalSearch(30,20,1));
+        assertFalse(ArRecoveryStrategy.retainLocalSearch(30,20,3));
+        assertTrue(ArRecoveryStrategy.retainLocalSearch(30,20,4));
+        assertFalse(ArRecoveryStrategy.retainLocalSearch(30,10,8));
+        assertFalse(ArRecoveryStrategy.retainLocalSearch(16,8,9));
+        boolean cache=ArRecoveryStrategy.retainLocalSearch(30,20,3);
+        assertTrue(ArLearningHistory.globalDue(cache,0,4));
+    }
 }
