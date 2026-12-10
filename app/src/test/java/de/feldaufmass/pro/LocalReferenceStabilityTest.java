@@ -169,6 +169,33 @@ public class LocalReferenceStabilityTest {
         assertFalse(LocalReferenceStability.sameCaptureFrame(null,pose(0)));
         assertFalse(LocalReferenceStability.sameCaptureFrame(pose(0),null));
     }
+    @Test public void fullHdHighSpreadRequiresTwoAdditionalConsistentFrames(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        float[] camera=new float[3];
+        assertNull(gate.accept(1,pose(0),25,30,ROUTE,camera,true));
+        assertNull(gate.accept(2,pose(.04f),25,30,ROUTE,camera,true));
+        assertNull(gate.accept(3,pose(.01f),25,30,ROUTE,camera,true));
+        assertNull(gate.accept(4,pose(.02f),25,30,ROUTE,camera,true));
+        Pose result=gate.accept(5,pose(.03f),25,30,ROUTE,camera,true);
+        assertNotNull(result);assertEquals(.02f,result.tx(),.000001);
+        assertEquals(4,gate.deviationCm(),.00001);
+    }
+    @Test public void fullHdTightAgreementDoesNotRequireExtraFrames(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        float[] camera=new float[3];
+        assertNull(gate.accept(1,pose(0),25,30,ROUTE,camera,true));
+        assertNull(gate.accept(2,pose(.01f),25,30,ROUTE,camera,true));
+        assertNotNull(gate.accept(3,pose(.015f),25,30,ROUTE,camera,true));
+    }
+    @Test public void fullHdExtraFramesNeverRelaxMetricAgreement(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        float[] camera=new float[3];
+        assertNull(gate.accept(1,pose(0),25,30,ROUTE,camera,true));
+        assertNull(gate.accept(2,pose(.04f),25,30,ROUTE,camera,true));
+        assertNull(gate.accept(3,pose(.01f),25,30,ROUTE,camera,true));
+        assertNull(gate.accept(4,pose(.10f),25,30,ROUTE,camera,true));
+        assertEquals(1,gate.count());
+    }
     @Test public void delayedWorkerResultCannotConfirmPosition(){
         long s=1_000_000_000L;
         assertTrue(LocalReferenceStability.resultFresh(s,21*s));
