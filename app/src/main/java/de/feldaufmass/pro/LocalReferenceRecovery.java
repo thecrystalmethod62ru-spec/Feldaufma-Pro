@@ -25,6 +25,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private long pendingRevision=-1;
     private final java.util.List<Integer> viewEnds=new java.util.ArrayList<>();
     private final java.util.List<LocalReferenceVisualLink.ImageEvidence> pendingImages=new java.util.ArrayList<>();
+    private final java.util.List<LocalReferencePhoto> pendingPhotos=new java.util.ArrayList<>();
     private final LocalReferencePendingPolicy pendingPolicy=new LocalReferencePendingPolicy();
     private LocalReferenceLandmarks nearbyRecoveryMap;
     private static final double LOCAL_SEARCH_RADIUS_METRES=8.0;
@@ -66,7 +67,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private String checkpointDiagnostic="";
     String checkpointDiagnostic(){return checkpointDiagnostic;}
     String captureDiagnostic(){return captureDiagnostic;}
-    void cancelCapture(){if(pending!=null)pending.close();pending=null;pendingRevision=-1;viewEnds.clear();pendingImages.clear();pendingPolicy.reset();lastPose=null;views=0;lastCaptureAttemptMs=-1;lastCaptureFrameTimestamp=-1;captureDiagnostic="Kamera bereit";}
+    void cancelCapture(){if(pending!=null)pending.close();pending=null;pendingRevision=-1;viewEnds.clear();pendingImages.clear();pendingPhotos.clear();pendingPolicy.reset();lastPose=null;views=0;lastCaptureAttemptMs=-1;lastCaptureFrameTimestamp=-1;captureDiagnostic="Kamera bereit";}
     static String referenceQuality(int landmarks){
         return landmarks>=800?"gut":landmarks>=300?"ausreichend":"unzureichend";
     }
@@ -218,7 +219,13 @@ final class LocalReferenceRecovery implements AutoCloseable {
             LocalReferenceLandmarks map=LocalReferenceLandmarks.captureCloud(frame.cloud,sample,frame.image.width,frame.image.height)){
             if(!valid.getAsBoolean()||frame.revision!=store.revision())return 0;
             lastCaptureFrameTimestamp=frame.timestamp;
-            return acceptCapture(map,sample,frame.transform,frame.position,frame.revision)?1:-1;
+            if(!acceptCapture(map,sample,frame.transform,frame.position,frame.revision))return -1;
+            // Only detached worker frames, never a second camera capture.
+            if(valid.getAsBoolean()&&store.revision()==frame.revision&&sample.scanHint.isEmpty()){
+                try{pendingPhotos.set(pendingPhotos.size()-1,LocalReferencePhoto.capture(frame.image));}
+                catch(RuntimeException e){android.util.Log.w("OpenCVPhoto","Reference photo skipped",e);}
+            }
+            return 1;
         }
     }
     boolean collect(Frame frame) throws Exception {return collect(frame,null);}
@@ -261,7 +268,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
             }
             float[] t=pose.getTranslation(),q=pose.getRotationQuaternion();
             pending.viewpoints.add(new float[]{t[0],t[1],t[2],q[0],q[1],q[2],q[3]});
-            viewEnds.add(pending.points.size());pendingImages.add(image);
+            viewEnds.add(pending.points.size());pendingImages.add(image);pendingPhotos.add(null);
             lastPose=pose;views++;pendingPolicy.observed();return true;
     }
     // Rebuild only pending data. Saved coordinates and descriptors are untouched.
@@ -270,6 +277,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
         LocalReferenceLandmarks retained=new LocalReferenceLandmarks();
         java.util.List<Integer> ends=LocalReferencePendingPolicy.compactEnds(viewEnds,keep);
         java.util.List<LocalReferenceVisualLink.ImageEvidence> images=new java.util.ArrayList<>();
+        java.util.List<LocalReferencePhoto> photos=new java.util.ArrayList<>();
         try{
             int begin=0;
             for(int v=0;v<viewEnds.size();v++){
@@ -280,13 +288,13 @@ final class LocalReferenceRecovery implements AutoCloseable {
                         try{retained.descriptors.push_back(row);}finally{row.release();}
                         retained.points.add(pending.points.get(i));
                     }
-                    retained.viewpoints.add(pending.viewpoints.get(v).clone());images.add(pendingImages.get(v));
+                    retained.viewpoints.add(pending.viewpoints.get(v).clone());images.add(pendingImages.get(v));photos.add(pendingPhotos.get(v));
                 }
                 begin=end;
             }
         }catch(RuntimeException e){retained.close();throw e;}
         pending.close();pending=retained;
-        viewEnds.clear();viewEnds.addAll(ends);pendingImages.clear();pendingImages.addAll(images);views=ends.size();
+        viewEnds.clear();viewEnds.addAll(ends);pendingImages.clear();pendingImages.addAll(images);pendingPhotos.clear();pendingPhotos.addAll(photos);views=ends.size();
         if(views==0){pending.close();pending=null;pendingRevision=-1;}
     }
     int finishCapture() throws Exception {return finishCapture(null);}
@@ -321,6 +329,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
             if(expectedRevision<0)return finishCapture();
             int n=landmarks();int v=views;
             store.saveIfRevision(pending,null,expectedRevision);
+            saveVerifiedPhotos(null,expectedRevision+1);
             checkpointDiagnostic="Startkarte gespeichert · "+v+" Ansichten · "+n+" neue Merkmale";
             clearRecoveryMap();cancelCapture();return n;
         }
@@ -460,6 +469,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
             // pending batch across a concurrent replacement or backup restore.
             long committed=store.revision();
             if(revision==pendingRevision&&committed==revision+1){
+                saveVerifiedPhotos(evidence,committed);
                 java.util.BitSet keep=LocalReferencePendingPolicy.unverified(views,evidence.views);
                 retainPendingViews(keep);
                 pendingPolicy.attempted();
@@ -469,6 +479,16 @@ final class LocalReferenceRecovery implements AutoCloseable {
             checkpointDiagnostic="GESPEICHERT · "+checkpointDiagnostic+" · neu gespeichert "+added
                     +" · Restpuffer "+views+" Ansichten / "+landmarks()+" Merkmale";
             return added;
+        }
+    }
+    // Photos are ancillary evidence. Disk errors must never invalidate a committed map.
+    private void saveVerifiedPhotos(LocalReferenceSelection.Evidence evidence,long revision){
+        for(int i=0;i<pendingPhotos.size();i++){
+            LocalReferencePhoto photo=pendingPhotos.get(i);
+            if(photo==null||(evidence!=null&&!evidence.views.get(i)))continue;
+            float[] pose=evidence==null?pending.viewpoints.get(i):evidence.correctView(pending.viewpoints.get(i));
+            try{store.savePhotoIfRevision(photo,pose,revision);}
+            catch(java.io.IOException|RuntimeException e){android.util.Log.w("OpenCVPhoto","Reference photo not saved",e);}
         }
     }
     private static final double VIEW_ROTATION_DOT_THRESHOLD=Math.cos(Math.toRadians(6));

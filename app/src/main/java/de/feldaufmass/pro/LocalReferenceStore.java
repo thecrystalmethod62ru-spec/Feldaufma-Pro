@@ -9,6 +9,7 @@ final class LocalReferenceStore {
     private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAGIC_ROUTE=0x4C524633, MAGIC_VIEWS=0x4C524634, MAGIC_SCORES=0x4C524635, MAGIC_ZONES=0x4C524636, MAGIC_LONG_ROUTE=0x4C524637, MAGIC_PAGES=0x4C524638, MAGIC_EXTENDED=0x4C524639, MAGIC_RISK=0x4C52463A, LEGACY_MAX=20000;
     private final AtomicFile file, previous, indexFile;
     private final LocalReferenceChunks chunks;
+    private final File photoDirectory;
     private SpatialIndex spatialIndex;
     // Shared across store instances, including the project deletion path.
     private static final Object IO_LOCK=new Object();
@@ -50,6 +51,7 @@ final class LocalReferenceStore {
         file=new AtomicFile(new File(context.getFilesDir(),name));
         indexFile=new AtomicFile(new File(context.getFilesDir(),name+".index"));
         chunks=new LocalReferenceChunks(new File(context.getFilesDir(),name+".blocks"));
+        photoDirectory=new File(context.getNoBackupFilesDir(),name+".photos");
     }
     void saveIfRevision(LocalReferenceLandmarks map,java.util.List<float[]> route,long expected) throws IOException {synchronized(IO_LOCK){
         if(revision()!=expected)throw new IOException("Referenzkarte wurde geändert");
@@ -1405,7 +1407,12 @@ final class LocalReferenceStore {
             return android.util.Base64.encodeToString(digest.digest(),android.util.Base64.NO_WRAP);
         }catch(java.security.NoSuchAlgorithmException e){throw new IOException(e);}
     }}
+    void savePhotoIfRevision(LocalReferencePhoto photo,float[] pose,long expected) throws IOException {synchronized(IO_LOCK){
+        if(revision()!=expected||!present(file))return;
+        photo.save(photoDirectory,pose);
+    }}
     void clear(){synchronized(IO_LOCK){
+        LocalReferencePhoto.clear(photoDirectory);
         previous.delete();file.delete();indexFile.delete();REVISION.incrementAndGet();spatialIndex=null;
         if(!present(file)&&!present(previous)){
             try{chunks.prune(file,previous);}

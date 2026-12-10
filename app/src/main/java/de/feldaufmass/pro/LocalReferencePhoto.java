@@ -1,0 +1,73 @@
+package de.feldaufmass.pro;
+
+import android.graphics.Bitmap;
+import android.util.AtomicFile;
+import java.io.*;
+
+/** Small, local grayscale keyframes. Not a source of metric pose evidence. */
+final class LocalReferencePhoto {
+    static final int MAX_SIDE=320, MAX_BYTES=96*1024;
+    private static final long FREE_RESERVE=128L*1024*1024;
+    private static final int MAGIC=0x4C504831;
+    final byte[] jpeg;
+    final int width,height;
+    final float fx,fy,cx,cy;
+    final long timestamp;
+    private LocalReferencePhoto(byte[] jpeg,int width,int height,float fx,float fy,float cx,float cy,long timestamp){
+        this.jpeg=jpeg;this.width=width;this.height=height;this.fx=fx;this.fy=fy;this.cx=cx;this.cy=cy;this.timestamp=timestamp;
+    }
+    static LocalReferencePhoto capture(LocalReferenceFeatures.ImageData image){
+        if(image.width<=0||image.height<=0||(long)image.width*image.height!=image.pixels.length)return null;
+        double scale=Math.min(1.0,MAX_SIDE/(double)Math.max(image.width,image.height));
+        int w=Math.max(1,(int)Math.round(image.width*scale)),h=Math.max(1,(int)Math.round(image.height*scale));
+        int[] pixels=new int[w*h];
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            int sx=(int)((long)x*image.width/w),sy=(int)((long)y*image.height/h);
+            int v=image.pixels[sy*image.width+sx]&255;
+            pixels[y*w+x]=0xff000000|v*0x010101;
+        }
+        Bitmap bitmap=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);
+        try{
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            if(!bitmap.compress(Bitmap.CompressFormat.JPEG,72,out)||out.size()==0||out.size()>MAX_BYTES)return null;
+            float sx=w/(float)image.width,sy=h/(float)image.height;
+            return new LocalReferencePhoto(out.toByteArray(),w,h,image.fx*sx,image.fy*sy,image.cx*sx,image.cy*sy,image.timestamp);
+        }finally{bitmap.recycle();}
+    }
+    // A bounded 8 azimuth x 3 elevation slots per four-metre spatial cell.
+    // No global viewpoint cap: long routes can acquire their own cells.
+    static String slot(float[] pose){
+        if(pose==null||pose.length!=7)return null;
+        for(float v:pose)if(!Float.isFinite(v))return null;
+        double x=pose[3],y=pose[4],z=pose[5],w=pose[6],n=Math.sqrt(x*x+y*y+z*z+w*w);
+        if(n<1e-6)return null;
+        x/=n;y/=n;z/=n;w/=n;
+        double dx=-2*(x*z+w*y),dy=-2*(y*z-w*x),dz=-(1-2*(x*x+y*y));
+        int heading=(int)Math.floor((Math.atan2(dx,-dz)+Math.PI)*4/Math.PI)%8;
+        int elevation=dy>0.5?2:dy< -0.5?0:1;
+        return (long)Math.floor(pose[0]/4.0)+"_"+(long)Math.floor(pose[1]/4.0)+"_"
+            +(long)Math.floor(pose[2]/4.0)+"_"+heading+"_"+elevation+".ref";
+    }
+    void save(File directory,float[] pose) throws IOException {
+        String key=slot(pose);if(key==null)return;
+        if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("Fotoordner nicht verfügbar");
+        if(directory.getUsableSpace()<FREE_RESERVE+MAX_BYTES)return;
+        AtomicFile target=new AtomicFile(new File(directory,key));
+        FileOutputStream stream=target.startWrite();
+        try{
+            DataOutputStream out=new DataOutputStream(stream);
+            out.writeInt(MAGIC);out.writeInt(width);out.writeInt(height);
+            out.writeFloat(fx);out.writeFloat(fy);out.writeFloat(cx);out.writeFloat(cy);
+            out.writeLong(timestamp);
+            for(float v:pose)out.writeFloat(v);
+            out.writeInt(jpeg.length);out.write(jpeg);out.flush();
+            target.finishWrite(stream);
+        }catch(IOException|RuntimeException e){target.failWrite(stream);throw e;}
+    }
+    static void clear(File directory){
+        File[] entries=directory.listFiles();
+        if(entries!=null)for(File entry:entries)if(entry.isFile()&&!entry.delete())
+            android.util.Log.w("OpenCVPhoto","Reference photo cleanup deferred");
+        if(directory.isDirectory()&&!directory.delete())android.util.Log.w("OpenCVPhoto","Photo directory cleanup deferred");
+    }
+}
