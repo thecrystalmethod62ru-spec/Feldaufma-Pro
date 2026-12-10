@@ -9,13 +9,13 @@ final class ArWorkspacePoseGate {
     private static final double AGREEMENT_M=.008, AGREEMENT_RAD=Math.toRadians(.04);
     private static final long MIN_NS=200_000_000L, MAX_GAP_NS=150_000_000L;
     private static final int MIN_FRAMES=5;
-    private Pose accepted, candidate;
+    private Pose accepted, confirmedBaseline, candidate;
     private long timestamp=-1, started=-1;
     private int frames, detected, rejected, confirmed;
     private double maxMetres,maxRadians;
     private boolean pending;
-    void seed(Pose pose){clear();accepted=pose;}
-    void clear(){accepted=null;candidate=null;timestamp=-1;started=-1;frames=0;pending=false;}
+    void seed(Pose pose){clear();accepted=pose;confirmedBaseline=pose;}
+    void clear(){accepted=null;confirmedBaseline=null;candidate=null;timestamp=-1;started=-1;frames=0;pending=false;}
     void interrupt(){candidate=null;frames=0;started=-1;}
     boolean pending(){return pending;}
     Pose observe(long time,Pose raw){
@@ -24,18 +24,21 @@ final class ArWorkspacePoseGate {
         timestamp=time;
         if(accepted==null||!valid(raw)){interrupt();if(accepted!=null)pending=true;return accepted;}
         double metres=distance(accepted,raw), radians=angle(accepted,raw);
-        if(metres<=STEP_M&&radians<=STEP_RAD){
+        // Compare with the last confirmed baseline as well: small consecutive
+        // changes must not bypass the jump gate by accumulating frame by frame.
+        double baselineMetres=distance(confirmedBaseline,raw), baselineRadians=angle(confirmedBaseline,raw);
+        if(metres<=STEP_M&&radians<=STEP_RAD&&baselineMetres<=STEP_M&&baselineRadians<=STEP_RAD){
             if(pending)rejected++;
             pending=false;interrupt();accepted=raw;return accepted;
         }
-        maxMetres=Math.max(maxMetres,metres);maxRadians=Math.max(maxRadians,radians);
+        maxMetres=Math.max(maxMetres,Math.max(metres,baselineMetres));maxRadians=Math.max(maxRadians,Math.max(radians,baselineRadians));
         if(!pending){detected++;pending=true;}
         if(candidate==null||distance(candidate,raw)>AGREEMENT_M||angle(candidate,raw)>AGREEMENT_RAD){
             candidate=raw;frames=1;started=time;return accepted;
         }
         frames++;
         if(frames>=MIN_FRAMES&&time-started>=MIN_NS){
-            accepted=raw;confirmed++;pending=false;interrupt();
+            accepted=raw;confirmedBaseline=raw;confirmed++;pending=false;interrupt();
         }
         return accepted;
     }
