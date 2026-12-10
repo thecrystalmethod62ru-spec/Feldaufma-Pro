@@ -26,5 +26,11 @@ final class ArRecoveryPhotoPriority {
         double dx=(double)camera[0]-center[0],dy=(double)camera[1]-center[1],dz=(double)camera[2]-center[2];
         return dx*dx+dy*dy+dz*dz<=2.25;
     }
+    // A priority never overrides independent metric agreement or device load.
+    boolean permitted(long now,int generation,String scope,float[] camera,
+                      boolean resourcesPermit,ArTrackingRisk risk){
+        return resourcesPermit&&risk!=null&&risk.reinforceForCoverage(now)
+                &&active(now,generation,scope,camera);
+    }
     void requested(){if(requests<MAX_REQUESTS)requests++;}
 }

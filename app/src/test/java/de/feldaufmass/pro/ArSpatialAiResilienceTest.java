@@ -103,4 +103,47 @@ public class ArSpatialAiResilienceTest {
             assertEquals(0,gate.count());
         }
     }
+    @Test public void difficultVerifiedRecoveryFeedsOnlySafeLocalPhotoReinforcement(){
+        for(ArAccuracyProfile accuracy:ArAccuracyProfile.values()){
+            for(float length:new float[]{10,300,1000,5000}){
+                String context=accuracy+" route="+length;
+                ArSpatialDiagnostics diagnostics=new ArSpatialDiagnostics();
+                diagnostics.startRecoveryAdvice();
+                for(int n=0;n<3;n++)diagnostics.metricResult(false,LocalReferenceStability.ResetCause.NONE,false,false);
+                assertTrue(context,diagnostics.recoveryPhotoPriority(15000));
+                LocalReferenceStability gate=new LocalReferenceStability(accuracy);
+                List<float[]> geometry=Arrays.asList(new float[]{0,0,0},new float[]{length,0,0});
+                assertNull(context,gate.acceptRecovery(SECOND,pose(0),25,30,geometry,new float[3],16));
+                assertTrue(context,gate.bridgePhoto(2*SECOND,pose(.005f),geometry));
+                diagnostics.bridge(true);
+                assertNull(context,gate.acceptRecovery(3*SECOND,pose(0),25,30,geometry,new float[3],16));
+                Pose confirmed=gate.acceptRecovery(4*SECOND,pose(0),25,30,geometry,new float[3],16);
+                assertNotNull(context,confirmed);
+                ArRecoveryPhotoPriority priority=new ArRecoveryPhotoPriority();
+                float[] center={length,0,0};
+                if(diagnostics.recoveryPhotoPriority(18000))priority.start(18000,7,"original",center);
+                diagnostics.metricResult(true,LocalReferenceStability.ResetCause.NONE,true,true);
+                assertEquals(context,1L,diagnostics.total(ArSpatialDiagnostics.Event.RESTORED_AFTER_BRIDGE));
+                assertFalse(context,diagnostics.recoveryPhotoPriority(18000));
+                int score=ArCoverageMemory.nextRecoveryScore(0,true);
+                assertEquals(context,2,score);
+                ArTrackingRisk risk=new ArTrackingRisk(accuracy);
+                LocalReferenceLoadPolicy load=new LocalReferenceLoadPolicy();
+                Object anchor=new Object();
+                risk.observe(18000,7,anchor,1,Q,false);
+                assertFalse(context,priority.permitted(18000,7,"original",center,load.allowReferenceReinforcement(30),risk));
+                risk.checked(18100,anchor,accuracy.maxMetres*.2);
+                assertTrue(context,priority.permitted(18100,7,"original",center,load.allowReferenceReinforcement(30),risk));
+                assertFalse(context,priority.permitted(18100,7,"original",new float[]{length-2,0,0},true,risk));
+                assertFalse(context,priority.permitted(18100,8,"original",center,true,risk));
+                assertFalse(context,priority.permitted(18100,7,"manual",center,true,risk));
+                assertFalse(context,priority.permitted(18100,7,"original",center,load.allowReferenceReinforcement(24),risk));
+                load.update(3,false,18200);
+                assertFalse(context,priority.permitted(18200,7,"original",center,load.allowReferenceReinforcement(30),risk));
+                risk.checked(18300,anchor,accuracy.maxMetres*1.1);
+                assertFalse(context,priority.permitted(18300,7,"original",center,true,risk));
+                assertEquals(context,0,ArCoverageMemory.nextRecoveryScore(ArCoverageMemory.nextRecoveryScore(score,false),false));
+            }
+        }
+    }
 }

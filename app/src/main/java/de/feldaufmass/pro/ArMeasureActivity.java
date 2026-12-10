@@ -1730,8 +1730,8 @@ public final class ArMeasureActivity extends Activity {
                     &&now>=visualCoverageAssessedAt&&now-visualCoverageAssessedAt<=ArLocalCoverage.PRIORITY_AGE_MS
                     &&qualityCell.equals(visualQualityCell)
                     &&!LocalReferenceCameraGuide.qualityRefreshNeeded(visualQualityPosition,position.getTranslation());
-            boolean photoPriority=resourcesPermit&&trackingRisk.reinforceForCoverage(now)
-                    &&recoveryPhotoPriority.active(now,registrationGeneration,visualMapKey(),position.getTranslation());
+            boolean photoPriority=recoveryPhotoPriority.permitted(now,registrationGeneration,visualMapKey(),
+                    position.getTranslation(),resourcesPermit,trackingRisk);
             boolean reinforce=resourcesPermit&&(trackingRisk.reinforce(now)
                     ||((localPriority||historicalPriority)&&trackingRisk.reinforceForCoverage(now))||photoPriority);
             if(photoPriority&&visualCaptureHint.isEmpty()){
