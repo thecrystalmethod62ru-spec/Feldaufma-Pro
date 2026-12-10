@@ -1,0 +1,26 @@
+name: Spatial AI Tiefbau training smoke
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'training/tiefbau/**'
+      - '.github/workflows/tiefbau-training-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TF_NUM_INTEROP_THREADS: '2'
+      TF_NUM_INTRAOP_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install training-only TensorFlow
+        run: python -m pip install tensorflow-cpu==2.19.1
+      - name: Check synthetic training and TFLite export
+        run: python training/tiefbau/smoke.py
