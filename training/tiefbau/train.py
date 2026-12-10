@@ -65,9 +65,14 @@ def focus_mask(labels):
 def focused_crop(index, sample):
     rgb, labels = sample
     # Called only for training images with at least one target pixel.
-    points = tf.cast(tf.where(focus_mask(labels)),tf.int32)
     seed=tf.stack([tf.constant(137,tf.int32),tf.cast(index,tf.int32)])
-    selected=tf.random.stateless_uniform((),seed,maxval=tf.shape(points)[0],dtype=tf.int32)
+    classes=tf.constant(FOCUS_CLASSES,labels.dtype)
+    present=tf.boolean_mask(classes,tf.reduce_any(labels[...,None]==classes,axis=(0,1)))
+    # Uniform over present target classes, not over their pixel areas:
+    # a large trench bottom must not swamp small sleeves and tools.
+    category=present[tf.random.stateless_uniform((),seed,maxval=tf.size(present),dtype=tf.int32)]
+    points=tf.cast(tf.where(labels==category),tf.int32)
+    selected=tf.random.stateless_uniform((),seed+tf.constant([2,0]),maxval=tf.shape(points)[0],dtype=tf.int32)
     center=points[selected]
     side=tf.random.stateless_uniform((),seed+tf.constant([1,0]),minval=160,maxval=257,dtype=tf.int32)
     origin=tf.clip_by_value(center-side//2,0,SIZE-side)
@@ -77,17 +82,33 @@ def focused_crop(index, sample):
     mask=tf.cast(tf.image.resize(mask,(SIZE,SIZE),method="nearest"),tf.int32)[...,0]
     return tf.ensure_shape(image,(SIZE,SIZE,3)),tf.ensure_shape(mask,(SIZE,SIZE))
 
+def training_examples(rows, focus_crops):
+    # Precompute eligibility from resized training masks, before building the
+    # dataset. Exact cardinality avoids an exhausted iterator across epochs.
+    examples=[(image,mask,False) for image,mask in rows]
+    if focus_crops:
+        for image,mask in rows:
+            labels=tf.io.decode_png(tf.io.read_file(mask),channels=1,dtype=tf.uint8)
+            labels=tf.cast(tf.image.resize(labels,(SIZE,SIZE),method="nearest"),tf.int32)[...,0]
+            if bool(tf.reduce_any(focus_mask(labels))):
+                examples.append((image,mask,True))
+    return examples
+
 def dataset(rows, batch, training=False, weights=None, focus_crops=True):
-    a,b=zip(*rows)
-    ds=tf.data.Dataset.from_tensor_slices((list(a),list(b)))
-    ds = ds.map(decode,num_parallel_calls=2)
+    examples=training_examples(rows,training and focus_crops)
+    a,b,c=zip(*examples)
+    ds=tf.data.Dataset.from_tensor_slices((list(a),list(b),list(c))).enumerate()
+    # Shuffle lightweight paths before image decode, mixing full and crop
+    # frames throughout each epoch instead of two sequential phases.
     if training:
-        if focus_crops:
-            focused=ds.filter(lambda rgb, labels: tf.reduce_any(focus_mask(labels)))
-            focused=focused.enumerate().map(focused_crop,num_parallel_calls=2)
-            # Keep all original frames; supplement, never replace, scene context.
-            ds=ds.concatenate(focused)
-        ds=ds.shuffle(min(len(rows),32),seed=42,reshuffle_each_iteration=True)
+        ds=ds.shuffle(len(examples),seed=42,reshuffle_each_iteration=True)
+    def load(index, row):
+        image,mask,crop=row
+        rgb,labels=decode(image,mask)
+        if training and focus_crops:
+            return tf.cond(crop,lambda:focused_crop(index,(rgb,labels)),lambda:(rgb,labels))
+        return rgb,labels
+    ds=ds.map(load,num_parallel_calls=2)
     if weights is not None:
         def weighted(rgb, labels):
             valid = labels != IGNORE
@@ -195,7 +216,9 @@ def main():
     net=model()
     net.compile(optimizer=tf.keras.optimizers.Adam(1e-3),
                 loss=tf.keras.losses.SparseCategoricalCrossentropy(ignore_class=IGNORE))
-    net.fit(train,validation_data=val,epochs=args.epochs,
+    train_batches=int(tf.data.experimental.cardinality(train).numpy())
+    if train_batches<1: raise RuntimeError("Training dataset must have known positive cardinality")
+    history=net.fit(train,validation_data=val,epochs=args.epochs,
             callbacks=[tf.keras.callbacks.EarlyStopping(monitor="val_loss",patience=5,restore_best_weights=True)])
     net.save(out/"tiefbau.keras")
     metrics,reference_report=evaluate(net,test)
@@ -230,6 +253,8 @@ def main():
         "stress_metrics":stress_report,
         "stress_scope":"deterministic corruptions of held-out scenes; not an independent field dataset",
         "reference_policy_scope":"semantic candidates only; metric geometry verification mandatory; not field accuracy",
+        "training_batches_per_epoch":train_batches,
+        "epochs_completed":len(history.epoch),
         "training_focus_crops":{"enabled":not args.no_focus_crops,"classes":list(FOCUS_CLASSES),
                                 "source":"training only; original frames retained"},
         "training_class_pixels":training_pixels,
