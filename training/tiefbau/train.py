@@ -255,6 +255,7 @@ def main():
     p.add_argument("--batch",type=int,default=4)
     p.add_argument("--no-focus-crops",action="store_true",help="Disable additional training-only crops")
     p.add_argument("--no-camera-augmentation",action="store_true",help="Disable training-only camera corruptions")
+    p.add_argument("--validation-only",action="store_true",help="Keep test images out of model selection and export parity")
     args=p.parse_args()
     if args.epochs<1 or args.batch<1: p.error("positive epochs and batch required")
     groups=validate(args.manifest)
@@ -264,7 +265,8 @@ def main():
     weights, training_pixels = class_weights(groups["train"])
     train = dataset(groups["train"], args.batch, True, weights,not args.no_focus_crops,not args.no_camera_augmentation)
     val = dataset(groups["val"], args.batch, weights=weights)
-    test = dataset(groups["test"], args.batch)
+    evaluation_split="val" if args.validation_only else "test"
+    evaluation_data=dataset(groups[evaluation_split], args.batch)
     net=model()
     net.compile(optimizer=tf.keras.optimizers.Adam(1e-3),
                 loss=tf.keras.losses.SparseCategoricalCrossentropy(ignore_class=IGNORE))
@@ -273,10 +275,10 @@ def main():
     history=net.fit(train,validation_data=val,epochs=args.epochs,
             callbacks=[tf.keras.callbacks.EarlyStopping(monitor="val_loss",patience=5,restore_best_weights=True)])
     net.save(out/"tiefbau.keras")
-    metrics,reference_report=evaluate(net,test)
+    metrics,reference_report=evaluate(net,evaluation_data)
     stress_report={}
     for case in STRESS_CASES:
-        case_metrics,case_policy=evaluate(net,test,case)
+        case_metrics,case_policy=evaluate(net,evaluation_data,case)
         measured=[m["iou"] for m in case_metrics if m["iou"] is not None]
         stress_report[case]={"mean_iou":sum(measured)/len(measured) if measured else None,
                              "class_metrics":case_metrics,
@@ -286,9 +288,9 @@ def main():
     binary=converter.convert()
     interpreter=tf.lite.Interpreter(model_content=binary)
     interpreter.allocate_tensors()
-    # Export validation: compare an actual held-out image against Keras output.
+    # Export parity uses only validation in an adaptive training round.
     import numpy as np
-    sample=next(iter(test))[0][:1].numpy()
+    sample=next(iter(evaluation_data))[0][:1].numpy()
     inp=interpreter.get_input_details()[0]; output=interpreter.get_output_details()[0]
     if list(inp["shape"])!=[1,SIZE,SIZE,3]: raise RuntimeError("Unexpected input tensor")
     interpreter.set_tensor(inp["index"],sample)
@@ -300,7 +302,9 @@ def main():
     (out/"tiefbau.tflite").write_bytes(binary)
     (out/"report.json").write_text(json.dumps({"status":"experimental_not_release_approved",
         "model_sha256":hashlib.sha256(binary).hexdigest(),"manifest_sha256":hashlib.sha256(Path(args.manifest).read_bytes()).hexdigest(),
-        "test_content_sha256":test_content_fingerprint(groups["test"]),
+        "evaluation_split":evaluation_split,
+        **({"validation_content_sha256":test_content_fingerprint(groups["val"])} if args.validation_only else
+           {"test_content_sha256":test_content_fingerprint(groups["test"])}),
         "evaluation_sha256":evaluation_fingerprint(),
         "schema_version":CLASSES["schema_version"],"input":[1,SIZE,SIZE,3],"class_metrics":metrics,
         "reference_policy_metrics":reference_report,
