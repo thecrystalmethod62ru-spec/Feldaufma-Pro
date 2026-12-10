@@ -133,3 +133,34 @@ Android / Java, deutsche Oberfläche, Offline-first. Bestehendes schwarz-türkis
 - [ ] Gemessene Position türkis, abgeleitete gestrichelt gelb, vermutete gestrichelt grau; Legende auch in Exporten. AR kann nicht durch Erdreich sehen; keine Freigabe zur Ortung oder zum sicheren Aushub allein aus AR.
 - [ ] Synchronisierung mit Zeichnungsebene, Regelprofil, Längsschnitt, Mengen, Montage und AR-Bestandsansicht ohne Doppelzählung; Stückzahlen erst nach Bestätigung übernehmen.
 - [ ] Offline-Persistenz, Wiederregistrierung, Undo/Redo, Projektbackup und Feldprüfung; keine neuen Geräte voraussetzen.
+
+## Feldaufmaß AI – bestätigte Erweiterung (10.12.2026)
+
+**Kernfunktion zuerst:** Zeichnung, Regelprofil, Mengen, Speicherung und AR müssen auch ohne KI funktionieren. Java im Android-Anwendungscode; Offline-first, deutsche Oberfläche, bestehendes Design. Keine ungeprüfte Geometrieänderung. Zusammenarbeit (Abschnitt 17) bleibt pausiert.
+
+### Spatial AI
+- [x] OpenCV/ARCore-Wiederherstellung, manuelle Ersatzregistrierung, getrennte vorläufige Referenzkarten und Vergleich mit Originalkarte (Code/Build; Feldabnahme offen).
+- [x] Originalpunktbestand, Übergangsvorschau, dynamische Prüftoleranz 1–5 cm und historische Kartenbeziehung (keine automatische Zusammenführung).
+- [ ] Sichere, reversible Kartenabstimmung; Undo/Redo, provenance je Messpunkt und Feldkontrollen.
+- [ ] Adaptive Strategiewahl; XFeat, ALIKED/LightGlue und eigene visuelle Modelle zunächst nur im Schattenbetrieb, Lizenzprüfung für Code und Gewichte.
+
+### Learning AI
+- [x] Lokales Lernjournal, kumulative Statistik, freiwilliger JSON-Export und Offline-Import mit Deduplizierung.
+- [ ] Unabhängig gelabelte, gruppengetrennte Replay-Fälle, experimentelle Parameterwahl und Regressionstests; keine Freigabe allein aus visuellen Treffern.
+- [ ] Nachtlernen bei Ladebetrieb und Leerlauf, Ressourcenlimit, Pause bei aktiver Messung.
+- [ ] Versionierte, überprüfte kommerzielle Profile, lokales Lernen und sicherer Rollback.
+
+### Voice AI / Dialog AI (nach stabiler Spatial/Learning-Phase)
+- [ ] Zentraler Mikrofonzugang, lokale Spracherkennung Deutsch/Russisch, gemischte Fachsprache, Vosk/Whisper evaluieren; TTS.
+- [ ] Freier Dialog mit kleiner lokaler LLM (z.B. Qwen nach Lizenz-/Geräteprüfung), Projektkontext, Gedächtnis und Fachwortschatz.
+- [ ] Freigegebene Java-Funktionen für AR, Zeichnung, Regelprofil, Mengen, LV und Bautagesbericht; keine erfundenen Maße; Bestätigung kritischer Aktionen.
+
+### Diagnostic AI (neu bestätigt)
+- [ ] Begrenzter, fehlertoleranter Ereignisringpuffer für alle Hauptmodule, Ausnahmen, Speicher-/Trackingfehler, Performance und KI-Ergebnisse; keine vertraulichen Inhalte standardmäßig.
+- [ ] Problem melden: freiwillige Beschreibung und zeitlicher Diagnosekontext, später optional per Sprache.
+- [ ] Diagnosepaket exportieren: Version, technische Ereignisse, Leistungswerte, Lernstatistik; OpenCV-Traces, Screenshots und Projektdaten nur nach separater ausdrücklicher Auswahl. Keine automatische Übertragung; lokale Vorschau und Löschmöglichkeit.
+- [ ] Regressionstests, Schutz gegen Diagnosefehler, Speichergrenzen, Datenschutz und Geräteprüfung; kein KI-Ausfall darf Kernfunktionen blockieren.
+
+### Kommerzielle Freigabe
+- [ ] Drittanbieterregister, vollständige Lizenztexte/NOTICE, Rechte an Trainingsdaten und Datenschutz. Keine privaten Baustellendaten in ausgelieferten Modellen.
+- [ ] Geprüfte Release-Profile, Geräte- und Feldtests, keine Garantie absoluter Zentimetergenauigkeit ohne Kontrollmessung.

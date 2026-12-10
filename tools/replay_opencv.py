@@ -15,7 +15,11 @@ def reprojection_scale(k):
     focal = min(k[0,0], k[1,1])
     return max(1., min(3., focal/438.)) if np.isfinite(focal) and focal > 0 else 1.
 
-def replay(d, angular=True):
+def replay(d, angular=True, *, pixel_factor=1.0, pose_out=None):
+    if pixel_factor not in (0.8, 0.9, 1.0):
+        raise ValueError('unsupported experimental pixel factor')
+    if pose_out is not None:
+        pose_out.clear()
     if d["schema"] not in (1, 2):
         raise ValueError("Unsupported trace schema")
     xyz = np.asarray(d["landmarks"], np.float32).reshape(-1, 3)
@@ -41,7 +45,7 @@ def replay(d, angular=True):
         return f"ORB {len(matches)}/12"
     world = np.asarray([xyz[m.queryIdx] for m in matches], np.float32)
     pixels = np.asarray([uv[m.trainIdx] for m in matches], np.float32)
-    scale = reprojection_scale(k) if angular else 1.
+    scale = (reprojection_scale(k) if angular else 1.) * pixel_factor
     ok, r, t, indices = cv2.solvePnPRansac(world, pixels, k, None,
         iterationsCount=1000, reprojectionError=3.0*scale, confidence=.99, flags=cv2.SOLVEPNP_EPNP)
     if not ok or indices is None:
@@ -63,6 +67,8 @@ def replay(d, angular=True):
     projected, _ = cv2.projectPoints(world[idx], r, t, k, None)
     rms = float(np.sqrt(np.mean(np.sum((projected.reshape(-1,2)-pixels[idx])**2, axis=1))))
     accepted = np.isfinite(rms) and rms <= (2.5 if frames == 4 else 3.0)*scale
+    if accepted and pose_out is not None:
+        pose_out.update(rotation=rotation.copy(), translation=t.reshape(3).copy())
     return f"{'candidate' if accepted else 'rejected'} {n}/{total} RMS={rms:.3f}px frames={frames} normalized={rms/scale:.3f}px"
 
 def recorded_transform(d):
