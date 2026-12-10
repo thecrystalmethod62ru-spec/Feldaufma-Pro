@@ -235,6 +235,18 @@ def main():
         except ValueError:pass
         else:raise AssertionError("Mismatched test size accepted")
         print("REPORT_COMPARISON_OK")
+        from reevaluate import reevaluate
+        exported=reevaluate(root/"out/tiefbau.tflite",manifest,1)
+        assert exported["model_sha256"]==report["model_sha256"]
+        assert exported["test_content_sha256"]==report["test_content_sha256"]
+        assert exported["evaluation_sha256"]==report["evaluation_sha256"]
+        assert exported["runtime"]=="tflite_float32_cpu_2_threads"
+        assert compare(exported,copy.deepcopy(exported))["clean"]["mean_iou_delta"]==0
+        try:
+            compare(report,exported)
+        except ValueError:pass
+        else:raise AssertionError("Mixed runtime comparison accepted")
+        print("EXPORTED_MODEL_REEVALUATION_OK")
         assert (root/"out/tiefbau.tflite").stat().st_size>0
         proposer=LocalProposer(root/"out/tiefbau.tflite")
         predicted=proposer.suggest(tf.io.decode_png(tf.io.read_file(str(root/"image4.png")),channels=3))
