@@ -2571,6 +2571,39 @@ public final class ArMeasureActivity extends Activity {
             });
         });
     }
+    private void showArAiUtilityInfo(){
+        if(!active||draftBlocked||surface==null)return;
+        final int generation=registrationGeneration;
+        final String selectedId=aiObjectContext.selected();
+        if(selectedId==null){
+            Toast.makeText(this,"Zuerst eine Leitung im AI-Kontext auswählen.",Toast.LENGTH_LONG).show();return;
+        }
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+        EditText phrase=new EditText(this);phrase.setHint("Wie lang ist das Kabel? / Какая длина?");panel.addView(phrase);
+        for(String language:new String[]{"de-DE","ru-RU"}){
+            Button speech=new Button(this);speech.setText("ru-RU".equals(language)?"Русский":"Deutsch");panel.addView(speech);
+            speech.setOnClickListener(v->startArAiSpeech(phrase,language,generation));
+        }
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("AI · Leitungsdaten")
+            .setMessage("Typ, Durchmesser, Spannung, Länge, Material · nur Projektdaten.")
+            .setView(panel).setNegativeButton("Schließen",null).setPositiveButton("Antwort",null).create();
+        dialog.setOnDismissListener(d->stopArAiSpeech());dialog.show();
+        final java.util.concurrent.atomic.AtomicInteger query=new java.util.concurrent.atomic.AtomicInteger();
+        dialog.getButton(-1).setOnClickListener(v->{
+            final String question=phrase.getText().toString();
+            final int request=query.incrementAndGet();
+            surface.queueEvent(()->{
+                ArMeasure current=controller.measurement();
+                boolean valid=active&&!draftBlocked&&generation==registrationGeneration&&selectedId.equals(aiObjectContext.selected());
+                ArMeasure.UtilityLine line=valid?aiObjectContext.resolve(current):null;
+                if(line!=null&&!selectedId.equals(line.id))line=null;
+                String answer=AiUtilityKnowledge.answer(question,line,current.isInterrupted()?Double.NaN:current.scale());
+                runOnUiThread(()->{
+                    if(active&&generation==registrationGeneration&&dialog.isShowing()&&query.get()==request&&selectedId.equals(aiObjectContext.selected()))dialog.setMessage(answer);
+                });
+            });
+        });
+    }
     private void showArAiSkills(){
         java.util.List<AiSkillRegistry.Skill> skills=AiSkillRegistry.skills();
         String[] labels=new String[skills.size()];
@@ -2579,6 +2612,7 @@ public final class ArMeasureActivity extends Activity {
             .setItems(labels,(d,i)->{
                 switch(skills.get(i)){
                     case SELECT_UTILITY: showArAiContext();break;
+                    case UTILITY_INFO: showArAiUtilityInfo();break;
                     case PIPE_DIAMETER: showArAiDiameter();break;
                     case PROFILE_POSITION: chooseArAiProfileSection();break;
                 }
