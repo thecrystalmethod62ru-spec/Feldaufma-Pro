@@ -809,6 +809,90 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 b=a+Vector((urban.uniform(-.10,.10),urban.uniform(.12,.25),0))
                 ob=tube(4,a,b,.006);ob.data.materials.clear();ob.data.materials.append(patchmat)
                 a=b
+    # Transient construction surface clutter. Independent visit RNG keeps
+    # stable reference geometry and catalogued utilities unchanged.
+    dirt_rng=random.Random(seed+912073+visit*530039)
+    surface_detail={"soil_heaps":0,"mud_patches":0,"track_imprints":0}
+    def on_work_road(x,y,margin=.0):
+        if abs(x)-margin<width/2+.24 or abs(x)+margin>4.35 or abs(y)+margin>11.8:return False
+        if branch_sign*x>0 and abs(y-4.95)<.65+margin and abs(x)-margin<3.85:return False
+        return True
+    def road_coord(x,y,z):
+        return tuple(route_point(x,y,z)) if curvature else (x,y,z)
+    mudmat=bpy.data.materials.new("tracked_mud");mudmat.use_nodes=True
+    nd=mudmat.node_tree.nodes;lk=mudmat.node_tree.links
+    bs=nd.get("Principled BSDF")
+    bs.inputs["Roughness"].default_value=.38 if weather=="wet" else .85
+    pos=nd.new("ShaderNodeNewGeometry").outputs["Position"]
+    noise=nd.new("ShaderNodeTexNoise");noise.inputs["Scale"].default_value=38.
+    noise.inputs["Detail"].default_value=4.
+    lk.new(pos,noise.inputs["Vector"])
+    ramp=nd.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].color=(.055,.031,.018,1) if weather=="wet" else (.10,.060,.034,1)
+    ramp.color_ramp.elements[1].color=(.20,.12,.07,1) if weather=="wet" else (.31,.20,.12,1)
+    lk.new(noise.outputs["Fac"],ramp.inputs[0]);lk.new(ramp.outputs[0],bs.inputs["Base Color"])
+    bump=nd.new("ShaderNodeBump");bump.inputs["Strength"].default_value=.22
+    bump.inputs["Distance"].default_value=.006
+    lk.new(noise.outputs["Fac"],bump.inputs["Height"]);lk.new(bump.outputs["Normal"],bs.inputs["Normal"])
+    def mud_mesh(label,name,verts,faces):
+        ob=mesh(label,name,verts,faces)
+        ob.data.materials.clear();ob.data.materials.append(mudmat)
+        return ob
+    # Broad, low mud patches with ragged perimeter; class soil, not a landmark.
+    for i in range(10):
+        x=dirt_rng.choice((-1,1))*dirt_rng.uniform(1.7,3.8);y=dirt_rng.uniform(-9.8,9.8)
+        rx=dirt_rng.uniform(.13,.42);ry=dirt_rng.uniform(.20,.75)
+        if not on_work_road(x,y,max(rx,ry)*1.25):continue
+        vs=[road_coord(x,y,.014)]
+        for k in range(26):
+            ang=2*math.pi*k/26;rr=dirt_rng.uniform(.62,1.18)
+            vs.append(road_coord(x+rx*rr*math.cos(ang),y+ry*rr*math.sin(ang),.013))
+        mud_mesh(8,"mud_smear",vs,[(0,k+1,1+(k+1)%26) for k in range(26)])
+        surface_detail["mud_patches"]+=1
+    # Twin tyre runs. Missing tread blocks and slight meander avoid perfect stripes.
+    tread_verts=[];tread_faces=[]
+    for run in range(2):
+        side=dirt_rng.choice((-1,1));center=side*dirt_rng.uniform(2.35,2.95)
+        for k in range(75):
+            y=-10+k*.26
+            for wheel in (-1,1):
+                x=center+wheel*.43+.14*math.sin(y*.35+run)
+                if not on_work_road(x,y,.15) or dirt_rng.random()<.30:continue
+                for offset in (-1,1):
+                    if dirt_rng.random()<.20:continue
+                    xx=x+offset*.055;yy=y+offset*.025
+                    a=len(tread_verts)
+                    for dx,dy in ((-.047,-.050),(.047,-.022),(.047,.050),(-.047,.022)):
+                        tread_verts.append(road_coord(xx+dx,yy+dy,.024))
+                    tread_faces.append((a,a+1,a+2,a+3))
+                    surface_detail["track_imprints"]+=1
+    if tread_faces:mud_mesh(8,"broken_tyre_tread",tread_verts,tread_faces)
+    # Mounded excavated soil: continuous triangulated surface with irregular
+    # footprint, several heights and fine relief. No solid primitive boulders.
+    if not closed:
+        for i in range(6):
+            x=dirt_rng.choice((-1,1))*dirt_rng.uniform(1.75,3.25);y=dirt_rng.uniform(-9.8,9.8)
+            rx=dirt_rng.uniform(.32,.54);ry=dirt_rng.uniform(.48,.88)
+            if not on_work_road(x,y,max(rx,ry)*1.3):continue
+            h=dirt_rng.uniform(.18,.48);n=24;rings=6
+            vs=[road_coord(x,y,h)];fs=[]
+            factors=[dirt_rng.uniform(.80,1.12) for _ in range(n)]
+            for j in range(1,rings+1):
+                t=j/rings
+                for k in range(n):
+                    ang=2*math.pi*k/n
+                    rr=factors[k]*t
+                    z=.003+h*(1-t*t)**1.35
+                    if j<rings:z+=dirt_rng.uniform(-.026,.028)
+                    vs.append(road_coord(x+rx*rr*math.cos(ang),y+ry*rr*math.sin(ang),max(.003,z)))
+            for k in range(n):fs.append((0,k+1,1+(k+1)%n))
+            for j in range(rings-1):
+                for k in range(n):
+                    a=1+j*n+k;b=1+j*n+(k+1)%n
+                    fs.extend([(a,b,b+n),(a,b+n,a+n)])
+            ob=mesh(8,"excavated_soil_heap",vs,fs)
+            for poly in ob.data.polygons:poly.use_smooth=True
+            surface_detail["soil_heaps"]+=1
     if weather=="wet":
         # Reflective irregular puddles: unknown class, never stable candidates.
         water=bpy.data.materials.new("wet_puddle");water.use_nodes=True
@@ -1327,6 +1411,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     scene["route_geometry"]=json.dumps({"kind":route_kind,"curvature_per_m":curvature,
         "curve_start_y_m":curve_start,"coordinate_system":"local centreline arc length",
         "centreline_m":[list(route_point(0,y,0,False)) for y in range(-12,13)]})
+    scene["surface_detail"]=json.dumps(surface_detail)
     scene["vegetation_season"]=season
     scene["street_layout"]=street_layout
     scene["trench_stage"]="closed" if closed else ("partial" if partial else "open")
@@ -1396,7 +1481,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v19","route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v20","surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
