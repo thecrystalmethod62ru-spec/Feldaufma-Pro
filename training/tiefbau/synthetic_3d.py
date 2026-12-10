@@ -26,13 +26,15 @@ def grayscale_png(path, rows):
 
 WEATHER=("clear","overcast","wet","dusk")
 
-def build(seed,closed=False,view="overview",weather="clear",visit=0):
+def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=False):
     if weather not in WEATHER:raise ValueError("Unknown weather")
+    if closed and partial:raise ValueError("Conflicting trench states")
     rng=random.Random(seed)
     wr=random.Random(seed+703179+visit*100003)
     mr=random.Random(seed+320039+visit*100019)
     cr=random.Random(seed+510047+visit*100043)
     urban=random.Random(seed+890219)
+    trench=random.Random(seed+230713)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     for material in list(bpy.data.materials):
@@ -131,7 +133,9 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0):
         faces=[(2*i,2*i+1,2*i+3,2*i+2) for i in range(len(edge_a)-1)]
         if reverse:faces=[tuple(reversed(f)) for f in faces]
         return mesh(label,name,verts,faces)
-    width=rng.uniform(.65,1.4);depth=rng.uniform(.65,1.3)
+    width=rng.uniform(.65,1.4);depth=rng.uniform(.75,1.45)
+    utilities=[]
+    fill_top=None
     surface=rng.choice([4,5,6,8])
     street_layout=("asphalt_residential","paved_residential","mixed_roadworks")[seed%3]
     road_label=5 if street_layout=="paved_residential" else 4
@@ -150,8 +154,18 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0):
             lip=[(x+sign*rng.uniform(.035,.075),y,z) for x,y,z in top]
             strip(ground,"ground",lip,outside,reverse=sign<0)
             strip(11,"cut_edge",top,lip,reverse=sign<0)
-            strip(10,"upper_wall",middle,top,reverse=sign<0)
-            strip(10,"lower_wall",bottom,middle,reverse=sign<0)
+            # Exposed pavement/sub-base/soil layers are all trench-wall semantics.
+            def blend(low,high,t):
+                return [tuple((1-t)*a+t*b for a,b in zip(p,q)) for p,q in zip(low,high)]
+            asphalt_base=blend(middle,top,.82)
+            gravel_base=blend(middle,top,.48)
+            def band(name,low,high,material):
+                obj=strip(10,name,low,high,reverse=sign<0)
+                obj.data.materials.clear();obj.data.materials.append(mats[material])
+            band("pavement_cut",asphalt_base,top,ground)
+            band("granular_subbase",gravel_base,asphalt_base,6)
+            band("upper_soil",middle,gravel_base,8)
+            band("lower_soil",bottom,middle,10)
             sides[sign]=bottom
         strip(9,"trench_floor",sides[-1],sides[1])
         # Loose pieces of earth on trench floor and soil heaps outside.
@@ -166,17 +180,38 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0):
             radius=rng.uniform(.07,.22)
             bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1,radius=radius,location=(x,y,radius*.25))
             ob=bpy.context.object;ob.scale=(1.5,1.2,.6);tag(ob,8)
-        if rng.random()<.7:box(7,(0,3,-depth+.04),(width,10,.08))
-        for j in range(rng.randint(1,3)):
-            label=rng.choice([12,13,14,15])
-            r=rng.uniform(.025,.055) if label==12 else rng.uniform(.045,.11)
-            x=(j-1)*width*.24
-            z=-depth+.10+r
-            tube(label,(x,-9,z),(x,10,z),r)
-            if rng.random()<.75:
-                y=rng.uniform(-2,5);tube(16,(x,y-.13,z),(x,y+.13,z),r*1.3)
-            if rng.random()<.45:
-                y=rng.uniform(0,5);tube(17,(x,y,z),(width*.48,y,z),r*.9)
+        # Bedding with exposed natural floor before the installed section.
+        bedding=trench.uniform(.07,.12)
+        box(7,(0,2.0,-depth+bedding/2),(width+.08,16,bedding))
+        count=trench.randint(1,3)
+        lane_width=width/count
+        for j in range(count):
+            label=trench.choice([12,13,14,15])
+            max_r=min(.105,lane_width*.32)
+            r=trench.uniform(.021,min(.045,max_r)) if label==12 else trench.uniform(.04,max(.041,max_r))
+            x=-width/2+(j+.5)*lane_width
+            lift=trench.uniform(0,.085)
+            z=-depth+bedding+r+lift
+            tube(label,(x,-6,z),(x,10,z),r)
+            utilities.append({"class_id":label,"diameter_m":round(2*r,4),
+                              "center_z_m":round(z,4),"center_x_m":round(x,4)})
+            if trench.random()<.75:
+                y=trench.uniform(-2,3)
+                tube(16,(x,y-.13,z),(x,y+.13,z),r*1.25)
+                for end in (-1,1):
+                    a=y+end*.13
+                    tube(16,(x,a-.018,z),(x,a+.018,z),r*1.32)
+            if j==count-1 and trench.random()<.55:
+                y=trench.uniform(0,3)
+                tube(17,(x,y,z),(width*.48,y,z),r*.78)
+        if partial:
+            # Backfill the far section with an opaque volume above all pipe tops.
+            # The near section stays open; hidden utilities never label the image.
+            fill_top=-depth+min(depth-.08,.57)
+            if any(u["center_z_m"]+u["diameter_m"]/2>=fill_top for u in utilities):
+                raise RuntimeError("Backfill below utility crown")
+            box(7,(0,7.5,(-depth+fill_top)/2),(width+.20,9,fill_top+depth))
+            box(8,(0,8.5,fill_top+.055),(width+.20,7,.11))
     # Raised sidewalks physically separated from the roadway.
     for sign in (-1,1):
         box(5,(sign*5.78,0,.045),(1.72,24,.12))
@@ -337,6 +372,9 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0):
     cam.data.lens=lens;scene.camera=cam
     bpy.context.view_layer.update()
     scene["street_layout"]=street_layout
+    scene["trench_stage"]="closed" if closed else ("partial" if partial else "open")
+    scene["trench_metadata"]=json.dumps({"width_m":round(width,4),"depth_m":round(depth,4),
+                                        "utilities":utilities,"fill_top_m":fill_top})
     return scene
 
 def geometry_fingerprint(scene,labels):
@@ -381,10 +419,11 @@ def generate(root,counts):
             site_index=i//2;visit=i%2
             seed=base+site_index
             closed=site_index%3==2
+            partial=site_index%3==1
             view=("overview","inspection","oblique")[i%3]
             if closed and view=="inspection":view="overview"
             weather=WEATHER[i%len(WEATHER)]
-            scene=build(seed,closed=closed,view=view,weather=weather,visit=visit)
+            scene=build(seed,closed=closed,view=view,weather=weather,visit=visit,partial=partial)
             stable_hash=geometry_fingerprint(scene,{1,2,3,18})
             movable_hash=geometry_fingerprint(scene,{19,20,21})
             img=f"images/{split}_{seed}_{visit}.png";mask=f"masks/{split}_{seed}_{visit}.png"
@@ -395,7 +434,8 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v7","street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v8","street_layout":scene["street_layout"],
+                "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
                 "commercial_training_authorized":True,
