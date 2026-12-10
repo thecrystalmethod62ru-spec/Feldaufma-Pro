@@ -2,6 +2,25 @@
 
 Android, deutsche Oberfläche, Offline-first. Gemeinsame Objektdaten für Zeichnung, Detail, Mengen und Export. Keine automatische Doppelzählung; Freigabe vor Abrechnung.
 
+## Verbindliche Entwicklungsreihenfolge – abgestimmt am 10.12.2026
+
+Diese Reihenfolge steuert die weitere Arbeit. Die detaillierten Fachanforderungen unten bleiben bestehen; frühere Reihenfolgehinweise werden durch diesen Abschnitt ersetzt. Bestehende funktionierende Implementierungen werden geprüft und weiterverwendet, nicht pauschal neu geschrieben.
+
+1. **Fundament:** gemeinsame stabile Projekt- und Objekt-IDs, konsistente Geometrie in Zeichnung, Regelprofil, Querschnitt, AR, Mengen und Export; atomare Persistenz, Wiederherstellung, Undo/Redo, Schutz bestätigter Ist-Maße.
+2. **Automatisierte Qualitätssicherung (parallel zu allen Phasen):** reproduzierbare Builds, Unit-/Integrations-/UI-Tests, fehlerhafte Eingaben, Unterbrechungen, schwierige AR-Szenarien und nachvollziehbare Diagnosen. Geräte-/Feldabnahme separat kennzeichnen.
+3. **AI-Kern:** Deutsch/Russisch und gemischte Fachsprache, Dialogkontext, typisierte sichere Aktionen, zentraler Funktionskatalog, lokale Fachreferenzen, freiwillige öffentliche Recherche und überprüfbares Lernen aus Korrekturen. Keine Pflicht zu kostenpflichtigen AI-APIs; lokale Modelle nur nach Lizenz- und Geräteprüfung.
+4. **Fachwerkzeuge:** Zeichnung, Regelprofil, Querschnitt, Längsschnitt, Materialkataloge, Montage, Mengen; jede Funktion mit zentralem Aktionsvertrag und Regressionstest, auch ohne AI nutzbar.
+5. **AR-Stabilität:** OpenCV und ARCore, Wiederregistrierung, lange Trassen, Unterbrechungen, Wiederaufnahme nach Tagen; angestrebte maximale räumliche Abweichung 5 cm in kontrollierten Feldtests, keine Genauigkeitsgarantie. Bei unzureichender Qualität keine stillschweigende Änderung bestätigter Daten.
+6. **Computer Vision und AR-AI:** OCR, Objektvorschläge, explizite Zielauswahl, Sprachänderungen und Messvorschläge mit Unsicherheitsanzeige.
+7. **Dokumentation:** PDF A3, DXF, GAEB/REB/LV, Bautagesbericht, Nachträge, GPS-Fotos und Schachtscheine.
+8. **Externe Messgeräte:** Bluetooth-DISTO, GPS und GNSS-RTK; Herkunft und Qualität der Messwerte erhalten.
+9. **Proaktive AI:** Konflikt-, Vollständigkeits- und Plausibilitätsprüfung, nachvollziehbare Warnungen, keine automatische fachliche Freigabe.
+10. **Kommerzielle Freigabe:** Performance, reale Baustellentests, Sicherungen, Datenschutz, Lizenzprüfung, Release-Signierung, Designpolitur und Google Play; iOS später.
+
+**Arbeitsregeln:** Android, Java-Anwendungscode, deutsche Oberfläche, bestehendes schwarz-türkises Design. Mitarbeiter-Zusammenarbeit (Abschnitt 17) bleibt eingefroren. Keine neue kostenpflichtige Abhängigkeit ohne Freigabe. Automatische Tests werden mit jeder betroffenen Funktion ergänzt; bestandene Tests oder Builds nur nach tatsächlicher Bestätigung melden. Offene Feldprüfungen dürfen nicht als abgeschlossen gelten.
+
+**Aktiver Einstieg:** Phase 1 – Bestandsaufnahme der Projektpersistenz, Geometrie-/Mengen-Synchronisierung und Undo/Redo; Phase 2 parallel. Danach bestehende AI-Arbeit fortsetzen. Keine vorsorgliche Komplettmigration ohne nachgewiesenen Bedarf.
+
 ## 1 – Kernfunktionen
 - [ ] Interaktiver Zeichnungseditor
 - [ ] Zentrale Projektdatenbank
