@@ -28,11 +28,12 @@ class ExportedModel:
             outputs.append(probs)
         return tf.convert_to_tensor(np.concatenate(outputs,axis=0))
 
-def reevaluate(path,manifest,batch=4):
+def reevaluate(path,manifest,batch=4,split="test"):
     if batch<1:raise ValueError("Positive batch required")
+    if split not in ("val","test"):raise ValueError("Require validation or test split")
     groups=validate(manifest)
     model=ExportedModel(path)
-    data=dataset(groups["test"],batch)
+    data=dataset(groups[split],batch)
     metrics,policy=evaluate(model,data)
     stress={}
     for case in STRESS_CASES:
@@ -43,7 +44,9 @@ def reevaluate(path,manifest,batch=4):
     return {"status":"experimental_not_release_approved",
             "model_sha256":model.model.sha,
             "manifest_sha256":hashlib.sha256(Path(manifest).read_bytes()).hexdigest(),
-            "test_content_sha256":test_content_fingerprint(groups["test"]),
+            "evaluation_split":split,
+            **({"test_content_sha256":test_content_fingerprint(groups["test"])} if split=="test" else
+               {"validation_content_sha256":test_content_fingerprint(groups["val"])}),
             "evaluation_sha256":evaluation_fingerprint(),
             "runtime":"tflite_float32_cpu_2_threads",
             "schema_version":CLASSES["schema_version"],"input":[1,SIZE,SIZE,3],
@@ -58,6 +61,7 @@ if __name__=="__main__":
     p.add_argument("manifest",type=Path)
     p.add_argument("output",type=Path)
     p.add_argument("--batch",type=int,default=4)
+    p.add_argument("--split",choices=("val","test"),default="test")
     a=p.parse_args()
-    result=reevaluate(a.model,a.manifest,a.batch)
+    result=reevaluate(a.model,a.manifest,a.batch,a.split)
     with a.output.open("x",encoding="utf-8") as f:json.dump(result,f,indent=2)
