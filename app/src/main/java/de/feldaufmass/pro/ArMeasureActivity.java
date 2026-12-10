@@ -1463,6 +1463,9 @@ public final class ArMeasureActivity extends Activity {
     private android.os.PowerManager visualPower;
     private long visualPowerNext;
     private final ArMemoryPressure visualMemoryPressure=new ArMemoryPressure();
+    private final ArFrameLoadDiagnostics frameLoadDiagnostics=new ArFrameLoadDiagnostics();
+    private int observedThermal=-1;
+    private boolean observedSaver;
     private void refreshVisualPower(long now){
         if(now<visualPowerNext)return;
         visualPowerNext=now+2000;
@@ -1480,9 +1483,11 @@ public final class ArMeasureActivity extends Activity {
         try{
             int severity=android.os.Build.VERSION.SDK_INT>=29?visualPower.getCurrentThermalStatus():-1;
             boolean saver=visualPower.isPowerSaveMode();
+            observedThermal=severity;observedSaver=saver;
             visualLoad.update(severity,saver,now);
             visualPerformance.power(severity,saver);
         }catch(RuntimeException unavailable){
+            observedThermal=-1;observedSaver=false;
             // Missing thermal information must not be interpreted as cooling.
         }
     }
@@ -2418,7 +2423,7 @@ public final class ArMeasureActivity extends Activity {
             }).show();
     }
     private void showOpenCvPerformance(){
-        String report=controller.cameraDiagnostic()+"\n"+monitorDiagnostic+"\n"+trackingRiskReport+"\n"+visualCoverageReport+"\n"+originalMapDiagnostic+"\n"+historicalMapDiagnostic()+"\n\n"+lastVisualRegistrationDiagnostic+"\n"+visualConfirmationDiagnostic+"\n\n"+visualPerformance.report()+"\n"+visualLoad.searchPressureReport(android.os.SystemClock.elapsedRealtime())+"\n"+visualMemoryPressure.report()+"\n\n"+learningHistory.report();
+        String report=controller.cameraDiagnostic()+"\n"+monitorDiagnostic+"\n"+trackingRiskReport+"\n"+visualCoverageReport+"\n"+originalMapDiagnostic+"\n"+historicalMapDiagnostic()+"\n\n"+lastVisualRegistrationDiagnostic+"\n"+visualConfirmationDiagnostic+"\n\n"+visualPerformance.report()+"\n"+visualLoad.searchPressureReport(android.os.SystemClock.elapsedRealtime())+"\n"+visualMemoryPressure.report()+"\n"+frameLoadDiagnostics.report()+"\n\n"+learningHistory.report();
         new android.app.AlertDialog.Builder(this).setTitle("OpenCV-Diagnose").setMessage(report)
             .setNeutralButton("Kopieren",(d,w)->{
                 android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
@@ -5665,7 +5670,7 @@ public final class ArMeasureActivity extends Activity {
             visualPerformance.spatial.resetSequence();
             visualStability.reset();
             pausedAnchorRecovery.reset();
-            visualSurfaceFallback=false;visualCaptureTracking=false;visualCaptureGeneration=-1;visualRenderFps=30;arAiFpsSampleAt=0;visualPowerNext=0;
+            visualSurfaceFallback=false;visualCaptureTracking=false;visualCaptureGeneration=-1;visualRenderFps=30;arAiFpsSampleAt=0;visualPowerNext=0;frameLoadDiagnostics.resetSequence();observedThermal=-1;observedSaver=false;
             visualReportUntil=0;visualNextAttempt=0;visualCaptureNext=0;visualSlowCaptureUntil=0;visualSamplePosition=null;visualQualityCell=null;visualQualityPosition=null;visualGeneration=-1;visualSavedLandmarks=-1;visualSavedQuality="unzureichend";visualChainWarning="";
 
             // A paused activity must never persist an unconfirmed alignment preview.
@@ -5867,6 +5872,14 @@ public final class ArMeasureActivity extends Activity {
             if(elapsed<2000)return;
             double fps=qualityFrames*1000.0/elapsed;
             visualRenderFps=fps;arAiFpsSampleAt=now;visualPerformance.render(fps);
+            int factors=0;
+            if(observedThermal>=2)factors|=ArFrameLoadDiagnostics.HEAT;
+            if(visualMemoryPressure.recentPressure(now))factors|=ArFrameLoadDiagnostics.HEAP;
+            if(observedSaver)factors|=ArFrameLoadDiagnostics.SAVER;
+            if(visualSearch!=null&&visualSearch.busy())factors|=ArFrameLoadDiagnostics.SEARCH;
+            if(visualCaptureWorker!=null&&visualCaptureWorker.busy())factors|=ArFrameLoadDiagnostics.CAPTURE;
+            if(originalMapBusy()||(visualMonitor!=null&&visualMonitor.busy()))factors|=ArFrameLoadDiagnostics.CHECK;
+            frameLoadDiagnostics.observe(now,fps,factors);
             // Development-only telemetry, no camera frames, coordinates or project identifiers.
             if((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0){
                 android.util.Log.i("FeldaufmassAiProbe",String.format(java.util.Locale.ROOT,
