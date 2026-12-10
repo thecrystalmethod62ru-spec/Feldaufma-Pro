@@ -259,6 +259,67 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             links.new(second.outputs["Normal"],p.inputs["Normal"])
             bump.inputs["Distance"].default_value=.006 if i in (4,7) else .024
         mats.append(m)
+    # Finish variations are site-stable and independent of pipe diameters.
+    # No imported textures, logos or fabricated manufacturer markings.
+    utility_rng=random.Random(seed+689041)
+    utility_detail={"striped_tubes":0,"surface_variants":0,"fitting_surface_variants":0,
+                    "stripe_faces":0,"profile_band_faces":0}
+    def utility_finish(name,color,roughness,metal=0.):
+        m=bpy.data.materials.new(name);m.use_nodes=True
+        nd=m.node_tree.nodes;lk=m.node_tree.links
+        p=nd.get("Principled BSDF")
+        p.inputs["Roughness"].default_value=roughness
+        p.inputs["Metallic"].default_value=metal
+        pos=nd.new("ShaderNodeNewGeometry").outputs["Position"]
+        noise=nd.new("ShaderNodeTexNoise")
+        noise.inputs["Scale"].default_value=8.
+        noise.inputs["Detail"].default_value=4.
+        lk.new(pos,noise.inputs["Vector"])
+        dirt=nd.new("ShaderNodeValToRGB")
+        dirt.color_ramp.elements[0].position=.35
+        dirt.color_ramp.elements[0].color=(*color,1)
+        dirt.color_ramp.elements[1].position=.80
+        dirt.color_ramp.elements[1].color=(.19,.13,.075,1)
+        lk.new(noise.outputs["Fac"],dirt.inputs[0])
+        lk.new(dirt.outputs[0],p.inputs["Base Color"])
+        # Fine scratches and scuffs are shading only, never changed OD.
+        fine=nd.new("ShaderNodeTexNoise")
+        fine.inputs["Scale"].default_value=220.
+        fine.inputs["Detail"].default_value=2.
+        stretch=nd.new("ShaderNodeVectorMath");stretch.operation="MULTIPLY"
+        stretch.inputs[1].default_value=(2.8,.22,2.8)
+        lk.new(pos,stretch.inputs[0]);lk.new(stretch.outputs["Vector"],fine.inputs["Vector"])
+        bump=nd.new("ShaderNodeBump")
+        bump.inputs["Strength"].default_value=.18;bump.inputs["Distance"].default_value=.0008
+        lk.new(fine.outputs["Fac"],bump.inputs["Height"]);lk.new(bump.outputs["Normal"],p.inputs["Normal"])
+        utility_detail["surface_variants"]+=1
+        return m
+    dark_polymer=utility_finish("dark_PE_scuffed",(.025,.027,.029),.58)
+    cable_finish=utility_finish("cable_sheath",utility_rng.choice([(.018,.019,.022),(.032,.030,.028),(.05,.024,.021)]),.64)
+    duct_finish=utility_finish("duct_sheath",utility_rng.choice([(.68,.15,.025),(.52,.25,.055),(.035,.035,.038)]),.52)
+    blue_stripe=utility_finish("water_blue_stripe",(.025,.16,.50),.57)
+    yellow_stripe=utility_finish("gas_yellow_stripe",(.68,.48,.025),.57)
+    blue_pipe=utility_finish("water_blue_polymer",(.026,.13,.38),.55)
+    joint_finish=utility_finish("moulded_joint_housing",(.034,.035,.037),.70)
+    seam_finish=utility_finish("joint_transition_band",(.065,.065,.060),.65)
+    cast_finish=utility_finish("cast_housing",(.11,.14,.16),.64,.35)
+    appearance={
+        12:(cable_finish,None),
+        13:(duct_finish,None),
+        14:((dark_polymer,blue_stripe) if utility_rng.random()<.78 else (blue_pipe,None)),
+        15:(dark_polymer,yellow_stripe if utility_rng.random()<.76 else None),
+        16:(joint_finish,None),
+        17:(dark_polymer,None)}
+    def utility_skin(obj,label,stripe_faces=()):
+        if label not in appearance:return obj
+        base,stripe=appearance[label]
+        obj.data.materials.clear();obj.data.materials.append(base)
+        ids=list(stripe_faces)
+        if stripe is not None and ids:
+            obj.data.materials.append(stripe)
+            for i in ids:obj.data.polygons[i].material_index=1
+            utility_detail["striped_tubes"]+=1;utility_detail["stripe_faces"]+=len(ids)
+        return obj
     # Curvature is restricted to the approach, outside all fitting envelopes.
     # y is arc length along the original centreline, not a projected length.
     route_kind=("straight","left_curve","right_curve","straight")[seed%4] if not closed else "straight"
@@ -317,12 +378,18 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             faces.extend([tuple(reversed(range(segments))),tuple(n*segments+k for k in range(segments))])
             obj=mesh(label,"segmented_utility",verts,faces)
             for poly in obj.data.polygons:poly.use_smooth=len(poly.vertices)==4
-            return obj
+            # One longitudinal coloured sector on each of four quadrants.
+            return utility_skin(obj,label,(i*segments+k for i in range(n) for k in range(segments) if k%8==1))
         bpy.ops.mesh.primitive_cylinder_add(vertices=24,radius=radius,depth=d.length,location=(a+b)/2)
         ob=bpy.context.object;ob.rotation_euler=d.to_track_quat("Z","Y").to_euler()
         for face in ob.data.polygons:
             if len(face.vertices)==4:face.use_smooth=True
-        return tag(ob,label)
+        tag(ob,label)
+        # Cylinder mesh is in its own local frame before the route mapping.
+        # Side quads only; no stripes on end caps.
+        stripe_faces=[p.index for p in ob.data.polygons if len(p.vertices)==4 and
+                      abs((math.atan2(p.normal.y,p.normal.x)-math.pi/24+math.pi/4)%(math.pi/2)-math.pi/4)<math.pi/24+1e-6]
+        return utility_skin(ob,label,stripe_faces)
     def mesh(label,name,verts,faces):
         data=bpy.data.meshes.new(name)
         data.from_pydata(verts,[],faces);data.update()
@@ -553,6 +620,14 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                           tuple((len(profile)-1)*segments+k for k in range(segments))])
             obj=mesh(label,"dimensional_profile",verts,faces)
             for poly in obj.data.polygons:poly.use_smooth=len(poly.vertices)==4
+            utility_skin(obj,label)
+            # End transition bands are material assignments within the existing envelope.
+            if label==16 and len(profile)>3:
+                obj.data.materials.append(seam_finish)
+                for k in range(segments):
+                    for ring in (0,len(profile)-2):
+                        obj.data.polygons[ring*segments+k].material_index=1
+                        utility_detail["profile_band_faces"]+=1
             return obj
         def hollow_conduit(x,z,begin,end,outer,inner):
             # Two concentric cylindrical surfaces and annular end faces.
@@ -582,9 +657,15 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 expected=outer if i<ring_count else inner
                 if abs(math.hypot(v.co.x-x,v.co.z-z)-expected)>1e-6:
                     raise RuntimeError("Conduit mesh diameter mismatch")
-            return obj
+            return utility_skin(obj,13)
         def mark_fitting(obj,kind):
             obj["fitting_kind"]=kind
+            if kind in ("Schieber","Anbohrbruecke","Flanschverbindung"):
+                obj.data.materials.clear();obj.data.materials.append(cast_finish)
+            elif kind.startswith("Bogen_") or kind in ("T_Stueck_90","Reduktion","Endkappe"):
+                obj.data.materials.clear();obj.data.materials.append(joint_finish)
+            # Keep joint transition-band material on cable/electrofusion profiles.
+            utility_detail["fitting_surface_variants"]+=1
             return obj
         choices=uc.compatible_options(lane_width)
         for j in range(count):
@@ -1684,6 +1765,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     scene["route_geometry"]=json.dumps({"kind":route_kind,"curvature_per_m":curvature,
         "curve_start_y_m":curve_start,"coordinate_system":"local centreline arc length",
         "centreline_m":[list(route_point(0,y,0,False)) for y in range(-12,13)]})
+    scene["utility_detail"]=json.dumps(utility_detail)
     scene["architecture_detail"]=json.dumps(architecture_detail)
     scene["earth_detail"]=json.dumps(earth_detail)
     scene["machine_detail"]=json.dumps(machine_detail)
@@ -1757,7 +1839,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v24","architecture_detail":json.loads(scene["architecture_detail"]),"earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v25","utility_detail":json.loads(scene["utility_detail"]),"architecture_detail":json.loads(scene["architecture_detail"]),"earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
