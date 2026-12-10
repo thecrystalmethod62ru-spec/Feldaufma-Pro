@@ -2597,9 +2597,14 @@ public final class ArMeasureActivity extends Activity {
                 boolean valid=active&&!draftBlocked&&generation==registrationGeneration&&selectedId.equals(aiObjectContext.selected());
                 ArMeasure.UtilityLine line=valid?aiObjectContext.resolve(current):null;
                 if(line!=null&&!selectedId.equals(line.id))line=null;
-                String answer=AiUtilityKnowledge.answer(question,line,current.isInterrupted()?Double.NaN:current.scale());
+                double scale=current.isInterrupted()?Double.NaN:current.scale();
+                String answer=AiUtilityKnowledge.answer(question,line,scale);
+                AiQuestionHistory.Reason gap=AiUtilityKnowledge.gap(question,line,scale);
                 runOnUiThread(()->{
-                    if(active&&generation==registrationGeneration&&dialog.isShowing()&&query.get()==request&&selectedId.equals(aiObjectContext.selected()))dialog.setMessage(answer);
+                    if(active&&generation==registrationGeneration&&dialog.isShowing()&&query.get()==request&&selectedId.equals(aiObjectContext.selected())){
+                        if(gap!=null)AiQuestionFeedback.record(this,gap,question);
+                        dialog.setMessage(answer);
+                    }
                 });
             });
         });
@@ -2616,7 +2621,7 @@ public final class ArMeasureActivity extends Activity {
                     case PIPE_DIAMETER: showArAiDiameter();break;
                     case PROFILE_POSITION: chooseArAiProfileSection();break;
                 }
-            }).setNegativeButton("Schließen",null).show();
+            }).setNeutralButton("Lernbeispiele",(d,w)->AiQuestionFeedback.show(this)).setNegativeButton("Schließen",null).show();
     }
     private void showArMore(){
         if(!cloudEnabled()){
