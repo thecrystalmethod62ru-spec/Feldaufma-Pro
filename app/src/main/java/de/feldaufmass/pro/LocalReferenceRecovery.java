@@ -18,6 +18,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private final ArExpansionLearning expansionLearning=new ArExpansionLearning();
     private final ArDetectorRetryPolicy detectorRetry=new ArDetectorRetryPolicy();
     private final ArWitnessContinuity witnessContinuity=new ArWitnessContinuity();
+    private final ArWitnessHistoryCheck historyCheck=new ArWitnessHistoryCheck();
     private boolean photoContinuityEnabled;
     void enablePhotoContinuity(){photoContinuityEnabled=true;}
     void enableSearchComparison(LocalReferencePerformance performance){comparisonPerformance=performance;}
@@ -47,7 +48,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
         clearNearbyRecoveryMap();
         recoveryMapRevision=-1;
         consecutiveLocal=0;nearbyCenter=null;nearbyRadiusIndex=0;insufficientLocalCenter=null;
-        lastRecoveryFrameTimestamp=-1;photoRetry.reset();expansionLearning.reset();detectorRetry.reset();witnessContinuity.reset();
+        lastRecoveryFrameTimestamp=-1;photoRetry.reset();expansionLearning.reset();detectorRetry.reset();witnessContinuity.reset();historyCheck.reset();
     }
     private com.google.ar.core.Pose lastPose;
     private long lastRecoveryFrameTimestamp=-1;
@@ -924,7 +925,11 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 boolean witnessTurnover=photoContinuityEnabled&&store.revision()==revision&&witnessContinuity.observe(timestamp,revision,witnessCells,camera.getTranslation(),camera.getRotationQuaternion());
                 if(witnessTurnover&&comparisonPerformance!=null)
                     comparisonPerformance.recoveryStrategy(ArRecoveryStrategy.Cause.UNKNOWN,"Merkmalwechsel bei ähnlicher Kameraansicht – nächste Suche global");
-                boolean historicalTurnover=photoContinuityEnabled&&!global&&!cancelled.getAsBoolean()
+                boolean historicalTurnover=photoContinuityEnabled&&!global&&!witnessTurnover
+                        &&witnessIds.length>=8&&!cancelled.getAsBoolean()
+                        &&store.revision()==revision
+                        &&ArRecoveryStrategy.retainLocalSearch(pose.inliers,stable,stableCells)
+                        &&historyCheck.allow(timestamp,revision,p)
                         &&store.witnessHistoryRecommendsGlobal(p,witnessIds,revision);
                 if(historicalTurnover&&comparisonPerformance!=null)
                     comparisonPerformance.recoveryStrategy(ArRecoveryStrategy.Cause.UNKNOWN,
