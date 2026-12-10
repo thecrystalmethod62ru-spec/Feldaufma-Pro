@@ -280,6 +280,17 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             links.new(bump.outputs["Normal"],second.inputs["Normal"])
             links.new(second.outputs["Normal"],p.inputs["Normal"])
             bump.inputs["Distance"].default_value=.006 if i in (4,7) else .024
+        if i in (1,3,4,8,9,10,11):
+            # A patch of paste, binder or compacted soil shares one moisture
+            # field across color and specular response at grazing angles.
+            wear=nodes.new("ShaderNodeMapRange")
+            wet=weather=="wet"
+            wear.inputs["From Min"].default_value=.25
+            wear.inputs["From Max"].default_value=.72
+            wear.inputs["To Min"].default_value=.18 if wet else .54
+            wear.inputs["To Max"].default_value=.62 if wet else .94
+            links.new(macro.outputs["Fac"],wear.inputs["Value"])
+            links.new(wear.outputs["Result"],p.inputs["Roughness"])
         mats.append(m)
     # Finish variations are site-stable and independent of pipe diameters.
     # No imported textures, logos or fabricated manufacturer markings.
@@ -314,6 +325,11 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         bump=nd.new("ShaderNodeBump")
         bump.inputs["Strength"].default_value=.18;bump.inputs["Distance"].default_value=.0008
         lk.new(fine.outputs["Fac"],bump.inputs["Height"]);lk.new(bump.outputs["Normal"],p.inputs["Normal"])
+        finish_range=nd.new("ShaderNodeMapRange")
+        finish_range.inputs["To Min"].default_value=max(.16,roughness-.27)
+        finish_range.inputs["To Max"].default_value=.89
+        lk.new(noise.outputs["Fac"],finish_range.inputs["Value"])
+        lk.new(finish_range.outputs["Result"],p.inputs["Roughness"])
         utility_detail["surface_variants"]+=1
         return m
     dark_polymer=utility_finish("dark_PE_scuffed",(.025,.027,.029),.58)
@@ -1082,10 +1098,12 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 if not on_work_road(x,y,.15) or dirt_rng.random()<.30:continue
                 for offset in (-1,1):
                     if dirt_rng.random()<.20:continue
-                    xx=x+offset*.055;yy=y+offset*.025
+                    xx=x+offset*.047;yy=y+offset*.016
+                    length=dirt_rng.uniform(.45,1.05)
+                    spread=dirt_rng.uniform(.42,.91)
                     a=len(tread_verts)
                     for dx,dy in ((-.047,-.050),(.047,-.022),(.047,.050),(-.047,.022)):
-                        tread_verts.append(road_coord(xx+dx,yy+dy,.024))
+                        tread_verts.append(road_coord(xx+dx*spread,yy+dy*length*offset,.0045))
                     tread_faces.append((a,a+1,a+2,a+3))
                     surface_detail["track_imprints"]+=1
     if tread_faces:mud_mesh(8,"broken_tyre_tread",tread_verts,tread_faces)
@@ -1121,14 +1139,24 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         wp=water.node_tree.nodes.get("Principled BSDF")
         wp.inputs["Base Color"].default_value=(.045,.055,.06,1)
         wp.inputs["Roughness"].default_value=.075
-        wp.inputs["Metallic"].default_value=.35
+        wp.inputs["Metallic"].default_value=0.
+        wp.inputs["IOR"].default_value=1.333
+        ripple=water.node_tree.nodes.new("ShaderNodeTexNoise")
+        position=water.node_tree.nodes.new("ShaderNodeNewGeometry").outputs["Position"]
+        water.node_tree.links.new(position,ripple.inputs["Vector"])
+        ripple.inputs["Scale"].default_value=32.
+        normal=water.node_tree.nodes.new("ShaderNodeBump")
+        normal.inputs["Distance"].default_value=.0007
+        water.node_tree.links.new(ripple.outputs["Fac"],normal.inputs["Height"])
+        water.node_tree.links.new(normal.outputs["Normal"],wp.inputs["Normal"])
         for j in range(6):
             x=wr.choice([-1,1])*wr.uniform(2.,4.4);y=wr.uniform(-9,9)
             rx=wr.uniform(.18,.65);ry=wr.uniform(.25,1.1)
-            verts=[(x,y,.019)]
+            if not on_work_road(x,y,max(rx,ry)*1.15):continue
+            verts=[road_coord(x,y,.012)]
             for k in range(20):
                 angle=2*math.pi*k/20;radius=wr.uniform(.75,1.15)
-                verts.append((x+rx*radius*math.cos(angle),y+ry*radius*math.sin(angle),.019))
+                verts.append(road_coord(x+rx*radius*math.cos(angle),y+ry*radius*math.sin(angle),.012))
             ob=mesh(0,"unknown_puddle",verts,[(0,k+1,1+(k+1)%20) for k in range(20)])
             ob.data.materials.clear();ob.data.materials.append(water)
     # Separate houses with varied facade finishes, storeys, plinths and rooflines.
@@ -1348,11 +1376,6 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         return ob
     def rod(label,a,b,r,mat):
         return finish(tube(label,a,b,r),mat)
-    def beam(label,a,b,w,h,mat):
-        a,b=Vector(a),Vector(b);d=b-a
-        ob=part(label,(a+b)/2,(w,h,d.length),mat)
-        ob.rotation_euler=d.to_track_quat("Z","Y").to_euler()
-        return ob
     if mr.random()<.88:
         machine_detail["machines"]+=1
         x=mr.choice([-1,1])*2.65;y=mr.uniform(-1,5)
@@ -1411,7 +1434,25 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         pivot=Vector((x-.34*sign,y-.35,1.05))
         elbow=Vector((x-.95*sign,y-1.08,2.36))
         tip=Vector((x-1.82*sign,y-1.72,1.0))
-        beam(20,pivot,elbow,.24,.28,paint);beam(20,elbow,tip,.20,.22,paint)
+        # Welded box sections deepen near the loaded joint and taper at pins.
+        def boom_section(start,end,stations):
+            axis=(end-start).normalized()
+            across=axis.cross(Vector((0,0,1))).normalized()
+            up=across.cross(axis)
+            verts=[]
+            for t,width,lower,upper in stations:
+                center=start.lerp(end,t)
+                for lateral,height in ((-width,lower),(width,lower),(width,upper),(-width,upper)):
+                    verts.append(tuple(center+across*lateral+up*height))
+            faces=[(3,2,1,0)]
+            for j in range(len(stations)-1):
+                for i in range(4):
+                    k=4*j+i;n=4*j+(i+1)%4
+                    faces.append((k,n,n+4,k+4))
+            faces.append(tuple(range(len(verts)-4,len(verts))))
+            finish(mesh(20,"fabricated_boom",verts,faces),paint)
+        boom_section(pivot,elbow,[(0,.13,-.10,.10),(.45,.14,-.11,.25),(.78,.12,-.07,.20),(1,.10,-.08,.08)])
+        boom_section(elbow,tip,[(0,.12,-.15,.12),(.25,.12,-.17,.10),(1,.085,-.055,.065)])
         for p in (pivot,elbow,tip):rod(20,p+Vector((-.14,0,0)),p+Vector((.14,0,0)),.11,steel)
         h1=pivot+Vector((0,.18,-.22));h2=pivot.lerp(elbow,.64)
         rod(20,h1,h1.lerp(h2,.60),.075,steel);rod(20,h1.lerp(h2,.55),h2,.045,chrome)
@@ -1672,7 +1713,10 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         traffic_detail["signs"]+=1
     # Extended surroundings prevent an artificial empty horizon. Keep geometry
     # outside the work zone, and identical for both visits of a site.
-    grass=plain("garden_grass",(.10,.19,.055))
+    season=("leafy","late_summer","autumn","bare")[seed%4]
+    turf_colors={"leafy":(.08,.14,.037),"late_summer":(.19,.18,.065),
+                 "autumn":(.15,.128,.052),"bare":(.12,.106,.066)}
+    grass=textured_finish("uneven_turf",turf_colors[season],48,.92)
     bark=plain("tree_bark",(.105,.068,.035))
     leafmats=[plain("leaf_%d"%i,c) for i,c in enumerate(
         [(.09,.18,.025),(.15,.26,.045),(.20,.29,.07),(.045,.13,.025)])]
@@ -1695,8 +1739,29 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 faces.append((a,a+1,a+nx+2,a+nx+1))
         ob=finish(mesh(22,"garden_terrain",verts,faces),grass)
         for poly in ob.data.polygons:poly.use_smooth=True
-    terrain(-40,-road_half,12,42);terrain(road_half,40,12,42)
-    finish(box(road_label,(0,27,-.04),(2*road_half,30,.08)),mats[road_label])
+    # Extend both approaches; a reverse phone view used to look off the set.
+    # Split the outer terrain at the side road so asphalt has no grass overlay.
+    junction_context=context in ("residential","industrial","narrow_street")
+    for direction in (-1,1):
+        for y0,y1 in ((12,27),(27,34),(34,145)):
+            lo,hi=sorted((direction*y0,direction*y1))
+            for side in (-1,1):
+                x0,x1=sorted((side*road_half,side*145))
+                if junction_context and y0==27 and side==1 and direction==1:
+                    finish(box(4,((x0+x1)/2,(lo+hi)/2,-.045),(x1-x0,hi-lo,.09)),mats[4])
+                else:terrain(x0,x1,lo,hi)
+        finish(box(road_label,(0,direction*78.5,-.05),(2*road_half,133,.10)),mats[road_label])
+    context_detail["side_road"]=junction_context
+    # Far undulations interrupt the ruler-straight skyline in both directions.
+    for sign in (-1,1):
+        verts=[]
+        for j in range(65):
+            x=-160+j*5
+            z=(2.6+1.6*math.sin(.055*x+seed)+.8*math.cos(.12*x))*min(1.,max(0.,(abs(x)-road_half)/20.))-.35
+            verts.extend([(x,sign*68,-.3),(x,sign*84,z),(x,sign*96,-.3)])
+        faces=[(3*j+k,3*j+k+1,3*j+k+4,3*j+k+3) for j in range(64) for k in (0,1)]
+        ob=finish(mesh(22,"distant_verge",verts,faces),grass)
+        for poly in ob.data.polygons:poly.use_smooth=True
     if context=="open_field":
         for side in (-1,1):
             for j in range(12):
@@ -1750,7 +1815,6 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     # Seasonal, porous tree crowns with real branch and leaf geometry.
     # No imported assets and no opaque spherical foliage proxies.
     botany=random.Random(seed+810571)
-    season=("leafy","late_summer","autumn","bare")[seed%4]
     bark=textured_finish("rough_tree_bark",(.105,.068,.035),32)
     if season=="autumn":
         leafmats=[plain("autumn_%d"%i,c) for i,c in enumerate(
@@ -1758,6 +1822,15 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     elif season=="late_summer":
         leafmats=[plain("summer_%d"%i,c) for i,c in enumerate(
             [(.12,.20,.035),(.18,.26,.055),(.27,.29,.085),(.065,.13,.025)])]
+    for foliage in leafmats:
+        nodes=foliage.node_tree.nodes;links=foliage.node_tree.links
+        front=nodes.get("Principled BSDF")
+        back=nodes.new("ShaderNodeBsdfTranslucent")
+        back.inputs["Color"].default_value=front.inputs["Base Color"].default_value
+        scatter=nodes.new("ShaderNodeMixShader")
+        scatter.inputs[0].default_value=.23
+        links.new(front.outputs[0],scatter.inputs[1]);links.new(back.outputs[0],scatter.inputs[2])
+        links.new(scatter.outputs[0],nodes.get("Material Output").inputs["Surface"])
     # Batch thousands of leaf surfaces into four meshes to keep CPU cost bounded.
     leafverts=[[] for _ in leafmats];leaffaces=[[] for _ in leafmats]
     woodverts=[];woodfaces=[]
@@ -1821,7 +1894,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 tip=base+Vector((math.cos(theta)*length,math.sin(theta)*length,botany.uniform(.10,.45)))
                 tapered_branch(base,tip,.012,.003,5)
                 count=0 if season=="bare" else (42 if season=="autumn" else 58)
-                if count:cluster(tip,height*botany.uniform(.075,.115),count)
+                if count:cluster(tip,height*botany.uniform(.045,.085),count)
         if season!="bare":cluster(trunk[-1],height*.12,110)
     # Hedges consist of leaf clouds and thin visible stems, not solid ellipsoids.
     for j in range(18):
@@ -1955,6 +2028,18 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     links.new(mix.outputs[0],sunmix.inputs[1])
     sunmix.inputs[2].default_value=(*light.data.color,1)
     links.new(sunmix.outputs[0],bg.inputs[0])
+    if weather=="clear":
+        # A daylight sky without a second solar disc. SUN supplies direct light.
+        daylight=nodes.new("ShaderNodeTexSky")
+        daylight.sky_type="NISHITA"
+        daylight.sun_disc=False
+        daylight.sun_elevation=elevation
+        daylight.sun_rotation=azimuth
+        daylight.dust_density=illumination.uniform(.45,1.15)
+        sky_gain=nodes.new("ShaderNodeVectorMath");sky_gain.operation="SCALE"
+        sky_gain.inputs["Scale"].default_value=.24
+        links.new(daylight.outputs["Color"],sky_gain.inputs[0])
+        links.new(sky_gain.outputs["Vector"],mix.inputs[1])
     # Wet material variation: roughness and dielectric coat depend on broad
     # puddle-like moisture patches, not an unrealistic uniformly glossy road.
     wet_materials=0
@@ -1990,7 +2075,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     # visibility rather than a fixed street perspective. No model predictions
     # are used to choose or label a frame.
     bpy.ops.object.camera_add(location=(0,-8,1.6))
-    cam=bpy.context.object;scene.camera=cam
+    cam=bpy.context.object;scene.camera=cam;cam.data.clip_end=250.
     def camera_score():
         corners=cam.data.view_frame(scene=scene)
         lo_x=min(v.x for v in corners);hi_x=max(v.x for v in corners)
@@ -2137,7 +2222,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v29","context_detail":json.loads(scene["context_detail"]),"traffic_detail":json.loads(scene["traffic_detail"]),"worker_detail":json.loads(scene["worker_detail"]),"utility_detail":json.loads(scene["utility_detail"]),"architecture_detail":json.loads(scene["architecture_detail"]),"earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v41","context_detail":json.loads(scene["context_detail"]),"traffic_detail":json.loads(scene["traffic_detail"]),"worker_detail":json.loads(scene["worker_detail"]),"utility_detail":json.loads(scene["utility_detail"]),"architecture_detail":json.loads(scene["architecture_detail"]),"earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,

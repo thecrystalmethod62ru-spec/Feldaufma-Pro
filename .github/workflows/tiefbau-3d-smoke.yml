@@ -5,6 +5,8 @@ on:
     paths:
       - 'training/tiefbau/synthetic_3d.py'
       - 'training/tiefbau/utility_catalog.py'
+      - 'training/tiefbau/render_photo_review.py'
+      - 'training/tiefbau/construction_photo_profiles.json'
       - '.github/workflows/tiefbau-3d-smoke.yml'
   workflow_dispatch:
 permissions:
@@ -18,7 +20,7 @@ jobs:
       - name: Install open-source Blender
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends blender python3-numpy
+          sudo apt-get install -y --no-install-recommends blender python3-numpy python3-pil
           blender --version
           blender -b --factory-startup --python-exit-code 1 --python-expr 'import numpy; print(numpy.__version__)'
       - name: Render original images and camera-ray labels
@@ -37,7 +39,7 @@ jobs:
           root=Path(sys.argv[1])
           rows=json.loads((root/"manifest.json").read_text())["samples"]
           assert len(rows)==12
-          assert all(r["source_type"]=="synthetic_3d_v29" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v41" for r in rows)
           machines=0
           for r in rows:
               d=r["machine_detail"]
@@ -282,7 +284,7 @@ jobs:
                   assert light["direct_energy"]<.19 and light["sun_angle_deg"]>=17.99
           assert {r["camera_effect"] for r in rows}=={"clean","handheld","glare","wide_angle"}
           assert len({(r["weather"],r["camera_effect"]) for r in rows})>=8
-          assert all(r["source_type"]=="synthetic_3d_v29" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v41" for r in rows)
           assert {r["vegetation_season"] for r in rows}=={"leafy","late_summer","autumn","bare"}
           assert {r["street_layout"] for r in rows}=={"asphalt_residential","paved_residential","mixed_roadworks"}
           for r in rows:
@@ -305,6 +307,8 @@ jobs:
               assert len({r["movable_geometry_sha256"] for r in visits})==2
           print("CAMERA_WEATHER_CLOSED_TRENCH_AND_REVISITS_OK")
           PY
+      - name: Compare Blender renders with real construction photo profiles
+        run: /usr/bin/python3 training/tiefbau/render_photo_review.py "$RUNNER_TEMP/tiefbau-3d"
       - uses: actions/upload-artifact@v4
         with:
           name: experimental-3d-scenes

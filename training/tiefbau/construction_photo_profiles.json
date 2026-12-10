@@ -1,0 +1,70 @@
+[
+  {
+    "title": "File:Pepco utility trench (6682171139).jpg",
+    "author": "Payton Chung from DCA, USA",
+    "license": "CC-BY-2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0/",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Pepco_utility_trench_(6682171139).jpg",
+    "original_url": "https://upload.wikimedia.org/wikipedia/commons/d/da/Pepco_utility_trench_%286682171139%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+    "original_sha256": "6af74dfde2b6f8d4f63ab1fd1e055d414b1feefbea698bc513cd297874e6a9d6",
+    "source_timestamp": "2013-11-06T12:56:41Z",
+    "framing": "overview",
+    "profile": {
+      "median_luma": 0.24951922744810578,
+      "tonal_span": 0.8347309830464422,
+      "mean_chroma": 0.15294112265110016,
+      "edge_energy": 0.030615789275454594
+    }
+  },
+  {
+    "title": "File:Installation of utilities in a newly excavated trench east of Queens Boulevard. (CQ033, 1-12-2018) (27989254249).jpg",
+    "author": "MTA Capital Construction Mega Projects",
+    "license": "CC-BY-2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0/",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Installation_of_utilities_in_a_newly_excavated_trench_east_of_Queens_Boulevard._(CQ033,_1-12-2018)_(27989254249).jpg",
+    "original_url": "https://upload.wikimedia.org/wikipedia/commons/b/b5/Installation_of_utilities_in_a_newly_excavated_trench_east_of_Queens_Boulevard._%28CQ033%2C_1-12-2018%29_%2827989254249%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+    "original_sha256": "ffc2e5b6d4f36859664f404049df0c01ba0736f12409e8f085779f6c44dbf8d9",
+    "source_timestamp": "2018-02-05T18:20:49Z",
+    "framing": "detail",
+    "profile": {
+      "median_luma": 0.43466274899244306,
+      "tonal_span": 0.7204000092148781,
+      "mean_chroma": 0.04637157917022705,
+      "edge_energy": 0.03545975113063572
+    }
+  },
+  {
+    "title": "File:006 Utility works in Copenhagen, Denmark - utility infrastructure trench maintenance dig site.jpg",
+    "author": "Marek Ślusarczyk ( Tupungato ) Photo portfolio",
+    "license": "CC-BY-3.0",
+    "license_url": "https://creativecommons.org/licenses/by/3.0/",
+    "source_page": "https://commons.wikimedia.org/wiki/File:006_Utility_works_in_Copenhagen,_Denmark_-_utility_infrastructure_trench_maintenance_dig_site.jpg",
+    "original_url": "https://upload.wikimedia.org/wikipedia/commons/9/9a/006_Utility_works_in_Copenhagen%2C_Denmark_-_utility_infrastructure_trench_maintenance_dig_site.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+    "original_sha256": "a38558729b3b8f917f6b5f78f57be075049601b2b9296b7e38a026f0e5b54902",
+    "source_timestamp": "2023-10-04T16:13:48Z",
+    "framing": "overview",
+    "profile": {
+      "median_luma": 0.5713286530017853,
+      "tonal_span": 0.7805164687693119,
+      "mean_chroma": 0.11974260210990906,
+      "edge_energy": 0.0730765033209139
+    }
+  },
+  {
+    "title": "File:Excavation for a trench box west of Queens Boulevard. (CQ033, 08-16-2018) (44048208672).jpg",
+    "author": "MTA Capital Construction Mega Projects",
+    "license": "CC-BY-2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0/",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Excavation_for_a_trench_box_west_of_Queens_Boulevard._(CQ033,_08-16-2018)_(44048208672).jpg",
+    "original_url": "https://upload.wikimedia.org/wikipedia/commons/8/8a/Excavation_for_a_trench_box_west_of_Queens_Boulevard._%28CQ033%2C_08-16-2018%29_%2844048208672%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+    "original_sha256": "532364979ec944d184f7f1a0783d3c596b59bd1992264e491d126d9da0216a82",
+    "source_timestamp": "2018-08-28T05:19:00Z",
+    "framing": "overview",
+    "profile": {
+      "median_luma": 0.49168941859602927,
+      "tonal_span": 0.7874486326694489,
+      "mean_chroma": 0.11037556082010269,
+      "edge_energy": 0.04946486099809776
+    }
+  }
+]
