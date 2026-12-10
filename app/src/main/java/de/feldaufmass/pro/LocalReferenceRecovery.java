@@ -16,6 +16,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private long lastPhotoShadowMs=-10000;
     private final ArPhotoRetryPolicy photoRetry=new ArPhotoRetryPolicy();
     private final ArExpansionLearning expansionLearning=new ArExpansionLearning();
+    private final ArDetectorRetryPolicy detectorRetry=new ArDetectorRetryPolicy();
     private boolean photoContinuityEnabled;
     void enablePhotoContinuity(){photoContinuityEnabled=true;}
     void enableSearchComparison(LocalReferencePerformance performance){comparisonPerformance=performance;}
@@ -45,7 +46,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
         clearNearbyRecoveryMap();
         recoveryMapRevision=-1;
         consecutiveLocal=0;nearbyCenter=null;nearbyRadiusIndex=0;insufficientLocalCenter=null;
-        lastRecoveryFrameTimestamp=-1;photoRetry.reset();expansionLearning.reset();
+        lastRecoveryFrameTimestamp=-1;photoRetry.reset();expansionLearning.reset();detectorRetry.reset();
     }
     private com.google.ar.core.Pose lastPose;
     private long lastRecoveryFrameTimestamp=-1;
@@ -749,13 +750,18 @@ final class LocalReferenceRecovery implements AutoCloseable {
         boolean globalAttempt=ArLearningHistory.globalDue(nearbyRecoveryMap!=null,consecutiveLocal,globalInterval);
         boolean extraGlobal=globalAttempt&&!ArLearningHistory.globalDue(nearbyRecoveryMap!=null,consecutiveLocal,baselineGlobalInterval);
         learningMethod=globalAttempt?ArLearningHistory.Method.GLOBAL:ArLearningHistory.Method.NEARBY;
-        try(LocalReferenceFeatures.Sample sample=features.extract(image)){
+        int fastTrial=photoContinuityEnabled?detectorRetry.threshold(timestamp):0;
+        if(fastTrial>0&&comparisonPerformance!=null)
+            comparisonPerformance.recoveryStrategy(ArRecoveryStrategy.Cause.UNKNOWN,"Empfindlichere ORB-Suche – neuer Kameraframe");
+        try(LocalReferenceFeatures.Sample sample=features.extract(image,fastTrial)){
             guideFeatures=sample.descriptors.rows();
             guideImageHint=sample.scanHint;
             // Fewer than twelve current features cannot produce twelve
             // distinct matches. Avoid the expensive map read for this frame.
             if(photoContinuityEnabled&&guideFeatures<12){
                 guideFailure=ArRecoveryStrategy.Cause.TOO_FEW_FEATURES;
+                if(!cancelled.getAsBoolean()&&store.revision()==revision)
+                    detectorRetry.observe(guideFailure,guideImageHint,false);
                 if(comparisonPerformance!=null){
                     comparisonPerformance.searchFailure("ORB Treffer 0/12",guideFeatures,0);
                     comparisonPerformance.recoveryStrategy(ArRecoveryStrategy.Cause.TOO_FEW_FEATURES,"Neues Kamerabild");
@@ -849,6 +855,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     compareDetectorShadow(image,camera,candidates.total,revision,cancelled);
                 }
             }
+            if(photoContinuityEnabled&&!cancelled.getAsBoolean()&&store.revision()==revision)
+                detectorRetry.observe(globalFailure,guideImageHint,pose!=null);
             if(cancelled.getAsBoolean()||pose==null){
                 boolean tryPhoto=!photoContinuityEnabled||ArRecoveryStrategy.photoAdvisory(globalFailure,guideImageHint);
                 Estimate advisory=global&&tryPhoto&&!cancelled.getAsBoolean()?comparePhotoShadow(image,sample,camera,timestamp,revision,cancelled):null;
