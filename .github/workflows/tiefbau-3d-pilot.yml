@@ -9,7 +9,7 @@ concurrency:
 jobs:
   pilot:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       TF_NUM_INTEROP_THREADS: '2'
       TF_NUM_INTRAOP_THREADS: '2'
@@ -35,6 +35,11 @@ jobs:
           python training/tiefbau/reevaluate.py "$RUNNER_TEMP/tiefbau-3d-output/tiefbau.tflite" "$RUNNER_TEMP/tiefbau-3d-pilot/manifest.json" "$RUNNER_TEMP/tiefbau-3d-output/validation-evaluation.json" --split val
           python training/tiefbau/autotrainer.py "$RUNNER_TEMP/tiefbau-3d-output/validation-evaluation.json" --budget 24 > "$RUNNER_TEMP/tiefbau-3d-output/next-round-plan.json"
           cat "$RUNNER_TEMP/tiefbau-3d-output/next-round-plan.json"
+      - name: Generate targeted training additions from validation plan
+        run: |
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python training/tiefbau/adaptive_3d.py -- "$RUNNER_TEMP/tiefbau-3d-pilot/manifest.json" "$RUNNER_TEMP/tiefbau-3d-adaptive" "$RUNNER_TEMP/tiefbau-3d-output/next-round-plan.json" --round 1
+          cp "$RUNNER_TEMP/tiefbau-3d-adaptive/adaptive-report.json" "$RUNNER_TEMP/tiefbau-3d-output/adaptive-report.json"
+          python training/tiefbau/dataset.py "$RUNNER_TEMP/tiefbau-3d-adaptive/manifest.json"
       - name: Reevaluate exported TFLite and screen reference risk
         run: |
           python training/tiefbau/reevaluate.py "$RUNNER_TEMP/tiefbau-3d-output/tiefbau.tflite" "$RUNNER_TEMP/tiefbau-3d-pilot/manifest.json" "$RUNNER_TEMP/tiefbau-3d-output/exported-evaluation.json"
@@ -66,5 +71,11 @@ jobs:
         with:
           name: experimental-3d-pilot-dataset
           path: ${{ runner.temp }}/tiefbau-3d-pilot/
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-3d-adaptive-dataset
+          path: ${{ runner.temp }}/tiefbau-3d-adaptive/
           retention-days: 7
           if-no-files-found: error
