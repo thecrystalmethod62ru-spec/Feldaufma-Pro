@@ -60,6 +60,17 @@ final class ArSpatialDiagnostics {
             return Math.min(safe,2);
         return safe;
     }
+    // A hard visual search may justify collecting more photos AFTER a
+    // confirmed pose. Slow hardware and map changes are not photo deficits.
+    synchronized boolean recoveryPhotoPriority(long elapsedMs){
+        if(elapsedMs<15000)return false;
+        int misses=adviceCounts.getOrDefault(Event.NO_METRIC_POSE,0);
+        int photoMisses=adviceCounts.getOrDefault(Event.PHOTO_BRIDGE_REJECTED,0);
+        return (misses>=3||photoMisses>=3)
+                &&adviceCounts.getOrDefault(Event.WORKER_ERROR,0)<3
+                &&adviceCounts.getOrDefault(Event.STALE_FRAME,0)<3
+                &&adviceCounts.getOrDefault(Event.MAP_CHANGED,0)<3;
+    }
     private void trackAdvice(Event event){
         if(event==Event.RESTORED){startRecoveryAdvice();return;}
         if(adviceEvents.size()==WINDOW){

@@ -101,4 +101,18 @@ public class ArSpatialDiagnosticsTest {
         d.metricResult(true,LocalReferenceStability.ResetCause.NONE,true,true);
         assertEquals(4,d.recoveryGlobalInterval(4,true));
     }
+    @Test public void difficultVisualRecoveryCanRequestPhotosButTechnicalDelaysCannot(){
+        ArSpatialDiagnostics d=new ArSpatialDiagnostics();
+        for(int i=0;i<3;i++)d.record(ArSpatialDiagnostics.Event.NO_METRIC_POSE);
+        assertFalse(d.recoveryPhotoPriority(14999));
+        assertTrue(d.recoveryPhotoPriority(15000));
+        for(int i=0;i<3;i++)d.record(ArSpatialDiagnostics.Event.STALE_FRAME);
+        assertFalse(d.recoveryPhotoPriority(30000));
+        d.startRecoveryAdvice();
+        assertFalse(d.recoveryPhotoPriority(30000));
+        for(int i=0;i<3;i++)d.record(ArSpatialDiagnostics.Event.PHOTO_BRIDGE_REJECTED);
+        assertTrue(d.recoveryPhotoPriority(30000));
+        d.metricResult(true,LocalReferenceStability.ResetCause.NONE,true,true);
+        assertFalse(d.recoveryPhotoPriority(30000));
+    }
 }
