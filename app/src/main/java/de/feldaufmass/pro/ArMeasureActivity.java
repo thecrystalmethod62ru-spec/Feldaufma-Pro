@@ -1636,6 +1636,7 @@ public final class ArMeasureActivity extends Activity {
         visualCoverageReport=stats.coverage==null?"Spatial AI · Lokale Abdeckung: unbekannt":stats.coverage.report();
         if(stats.recurringDeficit){
             visualCoverageReport+=" · Gespeicherter Mangel erneut bestätigt";
+            visualPerformance.spatial.record(ArSpatialDiagnostics.Event.COVERAGE_DEFICIT_RECURRING);
             // Require a recent independent agreement before the accelerated
             // capture path can actually act on this historical priority.
             trackingRisk.requestReinforcement(android.os.SystemClock.elapsedRealtime());
@@ -1842,9 +1843,11 @@ public final class ArMeasureActivity extends Activity {
                 result.elapsedMs,result.estimate!=null&&!result.estimate.photoAdvisory&&!fastMotion&&LocalReferenceStability.resultFresh(result.timestamp,frameTime),
                 prolonged);
             if(visualStableRevision!=result.mapRevision){
+                visualPerformance.spatial.resetSequence();
                 visualStability.reset();visualCameraGuide.reset();visualGuideUsingAnchor=false;visualStableRevision=result.mapRevision;
             }
             if(!LocalReferenceStability.resultFresh(result.timestamp,frameTime)){
+                visualPerformance.spatial.record(ArSpatialDiagnostics.Event.STALE_FRAME);visualPerformance.spatial.resetSequence();
                 visualStability.discardResult(result.timestamp<=frameTime?result.timestamp:-1);
                 visualCameraGuide.reset();visualGuideUsingAnchor=false;
                 visualGuideAnalysedPosition=null;
@@ -1890,6 +1893,7 @@ public final class ArMeasureActivity extends Activity {
             if(points.isEmpty())points.add(new float[3]);
             Pose candidate=e==null?null:LocalReferenceRecovery.projectToWorld(result.camera,e);
             boolean photoAdvisory=e!=null&&e.photoAdvisory;
+            int evidenceBefore=visualStability.count();
             Pose verified=null;
             if(photoAdvisory){
                 boolean bridged=visualStability.bridgePhoto(result.timestamp,candidate,points);
@@ -1924,10 +1928,12 @@ public final class ArMeasureActivity extends Activity {
                     +(e!=null?" ("+visualStability.count()+"/"+visualStability.requiredCount()+") · bestätigte Merkmale "+e.stableInliers+"/"+e.inliers:" · Treffer "+result.matches)
                     +(prolonged?" · Manuell ausrichten möglich":"");
             if(result.mapRevision!=LocalReferenceStore.currentRevision()){
+                visualPerformance.spatial.record(ArSpatialDiagnostics.Event.MAP_CHANGED);visualPerformance.spatial.resetSequence();
                 visualStability.reset();visualCameraGuide.reset();visualGuideUsingAnchor=false;
                 visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;return;
             }
             boolean applied=verified!=null&&controller.applyLocalReferenceWorkspace(savedForRegistration,verified);
+            if(!photoAdvisory)visualPerformance.spatial.metricResult(candidate!=null,evidenceBefore,visualStability.count(),verified!=null,applied);
             ArLearningHistory.Outcome learningOutcome=applied?ArLearningHistory.Outcome.VISUALLY_APPLIED:
                 verified!=null?ArLearningHistory.Outcome.APPLICATION_REJECTED:candidate!=null?ArLearningHistory.Outcome.CANDIDATE:ArLearningHistory.Outcome.MISS;
             boolean provisionalLearning=ArReferenceMapScope.provisional(visualMapScope);
@@ -1961,6 +1967,7 @@ public final class ArMeasureActivity extends Activity {
             cloudStatus="OpenCV · keine lokale Referenz";visualNextAttempt=now+Math.max(5000,visualRecoveryInterval(0));
         }
         catch(Exception e){
+            visualPerformance.spatial.record(ArSpatialDiagnostics.Event.WORKER_ERROR);visualPerformance.spatial.resetSequence();
             visualStability.reset();visualCameraGuide.reset();visualGuideUsingAnchor=false;visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;visualGuideText="";
             cloudStatus="OpenCV · Position noch nicht bestätigt";visualNextAttempt=now+Math.max(1000,visualRecoveryInterval(0));
         }
@@ -5546,6 +5553,7 @@ public final class ArMeasureActivity extends Activity {
             flushLearningHistory();
             anchorRecheckProjected=new float[0];
             cancelOriginalMapCheck();cancelVisualMonitor();trackingRisk.reset();monitorNext=0;
+            visualPerformance.spatial.resetSequence();
             visualLocalCoverage=null;visualCoverageReport="Spatial AI · Lokale Abdeckung: noch keine Prüfung";
             aimFeedback.reset();
             invalidateVisualSearch();

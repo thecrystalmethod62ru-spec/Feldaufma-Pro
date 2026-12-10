@@ -26,6 +26,7 @@ final class LocalReferencePerformance {
                 count,failures,sum/size,sorted[(int)Math.ceil(size*0.95)-1],max);
         }
     }
+    final ArSpatialDiagnostics spatial=new ArSpatialDiagnostics();
     private final Series[] stages=new Series[Stage.values().length];
     private double fps=Double.NaN,minFps=Double.POSITIVE_INFINITY;
     private long javaUsed=-1,javaLimit=-1,nativeUsed=-1,peakJava=-1,peakNative=-1;
@@ -43,6 +44,7 @@ final class LocalReferencePerformance {
     }
     synchronized void photoBridge(boolean accepted){
         if(accepted)photoBridgesAccepted++;else photoBridgesRejected++;
+        spatial.bridge(accepted);
     }
     private String lastPhotoShadow="";
     synchronized void photoShadow(int distance,int inliers,int stable,long ms){
@@ -129,6 +131,7 @@ final class LocalReferencePerformance {
         s.append("\nFoto-Referenz · Geometrieprüfung (keine Positionsänderung): ")
                 .append(photoCandidates).append(" Kandidaten · ").append(photoGeometricMatches).append(" geometrische Treffer");
         if(!lastPhotoShadow.isEmpty())s.append("\nLetzter Befund: ").append(lastPhotoShadow);
+        s.append("\n\n").append(spatial.report());
         s.append("\n\nReferenz-Checkpoint · Details (letzte bis zu 24):");
         if(checkpointDetails.isEmpty())s.append(" –");
         else{
