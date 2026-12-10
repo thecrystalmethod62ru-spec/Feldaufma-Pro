@@ -11,6 +11,9 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private final LocalReferenceStore store;
     private final LocalReferenceFeatures features;
     private final LocalReferenceTrace trace;
+    private LocalReferencePerformance comparisonPerformance;
+    private int comparisonBudget=4;
+    void enableSearchComparison(LocalReferencePerformance performance){comparisonPerformance=performance;}
     LocalReferenceTrace trace(){return trace;}
     LocalReferenceRecovery(Context context) {this(context,null);}
     LocalReferenceRecovery(Context context,String projectId) {
@@ -605,12 +608,15 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 // global nearest competitors for each current camera feature,
                 // then use the unchanged mutual-ratio and geometric pose checks.
                 if(sample.descriptors.rows()<2){clearNearbyRecoveryMap();return null;}
+                long globalStart=System.nanoTime();
                 try(LocalReferenceStore.SpatialSnapshot candidates=store.loadGlobalCandidates(sample.descriptors,cancelled)){
                     if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
                     pose=LocalReferenceExperiment.solve(candidates.map.descriptors,candidates.map.points,
                             sample.descriptors,sample.pixels,sample.intrinsics,candidates.globalReverse);
+                    long globalNs=System.nanoTime()-globalStart;
                     updateGuideEvidence();
                     trace.record(candidates.map,sample,camera,pose,LocalReferenceExperiment.diagnostic());
+                    compareDirectSearch(sample,pose,candidates.total,globalNs,revision,cancelled);
                 }
             }
             if(cancelled.getAsBoolean()||pose==null){clearNearbyRecoveryMap();return null;}
@@ -644,6 +650,45 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 }
                 return new Estimate(p,inverse,pose.inliers,pose.matches,pose.rmsPixels,guideHeading);
             }finally{rv.release();rotation.release();}
+        }
+    }
+    // Shadow comparison: only the production solver result may reach the renderer.
+    // Small maps only, four global attempts per worker lifetime, no extra camera frame.
+    private void compareDirectSearch(LocalReferenceFeatures.Sample sample,LocalReferenceExperiment.Result global,
+            int total,long globalNs,long revision,java.util.function.BooleanSupplier cancelled){
+        if(comparisonPerformance==null||comparisonBudget<=0||total<12||total>1000
+                ||cancelled.getAsBoolean()||store.revision()!=revision)return;
+        comparisonBudget--;
+        long start=System.nanoTime();
+        try(LocalReferenceLandmarks whole=store.load()){
+            if(whole.points.size()!=total||cancelled.getAsBoolean()||store.revision()!=revision)return;
+            LocalReferenceExperiment.Result direct=solve(whole,sample);
+            long directNs=System.nanoTime()-start;
+            if(cancelled.getAsBoolean()||store.revision()!=revision)return;
+            double cm=Double.NaN,deg=Double.NaN;
+            if(global!=null&&direct!=null){
+                Mat a=new Mat(3,1,CvType.CV_64F),b=new Mat(3,1,CvType.CV_64F),ra=new Mat(),rb=new Mat();
+                try{
+                    a.put(0,0,global.rotationVector);b.put(0,0,direct.rotationVector);
+                    Calib3d.Rodrigues(a,ra);Calib3d.Rodrigues(b,rb);
+                    double[] x=new double[9],y=new double[9];ra.get(0,0,x);rb.get(0,0,y);
+                    double squared=0,dot=0;
+                    for(int i=0;i<3;i++){
+                        double delta=0;
+                        for(int j=0;j<3;j++)
+                            delta+=x[j*3+i]*global.translation[j]-y[j*3+i]*direct.translation[j];
+                        squared+=delta*delta;
+                    }
+                    for(int i=0;i<9;i++)dot+=x[i]*y[i];
+                    cm=100*Math.sqrt(squared);
+                    deg=Math.toDegrees(Math.acos(Math.max(-1,Math.min(1,(dot-1)/2))));
+                }finally{a.release();b.release();ra.release();rb.release();}
+            }
+            comparisonPerformance.searchComparison(total,globalNs,directNs,
+                global==null?0:global.inliers,direct==null?0:direct.inliers,
+                global==null?Double.NaN:global.rmsPixels,direct==null?Double.NaN:direct.rmsPixels,cm,deg);
+        }catch(Exception e){
+            android.util.Log.w("Feldaufmass","OpenCV shadow comparison skipped",e);
         }
     }
     @Override public void close(){cancelCapture();clearRecoveryMap();features.close();}
