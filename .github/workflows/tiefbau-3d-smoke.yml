@@ -34,14 +34,22 @@ jobs:
           assert {r["camera_view"] for r in rows}=={"overview","inspection","oblique"}
           assert any(r["closed_trench"] for r in rows)
           assert {r["weather"] for r in rows}=={"clear","overcast","wet","dusk"}
-          assert all(r["source_type"]=="synthetic_3d_v5" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v6" for r in rows)
           for r in rows:
               for key in ("image","mask"):
                   with (root/r[key]).open("rb") as f:header=f.read(33)
                   assert struct.unpack(">II",header[16:24])==(320,320)
               if r["closed_trench"]:
                   assert not set(r["visible_classes"]).intersection(range(9,18))
-          print("CAMERA_VIEWS_WEATHER_AND_CLOSED_TRENCH_OK")
+          sites={}
+          for r in rows:sites.setdefault(r["site_group"],[]).append(r)
+          assert len(sites)==5
+          for site,visits in sites.items():
+              assert {r["visit"] for r in visits}=={0,1}
+              assert len({r["split"] for r in visits})==1
+              assert len({r["stable_geometry_sha256"] for r in visits})==1
+              assert len({r["movable_geometry_sha256"] for r in visits})==2
+          print("CAMERA_WEATHER_CLOSED_TRENCH_AND_REVISITS_OK")
           PY
       - uses: actions/upload-artifact@v4
         with:
