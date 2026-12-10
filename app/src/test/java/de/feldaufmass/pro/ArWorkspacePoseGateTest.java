@@ -145,4 +145,33 @@ public class ArWorkspacePoseGateTest {
         assertFalse(g.pending());g.seed(p(4));
         assertEquals(4,g.observe(2,p(5)).tx(),0);assertTrue(g.pending());
     }
+
+    @Test public void growingRouteRechecksPreviouslyAcceptedVisualRotation(){
+        ArWorkspacePoseGate g=new ArWorkspacePoseGate();g.seed(p(0));
+        ArWorkspacePoseGate.Geometry geom=new ArWorkspacePoseGate.Geometry();
+        geom.add(0,0,0);geom.add(0,0,1);
+        Pose correction=yaw(0,1);
+        assertTrue(g.acceptBackground(correction,correction,geom));
+        assertFalse(g.pending());
+        geom.add(0,0,10);
+        assertTrue(geom.displacement(p(0),correction)>.05);
+        assertEquals(correction.getRotationQuaternion()[1],g.observe(1,correction,geom).getRotationQuaternion()[1],0);
+        assertTrue(g.pending());assertTrue(g.recheckRequired());
+        assertFalse(g.warningPreviewAllowed());
+        assertFalse(g.acceptBackground(p(0),correction.inverse(),geom));
+        g.seed(correction);
+        assertFalse(g.pending());assertFalse(g.recheckRequired());
+        g.observe(2,correction,geom);
+        assertFalse(g.pending());
+    }
+    @Test public void expandingWithinBudgetDoesNotRequireFullRegistration(){
+        ArWorkspacePoseGate g=new ArWorkspacePoseGate();g.seed(p(0));
+        ArWorkspacePoseGate.Geometry geom=new ArWorkspacePoseGate.Geometry();
+        geom.add(0,0,1);
+        Pose correction=yaw(0,.1);
+        assertTrue(g.acceptBackground(correction,correction,geom));
+        geom.add(0,0,10);
+        g.observe(1,correction,geom);
+        assertFalse(g.pending());assertFalse(g.recheckRequired());
+    }
 }
