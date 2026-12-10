@@ -12,6 +12,7 @@ import struct
 import sys
 import zlib
 import bpy
+import _cycles
 import numpy as np
 from mathutils import Vector
 sys.path.insert(0,str(Path(__file__).resolve().parent))
@@ -1855,7 +1856,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     # Record physical season for validation and visual review.
     scene=bpy.context.scene
     scene.render.engine="CYCLES";scene.cycles.device="CPU";scene.cycles.samples=48
-    scene.cycles.seed=seed;scene.cycles.use_denoising=True
+    scene.cycles.seed=seed;scene.cycles.use_denoising=bool(getattr(_cycles,"with_openimagedenoise",False))
     scene.cycles.use_adaptive_sampling=True
     scene.cycles.adaptive_threshold=.035
     scene.cycles.max_bounces=8

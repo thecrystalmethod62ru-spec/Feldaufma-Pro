@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'training/tiefbau/synthetic_3d.py'
       - 'training/tiefbau/reference_challenge_3d.py'
       - 'training/tiefbau/reference_challenge_eval.py'
       - 'training/tiefbau/reference_metric_eval.py'
