@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/recovery-resilience.yml'
+      - 'app/src/androidTest/java/de/feldaufmass/pro/ArRecoveryResilienceStressTest.java'
   workflow_dispatch:
 permissions:
   contents: read
