@@ -41,6 +41,22 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
     LocalReferenceAsyncRecovery(Context context,String project,LocalReferencePerformance performance){
         this.context=context.getApplicationContext();this.project=project;this.performance=performance;
     }
+    private void ensureRecovery(){
+        if(recovery==null){recovery=new LocalReferenceRecovery(context,project);recovery.enableSearchComparison(performance);}
+    }
+    synchronized void traceAction(boolean start,java.util.function.Consumer<java.io.File> done,
+                                  java.util.function.Consumer<Exception> failed){
+        if(closed){failed.accept(new IllegalStateException("AR-Sitzung geschlossen"));return;}
+        executor.execute(()->{
+            try{
+                if(closed)throw new IllegalStateException("AR-Sitzung geschlossen");
+                ensureRecovery();
+                LocalReferenceTrace trace=recovery.trace();
+                if(start)trace.start();else trace.stop();
+                done.accept(trace.file());
+            }catch(Exception e){failed.accept(e);}
+        });
+    }
     synchronized void invalidate(){epoch++;}
     synchronized boolean busy(){return running!=null&&!running.isDone();}
     synchronized boolean available(){return !closed&&running==null;}
@@ -53,7 +69,7 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
             long revision=LocalReferenceStore.currentRevision();
             LocalReferenceRecovery.Estimate estimate=null;Exception error=null;
             try{
-                if(recovery==null){recovery=new LocalReferenceRecovery(context,project);recovery.enableSearchComparison(performance);}
+                ensureRecovery();
                 if(workerEpoch!=ticket){recovery.resetSearch();workerEpoch=ticket;}
                 estimate=recovery.recover(image,captured,timestamp,()->closed||epoch!=ticket);
             }catch(Exception e){error=e;}
