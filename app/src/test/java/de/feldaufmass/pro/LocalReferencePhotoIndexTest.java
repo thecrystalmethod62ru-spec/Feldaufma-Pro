@@ -276,4 +276,16 @@ public class LocalReferencePhotoIndexTest {
         assertFalse(LocalReferencePhotoIndex.memoryPermits(64*mib,Long.MAX_VALUE));
         assertFalse(LocalReferencePhotoIndex.memoryPermits(64*mib,-1));
     }
+    @Test public void memoryTrimDefersRebuildAndRepeatedSignalsExtendCooldown(){
+        LocalReferencePhotoIndex index=new LocalReferencePhotoIndex();
+        assertFalse(index.memoryCoolingDown(1000));
+        index.trimForPressure(1000);
+        assertTrue(index.memoryCoolingDown(5999));
+        assertFalse(index.memoryCoolingDown(6000));
+        index.trimForPressure(4000);
+        assertTrue(index.memoryCoolingDown(8999));
+        assertFalse(index.memoryCoolingDown(9000));
+        index.clear();
+        assertFalse(index.memoryCoolingDown(4001));
+    }
 }
