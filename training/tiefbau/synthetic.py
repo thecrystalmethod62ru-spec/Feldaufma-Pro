@@ -27,6 +27,12 @@ def scene(seed,style):
         rasterize(mask,[(float(x),float(y)) for x,y in points],label)
     def rect(label,x,y,w,h):
         poly(label,[(x,y),(x+w,y),(x+w,y+h),(x,y+h)])
+    def oriented(label,x,y,points,angle=0.):
+        c,si=np.cos(angle),np.sin(angle)
+        poly(label,[(x+u*c-v*si,y+u*si+v*c) for u,v in points])
+    def oval(label,x,y,rx,ry,angle=0.):
+        oriented(label,x,y,[(rx*np.cos(t),ry*np.sin(t))
+                            for t in np.linspace(0,2*np.pi,24,endpoint=False)],angle)
     horizon=int(r.integers(65,118))
     center=int(r.integers(65,255))
     near_center=int(r.integers(65,255))
@@ -69,16 +75,36 @@ def scene(seed,style):
         b=floorL+(floorR-floorL)*fraction
         width=int(r.integers(2,7) if label==12 else r.integers(5,19))
         poly(label,[(a-1,y0+10),(a+1,y0+10),(b+width,n),(b-width,n)])
-        if r.random()<.45:
+        if r.random()<.65:
             y=int(r.integers(y0+25,n-20)); t=(y-y0-10)/(n-y0-10)
             x=a+(b-a)*t;w=max(3,width*t)
-            rect(16,x-w-2,y,2*w+4,int(r.integers(5,12)))
+            length=float(r.uniform(5,18))
+            angle=-np.arctan2(b-a,n-y0-10)
+            # Sleeve with flared ends, aligned with the projected utility.
+            oriented(16,x,y,[(-w-3,-length/2),(w+3,-length/2),
+                (w+1,-length/4),(w+1,length/4),(w+3,length/2),
+                (-w-3,length/2),(-w-1,length/4),(-w-1,-length/4)],angle)
     # Closed or not-yet-excavated scenes must not contain visible buried utilities.
     if r.random()<.18:
         rect(int(r.choice([4,5,6,8])),0,horizon+9,n,n-horizon-9)
-    elif r.random()<.35:
-        rect(17,center-5,y0+8,10,20)
-    if r.random()<.45:rect(18,int(r.integers(0,45)),horizon+25,20,10)
+    elif r.random()<.60:
+        # Visible service branch near the excavation, not proof of function.
+        y=int(r.integers(y0+18,n-30)); t=(y-y0-10)/(n-y0-10)
+        x=floorFarL+(floorL-floorFarL)*t
+        length=float(r.uniform(12,40));w=float(r.uniform(3,8))
+        oriented(17,x,y,[(-length/2,-w),(length/2,-w),(length/2,w),
+            (w,w),(w,2.4*w),(-w,2.4*w),(-w,w),(-length/2,w)],r.uniform(-.6,.6))
+    if r.random()<.70:
+        # Place manhole covers only on visible ground, outside the trench.
+        ground=np.argwhere(np.isin(mask,[4,5,6,8]) &
+                           (np.arange(n)[:,None]>horizon+20))
+        if len(ground):
+            y,x=ground[int(r.integers(len(ground)))]
+            rx=float(r.uniform(8,24));ry=rx*r.uniform(.35,.8)
+            old=mask.copy()
+            oval(18,x,y,rx,ry,r.uniform(-.2,.2))
+            invalid=(mask==18)&~np.isin(old,[4,5,6,8,18])
+            mask[invalid]=old[invalid]
     if r.random()<.5:
         x=int(r.integers(20,270));y=int(r.integers(horizon-25,horizon+65))
         rect(19,x+4,y,8,8);rect(19,x,y+8,16,24);rect(19,x+2,y+32,5,16);rect(19,x+10,y+32,5,16)
@@ -87,7 +113,18 @@ def scene(seed,style):
         rect(20,x,y,56,25);rect(20,x+8,y-18,20,18)
         rect(20,x-4,y+24,64,9)
         poly(20,[(x+45,y+4),(x+65,y-28),(x+72,y-26),(x+55,y+12)])
-    if r.random()<.45:rect(21,int(r.integers(0,280)),int(r.integers(horizon+10,n-15)),24,10)
+    if r.random()<.80:
+        # Varied movable items: shovel, crate or small equipment.
+        for _ in range(int(r.integers(1,4))):
+            x=int(r.integers(15,305));y=int(r.integers(horizon+10,n-15))
+            angle=float(r.uniform(-np.pi,np.pi));scale=float(r.uniform(.6,1.6))
+            shape=int(r.integers(0,3))
+            points=([(-2,-24),(2,-24),(2,8),(8,8),(9,20),
+                     (0,25),(-9,20),(-8,8),(-2,8)] if shape==0 else
+                    [(-14,-9),(14,-9),(14,9),(-14,9)] if shape==1 else
+                    [(-12,-7),(12,-7),(12,7),(4,7),(4,19),
+                     (-4,19),(-4,7),(-12,7)])
+            oriented(21,x,y,[(u*scale,v*scale) for u,v in points],angle)
     rgb=PALETTE[mask].copy()
     # Domain randomization: per-class color changes, grain, lighting and shadow.
     rgb+=r.normal(0,13,(NUM_CLASSES,3))[mask]
@@ -103,6 +140,9 @@ def scene(seed,style):
     rgb+= (noise*texture)[...,None]
     joints=((xx//15+yy//11)%2)*7
     rgb+=np.where(mask==5,joints,0)[...,None]
+    # Surface relief on covers, with varied phase and contrast.
+    relief=np.sin(xx*r.uniform(.6,1.2)+yy*r.uniform(.4,.9)+r.uniform(0,6.28))
+    rgb+=np.where(mask==18,relief*r.uniform(4,17),0)[...,None]
     lighting=r.uniform(.65,1.3)*(1+r.uniform(-.25,.25)*(yy/n-.5))
     shadow=np.where(xx+float(r.uniform(-1,1))*yy>r.uniform(80,400),r.uniform(.55,.95),1.)
     rgb*= (lighting*shadow)[...,None]
@@ -140,9 +180,9 @@ def generate(root,counts):
             tf.io.write_file(str(root/lab),tf.io.encode_png(mask[...,None]))
             rows.append({"image":img,"mask":lab,"split":split,"site_group":f"procedural_{seed}",
                          "commercial_training_authorized":True,"rights_record":"original procedural assets; no external source",
-                         "source_type":"synthetic_2d_v2","seed":seed})
+                         "source_type":"synthetic_2d_v3","seed":seed})
     (root/"manifest.json").write_text(json.dumps({"schema_version":1,"samples":rows},indent=2))
-    print("SYNTHETIC_2D_V2",len(rows),"images; class pixels",hist.tolist())
+    print("SYNTHETIC_2D_V3",len(rows),"images; class pixels",hist.tolist())
     for split,counts in split_hist.items():
         print(split,"class pixels",counts.tolist(),"missing classes",np.flatnonzero(counts==0).tolist())
 
