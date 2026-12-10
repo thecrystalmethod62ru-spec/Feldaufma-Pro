@@ -5,6 +5,7 @@ on:
     paths:
       - 'training/tiefbau/reference_challenge_3d.py'
       - 'training/tiefbau/reference_challenge_eval.py'
+      - 'training/tiefbau/reference_metric_eval.py'
       - '.github/workflows/tiefbau-reference-challenge.yml'
   workflow_dispatch:
 permissions:
@@ -40,6 +41,18 @@ jobs:
               assert abs(p["known_camera_displacement_m"]-(.2 if p["variant"]=="revisit" else 2.))<1e-5
               assert p["disposition"] in ("insufficient_support","appearance_match_requires_metric_verification")
           print("REFERENCE_CHALLENGE_DIAGNOSTICS_OK")
+          PY
+      - name: Evaluate metric pose against known Blender coordinates
+        run: |
+          python training/tiefbau/reference_metric_eval.py "$RUNNER_TEMP/reference-challenge/manifest.json" "$RUNNER_TEMP/reference-challenge/metric-report.json" --tolerance .05
+          python - "$RUNNER_TEMP/reference-challenge/metric-report.json" <<'PY'
+          import json,sys
+          r=json.load(open(sys.argv[1]))
+          assert len(r["pairs"])==8 and r["tolerance_m"]==.05
+          assert r["production_approved"] is False
+          assert r["reference_depth"]=="exact_blender_rays"
+          assert r["candidate_outside_tolerance"]<=r["candidate_count"]
+          print("METRIC_DIAGNOSTICS_COMPLETE",r["candidate_count"],r["candidate_outside_tolerance"])
           PY
       - uses: actions/upload-artifact@v4
         with:
