@@ -934,7 +934,11 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 if(historicalTurnover&&comparisonPerformance!=null)
                     comparisonPerformance.recoveryStrategy(ArRecoveryStrategy.Cause.UNKNOWN,
                         "Langzeit-Merkmalhistorie weicht ab – nächste Suche global");
-                if(witnessTurnover||historicalTurnover||!(photoContinuityEnabled?ArRecoveryStrategy.retainLocalSearch(pose.inliers,stable,stableCells)
+                boolean changedScene=photoContinuityEnabled&&!global&&pose.sceneEvidence.concentrated();
+                if(changedScene&&comparisonPerformance!=null)
+                    comparisonPerformance.recoveryStrategy(ArRecoveryStrategy.Cause.GEOMETRY_REJECTED,
+                        "Lokal widersprüchliche Bildbereiche – nächste Suche global");
+                if(changedScene||witnessTurnover||historicalTurnover||!(photoContinuityEnabled?ArRecoveryStrategy.retainLocalSearch(pose.inliers,stable,stableCells)
                         :ArRecoveryStrategy.retainLocalSearch(pose.inliers,stable))){
                     // A temporary obstruction or a changed scene can leave
                     // only weakly linked matches. Return the original
