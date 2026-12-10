@@ -46,6 +46,11 @@ final class LocalReferenceCameraGuide {
         if(diagnostic.startsWith("Anderen Blickwinkel"))
             return strongReference?"":"Anderen Blickwinkel aufnehmen – langsam seitlich bewegen";
         if(diagnostic.startsWith("Nur ")){
+            for(String hint:new String[]{"Mehr Licht oder hellere Struktur anvisieren",
+                    "Blendung vermeiden – Blickwinkel ändern",
+                    "Kontrastreiche, feste Struktur anvisieren",
+                    "Kamera ruhig halten – Bild wirkt unscharf oder strukturarm"})
+                if(diagnostic.endsWith(hint))return hint;
             if(diagnostic.contains("strukturierte Fläche"))return "Strukturierte, feste Umgebung anvisieren";
             return "Langsam seitlich bewegen – Oberfläche im Bild halten";
         }
