@@ -231,15 +231,65 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             links.new(existing,mix.inputs[1]);links.new(tint.outputs[0],mix.inputs[2])
             links.new(mix.outputs[0],p.inputs["Base Color"])
         mats.append(m)
+    # Curvature is restricted to the approach, outside all fitting envelopes.
+    # y is arc length along the original centreline, not a projected length.
+    route_kind=("straight","left_curve","right_curve","straight")[seed%4] if not closed else "straight"
+    curvature={"straight":0.,"left_curve":-.032,"right_curve":.032}[route_kind]
+    curve_start=-3.5
+    def route_point(x,y,z,fade=True):
+        if not curvature or y>=curve_start:return Vector((x,y,z))
+        t=y-curve_start;theta=curvature*t
+        cx=(1-math.cos(theta))/curvature
+        cy=curve_start+math.sin(theta)/curvature
+        q=Vector((cx+x*math.cos(theta),cy-x*math.sin(theta),z))
+        if not fade:return q
+        # Road edges stay fixed; deformation fades outside the excavation.
+        inner=width/2+.85
+        w=max(0.,min(1.,(4.5-abs(x))/(4.5-inner)))
+        w=w*w*(3-2*w)
+        return Vector((x,y,z)).lerp(q,w)
     def tag(obj,label):
         obj["semantic_id"]=label;obj.data.materials.append(mats[label]);return obj
     def box(label,loc,size):
+        if curvature and label in (7,8) and size[1]>1.5 and loc[1]-size[1]/2<curve_start:
+            # Segmented bedding/backfill volume follows the curved route.
+            x,y,z=loc;wx,ly,h=size;n=max(2,math.ceil(ly/.15))
+            verts=[];faces=[]
+            for i in range(n+1):
+                yy=y-ly/2+ly*i/n
+                verts.extend([(x-wx/2,yy,z-h/2),(x+wx/2,yy,z-h/2),
+                              (x+wx/2,yy,z+h/2),(x-wx/2,yy,z+h/2)])
+            for i in range(n):
+                for k in range(4):
+                    j=(k+1)%4;faces.append((4*i+k,4*(i+1)+k,4*(i+1)+j,4*i+j))
+            faces.extend([(3,2,1,0),tuple(4*n+k for k in range(4))])
+            return mesh(label,"segmented_bedding",verts,faces)
         bpy.ops.mesh.primitive_cube_add(size=1,location=loc)
         ob=bpy.context.object;ob.dimensions=size
         bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
         return tag(ob,label)
     def tube(label,a,b,radius):
         a,b=Vector(a),Vector(b);d=b-a
+        if curvature and label in (12,13,14,15,16,17) and d.length>1.5 and min(a.y,b.y)<curve_start:
+            # Cross-sections are sampled before bending; their radius is never rescaled.
+            n=max(2,math.ceil(d.length/.12));segments=32
+            axis=d.normalized();u=axis.cross(Vector((0,0,1)))
+            if u.length<1e-6:u=axis.cross(Vector((1,0,0)))
+            u.normalize();v=axis.cross(u).normalized()
+            verts=[];faces=[]
+            for i in range(n+1):
+                p=a.lerp(b,i/n)
+                for k in range(segments):
+                    ang=2*math.pi*k/segments
+                    verts.append(tuple(p+radius*(math.cos(ang)*u+math.sin(ang)*v)))
+            for i in range(n):
+                for k in range(segments):
+                    j=(k+1)%segments
+                    faces.append((i*segments+k,(i+1)*segments+k,(i+1)*segments+j,i*segments+j))
+            faces.extend([tuple(reversed(range(segments))),tuple(n*segments+k for k in range(segments))])
+            obj=mesh(label,"segmented_utility",verts,faces)
+            for poly in obj.data.polygons:poly.use_smooth=len(poly.vertices)==4
+            return obj
         bpy.ops.mesh.primitive_cylinder_add(vertices=24,radius=radius,depth=d.length,location=(a+b)/2)
         ob=bpy.context.object;ob.rotation_euler=d.to_track_quat("Z","Y").to_euler()
         for face in ob.data.polygons:
@@ -366,19 +416,27 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             # No disk closes the opening; camera rays can hit the actual contents.
             if not 0<inner<outer or end<=begin:raise ValueError("Invalid conduit dimensions")
             n=64;verts=[];faces=[]
-            for y,rr in ((begin,outer),(end,outer),(begin,inner),(end,inner)):
+            steps=max(1,math.ceil((end-begin)/.15)) if curvature else 1
+            for rr in (outer,inner):
+                for i in range(steps+1):
+                    y=begin+(end-begin)*i/steps
+                    for k in range(n):
+                        a=2*math.pi*k/n
+                        verts.append((x+rr*math.cos(a),y,z+rr*math.sin(a)))
+            ring_count=(steps+1)*n
+            for i in range(steps):
                 for k in range(n):
-                    a=2*math.pi*k/n
-                    verts.append((x+rr*math.cos(a),y,z+rr*math.sin(a)))
+                    b=(k+1)%n;a=i*n
+                    faces.extend([(a+k,a+b,a+n+b,a+n+k),
+                                  (ring_count+a+k,ring_count+a+n+k,ring_count+a+n+b,ring_count+a+b)])
             for k in range(n):
-                b=(k+1)%n
-                faces.extend([(k,b,n+b,n+k),(2*n+k,3*n+k,3*n+b,2*n+b),
-                              (k,2*n+k,2*n+b,b),(n+k,n+b,3*n+b,3*n+k)])
+                b=(k+1)%n;a=steps*n
+                faces.extend([(k,ring_count+k,ring_count+b,b),
+                              (a+k,a+b,ring_count+a+b,ring_count+a+k)])
             obj=mesh(13,"hollow_Kabelschutzrohr",verts,faces)
-            for i,face in enumerate(obj.data.polygons):face.use_smooth=i%4<2
-            # Verify manufactured radii against the actual mesh coordinates.
+            for i,face in enumerate(obj.data.polygons):face.use_smooth=i<steps*n*2
             for i,v in enumerate(obj.data.vertices):
-                expected=outer if i<2*n else inner
+                expected=outer if i<ring_count else inner
                 if abs(math.hypot(v.co.x-x,v.co.z-z)-expected)>1e-6:
                     raise RuntimeError("Conduit mesh diameter mismatch")
             return obj
@@ -658,6 +716,21 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 raise RuntimeError("Backfill below utility crown")
             box(7,(0,7.5,(-depth+fill_top)/2),(width+.20,9,fill_top+depth))
             box(8,(0,8.5,fill_top+.055),(width+.20,7,.11))
+    if curvature:
+        # Apply the same centreline mapping to terrain, bedding and utilities.
+        # All fitting geometry lies in the straight portion (y >= -3.5).
+        bpy.context.view_layer.update()
+        for obj in list(bpy.context.scene.objects):
+            if obj.type!="MESH":continue
+            world=obj.matrix_world.copy();inverse=world.inverted()
+            for v in obj.data.vertices:
+                p=world@v.co
+                v.co=inverse@route_point(p.x,p.y,p.z)
+            obj.data.update()
+        # Mathematical check: the local normal preserves the catalogue OD.
+        for yy in (-11.,-8.,-5.,-3.5):
+            p=route_point(-width/2,yy,0,False);q=route_point(width/2,yy,0,False)
+            if abs((p-q).length-width)>1e-6:raise RuntimeError("Curved width changed")
     # Raised sidewalks physically separated from the roadway.
     for sign in (-1,1):
         box(5,(sign*5.78,0,.045),(1.72,24,.12))
@@ -1188,11 +1261,17 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         location=(cr.uniform(-2.2,2.2),cr.uniform(-8,-5),cr.uniform(1.2,2.2))
         target=Vector((cr.uniform(-.45,.45),cr.uniform(1,5),-.25))
         lens=cr.uniform(19,30)
+    if curvature:
+        location=route_point(*location)
+        target=route_point(*target)
     bpy.ops.object.camera_add(location=location)
     cam=bpy.context.object
     cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler()
     cam.data.lens=lens;scene.camera=cam
     bpy.context.view_layer.update()
+    scene["route_geometry"]=json.dumps({"kind":route_kind,"curvature_per_m":curvature,
+        "curve_start_y_m":curve_start,"coordinate_system":"local centreline arc length",
+        "centreline_m":[list(route_point(0,y,0,False)) for y in range(-12,13)]})
     scene["vegetation_season"]=season
     scene["street_layout"]=street_layout
     scene["trench_stage"]="closed" if closed else ("partial" if partial else "open")
@@ -1261,7 +1340,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v17","lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v18","route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
