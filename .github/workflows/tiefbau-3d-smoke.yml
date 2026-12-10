@@ -37,7 +37,7 @@ jobs:
           root=Path(sys.argv[1])
           rows=json.loads((root/"manifest.json").read_text())["samples"]
           assert len(rows)==12
-          assert all(r["source_type"]=="synthetic_3d_v28" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v29" for r in rows)
           machines=0
           for r in rows:
               d=r["machine_detail"]
@@ -88,20 +88,30 @@ jobs:
                   assert u["striped_tubes"]==0 and u["fitting_surface_variants"]==0
           assert sum(r["utility_detail"]["fitting_surface_variants"] for r in rows)>0
 
-          assert {r["architecture_detail"]["district"] for r in rows}=={"detached_houses","historic_rowhouses","apartment_street","mixed_commercial"}
+          assert {r["context_detail"]["kind"] for r in rows}=={"residential","rural_road","open_field","industrial","narrow_street"}
           for r in rows:
-              a=r["architecture_detail"]
-              assert a["houses"]==3 and a["flat_roofs"]+a["pitched_roofs"]==3
-              assert a["street_lamps"]==3 and a["address_plaques"]==3
-              if a["district"]=="apartment_street":
-                  assert a["flat_roofs"]==3 and a["balconies"]>0
-              elif a["district"]=="mixed_commercial":
-                  assert a["flat_roofs"]==2 and a["garage_doors"]==2
+              a=r["architecture_detail"];c=r["context_detail"];kind=c["kind"]
+              assert a["flat_roofs"]+a["pitched_roofs"]==a["houses"]
+              if kind in ("rural_road","open_field"):
+                  assert a["houses"]==a["street_lamps"]==c["curbs"]==c["sidewalks"]==c["fixed_fence_posts"]==0
+                  assert c["roadside_posts"]==(12 if kind=="rural_road" else 0)
+                  assert c["field_rows"]==(24 if kind=="open_field" else 0)
+              elif kind=="industrial":
+                  assert a["houses"]==0 and c["industrial_halls"]==4
+                  assert c["curbs"]==48 and c["sidewalks"]==2
               else:
-                  assert a["pitched_roofs"]==3
+                  assert a["houses"]==3 and a["street_lamps"]==3 and a["address_plaques"]==3
+                  assert c["curbs"]==48 and c["sidewalks"]==2
+                  if a["district"]=="apartment_street":
+                      assert a["flat_roofs"]==3 and a["balconies"]>0
+                  elif a["district"]=="mixed_commercial":
+                      assert a["flat_roofs"]==2 and a["garage_doors"]==2
+                  else:
+                      assert a["pitched_roofs"]==3
           for site in {r["site_group"] for r in rows}:
               samples=[r for r in rows if r["site_group"]==site]
               assert all(r["architecture_detail"]==samples[0]["architecture_detail"] for r in samples)
+              assert all(r["context_detail"]==samples[0]["context_detail"] for r in samples)
 
           for r in rows:
               e=r["earth_detail"]
@@ -272,7 +282,7 @@ jobs:
                   assert light["direct_energy"]<.19 and light["sun_angle_deg"]>=17.99
           assert {r["camera_effect"] for r in rows}=={"clean","handheld","glare","wide_angle"}
           assert len({(r["weather"],r["camera_effect"]) for r in rows})>=8
-          assert all(r["source_type"]=="synthetic_3d_v28" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v29" for r in rows)
           assert {r["vegetation_season"] for r in rows}=={"leafy","late_summer","autumn","bare"}
           assert {r["street_layout"] for r in rows}=={"asphalt_residential","paved_residential","mixed_roadworks"}
           for r in rows:
