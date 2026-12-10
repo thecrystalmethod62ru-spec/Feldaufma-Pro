@@ -1602,7 +1602,7 @@ public final class ArMeasureActivity extends Activity {
             for(ArMeasure.Point p:savedForRegistration.references())points.add(new float[]{(float)p.x,(float)p.y,(float)p.z});
             if(points.isEmpty())points.add(new float[3]);
             Pose candidate=e==null?null:LocalReferenceRecovery.projectToWorld(result.camera,e);
-            Pose verified=visualStability.accept(result.timestamp,candidate,e==null?0:e.inliers,e==null?0:e.matches,points);
+            Pose verified=visualStability.accept(result.timestamp,candidate,e==null?0:e.inliers,e==null?0:e.matches,points,result.camera.getTranslation());
             visualGuideUsingAnchor=false;
             if(candidate!=null){
                 // Require two mutually consistent poses before an unverified
@@ -1618,6 +1618,10 @@ public final class ArMeasureActivity extends Activity {
             }else{
                 String hint=visualCameraGuide.anchorHint(frameTime,frame.getCamera().getPose().getTranslation(),current);
                 if(!hint.isEmpty()){visualGuideText=hint;visualGuideUsingAnchor=true;}
+            }
+            if(visualStability.awaitingParallax()){
+                visualGuideText="Kamera langsam 10–20 cm seitlich bewegen – Referenzposition prüfen";
+                visualGuideUsingAnchor=false;
             }
             visualOverlayCue=LocalReferenceCameraGuide.cue(visualGuideText,fastMotion);
             cloudStatus="OpenCV · "+(fastMotion?"Kamera langsamer bewegen":visualGuideText)
