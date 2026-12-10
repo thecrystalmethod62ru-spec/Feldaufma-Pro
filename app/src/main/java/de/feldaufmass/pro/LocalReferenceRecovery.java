@@ -879,9 +879,12 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 int stable=stableInliers(region.map,shadow);
                 if(comparisonPerformance!=null)comparisonPerformance.photoShadow(match.distance,
                     shadow==null?0:shadow.inliers,stable,android.os.SystemClock.elapsedRealtime()-start);
-                if(!photoContinuityEnabled||shadow==null||shadow.inliers<12||2L*stable<shadow.inliers||stable<8
-                        ||LocalReferenceRouteMath.requiredFrames(shadow.inliers,shadow.matches)!=3
-                        ||cancelled.getAsBoolean()||store.revision()!=revision)return null;
+                if(!photoContinuityEnabled||cancelled.getAsBoolean()||store.revision()!=revision)return null;
+                if(shadow==null||shadow.inliers<12||2L*stable<shadow.inliers||stable<8
+                        ||LocalReferenceRouteMath.requiredFrames(shadow.inliers,shadow.matches)!=3){
+                    photoRetry.geometryRejected(android.os.SystemClock.elapsedRealtime(),revision,signature,position,cameraRotation);
+                    return null;
+                }
                 Mat rv=new Mat(3,1,CvType.CV_64F),rotation=new Mat();
                 try{
                     rv.put(0,0,shadow.rotationVector);Calib3d.Rodrigues(rv,rotation);
