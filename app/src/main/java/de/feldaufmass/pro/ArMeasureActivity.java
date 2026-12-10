@@ -58,8 +58,9 @@ public final class ArMeasureActivity extends Activity {
     private Button routeModeButton, referenceModeButton;
     private ArDraftStore draftStore;
     private ArLearningHistory learningHistory=new ArLearningHistory();
+    private ArTrainingDataset trainingDataset=new ArTrainingDataset();
     private int learningUnsaved;
-    private void flushLearningHistory(){if(draftStore!=null&&learningUnsaved>0){draftStore.saveLearningHistory(learningHistory);learningUnsaved=0;}}
+    private void flushLearningHistory(){if(draftStore!=null&&learningUnsaved>0){draftStore.saveLearningHistory(learningHistory,trainingDataset);learningUnsaved=0;}}
     private static final int REFERENCE_PHOTO_REQUEST=7421;
     private String pendingPhotoId;
     private volatile boolean draftBlocked;
@@ -238,6 +239,7 @@ public final class ArMeasureActivity extends Activity {
         android.os.Bundle incoming=getIntent().getExtras()==null?new android.os.Bundle():new android.os.Bundle(getIntent().getExtras());
         draftStore=new ArDraftStore(this,projectId);
         learningHistory=draftStore.loadLearningHistory();
+        trainingDataset=draftStore.loadTrainingDataset();
         boolean selectedSectionUpdate=incoming.containsKey("ar_selected_profile")&&draftStore.exists();
         pendingSelectedProfile=selectedSectionUpdate?new android.os.Bundle(incoming):null;
         // A selected section is an update, not the default geometry of every AR segment.
@@ -1876,9 +1878,11 @@ public final class ArMeasureActivity extends Activity {
                 visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;return;
             }
             boolean applied=verified!=null&&controller.applyLocalReferenceWorkspace(savedForRegistration,verified);
-            learningHistory.record(result.learningMethod,applied?ArLearningHistory.Outcome.VISUALLY_APPLIED:
-                verified!=null?ArLearningHistory.Outcome.APPLICATION_REJECTED:candidate!=null?ArLearningHistory.Outcome.CANDIDATE:ArLearningHistory.Outcome.MISS,
-                result.elapsedMs,ArReferenceMapScope.provisional(visualMapScope));
+            ArLearningHistory.Outcome learningOutcome=applied?ArLearningHistory.Outcome.VISUALLY_APPLIED:
+                verified!=null?ArLearningHistory.Outcome.APPLICATION_REJECTED:candidate!=null?ArLearningHistory.Outcome.CANDIDATE:ArLearningHistory.Outcome.MISS;
+            boolean provisionalLearning=ArReferenceMapScope.provisional(visualMapScope);
+            learningHistory.record(result.learningMethod,learningOutcome,result.elapsedMs,provisionalLearning);
+            trainingDataset.record(result.learningMethod,learningOutcome,result.elapsedMs,provisionalLearning);
             learningUnsaved++;if(applied||learningUnsaved>=8)flushLearningHistory();
             visualSearch.recordAlignment(result,points,visualStability.count(),visualStability.requiredCount(),
                 visualStability.deviationCm()/100,visualConfirmationDiagnostic,verified!=null,applied,visualRecoveryTrigger,controller.visualAnchorDiagnostic());
@@ -2243,6 +2247,27 @@ public final class ArMeasureActivity extends Activity {
         }catch(Exception e){android.util.Log.w("Feldaufmass","Historical comparison invalid",e);}
         return "";
     }
+    private void exportTrainingDataset(){
+        new android.app.AlertDialog.Builder(this).setTitle("AR-Lerndaten exportieren")
+            .setMessage("Nur zusammengefasste Suchstatistik dieses Projekts: keine Fotos, GPS-Daten, Koordinaten, Projektnamen oder Geräte-IDs. Eine zufällige Exportserien-ID ermöglicht die Erkennung überlappender Exporte. Visuelle Treffer sind keine unabhängige Genauigkeitsprüfung. Die Datei wird nur über Ihre Auswahl geteilt.")
+            .setNegativeButton("Abbrechen",null).setPositiveButton("Exportieren",(dialog,which)->{
+                try{
+                    String json=trainingDataset.exportJson();
+                    if(trainingDataset.total()==0){Toast.makeText(this,"Noch keine Lerndaten vorhanden",Toast.LENGTH_SHORT).show();return;}
+                    java.io.File dir=new java.io.File(getFilesDir(),"ar_training");
+                    if(!dir.isDirectory()&&!dir.mkdirs())throw new java.io.IOException("Exportordner fehlt");
+                    java.io.File file=new java.io.File(dir,"ar_training_"+java.util.UUID.randomUUID()+".json");
+                    try(java.io.FileOutputStream out=new java.io.FileOutputStream(file)){
+                        out.write(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    }
+                    android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(this,getPackageName()+".photos",file);
+                    Intent send=new Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM,uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    send.setClipData(android.content.ClipData.newRawUri("AR-Lerndaten",uri));
+                    startActivity(Intent.createChooser(send,"AR-Lerndaten teilen"));
+                }catch(Exception e){Toast.makeText(this,"Export fehlgeschlagen: "+e.getMessage(),Toast.LENGTH_LONG).show();}
+            }).show();
+    }
     private void showOpenCvPerformance(){
         String report=controller.cameraDiagnostic()+"\n"+monitorDiagnostic+"\n"+originalMapDiagnostic+"\n"+historicalMapDiagnostic()+"\n\n"+lastVisualRegistrationDiagnostic+"\n"+visualConfirmationDiagnostic+"\n\n"+visualPerformance.report()+"\n\n"+learningHistory.report();
         new android.app.AlertDialog.Builder(this).setTitle("OpenCV-Diagnose").setMessage(report)
@@ -2297,7 +2322,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private void showArMore(){
         if(!cloudEnabled()){
-            arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Manuell ausrichten","Kontrollmaß","Toleranz",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","OpenCV-Diagnose","Replay-Test","Kamerastabilisierung (Beta)","Kameraauflösung (Beta)","Schließen"},()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->showOpenCvPerformance(),()->showReplayControls(),()->showCameraStabilization(),()->showCpuCameraResolution(),()->requestArExit());return;
+            arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Manuell ausrichten","Kontrollmaß","Toleranz",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","OpenCV-Diagnose","AR-Lerndaten exportieren","Replay-Test","Kamerastabilisierung (Beta)","Kameraauflösung (Beta)","Schließen"},()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->showOpenCvPerformance(),()->exportTrainingDataset(),()->showReplayControls(),()->showCameraStabilization(),()->showCpuCameraResolution(),()->requestArExit());return;
         }
         arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Fortsetzen","Kontrollmaß","Toleranz","Cloud-Scan erneut starten","Cloud-Diagnose",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","Schließen"},
             ()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->surface.queueEvent(()->{if(!cloudSavePending&&!cloudProbePending){controller.cancelCloudHost();insufficientScanSince=0;nextCloudHostAttempt=0;nextScanQualityUpdate=0;liveScanQuality="";}}),()->cloudProbeMenu(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->requestArExit());

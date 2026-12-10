@@ -15,7 +15,11 @@ final class ArDraftStore {
     private static final String VISUAL_SCOPE_KEY="arVisualMapScopeV1";
     private static final String LEARNING_KEY="arRecoveryLearningV1";
     ArLearningHistory loadLearningHistory(){return ArLearningHistory.decode(preferences.getString(LEARNING_KEY,null));}
-    void saveLearningHistory(ArLearningHistory history){preferences.edit().putString(LEARNING_KEY,history.encode()).apply();}
+    private static final String TRAINING_KEY="arRecoveryTrainingV1";
+    ArTrainingDataset loadTrainingDataset(){return ArTrainingDataset.decode(preferences.getString(TRAINING_KEY,null));}
+    void saveLearningHistory(ArLearningHistory history,ArTrainingDataset training){
+        preferences.edit().putString(LEARNING_KEY,history.encode()).putString(TRAINING_KEY,training.encode()).apply();
+    }
     private static final String VISUAL_HISTORY_KEY="arVisualMapHistoryV1";
     private static final String VISUAL_BASELINE_KEY="arVisualOriginalBaselineV1";
     private static final String VISUAL_RELATION_KEY="arVisualRelationV1";
