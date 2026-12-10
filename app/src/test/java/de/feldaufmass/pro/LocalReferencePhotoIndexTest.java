@@ -288,4 +288,18 @@ public class LocalReferencePhotoIndexTest {
         index.clear();
         assertFalse(index.memoryCoolingDown(4001));
     }
+    @Test public void locallyChangedRegionCannotReplaceHistoricalPhotoDespiteGlobalSimilarity(){
+        long oldMask=0xeeeeeeeeeeeeeeeeL;
+        LocalReferencePhotoIndex.Signature old=new LocalReferencePhotoIndex.Signature(0,0,100,oldMask,oldMask);
+        LocalReferencePhotoIndex.Signature obstruction=new LocalReferencePhotoIndex.Signature(0x0000000000020e0eL,0,100);
+        assertTrue(old.distance(obstruction)<=12);
+        assertTrue(obstruction.quality()>=old.quality()+8);
+        assertFalse(LocalReferencePhotoIndex.preservesEstablishedRegions(old,obstruction));
+        assertFalse(LocalReferencePhotoIndex.preferReplacement(old,obstruction));
+        LocalReferencePhotoIndex.Signature improved=new LocalReferencePhotoIndex.Signature(0,0,100);
+        assertTrue(LocalReferencePhotoIndex.preferReplacement(old,improved));
+        long remaining=~0x000000000f0f0f0fL;
+        assertFalse(LocalReferencePhotoIndex.preservesEstablishedRegions(old,
+                new LocalReferencePhotoIndex.Signature(0,0,100,remaining,remaining)));
+    }
 }
