@@ -50,6 +50,25 @@ final class LocalReferenceStability {
             s*(x*z-y*w),s*(y*z+x*w),1-s*(x*x+y*y)
         };
     }
+    // Average only the already mutually consistent rigid poses. Align
+    // quaternion signs first and normalize; do not modify project points.
+    private Pose consensus(){
+        double[] translation=new double[3],quaternion=new double[4];
+        float[] reference=sequence.get(0).getRotationQuaternion();
+        for(Pose pose:sequence){
+            float[] t=pose.getTranslation(),q=pose.getRotationQuaternion();
+            double dot=0;for(int i=0;i<4;i++)dot+=(double)reference[i]*q[i];
+            double sign=dot<0?-1:1;
+            for(int i=0;i<3;i++)translation[i]+=t[i];
+            for(int i=0;i<4;i++)quaternion[i]+=sign*q[i];
+        }
+        double norm=0;for(double v:quaternion)norm+=v*v;norm=Math.sqrt(norm);
+        if(!Double.isFinite(norm)||norm<1e-8)return sequence.get(0);
+        float[] t=new float[3],q=new float[4];
+        for(int i=0;i<3;i++)t[i]=(float)(translation[i]/sequence.size());
+        for(int i=0;i<4;i++)q[i]=(float)(quaternion[i]/norm);
+        return new Pose(t,q);
+    }
     Pose accept(long frameTimestamp, Pose candidate, int inliers, int matches, List<float[]> points){
         return acceptInternal(frameTimestamp,candidate,inliers,matches,points,null,false);
     }
@@ -137,6 +156,6 @@ final class LocalReferenceStability {
         awaitingParallax=false;
         returned=count>=required;
         if(returned)confirmations++;
-        return returned?candidate:null;
+        return returned?consensus():null;
     }
 }
