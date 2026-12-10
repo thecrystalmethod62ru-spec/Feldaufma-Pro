@@ -1482,6 +1482,7 @@ public final class ArMeasureActivity extends Activity {
     private Object monitorAnchorIdentity;
     private final ArVisualCorrectionGate monitorGate=new ArVisualCorrectionGate();
     private final ArTrackingRisk trackingRisk=new ArTrackingRisk();
+    private long nextSpatialDiagnosticFlush;
     private volatile String trackingRiskReport="Spatial AI · Tracking-Risiko: noch keine Prüfung";
     private boolean monitorUrgent;
     private int monitorCorrections,traceAnchorNumber;
@@ -5554,6 +5555,7 @@ public final class ArMeasureActivity extends Activity {
             anchorRecheckProjected=new float[0];
             cancelOriginalMapCheck();cancelVisualMonitor();trackingRisk.reset();monitorNext=0;
             visualPerformance.spatial.resetSequence();
+            FeldaufmassApplication.collectSpatial(visualPerformance.spatial);nextSpatialDiagnosticFlush=0;
             visualLocalCoverage=null;visualCoverageReport="Spatial AI · Lokale Abdeckung: noch keine Prüfung";
             aimFeedback.reset();
             invalidateVisualSearch();
@@ -5805,6 +5807,11 @@ public final class ArMeasureActivity extends Activity {
                 Frame frame=controller.frame(texture,rotation,width,height);
                 ArMeasure interrupted=controller.measurement();
                 long recoveryNow=android.os.SystemClock.elapsedRealtime();
+                visualPerformance.spatial.syncGeneration(FeldaufmassApplication.diagnosticGeneration());
+                if(recoveryNow>=nextSpatialDiagnosticFlush){
+                    nextSpatialDiagnosticFlush=recoveryNow+5000;
+                    FeldaufmassApplication.collectSpatial(visualPerformance.spatial);
+                }
                 refreshVisualPower(recoveryNow);
                 if(!draftBlocked&&!cloudEnabled()&&!cloudProbePending&&interrupted.hasSpatialObservations()
                         &&frame.getCamera().getTrackingState()==TrackingState.TRACKING&&controller.visualBackgroundCheckAvailable()){

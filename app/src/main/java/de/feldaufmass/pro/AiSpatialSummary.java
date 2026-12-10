@@ -1,0 +1,61 @@
+package de.feldaufmass.pro;
+
+import java.util.EnumMap;
+import java.util.Map;
+
+/** Persistent aggregate of allowlisted Spatial AI events, independent of geometry.
+ * Counts are observations, not proof of defects or causal improvement. */
+final class AiSpatialSummary {
+    private static final long LIMIT=1_000_000_000L;
+    private final EnumMap<ArSpatialDiagnostics.Event,Long> totals=new EnumMap<>(ArSpatialDiagnostics.Event.class);
+    void merge(Map<ArSpatialDiagnostics.Event,Long> delta){
+        for(Map.Entry<ArSpatialDiagnostics.Event,Long> entry:delta.entrySet()){
+            long n=entry.getValue();
+            if(n>0)totals.put(entry.getKey(),Math.min(LIMIT,count(entry.getKey())+Math.min(n,LIMIT)));
+        }
+    }
+    long count(ArSpatialDiagnostics.Event event){return totals.getOrDefault(event,0L);}
+    String encode(){
+        StringBuilder b=new StringBuilder("1");
+        for(Map.Entry<ArSpatialDiagnostics.Event,Long> e:totals.entrySet())
+            b.append(';').append(e.getKey().name()).append(',').append(e.getValue());
+        return b.toString();
+    }
+    static AiSpatialSummary decode(String raw){
+        AiSpatialSummary result=new AiSpatialSummary();
+        if(raw==null||raw.length()>8192)return result;
+        String[] parts=raw.split(";",-1);
+        if(!"1".equals(parts[0])||parts.length>ArSpatialDiagnostics.Event.values().length+1)return result;
+        try{
+            for(int i=1;i<parts.length;i++){
+                String[] row=parts[i].split(",",-1);
+                if(row.length!=2)throw new IllegalArgumentException();
+                ArSpatialDiagnostics.Event event=ArSpatialDiagnostics.Event.valueOf(row[0]);
+                long n=Long.parseLong(row[1]);
+                if(n<=0||n>LIMIT||result.totals.containsKey(event))throw new IllegalArgumentException();
+                result.totals.put(event,n);
+            }
+            return result;
+        }catch(RuntimeException invalid){return new AiSpatialSummary();}
+    }
+    String report(){
+        StringBuilder b=new StringBuilder("Diagnostic AI · Spatial AI (gespeicherte Summen, alle Sitzungen)");
+        if(totals.isEmpty())return b.append("\nNoch keine technischen Befunde.").toString();
+        for(Map.Entry<ArSpatialDiagnostics.Event,Long> e:totals.entrySet())
+            b.append("\n").append(e.getKey().name()).append(": ").append(e.getValue());
+        b.append("\nPrüfschwerpunkte (ab 3 Beobachtungen, keine automatische Fehlerdiagnose):");
+        int before=b.length();
+        focus(b,ArSpatialDiagnostics.Event.WORKER_ERROR,"Worker und Ressourcen prüfen");
+        focus(b,ArSpatialDiagnostics.Event.STALE_FRAME,"Suchlatenz prüfen");
+        focus(b,ArSpatialDiagnostics.Event.MAP_CHANGED,"Kartenwechsel und Worker-Lebenszyklus prüfen");
+        focus(b,ArSpatialDiagnostics.Event.EVIDENCE_RESET,"Geometrie und zeitliche Konsistenz prüfen");
+        focus(b,ArSpatialDiagnostics.Event.NO_METRIC_POSE,"Referenzabdeckung und Bildqualität prüfen");
+        focus(b,ArSpatialDiagnostics.Event.APPLICATION_REJECTED,"Registrierungsgate prüfen");
+        focus(b,ArSpatialDiagnostics.Event.COVERAGE_DEFICIT_RECURRING,"Lokale Referenzabdeckung prüfen");
+        if(before==b.length())b.append(" –");
+        return b.append("\nSchutzablehnungen sind nicht automatisch Programmfehler. Keine Änderung von Messdaten oder Grenzwerten.").toString();
+    }
+    private void focus(StringBuilder b,ArSpatialDiagnostics.Event event,String label){
+        if(count(event)>=3)b.append("\n• ").append(label).append(" (").append(count(event)).append(")");
+    }
+}

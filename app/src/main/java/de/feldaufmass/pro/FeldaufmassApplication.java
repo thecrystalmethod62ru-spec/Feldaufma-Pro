@@ -9,7 +9,9 @@ import android.os.Bundle;
  * camera, microphone, neural model, network request or background service. */
 public final class FeldaufmassApplication extends Application {
     private static volatile FeldaufmassApplication instance;
-    private static final String KEY="eventsV1";
+    private static final String KEY="eventsV1", SPATIAL_KEY="spatialSummaryV1";
+    private AiSpatialSummary spatialSummary=new AiSpatialSummary();
+    private long diagnosticGeneration;
     private SharedPreferences prefs;
     private volatile AiDiagnosticHistory history;
     private int startedActivities;
@@ -19,6 +21,7 @@ public final class FeldaufmassApplication extends Application {
         try{
             prefs=getSharedPreferences("ai_diagnostics",MODE_PRIVATE);
             history=AiDiagnosticHistory.decode(prefs.getString(KEY,null));
+            spatialSummary=AiSpatialSummary.decode(prefs.getString(SPATIAL_KEY,null));
             instance=this;
             record(AiDiagnosticHistory.Event.APP_START);
             registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks(){
@@ -55,12 +58,28 @@ public final class FeldaufmassApplication extends Application {
         history.record(System.currentTimeMillis(),event);
         prefs.edit().putString(KEY,history.encode()).apply();
     }
+    static long diagnosticGeneration(){
+        FeldaufmassApplication a=instance;if(a==null)return -1;
+        synchronized(a){return a.diagnosticGeneration;}
+    }
+    static void collectSpatial(ArSpatialDiagnostics source){
+        FeldaufmassApplication a=instance;if(a==null||source==null)return;
+        synchronized(a){
+            java.util.Map<ArSpatialDiagnostics.Event,Long> delta=source.drain(a.diagnosticGeneration);
+            if(delta.isEmpty())return;
+            a.spatialSummary.merge(delta);
+            try{a.prefs.edit().putString(SPATIAL_KEY,a.spatialSummary.encode()).apply();}
+            catch(RuntimeException ignored){/* in-memory summary remains available */}
+        }
+    }
     static String diagnosticReport(){
         FeldaufmassApplication a=instance;
-        return a==null?"Diagnose nicht verfügbar":a.history.report()+"\n"+AiLearningJob.report(a);
+        if(a==null)return "Diagnose nicht verfügbar";
+        synchronized(a){return a.history.report()+"\n"+a.spatialSummary.report()+"\n"+AiLearningJob.report(a);}
     }
     static void clearDiagnostics(){
         FeldaufmassApplication a=instance;if(a==null)return;
-        synchronized(a){a.history= new AiDiagnosticHistory();a.prefs.edit().remove(KEY).apply();}
+        synchronized(a){a.history=new AiDiagnosticHistory();a.spatialSummary=new AiSpatialSummary();a.diagnosticGeneration++;
+            a.prefs.edit().remove(KEY).remove(SPATIAL_KEY).apply();}
     }
 }

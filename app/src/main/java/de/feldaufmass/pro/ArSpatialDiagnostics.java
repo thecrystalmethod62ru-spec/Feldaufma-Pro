@@ -15,10 +15,20 @@ final class ArSpatialDiagnostics {
     private final ArrayDeque<Event> recent=new ArrayDeque<>(WINDOW);
     private final EnumMap<Event,Long> totals=new EnumMap<>(Event.class);
     private boolean bridged;
+    private final EnumMap<Event,Long> pending=new EnumMap<>(Event.class);
+    private long diagnosticGeneration=-1;
+    synchronized void syncGeneration(long generation){
+        if(diagnosticGeneration!=generation){pending.clear();bridged=false;diagnosticGeneration=generation;}
+    }
+    synchronized EnumMap<Event,Long> drain(long generation){
+        syncGeneration(generation);
+        EnumMap<Event,Long> result=new EnumMap<>(pending);pending.clear();return result;
+    }
     synchronized void record(Event event){
         if(recent.size()==WINDOW)recent.removeFirst();
         recent.addLast(event);
         totals.put(event,totals.getOrDefault(event,0L)+1);
+        pending.put(event,pending.getOrDefault(event,0L)+1);
     }
     synchronized long total(Event event){return totals.getOrDefault(event,0L);}
     synchronized void bridge(boolean accepted){
