@@ -1857,7 +1857,7 @@ public final class ArMeasureActivity extends Activity {
             for(ArMeasure.Point p:savedForRegistration.references())points.add(new float[]{(float)p.x,(float)p.y,(float)p.z});
             if(points.isEmpty())points.add(new float[3]);
             Pose candidate=e==null?null:LocalReferenceRecovery.projectToWorld(result.camera,e);
-            Pose verified=visualStability.accept(result.timestamp,candidate,e==null?0:e.inliers,e==null?0:e.matches,points,result.camera.getTranslation());
+            Pose verified=visualStability.acceptRecovery(result.timestamp,candidate,e==null?0:e.inliers,e==null?0:e.matches,points,result.camera.getTranslation(),e==null?0:e.stableInliers);
             visualConfirmationDiagnostic=visualStability.diagnostic();
             visualGuideUsingAnchor=false;
             if(candidate!=null){
@@ -1881,7 +1881,7 @@ public final class ArMeasureActivity extends Activity {
             }
             visualOverlayCue=LocalReferenceCameraGuide.cue(visualGuideText,fastMotion);
             cloudStatus="OpenCV · "+(fastMotion?"Kamera langsamer bewegen":visualGuideText)
-                    +(e!=null?" ("+visualStability.count()+")":" · Treffer "+result.matches)
+                    +(e!=null?" ("+visualStability.count()+"/"+visualStability.requiredCount()+") · bestätigte Merkmale "+e.stableInliers+"/"+e.inliers:" · Treffer "+result.matches)
                     +(prolonged?" · Manuell ausrichten möglich":"");
             if(result.mapRevision!=LocalReferenceStore.currentRevision()){
                 visualStability.reset();visualCameraGuide.reset();visualGuideUsingAnchor=false;
