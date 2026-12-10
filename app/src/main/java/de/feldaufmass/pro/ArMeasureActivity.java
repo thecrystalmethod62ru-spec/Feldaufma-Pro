@@ -2604,6 +2604,9 @@ public final class ArMeasureActivity extends Activity {
                     if(active&&generation==registrationGeneration&&dialog.isShowing()&&query.get()==request&&selectedId.equals(aiObjectContext.selected())){
                         if(gap!=null)AiQuestionFeedback.record(this,gap,question);
                         dialog.setMessage(answer);
+                        if(AiOnlineResearch.mayOffer(gap)&&!question.trim().isEmpty()){
+                            AiOnlineResearchDialog.launch(this,question,()->active&&!draftBlocked&&generation==registrationGeneration&&dialog.isShowing()&&query.get()==request&&selectedId.equals(aiObjectContext.selected()));
+                        }
                     }
                 });
             });
