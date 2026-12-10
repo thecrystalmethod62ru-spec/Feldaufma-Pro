@@ -71,7 +71,12 @@ final class ArTrackingRisk {
     // A weak or distant area can request more observations, but only after a
     // recent independent low-discrepancy check in this same workspace.
     boolean reinforce(long now){
-        return anchor!=null&&!fast&&fastSince<0&&drift==0&&misses==0&&now<=reinforcementUntil
+        return now<=reinforcementUntil&&reinforceForCoverage(now);
+    }
+    // A freshly assessed local deficit does not extend the general risk
+    // timer into other cells. Require the same independent pose agreement.
+    boolean reinforceForCoverage(long now){
+        return anchor!=null&&!fast&&fastSince<0&&drift==0&&misses==0
                 &&lastCheck>=0&&now>=lastCheck&&now-lastCheck<=5000
                 &&Double.isFinite(lastDiscrepancy)&&lastDiscrepancy>=0
                 &&lastDiscrepancy<=accuracy.maxMetres*.4;

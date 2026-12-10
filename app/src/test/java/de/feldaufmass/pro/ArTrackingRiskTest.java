@@ -61,4 +61,15 @@ public class ArTrackingRiskTest {
         policy.update(0,true,0);assertFalse(policy.allowReferenceReinforcement(30));
         policy.update(1,false,10);assertFalse(policy.allowReferenceReinforcement(30));
     }
+    @Test public void localCoverageReinforcementRequiresIndependentAgreementWithoutExtendingRiskTimer(){
+        Object a=new Object();ArTrackingRisk risk=new ArTrackingRisk(ArAccuracyProfile.WORKING_5_CM);
+        risk.observe(0,1,a,1,Q,false);
+        assertFalse(risk.reinforceForCoverage(0));
+        risk.checked(100,a,.01);
+        assertTrue(risk.reinforceForCoverage(200));
+        assertFalse(risk.reinforce(200));
+        assertFalse(risk.reinforceForCoverage(5101));
+        risk.checked(5200,a,.04);
+        assertFalse(risk.reinforceForCoverage(5200));
+    }
 }

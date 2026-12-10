@@ -27,6 +27,14 @@ final class ArLocalCoverage {
         else if(!strong)deficit=Deficit.PROVENANCE;
         else deficit=Deficit.NONE;
     }
+    // A weak assessment can prioritize only its immediate location and
+    // only while fresh. It is not proof of metric accuracy.
+    static final long PRIORITY_AGE_MS=10000;
+    boolean prioritize(long now,long assessedAt,boolean sameCell,float[] assessed,float[] current){
+        return deficit!=Deficit.NONE&&assessedAt>=0&&now>=assessedAt
+                &&now-assessedAt<=PRIORITY_AGE_MS&&sameCell
+                &&!LocalReferenceCameraGuide.qualityRefreshNeeded(assessed,current);
+    }
     String report(){return "Spatial AI · Lokale Abdeckung (4 m Umkreis): "+quality+
         " · Merkmale "+points+" / davon verlässlich "+reliable+" · Raumzellen "+cells+
         " / davon verlässlich "+reliableCells+" · Positionen "+positions+" · Richtungen "+directions+
