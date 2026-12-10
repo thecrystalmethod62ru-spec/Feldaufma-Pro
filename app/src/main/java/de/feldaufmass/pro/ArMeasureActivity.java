@@ -1969,6 +1969,35 @@ public final class ArMeasureActivity extends Activity {
         arMenu("Bestand",new String[]{"Bestandsansicht ein-/ausblenden","Archiv","Absteckung","Überdeckung – Verlauf"},
             ()->{if(!draftBlocked){showExistingUtilities=!showExistingUtilities;markerOverlay.invalidate();}else Toast.makeText(this,"Zuerst Referenzpunkte registrieren.",Toast.LENGTH_SHORT).show();},()->showInventoryArchive(),()->chooseStakeTarget(),()->showCoverHistory());
     }
+    private void showReplayControls(){
+        new android.app.AlertDialog.Builder(this).setTitle("OpenCV · Replay-Test")
+            .setMessage("Nur auf ausdrücklichen Wunsch: bis zu 120 Suchversuche mit visuellen Merkmalen, lokaler 3D-Geometrie und Kameraparametern. Keine Fotos oder GPS-Daten. Datei bleibt lokal, bis Sie sie teilen. Neue Aufnahme ersetzt die alte.")
+            .setNeutralButton("Schließen",null)
+            .setNegativeButton("Aufnahme starten",(d,w)->replayAction(true))
+            .setPositiveButton("Stoppen / Teilen",(d,w)->replayAction(false)).show();
+    }
+    private void replayAction(boolean start){
+        if(!active)return;
+        surface.queueEvent(()->{
+            if(!active||isFinishing())return;
+            try{
+                if(visualSearch==null){
+                    if(!org.opencv.android.OpenCVLoader.initLocal())throw new IllegalStateException("OpenCV nicht verfügbar");
+                    visualSearch=new LocalReferenceAsyncRecovery(this,"production:"+sessionProject,visualPerformance);
+                }
+                visualSearch.traceAction(start,file->runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed())return;
+                    if(start){Toast.makeText(this,"Replay-Aufnahme aktiv · automatische Positionssuche ausführen",Toast.LENGTH_LONG).show();return;}
+                    if(!file.isFile()||file.length()==0){Toast.makeText(this,"Keine Replay-Suchversuche aufgezeichnet",Toast.LENGTH_LONG).show();return;}
+                    try{
+                        android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(this,getPackageName()+".photos",file);
+                        Intent send=new Intent(Intent.ACTION_SEND).setType("application/octet-stream").putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivity(Intent.createChooser(send,"OpenCV-Replay teilen"));
+                    }catch(Exception e){Toast.makeText(this,"Replay teilen fehlgeschlagen: "+e.getMessage(),Toast.LENGTH_LONG).show();}
+                }),e->runOnUiThread(()->Toast.makeText(this,"Replay: "+e.getMessage(),Toast.LENGTH_LONG).show()));
+            }catch(Exception e){runOnUiThread(()->Toast.makeText(this,"Replay: "+e.getMessage(),Toast.LENGTH_LONG).show());}
+        });
+    }
     private void showOpenCvPerformance(){
         String report=controller.cameraDiagnostic()+"\n\n"+lastVisualRegistrationDiagnostic+"\n"+visualConfirmationDiagnostic+"\n\n"+visualPerformance.report();
         new android.app.AlertDialog.Builder(this).setTitle("OpenCV-Diagnose").setMessage(report)
@@ -2023,7 +2052,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private void showArMore(){
         if(!cloudEnabled()){
-            arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Manuell ausrichten","Kontrollmaß","Toleranz",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","OpenCV-Diagnose","Kamerastabilisierung (Beta)","Kameraauflösung (Beta)","Schließen"},()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->showOpenCvPerformance(),()->showCameraStabilization(),()->showCpuCameraResolution(),()->requestArExit());return;
+            arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Manuell ausrichten","Kontrollmaß","Toleranz",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","OpenCV-Diagnose","Replay-Test","Kamerastabilisierung (Beta)","Kameraauflösung (Beta)","Schließen"},()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->showOpenCvPerformance(),()->showReplayControls(),()->showCameraStabilization(),()->showCpuCameraResolution(),()->requestArExit());return;
         }
         arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Fortsetzen","Kontrollmaß","Toleranz","Cloud-Scan erneut starten","Cloud-Diagnose",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","Schließen"},
             ()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->surface.queueEvent(()->{if(!cloudSavePending&&!cloudProbePending){controller.cancelCloudHost();insufficientScanSince=0;nextCloudHostAttempt=0;nextScanQualityUpdate=0;liveScanQuality="";}}),()->cloudProbeMenu(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->requestArExit());
