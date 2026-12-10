@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/tiefbau-openverse-discovery.yml'
       - 'training/tiefbau/openverse_discovery.py'
+      - 'training/tiefbau/real_world_source_resolution.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,7 +15,7 @@ concurrency:
 jobs:
   discover:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -24,9 +25,17 @@ jobs:
         run: python training/tiefbau/openverse_discovery.py --self-test
       - name: Search metadata only with bounded requests
         run: python training/tiefbau/openverse_discovery.py --limit 10 --output "$RUNNER_TEMP/openverse-leads.json"
+      - name: Test authoritative source resolution
+        run: python training/tiefbau/real_world_source_resolution.py --self-test
+      - name: Recheck Commons leads at original source
+        run: |
+          echo '{"status":"candidate_inventory_only","candidates":[],"training_eligible_count":0}' > "$RUNNER_TEMP/empty-commons.json"
+          python training/tiefbau/real_world_source_resolution.py --leads "$RUNNER_TEMP/openverse-leads.json" --base "$RUNNER_TEMP/empty-commons.json" --output "$RUNNER_TEMP/resolved-leads.json" --limit 12
       - uses: actions/upload-artifact@v4
         with:
           name: openverse-leads-not-training-data
-          path: ${{ runner.temp }}/openverse-leads.json
+          path: |
+            ${{ runner.temp }}/openverse-leads.json
+            ${{ runner.temp }}/resolved-leads.json
           retention-days: 7
           if-no-files-found: error
