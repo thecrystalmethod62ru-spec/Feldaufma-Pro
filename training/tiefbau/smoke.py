@@ -109,9 +109,18 @@ def main():
         manifest=root/"manifest.json"
         manifest.write_text(json.dumps({"schema_version":1,"samples":rows}))
         script=Path(__file__).with_name("train.py")
-        subprocess.run([sys.executable,str(script),str(manifest),str(root/"out"),"--epochs","1","--batch","1"],check=True)
+        from train import training_examples, dataset
+        from dataset import validate
+        groups=validate(manifest)
+        assert len(training_examples(groups["train"],True))==4
+        assert len(training_examples(groups["train"],False))==2
+        assert int(tf.data.experimental.cardinality(dataset(groups["train"],1,True)).numpy())==4
+        assert int(tf.data.experimental.cardinality(dataset(groups["test"],1)).numpy())==2
+        subprocess.run([sys.executable,str(script),str(manifest),str(root/"out"),"--epochs","2","--batch","1"],check=True)
         report=json.loads((root/"out/report.json").read_text())
         assert report["status"]=="experimental_not_release_approved"
+        assert report["training_batches_per_epoch"]==4
+        assert report["epochs_completed"]==2
         assert len(report["class_metrics"])==23
         policy=report["reference_policy_metrics"]
         assert [p["confidence_threshold"] for p in policy]==[.85,.95]
