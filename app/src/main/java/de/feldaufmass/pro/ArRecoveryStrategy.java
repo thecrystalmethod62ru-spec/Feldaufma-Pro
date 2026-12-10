@@ -14,6 +14,12 @@ final class ArRecoveryStrategy {
         if(diagnostic.startsWith("Ungültige"))return Cause.INVALID_INPUT;
         return Cause.UNKNOWN;
     }
+    // A weakly supported match may still enter the unchanged confirmation
+    // gate. It must not narrow the next search to its own neighbourhood.
+    // Missing or moved landmarks never remove global descriptor competitors.
+    static boolean retainLocalSearch(int inliers,int stable){
+        return inliers>=12&&stable>=8&&stable<=inliers&&2L*stable>=inliers;
+    }
     static boolean expandLocal(Cause cause){
         return cause==Cause.TOO_FEW_MATCHES||cause==Cause.UNKNOWN;
     }

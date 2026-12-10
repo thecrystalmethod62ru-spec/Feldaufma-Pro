@@ -819,7 +819,16 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     inverse[i*3+2]*=-1;
                 }
                 if(cancelled.getAsBoolean())return null;
-                if(global)refreshNearbyRecoveryMap(p,cancelled);
+                if(!ArRecoveryStrategy.retainLocalSearch(pose.inliers,stable)){
+                    // A temporary obstruction or a changed scene can leave
+                    // only weakly linked matches. Return the original
+                    // candidate to the metric gate, but make the next
+                    // observation independent of this local search cache.
+                    clearNearbyRecoveryMap();consecutiveLocal=0;
+                    if(comparisonPerformance!=null&&photoContinuityEnabled)
+                        comparisonPerformance.recoveryStrategy(ArRecoveryStrategy.Cause.UNKNOWN,
+                                "Schwache Merkmalshistorie – nächste Suche global");
+                }else if(global)refreshNearbyRecoveryMap(p,cancelled);
                 else consecutiveLocal++;
                 if(cancelled.getAsBoolean())return null;
                 if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}

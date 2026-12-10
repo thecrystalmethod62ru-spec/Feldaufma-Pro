@@ -23,4 +23,16 @@ public class ArRecoveryStrategyTest {
             assertFalse(ArRecoveryStrategy.photoAdvisory(c,"Mehr Licht"));
         }
     }
+    @Test public void weakLandmarkSupportCannotNarrowNextSearch(){
+        assertFalse(ArRecoveryStrategy.retainLocalSearch(30,14));
+        assertFalse(ArRecoveryStrategy.retainLocalSearch(12,7));
+        assertFalse(ArRecoveryStrategy.retainLocalSearch(11,11));
+        assertFalse(ArRecoveryStrategy.retainLocalSearch(12,13));
+        assertTrue(ArRecoveryStrategy.retainLocalSearch(16,8));
+        assertTrue(ArRecoveryStrategy.retainLocalSearch(30,15));
+        boolean cache=ArRecoveryStrategy.retainLocalSearch(30,10);
+        assertTrue(ArLearningHistory.globalDue(cache,0,4));
+        assertTrue(ArLearningHistory.globalDue(cache,0,2));
+        assertFalse(ArLearningHistory.globalDue(ArRecoveryStrategy.retainLocalSearch(30,20),0,4));
+    }
 }
