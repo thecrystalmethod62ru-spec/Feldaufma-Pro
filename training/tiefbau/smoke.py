@@ -77,6 +77,18 @@ def main():
     blurred,_=stress_frame(edge,truth,"motion_blur")
     assert 0<float(blurred[0,SIZE//2,SIZE//2-1,0])<1
     print("STRESS_TRANSFORMS_OK")
+    from train import focused_crop, focus_mask
+    crop_truth=np.full((SIZE,SIZE),1,np.int32)
+    crop_truth[3:12,4:15]=12
+    crop_truth[20:40,20:40]=IGNORE
+    crop_rgb=tf.cast(tf.repeat(tf.constant(crop_truth)[...,None],3,axis=-1),tf.float32)/255
+    assert bool(tf.reduce_any(focus_mask(tf.constant(crop_truth))))
+    assert not bool(tf.reduce_any(focus_mask(tf.ones((SIZE,SIZE),tf.int32))))
+    zoom,zoom_labels=focused_crop(tf.constant(0),(crop_rgb,tf.constant(crop_truth)))
+    assert zoom.shape==(SIZE,SIZE,3) and zoom_labels.shape==(SIZE,SIZE)
+    assert np.count_nonzero(zoom_labels.numpy()==12)>np.count_nonzero(crop_truth==12)
+    assert set(np.unique(zoom_labels.numpy())).issubset({1,12,IGNORE})
+    print("FOCUSED_CROP_OK")
     with tempfile.TemporaryDirectory() as temp:
         root=Path(temp)
         rows=[]
@@ -85,7 +97,10 @@ def main():
             x=tf.tile(tf.range(64)[None,:],[64,1])
             y=tf.tile(tf.range(64)[:,None],[1,64])
             rgb=tf.cast(tf.stack([(x*3+i*11)%256,(y*3+i*7)%256,((x+y)*2+i)%256],-1),tf.uint8)
-            mask=tf.cast(tf.where(x<24+i,1,tf.where(y<32,4,19)),tf.uint8)[...,None]
+            mask=tf.cast(tf.where(x<24+i,1,tf.where(y<32,4,19)),tf.uint8)
+            if split=="train":
+                mask=tf.where((x>25)&(x<30)&(y>40),tf.cast(12,tf.uint8),mask)
+            mask=mask[...,None]
             image=root/f"image{i}.png"; label=root/f"mask{i}.png"
             tf.io.write_file(str(image),tf.io.encode_png(rgb))
             tf.io.write_file(str(label),tf.io.encode_png(mask))
