@@ -177,4 +177,27 @@ public class LocalReferencePhotoIndexTest {
         LocalReferencePhotoIndex.Entry[] entries={new LocalReferencePhotoIndex.Entry(weak,p),null};
         assertEquals(0,LocalReferencePhotoIndex.selectPerspective(entries,new boolean[]{true,false},strong,p));
     }
+    @Test public void smallDisplacementAndOneObstructionCanCoexist(){
+        long h=0x9b274dc18e62b539L,v=0x36a1ec58b749d20fL;
+        long blocked=0x000000000f0f0f0fL;
+        long mask=LocalReferencePhotoIndex.shift(-1L,1,0);
+        LocalReferencePhotoIndex.Signature ref=new LocalReferencePhotoIndex.Signature(h,v,100);
+        LocalReferencePhotoIndex.Signature query=new LocalReferencePhotoIndex.Signature(
+                LocalReferencePhotoIndex.shift(h,1,0)^blocked,
+                LocalReferencePhotoIndex.shift(v,1,0)^blocked,100,mask,mask);
+        assertEquals(16,query.alignedDistance(ref));
+        LocalReferencePhotoIndex.Entry near=new LocalReferencePhotoIndex.Entry(ref,new float[]{0,0,0,0,0,0,1});
+        LocalReferencePhotoIndex.Entry far=new LocalReferencePhotoIndex.Entry(ref,new float[]{30,0,0,0,0,0,1});
+        assertEquals(LocalReferencePhotoIndex.Status.MATCH,LocalReferencePhotoIndex.rankDetailed(query,Arrays.asList(near),()->false).status);
+        assertEquals(LocalReferencePhotoIndex.Status.AMBIGUOUS,LocalReferencePhotoIndex.rankDetailed(query,Arrays.asList(near,far),()->false).status);
+    }
+    @Test public void combinedFallbackRejectsTwoObstructedQuadrants(){
+        long h=0x9b274dc18e62b539L,v=0x36a1ec58b749d20fL,blocked=0x00000000ffffffffL;
+        long mask=LocalReferencePhotoIndex.shift(-1L,1,0);
+        LocalReferencePhotoIndex.Signature ref=new LocalReferencePhotoIndex.Signature(h,v,100);
+        LocalReferencePhotoIndex.Signature query=new LocalReferencePhotoIndex.Signature(
+                LocalReferencePhotoIndex.shift(h,1,0)^blocked,
+                LocalReferencePhotoIndex.shift(v,1,0)^blocked,100,mask,mask);
+        assertTrue(query.alignedDistance(ref)>20);
+    }
 }

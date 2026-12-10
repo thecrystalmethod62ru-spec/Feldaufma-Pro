@@ -48,9 +48,12 @@ final class LocalReferencePhotoIndex {
         // spatially distributed agreement in ALL three remaining quadrants.
         // This is a conservative retrieval hint, not a metric observation.
         int occlusionDistance(Signature other){
-            long h=strongHorizontal&other.strongHorizontal;
-            long v=strongVertical&other.strongVertical;
-            long dh=(horizontal^other.horizontal)&h,dv=(vertical^other.vertical)&v;
+            return occlusionDistance(other.horizontal,other.vertical,other.strongHorizontal,other.strongVertical);
+        }
+        private int occlusionDistance(long oh,long ov,long mh,long mv){
+            long h=strongHorizontal&mh;
+            long v=strongVertical&mv;
+            long dh=(horizontal^oh)&h,dv=(vertical^ov)&v;
             int total=Long.bitCount(h)+Long.bitCount(v);
             int errors=Long.bitCount(dh)+Long.bitCount(dv);
             int best=129,omitted=-1,omittedEdges=0,omittedErrors=0;
@@ -82,9 +85,19 @@ final class LocalReferencePhotoIndex {
             for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
                 if(dx==0&&dy==0)continue;
                 int penalty=6*(Math.abs(dx)+Math.abs(dy));
-                int d=distance(shift(other.horizontal,dx,dy),shift(other.vertical,dx,dy),
-                    shift(other.strongHorizontal,dx,dy),shift(other.strongVertical,dx,dy));
+                long h=shift(other.horizontal,dx,dy),v=shift(other.vertical,dx,dy);
+                long mh=shift(other.strongHorizontal,dx,dy),mv=shift(other.strongVertical,dx,dy);
+                int d=distance(h,v,mh,mv);
                 if(d<=128)best=Math.min(best,d+penalty);
+                // A slightly changed camera angle and one obstructed area
+                // can coexist on a construction site. Only a cardinal shift
+                // may use the fallback, with BOTH penalties retained and
+                // the same three-quadrant agreement requirement. No change
+                // to metric verification or the global ambiguity check.
+                if(best>20&&penalty==6){
+                    int partial=occlusionDistance(h,v,mh,mv);
+                    if(partial+penalty<=20)best=partial+penalty;
+                }
             }
             return best;
         }
