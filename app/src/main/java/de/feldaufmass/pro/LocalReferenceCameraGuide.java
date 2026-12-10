@@ -148,6 +148,52 @@ final class LocalReferenceCameraGuide {
         }
         return selected;
     }
+    // Prefer a nearby recorded orientation with more spatially distributed
+    // reliable landmarks in its approximate horizontal viewing cone.
+    // These are potential witnesses, not a visibility/occlusion prediction.
+    // At most seven candidate headings, using only the already loaded map.
+    static double supportedHeading(java.util.List<float[]> views,double[] position,double current,
+            java.util.List<org.opencv.core.Point3> points,java.util.function.IntPredicate reliable){
+        double fallback=savedHeading(views,position,current);
+        if(!Double.isFinite(fallback)||points==null||points.size()>3000||reliable==null)return fallback;
+        double[] targets=new double[7],cost=new double[7];
+        java.util.Arrays.fill(targets,Double.NaN);java.util.Arrays.fill(cost,Double.POSITIVE_INFINITY);
+        for(float[] view:views){
+            if(view==null||view.length!=7)continue;
+            double dx=view[0]-position[0],dy=view[1]-position[1],dz=view[2]-position[2];
+            double d=dx*dx+dy*dy+dz*dz;
+            if(!Double.isFinite(d)||d>.75*.75)continue;
+            double target=heading(new float[]{view[3],view[4],view[5],view[6]});
+            double angle=turn(current,target);
+            if(!Double.isFinite(angle)||Math.abs(angle)>Math.toRadians(45))continue;
+            int bin=Math.max(0,Math.min(6,(int)Math.round(Math.toDegrees(angle)/15)+3));
+            double score=d+angle*angle;
+            if(score<cost[bin]){cost[bin]=score;targets[bin]=target;}
+        }
+        java.util.List<java.util.Set<String>> cells=new java.util.ArrayList<>();
+        for(int i=0;i<targets.length;i++)cells.add(new java.util.HashSet<>());
+        java.util.Set<String> fallbackCells=new java.util.HashSet<>();
+        for(int i=0;i<points.size();i++){
+            if(!reliable.test(i))continue;
+            org.opencv.core.Point3 p=points.get(i);
+            double dx=p.x-position[0],dy=p.y-position[1],dz=p.z-position[2];
+            double d=dx*dx+dy*dy+dz*dz;
+            if(!Double.isFinite(d)||d<.2*.2||d>8*8||Math.hypot(dx,dz)<.2)continue;
+            double bearing=Math.atan2(dx,-dz);
+            String key=LocalReferenceSelection.cell(p,.25);
+            if(Math.abs(turn(fallback,bearing))<=Math.toRadians(30))fallbackCells.add(key);
+            for(int j=0;j<targets.length;j++)if(Double.isFinite(targets[j])
+                    &&Math.abs(turn(targets[j],bearing))<=Math.toRadians(30))cells.get(j).add(key);
+        }
+        int base=fallbackCells.size(),best=base;double selected=fallback;
+        for(int j=0;j<targets.length;j++){
+            int n=cells.get(j).size();
+            // Require a material gain over the nearest saved view, rather
+            // than steer on a few duplicated features or a negligible gain.
+            if(n>=8&&n>=base+4&&4L*n>=5L*base&&n>best){best=n;selected=targets[j];}
+        }
+        return selected;
+    }
     private long anchorTime=-1;
     private double anchorHeading=Double.NaN;
     private float[] anchorPosition;
