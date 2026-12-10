@@ -37,7 +37,7 @@ jobs:
           root=Path(sys.argv[1])
           rows=json.loads((root/"manifest.json").read_text())["samples"]
           assert len(rows)==12
-          assert all(r["source_type"]=="synthetic_3d_v25" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v26" for r in rows)
           machines=0
           for r in rows:
               d=r["machine_detail"]
@@ -48,6 +48,17 @@ jobs:
               assert d["bucket_teeth"]==4*d["machines"]
               assert d["rounded_panels"]>=d["track_links"]
           assert machines>0
+          poses=set()
+          for r in rows:
+              w=r["worker_detail"]
+              assert 0<=w["count"]<=3
+              assert len(w["poses"])==len(w["height_m"])==w["count"]
+              assert w["reflective_bands"]==4*w["count"]
+              assert all(1.61<=h<=1.96 for h in w["height_m"])
+              assert set(w["poses"])<={"standing","walking","inspecting","crouching","signalling"}
+              poses.update(w["poses"])
+          assert len(poses)>=3
+
           for r in rows:
               u=r["utility_detail"]
               assert u["surface_variants"]==9
@@ -241,7 +252,7 @@ jobs:
                   assert light["direct_energy"]<.19 and light["sun_angle_deg"]>=17.99
           assert {r["camera_effect"] for r in rows}=={"clean","handheld","glare","wide_angle"}
           assert len({(r["weather"],r["camera_effect"]) for r in rows})>=8
-          assert all(r["source_type"]=="synthetic_3d_v25" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v26" for r in rows)
           assert {r["vegetation_season"] for r in rows}=={"leafy","late_summer","autumn","bare"}
           assert {r["street_layout"] for r in rows}=={"asphalt_residential","paved_residential","mixed_roadworks"}
           for r in rows:
