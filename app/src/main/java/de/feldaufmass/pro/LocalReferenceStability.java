@@ -79,15 +79,20 @@ final class LocalReferenceStability {
         return new Pose(t,q);
     }
     Pose accept(long frameTimestamp, Pose candidate, int inliers, int matches, List<float[]> points){
-        return acceptInternal(frameTimestamp,candidate,inliers,matches,points,null,false,false);
+        return acceptInternal(frameTimestamp,candidate,inliers,matches,points,null,false,false,false);
     }
     Pose accept(long frameTimestamp, Pose candidate, int inliers, int matches, List<float[]> points,float[] cameraPosition){
-        return acceptInternal(frameTimestamp,candidate,inliers,matches,points,cameraPosition,true,false);
+        return acceptInternal(frameTimestamp,candidate,inliers,matches,points,cameraPosition,true,false,false);
     }
     Pose accept(long frameTimestamp, Pose candidate, int inliers, int matches,List<float[]> points,float[] cameraPosition,boolean preferPrecision){
-        return acceptInternal(frameTimestamp,candidate,inliers,matches,points,cameraPosition,true,preferPrecision);
+        return acceptInternal(frameTimestamp,candidate,inliers,matches,points,cameraPosition,true,preferPrecision,false);
     }
-    private Pose acceptInternal(long frameTimestamp, Pose candidate, int inliers, int matches,List<float[]> points,float[] cameraPosition,boolean trackViewBaseline,boolean preferPrecision){
+    // Cross-map reconciliation requires a second physical viewpoint, unlike
+    // normal stationary recovery. No pose is applied by this evidence gate.
+    Pose acceptCrossMap(long timestamp,Pose relative,int inliers,int matches,List<float[]> points,float[] cameraInProject){
+        return acceptInternal(timestamp,relative,inliers,matches,points,cameraInProject,true,true,true);
+    }
+    private Pose acceptInternal(long frameTimestamp, Pose candidate, int inliers, int matches,List<float[]> points,float[] cameraPosition,boolean trackViewBaseline,boolean preferPrecision,boolean requireParallax){
         if(frameTimestamp<0||frameTimestamp<=timestamp){repeated++;return null;}
         if(!sequence.isEmpty()&&(frameTimestamp-timestamp>MAX_GAP_NS
                 ||frameTimestamp-sequenceStart>MAX_SEQUENCE_NS)){expired++;clearSequence();}
@@ -167,8 +172,8 @@ final class LocalReferenceStability {
         int target=required+(preferPrecision&&maxDeviation>.000625?2:0);
         if(count>=required&&count<target)precisionWaits++;
         if(count>=target&&!diverse)parallaxWaits++;
-        awaitingParallax=false;
-        returned=count>=target;
+        awaitingParallax=requireParallax&&count>=target&&!diverse;
+        returned=count>=target&&!awaitingParallax;
         if(returned)confirmations++;
         return returned?consensus():null;
     }

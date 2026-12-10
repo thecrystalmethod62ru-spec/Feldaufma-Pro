@@ -1331,6 +1331,7 @@ public final class ArMeasureActivity extends Activity {
         return true;
     }
     private LocalReferenceAsyncRecovery originalMapCheck;
+    private final ArCrossMapEvidence originalMapEvidence=new ArCrossMapEvidence();
     private Pose originalMapExpected;
     private Object originalMapAnchor;
     private long originalMapTimestamp=-1,originalMapNext;
@@ -1338,7 +1339,7 @@ public final class ArMeasureActivity extends Activity {
     private void cancelOriginalMapCheck(){
         if(originalMapCheck!=null){originalMapCheck.close();originalMapCheck=null;}
         originalMapExpected=null;originalMapAnchor=null;originalMapTimestamp=-1;
-        originalMapNext=0;originalMapDiagnostic="";
+        originalMapNext=0;originalMapDiagnostic="";originalMapEvidence.reset();
     }
     /** Read-only cross-map observation. Never apply a pose or write either map.
      * Both poses refer to the same captured ARCore frame, not today's world origin. */
@@ -1363,22 +1364,32 @@ public final class ArMeasureActivity extends Activity {
                             Pose relative=ArVisualCorrectionGate.relative(expected,independent);
                             ArWorkspacePoseGate.Geometry geometry=new ArWorkspacePoseGate.Geometry();
                             controller.measurement().forEachSpatialPoint(p->geometry.add(p.x,p.y,p.z));
-                            double delta=geometry.displacement(Pose.makeTranslation(0,0,0),relative);
-                            if(Double.isFinite(delta))
-                                originalMapDiagnostic=String.format(Locale.GERMANY,
-                                    "Alte Referenz: Kandidat · max. Lageunterschied %.1f cm · nicht bestätigt",delta*100);
-                        }
-                    }else originalMapDiagnostic="Alte Referenz: kein bestätigter Vergleich";
+                            float[] cameraInProject=expected.inverse().compose(r.camera).getTranslation();
+                            Pose relation=originalMapEvidence.observe(r.timestamp,frame.getTimestamp(),
+                                registrationGeneration,anchor,relative,r.estimate.inliers,r.estimate.matches,geometry,cameraInProject);
+                            double delta=geometry.displacement(Pose.makeTranslation(0,0,0),relation==null?relative:relation);
+                            if(Double.isFinite(delta)){
+                                if(relation!=null)
+                                    originalMapDiagnostic=String.format(Locale.GERMANY,
+                                        "Alte Referenz: visuell mehrfach bestätigt · max. Lageunterschied %.1f cm · Streuung %.1f cm · keine Korrektur",delta*100,originalMapEvidence.spreadCm());
+                                else if(originalMapEvidence.awaitingParallax())
+                                    originalMapDiagnostic="Alte Referenz: weiterer Blickwinkel erforderlich · keine Korrektur";
+                                else originalMapDiagnostic=String.format(Locale.GERMANY,
+                                    "Alte Referenz: Kandidat %d/%d · Lageunterschied bis %.1f cm · nicht bestätigt",
+                                    originalMapEvidence.count(),Math.max(3,originalMapEvidence.requiredCount()),delta*100);
+                            }else{originalMapEvidence.reset();originalMapDiagnostic="Alte Referenz: Geometrie ungültig";}
+                        }else{originalMapEvidence.reset();originalMapDiagnostic="Alte Referenz: keine gültige Pose";}
+                    }else{originalMapEvidence.reset();originalMapDiagnostic="Alte Referenz: kein bestätigter Vergleich";}
                 }else if(originalMapCheck.available()){
                     originalMapExpected=null;originalMapAnchor=null;originalMapTimestamp=-1;
-                    originalMapDiagnostic="Alte Referenz: Vergleich verworfen";
+                    originalMapEvidence.reset();originalMapDiagnostic="Alte Referenz: Vergleich verworfen";
                 }
             }
             if(now<originalMapNext||originalMapTimestamp>=0
                     ||(visualCaptureWorker!=null&&visualCaptureWorker.busy())
                     ||(visualMonitor!=null&&visualMonitor.busy())
                     ||(visualSearch!=null&&visualSearch.busy()))return;
-            originalMapNext=now+8000;
+            originalMapNext=now+(originalMapEvidence.count()>0?2500:8000);
             if(originalMapCheck==null){
                 if(!draftStore.hasOriginalVisualMapHistory())return;
                 String originalKey=ArReferenceMapScope.key(sessionProject,ArReferenceMapScope.ORIGINAL);
