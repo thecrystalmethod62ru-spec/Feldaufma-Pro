@@ -1606,7 +1606,7 @@ public final class ArMeasureActivity extends Activity {
             for(ArMeasure.Point p:savedForRegistration.references())points.add(new float[]{(float)p.x,(float)p.y,(float)p.z});
             if(points.isEmpty())points.add(new float[3]);
             Pose candidate=e==null?null:LocalReferenceRecovery.projectToWorld(result.camera,e);
-            Pose verified=visualStability.accept(result.timestamp,candidate,e==null?0:e.inliers,e==null?0:e.matches,points,result.camera.getTranslation(),"1920x1080".equals(controller.cpuResolution()));
+            Pose verified=visualStability.accept(result.timestamp,candidate,e==null?0:e.inliers,e==null?0:e.matches,points,result.camera.getTranslation(),"1920 × 1080".equals(controller.cpuResolution()));
             visualConfirmationDiagnostic=visualStability.diagnostic();
             visualGuideUsingAnchor=false;
             if(candidate!=null){
