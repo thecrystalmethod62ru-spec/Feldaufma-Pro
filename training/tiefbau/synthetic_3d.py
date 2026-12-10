@@ -1402,30 +1402,118 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             verts=verts+[(a,b,c-.045) for a,b,c in verts]
             finish(mesh(20,"bucket_tapered_tooth",verts,[(0,1,3,2),(4,6,7,5),(0,4,5,1),(2,3,7,6),(0,2,6,4),(1,5,7,3)]),steel)
             machine_detail["bucket_teeth"]+=1
-    if mr.random()<.88:
-        for j in range(mr.randint(1,2)):
-            x=mr.choice([-1,1])*mr.uniform(1.45,3.8);y=mr.uniform(-3,6)
-            h=mr.uniform(.92,1.08)
-            def pt(dx,dy,z):return (x+dx*h,y+dy*h,z*h)
-            ellipsoid(19,pt(0,0,1.19),(.20*h,.125*h,.30*h),vest)
-            ellipsoid(19,pt(0,0,.94),(.16*h,.11*h,.13*h),cloth)
-            rod(19,pt(0,0,1.39),pt(0,0,1.53),.063*h,skin)
-            ellipsoid(19,pt(0,0,1.59),(.105*h,.105*h,.135*h),skin)
-            ellipsoid(19,pt(0,0,1.70),(.13*h,.125*h,.09*h),helmet)
-            ellipsoid(19,pt(0,-.055,1.665),(.145*h,.16*h,.027*h),helmet)
-            for zz in (1.07,1.31):part(19,pt(0,-.121,zz),(.32*h,.022*h,.045*h),reflective)
-            for side in (-1,1):
-                knee=pt(side*.10,mr.uniform(-.07,.08),.47)
-                foot=pt(side*.11,mr.uniform(-.09,.09),.11)
-                rod(19,pt(side*.10,0,.91),knee,.085*h,cloth)
-                rod(19,knee,foot,.067*h,cloth)
-                ellipsoid(19,(foot[0],foot[1]-.06*h,.07*h),(.09*h,.15*h,.07*h),black)
-                shoulder=pt(side*.18,0,1.36)
-                elbow=pt(side*.25,mr.uniform(-.10,.10),1.08)
-                hand=pt(side*.24,mr.uniform(-.17,.12),.88)
-                rod(19,shoulder,elbow,.06*h,cloth)
-                rod(19,elbow,hand,.047*h,cloth)
-                ellipsoid(19,hand,(.045*h,.045*h,.065*h),skin)
+    # Articulated workers with connected tapered limbs and tailored workwear.
+    # Visit-dependent poses and positions; every garment/helmet remains class 19.
+    worker_rng=random.Random(seed+917153+visit*401113)
+    worker_detail={"count":0,"poses":[],"height_m":[],"reflective_bands":0}
+    jacket=textured_finish("workwear_fabric",(.105,.14,.19),145,.90)
+    trousers=textured_finish("work_trouser_fabric",(.105,.12,.14),135,.92)
+    glove=textured_finish("work_gloves",(.09,.085,.075),125,.91)
+    vestcloth=textured_finish("high_visibility_fabric",worker_rng.choice([(.76,.32,.022),(.62,.71,.036)]),115,.82)
+    def tapered_limb(a,b,r0,r1,mat,segments=12):
+        a,b=Vector(a),Vector(b)
+        axis=(b-a).normalized()
+        u=axis.cross(Vector((0,0,1)))
+        if u.length<1e-5:u=axis.cross(Vector((1,0,0)))
+        u.normalize();v=axis.cross(u).normalized()
+        vs=[];fs=[]
+        for t,r in ((0,r0*.88),(.16,r0),(.72,r1*1.07),(1,r1)):
+            for k in range(segments):
+                ang=2*math.pi*k/segments
+                vs.append(tuple(a.lerp(b,t)+r*(math.cos(ang)*u+math.sin(ang)*v)))
+        for j in range(3):
+            for k in range(segments):
+                n=(k+1)%segments
+                fs.append((j*segments+k,j*segments+n,(j+1)*segments+n,(j+1)*segments+k))
+        fs.extend([tuple(reversed(range(segments))),tuple(3*segments+k for k in range(segments))])
+        ob=finish(mesh(19,"worker_tapered_limb",vs,fs),mat)
+        for p in ob.data.polygons:p.use_smooth=len(p.vertices)==4
+        return ob
+    if worker_rng.random()<.92:
+        for j in range(worker_rng.randint(1,3)):
+            # Exclude trench/branch and avoid clustering on one exact position.
+            side=worker_rng.choice([-1,1])
+            x=side*worker_rng.uniform(max(1.6,width/2+.7),3.7)
+            y=worker_rng.uniform(-4,3.8)
+            heading=worker_rng.uniform(-math.pi,math.pi)
+            h=worker_rng.uniform(.91,1.10)
+            pose=("standing","walking","inspecting","crouching","signalling")[(seed+visit*2+j)%5]
+            worker_detail["count"]+=1;worker_detail["poses"].append(pose)
+            worker_detail["height_m"].append(round(1.78*h,4))
+            cs,sn=math.cos(heading),math.sin(heading)
+            def pt(dx,dy,z):
+                return Vector((x+h*(cs*dx-sn*dy),y+h*(sn*dx+cs*dy),h*z))
+            hipz,shoulderz,headz,lean=(.91,1.40,1.61,0.)
+            if pose=="inspecting":shoulderz,headz,lean=1.30,1.48,-.17
+            if pose=="crouching":hipz,shoulderz,headz,lean=.53,1.00,1.20,-.16
+            pelvis=pt(0,0,hipz)
+            shoulders=pt(0,lean,shoulderz)
+            ellipsoid(19,pelvis,(.165*h,.115*h,.12*h),trousers)
+            # Torso mesh with tapered waist and broader shoulders, closed ends.
+            vs=[];fs=[];n=20
+            for t,rx,ry in ((0,.145,.105),(.30,.155,.112),(.80,.205,.125),(1,.18,.108)):
+                for k in range(n):
+                    a=2*math.pi*k/n
+                    vs.append(tuple(pt(rx*math.cos(a),lean*t+ry*math.sin(a),hipz+(shoulderz-hipz)*t)))
+            for ring in range(3):
+                for k in range(n):
+                    q=(k+1)%n
+                    fs.append((ring*n+k,ring*n+q,(ring+1)*n+q,(ring+1)*n+k))
+            fs.extend([tuple(reversed(range(n))),tuple(3*n+k for k in range(n))])
+            torso=finish(mesh(19,"worker_tailored_jacket",vs,fs),vestcloth)
+            for p in torso.data.polygons:p.use_smooth=len(p.vertices)==4
+            # Reflective bands wrap around torso, matching its silhouette.
+            for t in (.23,.70):
+                radius_x=.155 if t<.4 else .197
+                radius_y=.115 if t<.4 else .125
+                vs=[];fs=[]
+                for dt in (-.023,.023):
+                    for k in range(n):
+                        a=2*math.pi*k/n
+                        vs.append(tuple(pt((radius_x+.009)*math.cos(a),lean*t+(radius_y+.009)*math.sin(a),hipz+(shoulderz-hipz)*t+dt)))
+                for k in range(n):fs.append((k,(k+1)%n,n+(k+1)%n,n+k))
+                finish(mesh(19,"worker_reflective_torso_band",vs,fs),reflective)
+                worker_detail["reflective_bands"]+=1
+            tapered_limb(shoulders,pt(0,lean,headz-.075),.056*h,.049*h,skin)
+            ellipsoid(19,pt(0,lean,headz),(.094*h,.104*h,.125*h),skin)
+            ellipsoid(19,pt(0,lean-.017,headz+.102),(.126*h,.133*h,.082*h),helmet)
+            ellipsoid(19,pt(0,lean-.045,headz+.075),(.145*h,.16*h,.022*h),helmet)
+            ellipsoid(19,pt(0,lean-.103,headz-.005),(.023*h,.032*h,.029*h),skin)
+            for side2 in (-1,1):
+                if pose=="walking":
+                    ky=side2*.16;fy=side2*.29;kz=.49
+                elif pose=="crouching":
+                    ky=-.24;fy=.05;kz=.28
+                else:
+                    ky=worker_rng.uniform(-.05,.05);fy=worker_rng.uniform(-.09,.09);kz=.45
+                hip=pt(side2*.10,0,hipz)
+                knee=pt(side2*.105,ky,kz)
+                ankle=pt(side2*.12,fy,.105)
+                tapered_limb(hip,knee,.091*h,.072*h,trousers)
+                ellipsoid(19,knee,(.073*h,.075*h,.076*h),trousers)
+                tapered_limb(knee,ankle,.072*h,.051*h,trousers)
+                tapered_limb(knee.lerp(ankle,.65),knee.lerp(ankle,.77),.064*h,.061*h,reflective)
+                worker_detail["reflective_bands"]+=1
+                foot=ellipsoid(19,pt(side2*.12,fy-.065,.073),(.083*h,.155*h,.069*h),black)
+                foot.rotation_euler.z=heading
+                sole=part(19,pt(side2*.12,fy-.065,.027),(.15*h,.27*h,.038*h),rubber)
+                sole.rotation_euler.z=heading
+                shoulder=pt(side2*.18,lean,shoulderz-.03)
+                if pose=="signalling" and side2==1:
+                    elbow=pt(.42,lean,shoulderz+.07);hand=pt(.64,lean-.04,shoulderz+.28)
+                elif pose in ("inspecting","crouching"):
+                    elbow=pt(side2*.26,lean-.12,shoulderz-.24)
+                    hand=pt(side2*.16,lean-.32,shoulderz-.35)
+                elif pose=="walking":
+                    elbow=pt(side2*.235,lean-side2*.13,shoulderz-.24)
+                    hand=pt(side2*.23,lean-side2*.22,shoulderz-.48)
+                else:
+                    elbow=pt(side2*.24,lean-.025,shoulderz-.26)
+                    hand=pt(side2*.25,lean-.04,shoulderz-.50)
+                tapered_limb(shoulder,elbow,.068*h,.053*h,jacket)
+                ellipsoid(19,elbow,(.054*h,.054*h,.057*h),jacket)
+                tapered_limb(elbow,hand,.053*h,.034*h,jacket)
+                ellipsoid(19,hand,(.044*h,.046*h,.063*h),glove)
     for j in range(5):
         x=mr.choice([-1,1])*mr.uniform(1.1,3.7);y=mr.uniform(-4,7)
         kind=j%4
@@ -1765,6 +1853,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     scene["route_geometry"]=json.dumps({"kind":route_kind,"curvature_per_m":curvature,
         "curve_start_y_m":curve_start,"coordinate_system":"local centreline arc length",
         "centreline_m":[list(route_point(0,y,0,False)) for y in range(-12,13)]})
+    scene["worker_detail"]=json.dumps(worker_detail)
     scene["utility_detail"]=json.dumps(utility_detail)
     scene["architecture_detail"]=json.dumps(architecture_detail)
     scene["earth_detail"]=json.dumps(earth_detail)
@@ -1839,7 +1928,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v25","utility_detail":json.loads(scene["utility_detail"]),"architecture_detail":json.loads(scene["architecture_detail"]),"earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v26","worker_detail":json.loads(scene["worker_detail"]),"utility_detail":json.loads(scene["utility_detail"]),"architecture_detail":json.loads(scene["architecture_detail"]),"earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
