@@ -118,6 +118,16 @@ public class MainActivity extends Activity {
   return java.util.Arrays.asList("arDraftV1","arTrenchSectionsV1","arControlHistoryV1","arInventorySnapshotsV1","arCoverObservationsV1").contains(key)
    ||key.matches("arReferencePhoto:[A-Za-z0-9_-]{1,80}")||key.matches("arSectionCorrection:[A-Za-z0-9_-]{1,323}");
  }
+ static boolean isProjectProfileFloat(String key){
+  return "baseProfileWidth".equals(key)||"baseProfileDepth".equals(key)||"baseSlopeAngle".equals(key);
+ }
+ static float validateProjectProfileFloat(String key,Object value)throws java.io.IOException{
+  if(!isProjectProfileFloat(key)||!(value instanceof Number))throw new java.io.IOException("Ungültiges Profilmaß");
+  double raw=((Number)value).doubleValue();float number=(float)raw;
+  if(!Double.isFinite(raw)||!Float.isFinite(number)||number<=0
+    ||("baseSlopeAngle".equals(key)&&(raw<45||raw>90)))throw new java.io.IOException("Ungültiges Profilmaß: "+key);
+  return number;
+ }
  static void validateArBackupValue(String key,String value)throws Exception{
   if(key.equals("arDraftV1")){new ArMeasure().restoreDraft(new org.json.JSONObject(value));return;}
   if(key.startsWith("arReferencePhoto:")){
@@ -163,11 +173,11 @@ public class MainActivity extends Activity {
   }
   if(manifest==null||!"FeldaufmassPro".equals(manifest.optString("format"))||manifest.optInt("version")!=1)throw new java.io.IOException("Unbekanntes Sicherungsformat");
   org.json.JSONObject fields=manifest.getJSONObject("preferences");
-  java.util.Set<String> strings=new java.util.HashSet<>(java.util.Arrays.asList("project","length","width","depth","base","pipe","asphalt","left","right","stoneLength","stoneWidth","stoneDepth","stoneColor","pattern","bedding","underlying","stationFrom","stationTo","objectStation","objectNote","sollLength","sollWidth","sollDepth","sollAsphalt","sollSource","routeSketch","objects","segments","documents","sollUtilities","montageFittings","metricWidthSections","objectUndo","objectRedo","elevationPoints","lvPositions","dailyReports","nachtraege","routeUnderlay","routeUnderlayTransform","sketchCalibration","independentGpsTrack","importedGpsReference",UTILITY_SHEETS_KEY));
+  java.util.Set<String> strings=new java.util.HashSet<>(java.util.Arrays.asList("project","projectSite","projectClient","projectType","metricUtilitySideClearance","length","width","depth","base","pipe","asphalt","left","right","stoneLength","stoneWidth","stoneDepth","stoneColor","pattern","bedding","underlying","stationFrom","stationTo","objectStation","objectNote","sollLength","sollWidth","sollDepth","sollAsphalt","sollSource","routeSketch","objects","segments","documents","sollUtilities","montageFittings","metricWidthSections","objectUndo","objectRedo","elevationPoints","lvPositions","dailyReports","nachtraege","routeUnderlay","routeUnderlayTransform","sketchCalibration","independentGpsTrack","importedGpsReference",UTILITY_SHEETS_KEY));
   strings.addAll(java.util.Arrays.asList("metricAreaCorrection","metricAreaCorrectionReason","metricCrossSectionDimensions",
       "metricDepthSections","metricElevationPoints","metricMainExcavationDepth","metricMinimumCover","metricPipeMinGap",
       "metricPipeMinCover","metricPipeProfile","extraUtilities",MontageProtocols.KEY,MontageConnections.KEY,PipeLayoutStore.KEY,PipeLayoutStore.SECTION_KEY,"metricVerbauSections",RouteBranchStore.KEY));
-  java.util.Set<String> ints=new java.util.HashSet<>(java.util.Arrays.asList("surface","handling","dictationLanguage","gpsDurationSeconds","metricCornerMode","metricOverlapMode","routeUnderlayAlpha","routeUnderlayHidden"));
+  java.util.Set<String> ints=new java.util.HashSet<>(java.util.Arrays.asList("surface","handling","dictationLanguage","gpsDurationSeconds","metricCornerMode","metricOverlapMode","routeUnderlayAlpha","routeUnderlayHidden","pipePanelX","pipePanelY"));
   SharedPreferences.Editor ed=projectStorage(id).edit();
   java.util.Iterator<String> keys=fields.keys();String name="Importiertes Projekt";java.util.Set<String> used=new java.util.HashSet<>();
   while(keys.hasNext()){
@@ -223,6 +233,7 @@ public class MainActivity extends Activity {
     if(key.equals("extraUtilities")||key.equals(MontageProtocols.KEY))new org.json.JSONArray(v);
     if(key.equals("project")&&!v.trim().isEmpty())name=v.trim();
     ed.putString(key,v);
+   }else if(isProjectProfileFloat(key)&&type.equals("Float")){ed.putFloat(key,validateProjectProfileFloat(key,value));
    }else if(ints.contains(key)&&type.equals("Integer")&&value instanceof Number){
     int n=field.getInt("value");if(key.equals("dictationLanguage")&&(n<0||n>1))throw new java.io.IOException("Ungültige Sprache");ed.putInt(key,n);
    }else if(key.equals("metricIncludeCorners")&&type.equals("Boolean")&&value instanceof Boolean){ed.putBoolean(key,(Boolean)value);}
@@ -248,6 +259,7 @@ public class MainActivity extends Activity {
   for(java.util.Map.Entry<String,?> e:snapshot.entrySet()){
    if(e.getKey().equals("routeUndo")||e.getKey().equals("routeRedo")||e.getKey().equals("routeHistoryHead")||e.getKey().equals("routeProfileSnapshots")||e.getKey().equals("plannedFillHistoryV1")||e.getKey().equals("sectionFillHistoryV1"))continue;
    Object v=e.getValue();
+   if(isProjectProfileFloat(e.getKey()))validateProjectProfileFloat(e.getKey(),v);
    if(!(v instanceof String||v instanceof Boolean||v instanceof Integer||v instanceof Long||v instanceof Float))throw new java.io.IOException("Nicht unterstützter Datentyp");
    fields.put(e.getKey(),new org.json.JSONObject().put("type",v.getClass().getSimpleName()).put("value",v));
   }
