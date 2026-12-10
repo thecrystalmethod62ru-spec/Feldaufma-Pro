@@ -231,6 +231,22 @@ def evaluate(net, data, stress_case=None):
                       for t in thresholds]
     return metrics,reference_report
 
+def test_content_fingerprint(rows):
+    # Hash actual paired file contents, not merely manifest paths or counts.
+    pairs=[]
+    for image,mask in rows:
+        pairs.append((hashlib.sha256(Path(image).read_bytes()).hexdigest(),
+                      hashlib.sha256(Path(mask).read_bytes()).hexdigest()))
+    return hashlib.sha256(json.dumps(sorted(pairs),separators=(",",":")).encode()).hexdigest()
+
+def evaluation_fingerprint():
+    import inspect
+    # Training changes alone must not alter this evaluation fingerprint.
+    definitions=[inspect.getsource(fn) for fn in (decode,reference_metrics,stress_frame,evaluate)]
+    payload={"definitions":definitions,"classes":CLASSES,"size":SIZE,
+             "stress_cases":STRESS_CASES,"ignore":IGNORE,"tensorflow":tf.__version__}
+    return hashlib.sha256(json.dumps(payload,sort_keys=True).encode()).hexdigest()
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("manifest")
@@ -284,6 +300,8 @@ def main():
     (out/"tiefbau.tflite").write_bytes(binary)
     (out/"report.json").write_text(json.dumps({"status":"experimental_not_release_approved",
         "model_sha256":hashlib.sha256(binary).hexdigest(),"manifest_sha256":hashlib.sha256(Path(args.manifest).read_bytes()).hexdigest(),
+        "test_content_sha256":test_content_fingerprint(groups["test"]),
+        "evaluation_sha256":evaluation_fingerprint(),
         "schema_version":CLASSES["schema_version"],"input":[1,SIZE,SIZE,3],"class_metrics":metrics,
         "reference_policy_metrics":reference_report,
         "stress_metrics":stress_report,
