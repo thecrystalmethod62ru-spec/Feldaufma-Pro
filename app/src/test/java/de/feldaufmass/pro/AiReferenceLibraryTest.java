@@ -22,4 +22,22 @@ public class AiReferenceLibraryTest {
         assertFalse(AiReferenceLibrary.valid(new AiReferenceLibrary.Entry(good,"Titel","Text","",0)));
         assertFalse(AiReferenceLibrary.valid(null));
     }
+
+    @Test public void offlineSearchPrefersTitleAndRejectsPartialOrUnrelatedMatches(){
+        String url="https://de.wikipedia.org/?curid=42";
+        AiReferenceLibrary.Entry title=new AiReferenceLibrary.Entry(url,"Kabel","Elektrischer Leiter","Rohr",1);
+        AiReferenceLibrary.Entry body=new AiReferenceLibrary.Entry(url,"Leiter","Ein Kabel ist isoliert","",1);
+        assertTrue(AiReferenceLibrary.relevance("Was ist ein KABEL?",title)>AiReferenceLibrary.relevance("Kabel",body));
+        assertEquals(0,AiReferenceLibrary.relevance("Kabel Rohr",title));
+        assertEquals(0,AiReferenceLibrary.relevance("Rohr",title));
+        assertEquals(0,AiReferenceLibrary.relevance("Kab",title));
+        assertEquals(0,AiReferenceLibrary.relevance("Was ist das?",title));
+        assertEquals(0,AiReferenceLibrary.relevance(null,title));
+    }
+    @Test public void offlineSearchHandlesRussianCaseAndYo(){
+        AiReferenceLibrary.Entry e=new AiReferenceLibrary.Entry("https://ru.wikipedia.org/?curid=42","Подъём","Труба","",1);
+        assertTrue(AiReferenceLibrary.relevance("Что такое ПОДЪЕМ?",e)>0);
+        assertTrue(AiReferenceLibrary.relevance("труба",e)>0);
+        assertEquals(0,AiReferenceLibrary.relevance("труба кабель",e));
+    }
 }
