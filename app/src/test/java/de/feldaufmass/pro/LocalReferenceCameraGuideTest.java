@@ -135,4 +135,13 @@ public class LocalReferenceCameraGuideTest {
         assertEquals(normal,LocalReferenceCameraGuide.recoveryImageHint(normal,hint,false,start,4_000_000_000L,0,0,ORIGIN,ORIGIN));
         assertEquals(normal,LocalReferenceCameraGuide.recoveryImageHint(normal,"",false,start,live,0,0,ORIGIN,ORIGIN));
     }
+
+    @Test public void sparseLocalCoverageCacheIsSpatiallyBounded(){
+        double[] a={0,0,0};
+        assertTrue(LocalReferenceRecovery.sameInsufficientCoverageLocation(a,new double[]{.24,0,0}));
+        assertFalse(LocalReferenceRecovery.sameInsufficientCoverageLocation(a,new double[]{.25,0,0}));
+        assertFalse(LocalReferenceRecovery.sameInsufficientCoverageLocation(a,new double[]{.2,0,.2}));
+        assertFalse(LocalReferenceRecovery.sameInsufficientCoverageLocation(null,a));
+        assertFalse(LocalReferenceRecovery.sameInsufficientCoverageLocation(a,new double[]{Double.NaN,0,0}));
+    }
 }
