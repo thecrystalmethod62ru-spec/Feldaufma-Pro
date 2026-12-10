@@ -1962,6 +1962,22 @@ public final class ArMeasureActivity extends Activity {
                 startActivity(Intent.createChooser(send,"OpenCV-Diagnose teilen"));
             }).setPositiveButton("Schließen",null).show();
     }
+    private void showCpuCameraResolution(){
+        android.content.SharedPreferences prefs=getSharedPreferences("app_settings",MODE_PRIVATE);
+        boolean hd=prefs.getBoolean("ar_cpu_720_experimental",false);
+        new android.app.AlertDialog.Builder(this).setTitle("OpenCV · Kameraauflösung (Beta)")
+            .setMessage("CPU-Kamerabild für OpenCV. Die GPU-Vorschau bleibt unverändert.\n\n"
+                +"Auswahl für nächsten AR-Start: "+(hd?"1280 × 720 (Beta)":"Standard (ARCore)")
+                +"\n\nNur bei passender ARCore-Konfiguration. Bestehende Referenzkarten bleiben erhalten. AR-Modus nach Auswahl schließen und erneut öffnen.")
+            .setNegativeButton("Standard",(d,w)->{
+                prefs.edit().putBoolean("ar_cpu_720_experimental",false).apply();
+                Toast.makeText(this,"Standardauflösung beim nächsten AR-Start",Toast.LENGTH_SHORT).show();
+            })
+            .setPositiveButton("1280 × 720",(d,w)->{
+                prefs.edit().putBoolean("ar_cpu_720_experimental",true).apply();
+                Toast.makeText(this,"720p beim nächsten AR-Start",Toast.LENGTH_SHORT).show();
+            }).setNeutralButton("Abbrechen",null).show();
+    }
     private void showCameraStabilization(){
         android.content.SharedPreferences prefs=getSharedPreferences("app_settings",MODE_PRIVATE);
         boolean requested=prefs.getBoolean("ar_eis_experimental",false);
@@ -1986,7 +2002,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private void showArMore(){
         if(!cloudEnabled()){
-            arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Manuell ausrichten","Kontrollmaß","Toleranz",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","OpenCV-Diagnose","Kamerastabilisierung (Beta)","Schließen"},()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->showOpenCvPerformance(),()->showCameraStabilization(),()->requestArExit());return;
+            arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Manuell ausrichten","Kontrollmaß","Toleranz",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","OpenCV-Diagnose","Kamerastabilisierung (Beta)","Kameraauflösung (Beta)","Schließen"},()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->showOpenCvPerformance(),()->showCameraStabilization(),()->showCpuCameraResolution(),()->requestArExit());return;
         }
         arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Fortsetzen","Kontrollmaß","Toleranz","Cloud-Scan erneut starten","Cloud-Diagnose",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","Schließen"},
             ()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->surface.queueEvent(()->{if(!cloudSavePending&&!cloudProbePending){controller.cancelCloudHost();insufficientScanSince=0;nextCloudHostAttempt=0;nextScanQualityUpdate=0;liveScanQuality="";}}),()->cloudProbeMenu(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->requestArExit());
@@ -4653,7 +4669,7 @@ public final class ArMeasureActivity extends Activity {
             if(ArSessionController.requestInstall(this,!installRequested)==ArCoreApk.InstallStatus.INSTALL_REQUESTED) {
                 installRequested=true; return;
             }
-            controller.open(this,getSharedPreferences("app_settings",MODE_PRIVATE).getBoolean("ar_eis_experimental",false)); controller.resume();
+            controller.open(this,getSharedPreferences("app_settings",MODE_PRIVATE).getBoolean("ar_eis_experimental",false),getSharedPreferences("app_settings",MODE_PRIVATE).getBoolean("ar_cpu_720_experimental",false)); controller.resume();
             rotation=getWindowManager().getDefaultDisplay().getRotation();
             boolean showPlan=false;
             if(draftBlocked&&!recoveryPlanShown&&savedForRegistration!=null){
