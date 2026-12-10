@@ -4,14 +4,24 @@ import java.util.Arrays;
 import java.util.List;
 import org.opencv.core.Point;
 
-/** Four-pixel capture radius in native camera coordinates. */
+/** Bounded angular capture radius in native camera coordinates. */
 final class LocalReferencePixelIndex {
     private final int columns,rows;
+    private final double radius;
+    static double captureRadius(double fx,double fy){
+        double focal=Math.min(fx,fy);
+        if(!Double.isFinite(focal)||focal<=0)return 4;
+        return Math.max(4,Math.min(12,4*focal/438.0));
+    }
     private final int[] heads,next;
     private final List<Point> pixels;
 
     LocalReferencePixelIndex(List<Point> pixels,int width,int height){
+        this(pixels,width,height,4);
+    }
+    LocalReferencePixelIndex(List<Point> pixels,int width,int height,double radius){
         this.pixels=pixels;
+        this.radius=Math.max(4,Math.min(12,Double.isFinite(radius)?radius:4));
         columns=(width+7)/8;
         rows=(height+7)/8;
         heads=new int[columns*rows];
@@ -42,12 +52,12 @@ final class LocalReferencePixelIndex {
 
     int nearest(double u,double v,boolean[] used){
         if(!Double.isFinite(u)||!Double.isFinite(v))return -1;
-        double distance=16;
+        double distance=radius*radius;
         int best=-1;
-        int left=Math.max(0,(int)Math.floor((u-4)/8));
-        int right=Math.min(columns-1,(int)Math.floor((u+4)/8));
-        int top=Math.max(0,(int)Math.floor((v-4)/8));
-        int bottom=Math.min(rows-1,(int)Math.floor((v+4)/8));
+        int left=Math.max(0,(int)Math.floor((u-radius)/8));
+        int right=Math.min(columns-1,(int)Math.floor((u+radius)/8));
+        int top=Math.max(0,(int)Math.floor((v-radius)/8));
+        int bottom=Math.min(rows-1,(int)Math.floor((v+radius)/8));
         for(int y=top;y<=bottom;y++)for(int x=left;x<=right;x++){
             for(int i=heads[y*columns+x];i>=0;i=next[i]){
                 if(used!=null&&used[i])continue;
