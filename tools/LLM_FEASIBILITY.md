@@ -7,6 +7,24 @@ For the first experiment use llama.cpp's Android CLI, outside the Java app, with
 See https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md
 and https://github.com/ggml-org/llama.cpp/tree/master/tools/cli.
 
+### Automated installation (preferred)
+
+On the developer PC with Python 3 and ADB, connect the ARM64 test phone,
+authorize debugging and run:
+
+    python tools/install_llm_probe.py
+
+The installer selects pinned official llama.cpp CPU release b13132, checks its
+GitHub-published SHA-256, verifies the Qwen model against the publisher's
+SHA-256, checks AArch64 ELF headers and verifies pushed files on the device.
+Download is about 491 MB for the model plus runtime. No root or app data
+access is required. Only the dedicated /data/local/tmp/feldaufmass-llm directory
+is used. The runtime and model stay outside the APK. The script has not
+yet been executed on the target device. Stop if the archive or flags differ;
+do not bypass checksum checks. Run only on a trusted test phone.
+
+### Manual alternative
+
 Use a trusted Android ARM64 build of llama-cli with its required shared libraries.
 Follow the upstream Android build guide and record the exact revision and model checksum locally.
 Install Python 3 and ADB on the developer PC and authorize USB debugging on your own test phone.

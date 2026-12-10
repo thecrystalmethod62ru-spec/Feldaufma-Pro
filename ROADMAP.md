@@ -189,3 +189,5 @@ Android / Java, deutsche Oberfläche, Offline-first. Bestehendes schwarz-türkis
 ### LLM Machbarkeitsprüfung vor weiterer Integration
 - [x] Entwickler-PC-Probe für echtes lokales CPU-Modell parallel zu AR, debug-only FPS-Telemetrie, synthetische deutsch/russische Dialogaufgaben; keine Aktionen aus Modellantworten. Geräteausführung und Auswertung offen. Keine Kotlin-Anwendungsdateien oder Modellgewichte im APK.
 - [ ] Modell laden und auf Zielgerät ausführen, Ressourcen und Antworten prüfen; danach Java-kompatible Runtime integrieren, Objektkontext (stabile ID), bestätigte Durchmesser-/Querschnittsänderungen ohne Rohdatenverlust, Sprachdialog.
+
+- [x] Automatischer Entwickler-Installer für gepinntes ARM64-CPU-llama.cpp und Qwen-GGUF, SHA-256-Prüfung vor und nach ADB-Transfer; Geräteausführung offen. Kein Modell im APK.
