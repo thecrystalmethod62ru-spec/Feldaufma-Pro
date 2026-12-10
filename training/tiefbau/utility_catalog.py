@@ -42,6 +42,19 @@ ELBOW={63:(100,220),90:(100,260),110:(150,340),125:(150,363),140:(150,385),
 # (large,small) -> total length, large and small weld ends.
 REDUCER={(90,63):(182,79,70),(110,90):(186,84,81),(125,90):(202,91,80),
          (140,110):(230,112,89),(160,110):(254,110,89)}
+# Manufacturer nominal fitting dimensions; z is catalogue centre-to-end.
+BEND_SOURCES={
+    30:"https://www.plasson.de/produkt-kategorie/schweissfittings/formteile-stutzenfittings-schweissfittings/bogen-30-gedrueckt-pe-100-sdr-11/",
+    45:"https://www.plasson.de/produkt-kategorie/schweissfittings/formteile-stutzenfittings-schweissfittings/bogen-45-gedrueckt-pe-100-sdr-11/",
+    90:ELBOW_SOURCE}
+BENDS={
+    30:{63:(100,150),90:(100,160),110:(150,219),125:(150,225),140:(150,231),
+        160:(150,239),180:(150,247),200:(150,255),225:(150,266)},
+    45:{63:(100,161),90:(100,177),110:(150,243),125:(150,253),140:(150,262),
+        160:(150,274),180:(150,287),200:(150,299),225:(150,315)},
+    90:ELBOW}
+CAP_SOURCE="https://www.plasson.de/produkt-kategorie/schweissfittings/formteile-stutzenfittings-schweissfittings/endkappe-lang-pe-100-sdr-11/"
+ENDCAP={63:84,90:109,110:122,125:128,140:136,160:156,180:167,200:180,225:203}
 LV_JOINT=dict(id="Cellpack_M5GG_353742",outer_mm=110,height_mm=120,length_mm=550,source=LV_JOINT_SOURCE)
 # The CHM sheet states length but not finished outer diameter; never substitute
 # the internal connector diameter as outer diameter. Pending verified OD.
@@ -58,3 +71,8 @@ def self_test():
         if "wall_mm" in p:assert 0<2*p["wall_mm"]<p["outer_mm"]
     for d,(od,length) in EF.items():assert od>d and length>0
     assert MV_JOINT_PENDING["outer_mm"] is None
+    assert set(BENDS)=={30,45,90}
+    for angle,rows in BENDS.items():
+        assert set(rows)==set(ENDCAP)
+        for d,(le,z) in rows.items():assert z>=le>0 and d>0
+    assert all(length>0 for length in ENDCAP.values())
