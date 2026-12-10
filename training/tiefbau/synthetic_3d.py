@@ -92,9 +92,30 @@ def camera_effect(rgb,labels,mode,seed):
         glow=np.exp(-((xx-gx)**2+(yy-gy)**2)/(2*(w*.16)**2))
         strength=rng.uniform(.25,.60)*glow
         image=image*(1-strength[...,None])+strength[...,None]
-    # Exposure, sensor noise and modest color balance variation.
-    image*=rng.uniform(.78,1.22)*rng.uniform(.94,1.06,size=(1,1,3))
-    image+=rng.normal(0,.009 if mode!="handheld" else .019,size=image.shape)
+    # Approximate phone ISP: percentile-based metering, shadow recovery,
+    # highlight compression, white balance and signal-dependent sensor noise.
+    # All are photometric only; semantic boundaries stay unchanged.
+    luminance=np.clip(image@np.array([.2126,.7152,.0722],dtype=np.float32),0,1)
+    meter=float(np.percentile(luminance,55))
+    gain=np.clip(.43/max(.075,meter),.78,1.38)*rng.uniform(.91,1.09)
+    image=np.clip(image*gain,0,1.6)
+    shoulder=np.maximum(image-.72,0)
+    image=np.minimum(image,.72)+shoulder/(1+2.6*shoulder)
+    shadows=np.clip(1-image/.40,0,1)
+    image+=rng.uniform(.005,.028)*shadows
+    image*=rng.uniform(.93,1.07,size=(1,1,3))
+    # Shot/read noise is larger in underexposed, handheld frames.
+    strength=.010 if mode!="handheld" else .019
+    sigma=strength*(.65+.70*np.sqrt(np.maximum(image,0)))+ .006*(meter<.19)
+    image+=rng.normal(0,1,size=image.shape)*sigma
+    # Subtle chroma subsampling approximation with no spatial label warp.
+    luma=image@np.array([.2126,.7152,.0722],dtype=np.float32)
+    chroma=image-luma[...,None]
+    chroma=(chroma+np.roll(chroma,1,axis=1)+np.roll(chroma,-1,axis=1))/3
+    # Do not wrap color across the opposite image border.
+    chroma[:,0]=image[:,0]-luma[:,0,None]
+    chroma[:,-1]=image[:,-1]-luma[:,-1,None]
+    image=luma[...,None]+chroma
     image=np.clip(np.rint(image*255),0,255).astype(np.uint8)
     return image,mask
 
@@ -1796,6 +1817,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     scene.cycles.max_bounces=8
     scene.cycles.diffuse_bounces=4
     scene.cycles.glossy_bounces=4
+    scene.cycles.transparent_max_bounces=4
     scene.render.resolution_x=SIZE;scene.render.resolution_y=SIZE;scene.render.resolution_percentage=100
     scene.render.image_settings.file_format="PNG";scene.render.image_settings.color_mode="RGB"
     scene.render.image_settings.color_depth="8";scene.render.film_transparent=False
@@ -1871,13 +1893,54 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     mix=nodes.new("ShaderNodeMixRGB");mix.blend_type="MIX"
     links.new(cloud_mask.outputs["Color"],mix.inputs[0])
     links.new(sky.outputs["Color"],mix.inputs[1]);mix.inputs[2].default_value=cloud_color
-    links.new(mix.outputs[0],bg.inputs[0])
+    # Directional atmospheric glow matches the actual sun vector; use the
+    # same procedural sky for reflections, ambient illumination and camera.
+    dot=nodes.new("ShaderNodeVectorMath");dot.operation="DOT_PRODUCT"
+    links.new(tex.outputs["Normal"],dot.inputs[0])
+    dot.inputs[1].default_value=tuple(sun_direction)
+    glow=nodes.new("ShaderNodeMapRange")
+    glow.inputs["From Min"].default_value=.86 if weather=="clear" else .91
+    glow.inputs["From Max"].default_value=1.
+    glow.inputs["To Min"].default_value=0.
+    glow.inputs["To Max"].default_value=.44 if weather=="clear" else .24 if weather=="dusk" else .05
+    glow.clamp=True
+    links.new(dot.outputs["Value"],glow.inputs["Value"])
+    sunmix=nodes.new("ShaderNodeMixRGB");sunmix.blend_type="ADD"
+    links.new(glow.outputs["Result"],sunmix.inputs[0])
+    links.new(mix.outputs[0],sunmix.inputs[1])
+    sunmix.inputs[2].default_value=(*light.data.color,1)
+    links.new(sunmix.outputs[0],bg.inputs[0])
+    # Wet material variation: roughness and dielectric coat depend on broad
+    # puddle-like moisture patches, not an unrealistic uniformly glossy road.
+    wet_materials=0
+    if weather=="wet":
+        for i in (4,5,6,7,8,9,10,11,18):
+            nd=mats[i].node_tree.nodes;lk=mats[i].node_tree.links
+            bs=nd.get("Principled BSDF")
+            pos=nd.new("ShaderNodeNewGeometry").outputs["Position"]
+            moisture=nd.new("ShaderNodeTexNoise")
+            moisture.inputs["Scale"].default_value=.85
+            moisture.inputs["Detail"].default_value=2.0
+            lk.new(pos,moisture.inputs["Vector"])
+            wet=nd.new("ShaderNodeMapRange")
+            wet.inputs["From Min"].default_value=.38
+            wet.inputs["From Max"].default_value=.70
+            wet.inputs["To Min"].default_value=.12 if i in (4,5,18) else .28
+            wet.inputs["To Max"].default_value=.68
+            wet.clamp=True
+            lk.new(moisture.outputs["Fac"],wet.inputs["Value"])
+            lk.new(wet.outputs["Result"],bs.inputs["Roughness"])
+            if "Coat Weight" in bs.inputs and i in (4,5,18):
+                bs.inputs["Coat Weight"].default_value=.19
+                bs.inputs["Coat Roughness"].default_value=.23
+            wet_materials+=1
     # Metadata describes actual render settings, not measured site conditions.
     scene["lighting_metadata"]=json.dumps({"sun_elevation_deg":math.degrees(elevation),
         "sun_azimuth_deg":math.degrees(azimuth),"sun_direction":list(sun_direction),
         "direct_energy":light.data.energy,"sun_angle_deg":math.degrees(light.data.angle),
         "sky_strength":sky_strength,"exposure_ev":exposure,"view_transform":"AgX",
-        "cycles_samples":48,"adaptive_threshold":.035})
+        "cycles_samples":48,"adaptive_threshold":.035,"directional_sky_glow":True,
+        "wet_materials":wet_materials,"phone_isp":"percentile_metering_highlight_shoulder_signal_noise"})
     # Select among physically plausible phone viewpoints using actual scene
     # visibility rather than a fixed street perspective. No model predictions
     # are used to choose or label a frame.
@@ -2028,7 +2091,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v27","traffic_detail":json.loads(scene["traffic_detail"]),"worker_detail":json.loads(scene["worker_detail"]),"utility_detail":json.loads(scene["utility_detail"]),"architecture_detail":json.loads(scene["architecture_detail"]),"earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v28","traffic_detail":json.loads(scene["traffic_detail"]),"worker_detail":json.loads(scene["worker_detail"]),"utility_detail":json.loads(scene["utility_detail"]),"architecture_detail":json.loads(scene["architecture_detail"]),"earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
