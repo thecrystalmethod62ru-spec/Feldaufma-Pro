@@ -44,7 +44,13 @@ def build(seed,closed=False,view="overview"):
         p.inputs["Base Color"].default_value=(*c,1)
         p.inputs["Roughness"].default_value=rng.uniform(.45,.95)
         noise=nodes.new("ShaderNodeTexNoise")
-        noise.inputs["Scale"].default_value=28 if i in (4,6,7,8,9,10) else 8
+        # World-space textures maintain a physical scale across different meshes.
+        geometry=nodes.new("ShaderNodeNewGeometry")
+        position=geometry.outputs["Position"]
+        links.new(position,noise.inputs["Vector"])
+        noise.inputs["Scale"].default_value={4:95,6:32,7:85,8:15,9:18,10:12}.get(i,8)
+        noise.inputs["Detail"].default_value=4.
+        noise.inputs["Roughness"].default_value=.7
         ramp=nodes.new("ShaderNodeValToRGB")
         ramp.color_ramp.elements[0].color=(*(v*.55 for v in c),1)
         ramp.color_ramp.elements[1].color=(*(min(1,v*1.35) for v in c),1)
@@ -54,6 +60,41 @@ def build(seed,closed=False,view="overview"):
         bump.inputs["Distance"].default_value=.04
         links.new(noise.outputs["Fac"],bump.inputs["Height"])
         links.new(bump.outputs["Normal"],p.inputs["Normal"])
+        if i in (1,5):
+            # Real-world scale mortar/paver joints; facade runs in the YZ plane.
+            brick=nodes.new("ShaderNodeTexBrick")
+            vector=position
+            if i==1:
+                xyz=nodes.new("ShaderNodeSeparateXYZ");uv=nodes.new("ShaderNodeCombineXYZ")
+                links.new(position,xyz.inputs[0])
+                links.new(xyz.outputs["Y"],uv.inputs["X"])
+                links.new(xyz.outputs["Z"],uv.inputs["Y"])
+                vector=uv.outputs[0]
+            links.new(vector,brick.inputs["Vector"])
+            brick.inputs["Scale"].default_value=1.
+            brick.inputs["Brick Width"].default_value=.24 if i==1 else .20
+            brick.inputs["Row Height"].default_value=.075 if i==1 else .10
+            brick.inputs["Mortar Size"].default_value=.006
+            brick.inputs["Color1"].default_value=(*c,1)
+            brick.inputs["Color2"].default_value=(*(v*.72 for v in c),1)
+            brick.inputs["Mortar"].default_value=(.09,.085,.075,1)
+            links.new(brick.outputs["Color"],p.inputs["Base Color"])
+            links.new(brick.outputs["Fac"],bump.inputs["Height"])
+            bump.invert=True
+            bump.inputs["Distance"].default_value=.009
+        if i==6:
+            # Angular gravel aggregate with noise-driven color and relief.
+            gravel=nodes.new("ShaderNodeTexVoronoi")
+            links.new(position,gravel.inputs["Vector"])
+            gravel.inputs["Scale"].default_value=48.
+            links.new(gravel.outputs["Distance"],ramp.inputs["Fac"])
+            links.new(gravel.outputs["Distance"],bump.inputs["Height"])
+            bump.inputs["Distance"].default_value=.018
+        if i in (12,13,14,15,16,17):
+            bump.inputs["Strength"].default_value=.05
+            bump.inputs["Distance"].default_value=.004
+        if i==18:
+            p.inputs["Metallic"].default_value=.55
         mats.append(m)
     def tag(obj,label):
         obj["semantic_id"]=label;obj.data.materials.append(mats[label]);return obj
@@ -73,7 +114,8 @@ def build(seed,closed=False,view="overview"):
     else:
         side=(14-width)/2
         for sign in (-1,1):
-            box(surface,(sign*(width+side)/2,0,-.1),(side,24,.2))
+            ground=surface if sign==-1 or rng.random()<.5 else rng.choice([4,5,6,8])
+            box(ground,(sign*(width+side)/2,0,-.1),(side,24,.2))
             box(10,(sign*(width/2+.15),0,-depth/2-.1),(.3,24,depth-.2))
             box(11,(sign*(width/2+.035),0,.014),(.07,24,.028))
         box(9,(0,0,-depth-.08),(width,24,.16))
@@ -89,8 +131,18 @@ def build(seed,closed=False,view="overview"):
             if rng.random()<.45:
                 y=rng.uniform(0,5);tube(17,(x,y,z),(width*.48,y,z),r*.9)
     box(1,(-6.5,0,2.1),(.4,22,4.2))
+    # Recess-like dark window panels and frames, all tagged as fixed structure.
+    glass=bpy.data.materials.new("window_panel");glass.use_nodes=True
+    shader=glass.node_tree.nodes.get("Principled BSDF")
+    shader.inputs["Base Color"].default_value=(.035,.055,.075,1)
+    shader.inputs["Roughness"].default_value=.27
+    shader.inputs["Metallic"].default_value=.3
     for y in range(-9,11,3):
         box(2,(-6.23,y,1.7),(.18,.95,1.7))
+        panel=box(2,(-6.125,y,1.7),(.035,.78,1.45))
+        panel.data.materials.clear();panel.data.materials.append(glass)
+        box(2,(-6.09,y,1.7),(.045,.045,1.45))
+        box(2,(-6.09,y,1.7),(.045,.78,.045))
     box(3,(-4.9,0,.07),(.22,24,.14))
     for y in (-2,4,8):
         x=rng.choice([-1,1])*rng.uniform(1.7,3.8)
@@ -191,7 +243,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v2",
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v3",
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,
                 "commercial_training_authorized":True,
                 "rights_record":"original procedural geometry and materials; no external assets"})
