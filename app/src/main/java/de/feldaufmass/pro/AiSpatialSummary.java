@@ -65,6 +65,11 @@ final class AiSpatialSummary {
         focus(b,ArSpatialDiagnostics.Event.PATTERN_TIMING_LIMIT,"Zeitliche Gültigkeit und Suchlatenz prüfen");
         focus(b,ArSpatialDiagnostics.Event.PATTERN_TECHNICAL_LIMIT,"Eingabedaten, Worker und Registrierung prüfen");
         if(before==b.length())b.append(" –");
+        b.append("\nVorgezogene globale Prüfungen (Beobachtungen, kein Kausalnachweis):");
+        for(ArSpatialDiagnostics.Event e:new ArSpatialDiagnostics.Event[]{ArSpatialDiagnostics.Event.EXTRA_GLOBAL_MISS,
+                ArSpatialDiagnostics.Event.EXTRA_GLOBAL_CANDIDATE,ArSpatialDiagnostics.Event.EXTRA_GLOBAL_APPLIED,
+                ArSpatialDiagnostics.Event.EXTRA_GLOBAL_COOLDOWN})
+            b.append("\n").append(e.name()).append(": ").append(count(e));
         b.append("\nDirekt beobachtete Zusammenhänge (gleicher Verarbeitungsvorgang):");
         before=b.length();
         focus(b,ArSpatialDiagnostics.Event.RESET_MISSING_POSE,"Fehlende metrische Pose → Bestätigungsserie unterbrochen");

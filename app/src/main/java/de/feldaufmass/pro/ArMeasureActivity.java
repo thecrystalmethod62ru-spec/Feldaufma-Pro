@@ -1864,7 +1864,7 @@ public final class ArMeasureActivity extends Activity {
                     int searchInterval=visualPerformance.spatial.recoveryGlobalInterval(learnedInterval,
                             visualLoad.allowReferenceReinforcement(visualRenderFps)&&!fastMotion);
                     if(visualSearch.submit(image,frame.getCamera().getPose(),frame.getTimestamp(),registrationGeneration,
-                            searchInterval)){
+                            searchInterval,learnedInterval)){
                         visualNextAttempt=now+visualRecoveryInterval(0);
                         cloudStatus="OpenCV · "+(fastMotion?"Kamera langsamer bewegen":visualGuideText);
                     }
@@ -1990,6 +1990,8 @@ public final class ArMeasureActivity extends Activity {
                 if(difficult||elapsed<=10000)
                     visualSearch.rememberVerifiedRecovery(confirmedCamera,difficult,result.mapRevision);
             }
+            visualPerformance.spatial.adaptiveGlobalOutcome(result.advancedGlobal,
+                    !photoAdvisory&&candidate!=null,applied);
             if(!photoAdvisory)visualPerformance.spatial.metricResult(candidate!=null,visualStability.lastResetCause(),verified!=null,applied);
             ArLearningHistory.Outcome learningOutcome=applied?ArLearningHistory.Outcome.VISUALLY_APPLIED:
                 verified!=null?ArLearningHistory.Outcome.APPLICATION_REJECTED:candidate!=null?ArLearningHistory.Outcome.CANDIDATE:ArLearningHistory.Outcome.MISS;

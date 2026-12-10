@@ -13,7 +13,8 @@ final class ArSpatialDiagnostics {
         RESET_MISSING_POSE, RESET_EXPIRED, RESET_INVALID_INPUT, RESET_ROTATION, RESET_GEOMETRY,
         BRIDGE_LOST_STALE_FRAME, BRIDGE_LOST_MAP_CHANGE, BRIDGE_LOST_WORKER_ERROR, BRIDGE_LOST_GEOMETRIC_SEQUENCE,
         SOLVER_FEW_FEATURES, SOLVER_FEW_MATCHES, SOLVER_CLUSTERED, SOLVER_GEOMETRY_REJECTED, SOLVER_INVALID_INPUT,
-        PATTERN_VISUAL_LIMIT, PATTERN_GEOMETRY_CONFLICT, PATTERN_TIMING_LIMIT, PATTERN_TECHNICAL_LIMIT
+        PATTERN_VISUAL_LIMIT, PATTERN_GEOMETRY_CONFLICT, PATTERN_TIMING_LIMIT, PATTERN_TECHNICAL_LIMIT,
+        EXTRA_GLOBAL_MISS, EXTRA_GLOBAL_CANDIDATE, EXTRA_GLOBAL_APPLIED, EXTRA_GLOBAL_COOLDOWN
     }
     private static final int WINDOW=128;
     private final ArrayDeque<Event> recent=new ArrayDeque<>(WINDOW);
@@ -36,7 +37,23 @@ final class ArSpatialDiagnostics {
     // Each pattern counts a distinct decision, never the number of log
     // events produced by that decision. Mixed symptoms remain observations.
     private ArRecoveryStrategy.Cause pendingSolver=ArRecoveryStrategy.Cause.UNKNOWN;
-    synchronized void startRecoveryAdvice(){adviceEvents.clear();adviceCounts.clear();pendingSolver=ArRecoveryStrategy.Cause.UNKNOWN;}
+    private int extraGlobalMisses,extraGlobalCooldown;
+    synchronized void startRecoveryAdvice(){adviceEvents.clear();adviceCounts.clear();pendingSolver=ArRecoveryStrategy.Cause.UNKNOWN;
+        extraGlobalMisses=extraGlobalCooldown=0;}
+    // Count only completed, current observations of a genuinely advanced
+    // global search. A visually applied pose is not causal proof or truth.
+    synchronized void adaptiveGlobalOutcome(boolean advanced,boolean candidate,boolean applied){
+        if(!advanced){
+            if(extraGlobalCooldown>0)extraGlobalCooldown--;
+            return;
+        }
+        if(applied){record(Event.EXTRA_GLOBAL_APPLIED);extraGlobalMisses=0;return;}
+        if(candidate){record(Event.EXTRA_GLOBAL_CANDIDATE);extraGlobalMisses=0;return;}
+        record(Event.EXTRA_GLOBAL_MISS);
+        if(++extraGlobalMisses>=3){
+            extraGlobalMisses=0;extraGlobalCooldown=4;record(Event.EXTRA_GLOBAL_COOLDOWN);
+        }
+    }
     private void classifyMetricDecision(boolean candidate,LocalReferenceStability.ResetCause cause,boolean verified,boolean applied){
         ArRecoveryStrategy.Cause solver=pendingSolver;
         pendingSolver=ArRecoveryStrategy.Cause.UNKNOWN;
@@ -87,7 +104,7 @@ final class ArSpatialDiagnostics {
     // increase the interval selected by the existing learning history.
     synchronized int recoveryGlobalInterval(int learnedInterval,boolean resourcesPermit){
         int safe=Math.max(2,Math.min(ArLearningHistory.DEFAULT_GLOBAL_INTERVAL,learnedInterval));
-        if(!resourcesPermit)return safe;
+        if(!resourcesPermit||extraGlobalCooldown>0)return safe;
         if(countAdvice(Event.PATTERN_TECHNICAL_LIMIT)>=3||countAdvice(Event.PATTERN_TIMING_LIMIT)>=3)return safe;
         int conflicts=adviceCounts.getOrDefault(Event.RESET_GEOMETRY,0)
                 +adviceCounts.getOrDefault(Event.RESET_ROTATION,0);

@@ -15,7 +15,7 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
         final Exception error;
         final long elapsedMs;
         final int features,matches;
-        final boolean clustered;
+        final boolean clustered,advancedGlobal;
         final String imageHint;
         final ArRecoveryStrategy.Cause failure;
         final ArLearningHistory.Method learningMethod;
@@ -31,6 +31,10 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
             this(epoch,generation,timestamp,camera,estimate,error,elapsedMs,mapRevision,features,matches,clustered,learningMethod,imageHint,ArRecoveryStrategy.Cause.UNKNOWN);
         }
         Result(long epoch,int generation,long timestamp,Pose camera,LocalReferenceRecovery.Estimate estimate,Exception error,long elapsedMs,long mapRevision,int features,int matches,boolean clustered,ArLearningHistory.Method learningMethod,String imageHint,ArRecoveryStrategy.Cause failure){
+            this(epoch,generation,timestamp,camera,estimate,error,elapsedMs,mapRevision,features,matches,clustered,learningMethod,imageHint,failure,false);
+        }
+        Result(long epoch,int generation,long timestamp,Pose camera,LocalReferenceRecovery.Estimate estimate,Exception error,long elapsedMs,long mapRevision,int features,int matches,boolean clustered,ArLearningHistory.Method learningMethod,String imageHint,ArRecoveryStrategy.Cause failure,boolean advancedGlobal){
+            this.advancedGlobal=advancedGlobal;
             this.failure=failure==null?ArRecoveryStrategy.Cause.UNKNOWN:failure;
             this.imageHint=imageHint==null?"":imageHint;
             this.epoch=epoch;this.generation=generation;this.timestamp=timestamp;this.mapRevision=mapRevision;
@@ -108,6 +112,9 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
         return submit(image,camera,timestamp,generation,ArLearningHistory.DEFAULT_GLOBAL_INTERVAL);
     }
     synchronized boolean submit(LocalReferenceFeatures.ImageData image,Pose camera,long timestamp,int generation,int globalInterval){
+        return submit(image,camera,timestamp,generation,globalInterval,globalInterval);
+    }
+    synchronized boolean submit(LocalReferenceFeatures.ImageData image,Pose camera,long timestamp,int generation,int globalInterval,int baselineInterval){
         if(!available())return false;
         long ticket=epoch;
         Pose captured=new Pose(camera.getTranslation(),camera.getRotationQuaternion());
@@ -118,7 +125,8 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
             try{
                 ensureRecovery();
                 if(workerEpoch!=ticket){recovery.resetSearch();workerEpoch=ticket;}
-                recovery.setGlobalInterval(compareSearch?globalInterval:ArLearningHistory.DEFAULT_GLOBAL_INTERVAL);
+                recovery.setGlobalIntervals(compareSearch?globalInterval:ArLearningHistory.DEFAULT_GLOBAL_INTERVAL,
+                        compareSearch?baselineInterval:ArLearningHistory.DEFAULT_GLOBAL_INTERVAL);
                 estimate=recovery.recover(image,captured,timestamp,()->closed||epoch!=ticket);
             }catch(Exception e){error=e;}
             long elapsed=android.os.SystemClock.elapsedRealtime()-start;
@@ -127,7 +135,8 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
             return new Result(ticket,generation,timestamp,captured,estimate,error,elapsed,revision,
                     recovery==null?0:recovery.guideFeatures(),recovery==null?0:recovery.guideMatches(),
                     recovery!=null&&recovery.guideClustered(),recovery==null?ArLearningHistory.Method.UNKNOWN:recovery.learningMethod(),
-                    recovery==null?"":recovery.guideImageHint(),recovery==null||error!=null?ArRecoveryStrategy.Cause.UNKNOWN:recovery.guideFailure());
+                    recovery==null?"":recovery.guideImageHint(),recovery==null||error!=null?ArRecoveryStrategy.Cause.UNKNOWN:recovery.guideFailure(),
+                    recovery!=null&&error==null&&recovery.advancedGlobal());
         });
         return true;
     }

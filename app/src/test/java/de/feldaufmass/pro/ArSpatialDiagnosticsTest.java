@@ -168,4 +168,25 @@ public class ArSpatialDiagnosticsTest {
         d.metricResult(false,LocalReferenceStability.ResetCause.NONE,false,false);
         assertEquals(1L,d.total(ArSpatialDiagnostics.Event.PATTERN_VISUAL_LIMIT));
     }
+    @Test public void optionalGlobalAccelerationBacksOffAfterUnproductiveAdvancedSearches(){
+        ArSpatialDiagnostics d=new ArSpatialDiagnostics();
+        for(int i=0;i<3;i++)d.metricResult(true,LocalReferenceStability.ResetCause.GEOMETRY,false,false);
+        assertEquals(2,d.recoveryGlobalInterval(4,true));
+        for(int i=0;i<3;i++)d.adaptiveGlobalOutcome(false,false,false);
+        assertEquals(0L,d.total(ArSpatialDiagnostics.Event.EXTRA_GLOBAL_MISS));
+        for(int i=0;i<3;i++)d.adaptiveGlobalOutcome(true,false,false);
+        assertEquals(3L,d.total(ArSpatialDiagnostics.Event.EXTRA_GLOBAL_MISS));
+        assertEquals(1L,d.total(ArSpatialDiagnostics.Event.EXTRA_GLOBAL_COOLDOWN));
+        assertEquals(4,d.recoveryGlobalInterval(4,true));
+        assertEquals(2,d.recoveryGlobalInterval(2,true));
+        for(int i=0;i<3;i++){d.adaptiveGlobalOutcome(false,false,false);assertEquals(4,d.recoveryGlobalInterval(4,true));}
+        d.adaptiveGlobalOutcome(false,false,false);
+        assertEquals(2,d.recoveryGlobalInterval(4,true));
+        d.adaptiveGlobalOutcome(true,true,false);
+        d.adaptiveGlobalOutcome(true,true,true);
+        assertEquals(1L,d.total(ArSpatialDiagnostics.Event.EXTRA_GLOBAL_CANDIDATE));
+        assertEquals(1L,d.total(ArSpatialDiagnostics.Event.EXTRA_GLOBAL_APPLIED));
+        d.startRecoveryAdvice();
+        assertEquals(4,d.recoveryGlobalInterval(4,true));
+    }
 }

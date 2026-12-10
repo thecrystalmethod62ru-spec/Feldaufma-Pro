@@ -49,7 +49,11 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private long lastRecoveryFrameTimestamp=-1;
     private int views,consecutiveLocal;
     private int globalInterval=ArLearningHistory.DEFAULT_GLOBAL_INTERVAL;
-    void setGlobalInterval(int interval){globalInterval=interval;}
+    private int baselineGlobalInterval=ArLearningHistory.DEFAULT_GLOBAL_INTERVAL;
+    private boolean advancedGlobal;
+    void setGlobalInterval(int interval){setGlobalIntervals(interval,interval);}
+    void setGlobalIntervals(int interval,int baseline){globalInterval=interval;baselineGlobalInterval=baseline;}
+    boolean advancedGlobal(){return advancedGlobal;}
     private int guideFeatures,guideMatches;
     private ArLearningHistory.Method learningMethod=ArLearningHistory.Method.UNKNOWN;
     ArLearningHistory.Method learningMethod(){return learningMethod;}
@@ -707,6 +711,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     }
     Estimate recover(LocalReferenceFeatures.ImageData image,com.google.ar.core.Pose camera,long timestamp,
                      java.util.function.BooleanSupplier cancelled) throws Exception {
+        advancedGlobal=false;
         guideFeatures=0;guideMatches=0;guideClustered=false;guideImageHint="";guideFailure=ArRecoveryStrategy.Cause.UNKNOWN;learningMethod=ArLearningHistory.Method.UNKNOWN;
         if(cancelled.getAsBoolean())return null;
         long revision=store.revision();
@@ -717,6 +722,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
         if(timestamp<=0||timestamp<=lastRecoveryFrameTimestamp)return null;
         lastRecoveryFrameTimestamp=timestamp;
         boolean globalAttempt=ArLearningHistory.globalDue(nearbyRecoveryMap!=null,consecutiveLocal,globalInterval);
+        boolean extraGlobal=globalAttempt&&!ArLearningHistory.globalDue(nearbyRecoveryMap!=null,consecutiveLocal,baselineGlobalInterval);
         learningMethod=globalAttempt?ArLearningHistory.Method.GLOBAL:ArLearningHistory.Method.NEARBY;
         try(LocalReferenceFeatures.Sample sample=features.extract(image)){
             guideFeatures=sample.descriptors.rows();
@@ -764,6 +770,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     if(comparisonPerformance!=null)comparisonPerformance.searchFailure("ORB Treffer 0/12",guideFeatures,0);
                     clearNearbyRecoveryMap();return null;
                 }
+                advancedGlobal=extraGlobal;
                 long globalStart=System.nanoTime();
                 try(LocalReferenceStore.SpatialSnapshot candidates=store.loadGlobalCandidates(sample.descriptors,cancelled)){
                     if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
