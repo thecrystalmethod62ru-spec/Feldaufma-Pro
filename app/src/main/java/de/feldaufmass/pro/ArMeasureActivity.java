@@ -1359,6 +1359,7 @@ public final class ArMeasureActivity extends Activity {
         }
         if(visualSearch!=null)visualSearch.discardCompleted();
     }
+    private String visualRecoveryTrigger="AR-Start / gespeicherter Entwurf";
     private final LocalReferenceStability visualStability=new LocalReferenceStability();
     private long visualNextAttempt,visualSearchStarted;
     private int visualGeneration=-1;
@@ -1647,8 +1648,9 @@ public final class ArMeasureActivity extends Activity {
             }
             boolean applied=verified!=null&&controller.applyLocalReferenceWorkspace(savedForRegistration,verified);
             visualSearch.recordAlignment(result,points,visualStability.count(),visualStability.requiredCount(),
-                visualStability.deviationCm()/100,visualConfirmationDiagnostic,verified!=null,applied);
+                visualStability.deviationCm()/100,visualConfirmationDiagnostic,verified!=null,applied,visualRecoveryTrigger,controller.visualAnchorDiagnostic());
             if(applied){
+                visualRecoveryTrigger="";
                 visualPerformance.record(LocalReferencePerformance.Stage.RESTORE,Math.max(0,now-visualSearchStarted),true);
                 restoreTrenchSections(controller.measurement());
                 restoreRouteDimensions(controller.measurement());
@@ -2546,6 +2548,7 @@ public final class ArMeasureActivity extends Activity {
                 controller.cancelCloudHost();cloudSavePending=false;nextCloudHostAttempt=0;insufficientScanSince=0;
                 controller.cancelCloudResolve();cloudResolveTicket++;cloudResolveDeadline=0;cloudRestoreStopped=true;cloudRestoreAttempted=true;
                 draftBlocked=true;registrationGeneration++;
+                visualRecoveryTrigger="Manuelle Registrierung";
                 requestedReference=null;registrationPending=false;registrationRefs.clear();registrationHits.clear();
                 accept=false;capture=false;helperCapture=false;referenceCapture=false;referenceMode=false;undo=false;
                 savedForRegistration=draftStore.load();
@@ -4997,9 +5000,14 @@ public final class ArMeasureActivity extends Activity {
                         &&interrupted.hasSpatialObservations()&&!interrupted.isInterrupted()
                         &&frame.getCamera().getTrackingState()==TrackingState.TRACKING
                         &&(controller.workspaceAnchorPaused()||controller.visualWorkspaceNeedsRecheck());
+                boolean previewEligible=!cloudProbePending&&!cloudEnabled()&&!draftBlocked
+                        &&!pointDecisionPending&&alignmentOrigin==null
+                        &&interrupted.hasSpatialObservations()&&!interrupted.isInterrupted()
+                        &&frame.getCamera().getTrackingState()==TrackingState.TRACKING
+                        &&controller.visualWorkspacePreviewNeeded();
                 if(anchorRecheckGeneration!=registrationGeneration)clearAnchorRecheckPreview();
-                if(!draftBlocked&&!pausedFallbackEligible)clearAnchorRecheckPreview();
-                if(pausedFallbackEligible&&controller.visualWorkspaceNeedsRecheck()&&anchorRecheckGeneration<0){
+                if(!draftBlocked&&!previewEligible)clearAnchorRecheckPreview();
+                if(previewEligible&&anchorRecheckGeneration<0){
                     java.util.ArrayList<ArMeasure.Point> previewPoints=new java.util.ArrayList<>();
                     for(ArMeasure.Point point:interrupted.points())previewPoints.add(controller.cameraPoint(point));
                     anchorRecheckWorld=previewPoints;anchorRecheckGeneration=registrationGeneration;anchorRecheckUntil=recoveryNow+15000;
@@ -5013,6 +5021,7 @@ public final class ArMeasureActivity extends Activity {
                             &&new LocalReferenceStore(ArMeasureActivity.this,"production:"+sessionProject).exists()){
                         if(visualCaptureWorker!=null)visualCaptureWorker.invalidateCapture();
                         cloudStatus=controller.visualWorkspaceNeedsRecheck()?"OpenCV · Ankerabweichung – automatische Neuregistrierung":"OpenCV · Referenzanker pausiert – automatische Positionssuche";
+                        visualRecoveryTrigger=controller.visualWorkspaceNeedsRecheck()?"Ankerabweichung – OpenCV-Neuregistrierung":"Referenzanker pausiert";
                         capture=undo=accept=helperCapture=referenceCapture=false;
                         interrupted.trackingLost();
                     }
@@ -5023,6 +5032,7 @@ public final class ArMeasureActivity extends Activity {
                         try{
                             ArMeasure saved=draftStore.load();
                             if(saved!=null&&saved.hasObservations()){
+                                if(visualRecoveryTrigger.isEmpty())visualRecoveryTrigger="Tracking unterbrochen · "+controller.recoveryDiagnostic();
                                 savedForRegistration=saved;draftBlocked=true;
                                 areaCapture=false;capture=false;referenceCapture=false;helperCapture=false;
                                 registrationGeneration++;
@@ -5241,7 +5251,7 @@ public final class ArMeasureActivity extends Activity {
                 // The old live frame is advisory only, never used for capture,
                 // persistence or registration. No preview after a cold start.
                 if(anchorRecheckGeneration==registrationGeneration&&recoveryNow<anchorRecheckUntil
-                        &&(draftBlocked||controller.visualWorkspaceNeedsRecheck())&&!controller.spatialReady()){
+                        &&(draftBlocked||controller.visualWorkspacePreviewNeeded())&&!controller.spatialReady()){
                     anchorRecheckProjected=projectPoints(frame,m,anchorRecheckWorld,true,true,false);
                 }else{anchorRecheckProjected=new float[0];
                     if(!draftBlocked&&controller.spatialReady())clearAnchorRecheckPreview();
