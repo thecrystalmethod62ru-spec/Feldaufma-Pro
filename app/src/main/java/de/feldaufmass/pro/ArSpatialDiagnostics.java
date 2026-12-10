@@ -14,8 +14,8 @@ final class ArSpatialDiagnostics {
         BRIDGE_LOST_STALE_FRAME, BRIDGE_LOST_MAP_CHANGE, BRIDGE_LOST_WORKER_ERROR, BRIDGE_LOST_GEOMETRIC_SEQUENCE,
         SOLVER_FEW_FEATURES, SOLVER_FEW_MATCHES, SOLVER_CLUSTERED, SOLVER_GEOMETRY_REJECTED, SOLVER_INVALID_INPUT,
         PATTERN_VISUAL_LIMIT, PATTERN_GEOMETRY_CONFLICT, PATTERN_TIMING_LIMIT, PATTERN_TECHNICAL_LIMIT,
-        EXTRA_GLOBAL_MISS, EXTRA_GLOBAL_CANDIDATE, EXTRA_GLOBAL_APPLIED, EXTRA_GLOBAL_COOLDOWN
-    }
+        EXTRA_GLOBAL_MISS, EXTRA_GLOBAL_CANDIDATE, EXTRA_GLOBAL_APPLIED, EXTRA_GLOBAL_COOLDOWN,
+        SCENE_DARK, SCENE_GLARE, SCENE_LOW_CONTRAST, SCENE_BLUR_OR_SMOOTH, SCENE_POOR_DISTRIBUTION
     private static final int WINDOW=128;
     private final ArrayDeque<Event> recent=new ArrayDeque<>(WINDOW);
     private final EnumMap<Event,Long> totals=new EnumMap<>(Event.class);
@@ -38,8 +38,30 @@ final class ArSpatialDiagnostics {
     // events produced by that decision. Mixed symptoms remain observations.
     private ArRecoveryStrategy.Cause pendingSolver=ArRecoveryStrategy.Cause.UNKNOWN;
     private int extraGlobalMisses,extraGlobalCooldown;
+    private int scenePressure;
+    private long sceneObservedAt=-1;
+    // Classify only observed image limitations, not semantic objects or
+    // weather. A usable metric candidate is stronger than an image hint.
+    synchronized void observeScene(long now,String hint,boolean metricCandidate,boolean clustered){
+        if(now<0)return;
+        if(sceneObservedAt<0||now<sceneObservedAt||now-sceneObservedAt>10000)scenePressure=0;
+        sceneObservedAt=now;
+        Event event=null;
+        if(!metricCandidate){
+            if("Mehr Licht oder hellere Struktur anvisieren".equals(hint))event=Event.SCENE_DARK;
+            else if("Blendung vermeiden – Blickwinkel ändern".equals(hint))event=Event.SCENE_GLARE;
+            else if("Kontrastreiche, feste Struktur anvisieren".equals(hint))event=Event.SCENE_LOW_CONTRAST;
+            else if("Kamera ruhig halten – Bild wirkt unscharf oder strukturarm".equals(hint))event=Event.SCENE_BLUR_OR_SMOOTH;
+            else if(clustered)event=Event.SCENE_POOR_DISTRIBUTION;
+        }
+        if(event!=null){record(event);scenePressure=Math.min(6,scenePressure+1);}
+        else scenePressure=Math.max(0,scenePressure-1);
+    }
+    synchronized boolean allowSceneAcceleration(long now){
+        return sceneObservedAt<0||now<sceneObservedAt||now-sceneObservedAt>10000||scenePressure<3;
+    }
     synchronized void startRecoveryAdvice(){adviceEvents.clear();adviceCounts.clear();pendingSolver=ArRecoveryStrategy.Cause.UNKNOWN;
-        extraGlobalMisses=extraGlobalCooldown=0;}
+        extraGlobalMisses=extraGlobalCooldown=0;scenePressure=0;sceneObservedAt=-1;}
     // Count only completed, current observations of a genuinely advanced
     // global search. A visually applied pose is not causal proof or truth.
     synchronized void adaptiveGlobalOutcome(boolean advanced,boolean candidate,boolean applied){
@@ -120,7 +142,12 @@ final class ArSpatialDiagnostics {
         if(elapsedMs<15000)return false;
         int misses=adviceCounts.getOrDefault(Event.NO_METRIC_POSE,0);
         int photoMisses=adviceCounts.getOrDefault(Event.PHOTO_BRIDGE_REJECTED,0);
+        // A series of poor camera views is not evidence that the map
+        // lacks photographs. Only reinforce after useful metric recovery.
+        int sceneLimit=countAdvice(Event.SCENE_DARK)+countAdvice(Event.SCENE_GLARE)
+                +countAdvice(Event.SCENE_LOW_CONTRAST)+countAdvice(Event.SCENE_BLUR_OR_SMOOTH);
         return (misses>=3||photoMisses>=3)
+                &&(sceneLimit<3||countAdvice(Event.SOLVER_FEW_MATCHES)>sceneLimit)
                 &&countAdvice(Event.PATTERN_TECHNICAL_LIMIT)<3
                 &&countAdvice(Event.PATTERN_TIMING_LIMIT)<3
                 &&countAdvice(Event.PATTERN_GEOMETRY_CONFLICT)<3

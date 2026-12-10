@@ -65,6 +65,14 @@ final class AiSpatialSummary {
         focus(b,ArSpatialDiagnostics.Event.PATTERN_TIMING_LIMIT,"Zeitliche Gültigkeit und Suchlatenz prüfen");
         focus(b,ArSpatialDiagnostics.Event.PATTERN_TECHNICAL_LIMIT,"Eingabedaten, Worker und Registrierung prüfen");
         if(before==b.length())b.append(" –");
+        b.append("\nBildbedingungen (beobachtete Einschränkungen, keine Objekterkennung):");
+        before=b.length();
+        focus(b,ArSpatialDiagnostics.Event.SCENE_DARK,"Zu dunkle Bildbereiche");
+        focus(b,ArSpatialDiagnostics.Event.SCENE_GLARE,"Blendung / Überbelichtung");
+        focus(b,ArSpatialDiagnostics.Event.SCENE_LOW_CONTRAST,"Geringer Kontrast");
+        focus(b,ArSpatialDiagnostics.Event.SCENE_BLUR_OR_SMOOTH,"Unschärfe oder strukturarme Ansicht");
+        focus(b,ArSpatialDiagnostics.Event.SCENE_POOR_DISTRIBUTION,"Ungünstige Merkmalsverteilung");
+        if(before==b.length())b.append(" –");
         b.append("\nVorgezogene globale Prüfungen (Beobachtungen, kein Kausalnachweis):");
         for(ArSpatialDiagnostics.Event e:new ArSpatialDiagnostics.Event[]{ArSpatialDiagnostics.Event.EXTRA_GLOBAL_MISS,
                 ArSpatialDiagnostics.Event.EXTRA_GLOBAL_CANDIDATE,ArSpatialDiagnostics.Event.EXTRA_GLOBAL_APPLIED,

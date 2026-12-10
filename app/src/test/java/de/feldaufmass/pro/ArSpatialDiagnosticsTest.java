@@ -189,4 +189,37 @@ public class ArSpatialDiagnosticsTest {
         d.startRecoveryAdvice();
         assertEquals(4,d.recoveryGlobalInterval(4,true));
     }
+    @Test public void poorCurrentImagesDoNotJustifyExtraSearchOrPersistentPhotoPriority(){
+        ArSpatialDiagnostics d=new ArSpatialDiagnostics();
+        for(int i=0;i<3;i++){
+            d.observeScene(1000+i*500,"Mehr Licht oder hellere Struktur anvisieren",false,false);
+            d.solverFailure(ArRecoveryStrategy.Cause.TOO_FEW_FEATURES);
+            d.metricResult(false,LocalReferenceStability.ResetCause.NONE,false,false);
+        }
+        assertEquals(3L,d.total(ArSpatialDiagnostics.Event.SCENE_DARK));
+        assertFalse(d.allowSceneAcceleration(2000));
+        assertFalse(d.recoveryPhotoPriority(20000));
+        d.observeScene(2500,"Mehr Licht oder hellere Struktur anvisieren",true,false);
+        assertTrue(d.allowSceneAcceleration(2500));
+        assertEquals(3L,d.total(ArSpatialDiagnostics.Event.SCENE_DARK));
+        d.startRecoveryAdvice();
+        for(int i=0;i<3;i++){
+            d.observeScene(3000+i*500,"",false,false);
+            d.solverFailure(ArRecoveryStrategy.Cause.TOO_FEW_MATCHES);
+            d.metricResult(false,LocalReferenceStability.ResetCause.NONE,false,false);
+        }
+        assertTrue(d.allowSceneAcceleration(4000));
+        assertTrue(d.recoveryPhotoPriority(20000));
+    }
+    @Test public void sceneEvidenceExpiresAndCannotCrossRecoveryBoundary(){
+        ArSpatialDiagnostics d=new ArSpatialDiagnostics();
+        for(int i=0;i<3;i++)d.observeScene(100+i,"Blendung vermeiden – Blickwinkel ändern",false,false);
+        assertFalse(d.allowSceneAcceleration(102));
+        assertTrue(d.allowSceneAcceleration(10103));
+        d.observeScene(10200,"",false,true);
+        assertTrue(d.allowSceneAcceleration(10200));
+        assertEquals(1L,d.total(ArSpatialDiagnostics.Event.SCENE_POOR_DISTRIBUTION));
+        d.startRecoveryAdvice();
+        assertTrue(d.allowSceneAcceleration(10200));
+    }
 }

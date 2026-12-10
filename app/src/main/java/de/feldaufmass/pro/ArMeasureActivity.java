@@ -1864,7 +1864,8 @@ public final class ArMeasureActivity extends Activity {
                     int learnedInterval=learningHistory.globalInterval(provisional);
                     int searchInterval=visualPerformance.spatial.recoveryGlobalInterval(learnedInterval,
                             visualLoad.allowAdaptiveSearch(visualRenderFps,now)&&!fastMotion
-                                    &&learningHistory.allowOptionalAcceleration(provisional));
+                                    &&learningHistory.allowOptionalAcceleration(provisional)
+                                    &&visualPerformance.spatial.allowSceneAcceleration(now));
                     if(visualSearch.submit(image,frame.getCamera().getPose(),frame.getTimestamp(),registrationGeneration,
                             searchInterval,learnedInterval)){
                         visualNextAttempt=now+visualRecoveryInterval(0);
@@ -1984,6 +1985,7 @@ public final class ArMeasureActivity extends Activity {
                 visualStability.reset();visualCameraGuide.reset();visualGuideUsingAnchor=false;
                 visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;return;
             }
+            visualPerformance.spatial.observeScene(now,result.imageHint,!photoAdvisory&&candidate!=null,result.clustered);
             boolean applied=verified!=null&&controller.applyLocalReferenceWorkspace(savedForRegistration,verified);
             if(applied){
                 long elapsed=Math.max(0,now-visualSearchStarted);
