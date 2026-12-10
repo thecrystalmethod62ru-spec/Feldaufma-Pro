@@ -37,6 +37,7 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
     // Access exclusively on the executor.
     private LocalReferenceRecovery recovery;
     private long workerEpoch=-1;
+    private volatile boolean recordingAlignment;
     LocalReferenceAsyncRecovery(Context context,String project){this(context,project,new LocalReferencePerformance());}
     LocalReferenceAsyncRecovery(Context context,String project,LocalReferencePerformance performance){
         this.context=context.getApplicationContext();this.project=project;this.performance=performance;
@@ -53,8 +54,20 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
                 ensureRecovery();
                 LocalReferenceTrace trace=recovery.trace();
                 if(start)trace.start();else trace.stop();
+                recordingAlignment=start;
                 done.accept(trace.file());
             }catch(Exception e){failed.accept(e);}
+        });
+    }
+    synchronized void recordAlignment(Result result,java.util.List<float[]> points,int count,int required,double shift,String diagnostic,boolean verified,boolean applied){
+        if(closed||!recordingAlignment)return;
+        // The GL thread owns this freshly allocated geometry list; copy its
+        // coordinates before handing them to the trace worker.
+        java.util.ArrayList<float[]> snapshot=new java.util.ArrayList<>(points.size());
+        for(float[] p:points)snapshot.add(p.clone());
+        executor.execute(()->{
+            if(recovery!=null)recovery.trace().productionAlignment(result.timestamp,result.generation,result.mapRevision,
+                snapshot,count,required,shift,diagnostic,verified,applied);
         });
     }
     synchronized void invalidate(){epoch++;}
