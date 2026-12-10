@@ -1782,6 +1782,7 @@ public final class ArMeasureActivity extends Activity {
         if((visualCaptureWorker!=null&&visualCaptureWorker.busy())||(visualMonitor!=null&&visualMonitor.busy()))return;
         if(!visualSearching||visualGeneration!=registrationGeneration){
             invalidateVisualSearch();visualSearching=true;
+            visualPerformance.spatial.startRecoveryAdvice();
             visualGeneration=registrationGeneration;visualSearchStarted=now;visualNextAttempt=0;
         }
         Pose liveCamera=frame.getCamera().getPose();
@@ -6540,6 +6541,15 @@ public final class ArMeasureActivity extends Activity {
                     FeldaufmassApplication.record(AiDiagnosticHistory.Event.valueOf("AR_"+recoveryAdvice.name()));
                 }
                 if(!recoveryAdvice.hint.isEmpty())referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+recoveryAdvice.hint;
+                else if(draftBlocked&&!cloudEnabled()&&!cloudProbePending&&visualSearching
+                        &&savedForRegistration!=null&&!manualRecoveryActive()
+                        &&frame.getCamera().getTrackingState()==TrackingState.TRACKING
+                        &&!visualLoad.paused()&&!visualStability.awaitingParallax()
+                        &&recoveryNow-visualSearchStarted>=15000){
+                    ArSpatialDiagnostics.Advice advice=visualPerformance.spatial.recoveryAdvice();
+                    if(advice!=ArSpatialDiagnostics.Advice.NONE)
+                        referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+"Spatial AI · "+advice.hint;
+                }
                 if(captureTracking&&trackingRisk.reinforce(scanNow)&&visualLoad.allowReferenceReinforcement(visualRenderFps)
                         &&!controller.visualBackgroundCorrectionNeeded()&&!controller.visualLocalAnchorCheckAdvised())
                     referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+"Spatial AI · Referenz gezielt ergänzen";

@@ -50,4 +50,31 @@ public class ArSpatialDiagnosticsTest {
         assertEquals(3,s.count(ArSpatialDiagnostics.Event.BRIDGE_LOST_GEOMETRIC_SEQUENCE));
         assertTrue(s.report().contains("Geometrische Abweichung → Bestätigungsserie unterbrochen (3)"));
     }
+    @Test public void recoveryAdviceRequiresRepeatsAndDoesNotUseHistoricalTotals(){
+        ArSpatialDiagnostics d=new ArSpatialDiagnostics();
+        d.syncGeneration(1);
+        for(int i=0;i<2;i++)d.record(ArSpatialDiagnostics.Event.STALE_FRAME);
+        assertEquals(ArSpatialDiagnostics.Advice.NONE,d.recoveryAdvice());
+        d.record(ArSpatialDiagnostics.Event.STALE_FRAME);
+        assertEquals(ArSpatialDiagnostics.Advice.FRESH_FRAME,d.recoveryAdvice());
+        d.startRecoveryAdvice();
+        assertEquals(ArSpatialDiagnostics.Advice.NONE,d.recoveryAdvice());
+        assertEquals(3,d.total(ArSpatialDiagnostics.Event.STALE_FRAME));
+        for(int i=0;i<3;i++)d.record(ArSpatialDiagnostics.Event.RESET_GEOMETRY);
+        assertEquals(ArSpatialDiagnostics.Advice.STABLE_VIEW,d.recoveryAdvice());
+        d.record(ArSpatialDiagnostics.Event.RESTORED);
+        assertEquals(ArSpatialDiagnostics.Advice.NONE,d.recoveryAdvice());
+    }
+    @Test public void adviceWindowIsBoundedAndGenerationScoped(){
+        ArSpatialDiagnostics d=new ArSpatialDiagnostics();
+        d.syncGeneration(1);
+        for(int i=0;i<3;i++)d.record(ArSpatialDiagnostics.Event.NO_METRIC_POSE);
+        assertEquals(ArSpatialDiagnostics.Advice.FIXED_FEATURES,d.recoveryAdvice());
+        for(int i=0;i<128;i++)d.record(ArSpatialDiagnostics.Event.PHOTO_BRIDGE_ACCEPTED);
+        assertEquals(ArSpatialDiagnostics.Advice.NONE,d.recoveryAdvice());
+        for(int i=0;i<3;i++)d.record(ArSpatialDiagnostics.Event.MAP_CHANGED);
+        assertEquals(ArSpatialDiagnostics.Advice.MAP_WAIT,d.recoveryAdvice());
+        d.syncGeneration(2);
+        assertEquals(ArSpatialDiagnostics.Advice.NONE,d.recoveryAdvice());
+    }
 }

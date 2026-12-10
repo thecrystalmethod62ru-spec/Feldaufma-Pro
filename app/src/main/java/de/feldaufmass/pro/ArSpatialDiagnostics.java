@@ -17,10 +17,49 @@ final class ArSpatialDiagnostics {
     private final ArrayDeque<Event> recent=new ArrayDeque<>(WINDOW);
     private final EnumMap<Event,Long> totals=new EnumMap<>(Event.class);
     private boolean bridged;
+    // Advice has its own recovery-local window. Historical diagnostic totals
+    // must not steer a new search or change any registration gate.
+    private final ArrayDeque<Event> adviceEvents=new ArrayDeque<>(WINDOW);
+    private final EnumMap<Event,Integer> adviceCounts=new EnumMap<>(Event.class);
+    enum Advice {
+        NONE(""),
+        FIXED_FEATURES("Feste, strukturierte Umgebung aus einem anderen Blickwinkel suchen"),
+        STABLE_VIEW("Kamera langsam bewegen und feste Referenzen erneut anvisieren"),
+        FRESH_FRAME("Kamera kurz ruhig halten, bis die Bildprüfung abgeschlossen ist"),
+        MAP_WAIT("Aktuelle Referenzkarte erneut prüfen lassen"),
+        TECHNICAL("Automatische Prüfung wiederholen; bei anhaltendem Problem manuell ausrichten");
+        final String hint;
+        Advice(String hint){this.hint=hint;}
+    }
+    synchronized void startRecoveryAdvice(){adviceEvents.clear();adviceCounts.clear();}
+    synchronized Advice recoveryAdvice(){
+        Event[] events={Event.WORKER_ERROR,Event.RESET_INVALID_INPUT,Event.APPLICATION_REJECTED,
+                Event.MAP_CHANGED,Event.STALE_FRAME,Event.RESET_EXPIRED,
+                Event.RESET_GEOMETRY,Event.RESET_ROTATION,Event.NO_METRIC_POSE};
+        Advice[] hints={Advice.TECHNICAL,Advice.TECHNICAL,Advice.TECHNICAL,
+                Advice.MAP_WAIT,Advice.FRESH_FRAME,Advice.FRESH_FRAME,
+                Advice.STABLE_VIEW,Advice.STABLE_VIEW,Advice.FIXED_FEATURES};
+        int best=2;Advice selected=Advice.NONE;
+        for(int i=0;i<events.length;i++){
+            int n=adviceCounts.getOrDefault(events[i],0);
+            if(n>best){best=n;selected=hints[i];}
+        }
+        return selected;
+    }
+    private void trackAdvice(Event event){
+        if(event==Event.RESTORED){startRecoveryAdvice();return;}
+        if(adviceEvents.size()==WINDOW){
+            Event old=adviceEvents.removeFirst();
+            int n=adviceCounts.get(old);
+            if(n==1)adviceCounts.remove(old);else adviceCounts.put(old,n-1);
+        }
+        adviceEvents.addLast(event);
+        adviceCounts.put(event,adviceCounts.getOrDefault(event,0)+1);
+    }
     private final EnumMap<Event,Long> pending=new EnumMap<>(Event.class);
     private long diagnosticGeneration=-1;
     synchronized void syncGeneration(long generation){
-        if(diagnosticGeneration!=generation){pending.clear();bridged=false;diagnosticGeneration=generation;}
+        if(diagnosticGeneration!=generation){pending.clear();bridged=false;startRecoveryAdvice();diagnosticGeneration=generation;}
     }
     synchronized EnumMap<Event,Long> drain(long generation){
         syncGeneration(generation);
@@ -29,6 +68,7 @@ final class ArSpatialDiagnostics {
     synchronized void record(Event event){
         if(recent.size()==WINDOW)recent.removeFirst();
         recent.addLast(event);
+        trackAdvice(event);
         totals.put(event,totals.getOrDefault(event,0L)+1);
         pending.put(event,pending.getOrDefault(event,0L)+1);
     }
