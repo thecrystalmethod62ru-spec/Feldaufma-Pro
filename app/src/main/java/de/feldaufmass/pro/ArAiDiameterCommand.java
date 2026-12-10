@@ -10,9 +10,19 @@ final class ArAiDiameterCommand {
     private static final Pattern COMMAND=Pattern.compile(
         "^(?:(?:nein|нет)[, ]+)?(?:(?:ändere|korrigiere|setze|измени|исправь|установи)\\s+)?(?:(?:außendurchmesser|durchmesser|диаметр|наружный диаметр|диаметр трубы)\\s*(?:auf|на|[:=])?\\s*)?([0-9]{1,5}(?:[.,][0-9]{1,3})?)\\s*(mm|millimeter|мм|миллиметр(?:а|ов)?|cm|zentimeter|см|сантиметр(?:а|ов)?|m|meter|м|метр(?:а|ов)?)(?:\\s*[, ]\\s*(?:исправь|измени|korrigieren))?[.!]?$",
         Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE);
+    // Conversational corrections still require exactly one explicit measurement.
+    private static final Pattern CONTEXT=Pattern.compile(
+        "^(?:(?:nein|нет)[, ]+)?(?:das (?:ist|sind)|(?:dieses|das) rohr hat|(?:это|эта труба|у этой трубы)(?:\\s+(?:диаметр|наружный диаметр))?)\\s+(.+)$",
+        Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE);
+    private static final Pattern CORRECTION=Pattern.compile(
+        "\\s*[,;]?\\s*(?:bitte ändern|bitte korrigieren|ändere das|korrigiere das|измени это|исправь это|поменяй это)[.!]?$",
+        Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE);
     static int millimetres(String text){
         if(text==null||text.length()>200)return -1;
-        Matcher m=COMMAND.matcher(text.trim());if(!m.matches())return -1;
+        String command=text.trim();
+        Matcher context=CONTEXT.matcher(command);
+        if(context.matches())command=CORRECTION.matcher(context.group(1)).replaceFirst("").trim();
+        Matcher m=COMMAND.matcher(command);if(!m.matches())return -1;
         try{
             java.math.BigDecimal n=new java.math.BigDecimal(m.group(1).replace(',','.'));
             String unit=m.group(2).toLowerCase(Locale.ROOT);
