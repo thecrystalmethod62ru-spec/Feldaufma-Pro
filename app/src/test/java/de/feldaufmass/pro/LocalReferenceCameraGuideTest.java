@@ -116,4 +116,12 @@ public class LocalReferenceCameraGuideTest {
         assertEquals(hint,LocalReferenceCameraGuide.captureHint(hint,false));
         assertEquals("",LocalReferenceCameraGuide.captureHint(hint,true));
     }
+
+    @Test public void qualityRefreshTracksDistanceNotJustGridCell(){
+        assertFalse(LocalReferenceCameraGuide.qualityRefreshNeeded(ORIGIN,new float[]{1.49f,0,0}));
+        assertTrue(LocalReferenceCameraGuide.qualityRefreshNeeded(ORIGIN,new float[]{1.5f,0,0}));
+        assertTrue(LocalReferenceCameraGuide.qualityRefreshNeeded(ORIGIN,new float[]{1,0,1.2f}));
+        assertTrue(LocalReferenceCameraGuide.qualityRefreshNeeded(null,ORIGIN));
+        assertTrue(LocalReferenceCameraGuide.qualityRefreshNeeded(ORIGIN,new float[]{Float.NaN,0,0}));
+    }
 }
