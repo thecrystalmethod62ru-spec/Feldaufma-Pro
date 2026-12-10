@@ -1,0 +1,20 @@
+name: AR Training Engine Tests
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/ar_training.py'
+      - 'tools/test_ar_training.py'
+      - '.github/workflows/ar-training.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  training:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tools -p test_ar_training.py -v
