@@ -71,12 +71,49 @@ def dataset(rows, batch, training=False, weights=None):
         ds = ds.map(weighted, num_parallel_calls=2)
     return ds.batch(batch).prefetch(1)
 
+def reference_metrics(c):
+    # Rows: actual class. Columns: predicted class plus abstention.
+    # This scores semantic suitability only, never physical permanence.
+    import numpy as np
+    stable = [v["id"] for v in CLASSES["classes"]
+              if v["reference_policy"] == "potentially_stable_verify_geometry"]
+    movable = [v["id"] for v in CLASSES["classes"]
+               if v["reference_policy"] == "potentially_movable"]
+    other = [i for i in range(NUM_CLASSES) if i not in stable]
+    def ratio(a,b):
+        return float(a/b) if b else None
+    proposed = c[:,stable].sum()
+    correct = c[np.ix_(stable,stable)].sum()
+    false_stable = c[np.ix_(other,stable)].sum()
+    movable_false = c[np.ix_(movable,stable)].sum()
+    return {
+        "semantic_stable_precision":ratio(correct,proposed),
+        "semantic_stable_recall":ratio(correct,c[stable,:].sum()),
+        "nonstable_false_candidate_rate":ratio(false_stable,c[other,:].sum()),
+        "movable_false_candidate_rate":ratio(movable_false,c[movable,:].sum()),
+        "movable_false_candidate_pixels":int(movable_false),
+        "stable_candidate_pixels":int(proposed),
+        "abstention_rate":ratio(c[:,-1].sum(),c.sum()),
+        "movable_test_pixels":int(c[movable,:].sum()),
+        "stable_test_pixels":int(c[stable,:].sum())
+    }
+
 def evaluate(net, data):
     counts=tf.zeros((NUM_CLASSES,NUM_CLASSES),tf.int64)
+    # Fixed thresholds, not selected on the test set. Unknown is abstention.
+    thresholds=(.85,.95)
+    policy_counts={t:tf.zeros((NUM_CLASSES+1,NUM_CLASSES+1),tf.int64) for t in thresholds}
     for x,y in data:
-        pred=tf.argmax(net(x,training=False),axis=-1,output_type=tf.int32)
+        probs=net(x,training=False)
+        pred=tf.argmax(probs,axis=-1,output_type=tf.int32)
+        confidence=tf.reduce_max(probs,axis=-1)
         valid=y!=IGNORE
-        counts+=tf.math.confusion_matrix(tf.boolean_mask(y,valid),tf.boolean_mask(pred,valid),NUM_CLASSES,dtype=tf.int64)
+        actual=tf.boolean_mask(y,valid)
+        counts+=tf.math.confusion_matrix(actual,tf.boolean_mask(pred,valid),NUM_CLASSES,dtype=tf.int64)
+        for t in thresholds:
+            accepted=tf.where((confidence>=t)&(pred!=0),pred,NUM_CLASSES)
+            policy_counts[t]+=tf.math.confusion_matrix(
+                actual,tf.boolean_mask(accepted,valid),NUM_CLASSES+1,dtype=tf.int64)
     c=counts.numpy()
     metrics=[]
     for i,category in enumerate(CLASSES["classes"]):
@@ -86,7 +123,9 @@ def evaluate(net, data):
                         "iou":tp/union if union and actual else None,
                         "precision":tp/predicted if predicted else None,
                         "recall":tp/actual if actual else None})
-    return metrics
+    reference_report=[{"confidence_threshold":t,**reference_metrics(policy_counts[t].numpy()[:NUM_CLASSES,:])}
+                      for t in thresholds]
+    return metrics,reference_report
 
 def main():
     p=argparse.ArgumentParser()
@@ -110,7 +149,7 @@ def main():
     net.fit(train,validation_data=val,epochs=args.epochs,
             callbacks=[tf.keras.callbacks.EarlyStopping(monitor="val_loss",patience=5,restore_best_weights=True)])
     net.save(out/"tiefbau.keras")
-    metrics=evaluate(net,test)
+    metrics,reference_report=evaluate(net,test)
     converter=tf.lite.TFLiteConverter.from_keras_model(net)
     converter.target_spec.supported_ops=[tf.lite.OpsSet.TFLITE_BUILTINS]
     binary=converter.convert()
@@ -131,6 +170,8 @@ def main():
     (out/"report.json").write_text(json.dumps({"status":"experimental_not_release_approved",
         "model_sha256":hashlib.sha256(binary).hexdigest(),"manifest_sha256":hashlib.sha256(Path(args.manifest).read_bytes()).hexdigest(),
         "schema_version":CLASSES["schema_version"],"input":[1,SIZE,SIZE,3],"class_metrics":metrics,
+        "reference_policy_metrics":reference_report,
+        "reference_policy_scope":"semantic candidates only; metric geometry verification mandatory; not field accuracy",
         "training_class_pixels":training_pixels,
         "training_class_weights":weights.numpy().tolist(),
         "split_counts":{k:len(v) for k,v in groups.items()}},indent=2),encoding="utf-8")
