@@ -18,6 +18,19 @@ Android, deutsche Oberfläche, Offline-first. Gemeinsame Objektdaten für Zeichn
 
 **Aktiver Einstieg:** Phase 1 – Spatial AI; vorhandene Diagnostik zur Fehleranalyse nutzen. Danach Voice AI, Dialog AI, Learning AI und vertiefte Diagnostic AI in dieser Reihenfolge. Keine isolierte Arbeit an Dokumentation oder Exportformaten.
 
+### Spatial AI – kostenlose Erweiterungen (10.12.2026)
+
+Alle sechs Erweiterungen sind freigegeben, in dieser Reihenfolge, unter Beibehaltung der bestehenden Oberfläche und Java-Anwendungsarchitektur. Keine kostenpflichtigen APIs, Cloud-Dienste, Abonnements oder obligatorische Zusatzhardware. OpenCV/ARCore bleiben Grundlage; weitere Bibliotheken oder Modellgewichte nur nach Prüfung der kommerziellen Nutzbarkeit, Lizenzpflichten, Gerätekompatibilität und Ressourcen. Keine garantierte Messgenauigkeit allein aus Algorithmusübereinstimmung.
+
+1. Smart Scan: lokale Bildmerkmale, räumliche Verteilung, Blickwinkel, Bewegungsunschärfe, Licht und Trackingqualität bewerten; gezielt fehlende Blickrichtungen empfehlen; automatisch geeignete Referenzdaten aufnehmen, ohne die Messung zu unterbrechen.
+2. Smart Recovery: passende gespeicherte Ansichten und lokale Karten finden; bei unsicherer Pose gezielte Führung anhand belastbarer Bild-/Ortskorrespondenzen, andernfalls ehrliche allgemeine Suchhinweise; zeitlich begrenzte Versuche, automatische sichere Wiederaufnahme oder manuelle Referenzregistrierung.
+3. Stable Landmarks: wiederholt beobachtete, geometrisch konsistente Merkmale bevorzugen, dynamische und widersprüchliche Merkmale abwerten; ursprüngliche geprüfte Karte schützen, neue Beobachtungen zunächst vorläufig; keine semantische Klassifizierung ohne geeigneten geprüften Detektor behaupten.
+4. Loop Closure: bereits besuchte Kartenabschnitte wiedererkennen, unabhängige geometrische Prüfung, Schleifenschluss als Vorschlag mit Residuen; keine automatische Verformung oder Änderung bestätigter Ist-Messwerte; reversible Registrierung.
+5. Smart Point: ARCore Depth (wenn unterstützt), Oberflächen-/Ebenenqualität und OpenCV zur stabilen Zielpunkt-/Kanten-/Achsvorschau; manuelle Bestätigung, bei unsicherer Tiefe manuelle Messung, Rohdaten erhalten.
+6. Hybrid Recovery: bedarfsgesteuerte Auswahl zwischen vorhandener OpenCV-Registrierung, optionalem AprilTag, Tiefen-/Geometrieprüfung und manuellen Kontrollpunkten; zusätzliche lokale Merkmalsmodelle (XFeat/ALIKED) nur als getrennt evaluierte, lizenzgeprüfte Alternative. Kein paralleler Dauerbetrieb aller Verfahren.
+
+Jeder Schritt: automatisierte Tests mit schlechten Bedingungen, Diagnose ohne vertrauliche Bilddaten als Standard, Ressourcenbudget und reale Feldprüfung gegen unabhängige Kontrollmaße. Die bisherige 5-cm-Arbeitstoleranz und Schutzmechanismen nicht lockern. Smart Scan zuerst; bestehende Implementierungen ausbauen statt duplizieren.
+
 ## 1 – Kernfunktionen
 - [ ] Interaktiver Zeichnungseditor
 - [ ] Zentrale Projektdatenbank
