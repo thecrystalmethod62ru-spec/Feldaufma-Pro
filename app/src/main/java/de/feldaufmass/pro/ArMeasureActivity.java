@@ -283,6 +283,7 @@ public final class ArMeasureActivity extends Activity {
         if(state!=null)pendingPhotoId=state.getString("pendingReferencePhoto");
         sessionProject=projectId;
         visualMapScope=draftStore.visualMapScope();
+        reloadOriginalBaseline();
         draftBlocked=draftStore.exists();
         controller=takeParked(projectId,draftBlocked);
         if(controller!=null){
@@ -1316,9 +1317,16 @@ public final class ArMeasureActivity extends Activity {
     private String visualMapKey(){return ArReferenceMapScope.key(sessionProject,visualMapScope);}
     /** GL thread only. A manual registration starts a new independent map.
      * Workers keep their old namespace until closed; no new frame can enter it. */
-    private boolean startIsolatedVisualMap(){
+    private ArReconciliationPreview originalBaseline;
+    private void reloadOriginalBaseline(){
+        originalBaseline=null;
+        try{ArMeasure baseline=draftStore.loadVisualOriginalBaseline();if(baseline!=null)originalBaseline=ArReconciliationPreview.from(baseline);}
+        catch(Exception e){android.util.Log.w("Feldaufmass","Original baseline unavailable",e);}
+    }
+    private boolean startIsolatedVisualMap() throws org.json.JSONException {
         String next=ArReferenceMapScope.manual(java.util.UUID.randomUUID());
-        if(!draftStore.beginManualVisualMap(next))return false;
+        if(!draftStore.beginManualVisualMap(next,savedForRegistration))return false;
+        reloadOriginalBaseline();
         invalidateVisualSearch();cancelVisualMonitor();cancelOriginalMapCheck();
         if(visualSearch!=null){visualSearch.close();visualSearch=null;}
         if(visualMonitor!=null){visualMonitor.close();visualMonitor=null;}
@@ -1369,9 +1377,17 @@ public final class ArMeasureActivity extends Activity {
                                 registrationGeneration,anchor,relative,r.estimate.inliers,r.estimate.matches,geometry,cameraInProject);
                             double delta=geometry.displacement(Pose.makeTranslation(0,0,0),relation==null?relative:relation);
                             if(Double.isFinite(delta)){
-                                if(relation!=null)
+                                if(relation!=null){
                                     originalMapDiagnostic=String.format(Locale.GERMANY,
                                         "Alte Referenz: visuell mehrfach bestätigt · max. Lageunterschied %.1f cm · Streuung %.1f cm · keine Korrektur",delta*100,originalMapEvidence.spreadCm());
+                                    if(originalBaseline==null)originalMapDiagnostic+=" · Originalbestand unbekannt – kein Zusammenführen";
+                                    else{
+                                        ArReconciliationPreview.Result preview=originalBaseline.inspect(controller.measurement(),relation.inverse());
+                                        originalMapDiagnostic+=String.format(Locale.GERMANY,
+                                            " · Bestand %d · Neu %d · Geändert %d · Entfernt %d · Übergänge %d (max. Längenänderung %.1f cm) · unklare Kanten %d · Neupunkte max. %.1f cm",
+                                            preview.unchanged,preview.added,preview.edited,preview.removed,preview.seams,100*preview.maxSeamLengthChange,preview.ambiguousSeams,100*preview.maxNewShift);
+                                    }
+                                }
                                 else if(originalMapEvidence.awaitingParallax())
                                     originalMapDiagnostic="Alte Referenz: weiterer Blickwinkel erforderlich · keine Korrektur";
                                 else originalMapDiagnostic=String.format(Locale.GERMANY,
@@ -3033,7 +3049,7 @@ public final class ArMeasureActivity extends Activity {
                                 applyPendingSelectedProfile(controller.measurement());
                                 saveDraftIfChanged(controller.measurement());
                             }else{
-                                if(!visualMapScope.equals(previousVisualScope)&&draftStore.restoreVisualMapScope(visualMapScope,previousVisualScope))visualMapScope=previousVisualScope;
+                                if(!visualMapScope.equals(previousVisualScope)&&draftStore.restoreVisualMapScope(visualMapScope,previousVisualScope)){visualMapScope=previousVisualScope;reloadOriginalBaseline();}
                                 registrationMessage="Registrierung abgelehnt – Geometrie oder Abweichung prüfen";
                             }
                         }catch(Exception e){registrationMessage="Registrierung fehlgeschlagen";}

@@ -14,14 +14,25 @@ final class ArDraftStore {
     }
     private static final String VISUAL_SCOPE_KEY="arVisualMapScopeV1";
     private static final String VISUAL_HISTORY_KEY="arVisualMapHistoryV1";
+    private static final String VISUAL_BASELINE_KEY="arVisualOriginalBaselineV1";
+    ArMeasure loadVisualOriginalBaseline() throws org.json.JSONException {
+        String raw=preferences.getString(VISUAL_BASELINE_KEY,null);
+        if(raw==null)return null;
+        ArMeasure baseline=new ArMeasure();baseline.restoreDraft(new JSONObject(raw));return baseline;
+    }
     String visualMapScope(){return preferences.getString(VISUAL_SCOPE_KEY,ArReferenceMapScope.ORIGINAL);}
     /** Commit before any new capture is permitted. Preserve old map identifiers for later reconciliation. */
-    synchronized boolean beginManualVisualMap(String scope){
+    synchronized boolean beginManualVisualMap(String scope,ArMeasure saved) throws org.json.JSONException {
         if(!ArReferenceMapScope.provisional(scope))return false;
         ArReferenceMapScope.key("validation",scope);
         java.util.Set<String> history=new java.util.HashSet<>(preferences.getStringSet(VISUAL_HISTORY_KEY,java.util.Collections.emptySet()));
-        history.add(visualMapScope());
-        return preferences.edit().putString(VISUAL_SCOPE_KEY,scope).putStringSet(VISUAL_HISTORY_KEY,history).commit();
+        String previous=visualMapScope();history.add(previous);
+        SharedPreferences.Editor editor=preferences.edit().putString(VISUAL_SCOPE_KEY,scope).putStringSet(VISUAL_HISTORY_KEY,history);
+        if(ArReferenceMapScope.ORIGINAL.equals(previous)){
+            if(saved==null||!saved.hasSpatialObservations())return false;
+            editor.putString(VISUAL_BASELINE_KEY,saved.draft().toString());
+        }
+        return editor.commit();
     }
     boolean hasOriginalVisualMapHistory(){
         return preferences.getStringSet(VISUAL_HISTORY_KEY,java.util.Collections.emptySet()).contains(ArReferenceMapScope.ORIGINAL);
@@ -29,7 +40,9 @@ final class ArDraftStore {
     synchronized boolean restoreVisualMapScope(String expected,String previous){
         if(!visualMapScope().equals(expected))return false;
         ArReferenceMapScope.key("validation",previous);
-        return preferences.edit().putString(VISUAL_SCOPE_KEY,previous).commit();
+        SharedPreferences.Editor editor=preferences.edit().putString(VISUAL_SCOPE_KEY,previous);
+        if(ArReferenceMapScope.ORIGINAL.equals(previous))editor.remove(VISUAL_BASELINE_KEY);
+        return editor.commit();
     }
     private static final String ROUTE_CORRECTION_KEY="arRouteCorrectionV1";
     /** Rigid correction expressed in the saved project frame, not camera coordinates. */
@@ -260,7 +273,7 @@ final class ArDraftStore {
         for(String key:preferences.getAll().keySet()){
             if(key.startsWith("arReferencePhoto:")||key.startsWith("arSectionCorrection:"))editor.remove(key);
         }
-        editor.remove(CLOUD_KEY).putString(KEY,draft.toString());
+        editor.remove(CLOUD_KEY).remove(VISUAL_BASELINE_KEY).putString(KEY,draft.toString());
         JSONObject archivedReference=row.optJSONObject("cloudReference");
         if(archivedReference!=null&&archivedReference.optLong("expiresAt",0)>System.currentTimeMillis()
                 &&!archivedReference.optString("id","").trim().isEmpty()){
@@ -289,7 +302,7 @@ final class ArDraftStore {
         return editor.commit();
     }
     boolean clear(){
-        SharedPreferences.Editor editor=preferences.edit().remove(KEY).remove(CLOUD_KEY).remove(POINT_CLOUD_KEY).remove(ROUTE_CORRECTION_KEY).remove("arTrenchSectionsV1").remove("arControlHistoryV1").remove(COVER_KEY);
+        SharedPreferences.Editor editor=preferences.edit().remove(VISUAL_BASELINE_KEY).remove(KEY).remove(CLOUD_KEY).remove(POINT_CLOUD_KEY).remove(ROUTE_CORRECTION_KEY).remove("arTrenchSectionsV1").remove("arControlHistoryV1").remove(COVER_KEY);
         for(String key:preferences.getAll().keySet())if(key.startsWith("arReferencePhoto:")||key.startsWith("arSectionCorrection:"))editor.remove(key);
         return editor.commit();
     }
