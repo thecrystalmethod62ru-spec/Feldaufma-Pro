@@ -226,7 +226,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                                   com.google.ar.core.Pose pose,long capturedRevision){
             int orbCount=sample.pixels.size();
             if(map.points.size()<12){
-                captureDiagnostic="Nur "+map.points.size()+"/12 3D-Merkmale · ORB "+orbCount+" – "+(orbCount<12?"strukturierte Fläche anvisieren":"langsam bewegen, Oberfläche erfassen");return false;
+                captureDiagnostic="Nur "+map.points.size()+"/12 3D-Merkmale · ORB "+orbCount+" – "+(!sample.scanHint.isEmpty()?sample.scanHint:orbCount<12?"strukturierte Fläche anvisieren":"langsam bewegen, Oberfläche erfassen");return false;
             }
             captureDiagnostic="Blickwinkel akzeptiert · "+map.points.size()+" 3D-Merkmale";
             if(pending!=null){
