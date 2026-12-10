@@ -704,25 +704,26 @@ final class LocalReferenceRecovery implements AutoCloseable {
         return map.support(index)>1&&map.anchorLevel(index)!=LocalReferenceSelection.UNKNOWN_LEVEL
                 &&risk.known()&&!risk.elevated();
     }
-    private static int stableInliers(LocalReferenceLandmarks map,LocalReferenceExperiment.Result pose){
-        if(pose==null)return 0;
-        int count=0;
-        for(int i:pose.inlierReferenceRows){
-            if(i<0||i>=map.points.size())continue;
-            if(reliableLandmark(map,i))count++;
-        }
-        return count;
-    }
-    private static int stableInlierCells(LocalReferenceLandmarks map,LocalReferenceExperiment.Result pose){
-        if(pose==null)return 0;
+    // Repeated descriptors on the same small patch are not independent
+    // stable witnesses. Count occupied metric cells rather than raw rows.
+    static int distinctReliableCells(java.util.List<Point3> points,int[] rows,
+                                     java.util.function.IntPredicate reliable,double size){
         java.util.HashSet<String> cells=new java.util.HashSet<>();
-        for(int i:pose.inlierReferenceRows){
-            if(i<0||i>=map.points.size()||!reliableLandmark(map,i))continue;
-            Point3 p=map.points.get(i);
+        for(int i:rows){
+            if(i<0||i>=points.size()||!reliable.test(i))continue;
+            Point3 p=points.get(i);
             if(Double.isFinite(p.x)&&Double.isFinite(p.y)&&Double.isFinite(p.z))
-                cells.add(LocalReferenceSelection.cell(p,.25));
+                cells.add(LocalReferenceSelection.cell(p,size));
         }
         return cells.size();
+    }
+    private static int stableInliers(LocalReferenceLandmarks map,LocalReferenceExperiment.Result pose){
+        return pose==null?0:distinctReliableCells(map.points,pose.inlierReferenceRows,
+                i->reliableLandmark(map,i),.025);
+    }
+    private static int stableInlierCells(LocalReferenceLandmarks map,LocalReferenceExperiment.Result pose){
+        return pose==null?0:distinctReliableCells(map.points,pose.inlierReferenceRows,
+                i->reliableLandmark(map,i),.25);
     }
     private static LocalReferenceExperiment.Result solve(LocalReferenceLandmarks map,LocalReferenceFeatures.Sample sample){
         return LocalReferenceExperiment.solve(map.descriptors,map.points,sample.descriptors,sample.pixels,sample.intrinsics);
