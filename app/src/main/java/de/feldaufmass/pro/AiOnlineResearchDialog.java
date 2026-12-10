@@ -48,13 +48,76 @@ final class AiOnlineResearchDialog {
                     String[] labels=new String[result.size()];
                     for(int i=0;i<result.size();i++)labels[i]=result.get(i).title+"\n"+android.text.Html.fromHtml(result.get(i).snippet,android.text.Html.FROM_HTML_MODE_LEGACY).toString();
                     new AlertDialog.Builder(a).setTitle(ru?"Wikipedia · непроверенные источники":"Wikipedia · ungeprüfte Quellen")
-                        .setItems(labels,(d,i)->open(a,result.get(i).url))
+                        .setItems(labels,(d,i)->showExcerpt(a,result.get(i),ru,valid))
                         .setNeutralButton("CC BY-SA 4.0",(d,w)->open(a,"https://creativecommons.org/licenses/by-sa/4.0/"))
                         .setNegativeButton("Schließen",null).show();
                     Toast.makeText(a,ru?"Авторы и источники — по ссылкам. Не заменяет нормы и измерения.":"Autoren und Quellen im Artikel. Kein Ersatz für Normen oder Messungen.",Toast.LENGTH_LONG).show();
                 });
             },"ai-online-research").start();
         });
+    }
+    private static void showExcerpt(Activity a,AiOnlineResearch.Hit hit,boolean ru,BooleanSupplier valid){
+        if(!valid.getAsBoolean()||a.isFinishing()||a.isDestroyed())return;
+        AlertDialog loading=new AlertDialog.Builder(a).setTitle(hit.title)
+            .setMessage(ru?"Загрузка введения статьи…":"Artikeleinleitung wird geladen…").setNegativeButton("Abbrechen",null).create();
+        loading.show();
+        new Thread(()->{
+            String value=null;
+            try{value=AiOnlineResearch.extract(hit);}catch(Exception ignored){}
+            final String excerpt=value;
+            a.runOnUiThread(()->{
+                if(!loading.isShowing())return;
+                loading.dismiss();
+                if(!valid.getAsBoolean()||a.isFinishing()||a.isDestroyed())return;
+                if(excerpt==null){
+                    new AlertDialog.Builder(a).setTitle(hit.title).setMessage(ru?"Текст недоступен.":"Text nicht verfügbar.")
+                        .setPositiveButton("Wikipedia",(d,w)->open(a,hit.url)).setNegativeButton("Schließen",null).show();return;
+                }
+                new AlertDialog.Builder(a).setTitle(hit.title)
+                    .setMessage((ru?"Справочный отрывок, не проверенная норма:\n\n":"Auszug zur Orientierung, keine geprüfte Norm:\n\n")+excerpt+
+                        "\n\nWikipedia · "+hit.url+"\nCC BY-SA 4.0")
+                    .setNeutralButton("Wikipedia",(d,w)->open(a,hit.url))
+                    .setNegativeButton("Schließen",null)
+                    .setPositiveButton(ru?"Сохранить":"Speichern",(d,w)->reviewExcerpt(a,hit,excerpt,ru)).show();
+            });
+        },"ai-article-extract").start();
+    }
+    private static void reviewExcerpt(Activity a,AiOnlineResearch.Hit hit,String excerpt,boolean ru){
+        EditText note=new EditText(a);note.setHint(ru?"Личная заметка (необязательно)":"Eigene Notiz (optional)");
+        note.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2000)});
+        new AlertDialog.Builder(a).setTitle(ru?"Сохранить справочный материал?":"Referenzmaterial speichern?")
+            .setMessage(ru?"Прочитанный отрывок и ссылка будут сохранены локально. Это не подтверждает корректность для конкретного проекта.":"Gelesener Auszug und Quelle werden lokal gespeichert. Das bestätigt keine Eignung für das konkrete Projekt.")
+            .setView(note).setNegativeButton("Abbrechen",null).setPositiveButton("Speichern",(d,w)->{
+                try(AiReferenceLibrary db=new AiReferenceLibrary(a)){
+                    boolean saved=db.save(new AiReferenceLibrary.Entry(hit.url,hit.title,excerpt,note.getText().toString(),System.currentTimeMillis()));
+                    Toast.makeText(a,saved?"Referenz gespeichert":"Speichern fehlgeschlagen",Toast.LENGTH_SHORT).show();
+                }catch(RuntimeException failure){Toast.makeText(a,"Speichern fehlgeschlagen",Toast.LENGTH_SHORT).show();}
+            }).show();
+    }
+    static void showLibrary(Activity a,int offset){
+        List<AiReferenceLibrary.Entry> entries;
+        try(AiReferenceLibrary db=new AiReferenceLibrary(a)){entries=db.page(offset);}
+        catch(RuntimeException failure){Toast.makeText(a,"Bibliothek nicht verfügbar",Toast.LENGTH_SHORT).show();return;}
+        String[] labels=new String[entries.size()];
+        for(int i=0;i<entries.size();i++)labels[i]=entries.get(i).title;
+        AlertDialog.Builder dialog=new AlertDialog.Builder(a).setTitle("AI · Offline-Referenzen")
+            .setNegativeButton("Schließen",null);
+        if(entries.isEmpty())dialog.setMessage("Keine Referenzen auf dieser Seite.");
+        else dialog.setItems(labels,(d,i)->{
+            AiReferenceLibrary.Entry e=entries.get(i);
+            new AlertDialog.Builder(a).setTitle(e.title).setMessage("Ungeprüfter Wikipedia-Auszug:\n"+e.excerpt+
+                "\n\nEigene Notiz:\n"+e.note+"\n\n"+e.url+"\nCC BY-SA 4.0\nGespeichert: "+new java.util.Date(e.savedAt))
+                .setPositiveButton("OK",null).setNeutralButton("Quelle",(x,y)->open(a,e.url))
+                .setNegativeButton("Löschen",(x,y)->new AlertDialog.Builder(a).setTitle("Referenz löschen?")
+                    .setNegativeButton("Abbrechen",null).setPositiveButton("Löschen",(p,q)->{
+                        try(AiReferenceLibrary db=new AiReferenceLibrary(a)){db.delete(e.url);}
+                        catch(RuntimeException failure){Toast.makeText(a,"Löschen fehlgeschlagen",Toast.LENGTH_SHORT).show();}
+                        showLibrary(a,offset);
+                    }).show()).show();
+        });
+        if(entries.size()==50&&offset<=Integer.MAX_VALUE-50)dialog.setPositiveButton("Weiter",(d,w)->showLibrary(a,offset+50));
+        if(offset>0)dialog.setNeutralButton("Zurück",(d,w)->showLibrary(a,Math.max(0,offset-50)));
+        dialog.show();
     }
     private static void showProfessional(Activity a,String question,boolean ru){
         List<AiProfessionalSources.Source> sources=AiProfessionalSources.relevant(question);
