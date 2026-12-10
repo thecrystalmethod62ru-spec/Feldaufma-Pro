@@ -122,6 +122,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     cr=random.Random(seed+510047+visit*100043)
     urban=random.Random(seed+890219)
     trench=random.Random(seed+230713)
+    env=random.Random(seed+730019)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     for material in list(bpy.data.materials):
@@ -501,17 +502,68 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             part(21,(x,y,.18),(.43,.32,.30),paint)
             part(21,(x,y,.35),(.46,.35,.05),rubber)
             rod(21,(x-.10,y,.40),(x+.10,y,.40),.018,steel)
-    for j in range(5):
-        y=rng.uniform(-10,10)
-        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2,radius=rng.uniform(.3,.65),location=(5.4,y,.4))
-        tag(bpy.context.object,22)
+    # Extended surroundings prevent an artificial empty horizon. Keep geometry
+    # outside the work zone, and identical for both visits of a site.
+    grass=plain("garden_grass",(.10,.19,.055))
+    bark=plain("tree_bark",(.105,.068,.035))
+    leafmats=[plain("leaf_%d"%i,c) for i,c in enumerate(
+        [(.09,.18,.025),(.15,.26,.045),(.20,.29,.07),(.045,.13,.025)])]
+    finish(box(8,(0,27,-.23),(80,30,.4)),grass)
+    finish(box(4,(0,20,-.04),(9.4,16,.08)),mats[4])
+    for sign in (-1,1):
+        finish(box(8,(sign*13,0,-.17),(12,24,.32)),grass)
+        for j in range(3):
+            y=env.uniform(14,32);x=sign*env.uniform(7.5,15)
+            w=env.uniform(3.8,5.5);l=env.uniform(4.5,6.7);h=env.uniform(3.6,6.3)
+            finish(box(1,(x,y,h/2),(w,l,h)),env.choice(facades))
+            roofverts=[(x-w/2-.15,y-l/2,h),(x+w/2+.15,y-l/2,h),(x,y-l/2,h+1.3),
+                       (x-w/2-.15,y+l/2,h),(x+w/2+.15,y+l/2,h),(x,y+l/2,h+1.3)]
+            finish(mesh(1,"distant_roof",roofverts,[(0,2,1),(3,4,5),(0,3,5,2),(2,5,4,1),(0,1,4,3)]),darkroof)
+            for dx in (-.25,.25):
+                for z in (1.5,3.0):
+                    finish(box(2,(x+dx*w,y-l/2-.035,z),(.78,.075,1.05)),frames)
+                    finish(box(2,(x+dx*w,y-l/2-.084,z),(.60,.024,.85)),glass)
+        # Garden fences and pillars, set beyond the sidewalks.
+        for j in range(13):
+            y=-12+j*2
+            finish(box(2,(sign*7.18,y,.56),(.13,.13,1.12)),plinth)
+        for z in (.32,.78):
+            finish(box(2,(sign*7.18,0,z),(.075,24,.095)),frames)
+    # Trees with tapering trunks, visible branching and irregular leaf masses.
+    # Foliage and trunk share vegetation class, never hard reference labels.
+    for j in range(9):
+        x=env.choice([-1,1])*env.uniform(8.0,12.0)
+        y=env.uniform(-10,30)
+        height=env.uniform(3.0,5.2)
+        radius=env.uniform(.095,.18)
+        rod(22,(x,y,0),(x+.10,y,height*.72),radius,bark)
+        for k in range(5):
+            angle=2*math.pi*k/5+env.uniform(-.35,.35)
+            dx=math.cos(angle)*height*.24;dy=math.sin(angle)*height*.24
+            end=(x+dx,y+dy,height*env.uniform(.72,.93))
+            rod(22,(x,y,height*.43),end,radius*.38,bark)
+            for t in range(3):
+                loc=(end[0]+env.uniform(-.42,.42),end[1]+env.uniform(-.42,.42),end[2]+env.uniform(-.2,.65))
+                bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2,radius=1,location=loc)
+                ob=bpy.context.object;ob.scale=(env.uniform(.63,1.05),env.uniform(.63,1.05),env.uniform(.66,1.18))
+                finish(tag(ob,22),env.choice(leafmats))
+        ellipsoid(22,(x,y,height*.96),(.9,.95,1.0),env.choice(leafmats))
+    # Low hedges break up flat ground without intruding into the trench.
+    for j in range(14):
+        y=-10+j*1.6
+        ellipsoid(22,(7.7,y,.48),(.47,.86,.54),env.choice(leafmats))
     scene=bpy.context.scene
-    scene.render.engine="CYCLES";scene.cycles.device="CPU";scene.cycles.samples=12
+    scene.render.engine="CYCLES";scene.cycles.device="CPU";scene.cycles.samples=32
     scene.cycles.seed=seed;scene.cycles.use_denoising=True
     scene.render.resolution_x=SIZE;scene.render.resolution_y=SIZE;scene.render.resolution_percentage=100
     scene.render.image_settings.file_format="PNG";scene.render.image_settings.color_mode="RGB"
     scene.render.image_settings.color_depth="8";scene.render.film_transparent=False
     scene.world.use_nodes=True
+    worldnodes=scene.world.node_tree.nodes
+    worldlinks=scene.world.node_tree.links
+    # Clear previous visit's sky shader to avoid stale weather links.
+    for n in list(worldnodes):
+        if n.type not in ("BACKGROUND","OUTPUT_WORLD"):worldnodes.remove(n)
     scene.world.node_tree.nodes["Background"].inputs[0].default_value=(.48,.57,.72,1)
     scene.world.node_tree.nodes["Background"].inputs[1].default_value=rng.uniform(.25,.85)
     bpy.ops.object.light_add(type="SUN",location=(4,-3,8))
@@ -532,6 +584,31 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         light.data.angle=.07
     else:
         light.data.angle=wr.uniform(.01,.08)
+    # Procedural sky gradient plus broad cloud-like noise; no downloaded HDRI.
+    # Keep lighting bounded and separate from the direct sun lamp.
+    tex=worldnodes.new("ShaderNodeTexCoord")
+    separate=worldnodes.new("ShaderNodeSeparateXYZ")
+    worldlinks.new(tex.outputs["Normal"],separate.inputs[0])
+    sky=worldnodes.new("ShaderNodeValToRGB")
+    sky.color_ramp.elements[0].position=.0
+    sky.color_ramp.elements[1].position=.8
+    if weather=="clear":
+        horizon=(.62,.70,.78,1);zenith=(.18,.37,.70,1)
+    elif weather=="dusk":
+        horizon=(.56,.31,.23,1);zenith=(.09,.16,.34,1)
+    else:
+        horizon=(.62,.65,.68,1);zenith=(.31,.37,.44,1)
+    sky.color_ramp.elements[0].color=horizon
+    sky.color_ramp.elements[1].color=zenith
+    worldlinks.new(separate.outputs["Z"],sky.inputs[0])
+    cloud=worldnodes.new("ShaderNodeTexNoise")
+    cloud.inputs["Scale"].default_value=5.;cloud.inputs["Detail"].default_value=3.
+    worldlinks.new(tex.outputs["Normal"],cloud.inputs["Vector"])
+    mix=worldnodes.new("ShaderNodeMixRGB");mix.blend_type="MIX"
+    worldlinks.new(cloud.outputs["Fac"],mix.inputs[0])
+    worldlinks.new(sky.outputs["Color"],mix.inputs[1])
+    mix.inputs[2].default_value=(.72,.74,.77,1) if weather!="dusk" else (.24,.22,.29,1)
+    worldlinks.new(mix.outputs[0],bg.inputs[0])
     # Separate walking, downward trench inspection and oblique views.
     if view=="inspection" and not closed:
         y=cr.uniform(-2,4)
@@ -617,7 +694,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v10","camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v11","camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
