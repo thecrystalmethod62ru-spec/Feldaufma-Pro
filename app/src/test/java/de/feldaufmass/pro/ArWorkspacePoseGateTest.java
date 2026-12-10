@@ -130,6 +130,15 @@ public class ArWorkspacePoseGateTest {
         assertTrue(g.recheckRequired());assertTrue(g.warningPreviewAllowed());
         g.observe(500_000_001,p(.15f),geom);assertFalse(g.warningPreviewAllowed());
     }
+    @Test public void sameFrameDisplacementSurvivesCommonWorldCoordinateChange(){
+        ArWorkspacePoseGate.Geometry geom=new ArWorkspacePoseGate.Geometry();
+        geom.add(0,0,0);geom.add(1,2,3);geom.add(300,0,0);
+        Pose expected=yaw(.02f,1),independent=yaw(.03f,1.01);
+        Pose rebase=yaw(2,35);
+        assertEquals(geom.displacement(expected,independent),
+            geom.displacement(rebase.compose(expected),rebase.compose(independent)),.0001);
+        assertEquals(0,geom.displacement(rebase.compose(expected),rebase.compose(expected)),0);
+    }
     @Test public void smallCorrectionsAndResetRemainAvailable(){
         ArWorkspacePoseGate g=new ArWorkspacePoseGate();g.seed(p(0));
         assertEquals(.005f,g.observe(1,p(.005f)).tx(),0);
