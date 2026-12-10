@@ -1085,62 +1085,95 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         if verts:finish(mesh(22,"individual_leaves_%d"%i,verts,leaffaces[i]),leafmats[i])
     # Record physical season for validation and visual review.
     scene=bpy.context.scene
-    scene.render.engine="CYCLES";scene.cycles.device="CPU";scene.cycles.samples=32
+    scene.render.engine="CYCLES";scene.cycles.device="CPU";scene.cycles.samples=48
     scene.cycles.seed=seed;scene.cycles.use_denoising=True
+    scene.cycles.use_adaptive_sampling=True
+    scene.cycles.adaptive_threshold=.035
+    scene.cycles.max_bounces=8
+    scene.cycles.diffuse_bounces=4
+    scene.cycles.glossy_bounces=4
     scene.render.resolution_x=SIZE;scene.render.resolution_y=SIZE;scene.render.resolution_percentage=100
     scene.render.image_settings.file_format="PNG";scene.render.image_settings.color_mode="RGB"
     scene.render.image_settings.color_depth="8";scene.render.film_transparent=False
-    scene.world.use_nodes=True
-    worldnodes=scene.world.node_tree.nodes
-    worldlinks=scene.world.node_tree.links
-    # Clear previous visit's sky shader to avoid stale weather links.
-    for n in list(worldnodes):
-        if n.type not in ("BACKGROUND","OUTPUT_WORLD"):worldnodes.remove(n)
-    scene.world.node_tree.nodes["Background"].inputs[0].default_value=(.48,.57,.72,1)
-    scene.world.node_tree.nodes["Background"].inputs[1].default_value=rng.uniform(.25,.85)
-    bpy.ops.object.light_add(type="SUN",location=(4,-3,8))
-    light=bpy.context.object;light.data.energy=rng.uniform(.7,3.2)
-    light.rotation_euler=(rng.uniform(.25,.85),rng.uniform(-.7,.7),rng.uniform(-3,3))
-    bg=scene.world.node_tree.nodes["Background"]
-    if weather in ("overcast","wet"):
-        bg.inputs[0].default_value=(.52,.57,.63,1)
-        bg.inputs[1].default_value=wr.uniform(.6,1.1)
-        light.data.energy=wr.uniform(.08,.45)
-        light.data.angle=wr.uniform(.25,.6)
-    elif weather=="dusk":
-        bg.inputs[0].default_value=(.25,.36,.60,1)
-        bg.inputs[1].default_value=wr.uniform(.09,.24)
-        light.data.energy=wr.uniform(.16,.55)
-        light.data.color=(1.,.55,.28)
-        light.rotation_euler=(wr.uniform(1.05,1.40),0.,wr.uniform(-3,3))
-        light.data.angle=.07
-    else:
-        light.data.angle=wr.uniform(.01,.08)
-    # Procedural sky gradient plus broad cloud-like noise; no downloaded HDRI.
-    # Keep lighting bounded and separate from the direct sun lamp.
-    tex=worldnodes.new("ShaderNodeTexCoord")
-    separate=worldnodes.new("ShaderNodeSeparateXYZ")
-    worldlinks.new(tex.outputs["Normal"],separate.inputs[0])
-    sky=worldnodes.new("ShaderNodeValToRGB")
-    sky.color_ramp.elements[0].position=.0
-    sky.color_ramp.elements[1].position=.8
+    # AgX preserves highlight detail and avoids clipping saturated materials.
+    scene.view_settings.view_transform="AgX"
+    scene.view_settings.look="None"
+    scene.view_settings.gamma=1.
+    illumination=random.Random(seed+610129+visit*100037)
+    azimuth=illumination.uniform(0,2*math.pi)
+    elevation=math.radians(illumination.uniform(18,65) if weather=="clear"
+        else illumination.uniform(3,10) if weather=="dusk" else illumination.uniform(20,65))
+    sun_direction=Vector((math.cos(elevation)*math.cos(azimuth),
+                          math.cos(elevation)*math.sin(azimuth),math.sin(elevation)))
+    bpy.ops.object.light_add(type="SUN",location=(0,0,10))
+    light=bpy.context.object
+    light.rotation_euler=(-sun_direction).to_track_quat("-Z","Y").to_euler()
+    # Angular size controls shadow softness. Diffuse sky remains the main
+    # source on overcast days; no inconsistent second directional sun.
     if weather=="clear":
-        horizon=(.62,.70,.78,1);zenith=(.18,.37,.70,1)
+        light.data.energy=illumination.uniform(2.0,3.8)
+        light.data.angle=math.radians(illumination.uniform(.53,2.0))
+        light.data.color=(1.,.94,.83)
+        exposure=illumination.uniform(-.35,.20)
+        sky_strength=illumination.uniform(.50,.80)
     elif weather=="dusk":
-        horizon=(.56,.31,.23,1);zenith=(.09,.16,.34,1)
+        light.data.energy=illumination.uniform(.35,.85)
+        light.data.angle=math.radians(illumination.uniform(1,4))
+        light.data.color=(1.,.52,.25)
+        exposure=illumination.uniform(-.5,.0)
+        sky_strength=illumination.uniform(.20,.35)
     else:
-        horizon=(.62,.65,.68,1);zenith=(.31,.37,.44,1)
+        light.data.energy=illumination.uniform(.04,.18)
+        light.data.angle=math.radians(illumination.uniform(18,32))
+        light.data.color=(.86,.92,1.)
+        exposure=illumination.uniform(-.15,.35)
+        sky_strength=illumination.uniform(.70,1.05)
+    scene.view_settings.exposure=exposure
+    scene.world.use_nodes=True
+    nodes=scene.world.node_tree.nodes;links=scene.world.node_tree.links
+    for n in list(nodes):
+        if n.type not in ("BACKGROUND","OUTPUT_WORLD"):nodes.remove(n)
+    bg=nodes.get("Background")
+    bg.inputs[1].default_value=sky_strength
+    tex=nodes.new("ShaderNodeTexCoord")
+    separate=nodes.new("ShaderNodeSeparateXYZ")
+    links.new(tex.outputs["Normal"],separate.inputs[0])
+    # Original procedural sky with an elevation gradient and multi-scale
+    # clouds; avoid using photographic HDRIs with unclear training rights.
+    sky=nodes.new("ShaderNodeValToRGB")
+    if weather=="clear":
+        horizon=(.76,.86,1.,1);zenith=(.19,.40,.82,1);cloud_color=(.86,.89,.92,1)
+        cloud_low,cloud_high=.53,.76
+    elif weather=="dusk":
+        horizon=(.84,.37,.18,1);zenith=(.075,.15,.35,1);cloud_color=(.40,.26,.25,1)
+        cloud_low,cloud_high=.44,.72
+    else:
+        horizon=(.74,.77,.81,1);zenith=(.43,.49,.59,1);cloud_color=(.70,.73,.77,1)
+        cloud_low,cloud_high=.29,.57
+    sky.color_ramp.elements[0].position=0.
+    sky.color_ramp.elements[1].position=.9
     sky.color_ramp.elements[0].color=horizon
     sky.color_ramp.elements[1].color=zenith
-    worldlinks.new(separate.outputs["Z"],sky.inputs[0])
-    cloud=worldnodes.new("ShaderNodeTexNoise")
-    cloud.inputs["Scale"].default_value=5.;cloud.inputs["Detail"].default_value=3.
-    worldlinks.new(tex.outputs["Normal"],cloud.inputs["Vector"])
-    mix=worldnodes.new("ShaderNodeMixRGB");mix.blend_type="MIX"
-    worldlinks.new(cloud.outputs["Fac"],mix.inputs[0])
-    worldlinks.new(sky.outputs["Color"],mix.inputs[1])
-    mix.inputs[2].default_value=(.72,.74,.77,1) if weather!="dusk" else (.24,.22,.29,1)
-    worldlinks.new(mix.outputs[0],bg.inputs[0])
+    links.new(separate.outputs["Z"],sky.inputs[0])
+    cloud=nodes.new("ShaderNodeTexNoise")
+    cloud.inputs["Scale"].default_value=illumination.uniform(3,7)
+    cloud.inputs["Detail"].default_value=5.
+    cloud.inputs["Roughness"].default_value=.65
+    links.new(tex.outputs["Normal"],cloud.inputs["Vector"])
+    cloud_mask=nodes.new("ShaderNodeValToRGB")
+    cloud_mask.color_ramp.elements[0].position=cloud_low
+    cloud_mask.color_ramp.elements[1].position=cloud_high
+    links.new(cloud.outputs["Fac"],cloud_mask.inputs[0])
+    mix=nodes.new("ShaderNodeMixRGB");mix.blend_type="MIX"
+    links.new(cloud_mask.outputs["Color"],mix.inputs[0])
+    links.new(sky.outputs["Color"],mix.inputs[1]);mix.inputs[2].default_value=cloud_color
+    links.new(mix.outputs[0],bg.inputs[0])
+    # Metadata describes actual render settings, not measured site conditions.
+    scene["lighting_metadata"]=json.dumps({"sun_elevation_deg":math.degrees(elevation),
+        "sun_azimuth_deg":math.degrees(azimuth),"sun_direction":list(sun_direction),
+        "direct_energy":light.data.energy,"sun_angle_deg":math.degrees(light.data.angle),
+        "sky_strength":sky_strength,"exposure_ev":exposure,"view_transform":"AgX",
+        "cycles_samples":48,"adaptive_threshold":.035})
     # Separate walking, downward trench inspection and oblique views.
     if view=="inspection" and not closed:
         y=cr.uniform(-2,4)
@@ -1228,7 +1261,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v16_catalog_armaturen","vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v17","lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
