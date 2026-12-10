@@ -36,6 +36,8 @@ def verify(row,raw):
         orientation=im.getexif().get(274,1)
         if im.size!=expected and not (orientation in (5,6,7,8) and im.size==expected[::-1]):
             raise ValueError(f"Image dimensions differ: decoded {im.size}, source {expected}, orientation {orientation}")
+    # Pillow PNG verify must run immediately after opening, before EXIF access.
+    with Image.open(io.BytesIO(raw)) as im:
         im.verify()
     with Image.open(io.BytesIO(raw)) as im:
         out=ImageOps.exif_transpose(im).convert("RGB")
