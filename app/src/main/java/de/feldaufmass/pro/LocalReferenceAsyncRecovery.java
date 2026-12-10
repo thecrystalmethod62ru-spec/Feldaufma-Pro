@@ -53,7 +53,7 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
             long revision=LocalReferenceStore.currentRevision();
             LocalReferenceRecovery.Estimate estimate=null;Exception error=null;
             try{
-                if(recovery==null)recovery=new LocalReferenceRecovery(context,project);
+                if(recovery==null){recovery=new LocalReferenceRecovery(context,project);recovery.enableSearchComparison(performance);}
                 if(workerEpoch!=ticket){recovery.resetSearch();workerEpoch=ticket;}
                 estimate=recovery.recover(image,captured,timestamp,()->closed||epoch!=ticket);
             }catch(Exception e){error=e;}
