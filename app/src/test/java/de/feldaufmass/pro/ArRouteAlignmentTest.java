@@ -5,6 +5,20 @@ import static org.junit.Assert.*;
 
 public class ArRouteAlignmentTest {
  private static final double EPS=1e-9;
+ @Test public void continuationRequiresAllExistingIdsInOrderAndOnlyNewSuffix(){
+  java.util.List<String> existing=java.util.Arrays.asList("p1","p2");
+  assertTrue(ArRouteAlignment.isStrictExtension(existing,java.util.Arrays.asList("p1","p2","p3","p4")));
+  assertFalse(ArRouteAlignment.isStrictExtension(existing,java.util.Arrays.asList("p1","p2")));
+  assertFalse(ArRouteAlignment.isStrictExtension(existing,java.util.Arrays.asList("p2","p1","p3")));
+  assertFalse(ArRouteAlignment.isStrictExtension(existing,java.util.Arrays.asList("p1","p2","p1")));
+  assertFalse(ArRouteAlignment.isStrictExtension(existing,java.util.Arrays.asList("p1","p9","p3")));
+  assertFalse(ArRouteAlignment.isStrictExtension(existing,java.util.Arrays.asList("p1","p2","")));
+ }
+ @Test public void continuationAnchorsToLastExistingPointWithoutDuplicatingPrefix(){
+  ArRouteAlignment a=new ArRouteAlignment(1,0,.4,.6,1,10,Math.PI/2);
+  assertArrayEquals(new double[]{.4,.6},a.mapUnbounded(1,0),EPS);
+  assertArrayEquals(new double[]{.4,.8},a.mapUnbounded(3,0),EPS);
+ }
  @Test public void anchorRemainsFixed(){
   ArRouteAlignment a=new ArRouteAlignment(12,-7,.4,.6,1,20,Math.PI/3);
   assertArrayEquals(new double[]{.4,.6},a.map(12,-7),EPS);
