@@ -12,6 +12,17 @@ final class ArDraftStore {
         if(projectId==null||projectId.isEmpty())throw new IllegalArgumentException("Projekt fehlt");
         preferences=context.getSharedPreferences("legacy".equals(projectId)?"MainActivity":"project_"+projectId,Context.MODE_PRIVATE);
     }
+    private static final String VISUAL_SCOPE_KEY="arVisualMapScopeV1";
+    private static final String VISUAL_HISTORY_KEY="arVisualMapHistoryV1";
+    String visualMapScope(){return preferences.getString(VISUAL_SCOPE_KEY,ArReferenceMapScope.ORIGINAL);}
+    /** Commit before any new capture is permitted. Preserve old map identifiers for later reconciliation. */
+    synchronized boolean beginManualVisualMap(String scope){
+        if(!ArReferenceMapScope.provisional(scope))return false;
+        ArReferenceMapScope.key("validation",scope);
+        java.util.Set<String> history=new java.util.HashSet<>(preferences.getStringSet(VISUAL_HISTORY_KEY,java.util.Collections.emptySet()));
+        history.add(visualMapScope());
+        return preferences.edit().putString(VISUAL_SCOPE_KEY,scope).putStringSet(VISUAL_HISTORY_KEY,history).commit();
+    }
     private static final String ROUTE_CORRECTION_KEY="arRouteCorrectionV1";
     /** Rigid correction expressed in the saved project frame, not camera coordinates. */
     boolean saveRouteCorrection(double dx,double dy,double dz,double yaw,double pivotX,double pivotZ) throws org.json.JSONException {

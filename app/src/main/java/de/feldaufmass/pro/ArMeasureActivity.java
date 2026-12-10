@@ -282,6 +282,7 @@ public final class ArMeasureActivity extends Activity {
         }
         if(state!=null)pendingPhotoId=state.getString("pendingReferencePhoto");
         sessionProject=projectId;
+        visualMapScope=draftStore.visualMapScope();
         draftBlocked=draftStore.exists();
         controller=takeParked(projectId,draftBlocked);
         if(controller!=null){
@@ -1311,6 +1312,24 @@ public final class ArMeasureActivity extends Activity {
         }
     }
     private LocalReferenceAsyncCapture visualCaptureWorker;
+    private volatile String visualMapScope=ArReferenceMapScope.ORIGINAL;
+    private String visualMapKey(){return ArReferenceMapScope.key(sessionProject,visualMapScope);}
+    /** GL thread only. A manual registration starts a new independent map.
+     * Workers keep their old namespace until closed; no new frame can enter it. */
+    private boolean startIsolatedVisualMap(){
+        String next=ArReferenceMapScope.manual(java.util.UUID.randomUUID());
+        if(!draftStore.beginManualVisualMap(next))return false;
+        invalidateVisualSearch();cancelVisualMonitor();
+        if(visualSearch!=null){visualSearch.close();visualSearch=null;}
+        if(visualMonitor!=null){visualMonitor.close();visualMonitor=null;}
+        if(visualCaptureWorker!=null){visualCaptureWorker.invalidateCapture();visualCaptureWorker.close();visualCaptureWorker=null;}
+        visualMapScope=next;
+        visualReferenceSaved=false;visualSavedLandmarks=-1;visualSavedQuality="unzureichend";visualChainWarning="";
+        visualQualityCell=null;visualSamplePosition=null;visualSlowCaptureUntil=0;visualCaptureNext=0;
+        visualReportUntil=0;visualSurfaceFallback=false;clearVisualCaptureHint();
+        pausedCaptureTransform=null;pausedCaptureDeadline=0;pausedCaptureGeneration=-1;
+        return true;
+    }
     private boolean visualSurfaceFallback,visualCaptureTracking;
     private int visualCaptureGeneration=-1;
     private Pose pausedCaptureTransform;
@@ -1411,7 +1430,7 @@ public final class ArMeasureActivity extends Activity {
                     ||(visualCaptureWorker!=null&&visualCaptureWorker.busy()))return;
             if(visualMonitor==null){
                 if(!org.opencv.android.OpenCVLoader.initLocal())return;
-                visualMonitor=new LocalReferenceAsyncRecovery(this,"production:"+sessionProject,new LocalReferencePerformance(),false);
+                visualMonitor=new LocalReferenceAsyncRecovery(this,visualMapKey(),new LocalReferencePerformance(),false);
             }
             if(!visualMonitor.available())return;
             Pose rawWorkspace=controller.visualBackgroundRawTransform();
@@ -1498,7 +1517,7 @@ public final class ArMeasureActivity extends Activity {
             if(visualCaptureWorker==null){
                 if(visualLoad.paused())return;
                 if(!org.opencv.android.OpenCVLoader.initLocal()){visualInitFailed=true;return;}
-                visualCaptureWorker=new LocalReferenceAsyncCapture(this,"production:"+sessionProject,visualPerformance);
+                visualCaptureWorker=new LocalReferenceAsyncCapture(this,visualMapKey(),visualPerformance);
             }
             LocalReferenceAsyncCapture.Result result=visualCaptureWorker.poll();
             if(result!=null){
@@ -1643,7 +1662,7 @@ public final class ArMeasureActivity extends Activity {
         try{
             if(visualSearch==null){
                 if(!org.opencv.android.OpenCVLoader.initLocal()){visualInitFailed=true;return;}
-                visualSearch=new LocalReferenceAsyncRecovery(this,"production:"+sessionProject,visualPerformance);
+                visualSearch=new LocalReferenceAsyncRecovery(this,visualMapKey(),visualPerformance);
             }
             LocalReferenceAsyncRecovery.Result result=visualSearch.poll(registrationGeneration);
             if(result==null){
@@ -1895,7 +1914,7 @@ public final class ArMeasureActivity extends Activity {
             }catch(Exception e){needsCloudReference=true;}
         }
         if(!cloudEnabled()&&!draftBlocked&&controller.measurement().hasObservations()&&sessionProject!=null
-                &&!new LocalReferenceStore(this,"production:"+sessionProject).exists()){
+                &&!new LocalReferenceStore(this,visualMapKey()).exists()){
             new android.app.AlertDialog.Builder(this).setTitle("OpenCV-Referenz noch nicht gespeichert")
                 .setMessage("Die Trasse wird gespeichert, aber die automatische Wiederherstellung ist noch nicht möglich. Erfassen Sie weitere Blickwinkel, bis die Referenz gespeichert ist.")
                 .setNegativeButton("Weiter erfassen",null).setPositiveButton("Trotzdem verlassen",(d,w)->finish()).show();return;
@@ -2086,7 +2105,7 @@ public final class ArMeasureActivity extends Activity {
             try{
                 if(visualSearch==null){
                     if(!org.opencv.android.OpenCVLoader.initLocal())throw new IllegalStateException("OpenCV nicht verfügbar");
-                    visualSearch=new LocalReferenceAsyncRecovery(this,"production:"+sessionProject,visualPerformance);
+                    visualSearch=new LocalReferenceAsyncRecovery(this,visualMapKey(),visualPerformance);
                 }
                 visualSearch.traceAction(start,file->runOnUiThread(()->{
                     if(isFinishing()||isDestroyed())return;
@@ -2919,6 +2938,9 @@ public final class ArMeasureActivity extends Activity {
                         surface.queueEvent(()->{
                         try{
                             if(generation!=registrationGeneration||!active)return;
+                            if(!cloudEnabled()&&!startIsolatedVisualMap()){
+                                registrationMessage="Neue Referenzkarte konnte nicht gesichert werden – Entwurf geschützt";return;
+                            }
                             if(controller.restoreRegistered(savedForRegistration,refs,hits,.30,yawRadians)){
                                 controller.cancelCloudHost();cloudSavePending=false;nextCloudHostAttempt=0;
                                 if(!draftStore.clearCloudReference())android.util.Log.w("Feldaufmass","Could not invalidate previous cloud reference");
@@ -4850,7 +4872,7 @@ public final class ArMeasureActivity extends Activity {
             rotation=getWindowManager().getDefaultDisplay().getRotation();
             boolean showPlan=false;
             if(draftBlocked&&!recoveryPlanShown&&savedForRegistration!=null){
-                try{showPlan=cloudEnabled()?draftStore.loadCloudReference()==null:!new LocalReferenceStore(this,"production:"+sessionProject).exists();}
+                try{showPlan=cloudEnabled()?draftStore.loadCloudReference()==null:!new LocalReferenceStore(this,visualMapKey()).exists();}
                 catch(org.json.JSONException e){showPlan=true;}
             }
             active=true; surface.onResume();
@@ -5141,7 +5163,7 @@ public final class ArMeasureActivity extends Activity {
                     // recovery path, but only with a durable draft and a map.
                     saveDraftIfChanged(interrupted);
                     if(!draftSaveFailed&&!visualInitFailed
-                            &&new LocalReferenceStore(ArMeasureActivity.this,"production:"+sessionProject).exists()){
+                            &&new LocalReferenceStore(ArMeasureActivity.this,visualMapKey()).exists()){
                         if(visualCaptureWorker!=null)visualCaptureWorker.invalidateCapture();
                         cloudStatus=controller.visualWorkspaceNeedsRecheck()?"OpenCV · Ankerabweichung – automatische Neuregistrierung":"OpenCV · Referenzanker pausiert – automatische Positionssuche";
                         visualRecoveryTrigger=controller.visualWorkspaceNeedsRecheck()?"Ankerabweichung – OpenCV-Neuregistrierung":"Referenzanker pausiert";
@@ -5163,7 +5185,7 @@ public final class ArMeasureActivity extends Activity {
                                 controller.cancelCloudHost();cloudSavePending=false;
                                 resetCloudRestoreBudget();cloudRestoreAttempted=false;nextCloudRestoreAttempt=0;cloudRestoreFailures=0;
                                 registrationMessage="Trasse gespeichert – Position wird wiederhergestellt";
-                                if(!cloudEnabled()&&!new LocalReferenceStore(ArMeasureActivity.this,"production:"+sessionProject).exists())offerRecoveryPlan();
+                                if(!cloudEnabled()&&!new LocalReferenceStore(ArMeasureActivity.this,visualMapKey()).exists())offerRecoveryPlan();
                             }
                         }catch(Exception e){android.util.Log.w("Feldaufmass","AR recovery draft load failed",e);}
                     }
@@ -5820,6 +5842,8 @@ public final class ArMeasureActivity extends Activity {
                 if(!recoveryAdvice.hint.isEmpty())referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+recoveryAdvice.hint;
                 if(!cloudEnabled()&&!visualLoad.warning().isEmpty())
                     referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+visualLoad.warning();
+                if(!cloudEnabled()&&ArReferenceMapScope.provisional(visualMapScope))
+                    referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+"Separate Referenzkarte · Lage vorläufig · Kontrollmaß erforderlich";
                 if(captureTracking&&visualSavedLandmarks==0&&controller.measurement().hasObservations())
                     referenceStatus="Referenz noch nicht gespeichert"+(referenceStatus.isEmpty()?"":" · "+referenceStatus);
                 final String displayMessage="CPU "+controller.cpuResolution()+" | "+(draftBlocked&&savedForRegistration!=null?"Entwurf gespeichert · "+message:message)+(cloudProbePending?" | Cloud-Test: "+cloudProbeResult:referenceStatus.isEmpty()?"":" | "+referenceStatus);
