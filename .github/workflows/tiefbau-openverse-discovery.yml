@@ -1,0 +1,32 @@
+name: Spatial AI Openverse discovery
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-openverse-discovery.yml'
+      - 'training/tiefbau/openverse_discovery.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-openverse-discovery
+  cancel-in-progress: true
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test license filters and metadata isolation
+        run: python training/tiefbau/openverse_discovery.py --self-test
+      - name: Search metadata only with bounded requests
+        run: python training/tiefbau/openverse_discovery.py --limit 10 --output "$RUNNER_TEMP/openverse-leads.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openverse-leads-not-training-data
+          path: ${{ runner.temp }}/openverse-leads.json
+          retention-days: 7
+          if-no-files-found: error
