@@ -1,0 +1,33 @@
+name: Spatial AI real world discovery
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'training/tiefbau/real_world_discovery.py'
+      - '.github/workflows/tiefbau-real-world-discovery.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-real-world-discovery
+  cancel-in-progress: true
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test license screening and deduplication
+        run: python training/tiefbau/real_world_discovery.py --self-test
+      - name: Discover candidate metadata only
+        run: python training/tiefbau/real_world_discovery.py --limit 10 --output "$RUNNER_TEMP/real-world-candidates.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-world-candidate-inventory-not-training-data
+          path: ${{ runner.temp }}/real-world-candidates.json
+          retention-days: 7
+          if-no-files-found: warn
