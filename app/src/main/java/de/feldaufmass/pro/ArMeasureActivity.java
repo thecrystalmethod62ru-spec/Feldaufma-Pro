@@ -2004,6 +2004,11 @@ public final class ArMeasureActivity extends Activity {
                 visualStability.reset();visualCameraGuide.reset();visualGuideUsingAnchor=false;
                 visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;return;
             }
+            if(!fastMotion&&candidate==null&&!visualGuideUsingAnchor
+                    &&(result.imageHint==null||result.imageHint.isEmpty())
+                    &&LocalReferenceCameraGuide.holdFresh(result.timestamp,frameTime,analysed,current,visualGuideAnalysedPosition,currentPosition))
+                visualCameraGuide.issuedDirection(result.timestamp,result.camera.getTranslation(),analysed,
+                    result.features,result.matches,visualGuideText);
             visualPerformance.spatial.observeScene(now,result.imageHint,!photoAdvisory&&candidate!=null,result.clustered);
             if(e!=null&&candidate!=null)
                 visualPerformance.spatial.observeLandmarkProvenance(e.inliers,e.stableInliers,photoAdvisory);
