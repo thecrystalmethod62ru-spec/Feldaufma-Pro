@@ -55,6 +55,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
     ArLearningHistory.Method learningMethod(){return learningMethod;}
     private boolean guideClustered;
     private String guideImageHint="";
+    private ArRecoveryStrategy.Cause guideFailure=ArRecoveryStrategy.Cause.UNKNOWN;
+    ArRecoveryStrategy.Cause guideFailure(){return guideFailure;}
     String guideImageHint(){return guideImageHint;}
     int guideFeatures(){return guideFeatures;}
     int guideMatches(){return guideMatches;}
@@ -705,7 +707,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     }
     Estimate recover(LocalReferenceFeatures.ImageData image,com.google.ar.core.Pose camera,long timestamp,
                      java.util.function.BooleanSupplier cancelled) throws Exception {
-        guideFeatures=0;guideMatches=0;guideClustered=false;guideImageHint="";learningMethod=ArLearningHistory.Method.UNKNOWN;
+        guideFeatures=0;guideMatches=0;guideClustered=false;guideImageHint="";guideFailure=ArRecoveryStrategy.Cause.UNKNOWN;learningMethod=ArLearningHistory.Method.UNKNOWN;
         if(cancelled.getAsBoolean())return null;
         long revision=store.revision();
         if(recoveryMapRevision!=revision){
@@ -722,6 +724,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
             // Fewer than twelve current features cannot produce twelve
             // distinct matches. Avoid the expensive map read for this frame.
             if(photoContinuityEnabled&&guideFeatures<12){
+                guideFailure=ArRecoveryStrategy.Cause.TOO_FEW_FEATURES;
                 if(comparisonPerformance!=null){
                     comparisonPerformance.searchFailure("ORB Treffer 0/12",guideFeatures,0);
                     comparisonPerformance.recoveryStrategy(ArRecoveryStrategy.Cause.TOO_FEW_FEATURES,"Neues Kamerabild");
@@ -757,6 +760,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 // global nearest competitors for each current camera feature,
                 // then use the unchanged mutual-ratio and geometric pose checks.
                 if(sample.descriptors.rows()<2){
+                    guideFailure=ArRecoveryStrategy.Cause.TOO_FEW_FEATURES;
                     if(comparisonPerformance!=null)comparisonPerformance.searchFailure("ORB Treffer 0/12",guideFeatures,0);
                     clearNearbyRecoveryMap();return null;
                 }
@@ -770,6 +774,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     updateGuideEvidence();
                     if(pose==null){
                         globalFailure=ArRecoveryStrategy.classify(guideFeatures,LocalReferenceExperiment.diagnostic());
+                        guideFailure=globalFailure;
                         if(comparisonPerformance!=null&&!cancelled.getAsBoolean()){
                             comparisonPerformance.searchFailure(LocalReferenceExperiment.diagnostic(),guideFeatures,guideMatches);
                             if(photoContinuityEnabled)comparisonPerformance.recoveryStrategy(globalFailure,

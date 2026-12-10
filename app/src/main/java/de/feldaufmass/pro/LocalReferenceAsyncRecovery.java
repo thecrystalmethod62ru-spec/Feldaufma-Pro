@@ -17,6 +17,7 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
         final int features,matches;
         final boolean clustered;
         final String imageHint;
+        final ArRecoveryStrategy.Cause failure;
         final ArLearningHistory.Method learningMethod;
         Result(long epoch,int generation,long timestamp,Pose camera,
                LocalReferenceRecovery.Estimate estimate,Exception error,long elapsedMs,long mapRevision,
@@ -27,6 +28,10 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
             this(epoch,generation,timestamp,camera,estimate,error,elapsedMs,mapRevision,features,matches,clustered,learningMethod,"");
         }
         Result(long epoch,int generation,long timestamp,Pose camera,LocalReferenceRecovery.Estimate estimate,Exception error,long elapsedMs,long mapRevision,int features,int matches,boolean clustered,ArLearningHistory.Method learningMethod,String imageHint){
+            this(epoch,generation,timestamp,camera,estimate,error,elapsedMs,mapRevision,features,matches,clustered,learningMethod,imageHint,ArRecoveryStrategy.Cause.UNKNOWN);
+        }
+        Result(long epoch,int generation,long timestamp,Pose camera,LocalReferenceRecovery.Estimate estimate,Exception error,long elapsedMs,long mapRevision,int features,int matches,boolean clustered,ArLearningHistory.Method learningMethod,String imageHint,ArRecoveryStrategy.Cause failure){
+            this.failure=failure==null?ArRecoveryStrategy.Cause.UNKNOWN:failure;
             this.imageHint=imageHint==null?"":imageHint;
             this.epoch=epoch;this.generation=generation;this.timestamp=timestamp;this.mapRevision=mapRevision;
             this.camera=camera;this.estimate=estimate;this.error=error;this.elapsedMs=elapsedMs;
@@ -122,7 +127,7 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
             return new Result(ticket,generation,timestamp,captured,estimate,error,elapsed,revision,
                     recovery==null?0:recovery.guideFeatures(),recovery==null?0:recovery.guideMatches(),
                     recovery!=null&&recovery.guideClustered(),recovery==null?ArLearningHistory.Method.UNKNOWN:recovery.learningMethod(),
-                    recovery==null?"":recovery.guideImageHint());
+                    recovery==null?"":recovery.guideImageHint(),recovery==null||error!=null?ArRecoveryStrategy.Cause.UNKNOWN:recovery.guideFailure());
         });
         return true;
     }

@@ -1901,6 +1901,7 @@ public final class ArMeasureActivity extends Activity {
                 return;
             }
             LocalReferenceRecovery.Estimate e=result.estimate;
+            if(e==null||e.photoAdvisory)visualPerformance.spatial.solverFailure(result.failure);
             visualGuideText=visualCameraGuide.observe(result.timestamp,result.camera.getTranslation(),
                     result.camera.getRotationQuaternion(),result.features,result.matches,e!=null,result.clustered);
             // Do not continue an old directional hint after the phone has

@@ -115,4 +115,24 @@ public class ArSpatialDiagnosticsTest {
         d.metricResult(true,LocalReferenceStability.ResetCause.NONE,true,true);
         assertFalse(d.recoveryPhotoPriority(30000));
     }
+    @Test public void typedSolverRejectionDoesNotBecomePhotoDeficit(){
+        ArSpatialDiagnostics d=new ArSpatialDiagnostics();
+        for(int i=0;i<3;i++){
+            d.solverFailure(ArRecoveryStrategy.Cause.GEOMETRY_REJECTED);
+            d.metricResult(false,LocalReferenceStability.ResetCause.NONE,false,false);
+        }
+        assertEquals(3L,d.total(ArSpatialDiagnostics.Event.SOLVER_GEOMETRY_REJECTED));
+        assertEquals(ArSpatialDiagnostics.Advice.STABLE_VIEW,d.recoveryAdvice());
+        assertFalse(d.recoveryPhotoPriority(20000));
+        d.startRecoveryAdvice();
+        for(int i=0;i<3;i++){
+            d.solverFailure(ArRecoveryStrategy.Cause.TOO_FEW_MATCHES);
+            d.metricResult(false,LocalReferenceStability.ResetCause.NONE,false,false);
+        }
+        assertEquals(ArSpatialDiagnostics.Advice.FIXED_FEATURES,d.recoveryAdvice());
+        assertTrue(d.recoveryPhotoPriority(20000));
+        for(int i=0;i<3;i++)d.solverFailure(ArRecoveryStrategy.Cause.INVALID_INPUT);
+        assertEquals(ArSpatialDiagnostics.Advice.TECHNICAL,d.recoveryAdvice());
+        assertFalse(d.recoveryPhotoPriority(20000));
+    }
 }

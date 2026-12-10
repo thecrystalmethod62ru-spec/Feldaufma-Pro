@@ -50,6 +50,11 @@ final class AiSpatialSummary {
         focus(b,ArSpatialDiagnostics.Event.MAP_CHANGED,"Kartenwechsel und Worker-Lebenszyklus prüfen");
         focus(b,ArSpatialDiagnostics.Event.EVIDENCE_RESET,"Geometrie und zeitliche Konsistenz prüfen");
         focus(b,ArSpatialDiagnostics.Event.NO_METRIC_POSE,"Referenzabdeckung und Bildqualität prüfen");
+        focus(b,ArSpatialDiagnostics.Event.SOLVER_FEW_FEATURES,"Zu wenige aktuelle Bildmerkmale");
+        focus(b,ArSpatialDiagnostics.Event.SOLVER_FEW_MATCHES,"Zu wenige Kartenübereinstimmungen");
+        focus(b,ArSpatialDiagnostics.Event.SOLVER_CLUSTERED,"Räumlich zu eng verteilte Merkmale");
+        focus(b,ArSpatialDiagnostics.Event.SOLVER_GEOMETRY_REJECTED,"Geometrische Solver-Ablehnung (nicht automatisch Foto-Mangel)");
+        focus(b,ArSpatialDiagnostics.Event.SOLVER_INVALID_INPUT,"Ungültige Solver-Eingaben prüfen");
         focus(b,ArSpatialDiagnostics.Event.APPLICATION_REJECTED,"Registrierungsgate prüfen");
         focus(b,ArSpatialDiagnostics.Event.COVERAGE_DEFICIT_RECURRING,"Lokale Referenzabdeckung prüfen");
         if(before==b.length())b.append(" –");

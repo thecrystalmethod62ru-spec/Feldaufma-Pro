@@ -11,7 +11,8 @@ final class ArSpatialDiagnostics {
         APPLICATION_REJECTED, RESTORED, PHOTO_BRIDGE_ACCEPTED, PHOTO_BRIDGE_REJECTED,
         RESTORED_AFTER_BRIDGE, BRIDGE_SEQUENCE_LOST, COVERAGE_DEFICIT_RECURRING,
         RESET_MISSING_POSE, RESET_EXPIRED, RESET_INVALID_INPUT, RESET_ROTATION, RESET_GEOMETRY,
-        BRIDGE_LOST_STALE_FRAME, BRIDGE_LOST_MAP_CHANGE, BRIDGE_LOST_WORKER_ERROR, BRIDGE_LOST_GEOMETRIC_SEQUENCE
+        BRIDGE_LOST_STALE_FRAME, BRIDGE_LOST_MAP_CHANGE, BRIDGE_LOST_WORKER_ERROR, BRIDGE_LOST_GEOMETRIC_SEQUENCE,
+        SOLVER_FEW_FEATURES, SOLVER_FEW_MATCHES, SOLVER_CLUSTERED, SOLVER_GEOMETRY_REJECTED, SOLVER_INVALID_INPUT
     }
     private static final int WINDOW=128;
     private final ArrayDeque<Event> recent=new ArrayDeque<>(WINDOW);
@@ -32,6 +33,18 @@ final class ArSpatialDiagnostics {
         Advice(String hint){this.hint=hint;}
     }
     synchronized void startRecoveryAdvice(){adviceEvents.clear();adviceCounts.clear();}
+    synchronized void solverFailure(ArRecoveryStrategy.Cause cause){
+        if(cause==null)return;
+        switch(cause){
+            case TOO_FEW_FEATURES:record(Event.SOLVER_FEW_FEATURES);break;
+            case TOO_FEW_MATCHES:record(Event.SOLVER_FEW_MATCHES);break;
+            case CLUSTERED:record(Event.SOLVER_CLUSTERED);break;
+            case GEOMETRY_REJECTED:record(Event.SOLVER_GEOMETRY_REJECTED);break;
+            case INVALID_INPUT:record(Event.SOLVER_INVALID_INPUT);break;
+            default:break;
+        }
+    }
+    private int countAdvice(Event e){return adviceCounts.getOrDefault(e,0);}
     synchronized Advice recoveryAdvice(){
         Event[] events={Event.WORKER_ERROR,Event.RESET_INVALID_INPUT,Event.APPLICATION_REJECTED,
                 Event.MAP_CHANGED,Event.STALE_FRAME,Event.RESET_EXPIRED,
@@ -44,6 +57,11 @@ final class ArSpatialDiagnostics {
             int n=adviceCounts.getOrDefault(events[i],0);
             if(n>best){best=n;selected=hints[i];}
         }
+        // More specific observations take precedence over a generic miss.
+        if(countAdvice(Event.SOLVER_INVALID_INPUT)>=3)return Advice.TECHNICAL;
+        if(countAdvice(Event.SOLVER_GEOMETRY_REJECTED)>=3&&selected==Advice.FIXED_FEATURES)return Advice.STABLE_VIEW;
+        if(selected==Advice.NONE&&(countAdvice(Event.SOLVER_CLUSTERED)>=3
+                ||countAdvice(Event.SOLVER_FEW_FEATURES)>=3||countAdvice(Event.SOLVER_FEW_MATCHES)>=3))return Advice.FIXED_FEATURES;
         return selected;
     }
     // The local solver can repeatedly disagree with the metric sequence.
@@ -67,6 +85,8 @@ final class ArSpatialDiagnostics {
         int misses=adviceCounts.getOrDefault(Event.NO_METRIC_POSE,0);
         int photoMisses=adviceCounts.getOrDefault(Event.PHOTO_BRIDGE_REJECTED,0);
         return (misses>=3||photoMisses>=3)
+                &&countAdvice(Event.SOLVER_GEOMETRY_REJECTED)<3
+                &&countAdvice(Event.SOLVER_INVALID_INPUT)<3
                 &&adviceCounts.getOrDefault(Event.WORKER_ERROR,0)<3
                 &&adviceCounts.getOrDefault(Event.STALE_FRAME,0)<3
                 &&adviceCounts.getOrDefault(Event.MAP_CHANGED,0)<3;
