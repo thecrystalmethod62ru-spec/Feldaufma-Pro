@@ -824,9 +824,13 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     if(photoContinuityEnabled)stableCells=stableInlierCells(candidates.map,pose);
                     long globalNs=System.nanoTime()-globalStart;
                     if(photoContinuityEnabled&&!cancelled.getAsBoolean()&&store.revision()==revision){
+                        // Learn only from distributed, historically supported
+                        // global candidates, not an arbitrary solver success.
+                        // Even these candidates are not confirmed ground truth.
+                        boolean supportedGlobal=pose!=null&&ArRecoveryStrategy.retainLocalSearch(pose.inliers,stable,stableCells);
                         if(expansionMiss&&expansionScope!=null)
-                            expansionLearning.observe(android.os.SystemClock.elapsedRealtime(),revision,expansionScope,false,pose!=null);
-                        else if(pose==null)expansionLearning.reset();
+                            expansionLearning.observe(android.os.SystemClock.elapsedRealtime(),revision,expansionScope,false,supportedGlobal);
+                        else if(!supportedGlobal)expansionLearning.reset();
                     }
                     if(comparisonPerformance!=null&&!cancelled.getAsBoolean()&&store.revision()==revision)
                         comparisonPerformance.recoveryAttempt(LocalReferencePerformance.RecoveryPath.GLOBAL,globalNs/1_000_000L,pose!=null);
