@@ -6887,10 +6887,11 @@ public class MainActivity extends Activity {
  sollComparison=new TextView(this);documentsPage.addView(sollComparison);
  LinearLayout root=voicePage;
  TextView title=new TextView(this);title.setText("Feldaufmaß Pro");title.setTextSize(28);root.addView(title);
- TextView voiceHeading=new TextView(this);voiceHeading.setText("Sprachassistent – Diktat");voiceHeading.setTextSize(20);root.addView(voiceHeading);
+ TextView voiceHeading=new TextView(this);voiceHeading.setText("Feldaufmaß AI – Sprache & Diktat");voiceHeading.setTextSize(20);root.addView(voiceHeading);
  voiceLanguage=new Spinner(this);voiceLanguage.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Deutsch","Russisch"}));root.addView(voiceLanguage);voiceLanguage.setSelection(getPreferences(0).getInt("dictationLanguage",1));onChoice(voiceLanguage,index->getPreferences(0).edit().putInt("dictationLanguage",index).apply());
  Button mic=new Button(this);mic.setText("Spracheingabe starten");root.addView(mic);
  voiceText=new EditText(this);voiceText.setHint("Diktat prüfen oder bearbeiten");root.addView(voiceText);
+ actionButtonSingle(root,"AI-Befehle",()->handleAiNavigation(AiCommandRouter.Action.HELP));
  actionButtonSingle(root,"Welche Angaben fehlen?",()->showMissingAssistantData());
  actionButtonSingle(root,"Text senden",()->{String message=voiceText.getText().toString().trim();if(!message.isEmpty())handleSpeech(message);});
  Button applyVoice=new Button(this);applyVoice.setText("Maße aus Diktat übernehmen");root.addView(applyVoice);
@@ -9794,8 +9795,34 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    }catch(Exception e){notice("Diktat konnte nicht gespeichert werden.");}
   }));dialog.show();
  }
+ // Only navigation actions are exposed here. Existing measurement editors,
+ // validations, project context and confirmation flows remain authoritative.
+ boolean handleAiNavigation(AiCommandRouter.Action action){
+  if(action==null)return false;
+  if(AiCommandRouter.requiresProject(action)&&!projectChosen){notice("Bitte zuerst ein Projekt öffnen.");return true;}
+  try{
+   switch(action){
+    case OPEN_AR: startActivityForResult(new android.content.Intent(this,ArMeasureActivity.class).putExtra("ar_project_id",activeProject),7419);break;
+    case OPEN_DRAWING: editRoute(false);break;
+    case OPEN_PROFILE: editRoute(false,false,true);break;
+    case OPEN_LONGITUDINAL: showLongitudinalProfile();break;
+    case OPEN_QUANTITIES: showPage(quantityPage);break;
+    case OPEN_PROJECT_FILE: showPage(projectFilePage);break;
+    case OPEN_DAILY_REPORT: showDailyReports();break;
+    case OPEN_DIAGNOSTICS: AiDiagnosticExport.show(this);break;
+    case OPEN_PROJECTS: showProjects();break;
+    case HELP: new android.app.AlertDialog.Builder(this).setTitle("Feldaufmaß AI").setMessage(AiCommandRouter.help()).setPositiveButton("Schließen",null).show();break;
+   }
+   FeldaufmassApplication.record(AiDiagnosticHistory.Event.AI_NAVIGATION_HANDLED);
+  }catch(RuntimeException failure){
+   FeldaufmassApplication.record(AiDiagnosticHistory.Event.AI_NAVIGATION_FAILED);
+   notice("Aktion konnte nicht geöffnet werden.");
+  }
+  return true;
+ }
  void handleSpeech(String text){
   int version=++speechVersion;
+  if(handleAiNavigation(AiCommandRouter.fromSpeech(text)))return;
   if(offerVoiceDailyReport(text,version))return;
   if(offerVoiceSave(text)||offerAssistantAnswer(text))return;
   String normalized=text.toLowerCase(java.util.Locale.ROOT);

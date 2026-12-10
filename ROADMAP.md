@@ -181,3 +181,5 @@ Android / Java, deutsche Oberfläche, Offline-first. Bestehendes schwarz-türkis
 - [x] Externes PC-Bridge-Werkzeug für Debug-APKs (ADB run-as, allowlist, private GitHub-Zielprüfung, GH-CLI-Authentifizierung nur auf dem PC). Kein Netzwerk-Uploader im APK; Einrichtung und Geräteprüfung offen.
 - [ ] Separates privates Diagnose-Repository einrichten und Verbindung freigeben. Öffentliches Quellrepo niemals für Gerätedaten verwenden.
 - [ ] Optionaler, gesondert freigegebener Replay-Export und direkter Debug-Transport nach Datenschutz-/Sicherheitsprüfung; vor Release entfernen bzw. nicht einbauen.
+
+- [x] Stabile Java-Allowlist für zunächst zehn sichere Navigations-/Hilfsaktionen, explizite deutsche/russische Sprach- und Textbefehle, Projektprüfung und technische Diagnose ohne Sprachinhalt. Bestehende Diktatfunktionen bleiben erhalten. Lokale LLM und echte Offline-Spracherkennung noch nicht integriert; keine direkte Modell-Ausführung.
