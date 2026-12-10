@@ -164,3 +164,8 @@ Android / Java, deutsche Oberfläche, Offline-first. Bestehendes schwarz-türkis
 ### Kommerzielle Freigabe
 - [ ] Drittanbieterregister, vollständige Lizenztexte/NOTICE, Rechte an Trainingsdaten und Datenschutz. Keine privaten Baustellendaten in ausgelieferten Modellen.
 - [ ] Geprüfte Release-Profile, Geräte- und Feldtests, keine Garantie absoluter Zentimetergenauigkeit ohne Kontrollmessung.
+
+### Autonome Test-KI – Erweiterung
+- [x] Deterministischer synthetischer PnP-Szenariogenerator und automatische CI-Replays mit schwierigen Bedingungen (Implementierung; Abnahme offen).
+- [ ] Automatisierte Android-UI-Abläufe, Prozess-/Tracking-Unterbrechungen, Wiederherstellung, Mengen-/Persistenzprüfungen, reale Referenzaufnahmen mit unabhängigen Kontrollmaßen.
+- [ ] Fehlerberichte mit reproduzierbarem Seed, sichere Profilbewertung und Export über Diagnostic AI. Kein automatischer Produktionswechsel nach synthetischen Tests.

@@ -1,0 +1,47 @@
+name: AR Autonomous Self Tests
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/ar_selftest.py'
+      - 'tools/test_ar_selftest.py'
+      - 'tools/ar_optimize.py'
+      - 'tools/replay_opencv.py'
+      - '.github/workflows/ar-selftest.yml'
+      - 'app/src/main/java/de/feldaufmass/pro/LocalReference*.java'
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ar-selftest-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==1.26.4 opencv-python-headless==4.10.0.84
+      - run: python -m unittest discover -s tools -p test_ar_selftest.py -v
+      - name: Fixed reproducible challenge suite
+        run: |
+          mkdir -p ar-selftest-results
+          python tools/ar_selftest.py --seeds 20 --start-seed 1000 --output ar-selftest-results/fixed.json
+      - name: Fresh deterministic challenge suite
+        if: always()
+        run: |
+          mkdir -p ar-selftest-results
+          python tools/ar_selftest.py --seeds 20 --start-seed "$(( 2000 + GITHUB_RUN_NUMBER * 20 ))" --output ar-selftest-results/fresh.json
+      - name: Save diagnostic reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ar-selftest-results
+          path: ar-selftest-results/
+          retention-days: 14
+          if-no-files-found: warn
