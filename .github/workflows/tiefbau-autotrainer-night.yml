@@ -1,0 +1,76 @@
+name: Spatial AI AutoTrainer night pilot
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: 'Training loop budget in minutes (10–240)'
+        type: number
+        default: 180
+      rounds:
+        description: 'Maximum adaptive rounds (1–6)'
+        type: number
+        default: 3
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-autotrainer-night
+  cancel-in-progress: false
+jobs:
+  experimental:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      TF_NUM_INTEROP_THREADS: '2'
+      TF_NUM_INTRAOP_THREADS: '2'
+      LOOP_MINUTES: ${{ inputs.minutes }}
+      LOOP_ROUNDS: ${{ inputs.rounds }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate manual run limits
+        run: |
+          python3 - <<'PY'
+          import os
+          assert 10<=int(os.environ["LOOP_MINUTES"])<=240
+          assert 1<=int(os.environ["LOOP_ROUNDS"])<=6
+          PY
+      - name: Install Blender
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends blender python3-numpy
+      - name: Generate original baseline, validation and independent synthetic test
+        timeout-minutes: 95
+        run: |
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python training/tiefbau/synthetic_3d.py -- "$RUNNER_TEMP/night-base" --train 48 --val 24 --test 64
+          python3 training/tiefbau/dataset.py "$RUNNER_TEMP/night-base/manifest.json"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install tensorflow-cpu==2.19.1
+      - name: Run bounded adaptive loop
+        run: |
+          python training/tiefbau/autotrainer_loop.py "$RUNNER_TEMP/night-base/manifest.json" "$RUNNER_TEMP/night-results" --minutes "$LOOP_MINUTES" --rounds "$LOOP_ROUNDS" --epochs 12 --budget 24
+      - name: Summarize experimental selection
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/night-results/autotrainer-report.json" ]; then
+            echo '## Experimental AutoTrainer — synthetic only, never production approved' >> "$GITHUB_STEP_SUMMARY"
+            python - "$RUNNER_TEMP/night-results/autotrainer-report.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json,sys
+          r=json.load(open(sys.argv[1]))
+          print("Status:",r["status"])
+          print("Selected:",r.get("selected_directory","none"))
+          print("Final test completed:",r.get("final_test_completed",False))
+          for row in r["history"]:
+              print("Round",row["round"],"selected:",row["selected"])
+          PY
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-night-model-and-reports-not-release
+          path: |
+            ${{ runner.temp }}/night-results/autotrainer-report.json
+            ${{ runner.temp }}/night-results/best/
+            ${{ runner.temp }}/night-results/plan_*.json
+          retention-days: 7
+          if-no-files-found: warn
