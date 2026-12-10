@@ -7,7 +7,8 @@ final class LocalReferenceCameraGuide {
     private int matches=-1;
     private long timestamp=-1;
     private String direction="";
-    void reset(){heading=Double.NaN;matches=-1;timestamp=-1;direction="";clearAnchor();}
+    private final ArCameraDirectionLearning directionLearning=new ArCameraDirectionLearning();
+    void reset(){heading=Double.NaN;matches=-1;timestamp=-1;direction="";clearAnchor();directionLearning.reset();}
     static double heading(float[] q){
         double x=q[0],y=q[1],z=q[2],w=q[3];
         double fx=-2*(x*z+w*y),fz=-(1-2*(x*x+y*y));
@@ -20,6 +21,7 @@ final class LocalReferenceCameraGuide {
     String observe(long time,float[] position,float[] quaternion,int features,int count,
                    boolean candidate,boolean clustered){
         double current=heading(quaternion);
+        directionLearning.observe(time,position,current,features,count,candidate,clustered);
         double dx=position[0]-x,dy=position[1]-y,dz=position[2]-z;
         double delta=turn(heading,current);
         boolean comparable=timestamp>=0&&time>timestamp&&time-timestamp<=8_000_000_000L
@@ -29,7 +31,8 @@ final class LocalReferenceCameraGuide {
         direction="";
         if(comparable&&!candidate&&!clustered&&features>=80){
             int improvement=count-matches;
-            if(improvement>=Math.max(3,(int)Math.ceil(matches*0.25)))
+            if(improvement>=Math.max(3,(int)Math.ceil(matches*0.25))
+                    &&directionLearning.allow(time,position,current,delta>0?1:-1))
                 direction=delta>0?"Vorsichtig weiter nach rechts schwenken":"Vorsichtig weiter nach links schwenken";
         }
         heading=current;x=position[0];y=position[1];z=position[2];timestamp=time;matches=count;
@@ -38,6 +41,14 @@ final class LocalReferenceCameraGuide {
         if(clustered)return "Mehr Umgebung erfassen – Merkmale breiter verteilen";
         if(!direction.isEmpty())return direction;
         return "Kamera langsam schwenken – feste Orientierungspunkte suchen";
+    }
+    // Record only a directional hint actually shown for a current analysed
+    // frame. Image-quality/fast-motion overrides must not create trials.
+    void issuedDirection(long time,float[] position,double current,int features,int count,String hint){
+        if(hint==null||hint.contains("gespeicherter Blickwinkel"))return;
+        int side=hint.startsWith("Vorsichtig weiter nach rechts")?1:
+                hint.startsWith("Vorsichtig weiter nach links")?-1:0;
+        if(side!=0)directionLearning.issued(time,position,current,features,count,side);
     }
     // Refresh local map quality within a grid cell as well as across its edge.
     // 1.5 m is an advisory sampling interval, not a measurement tolerance.
