@@ -156,4 +156,94 @@ public class ArRecoveryResilienceStressTest {
             Log.i(TAG,"scene_brightness="+brightness+" hint="+hint+" extra_search=false");
         }
     }
+    /** Execute alternative searches according to the same decision methods
+     * used by recovery, not an assertion that assumes the next search works. */
+    @Test public void adaptiveSearchExecutesChosenAlternativeAndReportsOutcome(){
+        final int rows=96,visible=32;
+        for(int scenario=0;scenario<3;scenario++){
+            String label=new String[]{"expanded_region","distant_region","no_known_region"}[scenario];
+            Random random=new Random(64021+scenario);
+            List<Point3> map=new ArrayList<>();
+            byte[][] descriptors=new byte[rows][32];
+            Mat ref=new Mat(rows,32,CvType.CV_8UC1),k=Mat.eye(3,3,CvType.CV_64F);
+            Mat local=ref.rowRange(0,32),expanded=ref.rowRange(0,64);
+            try{
+                k.put(0,0,500);k.put(1,1,500);k.put(0,2,320);k.put(1,2,240);
+                for(int n=0;n<rows;n++){
+                    map.add(new Point3((random.nextDouble()-.5)*3,(random.nextDouble()-.5)*2,4+random.nextDouble()*2));
+                    random.nextBytes(descriptors[n]);ref.put(n,0,descriptors[n]);
+                }
+                ArSpatialDiagnostics diagnostics=new ArSpatialDiagnostics();
+                ArRecoveryAssistant assistant=new ArRecoveryAssistant();
+                LocalReferenceStability gate=new LocalReferenceStability();
+                Pose confirmed=null;
+                int localAttempts=0,expandedAttempts=0,globalAttempts=0,photoEligible=0;
+                long start=SystemClock.elapsedRealtime();
+                for(int frame=0;frame<6&&confirmed==null;frame++){
+                    float cx=frame*.10f;
+                    Mat query=new Mat(visible,32,CvType.CV_8UC1);
+                    List<Point> uv=new ArrayList<>();
+                    try{
+                        for(int n=0;n<visible;n++){
+                            byte[] d=new byte[32];double u,v;
+                            if(scenario<2){
+                                int id=(scenario+1)*32+n;d=descriptors[id].clone();
+                                Point3 p=map.get(id);
+                                u=320+500*(p.x-cx)/p.z;v=240+500*p.y/p.z;
+                            }else{
+                                random.nextBytes(d);u=40+random.nextDouble()*560;v=30+random.nextDouble()*420;
+                            }
+                            query.put(n,0,d);uv.add(new Point(u,v));
+                        }
+                        LocalReferenceExperiment.Result result=LocalReferenceExperiment.solve(local,map.subList(0,32),query,uv,k);
+                        localAttempts++;
+                        String action="LOCAL";
+                        if(result==null){
+                            ArRecoveryStrategy.Cause cause=ArRecoveryStrategy.classify(visible,LocalReferenceExperiment.diagnostic());
+                            boolean expand=ArRecoveryStrategy.expandLocal(cause);
+                            Log.i(TAG,"decision scenario="+label+" frame="+frame+" failure="+cause+" next="+(expand?"EXPANDED":"GLOBAL"));
+                            if(expand){
+                                expandedAttempts++;
+                                result=LocalReferenceExperiment.solve(expanded,map.subList(0,64),query,uv,k);
+                                action="EXPANDED";
+                            }
+                            if(result==null){
+                                globalAttempts++;
+                                result=LocalReferenceExperiment.solve(ref,map,query,uv,k);
+                                action="GLOBAL";
+                            }
+                        }
+                        if(result==null){
+                            ArRecoveryStrategy.Cause cause=ArRecoveryStrategy.classify(visible,LocalReferenceExperiment.diagnostic());
+                            diagnostics.solverFailure(cause);
+                            boolean eligible=ArRecoveryStrategy.photoAdvisory(cause,"");
+                            if(eligible)photoEligible++;
+                            Log.i(TAG,"decision scenario="+label+" frame="+frame+" failure="+cause+
+                                    " photo_eligible="+eligible+" photo_executed=false advice="+diagnostics.recoveryAdvice());
+                        }
+                        confirmed=gate.acceptRecovery((frame+1)*1_000_000_000L,candidate(result,cx),
+                                result==null?0:result.inliers,result==null?0:result.matches,ROUTE,new float[]{cx,0,0},
+                                result==null?0:result.inliers);
+                        diagnostics.metricResult(result!=null,gate.lastResetCause(),confirmed!=null,confirmed!=null);
+                        Log.i(TAG,"decision scenario="+label+" frame="+frame+" executed="+action+
+                                " candidate="+(result!=null)+" votes="+gate.count()+" confirmed="+(confirmed!=null));
+                    }finally{query.release();}
+                }
+                assistant.assess(0,scenario,true,false,true,false,false,false);
+                ArRecoveryAssistant.Stage stage=assistant.assess(12000,scenario,confirmed==null,false,true,false,false,false);
+                double cm=confirmed==null?-1:100*error(confirmed);
+                Log.i(TAG,String.format(Locale.ROOT,"decision_summary scenario=%s local=%d expanded=%d global=%d photo_eligible=%d confirmed=%s error_cm=%.3f elapsed_ms=%d assistant=%s",
+                    label,localAttempts,expandedAttempts,globalAttempts,photoEligible,confirmed!=null,cm,SystemClock.elapsedRealtime()-start,stage));
+                if(scenario<2){
+                    assertNotNull(label,confirmed);assertTrue(label,Double.isFinite(cm)&&cm<=5);
+                    assertTrue(expandedAttempts>0);
+                    if(scenario==0)assertEquals(0,globalAttempts);else assertTrue(globalAttempts>0);
+                }else{
+                    assertNull(confirmed);assertTrue(photoEligible>0);
+                    assertEquals(ArRecoveryAssistant.Stage.MANUAL_RECOMMENDED,stage);
+                    assertEquals(0,gate.count());
+                }
+            }finally{local.release();expanded.release();ref.release();k.release();}
+        }
+    }
 }
