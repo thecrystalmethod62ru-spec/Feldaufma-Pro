@@ -1830,8 +1830,11 @@ public final class ArMeasureActivity extends Activity {
                     cloudStatus="OpenCV · "+visualGuideText;
                 if(now>=visualNextAttempt&&visualSearch.available()){
                     LocalReferenceFeatures.ImageData image=LocalReferenceFeatures.snapshot(frame);
+                    int learnedInterval=learningHistory.globalInterval(ArReferenceMapScope.provisional(visualMapScope));
+                    int searchInterval=visualPerformance.spatial.recoveryGlobalInterval(learnedInterval,
+                            visualLoad.allowReferenceReinforcement(visualRenderFps)&&!fastMotion);
                     if(visualSearch.submit(image,frame.getCamera().getPose(),frame.getTimestamp(),registrationGeneration,
-                            learningHistory.globalInterval(ArReferenceMapScope.provisional(visualMapScope)))){
+                            searchInterval)){
                         visualNextAttempt=now+visualRecoveryInterval(0);
                         cloudStatus="OpenCV · "+(fastMotion?"Kamera langsamer bewegen":visualGuideText);
                     }

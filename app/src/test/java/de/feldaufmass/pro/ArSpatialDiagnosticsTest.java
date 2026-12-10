@@ -77,4 +77,28 @@ public class ArSpatialDiagnosticsTest {
         d.syncGeneration(2);
         assertEquals(ArSpatialDiagnostics.Advice.NONE,d.recoveryAdvice());
     }
+    @Test public void geometricConflictsIncreaseGlobalVerificationOnlyUnderSafeLoad(){
+        ArSpatialDiagnostics d=new ArSpatialDiagnostics();
+        d.record(ArSpatialDiagnostics.Event.RESET_GEOMETRY);
+        d.record(ArSpatialDiagnostics.Event.RESET_ROTATION);
+        assertEquals(4,d.recoveryGlobalInterval(4,true));
+        d.record(ArSpatialDiagnostics.Event.RESET_GEOMETRY);
+        assertEquals(2,d.recoveryGlobalInterval(4,true));
+        assertEquals(2,d.recoveryGlobalInterval(3,true));
+        assertEquals(4,d.recoveryGlobalInterval(4,false));
+        assertEquals(2,d.recoveryGlobalInterval(2,false));
+        for(int i=0;i<3;i++)d.record(ArSpatialDiagnostics.Event.STALE_FRAME);
+        assertEquals(4,d.recoveryGlobalInterval(4,true));
+        d.startRecoveryAdvice();
+        assertEquals(4,d.recoveryGlobalInterval(4,true));
+    }
+    @Test public void adaptiveGlobalIntervalIsBoundedAndClearedOnSuccessfulRestore(){
+        ArSpatialDiagnostics d=new ArSpatialDiagnostics();
+        assertEquals(2,d.recoveryGlobalInterval(-1,true));
+        assertEquals(4,d.recoveryGlobalInterval(100,true));
+        for(int i=0;i<3;i++)d.record(ArSpatialDiagnostics.Event.RESET_ROTATION);
+        assertEquals(2,d.recoveryGlobalInterval(4,true));
+        d.metricResult(true,LocalReferenceStability.ResetCause.NONE,true,true);
+        assertEquals(4,d.recoveryGlobalInterval(4,true));
+    }
 }

@@ -46,6 +46,20 @@ final class ArSpatialDiagnostics {
         }
         return selected;
     }
+    // The local solver can repeatedly disagree with the metric sequence.
+    // Ask for global verification sooner, never relax the evidence gate or
+    // increase the interval selected by the existing learning history.
+    synchronized int recoveryGlobalInterval(int learnedInterval,boolean resourcesPermit){
+        int safe=Math.max(2,Math.min(ArLearningHistory.DEFAULT_GLOBAL_INTERVAL,learnedInterval));
+        if(!resourcesPermit)return safe;
+        int conflicts=adviceCounts.getOrDefault(Event.RESET_GEOMETRY,0)
+                +adviceCounts.getOrDefault(Event.RESET_ROTATION,0);
+        if(conflicts>=3&&adviceCounts.getOrDefault(Event.STALE_FRAME,0)<3
+                &&adviceCounts.getOrDefault(Event.WORKER_ERROR,0)<3
+                &&adviceCounts.getOrDefault(Event.RESET_EXPIRED,0)<3)
+            return Math.min(safe,2);
+        return safe;
+    }
     private void trackAdvice(Event event){
         if(event==Event.RESTORED){startRecoveryAdvice();return;}
         if(adviceEvents.size()==WINDOW){
