@@ -96,6 +96,21 @@ final class LocalReferenceFeatures implements AutoCloseable {
         total=0;
         while(hi>0&&(total+=hist[hi])<.1*n)hi--;
         if(hi-lo<24)return "Kontrastreiche, feste Struktur anvisieren";
+        // Compare local edge energy with the brightness variation over a
+        // wider neighbourhood. Smooth scenes are ambiguous, so this is
+        // deliberately a suggestion, not a blur classifier or rejection gate.
+        int radius=Math.max(2,Math.min(8,Math.min(width,height)/64));
+        long fine=0,coarse=0;int samples=0;
+        for(int y=radius;y<height-radius;y+=dy)for(int x=radius;x<width-radius;x+=dx){
+            int i=y*width+x;
+            fine+=Math.abs((data[i+1]&255)-(data[i-1]&255))
+                +Math.abs((data[i+width]&255)-(data[i-width]&255));
+            coarse+=Math.abs((data[i+radius]&255)-(data[i-radius]&255))
+                +Math.abs((data[i+radius*width]&255)-(data[i-radius*width]&255));
+            samples++;
+        }
+        if(samples>=64&&coarse>=12L*samples&&fine*4<coarse)
+            return "Kamera ruhig halten – Bild wirkt unscharf oder strukturarm";
         return "";
     }
     Sample extract(ImageData image){return extract(image,0);}
