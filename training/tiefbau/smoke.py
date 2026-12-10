@@ -204,7 +204,7 @@ def main():
         identical=compare(report,copy.deepcopy(report))
         assert identical["clean"]["mean_iou_delta"]==0
         assert all(v["mean_iou_delta"]==0 for v in identical["stress"].values())
-        for key in ("manifest_sha256","schema_version","split_counts"):
+        for key in ("test_content_sha256","evaluation_sha256","schema_version"):
             changed=copy.deepcopy(report);changed[key]=None
             try:
                 compare(report,changed)
@@ -216,6 +216,24 @@ def main():
             compare(report,changed)
         except ValueError:pass
         else:raise AssertionError("Mismatched labels accepted")
+        from train import test_content_fingerprint
+        assert report["test_content_sha256"]==test_content_fingerprint(groups["test"])
+        assert report["test_content_sha256"]==test_content_fingerprint(list(reversed(groups["test"])))
+        image_path=Path(groups["test"][0][0])
+        original=image_path.read_bytes()
+        try:
+            image_path.write_bytes(original+b"changed")
+            assert report["test_content_sha256"]!=test_content_fingerprint(groups["test"])
+        finally:
+            image_path.write_bytes(original)
+        changed=copy.deepcopy(report)
+        changed["manifest_sha256"]="different training manifest"
+        assert compare(report,changed)["clean"]["mean_iou_delta"]==0
+        changed["split_counts"]["test"]+=1
+        try:
+            compare(report,changed)
+        except ValueError:pass
+        else:raise AssertionError("Mismatched test size accepted")
         print("REPORT_COMPARISON_OK")
         assert (root/"out/tiefbau.tflite").stat().st_size>0
         proposer=LocalProposer(root/"out/tiefbau.tflite")
