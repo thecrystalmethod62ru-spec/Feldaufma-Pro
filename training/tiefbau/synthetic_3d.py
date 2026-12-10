@@ -28,6 +28,19 @@ def grayscale_png(path, rows):
 WEATHER=("clear","overcast","wet","dusk")
 CAMERA_MODES=("clean","handheld","glare","wide_angle")
 
+def capture_conditions(index,split_index):
+    # Four consecutive groups of four span every weather/camera combination.
+    # Rotate across splits as well so tiny smoke datasets do not share a
+    # one-to-one mapping between rain, darkness and optical defects.
+    return WEATHER[index%4],CAMERA_MODES[(index%4+index//4+split_index)%4]
+
+def capture_schedule_self_test():
+    for split_index in range(3):
+        pairs=[capture_conditions(i,split_index) for i in range(16)]
+        assert len(set(pairs))==16
+        assert all(pairs.count(pair)==1 for pair in set(pairs))
+    print("CAPTURE_CONDITIONS_FACTORIAL_OK",flush=True)
+
 def rgb_png(path,rgb):
     h,w,_=rgb.shape
     def chunk(tag,data):
@@ -722,10 +735,11 @@ def mask_rows(scene):
 
 def generate(root,counts):
     camera_self_test()
+    capture_schedule_self_test()
     root=Path(root);root.mkdir(parents=True,exist_ok=False)
     (root/"images").mkdir();(root/"masks").mkdir()
     samples=[]
-    for split,count,base in zip(("train","val","test"),counts,(110000,150000,190000)):
+    for split_index,(split,count,base) in enumerate(zip(("train","val","test"),counts,(110000,150000,190000))):
         for i in range(count):
             site_index=i//2;visit=i%2
             seed=base+site_index
@@ -733,7 +747,7 @@ def generate(root,counts):
             partial=site_index%3==1
             view=("overview","inspection","oblique")[i%3]
             if closed and view=="inspection":view="overview"
-            weather=WEATHER[i%len(WEATHER)]
+            weather,mode=capture_conditions(i,split_index)
             scene=build(seed,closed=closed,view=view,weather=weather,visit=visit,partial=partial)
             stable_hash=geometry_fingerprint(scene,{1,2,3,18})
             movable_hash=geometry_fingerprint(scene,{19,20,21})
@@ -741,13 +755,12 @@ def generate(root,counts):
             scene.render.filepath=str((root/img).resolve())
             bpy.ops.render.render(write_still=True)
             rows=mask_rows(scene)
-            mode=CAMERA_MODES[i%len(CAMERA_MODES)]
             rows=apply_camera(root/img,rows,mode,seed+visit*100043)
             grayscale_png(root/mask,rows)
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v12","camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v13","camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
