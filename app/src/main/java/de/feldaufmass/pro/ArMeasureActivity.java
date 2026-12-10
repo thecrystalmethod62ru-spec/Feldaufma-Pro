@@ -1779,6 +1779,12 @@ public final class ArMeasureActivity extends Activity {
                 needsCloudReference=controller.measurement().hasObservations()&&draftStore.loadCloudReference()==null;
             }catch(Exception e){needsCloudReference=true;}
         }
+        if(!cloudEnabled()&&!draftBlocked&&controller.measurement().hasObservations()&&sessionProject!=null
+                &&!new LocalReferenceStore(this,"production:"+sessionProject).exists()){
+            new android.app.AlertDialog.Builder(this).setTitle("OpenCV-Referenz noch nicht gespeichert")
+                .setMessage("Die Trasse wird gespeichert, aber die automatische Wiederherstellung ist noch nicht möglich. Erfassen Sie weitere Blickwinkel, bis die Referenz gespeichert ist.")
+                .setNegativeButton("Weiter erfassen",null).setPositiveButton("Trotzdem verlassen",(d,w)->finish()).show();return;
+        }
         if(!cloudSavePending&&!needsCloudReference){finish();return;}
         new android.app.AlertDialog.Builder(this).setTitle("AR-Position noch nicht gesichert")
             .setMessage("Die Messdaten bleiben lokal gespeichert. Scannen Sie die feste Umgebung weiter, bis AR-Position gesichert angezeigt wird. Ohne Cloud-Referenz ist eine manuelle Wiederherstellung erforderlich.")
@@ -5583,6 +5589,8 @@ public final class ArMeasureActivity extends Activity {
                     referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+visualCaptureHint;
                 if(!cloudEnabled()&&!visualLoad.warning().isEmpty())
                     referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+visualLoad.warning();
+                if(captureTracking&&visualSavedLandmarks==0&&controller.measurement().hasObservations())
+                    referenceStatus="Referenz noch nicht gespeichert"+(referenceStatus.isEmpty()?"":" · "+referenceStatus);
                 final String displayMessage="CPU "+controller.cpuResolution()+" | "+(draftBlocked&&savedForRegistration!=null?"Entwurf gespeichert · "+message:message)+(cloudProbePending?" | Cloud-Test: "+cloudProbeResult:referenceStatus.isEmpty()?"":" | "+referenceStatus);
                 String mode=draftBlocked?"Registrierung":areaMode?"Fläche":referenceMode?"Referenzpunkte":guidedTrenchStep>=0?"Grabenprofil":coverTarget!=null?"Überdeckung":pendingFitting!=null?"Formstück":activeUtilityId!=null?"Leitung":stakeTarget!=null?"Absteckung":"Trasse";
                 ArMeasure metricModel=draftBlocked&&savedForRegistration!=null?savedForRegistration:m;
