@@ -31,12 +31,13 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private static final double[] SEARCH_RADII={4.0,8.0,12.0,16.0};
     private double[] nearbyCenter;
     private int nearbyRadiusIndex;
+    private double[] insufficientLocalCenter;
     private static final int LOCAL_SEARCH_LIMIT=3000;
     private long recoveryMapRevision=-1;
     private void clearRecoveryMap(){
         clearNearbyRecoveryMap();
         recoveryMapRevision=-1;
-        searchAttempts=0;nearbyCenter=null;nearbyRadiusIndex=0;
+        searchAttempts=0;nearbyCenter=null;nearbyRadiusIndex=0;insufficientLocalCenter=null;
         lastRecoveryFrameTimestamp=-1;
     }
     private com.google.ar.core.Pose lastPose;
@@ -546,22 +547,33 @@ final class LocalReferenceRecovery implements AutoCloseable {
         }
         return distinct.size()>=36&&coverage.size()>=8;
     }
-    private void refreshNearbyRecoveryMap(double[] center) throws java.io.IOException {
+    // A negative local-coverage lookup is only a cache hint. Global search
+    // remains enabled on every frame without a usable local map.
+    static boolean sameInsufficientCoverageLocation(double[] a,double[] b){
+        if(a==null||b==null||a.length!=3||b.length!=3)return false;
+        double dx=a[0]-b[0],dy=a[1]-b[1],dz=a[2]-b[2];
+        double d=dx*dx+dy*dy+dz*dz;
+        return Double.isFinite(d)&&d<.0625;
+    }
+    private void refreshNearbyRecoveryMap(double[] center,java.util.function.BooleanSupplier cancelled) throws java.io.IOException {
         if(nearbyCenter!=null&&nearbyRecoveryMap!=null){
             double x=center[0]-nearbyCenter[0],y=center[1]-nearbyCenter[1],z=center[2]-nearbyCenter[2];
             if(x*x+y*y+z*z<1.0)return;
         }
+        if(cancelled.getAsBoolean()||sameInsufficientCoverageLocation(insufficientLocalCenter,center))return;
         nearbyCenter=center.clone();
-        selectNearbyRecoveryMap(0);
+        if(selectNearbyRecoveryMap(0,cancelled))insufficientLocalCenter=null;
+        else if(!cancelled.getAsBoolean()&&store.revision()==recoveryMapRevision)insufficientLocalCenter=center.clone();
     }
-    private boolean selectNearbyRecoveryMap(int startRadius) throws java.io.IOException {
+    private boolean selectNearbyRecoveryMap(int startRadius,java.util.function.BooleanSupplier cancelled) throws java.io.IOException {
         clearNearbyRecoveryMap();
         if(nearbyCenter==null)return false;
         for(int i=startRadius;i<SEARCH_RADII.length;i++){
+            if(cancelled.getAsBoolean()||store.revision()!=recoveryMapRevision)return false;
             LocalReferenceStore.SpatialSnapshot snapshot=store.loadNear(nearbyCenter,SEARCH_RADII[i],LOCAL_SEARCH_LIMIT);
             boolean keep=false;
             try{
-                if(store.revision()!=recoveryMapRevision)return false;
+                if(cancelled.getAsBoolean()||store.revision()!=recoveryMapRevision)return false;
                 LocalReferenceLandmarks candidate=snapshot.map;
                 java.util.List<Integer> rows=new java.util.ArrayList<>();
                 for(int j=0;j<candidate.points.size();j++)rows.add(j);
@@ -593,7 +605,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
             clearRecoveryMap();
             recoveryMapRevision=revision;
         }
-        if(timestamp==0||timestamp==lastRecoveryFrameTimestamp)return null;
+        if(timestamp<=0||timestamp<=lastRecoveryFrameTimestamp)return null;
         lastRecoveryFrameTimestamp=timestamp;
         boolean globalAttempt=++searchAttempts%4==0||nearbyRecoveryMap==null;
         learningMethod=globalAttempt?ArLearningHistory.Method.GLOBAL:ArLearningHistory.Method.NEARBY;
@@ -604,13 +616,14 @@ final class LocalReferenceRecovery implements AutoCloseable {
             boolean global=globalAttempt;
             if(!global){
                 pose=solve(nearbyRecoveryMap,sample);
-                if(pose==null&&selectNearbyRecoveryMap(nearbyRadiusIndex+1))
+                if(pose==null&&selectNearbyRecoveryMap(nearbyRadiusIndex+1,cancelled))
                     pose=solve(nearbyRecoveryMap,sample);
                 updateGuideEvidence();
                 if(pose!=null)
                     trace.record(nearbyRecoveryMap,sample,camera,pose,LocalReferenceExperiment.diagnostic(),null,timestamp);
                 else{global=true;learningMethod=ArLearningHistory.Method.NEARBY_THEN_GLOBAL;}
             }
+            if(cancelled.getAsBoolean())return null;
             if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
             if(global){
                 // Stream all reference descriptors in bounded blocks. Keep both
@@ -654,7 +667,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     inverse[i*3+2]*=-1;
                 }
                 if(cancelled.getAsBoolean())return null;
-                if(global)refreshNearbyRecoveryMap(p);
+                if(global)refreshNearbyRecoveryMap(p,cancelled);
+                if(cancelled.getAsBoolean())return null;
                 if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
                 double guideHeading=Double.NaN;
                 // Reuse already loaded local viewpoints; do not read extra
