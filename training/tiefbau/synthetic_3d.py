@@ -781,7 +781,6 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 count=0 if season=="bare" else (42 if season=="autumn" else 58)
                 if count:cluster(tip,height*botany.uniform(.075,.115),count)
         if season!="bare":cluster(trunk[-1],height*.12,110)
-    finish(mesh(22,"tapered_tree_branches",woodverts,woodfaces),bark)
     # Hedges consist of leaf clouds and thin visible stems, not solid ellipsoids.
     for j in range(18):
         y=-10+j*1.25+botany.uniform(-.22,.22)
@@ -794,6 +793,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             for k in range(7):
                 q=p+Vector((botany.uniform(-.25,.25),botany.uniform(-.48,.48),botany.uniform(-.18,.24)))
                 tapered_branch(p-Vector((0,0,.48)),q,.012,.004,5)
+    finish(mesh(22,"tapered_tree_branches",woodverts,woodfaces),bark)
     # Grass is separate from foliage, with narrow curved blades and patchy density.
     grassverts=[];grassfaces=[]
     for j in range(1800):
