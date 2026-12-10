@@ -3796,13 +3796,46 @@ public final class ArMeasureActivity extends Activity {
                     EditText offset=new EditText(this),bed=new EditText(this);offset.setInputType(12290);bed.setInputType(8194);
                     offset.setHint("Achsoffset (m)");bed.setHint("Bettung (m)");offset.setText(String.valueOf(u.offset));bed.setText(String.valueOf(u.axisHeight-u.radius));form.addView(offset);form.addView(bed);
                     CheckBox fixed=new CheckBox(this);fixed.setText("Position fixieren");fixed.setChecked(u.source.optBoolean("fixed",false));form.addView(fixed);
+                    if(!u.cable&&u.source.optString("utilityId","").isEmpty()){
+                        Button aiPosition=new Button(this);aiPosition.setText("AI · Rohrposition");form.addView(aiPosition);
+                        aiPosition.setOnClickListener(vv->{
+                            final int generation=registrationGeneration;
+                            LinearLayout command=new LinearLayout(this);command.setOrientation(LinearLayout.VERTICAL);
+                            EditText phrase=new EditText(this);phrase.setHint("Achsoffset -10 cm, Bettung 15 cm");command.addView(phrase);
+                            for(String language:new String[]{"de-DE","ru-RU"}){
+                                Button speech=new Button(this);speech.setText("ru-RU".equals(language)?"Русский":"Deutsch");command.addView(speech);
+                                speech.setOnClickListener(b->startArAiSpeech(phrase,language,generation));
+                            }
+                            android.app.AlertDialog ai=new android.app.AlertDialog.Builder(this).setTitle("AI · "+u.name)
+                                .setMessage("Nur geplante Profilposition. Achsoffset ab Grabenmitte (links negativ), Bettung ab Profilsohle. Messpunkte bleiben unverändert.")
+                                .setView(command).setNegativeButton("Abbrechen",null).setPositiveButton("Prüfen",null).create();
+                            ai.setOnDismissListener(d->stopArAiSpeech());
+                            ai.show();ai.getButton(-1).setOnClickListener(b->{
+                                try{
+                                    if(!active||generation!=registrationGeneration||k>=items.size()||items.get(k)!=u)throw new IllegalArgumentException("Profil geändert.");
+                                    if(u.source.optBoolean("fixed",false))throw new IllegalArgumentException("Position zuerst entsperren.");
+                                    ArAiProfilePositionCommand parsed=ArAiProfilePositionCommand.parse(phrase.getText().toString());
+                                    if(parsed==null)throw new IllegalArgumentException("Achsoffset und Bettung mit Einheiten angeben.");
+                                    ProfileUtility next=assignArUtilitySole(new ProfileUtility(u.at(parsed.offset,parsed.bedding)),geometry);
+                                    java.util.List<ProfileUtility> all=new java.util.ArrayList<>(items);
+                                    for(MeasuredCrossUtility observed:measuredRows)if(observed.profile!=null)all.add(observed.profile);
+                                    validateArUtilityPosition(cross,all,k,next);
+                                    offset.setText(String.valueOf(parsed.offset));bed.setText(String.valueOf(parsed.bedding));
+                                    ai.dismiss();
+                                    Toast.makeText(this,"Vorschlag prüfen und mit Übernehmen bestätigen.",Toast.LENGTH_LONG).show();
+                                }catch(Exception ex){phrase.setError(ex.getMessage()==null?"Position prüfen.":ex.getMessage());}
+                            });
+                        });
+                    }
                     android.app.AlertDialog edit=new android.app.AlertDialog.Builder(this).setTitle(u.name).setView(form).setNeutralButton("Entfernen",(d,b)->{items.remove(k);refreshRows[0].run();}).setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",null).create();
                     edit.setOnShowListener(d->edit.getButton(-1).setOnClickListener(b->{
                         try{
                             double x=Double.parseDouble(offset.getText().toString().replace(',','.')),y=Double.parseDouble(bed.getText().toString().replace(',','.'));
                             if(u.source.optBoolean("fixed",false)&&fixed.isChecked()&&(Math.abs(x-u.offset)>1e-8||Math.abs(y-u.axisHeight+u.radius)>1e-8))throw new IllegalArgumentException("Position zuerst entsperren.");
                             ProfileUtility next=assignArUtilitySole(new ProfileUtility(u.at(x,y).put("fixed",fixed.isChecked())),geometry);
-                            validateArUtilityPosition(cross,items,k,next);
+                            java.util.List<ProfileUtility> all=new java.util.ArrayList<>(items);
+                            for(MeasuredCrossUtility observed:measuredRows)if(observed.profile!=null)all.add(observed.profile);
+                            validateArUtilityPosition(cross,all,k,next);
                             items.set(k,next);
                             refreshRows[0].run();edit.dismiss();
                         }catch(Exception ex){bed.setError(ex.getMessage()==null?"Leitungslage prüfen":ex.getMessage());}
