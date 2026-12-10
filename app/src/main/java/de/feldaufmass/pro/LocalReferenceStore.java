@@ -1064,7 +1064,7 @@ final class LocalReferenceStore {
         if(cancelled.getAsBoolean())throw new SearchCancelled();
     }
     SpatialSnapshot loadGlobalCandidates(Mat query,java.util.function.BooleanSupplier cancelled) throws IOException {synchronized(IO_LOCK){
-        if(query==null||query.empty()||query.cols()!=32||query.type()!=CvType.CV_8UC1||query.rows()>1800)
+        if(query==null||query.empty()||query.cols()!=32||query.type()!=CvType.CV_8UC1||query.rows()>LocalReferenceFeatures.MAX_FEATURES)
             throw new IllegalArgumentException("Invalid global camera descriptors");
         checkSearch(cancelled);
         // Keep the generation-bound spatial index across process restarts.
