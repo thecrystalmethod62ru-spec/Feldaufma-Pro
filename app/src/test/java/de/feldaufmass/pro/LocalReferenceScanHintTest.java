@@ -43,4 +43,17 @@ public class LocalReferenceScanHintTest {
         }
         assertEquals("",LocalReferenceCameraGuide.captureHint("Kamera bereit",false));
     }
+    @Test public void isolatedExposureExtremesDoNotHideModerateContrast(){
+        byte[] image=new byte[32*24];
+        for(int i=0;i<image.length;i++)image[i]=(byte)(i%2==0?80:160);
+        assertEquals(10,LocalReferenceFeatures.adaptiveFastThreshold(image,32,24));
+        for(int i=0;i<32;i++)image[i]=(byte)(i%2==0?0:255);
+        assertEquals(10,LocalReferenceFeatures.adaptiveFastThreshold(image,32,24));
+        for(int i=0;i<image.length;i++)image[i]=(byte)(i%2==0?20:230);
+        assertEquals(20,LocalReferenceFeatures.adaptiveFastThreshold(image,32,24));
+        Arrays.fill(image,(byte)80);
+        assertEquals(8,LocalReferenceFeatures.adaptiveFastThreshold(image,32,24));
+        assertEquals(20,LocalReferenceFeatures.adaptiveFastThreshold(null,32,24));
+        assertEquals(8,LocalReferenceFeatures.adaptiveFastThreshold(new byte[]{100},1,1));
+    }
 }
