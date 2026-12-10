@@ -1392,6 +1392,11 @@ public final class ArMeasureActivity extends Activity {
                                         originalMapDiagnostic+=String.format(Locale.GERMANY,
                                             " · AR-Assistent: %s · Zieltoleranz %.1f cm (keine Freigabe)",
                                             decision.label,100*ArReconciliationPolicy.tolerance(routeMetres));
+                                        try{
+                                            if(!draftSaveFailed&&draftStore.saveVisualRelation(visualMapScope,controller.measurement(),
+                                                    relation.inverse(),originalMapEvidence.spreadCm()/100,delta,decision))
+                                                originalMapDiagnostic+=" · Vergleich lokal gespeichert";
+                                        }catch(Exception e){android.util.Log.w("Feldaufmass","Historical comparison not saved",e);}
                                     }
                                 }
                                 else if(originalMapEvidence.awaitingParallax())
@@ -2223,8 +2228,15 @@ public final class ArMeasureActivity extends Activity {
             }catch(Exception e){runOnUiThread(()->Toast.makeText(this,"Replay: "+e.getMessage(),Toast.LENGTH_LONG).show());}
         });
     }
+    private String historicalMapDiagnostic(){
+        try{
+            ArMapRelationRecord r=draftStore.loadVisualRelation();
+            if(r!=null)return String.format(Locale.GERMANY,"Letzter gespeicherter Kartenvergleich: %.1f cm · Streuung %.1f cm · %s · historische Beobachtung, erneute Prüfung nötig",r.displacementMetres*100,r.spreadMetres*100,r.decision.label);
+        }catch(Exception e){android.util.Log.w("Feldaufmass","Historical comparison invalid",e);}
+        return "";
+    }
     private void showOpenCvPerformance(){
-        String report=controller.cameraDiagnostic()+"\n"+monitorDiagnostic+"\n"+originalMapDiagnostic+"\n\n"+lastVisualRegistrationDiagnostic+"\n"+visualConfirmationDiagnostic+"\n\n"+visualPerformance.report();
+        String report=controller.cameraDiagnostic()+"\n"+monitorDiagnostic+"\n"+originalMapDiagnostic+"\n"+historicalMapDiagnostic()+"\n\n"+lastVisualRegistrationDiagnostic+"\n"+visualConfirmationDiagnostic+"\n\n"+visualPerformance.report();
         new android.app.AlertDialog.Builder(this).setTitle("OpenCV-Diagnose").setMessage(report)
             .setNeutralButton("Kopieren",(d,w)->{
                 android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);

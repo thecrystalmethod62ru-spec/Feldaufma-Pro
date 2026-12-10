@@ -15,6 +15,22 @@ final class ArDraftStore {
     private static final String VISUAL_SCOPE_KEY="arVisualMapScopeV1";
     private static final String VISUAL_HISTORY_KEY="arVisualMapHistoryV1";
     private static final String VISUAL_BASELINE_KEY="arVisualOriginalBaselineV1";
+    private static final String VISUAL_RELATION_KEY="arVisualRelationV1";
+    /** Only persist a historical comparison against the exact durable draft. */
+    synchronized boolean saveVisualRelation(String scope,ArMeasure measure,com.google.ar.core.Pose provisionalToOriginal,
+            double spread,double displacement,ArReconciliationPolicy.Decision decision) throws org.json.JSONException{
+        String raw=preferences.getString(KEY,null),baseline=preferences.getString(VISUAL_BASELINE_KEY,null);
+        if(raw==null||baseline==null||!scope.equals(visualMapScope())||!sameJson(new JSONObject(raw),measure.draft()))return false;
+        ArMapRelationRecord record=new ArMapRelationRecord(scope,ArMapRelationRecord.fingerprint(raw),ArMapRelationRecord.fingerprint(baseline),
+            provisionalToOriginal,spread,displacement,System.currentTimeMillis(),decision);
+        return preferences.edit().putString(VISUAL_RELATION_KEY,record.json().toString()).commit();
+    }
+    ArMapRelationRecord loadVisualRelation() throws org.json.JSONException{
+        String raw=preferences.getString(VISUAL_RELATION_KEY,null);
+        if(raw==null)return null;
+        ArMapRelationRecord record=ArMapRelationRecord.read(new JSONObject(raw));
+        return record.matches(visualMapScope(),preferences.getString(KEY,null),preferences.getString(VISUAL_BASELINE_KEY,null))?record:null;
+    }
     ArMeasure loadVisualOriginalBaseline() throws org.json.JSONException {
         String raw=preferences.getString(VISUAL_BASELINE_KEY,null);
         if(raw==null)return null;
@@ -27,7 +43,7 @@ final class ArDraftStore {
         ArReferenceMapScope.key("validation",scope);
         java.util.Set<String> history=new java.util.HashSet<>(preferences.getStringSet(VISUAL_HISTORY_KEY,java.util.Collections.emptySet()));
         String previous=visualMapScope();history.add(previous);
-        SharedPreferences.Editor editor=preferences.edit().putString(VISUAL_SCOPE_KEY,scope).putStringSet(VISUAL_HISTORY_KEY,history);
+        SharedPreferences.Editor editor=preferences.edit().remove(VISUAL_RELATION_KEY).putString(VISUAL_SCOPE_KEY,scope).putStringSet(VISUAL_HISTORY_KEY,history);
         if(ArReferenceMapScope.ORIGINAL.equals(previous)){
             if(saved==null||!saved.hasSpatialObservations())return false;
             editor.putString(VISUAL_BASELINE_KEY,saved.draft().toString());
@@ -40,7 +56,7 @@ final class ArDraftStore {
     synchronized boolean restoreVisualMapScope(String expected,String previous){
         if(!visualMapScope().equals(expected))return false;
         ArReferenceMapScope.key("validation",previous);
-        SharedPreferences.Editor editor=preferences.edit().putString(VISUAL_SCOPE_KEY,previous);
+        SharedPreferences.Editor editor=preferences.edit().remove(VISUAL_RELATION_KEY).putString(VISUAL_SCOPE_KEY,previous);
         if(ArReferenceMapScope.ORIGINAL.equals(previous))editor.remove(VISUAL_BASELINE_KEY);
         return editor.commit();
     }
@@ -273,7 +289,7 @@ final class ArDraftStore {
         for(String key:preferences.getAll().keySet()){
             if(key.startsWith("arReferencePhoto:")||key.startsWith("arSectionCorrection:"))editor.remove(key);
         }
-        editor.remove(CLOUD_KEY).remove(VISUAL_BASELINE_KEY).putString(KEY,draft.toString());
+        editor.remove(CLOUD_KEY).remove(VISUAL_RELATION_KEY).remove(VISUAL_BASELINE_KEY).putString(KEY,draft.toString());
         JSONObject archivedReference=row.optJSONObject("cloudReference");
         if(archivedReference!=null&&archivedReference.optLong("expiresAt",0)>System.currentTimeMillis()
                 &&!archivedReference.optString("id","").trim().isEmpty()){
@@ -302,7 +318,7 @@ final class ArDraftStore {
         return editor.commit();
     }
     boolean clear(){
-        SharedPreferences.Editor editor=preferences.edit().remove(VISUAL_BASELINE_KEY).remove(KEY).remove(CLOUD_KEY).remove(POINT_CLOUD_KEY).remove(ROUTE_CORRECTION_KEY).remove("arTrenchSectionsV1").remove("arControlHistoryV1").remove(COVER_KEY);
+        SharedPreferences.Editor editor=preferences.edit().remove(VISUAL_RELATION_KEY).remove(VISUAL_BASELINE_KEY).remove(KEY).remove(CLOUD_KEY).remove(POINT_CLOUD_KEY).remove(ROUTE_CORRECTION_KEY).remove("arTrenchSectionsV1").remove("arControlHistoryV1").remove(COVER_KEY);
         for(String key:preferences.getAll().keySet())if(key.startsWith("arReferencePhoto:")||key.startsWith("arSectionCorrection:"))editor.remove(key);
         return editor.commit();
     }
