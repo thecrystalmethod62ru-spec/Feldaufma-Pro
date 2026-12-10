@@ -6,7 +6,8 @@ package de.feldaufmass.pro;
 final class LocalReferenceLoadPolicy {
     private static final long COOL_DOWN_MS=20000;
     private int thermal,lowerCandidate=-1;
-    private long lowerSince;
+    private long lowerSince,lastThermalSample=-1;
+    private static final long MAX_SAMPLE_GAP_MS=6000;
     private boolean powerSave;
     // Runtime pressure is separate from thermal/FPS measurements. Only
     // optional search acceleration is affected, never the baseline cadence.
@@ -38,6 +39,14 @@ final class LocalReferenceLoadPolicy {
     }
     void update(int reported,boolean saver,long now){
         powerSave=saver;
+        // A sleeping phone or an unavailable sensor does not prove cooling.
+        // Samples normally arrive every 2 seconds; restart the lower-severity
+        // window after a long gap, even if the next reading looks cool.
+        if(now<0||(lastThermalSample>=0&&now<lastThermalSample)){
+            lowerCandidate=-1;lastThermalSample=-1;return;
+        }
+        if(lastThermalSample>=0&&now-lastThermalSample>MAX_SAMPLE_GAP_MS)lowerCandidate=-1;
+        lastThermalSample=now;
         if(reported<0||reported>6){lowerCandidate=-1;return;}
         if(reported>=thermal){
             thermal=reported;lowerCandidate=-1;return;
