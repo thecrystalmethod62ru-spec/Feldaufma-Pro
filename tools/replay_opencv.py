@@ -77,11 +77,27 @@ def compare(records):
             result = replay(d, angular=angular)
             row[label] = {"result": result, "accepted": result.startswith("candidate "),
                           "elapsed_ms": round((time.perf_counter()-start)*1000, 3)}
+        shadow = d.get("detector_shadow")
+        if shadow is not None:
+            if shadow.get("timestamp_ns") != d.get("timestamp_ns"):
+                raise ValueError("Detector comparison uses a different image")
+            cv2.setRNGSeed(42)
+            result = replay(shadow)
+            row["detector_shadow"] = {
+                "fast_threshold": shadow.get("fast_threshold"),
+                "baseline_features": len(d["pixels"]), "shadow_features": len(shadow["pixels"]),
+                "result": result, "accepted": result.startswith("candidate "),
+                "phone_elapsed_ms": shadow.get("elapsed_ms"),
+                "phone_accepted": shadow.get("accepted")}
         rows.append(row)
     summary = {"frames": len(rows), "fixed_pixels_accepted": sum(r["fixed_pixels"]["accepted"] for r in rows),
                "angular_accepted": sum(r["angular"]["accepted"] for r in rows),
                "improved": sum(r["angular"]["accepted"] and not r["fixed_pixels"]["accepted"] for r in rows),
                "regressed": sum(r["fixed_pixels"]["accepted"] and not r["angular"]["accepted"] for r in rows)}
+    paired = [r for r in rows if "detector_shadow" in r]
+    summary["detector_pairs"] = len(paired)
+    summary["detector_baseline_accepted"] = sum(r["angular"]["accepted"] for r in paired)
+    summary["detector_shadow_accepted"] = sum(r["detector_shadow"]["accepted"] for r in paired)
     return {"summary": summary, "frames": rows}
 
 if __name__ == "__main__":
