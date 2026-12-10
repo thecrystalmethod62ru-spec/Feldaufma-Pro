@@ -211,4 +211,26 @@ public class LocalReferenceStabilityTest {
         assertNull(gate.accept(3*s,pose(0),20,30,ROUTE));
         assertEquals(1,gate.count());
     }
+
+    @Test public void stableLandmarkMajorityKeepsNormalConfirmation(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        for(int i=1;i<=2;i++)assertNull(gate.acceptRecovery(i,pose(0),20,30,ROUTE,new float[3],12));
+        assertNotNull(gate.acceptRecovery(3,pose(0),20,30,ROUTE,new float[3],12));
+    }
+    @Test public void weakProvenanceRequiresExtraFrameEvenIfLaterEvidenceImproves(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        assertNull(gate.acceptRecovery(1,pose(0),20,30,ROUTE,new float[3],4));
+        for(int i=2;i<=3;i++)assertNull(gate.acceptRecovery(i,pose(0),20,30,ROUTE,new float[3],12));
+        assertEquals(4,gate.requiredCount());
+        assertNotNull(gate.acceptRecovery(4,pose(0),20,30,ROUTE,new float[3],12));
+    }
+    @Test public void weakProvenanceNeverBypassesGeometryOrInvalidMatches(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        assertNull(gate.acceptRecovery(1,pose(0),8,30,ROUTE,new float[3],0));
+        assertEquals(0,gate.count());
+        assertNull(gate.acceptRecovery(2,pose(0),20,30,ROUTE,new float[3],-1));
+        assertEquals(4,gate.requiredCount());
+        assertNull(gate.acceptRecovery(3,pose(.08f),20,30,ROUTE,new float[3],4));
+        assertEquals(1,gate.count());
+    }
 }
