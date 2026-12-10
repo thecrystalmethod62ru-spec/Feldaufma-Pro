@@ -246,4 +246,99 @@ public class ArRecoveryResilienceStressTest {
             }finally{local.release();expanded.release();ref.release();k.release();}
         }
     }
+
+    private static final int IMAGE_W=640,IMAGE_H=480;
+    private static byte[] texturedScene(int seed){
+        Random random=new Random(seed);
+        byte[] image=new byte[IMAGE_W*IMAGE_H];
+        Arrays.fill(image,(byte)128);
+        for(int i=0;i<420;i++){
+            int x=random.nextInt(IMAGE_W-28),y=random.nextInt(IMAGE_H-28);
+            int w=5+random.nextInt(23),h=5+random.nextInt(23);
+            int value=32+random.nextInt(192);
+            for(int j=y;j<y+h;j++)for(int k=x;k<x+w;k++)image[j*IMAGE_W+k]=(byte)value;
+        }
+        return image;
+    }
+    private static byte[] changedScene(byte[] reference,int contrastPct,int occlusionPct,int seed){
+        Random random=new Random(seed);
+        byte[] image=new byte[reference.length];
+        int cut=IMAGE_W*occlusionPct/100;
+        for(int y=0;y<IMAGE_H;y++)for(int x=0;x<IMAGE_W;x++){
+            int sx=x-8,sy=y-4;
+            int value=sx<0||sy<0?128:reference[sy*IMAGE_W+sx]&255;
+            value=128+(value-128)*contrastPct/100;
+            value+=random.nextInt(5)-2;
+            if(x<cut)value=90+random.nextInt(77);
+            image[y*IMAGE_W+x]=(byte)Math.max(0,Math.min(255,value));
+        }
+        return image;
+    }
+    private static LocalReferenceFeatures.ImageData image(byte[] pixels,long time){
+        return new LocalReferenceFeatures.ImageData(pixels,IMAGE_W,IMAGE_H,500,500,320,240,time);
+    }
+    // Count mutual-ratio matches and check known image displacement.
+    // These are 2D correspondences, not accepted metric positions.
+    private static int[] imageMatches(LocalReferenceFeatures.Sample reference,LocalReferenceFeatures.Sample query,int occlusionPct){
+        if(reference.descriptors.rows()<2||query.descriptors.rows()<2)return new int[2];
+        org.opencv.features2d.DescriptorMatcher matcher=org.opencv.features2d.DescriptorMatcher.create(
+                org.opencv.features2d.DescriptorMatcher.BRUTEFORCE_HAMMING);
+        List<MatOfDMatch> forward=new ArrayList<>(),backward=new ArrayList<>();
+        int[] counts=new int[2];
+        try{
+            matcher.knnMatch(reference.descriptors,query.descriptors,forward,2);
+            matcher.knnMatch(query.descriptors,reference.descriptors,backward,2);
+            int[] reverse=new int[query.descriptors.rows()];Arrays.fill(reverse,-1);
+            for(MatOfDMatch pair:backward){
+                DMatch[] a=pair.toArray();
+                if(a.length==2&&a[0].distance<.75*a[1].distance)reverse[a[0].queryIdx]=a[0].trainIdx;
+            }
+            for(MatOfDMatch pair:forward){
+                DMatch[] a=pair.toArray();
+                if(a.length!=2||a[0].distance>=.75*a[1].distance||reverse[a[0].trainIdx]!=a[0].queryIdx)continue;
+                Point p=reference.pixels.get(a[0].queryIdx),q=query.pixels.get(a[0].trainIdx);
+                double dx=q.x-p.x-8,dy=q.y-p.y-4;
+                boolean correct=q.x>=IMAGE_W*occlusionPct/100&&dx*dx+dy*dy<=9;
+                counts[correct?0:1]++;
+            }
+            return counts;
+        }finally{
+            for(MatOfDMatch pair:forward)pair.release();
+            for(MatOfDMatch pair:backward)pair.release();
+            matcher.clear();
+        }
+    }
+    @Test public void actualOrbSensitivityComparisonOnGeneratedImages(){
+        // Deterministic images, not live camera footage. Report improvement
+        // or degradation, rather than asserting that a lower threshold wins.
+        int baselineCorrect=0;
+        try(LocalReferenceFeatures detector=new LocalReferenceFeatures()){
+            for(int contrast:new int[]{100,45,20})for(int occlusion:new int[]{0,30,70,90}){
+                long[] ms=new long[2];int[] features=new int[2],correct=new int[2],wrong=new int[2];
+                for(int seed=0;seed<4;seed++){
+                    byte[] ref=texturedScene(1601+seed);
+                    byte[] current=changedScene(ref,contrast,occlusion,2601+seed);
+                    try(LocalReferenceFeatures.Sample saved=detector.extract(image(ref,1))){
+                        assertTrue(saved.descriptors.rows()>=12);
+                        // Alternate execution order to reduce systematic warm-up bias.
+                        for(int pass=0;pass<2;pass++){
+                            int mode=(pass+seed)%2;
+                            long start=SystemClock.elapsedRealtime();
+                            try(LocalReferenceFeatures.Sample sample=detector.extract(image(current,2),mode==0?0:6)){
+                                ms[mode]+=SystemClock.elapsedRealtime()-start;
+                                features[mode]+=sample.descriptors.rows();
+                                int[] matches=imageMatches(saved,sample,occlusion);
+                                correct[mode]+=matches[0];wrong[mode]+=matches[1];
+                            }
+                        }
+                    }
+                }
+                if(contrast==100&&occlusion==0)baselineCorrect=correct[0];
+                Log.i(TAG,String.format(Locale.ROOT,
+                    "orb_comparison contrast_pct=%d occlusion_pct=%d trials=4 standard_features=%d sensitive_features=%d standard_correct=%d sensitive_correct=%d standard_wrong=%d sensitive_wrong=%d standard_extract_ms=%d sensitive_extract_ms=%d",
+                    contrast,occlusion,features[0],features[1],correct[0],correct[1],wrong[0],wrong[1],ms[0],ms[1]));
+            }
+        }
+        assertTrue("known translation must yield correct baseline matches",baselineCorrect>=12);
+    }
 }
