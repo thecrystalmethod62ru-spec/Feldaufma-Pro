@@ -79,20 +79,29 @@ final class LocalReferenceStability {
         return new Pose(t,q);
     }
     Pose accept(long frameTimestamp, Pose candidate, int inliers, int matches, List<float[]> points){
-        return acceptInternal(frameTimestamp,candidate,inliers,matches,points,null,false,false,false);
+        return acceptInternal(frameTimestamp,candidate,inliers,matches,points,null,false,false,false,0);
     }
     Pose accept(long frameTimestamp, Pose candidate, int inliers, int matches, List<float[]> points,float[] cameraPosition){
-        return acceptInternal(frameTimestamp,candidate,inliers,matches,points,cameraPosition,true,false,false);
+        return acceptInternal(frameTimestamp,candidate,inliers,matches,points,cameraPosition,true,false,false,0);
     }
     Pose accept(long frameTimestamp, Pose candidate, int inliers, int matches,List<float[]> points,float[] cameraPosition,boolean preferPrecision){
-        return acceptInternal(frameTimestamp,candidate,inliers,matches,points,cameraPosition,true,preferPrecision,false);
+        return acceptInternal(frameTimestamp,candidate,inliers,matches,points,cameraPosition,true,preferPrecision,false,0);
     }
     // Cross-map reconciliation requires a second physical viewpoint, unlike
     // normal stationary recovery. No pose is applied by this evidence gate.
     Pose acceptCrossMap(long timestamp,Pose relative,int inliers,int matches,List<float[]> points,float[] cameraInProject){
-        return acceptInternal(timestamp,relative,inliers,matches,points,cameraInProject,true,true,true);
+        return acceptInternal(timestamp,relative,inliers,matches,points,cameraInProject,true,true,true,0);
     }
-    private Pose acceptInternal(long frameTimestamp, Pose candidate, int inliers, int matches,List<float[]> points,float[] cameraPosition,boolean trackViewBaseline,boolean preferPrecision,boolean requireParallax){
+    // Weak historical provenance asks for one extra mutually consistent frame.
+    // Unknown legacy metadata uses the same conservative path.
+    static int provenanceExtraFrames(int inliers,int stableInliers){
+        return inliers>0&&(stableInliers<6||2L*stableInliers<inliers)?1:0;
+    }
+    Pose acceptRecovery(long time,Pose candidate,int inliers,int matches,List<float[]> points,float[] cameraPosition,int stableInliers){
+        return acceptInternal(time,candidate,inliers,matches,points,cameraPosition,true,false,false,
+                provenanceExtraFrames(inliers,stableInliers));
+    }
+    private Pose acceptInternal(long frameTimestamp, Pose candidate, int inliers, int matches,List<float[]> points,float[] cameraPosition,boolean trackViewBaseline,boolean preferPrecision,boolean requireParallax,int extraFrames){
         if(frameTimestamp<0||frameTimestamp<=timestamp){repeated++;return null;}
         if(!sequence.isEmpty()&&(frameTimestamp-timestamp>MAX_GAP_NS
                 ||frameTimestamp-sequenceStart>MAX_SEQUENCE_NS)){expired++;clearSequence();}
@@ -155,7 +164,7 @@ final class LocalReferenceStability {
         }
         sequence.add(candidate);
         if(trackViewBaseline)cameraPositions.add(cameraPosition.clone());
-        count=sequence.size();required=Math.max(required,need);peakCount=Math.max(peakCount,count);
+        count=sequence.size();required=Math.max(required,need+extraFrames);peakCount=Math.max(peakCount,count);
         boolean diverse=!trackViewBaseline;
         for(int i=0;i<cameraPositions.size();i++)
             for(int j=0;j<i;j++){
