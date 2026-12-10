@@ -1,0 +1,31 @@
+name: Spatial AI Tiefbau 3D generator smoke
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'training/tiefbau/synthetic_3d.py'
+      - '.github/workflows/tiefbau-3d-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install open-source Blender
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends blender
+          blender --version
+      - name: Render original images and camera-ray labels
+        run: blender -b --factory-startup -t 2 --python-exit-code 1 --python training/tiefbau/synthetic_3d.py -- "$RUNNER_TEMP/tiefbau-3d" --train 3 --val 1 --test 1
+      - name: Validate separate splits and grayscale masks
+        run: python3 training/tiefbau/dataset.py "$RUNNER_TEMP/tiefbau-3d/manifest.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-3d-scenes
+          path: ${{ runner.temp }}/tiefbau-3d/
+          retention-days: 7
+          if-no-files-found: error
