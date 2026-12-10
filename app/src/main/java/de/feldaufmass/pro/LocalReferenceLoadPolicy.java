@@ -33,6 +33,8 @@ final class LocalReferenceLoadPolicy {
         if(thermal>=3)base=Math.max(base,5000);
         return base;
     }
+    boolean allowBackgroundCheck(double fps){return thermal<=1&&!powerSave&&Double.isFinite(fps)&&fps>=28;}
+    long backgroundCheckInterval(boolean advised){return advised?1500:5000;}
     boolean allowSurfaceFallback(){return thermal<4;}
     String warning(){
         if(paused())return "Gerät zu heiß · OpenCV pausiert";
