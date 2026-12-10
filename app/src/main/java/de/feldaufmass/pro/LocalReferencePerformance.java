@@ -31,6 +31,15 @@ final class LocalReferencePerformance {
     private long javaUsed=-1,javaLimit=-1,nativeUsed=-1,peakJava=-1,peakNative=-1;
     private int thermal=-1,landmarks=-1;
     private boolean saver;
+    private final java.util.ArrayDeque<String> searchComparisons=new java.util.ArrayDeque<>();
+    private long searchComparisonCount;
+    synchronized void searchComparison(int mapRows,long globalNs,long directNs,
+            int globalInliers,int directInliers,double globalRms,double directRms,double cameraCm,double rotationDeg){
+        if(searchComparisons.size()>=12)searchComparisons.removeFirst();
+        searchComparisons.addLast(String.format(Locale.GERMANY,
+            "#%d · Karte %d · Global %.2f ms (%d Inlier / %.2f px) · Direkt %.2f ms (%d Inlier / %.2f px) · Pose Δ %.2f cm / %.3f°",
+            ++searchComparisonCount,mapRows,globalNs/1e6,globalInliers,globalRms,directNs/1e6,directInliers,directRms,cameraCm,rotationDeg));
+    }
     private final java.util.ArrayDeque<String> checkpointDetails=new java.util.ArrayDeque<>();
     private long checkpointDetailCount;
     private int pendingViews=-1,pendingLandmarks=-1;
@@ -66,6 +75,9 @@ final class LocalReferencePerformance {
         s.append("\nGespeicherte Merkmale: ").append(landmarks<0?"–":Integer.toString(landmarks));
         String[] labels={"Positionssuche","Merkmalerfassung (Worker)","Oberflächen-Fallback (AR)","Referenz-Checkpoint","Qualitätsprüfung","Bestätigte Wiederherstellung (Gesamtdauer)"};
         for(Stage stage:Stage.values())s.append("\n\n").append(labels[stage.ordinal()]).append(": ").append(stages[stage.ordinal()].report());
+        s.append("\n\nOpenCV · A/B-Suche (identisches Kamerabild, Direkt nur Vergleich, keine Positionsänderung):");
+        if(searchComparisons.isEmpty())s.append(" –");
+        else for(String comparison:searchComparisons)s.append("\n").append(comparison);
         s.append("\n\nReferenz-Checkpoint · Details (letzte bis zu 24):");
         if(checkpointDetails.isEmpty())s.append(" –");
         else{
