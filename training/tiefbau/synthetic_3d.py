@@ -705,47 +705,113 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             finish(box(2,(sign*7.18,y,.56),(.13,.13,1.12)),plinth)
         for z in (.32,.78):
             finish(box(2,(sign*7.18,0,z),(.075,24,.095)),frames)
-    # Trees with tapering trunks, visible branching and irregular leaf masses.
-    # Foliage and trunk share vegetation class, never hard reference labels.
+    # Seasonal, porous tree crowns with real branch and leaf geometry.
+    # No imported assets and no opaque spherical foliage proxies.
+    botany=random.Random(seed+810571)
+    season=("leafy","late_summer","autumn","bare")[seed%4]
+    bark=textured_finish("rough_tree_bark",(.105,.068,.035),32)
+    if season=="autumn":
+        leafmats=[plain("autumn_%d"%i,c) for i,c in enumerate(
+            [(.36,.14,.025),(.52,.28,.035),(.24,.23,.055),(.12,.19,.035)])]
+    elif season=="late_summer":
+        leafmats=[plain("summer_%d"%i,c) for i,c in enumerate(
+            [(.12,.20,.035),(.18,.26,.055),(.27,.29,.085),(.065,.13,.025)])]
+    # Batch thousands of leaf surfaces into four meshes to keep CPU cost bounded.
+    leafverts=[[] for _ in leafmats];leaffaces=[[] for _ in leafmats]
+    woodverts=[];woodfaces=[]
+    def tapered_branch(a,b,r0,r1,sides=7):
+        a,b=Vector(a),Vector(b)
+        axis=(b-a).normalized()
+        u=axis.cross(Vector((0,0,1)))
+        if u.length<1e-5:u=axis.cross(Vector((1,0,0)))
+        u.normalize();v=axis.cross(u).normalized()
+        offset=len(woodverts)
+        for p,r in ((a,r0),(b,r1)):
+            for k in range(sides):
+                t=2*math.pi*k/sides
+                woodverts.append(tuple(p+r*(math.cos(t)*u+math.sin(t)*v)))
+        for k in range(sides):
+            n=(k+1)%sides
+            woodfaces.append((offset+k,offset+n,offset+sides+n,offset+sides+k))
+        woodfaces.extend([tuple(offset+k for k in reversed(range(sides))),
+                          tuple(offset+sides+k for k in range(sides))])
+    def leaf(center,length,width,material):
+        center=Vector(center)
+        phi=botany.uniform(0,2*math.pi)
+        tilt=botany.uniform(-1.1,1.1)
+        u=Vector((math.cos(phi)*math.cos(tilt),math.sin(phi)*math.cos(tilt),math.sin(tilt)))
+        v=Vector((-math.sin(phi),math.cos(phi),0))
+        n=u.cross(v)
+        q=leafverts[material];f=leaffaces[material];k=len(q)
+        q.extend([tuple(center-u*length*.5),tuple(center-v*width*.5),
+                  tuple(center+u*length*.5),tuple(center+v*width*.5),
+                  tuple(center+n*width*.12)])
+        f.extend([(k,k+1,k+4),(k+1,k+2,k+4),(k+2,k+3,k+4),(k+3,k,k+4)])
+    def cluster(p,radius,count):
+        for _ in range(count):
+            angle=botany.uniform(0,2*math.pi);z=botany.uniform(-1,1)
+            rr=radius*botany.random()**(1/3);h=math.sqrt(max(0.,1-z*z))
+            pos=Vector(p)+Vector((rr*h*math.cos(angle),rr*h*math.sin(angle),rr*z*.8))
+            leaf(pos,botany.uniform(.075,.16),botany.uniform(.035,.085),botany.randrange(len(leafmats)))
     for j in range(9):
-        x=env.choice([-1,1])*env.uniform(8.0,12.0)
-        y=env.uniform(-10,30)
-        height=env.uniform(3.0,5.2)
-        radius=env.uniform(.095,.18)
-        rod(22,(x,y,0),(x+.10,y,height*.72),radius,bark)
-        for k in range(5):
-            angle=2*math.pi*k/5+env.uniform(-.35,.35)
-            dx=math.cos(angle)*height*.24;dy=math.sin(angle)*height*.24
-            end=(x+dx,y+dy,height*env.uniform(.72,.93))
-            rod(22,(x,y,height*.43),end,radius*.38,bark)
-            for t in range(3):
-                loc=(end[0]+env.uniform(-.42,.42),end[1]+env.uniform(-.42,.42),end[2]+env.uniform(-.2,.65))
-                bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2,radius=1,location=loc)
-                ob=bpy.context.object;ob.scale=(env.uniform(.63,1.05),env.uniform(.63,1.05),env.uniform(.66,1.18))
-                finish(tag(ob,22),env.choice(leafmats))
-        ellipsoid(22,(x,y,height*.96),(.9,.95,1.0),env.choice(leafmats))
-    # Irregular small leaves and grass blades in a single lightweight mesh.
-    foliage_verts=[];foliage_faces=[]
-    def blade(x,y,z,height,width,angle):
-        dx=math.cos(angle)*width;dy=math.sin(angle)*width
-        a=len(foliage_verts)
-        foliage_verts.extend([(x-dx,y-dy,z),(x+dx,y+dy,z),
-                              (x+dy*2,y-dx*2,z+height)])
-        foliage_faces.append((a,a+1,a+2))
-    for j in range(14):
-        y=-10+j*1.6+env.uniform(-.22,.22)
-        ellipsoid(22,(7.7,y,.48),(.47,env.uniform(.65,.94),env.uniform(.38,.62)),env.choice(leafmats))
-        for k in range(65):
-            angle=env.uniform(0,2*math.pi);u=env.uniform(-1,1)
-            radial=math.sqrt(1-u*u)
-            x=7.7+.47*radial*math.cos(angle)
-            yy=y+.82*radial*math.sin(angle)
-            z=.48+.51*u
-            blade(x,yy,z,env.uniform(.04,.12),env.uniform(.018,.04),env.uniform(0,2*math.pi))
-    for j in range(600):
-        x=env.choice([-1,1])*env.uniform(7.4,9.5);y=env.uniform(-11,11)
-        blade(x,y,-.04,env.uniform(.07,.20),env.uniform(.006,.018),env.uniform(0,2*math.pi))
-    finish(mesh(22,"fine_vegetation",foliage_verts,foliage_faces),leafmats[1])
+        x=botany.choice([-1,1])*botany.uniform(8.0,12.5)
+        y=botany.uniform(-10,30)
+        height=botany.uniform(3.2,6.2)
+        radius=botany.uniform(.095,.18)
+        origin=Vector((x,y,-.09))
+        lean=Vector((botany.uniform(-.35,.35),botany.uniform(-.35,.35),0))
+        trunk=[origin+lean*(k/4)+Vector((0,0,height*k/4)) for k in range(5)]
+        for k in range(4):
+            tapered_branch(trunk[k],trunk[k+1],radius*(1-.22*k),radius*(.78-.22*k))
+        for k in range(11):
+            angle=k*2.39996+botany.uniform(-.35,.35)
+            level=botany.uniform(.38,.84)
+            start=origin+lean*level+Vector((0,0,height*level))
+            spread=height*botany.uniform(.17,.30)*(1.12-.45*level)
+            end=start+Vector((math.cos(angle)*spread,math.sin(angle)*spread,height*botany.uniform(.12,.26)))
+            mid=start.lerp(end,.53)+Vector((0,0,.12))
+            tapered_branch(start,mid,radius*.32,radius*.18)
+            tapered_branch(mid,end,radius*.18,.009)
+            for m in range(5):
+                theta=angle+botany.uniform(-1.3,1.3)
+                base=mid.lerp(end,botany.uniform(.1,.95))
+                length=height*botany.uniform(.07,.14)
+                tip=base+Vector((math.cos(theta)*length,math.sin(theta)*length,botany.uniform(.10,.45)))
+                tapered_branch(base,tip,.012,.003,5)
+                count=0 if season=="bare" else (42 if season=="autumn" else 58)
+                if count:cluster(tip,height*botany.uniform(.075,.115),count)
+        if season!="bare":cluster(trunk[-1],height*.12,110)
+    finish(mesh(22,"tapered_tree_branches",woodverts,woodfaces),bark)
+    # Hedges consist of leaf clouds and thin visible stems, not solid ellipsoids.
+    for j in range(18):
+        y=-10+j*1.25+botany.uniform(-.22,.22)
+        p=Vector((7.7,y,.48))
+        if season!="bare":
+            for k in range(5):
+                q=p+Vector((botany.uniform(-.22,.22),botany.uniform(-.46,.46),botany.uniform(-.20,.22)))
+                cluster(q,.29,70)
+        else:
+            for k in range(7):
+                q=p+Vector((botany.uniform(-.25,.25),botany.uniform(-.48,.48),botany.uniform(-.18,.24)))
+                tapered_branch(p-Vector((0,0,.48)),q,.012,.004,5)
+    # Grass is separate from foliage, with narrow curved blades and patchy density.
+    grassverts=[];grassfaces=[]
+    for j in range(1800):
+        x=botany.choice([-1,1])*botany.uniform(7.4,9.5);y=botany.uniform(-11,11)
+        if math.sin(y*1.9+x*3.1)<-.6:continue
+        angle=botany.uniform(0,2*math.pi);w=botany.uniform(.004,.012)
+        h=botany.uniform(.055,.19);dx=math.cos(angle)*w;dy=math.sin(angle)*w
+        z=-.025+.04*math.sin(x*.77+y*.18)
+        k=len(grassverts)
+        grassverts.extend([(x-dx,y-dy,z),(x+dx,y+dy,z),
+                           (x+dy*2+dx*.5,y-dx*2+dy*.5,z+h*.60),
+                           (x+dy*2-dx*.5,y-dx*2-dy*.5,z+h*.60),
+                           (x+dy*5,y-dx*5,z+h)])
+        grassfaces.extend([(k,k+1,k+2,k+3),(k+3,k+2,k+4)])
+    finish(mesh(22,"patchy_grass_blades",grassverts,grassfaces),grass)
+    for i,verts in enumerate(leafverts):
+        if verts:finish(mesh(22,"individual_leaves_%d"%i,verts,leaffaces[i]),leafmats[i])
+    # Record physical season for validation and visual review.
     scene=bpy.context.scene
     scene.render.engine="CYCLES";scene.cycles.device="CPU";scene.cycles.samples=32
     scene.cycles.seed=seed;scene.cycles.use_denoising=True
@@ -822,6 +888,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler()
     cam.data.lens=lens;scene.camera=cam
     bpy.context.view_layer.update()
+    scene["vegetation_season"]=season
     scene["street_layout"]=street_layout
     scene["trench_stage"]="closed" if closed else ("partial" if partial else "open")
     scene["trench_metadata"]=json.dumps({"width_m":round(width,4),"depth_m":round(depth,4),
@@ -888,7 +955,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v15","camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v16","vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
