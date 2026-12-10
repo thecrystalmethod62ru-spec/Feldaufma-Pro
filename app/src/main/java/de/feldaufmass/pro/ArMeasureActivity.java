@@ -86,6 +86,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile boolean registrationPending;
     private volatile ArRegistration recoveryPreview;
     private volatile float[] recoveryProjected=new float[0];
+    private volatile float[] anchorRecheckProjected=new float[0];
     private volatile float[] recoveryReferenceProjected=new float[0];
     private volatile java.util.List<float[]> recoveryDetails=java.util.Collections.emptyList();
     private volatile boolean markerRegistration;
@@ -361,6 +362,14 @@ public final class ArMeasureActivity extends Activity {
             private final android.graphics.Paint paint=new android.graphics.Paint(3);
             @Override protected void onDraw(android.graphics.Canvas c) {
                 float[] pts=showRoutePoints?projected:new float[0];
+                if(showRoutePoints&&anchorRecheckProjected.length>=4&&recoveryPreview==null){
+                    float[] ghost=anchorRecheckProjected;
+                    paint.setColor(0xffffb74d);paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(dpAr(2));
+                    paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{dpAr(8),dpAr(5)},0));
+                    for(int i=2;i<ghost.length;i+=2)if(Float.isFinite(ghost[i-2])&&Float.isFinite(ghost[i-1])&&Float.isFinite(ghost[i])&&Float.isFinite(ghost[i+1]))c.drawLine(ghost[i-2]*getWidth(),ghost[i-1]*getHeight(),ghost[i]*getWidth(),ghost[i+1]*getHeight(),paint);
+                    paint.setPathEffect(null);paint.setStyle(android.graphics.Paint.Style.FILL);paint.setTextSize(dpAr(12));
+                    c.drawText("Letzte Position – nicht bestätigt",dpAr(12),dpAr(24),paint);
+                }
                 if(draftBlocked&&recoveryPreview!=null){
                     float[] ghost=recoveryProjected;
                     paint.setColor(teal);paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(dpAr(2));
@@ -4708,6 +4717,7 @@ public final class ArMeasureActivity extends Activity {
             active=false;
             aimFeedbackReady=false;
             surface.onPause();
+            anchorRecheckProjected=new float[0];
             aimFeedback.reset();
             invalidateVisualSearch();
             // The GL thread is paused. Transfer any remaining valid batch to
@@ -4938,6 +4948,10 @@ public final class ArMeasureActivity extends Activity {
         private final java.util.ArrayList<ArMeasure.Point> edges=new java.util.ArrayList<>(),routeDepthFaces=new java.util.ArrayList<>(),cutFaces=new java.util.ArrayList<>(),pavingFaces=new java.util.ArrayList<>();
         private final java.util.List<FillFace> fillFaces=new java.util.ArrayList<>();
         private double[] routeNormalX=new double[0],routeNormalZ=new double[0];
+        private java.util.List<ArMeasure.Point> anchorRecheckWorld=java.util.Collections.emptyList();
+        private int anchorRecheckGeneration=-1;
+        private long anchorRecheckUntil;
+        private void clearAnchorRecheckPreview(){anchorRecheckWorld=java.util.Collections.emptyList();anchorRecheckGeneration=-1;anchorRecheckUntil=0;anchorRecheckProjected=new float[0];}
         public void onDrawFrame(GL10 gl) {
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
             if(!active || width<=0 || height<=0) return;
@@ -4951,6 +4965,13 @@ public final class ArMeasureActivity extends Activity {
                         &&interrupted.hasSpatialObservations()&&!interrupted.isInterrupted()
                         &&frame.getCamera().getTrackingState()==TrackingState.TRACKING
                         &&(controller.workspaceAnchorPaused()||controller.visualWorkspaceNeedsRecheck());
+                if(anchorRecheckGeneration!=registrationGeneration)clearAnchorRecheckPreview();
+                if(!draftBlocked&&!pausedFallbackEligible)clearAnchorRecheckPreview();
+                if(pausedFallbackEligible&&controller.visualWorkspaceNeedsRecheck()&&anchorRecheckGeneration<0){
+                    java.util.ArrayList<ArMeasure.Point> previewPoints=new java.util.ArrayList<>();
+                    for(ArMeasure.Point point:interrupted.points())previewPoints.add(controller.cameraPoint(point));
+                    anchorRecheckWorld=previewPoints;anchorRecheckGeneration=registrationGeneration;anchorRecheckUntil=recoveryNow+15000;
+                }
                 if(pausedAnchorRecovery.observe(recoveryNow,pausedFallbackEligible)){
                     // Prefer recovery within the same ARCore session during the
                     // grace period. After it, use the existing verified OpenCV
@@ -4972,7 +4993,9 @@ public final class ArMeasureActivity extends Activity {
                             if(saved!=null&&saved.hasObservations()){
                                 savedForRegistration=saved;draftBlocked=true;
                                 areaCapture=false;capture=false;referenceCapture=false;helperCapture=false;
-                                registrationGeneration++;controller.cancelCloudHost();cloudSavePending=false;
+                                registrationGeneration++;
+                                if(anchorRecheckGeneration==registrationGeneration-1)anchorRecheckGeneration=registrationGeneration;
+                                controller.cancelCloudHost();cloudSavePending=false;
                                 resetCloudRestoreBudget();cloudRestoreAttempted=false;nextCloudRestoreAttempt=0;cloudRestoreFailures=0;
                                 registrationMessage="Trasse gespeichert – Position wird wiederhergestellt";
                                 if(!cloudEnabled()&&!new LocalReferenceStore(ArMeasureActivity.this,"production:"+sessionProject).exists())offerRecoveryPlan();
@@ -5183,6 +5206,14 @@ public final class ArMeasureActivity extends Activity {
                 }
                 updateWidthReticle(frame,m);
                 projected=draftBlocked?new float[0]:project(frame,m,m.points());
+                // The old live frame is advisory only, never used for capture,
+                // persistence or registration. No preview after a cold start.
+                if(anchorRecheckGeneration==registrationGeneration&&recoveryNow<anchorRecheckUntil
+                        &&(draftBlocked||controller.visualWorkspaceNeedsRecheck())&&!controller.spatialReady()){
+                    anchorRecheckProjected=projectPoints(frame,m,anchorRecheckWorld,true,true,false);
+                }else{anchorRecheckProjected=new float[0];
+                    if(!draftBlocked&&controller.spatialReady())clearAnchorRecheckPreview();
+                }
                 ArRegistration ghostTransform=recoveryPreview;
                 if(draftBlocked&&ghostTransform!=null&&savedForRegistration!=null&&!registrationHits.isEmpty()){
                     java.util.ArrayList<ArMeasure.Point> ghost=new java.util.ArrayList<>();
