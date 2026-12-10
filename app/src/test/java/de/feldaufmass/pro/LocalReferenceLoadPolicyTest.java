@@ -13,6 +13,20 @@ public class LocalReferenceLoadPolicyTest {
         assertEquals(2000,p.recoveryInterval(30,6000));
         assertEquals(2500,p.recoveryInterval(30,Long.MAX_VALUE));
     }
+    @Test public void foregroundRecoveryAcceleratesOnlyWithCoolStableRendering(){
+        LocalReferenceLoadPolicy p=new LocalReferenceLoadPolicy();
+        p.update(0,false,0);
+        assertEquals(150,p.recoveryInterval(30,34));
+        assertEquals(150,p.recoveryInterval(28,60));
+        assertEquals(350,p.recoveryInterval(27.9,34));
+        assertEquals(750,p.recoveryInterval(20,34));
+        assertEquals(350,p.captureInterval(30));
+        assertEquals(300,p.recoveryInterval(30,900));
+        p.update(1,false,1000);
+        assertEquals(350,p.recoveryInterval(30,34));
+        p.update(2,false,2000);
+        assertEquals(1500,p.recoveryInterval(30,34));
+    }
     @Test public void batterySaverNeverAcceleratesSlowRendering(){
         LocalReferenceLoadPolicy p=new LocalReferenceLoadPolicy();
         p.update(0,true,0);
