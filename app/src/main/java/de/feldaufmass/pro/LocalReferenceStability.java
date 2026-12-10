@@ -12,6 +12,15 @@ final class LocalReferenceStability {
     private static final int MAX_EVIDENCE_FRAMES=8;
     private final ArrayList<float[]> cameraPositions=new ArrayList<>(MAX_EVIDENCE_FRAMES);
     private boolean returned, awaitingParallax;
+    private long missing, invalid, expired, repeated, rotationRejected, geometryRejected, parallaxWaits, confirmations;
+    private int peakCount;
+    private double largestRejectedCm,largestRejectedDeg,largestBaselineM;
+    String diagnostic(){
+        return String.format(java.util.Locale.GERMANY,
+            "OpenCV · Positionsbestätigung: max. %d Bilder · keine Pose %d · ungültig %d · Zeitlimit %d · doppelt/alt %d · Rotation %d (max. %.2f°) · Geometrie %d (max. geprüfte %.2f cm) · Basis fehlt %d (max. %.2f cm) · bestätigt %d",
+            peakCount,missing,invalid,expired,repeated,rotationRejected,largestRejectedDeg,geometryRejected,largestRejectedCm,
+            parallaxWaits,largestBaselineM*100,confirmations);
+    }
     boolean awaitingParallax(){return awaitingParallax;}
     double deviationCm(){return 100*Math.sqrt(maxDeviation);}
     private int count, required;
@@ -48,28 +57,29 @@ final class LocalReferenceStability {
         return acceptInternal(frameTimestamp,candidate,inliers,matches,points,cameraPosition,true);
     }
     private Pose acceptInternal(long frameTimestamp, Pose candidate, int inliers, int matches,List<float[]> points,float[] cameraPosition,boolean requireParallax){
-        if(frameTimestamp<0||frameTimestamp<=timestamp)return null;
+        if(frameTimestamp<0||frameTimestamp<=timestamp){repeated++;return null;}
         if(!sequence.isEmpty()&&(frameTimestamp-timestamp>MAX_GAP_NS
-                ||frameTimestamp-sequenceStart>MAX_SEQUENCE_NS))clearSequence();
+                ||frameTimestamp-sequenceStart>MAX_SEQUENCE_NS)){expired++;clearSequence();}
         timestamp=frameTimestamp;
         int need=LocalReferenceRouteMath.requiredFrames(inliers,matches);
         // A failed observation invalidates the sequence, but must not reopen
         // the timestamp window for a delayed or duplicate result.
-        if(candidate==null||need==0||points==null||points.isEmpty()){clearSequence();return null;}
-        for(float v:candidate.getTranslation())if(!Float.isFinite(v)){clearSequence();return null;}
+        if(candidate==null){missing++;clearSequence();return null;}
+        if(need==0||points==null||points.isEmpty()){invalid++;clearSequence();return null;}
+        for(float v:candidate.getTranslation())if(!Float.isFinite(v)){invalid++;clearSequence();return null;}
         double norm=0;
         for(float v:candidate.getRotationQuaternion()){
-            if(!Float.isFinite(v)){clearSequence();return null;}
+            if(!Float.isFinite(v)){invalid++;clearSequence();return null;}
             norm+=(double)v*v;
         }
-        if(Math.abs(norm-1)>0.01){clearSequence();return null;}
+        if(Math.abs(norm-1)>0.01){invalid++;clearSequence();return null;}
         for(float[] p:points){
-            if(p==null||p.length!=3){clearSequence();return null;}
-            for(float v:p)if(!Float.isFinite(v)){clearSequence();return null;}
+            if(p==null||p.length!=3){invalid++;clearSequence();return null;}
+            for(float v:p)if(!Float.isFinite(v)){invalid++;clearSequence();return null;}
         }
         if(requireParallax){
-            if(cameraPosition==null||cameraPosition.length!=3){clearSequence();return null;}
-            for(float v:cameraPosition)if(!Float.isFinite(v)){clearSequence();return null;}
+            if(cameraPosition==null||cameraPosition.length!=3){invalid++;clearSequence();return null;}
+            for(float v:cameraPosition)if(!Float.isFinite(v)){invalid++;clearSequence();return null;}
         }
         // A returned confirmation is single-use; a stationary sequence is not.
         if(returned)clearSequence();
@@ -79,7 +89,9 @@ final class LocalReferenceStability {
             float[] a=previous.getRotationQuaternion(),b=candidate.getRotationQuaternion();
             double dot=0,na=0,nb=0;
             for(int i=0;i<4;i++){dot+=(double)a[i]*b[i];na+=(double)a[i]*a[i];nb+=(double)b[i]*b[i];}
-            if(2*Math.acos(Math.min(1,Math.abs(dot)/Math.sqrt(na*nb)))>Math.toRadians(3)){
+            double angle=2*Math.acos(Math.min(1,Math.abs(dot)/Math.sqrt(na*nb)));
+            if(angle>Math.toRadians(3)){
+                rotationRejected++;largestRejectedDeg=Math.max(largestRejectedDeg,Math.toDegrees(angle));
                 consistent=false;break;
             }
             double[] ra=rotation(a,na),rb=rotation(b,nb);
@@ -92,7 +104,7 @@ final class LocalReferenceStability {
                     for(int k=0;k<3;k++)v+=rb[3*i+k]*p[k];
                     d+=v*v;
                 }
-                if(!Double.isFinite(d)||d>0.0025){consistent=false;break;}
+                if(!Double.isFinite(d)||d>0.0025){geometryRejected++;if(Double.isFinite(d))largestRejectedCm=Math.max(largestRejectedCm,100*Math.sqrt(d));consistent=false;break;}
                 deviation=Math.max(deviation,d);
             }
             if(!consistent)break;
@@ -107,16 +119,20 @@ final class LocalReferenceStability {
         }
         sequence.add(candidate);
         if(requireParallax)cameraPositions.add(cameraPosition.clone());
-        count=sequence.size();required=Math.max(required,need);
+        count=sequence.size();required=Math.max(required,need);peakCount=Math.max(peakCount,count);
         boolean diverse=!requireParallax;
-        for(int i=0;i<cameraPositions.size()&&!diverse;i++)
-            for(int j=0;j<i&&!diverse;j++){
+        for(int i=0;i<cameraPositions.size();i++)
+            for(int j=0;j<i;j++){
                 float[] a=cameraPositions.get(i),b=cameraPositions.get(j);
                 double dx=(double)a[0]-b[0],dy=(double)a[1]-b[1],dz=(double)a[2]-b[2];
-                diverse=dx*dx+dy*dy+dz*dz>=MIN_VIEW_BASELINE_M*MIN_VIEW_BASELINE_M;
+                double squared=dx*dx+dy*dy+dz*dz;
+                largestBaselineM=Math.max(largestBaselineM,Math.sqrt(squared));
+                diverse|=squared>=MIN_VIEW_BASELINE_M*MIN_VIEW_BASELINE_M;
             }
         awaitingParallax=count>=required&&!diverse;
         returned=count>=required&&diverse;
+        if(awaitingParallax)parallaxWaits++;
+        if(returned)confirmations++;
         return returned?candidate:null;
     }
 }
