@@ -1365,7 +1365,9 @@ public final class ArMeasureActivity extends Activity {
     private void updateOriginalMapCheck(Frame frame,long now){
         if(!active||draftBlocked||cloudEnabled()||cloudProbePending||visualInitFailed
                 ||!ArReferenceMapScope.provisional(visualMapScope)||!controller.spatialReady()
-                ||alignmentMode||pointDecisionPending||!visualLoad.allowBackgroundCheck(visualRenderFps)){
+                ||alignmentMode||pointDecisionPending||visualMemoryPressure.recentPressure(now)
+                ||controller.visualBackgroundCorrectionNeeded()||controller.visualLocalAnchorCheckAdvised()
+                ||!visualLoad.allowBackgroundCheck(visualRenderFps)){
             cancelOriginalMapCheck();return;
         }
         try{
@@ -1668,6 +1670,7 @@ public final class ArMeasureActivity extends Activity {
     private void updateVisualCapture(Frame frame,long now){
         if(!active||draftBlocked||visualInitFailed||!controller.measurement().hasObservations()||now<visualCaptureNext)return;
         boolean resourcesPermit=visualLoad.allowReferenceReinforcement(visualRenderFps)
+                &&!visualMemoryPressure.recentPressure(now)
                 &&!controller.visualBackgroundCorrectionNeeded()&&!controller.visualLocalAnchorCheckAdvised()
                 &&!pointDecisionPending&&alignmentOrigin==null;
         if(originalMapBusy()||(visualSearch!=null&&visualSearch.busy())||(visualMonitor!=null&&visualMonitor.busy()))return;
@@ -1745,7 +1748,7 @@ public final class ArMeasureActivity extends Activity {
             if(photoPriority&&visualCaptureHint.isEmpty()){
                 visualCaptureHint="Spatial AI · Zusätzliche Referenzansicht erfassen";visualCaptureHintUntil=now+3500;
             }
-            if(localPriority&&visualCaptureHint.isEmpty()){
+            if(resourcesPermit&&localPriority&&visualCaptureHint.isEmpty()){
                 visualCaptureHint=visualLocalCoverage.deficit.hint;visualCaptureHintUntil=now+3500;
             }
             if(!reinforce&&now<visualSlowCaptureUntil&&visualSamplePosition!=null){
@@ -1790,7 +1793,7 @@ public final class ArMeasureActivity extends Activity {
                 else{
                     updateVisualCaptureHint(captureEngine.captureDiagnostic(),now);
                     // Guidance only. Existing specific camera hints take precedence.
-                    if(localPriority&&visualCaptureHint.isEmpty()){
+                    if(resourcesPermit&&localPriority&&visualCaptureHint.isEmpty()){
                         visualCaptureHint=visualLocalCoverage.deficit.hint;visualCaptureHintUntil=now+3500;
                     }
                 }
@@ -6626,6 +6629,7 @@ public final class ArMeasureActivity extends Activity {
                         referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+"Spatial AI · "+advice.hint;
                 }
                 if(captureTracking&&trackingRisk.reinforce(scanNow)&&visualLoad.allowReferenceReinforcement(visualRenderFps)
+                        &&!visualMemoryPressure.recentPressure(scanNow)
                         &&!controller.visualBackgroundCorrectionNeeded()&&!controller.visualLocalAnchorCheckAdvised())
                     referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+"Spatial AI · Referenz gezielt ergänzen";
                 if(captureTracking&&!trackingRisk.level().hint.isEmpty())
