@@ -6,11 +6,15 @@ from pathlib import Path
 import math
 
 def compare(base, candidate):
-    for key in ("manifest_sha256","schema_version","input","split_counts"):
+    for key in ("test_content_sha256","evaluation_sha256","schema_version","input"):
         if key not in base or base[key]!=candidate.get(key):
             raise ValueError(f"Incomparable reports: {key}")
-    if not base["manifest_sha256"]:
-        raise ValueError("Missing manifest fingerprint")
+    for key in ("test_content_sha256","evaluation_sha256"):
+        fingerprint=base[key]
+        if not isinstance(fingerprint,str) or len(fingerprint)!=64 or any(c not in "0123456789abcdef" for c in fingerprint):
+            raise ValueError("Invalid fingerprint: "+key)
+    if base.get("split_counts",{}).get("test")!=candidate.get("split_counts",{}).get("test"):
+        raise ValueError("Different test split size")
     def delta(a,b):
         if a is None or b is None:return None
         if not (math.isfinite(a) and math.isfinite(b)):raise ValueError("Nonfinite metric")
@@ -40,7 +44,7 @@ def compare(base, candidate):
         raise ValueError("Different stress definitions")
     a,b=base["stress_metrics"],candidate["stress_metrics"]
     if set(a)!=set(b):raise ValueError("Different stress conditions")
-    return {"scope":"matching manifest and label support; verify evaluation code revision separately; synthetic results are not field evidence",
+    return {"scope":"matching test bytes, evaluation protocol and label support; synthetic results are not field evidence",
             "baseline_model":base["model_sha256"],"candidate_model":candidate["model_sha256"],
             "clean":condition(base,candidate),
             "stress":{k:condition(a[k],b[k]) for k in sorted(a)}}
