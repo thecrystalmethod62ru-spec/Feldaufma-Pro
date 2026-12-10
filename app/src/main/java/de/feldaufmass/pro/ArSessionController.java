@@ -50,7 +50,8 @@ final class ArSessionController implements AutoCloseable {
     boolean eisSupported(){return eisSupported;}
     boolean eisEnabled(){return eisEnabled;}
     void open(Activity activity) throws UnavailableException {open(activity,false);}
-    void open(Activity activity,boolean requestEis) throws UnavailableException {
+    void open(Activity activity,boolean requestEis) throws UnavailableException {open(activity,requestEis,false);}
+    void open(Activity activity,boolean requestEis,boolean requestHdCpu) throws UnavailableException {
         if (session != null) return;
         if (!hasCameraPermission(activity)) throw new SecurityException("Kamerazugriff fehlt");
         Session candidate = new Session(activity);
@@ -60,8 +61,33 @@ final class ArSessionController implements AutoCloseable {
             if (candidate.isDepthModeSupported(Config.DepthMode.AUTOMATIC))
                 config.setDepthMode(Config.DepthMode.AUTOMATIC);
             config.setCloudAnchorMode(CLOUD_ANCHORS_ENABLED?Config.CloudAnchorMode.ENABLED:Config.CloudAnchorMode.DISABLED);
-            // Establish the known-good measurement configuration first.
-            candidate.configure(config);
+            // Compare CPU resolution only: preserve camera identity, texture,
+            // frame-rate range and depth/stereo usage. No live-session switch.
+            CameraConfig original=candidate.getCameraConfig();
+            boolean hdSelected=false;
+            if(requestHdCpu){
+                try{
+                    CameraConfigFilter filter=new CameraConfigFilter(candidate);
+                    filter.setFacingDirection(CameraConfig.FacingDirection.BACK);
+                    for(CameraConfig choice:candidate.getSupportedCameraConfigs(filter)){
+                        if(choice.getImageSize().getWidth()==1280&&choice.getImageSize().getHeight()==720
+                                &&choice.getCameraId().equals(original.getCameraId())
+                                &&choice.getTextureSize().equals(original.getTextureSize())
+                                &&choice.getFpsRange().equals(original.getFpsRange())
+                                &&choice.getDepthSensorUsage()==original.getDepthSensorUsage()
+                                &&choice.getStereoCameraUsage()==original.getStereoCameraUsage()){
+                            candidate.setCameraConfig(choice);hdSelected=true;break;
+                        }
+                    }
+                }catch(RuntimeException unsupported){
+                    candidate.setCameraConfig(original);hdSelected=false;
+                }
+            }
+            try{candidate.configure(config);}
+            catch(UnsupportedConfigurationException unsupported){
+                if(!hdSelected)throw unsupported;
+                candidate.setCameraConfig(original);candidate.configure(config);
+            }
             eisSupported=candidate.isImageStabilizationModeSupported(Config.ImageStabilizationMode.EIS);
             eisEnabled=false;
             if(requestEis&&eisSupported){
