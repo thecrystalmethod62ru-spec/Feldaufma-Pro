@@ -66,6 +66,8 @@ final class ArTrackingRisk {
     }
     Level level(){return level;}
     boolean checkSoon(){return (level==Level.DRIFT||level==Level.WEAK_EVIDENCE)&&!fast;}
+    // Historical deficits are used only after a fresh coverage assessment.
+    void requestReinforcement(long now){if(anchor!=null)reinforcementUntil=Math.max(reinforcementUntil,now+10000);}
     // A weak or distant area can request more observations, but only after a
     // recent independent low-discrepancy check in this same workspace.
     boolean reinforce(long now){

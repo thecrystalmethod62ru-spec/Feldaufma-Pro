@@ -9,7 +9,7 @@ final class LocalReferenceStore {
     private static final int MAGIC=0x4C524631, MAGIC_CRC=0x4C524632, MAGIC_ROUTE=0x4C524633, MAGIC_VIEWS=0x4C524634, MAGIC_SCORES=0x4C524635, MAGIC_ZONES=0x4C524636, MAGIC_LONG_ROUTE=0x4C524637, MAGIC_PAGES=0x4C524638, MAGIC_EXTENDED=0x4C524639, MAGIC_RISK=0x4C52463A, LEGACY_MAX=20000;
     private final AtomicFile file, previous, indexFile;
     private final LocalReferenceChunks chunks;
-    private final File photoDirectory;
+    private final File photoDirectory,coverageDirectory;
     private final LocalReferencePhotoIndex photoIndex;
     private SpatialIndex spatialIndex;
     // Shared across store instances, including the project deletion path.
@@ -64,6 +64,7 @@ final class LocalReferenceStore {
         indexFile=new AtomicFile(new File(context.getFilesDir(),name+".index"));
         chunks=new LocalReferenceChunks(new File(context.getFilesDir(),name+".blocks"));
         photoDirectory=new File(context.getNoBackupFilesDir(),name+".photos");
+        coverageDirectory=new File(context.getNoBackupFilesDir(),name+".coverage");
         photoIndex=sharedPhotoIndex(photoDirectory);
     }
     void saveIfRevision(LocalReferenceLandmarks map,java.util.List<float[]> route,long expected) throws IOException {synchronized(IO_LOCK){
@@ -1460,7 +1461,13 @@ final class LocalReferenceStore {
         }
         return result;
     }}
+    boolean rememberCoverage(double[] center,ArLocalCoverage.Deficit deficit,long expected){synchronized(IO_LOCK){
+        if(revision()!=expected||!present(file))return false;
+        try{return ArCoverageMemory.observe(coverageDirectory,center,deficit);}
+        catch(IOException|RuntimeException e){android.util.Log.w("OpenCVCoverage","Coverage memory skipped",e);return false;}
+    }}
     void clear(){synchronized(IO_LOCK){
+        ArCoverageMemory.clear(coverageDirectory);
         LocalReferencePhoto.clear(photoDirectory);photoIndex.clear();
         previous.delete();file.delete();indexFile.delete();REVISION.incrementAndGet();spatialIndex=null;
         if(!present(file)&&!present(previous)){

@@ -1634,6 +1634,12 @@ public final class ArMeasureActivity extends Activity {
         visualSavedLandmarks=stats.landmarks;visualSavedQuality=stats.quality;
         visualLocalCoverage=stats.coverage;
         visualCoverageReport=stats.coverage==null?"Spatial AI · Lokale Abdeckung: unbekannt":stats.coverage.report();
+        if(stats.recurringDeficit){
+            visualCoverageReport+=" · Gespeicherter Mangel erneut bestätigt";
+            // Require a recent independent agreement before the accelerated
+            // capture path can actually act on this historical priority.
+            trackingRisk.requestReinforcement(android.os.SystemClock.elapsedRealtime());
+        }
         visualQualityPosition=result.position.getTranslation();
         if(!"gut".equals(stats.quality))visualSlowCaptureUntil=0;
         visualChainWarning=stats.chainWarning;
