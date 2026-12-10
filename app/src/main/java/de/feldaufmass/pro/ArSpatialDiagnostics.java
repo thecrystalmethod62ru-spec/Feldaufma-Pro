@@ -16,6 +16,7 @@ final class ArSpatialDiagnostics {
         PATTERN_VISUAL_LIMIT, PATTERN_GEOMETRY_CONFLICT, PATTERN_TIMING_LIMIT, PATTERN_TECHNICAL_LIMIT,
         EXTRA_GLOBAL_MISS, EXTRA_GLOBAL_CANDIDATE, EXTRA_GLOBAL_APPLIED, EXTRA_GLOBAL_COOLDOWN,
         SCENE_DARK, SCENE_GLARE, SCENE_LOW_CONTRAST, SCENE_BLUR_OR_SMOOTH, SCENE_POOR_DISTRIBUTION
+    }
     private static final int WINDOW=128;
     private final ArrayDeque<Event> recent=new ArrayDeque<>(WINDOW);
     private final EnumMap<Event,Long> totals=new EnumMap<>(Event.class);
