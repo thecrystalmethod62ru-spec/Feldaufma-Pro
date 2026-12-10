@@ -169,3 +169,8 @@ Android / Java, deutsche Oberfläche, Offline-first. Bestehendes schwarz-türkis
 - [x] Deterministischer synthetischer PnP-Szenariogenerator und automatische CI-Replays mit schwierigen Bedingungen (Implementierung; Abnahme offen).
 - [ ] Automatisierte Android-UI-Abläufe, Prozess-/Tracking-Unterbrechungen, Wiederherstellung, Mengen-/Persistenzprüfungen, reale Referenzaufnahmen mit unabhängigen Kontrollmaßen.
 - [ ] Fehlerberichte mit reproduzierbarem Seed, sichere Profilbewertung und Export über Diagnostic AI. Kein automatischer Produktionswechsel nach synthetischen Tests.
+
+### Automatischer Start und Entwicklungsreihenfolge
+- [x] Leichtgewichtige Diagnostic-AI-Grundfunktion beim App-Prozessstart, Ereignisringpuffer und freiwilliger ZIP-Export mit optionaler Problembeschreibung (Implementierung; Geräteabnahme offen).
+- [ ] Bestehende automatische Builds/Regressionstests bleiben aktiv. Fachfunktionen der vereinbarten AI-Roadmap zuerst implementieren; erweiterte Feld-, UI- und Belastungsabnahme danach. Keine automatische Mikrofon-/Kameraaktivierung außerhalb der benötigten Funktionen.
+- [ ] Weitere Diagnosequellen (Speicherung, Mengen, Regelprofil, Zeichnung, KI, Performance, optional getrennt freigegebene Replay-Daten) anschließen; vollständige Fehlerdiagnose noch offen.

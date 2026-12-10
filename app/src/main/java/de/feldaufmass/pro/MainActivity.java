@@ -325,7 +325,7 @@ public class MainActivity extends Activity {
   Button button=new Button(this);styleEditorButton(button,false);compactToolIcon(button,"","settings");button.setContentDescription("App-Einstellungen");button.setMinHeight(0);button.setMinimumHeight(0);button.setOnClickListener(v->showGlobalSettings());return button;
  }
  private void showGlobalSettings(){
-  new android.app.AlertDialog.Builder(this).setTitle("App-Einstellungen").setItems(new String[]{"Leistung & AR"},(d,w)->showPerformanceSettings()).setNegativeButton("Schließen",null).show();
+  new android.app.AlertDialog.Builder(this).setTitle("App-Einstellungen").setItems(new String[]{"Leistung & AR","Feldaufmaß AI · Diagnose"},(d,w)->{if(w==0)showPerformanceSettings();else AiDiagnosticExport.show(this);}).setNegativeButton("Schließen",null).show();
  }
  private void showPerformanceSettings(){
   android.content.SharedPreferences prefs=getSharedPreferences("app_settings",MODE_PRIVATE);

@@ -98,6 +98,7 @@ public final class ArMeasureActivity extends Activity {
     private volatile int registrationGeneration;
     private volatile int manualRecoveryGeneration=-1;
     private final ArRecoveryAssistant recoveryAssistant=new ArRecoveryAssistant();
+    private ArRecoveryAssistant.Stage lastDiagnosticStage;
     private boolean manualRecoveryActive(){return draftBlocked&&manualRecoveryGeneration==registrationGeneration;}
     private volatile String registrationMessage="";
     private volatile double registrationError=Double.NaN;
@@ -1883,6 +1884,8 @@ public final class ArMeasureActivity extends Activity {
             boolean provisionalLearning=ArReferenceMapScope.provisional(visualMapScope);
             learningHistory.record(result.learningMethod,learningOutcome,result.elapsedMs,provisionalLearning);
             trainingDataset.record(result.learningMethod,learningOutcome,result.elapsedMs,provisionalLearning);
+            if(applied)FeldaufmassApplication.record(AiDiagnosticHistory.Event.AR_VISUALLY_APPLIED);
+            else if(verified!=null)FeldaufmassApplication.record(AiDiagnosticHistory.Event.AR_APPLICATION_REJECTED);
             learningUnsaved++;if(applied||learningUnsaved>=8)flushLearningHistory();
             visualSearch.recordAlignment(result,points,visualStability.count(),visualStability.requiredCount(),
                 visualStability.deviationCm()/100,visualConfirmationDiagnostic,verified!=null,applied,visualRecoveryTrigger,controller.visualAnchorDiagnostic());
@@ -2322,7 +2325,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private void showArMore(){
         if(!cloudEnabled()){
-            arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Manuell ausrichten","Kontrollmaß","Toleranz",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","OpenCV-Diagnose","AR-Lerndaten exportieren","Replay-Test","Kamerastabilisierung (Beta)","Kameraauflösung (Beta)","Schließen"},()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->showOpenCvPerformance(),()->exportTrainingDataset(),()->showReplayControls(),()->showCameraStabilization(),()->showCpuCameraResolution(),()->requestArExit());return;
+            arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Manuell ausrichten","Kontrollmaß","Toleranz",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","OpenCV-Diagnose","Feldaufmaß AI · Diagnose","AR-Lerndaten exportieren","Replay-Test","Kamerastabilisierung (Beta)","Kameraauflösung (Beta)","Schließen"},()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->showOpenCvPerformance(),()->AiDiagnosticExport.show(this),()->exportTrainingDataset(),()->showReplayControls(),()->showCameraStabilization(),()->showCpuCameraResolution(),()->requestArExit());return;
         }
         arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Fortsetzen","Kontrollmaß","Toleranz","Cloud-Scan erneut starten","Cloud-Diagnose",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","Schließen"},
             ()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->surface.queueEvent(()->{if(!cloudSavePending&&!cloudProbePending){controller.cancelCloudHost();insufficientScanSince=0;nextCloudHostAttempt=0;nextScanQualityUpdate=0;liveScanQuality="";}}),()->cloudProbeMenu(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->requestArExit());
@@ -5995,6 +5998,10 @@ public final class ArMeasureActivity extends Activity {
                     draftBlocked&&!cloudEnabled()&&!cloudProbePending&&savedForRegistration!=null,manualRecoveryActive(),
                     frame.getCamera().getTrackingState()==TrackingState.TRACKING,visualInitFailed,visualLoad.paused(),
                     cloudStatus.startsWith("OpenCV · keine lokale Referenz"));
+                if(lastDiagnosticStage!=recoveryAdvice){
+                    lastDiagnosticStage=recoveryAdvice;
+                    FeldaufmassApplication.record(AiDiagnosticHistory.Event.valueOf("AR_"+recoveryAdvice.name()));
+                }
                 if(!recoveryAdvice.hint.isEmpty())referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+recoveryAdvice.hint;
                 if(!cloudEnabled()&&!visualLoad.warning().isEmpty())
                     referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+visualLoad.warning();
