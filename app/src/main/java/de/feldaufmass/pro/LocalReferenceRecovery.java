@@ -622,6 +622,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                         comparisonPerformance.searchFailure(LocalReferenceExperiment.diagnostic(),guideFeatures,guideMatches);
                     trace.record(candidates.map,sample,camera,pose,LocalReferenceExperiment.diagnostic(),candidates.globalReverse);
                     compareDirectSearch(sample,pose,candidates.total,globalNs,revision,cancelled);
+                    compareDetectorShadow(image,camera,candidates.total,revision,cancelled);
                 }
             }
             if(cancelled.getAsBoolean()||pose==null){clearNearbyRecoveryMap();return null;}
@@ -659,6 +660,26 @@ final class LocalReferenceRecovery implements AutoCloseable {
     }
     // Shadow comparison: only the production solver result may reach the renderer.
     // Small maps only, four successful and two failed global attempts per worker lifetime.
+    private void compareDetectorShadow(LocalReferenceFeatures.ImageData image,com.google.ar.core.Pose camera,
+            int total,long revision,java.util.function.BooleanSupplier cancelled){
+        // Extra work is opt-in, bounded to the first twelve production trace
+        // records and small maps. No experimental pose enters recovery.
+        if(!trace.detectorShadowPending()||image.height<720||total<12||total>1000
+                ||cancelled.getAsBoolean()||store.revision()!=revision)return;
+        long start=android.os.SystemClock.elapsedRealtime();
+        try(LocalReferenceFeatures.Sample sample=features.extract(image,8)){
+            if(sample.descriptors.rows()<2||cancelled.getAsBoolean())return;
+            try(LocalReferenceStore.SpatialSnapshot candidate=store.loadGlobalCandidates(sample.descriptors,cancelled)){
+                if(cancelled.getAsBoolean()||store.revision()!=revision||candidate.total!=total)return;
+                LocalReferenceExperiment.Result pose=LocalReferenceExperiment.solve(candidate.map.descriptors,candidate.map.points,
+                    sample.descriptors,sample.pixels,sample.intrinsics,candidate.globalReverse);
+                if(cancelled.getAsBoolean()||store.revision()!=revision)return;
+                trace.detectorShadow(candidate.map,sample,camera,pose,LocalReferenceExperiment.diagnostic(),
+                    candidate.globalReverse,android.os.SystemClock.elapsedRealtime()-start);
+            }
+        }catch(Exception e){android.util.Log.w("Feldaufmass","Detector replay comparison skipped",e);}
+    }
+
     private void compareDirectSearch(LocalReferenceFeatures.Sample sample,LocalReferenceExperiment.Result global,
             int total,long globalNs,long revision,java.util.function.BooleanSupplier cancelled){
         if(comparisonPerformance==null||(global==null?failedComparisonBudget<=0:comparisonBudget<=0)||total<12||total>1000
