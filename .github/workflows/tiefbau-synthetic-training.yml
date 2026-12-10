@@ -29,6 +29,10 @@ jobs:
         run: python training/tiefbau/synthetic.py "$RUNNER_TEMP/tiefbau-synthetic" --train 320 --val 64 --test 64
       - name: Train and evaluate experimental model
         run: python training/tiefbau/train.py "$RUNNER_TEMP/tiefbau-synthetic/manifest.json" "$RUNNER_TEMP/tiefbau-output" --epochs 20 --batch 4
+      - name: Benchmark exported model on held-out scenes
+        run: |
+          python training/tiefbau/benchmark.py "$RUNNER_TEMP/tiefbau-output/tiefbau.tflite" "$RUNNER_TEMP"/tiefbau-synthetic/images/test_*.png --warmup 5 --repeats 64 > "$RUNNER_TEMP/tiefbau-output/host-benchmark.json"
+          cat "$RUNNER_TEMP/tiefbau-output/host-benchmark.json"
       - name: Publish synthetic metrics only
         run: |
           echo '## Experimental synthetic 2D results — not field accuracy' >> "$GITHUB_STEP_SUMMARY"
@@ -54,7 +58,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: synthetic-tiefbau-experimental-metrics
-          path: ${{ runner.temp }}/tiefbau-output/report.json
+          path: |
+            ${{ runner.temp }}/tiefbau-output/report.json
+            ${{ runner.temp }}/tiefbau-output/host-benchmark.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
@@ -62,5 +68,6 @@ jobs:
           path: |
             ${{ runner.temp }}/tiefbau-output/tiefbau.tflite
             ${{ runner.temp }}/tiefbau-output/report.json
+            ${{ runner.temp }}/tiefbau-output/host-benchmark.json
           retention-days: 7
           if-no-files-found: error
