@@ -23,8 +23,12 @@ def grayscale_png(path, rows):
     path.write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",SIZE,SIZE,8,0,0,0,0))+
                      chunk(b"IDAT",zlib.compress(payload))+chunk(b"IEND",b""))
 
-def build(seed,closed=False,view="overview"):
+WEATHER=("clear","overcast","wet","dusk")
+
+def build(seed,closed=False,view="overview",weather="clear"):
+    if weather not in WEATHER:raise ValueError("Unknown weather")
     rng=random.Random(seed)
+    wr=random.Random(seed+703179)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     for material in list(bpy.data.materials):
@@ -43,6 +47,10 @@ def build(seed,closed=False,view="overview"):
         c=tuple(min(1,v*rng.uniform(.7,1.3)) for v in color)
         p.inputs["Base Color"].default_value=(*c,1)
         p.inputs["Roughness"].default_value=rng.uniform(.45,.95)
+        if weather=="wet" and i in (4,5,6,7,8,9,10,11,18):
+            c=tuple(v*wr.uniform(.55,.78) for v in c)
+            p.inputs["Base Color"].default_value=(*c,1)
+            p.inputs["Roughness"].default_value=wr.uniform(.16,.42)
         noise=nodes.new("ShaderNodeTexNoise")
         # World-space textures maintain a physical scale across different meshes.
         geometry=nodes.new("ShaderNodeNewGeometry")
@@ -163,6 +171,22 @@ def build(seed,closed=False,view="overview"):
                 y=rng.uniform(-2,5);tube(16,(x,y-.13,z),(x,y+.13,z),r*1.3)
             if rng.random()<.45:
                 y=rng.uniform(0,5);tube(17,(x,y,z),(width*.48,y,z),r*.9)
+    if weather=="wet":
+        # Reflective irregular puddles: unknown class, never stable candidates.
+        water=bpy.data.materials.new("wet_puddle");water.use_nodes=True
+        wp=water.node_tree.nodes.get("Principled BSDF")
+        wp.inputs["Base Color"].default_value=(.045,.055,.06,1)
+        wp.inputs["Roughness"].default_value=.075
+        wp.inputs["Metallic"].default_value=.35
+        for j in range(6):
+            x=wr.choice([-1,1])*wr.uniform(2.,4.4);y=wr.uniform(-9,9)
+            rx=wr.uniform(.18,.65);ry=wr.uniform(.25,1.1)
+            verts=[(x,y,.019)]
+            for k in range(20):
+                angle=2*math.pi*k/20;radius=wr.uniform(.75,1.15)
+                verts.append((x+rx*radius*math.cos(angle),y+ry*radius*math.sin(angle),.019))
+            ob=mesh(0,"unknown_puddle",verts,[(0,k+1,1+(k+1)%20) for k in range(20)])
+            ob.data.materials.clear();ob.data.materials.append(water)
     box(1,(-6.5,0,2.1),(.4,22,4.2))
     # Recess-like dark window panels and frames, all tagged as fixed structure.
     glass=bpy.data.materials.new("window_panel");glass.use_nodes=True
@@ -214,6 +238,21 @@ def build(seed,closed=False,view="overview"):
     bpy.ops.object.light_add(type="SUN",location=(4,-3,8))
     light=bpy.context.object;light.data.energy=rng.uniform(.7,3.2)
     light.rotation_euler=(rng.uniform(.25,.85),rng.uniform(-.7,.7),rng.uniform(-3,3))
+    bg=scene.world.node_tree.nodes["Background"]
+    if weather in ("overcast","wet"):
+        bg.inputs[0].default_value=(.52,.57,.63,1)
+        bg.inputs[1].default_value=wr.uniform(.6,1.1)
+        light.data.energy=wr.uniform(.08,.45)
+        light.data.angle=wr.uniform(.25,.6)
+    elif weather=="dusk":
+        bg.inputs[0].default_value=(.25,.36,.60,1)
+        bg.inputs[1].default_value=wr.uniform(.09,.24)
+        light.data.energy=wr.uniform(.16,.55)
+        light.data.color=(1.,.55,.28)
+        light.rotation_euler=(wr.uniform(1.05,1.40),0.,wr.uniform(-3,3))
+        light.data.angle=.07
+    else:
+        light.data.angle=wr.uniform(.01,.08)
     # Separate walking, downward trench inspection and oblique views.
     if view=="inspection" and not closed:
         y=rng.uniform(-2,4)
@@ -267,7 +306,8 @@ def generate(root,counts):
             closed=i%5==4
             view=("overview","inspection","oblique")[i%3]
             if closed and view=="inspection":view="overview"
-            scene=build(seed,closed=closed,view=view)
+            weather=WEATHER[i%len(WEATHER)]
+            scene=build(seed,closed=closed,view=view,weather=weather)
             img=f"images/{split}_{seed}.png";mask=f"masks/{split}_{seed}.png"
             scene.render.filepath=str((root/img).resolve())
             bpy.ops.render.render(write_still=True)
@@ -276,8 +316,8 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v4",
-                "visible_classes":classes,"camera_view":view,"closed_trench":closed,
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v5",
+                "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
                 "commercial_training_authorized":True,
                 "rights_record":"original procedural geometry and materials; no external assets"})
             print("RENDERED",split,seed,classes,flush=True)
