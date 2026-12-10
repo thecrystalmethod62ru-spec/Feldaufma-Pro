@@ -40,4 +40,27 @@ public class AiReferenceLibraryTest {
         assertTrue(AiReferenceLibrary.relevance("труба",e)>0);
         assertEquals(0,AiReferenceLibrary.relevance("труба кабель",e));
     }
+
+    @Test public void recognizesBilingualTermsAndInflections(){
+        String url="https://de.wikipedia.org/?curid=42";
+        AiReferenceLibrary.Entry e=new AiReferenceLibrary.Entry(url,"Kabelschutzrohr","Durchmesser 160 mm","",1);
+        assertTrue(AiReferenceLibrary.relevance("защитная труба",e)>0);
+        assertTrue(AiReferenceLibrary.relevance("диаметр 160мм",e)>0);
+        assertTrue(AiReferenceLibrary.relevance("Durchmeser 160 mm",e)>0);
+        assertEquals(0,AiReferenceLibrary.relevance("диаметр 140 мм",e));
+        assertEquals(0,AiReferenceLibrary.relevance("диаметр 160,5 мм",e));
+        assertEquals(0,AiReferenceLibrary.relevance("труба",e));
+        assertEquals(0,AiReferenceLibrary.relevance("DN160",e));
+        AiReferenceLibrary.Entry pipe=new AiReferenceLibrary.Entry(url,"Rohr","DN 160","",1);
+        assertTrue(AiReferenceLibrary.relevance("трубы DN160",pipe)>0);
+        assertEquals(0,AiReferenceLibrary.relevance("трубы DN140",pipe));
+    }
+    @Test public void distinguishesConstructionProcesses(){
+        String url="https://de.wikipedia.org/?curid=42";
+        AiReferenceLibrary.Entry e=new AiReferenceLibrary.Entry(url,"Gräben","Bettung und Verfüllung","",1);
+        assertTrue(AiReferenceLibrary.relevance("подсыпка траншеи",e)>0);
+        assertTrue(AiReferenceLibrary.relevance("Verfuellung",e)>0);
+        assertEquals(0,AiReferenceLibrary.relevance("откос траншеи",e));
+        assertEquals(0,AiReferenceLibrary.relevance("Aushub",e));
+    }
 }
