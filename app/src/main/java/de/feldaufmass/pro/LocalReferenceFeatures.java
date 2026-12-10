@@ -24,6 +24,14 @@ final class LocalReferenceFeatures implements AutoCloseable {
         return 1800;
     }
     private byte[] luminance;
+    // The engine has a single owner at any instant. Reuse image-sized
+    // scratch storage, never the descriptors or intrinsics owned by a Sample.
+    private final Mat grayScratch=new Mat(),maskScratch=new Mat();
+    private final MatOfKeyPoint keypointScratch=new MatOfKeyPoint();
+    private boolean closed;
+    private void releaseScratch(){
+        grayScratch.release();maskScratch.release();keypointScratch.release();
+    }
     static final class Sample implements AutoCloseable {
         final Mat descriptors, intrinsics;
         final List<Point> pixels;
@@ -75,7 +83,8 @@ final class LocalReferenceFeatures implements AutoCloseable {
             return new ImageData(data,w,h,f[0],f[1],c[0],c[1],image.getTimestamp());
         }
     }
-    Sample capture(Frame frame) throws com.google.ar.core.exceptions.NotYetAvailableException {
+    synchronized Sample capture(Frame frame) throws com.google.ar.core.exceptions.NotYetAvailableException {
+        if(closed)throw new IllegalStateException("OpenCV feature engine closed");
         ImageData image=snapshot(frame,luminance);luminance=image.pixels;
         return extract(image);
     }
@@ -115,14 +124,15 @@ final class LocalReferenceFeatures implements AutoCloseable {
     }
     Sample extract(ImageData image){return extract(image,0);}
     // Explicit FAST override is used only by the opt-in shadow replay test.
-    Sample extract(ImageData image,int fastOverride){
+    synchronized Sample extract(ImageData image,int fastOverride){
+        if(closed)throw new IllegalStateException("OpenCV feature engine closed");
         byte[] data=image.pixels;
-        Mat gray=new Mat(image.height,image.width,CvType.CV_8UC1),mask=new Mat(),descriptors=new Mat();
-        MatOfKeyPoint keypoints=new MatOfKeyPoint();
+        Mat descriptors=new Mat();
         Mat k=Mat.eye(3,3,CvType.CV_64F);
         boolean success=false;
         try{
-            gray.put(0,0,data);
+            grayScratch.create(image.height,image.width,CvType.CV_8UC1);
+            grayScratch.put(0,0,data);
             int min=255,max=0;
             for(int i=0;i<data.length;i+=257){
                 int value=data[i]&255;min=Math.min(min,value);max=Math.max(max,value);
@@ -131,17 +141,20 @@ final class LocalReferenceFeatures implements AutoCloseable {
             if(activeFeatureBudget!=budget){orb.setMaxFeatures(budget);activeFeatureBudget=budget;}
             int adaptive=Math.max(8,Math.min(20,(max-min)/8));
             orb.setFastThreshold(fastOverride>0?Math.max(4,Math.min(20,fastOverride)):adaptive);
-            orb.detectAndCompute(gray,mask,keypoints,descriptors);
+            orb.detectAndCompute(grayScratch,maskScratch,keypointScratch,descriptors);
             k.put(0,0,(double)image.fx);k.put(1,1,(double)image.fy);
             k.put(0,2,(double)image.cx);k.put(1,2,(double)image.cy);
             List<Point> pixels=new ArrayList<>();
-            for(KeyPoint point:keypoints.toArray())pixels.add(point.pt);
+            for(KeyPoint point:keypointScratch.toArray())pixels.add(point.pt);
             Sample sample=new Sample(descriptors,k,pixels,image.timestamp,scanHint(data,image.width,image.height));
             success=true;return sample;
         }finally{
-            gray.release();mask.release();keypoints.release();
-            if(!success){descriptors.release();k.release();}
+            if(!success){descriptors.release();k.release();releaseScratch();}
         }
     }
-    @Override public void close(){orb.clear();}
+    @Override public synchronized void close(){
+        if(closed)return;
+        closed=true;luminance=null;
+        releaseScratch();orb.clear();
+    }
 }

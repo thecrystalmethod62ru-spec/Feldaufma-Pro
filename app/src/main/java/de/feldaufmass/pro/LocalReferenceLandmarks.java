@@ -141,5 +141,8 @@ final class LocalReferenceLandmarks implements AutoCloseable {
             return result;
         }catch(RuntimeException e){result.close();throw e;}
     }
-    @Override public void close(){descriptors.release();points.clear();sourcePixels.clear();viewpoints.clear();}
+    @Override public void close(){
+        descriptors.release();points.clear();sourcePixels.clear();viewpoints.clear();
+        anchorLevels.clear();chainRisks.clear();support.clear();
+    }
 }

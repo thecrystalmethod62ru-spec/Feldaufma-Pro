@@ -656,4 +656,30 @@ public class LocalReferenceMemoryTest {
             }
         }finally{store.clear();}
     }
+    @Test public void reusedNativeScratchDoesNotMutateRetainedSamples(){
+        LocalReferenceFeatures engine=new LocalReferenceFeatures();
+        Random random=new Random(731);
+        byte[] initial=new byte[320*240];random.nextBytes(initial);
+        LocalReferenceFeatures.ImageData first=new LocalReferenceFeatures.ImageData(initial,320,240,240,240,160,120,1);
+        try(LocalReferenceFeatures.Sample retained=engine.extract(first)){
+            assertTrue(retained.descriptors.rows()>0);
+            byte[] expected=new byte[retained.descriptors.rows()*32];
+            retained.descriptors.get(0,0,expected);
+            for(int i=0;i<100;i++){
+                int width=i%2==0?320:640,height=i%2==0?240:480;
+                byte[] pixels=new byte[width*height];random.nextBytes(pixels);
+                LocalReferenceFeatures.ImageData image=new LocalReferenceFeatures.ImageData(pixels,width,height,240,240,width/2f,height/2f,i+2);
+                try(LocalReferenceFeatures.Sample sample=engine.extract(image)){
+                    assertEquals(sample.descriptors.rows(),sample.pixels.size());
+                    assertEquals(width/2.0,sample.intrinsics.get(0,2)[0],0);
+                }
+            }
+            engine.close();
+            byte[] actual=new byte[expected.length];retained.descriptors.get(0,0,actual);
+            assertArrayEquals(expected,actual);
+            assertEquals(160,retained.intrinsics.get(0,2)[0],0);
+            try{engine.extract(first);fail("Closed engine accepted extraction");}
+            catch(IllegalStateException expectedFailure){}
+        }finally{engine.close();}
+    }
 }
