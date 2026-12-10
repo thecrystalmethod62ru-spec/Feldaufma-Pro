@@ -44,6 +44,23 @@ jobs:
               meta=r["trench_metadata"]
               assert .65<=meta["width_m"]<=1.4 and .75<=meta["depth_m"]<=1.45
               pipes=meta["utilities"]
+              junction=meta["junction"]
+              if junction:
+                  assert r["trench_stage"]=="open"
+                  assert junction["kind"]=="side_excavation" and junction["connection_to_main"]
+                  assert abs(junction["width_m"]-.9)<1e-6
+                  assert abs(junction["end_y_m"]-junction["start_y_m"]-.9)<1e-6
+                  assert abs(junction["outer_end_x_m"])==3.65
+              for crossing in meta["crossings"]:
+                  assert r["trench_stage"]=="open"
+                  assert crossing["connection_to_main_utility"] is False
+                  assert crossing["class_id"]==17
+                  assert crossing["outer_mm"]==catalog[crossing["id"]]["outer_mm"]
+                  top=max(u["assembly_top_m"] for u in pipes)
+                  gap=crossing["center_z_m"]-crossing["outer_mm"]/2000-top
+                  assert abs(gap-crossing["min_vertical_gap_m"])<1e-6
+                  assert .09999<=gap<=.18001
+                  assert crossing["center_z_m"]+crossing["outer_mm"]/2000<-.08
               assert bool(pipes)==(r["trench_stage"]!="closed")
               for u in pipes:
                   p=catalog[u["id"]]
@@ -127,6 +144,7 @@ jobs:
                   assert all(u["assembly_top_m"]<meta["fill_top_m"] for u in pipes)
               else:
                   assert meta["fill_top_m"] is None
+          assert any(r["trench_metadata"]["junction"] for r in rows)
           assert {r["weather"] for r in rows}=={"clear","overcast","wet","dusk"}
           import math
           for r in rows:
@@ -158,7 +176,7 @@ jobs:
                   assert light["direct_energy"]<.19 and light["sun_angle_deg"]>=17.99
           assert {r["camera_effect"] for r in rows}=={"clean","handheld","glare","wide_angle"}
           assert len({(r["weather"],r["camera_effect"]) for r in rows})>=8
-          assert all(r["source_type"]=="synthetic_3d_v18" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v19" for r in rows)
           assert {r["vegetation_season"] for r in rows}=={"leafy","late_summer","autumn","bare"}
           assert {r["street_layout"] for r in rows}=={"asphalt_residential","paved_residential","mixed_roadworks"}
           for r in rows:
