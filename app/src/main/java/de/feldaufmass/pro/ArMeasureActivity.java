@@ -2532,13 +2532,26 @@ public final class ArMeasureActivity extends Activity {
                     .setView(commandView).setNegativeButton("Abbrechen",null).setPositiveButton("Prüfen",null).create();
                 dialog.setOnDismissListener(d->stopArAiSpeech());
                 dialog.show();dialog.getButton(-1).setOnClickListener(v->{
-                    int mm=ArAiDiameterCommand.millimetres(input.getText().toString());
+                    String phrase=input.getText().toString();
+                    if(ArAiDiameterCommand.asksDiameter(phrase)){
+                        surface.queueEvent(()->{
+                            ArMeasure current=controller.measurement();
+                            if(!active||draftBlocked||generation!=registrationGeneration||current.isInterrupted()
+                                ||aiObjectContext.resolve(current)!=selected){
+                                runOnUiThread(()->input.setError(ArAiDiameterCommand.russian(phrase)?"Труба больше не выбрана.":"Rohr nicht mehr ausgewählt."));return;
+                            }
+                            String answer=ArAiDiameterCommand.diameterAnswer(phrase,ArAiDiameterCommand.currentEntry(selected.catalogKey));
+                            runOnUiThread(()->{if(dialog.isShowing())dialog.setMessage(answer);});
+                        });
+                        return;
+                    }
+                    int mm=ArAiDiameterCommand.dialogMillimetres(phrase);
                     PipeCatalog.Entry replacement=ArAiDiameterCommand.replacement(selected.catalogKey,mm);
-                    if(replacement==null){input.setError("Eindeutigen Außendurchmesser aus derselben Katalogserie mit Einheit eingeben.");return;}
+                    if(replacement==null){input.setError(ArAiDiameterCommand.russian(phrase)?"Укажи однозначный наружный диаметр из той же серии труб, например 160 мм.":"Eindeutigen Außendurchmesser aus derselben Katalogserie eingeben, z. B. 160 mm.");return;}
                     if(selected.catalogKey.equals(replacement.key())){input.setError("Durchmesser bereits vorhanden.");return;}
                     dialog.dismiss();
                     new android.app.AlertDialog.Builder(this).setTitle("Rohrdurchmesser ändern?")
-                        .setMessage(selected.name+" → "+replacement.label()+"\n\nMesspunkte und Rohkoordinaten bleiben unverändert. Die aus dem Scheitel abgeleitete Achse kann sich ändern.")
+                        .setMessage(selected.name+" → "+replacement.label()+"\n\n"+(ArAiDiameterCommand.russian(phrase)?"Новый наружный диаметр: "+mm+" мм. Точки замера и исходные координаты сохраняются. Расчётная ось трубы может измениться.":"Neuer Außendurchmesser: "+mm+" mm. Messpunkte und Rohkoordinaten bleiben unverändert. Die aus dem Scheitel abgeleitete Achse kann sich ändern."))
                         .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->surface.queueEvent(()->{
                             ArMeasure current=controller.measurement();
                             if(!active||draftBlocked||pointDecisionPending||alignmentMode||generation!=registrationGeneration||current.isInterrupted()
