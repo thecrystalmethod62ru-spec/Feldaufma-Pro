@@ -57,11 +57,37 @@ def class_weights(rows):
     weights /= np.sum(weights * freq)
     return tf.constant(weights), counts.tolist()
 
-def dataset(rows, batch, training=False, weights=None):
+FOCUS_CLASSES = (9,12,13,14,15,16,17,18,21)
+
+def focus_mask(labels):
+    return tf.reduce_any(labels[...,None] == tf.constant(FOCUS_CLASSES,labels.dtype), axis=-1)
+
+def focused_crop(index, sample):
+    rgb, labels = sample
+    # Called only for training images with at least one target pixel.
+    points = tf.cast(tf.where(focus_mask(labels)),tf.int32)
+    seed=tf.stack([tf.constant(137,tf.int32),tf.cast(index,tf.int32)])
+    selected=tf.random.stateless_uniform((),seed,maxval=tf.shape(points)[0],dtype=tf.int32)
+    center=points[selected]
+    side=tf.random.stateless_uniform((),seed+tf.constant([1,0]),minval=160,maxval=257,dtype=tf.int32)
+    origin=tf.clip_by_value(center-side//2,0,SIZE-side)
+    image=tf.image.crop_to_bounding_box(rgb,origin[0],origin[1],side,side)
+    mask=tf.image.crop_to_bounding_box(labels[...,None],origin[0],origin[1],side,side)
+    image=tf.image.resize(image,(SIZE,SIZE))
+    mask=tf.cast(tf.image.resize(mask,(SIZE,SIZE),method="nearest"),tf.int32)[...,0]
+    return tf.ensure_shape(image,(SIZE,SIZE,3)),tf.ensure_shape(mask,(SIZE,SIZE))
+
+def dataset(rows, batch, training=False, weights=None, focus_crops=True):
     a,b=zip(*rows)
     ds=tf.data.Dataset.from_tensor_slices((list(a),list(b)))
-    if training: ds=ds.shuffle(len(rows),seed=42,reshuffle_each_iteration=True)
     ds = ds.map(decode,num_parallel_calls=2)
+    if training:
+        if focus_crops:
+            focused=ds.filter(lambda rgb, labels: tf.reduce_any(focus_mask(labels)))
+            focused=focused.enumerate().map(focused_crop,num_parallel_calls=2)
+            # Keep all original frames; supplement, never replace, scene context.
+            ds=ds.concatenate(focused)
+        ds=ds.shuffle(min(len(rows),32),seed=42,reshuffle_each_iteration=True)
     if weights is not None:
         def weighted(rgb, labels):
             valid = labels != IGNORE
@@ -155,6 +181,7 @@ def main():
     p.add_argument("output")
     p.add_argument("--epochs",type=int,default=30)
     p.add_argument("--batch",type=int,default=4)
+    p.add_argument("--no-focus-crops",action="store_true",help="Disable additional training-only crops")
     args=p.parse_args()
     if args.epochs<1 or args.batch<1: p.error("positive epochs and batch required")
     groups=validate(args.manifest)
@@ -162,7 +189,7 @@ def main():
     out.mkdir(parents=True,exist_ok=False)
     tf.keras.utils.set_random_seed(42)
     weights, training_pixels = class_weights(groups["train"])
-    train = dataset(groups["train"], args.batch, True, weights)
+    train = dataset(groups["train"], args.batch, True, weights,not args.no_focus_crops)
     val = dataset(groups["val"], args.batch, weights=weights)
     test = dataset(groups["test"], args.batch)
     net=model()
@@ -203,6 +230,8 @@ def main():
         "stress_metrics":stress_report,
         "stress_scope":"deterministic corruptions of held-out scenes; not an independent field dataset",
         "reference_policy_scope":"semantic candidates only; metric geometry verification mandatory; not field accuracy",
+        "training_focus_crops":{"enabled":not args.no_focus_crops,"classes":list(FOCUS_CLASSES),
+                                "source":"training only; original frames retained"},
         "training_class_pixels":training_pixels,
         "training_class_weights":weights.numpy().tolist(),
         "split_counts":{k:len(v) for k,v in groups.items()}},indent=2),encoding="utf-8")
