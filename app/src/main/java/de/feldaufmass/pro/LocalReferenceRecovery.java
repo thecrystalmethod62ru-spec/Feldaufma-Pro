@@ -711,6 +711,17 @@ final class LocalReferenceRecovery implements AutoCloseable {
         }
         return count;
     }
+    private static int stableInlierCells(LocalReferenceLandmarks map,LocalReferenceExperiment.Result pose){
+        if(pose==null)return 0;
+        java.util.HashSet<String> cells=new java.util.HashSet<>();
+        for(int i:pose.inlierReferenceRows){
+            if(i<0||i>=map.points.size()||!reliableLandmark(map,i))continue;
+            Point3 p=map.points.get(i);
+            if(Double.isFinite(p.x)&&Double.isFinite(p.y)&&Double.isFinite(p.z))
+                cells.add(LocalReferenceSelection.cell(p,.25));
+        }
+        return cells.size();
+    }
     private static LocalReferenceExperiment.Result solve(LocalReferenceLandmarks map,LocalReferenceFeatures.Sample sample){
         return LocalReferenceExperiment.solve(map.descriptors,map.points,sample.descriptors,sample.pixels,sample.intrinsics);
     }
@@ -752,7 +763,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
             }
             ArRecoveryStrategy.Cause globalFailure=ArRecoveryStrategy.Cause.UNKNOWN;
             LocalReferenceExperiment.Result pose=null;
-            int stable=0;
+            int stable=0,stableCells=0;
             boolean global=globalAttempt;
             if(!global){
                 pose=solve(nearbyRecoveryMap,sample);
@@ -767,6 +778,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 updateGuideEvidence();
                 if(pose!=null){
                     stable=stableInliers(nearbyRecoveryMap,pose);
+                    if(photoContinuityEnabled)stableCells=stableInlierCells(nearbyRecoveryMap,pose);
                     trace.record(nearbyRecoveryMap,sample,camera,pose,LocalReferenceExperiment.diagnostic(),null,timestamp);
                 }
                 else{global=true;learningMethod=ArLearningHistory.Method.NEARBY_THEN_GLOBAL;}
@@ -790,6 +802,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     pose=LocalReferenceExperiment.solve(candidates.map.descriptors,candidates.map.points,
                             sample.descriptors,sample.pixels,sample.intrinsics,candidates.globalReverse);
                     stable=stableInliers(candidates.map,pose);
+                    if(photoContinuityEnabled)stableCells=stableInlierCells(candidates.map,pose);
                     long globalNs=System.nanoTime()-globalStart;
                     updateGuideEvidence();
                     if(pose==null){
@@ -832,7 +845,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     inverse[i*3+2]*=-1;
                 }
                 if(cancelled.getAsBoolean())return null;
-                if(!ArRecoveryStrategy.retainLocalSearch(pose.inliers,stable)){
+                if(!(photoContinuityEnabled?ArRecoveryStrategy.retainLocalSearch(pose.inliers,stable,stableCells)
+                        :ArRecoveryStrategy.retainLocalSearch(pose.inliers,stable))){
                     // A temporary obstruction or a changed scene can leave
                     // only weakly linked matches. Return the original
                     // candidate to the metric gate, but make the next
@@ -840,7 +854,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     clearNearbyRecoveryMap();consecutiveLocal=0;
                     if(comparisonPerformance!=null&&photoContinuityEnabled)
                         comparisonPerformance.recoveryStrategy(ArRecoveryStrategy.Cause.UNKNOWN,
-                                "Schwache Merkmalshistorie – nächste Suche global");
+                                "Schwache oder lokal konzentrierte Merkmalshistorie – nächste Suche global");
                 }else if(global)refreshNearbyRecoveryMap(p,cancelled);
                 else consecutiveLocal++;
                 if(cancelled.getAsBoolean())return null;
