@@ -29,4 +29,26 @@ public class LocalReferencePhotoIndexTest {
         assertEquals(LocalReferencePhotoIndex.Status.MATCH,LocalReferencePhotoIndex.rankDetailed(q,Arrays.asList(entry(0,0)),()->false).status);
         assertEquals(LocalReferencePhotoIndex.Status.CANCELLED,LocalReferencePhotoIndex.rankDetailed(q,Arrays.asList(entry(0,0)),()->true).status);
     }
+    @Test public void unstableWeakEdgesDoNotDominateSimilarity(){
+        LocalReferencePhotoIndex.Signature a=new LocalReferencePhotoIndex.Signature(0,0,100,-1L,0);
+        LocalReferencePhotoIndex.Signature b=new LocalReferencePhotoIndex.Signature(0,-1L,100,-1L,0);
+        assertTrue(a.usable());assertTrue(b.usable());assertEquals(0,a.distance(b));
+        LocalReferencePhotoIndex.Signature reversed=new LocalReferencePhotoIndex.Signature(-1L,0,100,-1L,0);
+        assertEquals(128,a.distance(reversed));
+        assertEquals(0,a.distance(new LocalReferencePhotoIndex.Signature(0,-1L,100)));
+    }
+    @Test public void tooLittleSharedTextureCannotCreateAMatch(){
+        LocalReferencePhotoIndex.Signature a=new LocalReferencePhotoIndex.Signature(0,0,100,-1L,0);
+        LocalReferencePhotoIndex.Signature b=new LocalReferencePhotoIndex.Signature(0,0,100,0,-1L);
+        assertTrue(a.usable());assertTrue(b.usable());assertEquals(129,a.distance(b));
+        LocalReferencePhotoIndex.Entry e=new LocalReferencePhotoIndex.Entry(b,new float[]{0,0,0,0,0,0,1});
+        assertEquals(LocalReferencePhotoIndex.Status.NO_MATCH,LocalReferencePhotoIndex.rankDetailed(a,Arrays.asList(e),()->false).status);
+        assertFalse(new LocalReferencePhotoIndex.Signature(0,0,100,1,1).usable());
+    }
+    @Test public void exposureGainRetainsReliableGradientDirection(){
+        byte[] a=new byte[81],b=new byte[81];
+        for(int i=0;i<81;i++){a[i]=(byte)(20+i);b[i]=(byte)(35+2*i);}
+        LocalReferencePhotoIndex.Signature x=LocalReferencePhotoIndex.signature(a,9,9),y=LocalReferencePhotoIndex.signature(b,9,9);
+        assertTrue(x.usable());assertTrue(y.usable());assertEquals(0,x.distance(y));
+    }
 }

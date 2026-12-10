@@ -9,14 +9,28 @@ import java.util.function.BooleanSupplier;
 /** Coarse appearance retrieval only. A matching image is not a metric pose. */
 final class LocalReferencePhotoIndex {
     static final class Signature {
-        final long horizontal,vertical;
+        private static final int MIN_SHARED_EDGES=48;
+        final long horizontal,vertical,strongHorizontal,strongVertical;
         final int contrast;
+        // Older signatures have no strength mask: they remain readable.
         Signature(long horizontal,long vertical,int contrast){
-            this.horizontal=horizontal;this.vertical=vertical;this.contrast=contrast;
+            this(horizontal,vertical,contrast,-1L,-1L);
         }
-        boolean usable(){return contrast>=24&&contrast<=255;}
+        Signature(long horizontal,long vertical,int contrast,long strongHorizontal,long strongVertical){
+            this.horizontal=horizontal;this.vertical=vertical;this.contrast=contrast;
+            this.strongHorizontal=strongHorizontal;this.strongVertical=strongVertical;
+        }
+        boolean usable(){return contrast>=24&&contrast<=255
+                &&Long.bitCount(strongHorizontal)+Long.bitCount(strongVertical)>=MIN_SHARED_EDGES;}
         int distance(Signature other){
-            return Long.bitCount(horizontal^other.horizontal)+Long.bitCount(vertical^other.vertical);
+            long h=strongHorizontal&other.strongHorizontal,v=strongVertical&other.strongVertical;
+            int shared=Long.bitCount(h)+Long.bitCount(v);
+            if(shared<MIN_SHARED_EDGES)return 129;
+            int different=Long.bitCount((horizontal^other.horizontal)&h)
+                    +Long.bitCount((vertical^other.vertical)&v);
+            // Normalize to the previous 128-bit scale, rounding up. A
+            // small overlap is never considered a perfect visual match.
+            return (different*128+shared-1)/shared;
         }
     }
     static Signature signature(byte[] pixels,int w,int h){
@@ -32,13 +46,17 @@ final class LocalReferencePhotoIndex {
             }
             int v=sum/16;values[y*9+x]=v;min=Math.min(min,v);max=Math.max(max,v);
         }
-        long horizontal=0,vertical=0;
+        long horizontal=0,vertical=0,strongHorizontal=0,strongVertical=0;
+        int threshold=Math.max(2,(max-min)/24);
         for(int y=0;y<8;y++)for(int x=0;x<8;x++){
             int i=y*9+x;long bit=1L<<(y*8+x);
-            if(values[i+1]>values[i])horizontal|=bit;
-            if(values[i+9]>values[i])vertical|=bit;
+            int dx=values[i+1]-values[i],dy=values[i+9]-values[i];
+            if(dx>0)horizontal|=bit;
+            if(dy>0)vertical|=bit;
+            if(Math.abs(dx)>=threshold)strongHorizontal|=bit;
+            if(Math.abs(dy)>=threshold)strongVertical|=bit;
         }
-        return new Signature(horizontal,vertical,max-min);
+        return new Signature(horizontal,vertical,max-min,strongHorizontal,strongVertical);
     }
     static final class Entry {
         final Signature signature;
@@ -70,7 +88,7 @@ final class LocalReferencePhotoIndex {
             if((i&127)==0&&cancelled.getAsBoolean())return result(Status.CANCELLED);
             Entry e=entries.get(i);if(!e.signature.usable())continue;
             int d=query.distance(e.signature);
-            if(d<score){score=d;best=e;}
+            if(best==null||d<score){score=d;best=e;}
         }
         if(best==null)return result(Status.NO_PHOTOS);
         if(score>20)return result(Status.NO_MATCH);

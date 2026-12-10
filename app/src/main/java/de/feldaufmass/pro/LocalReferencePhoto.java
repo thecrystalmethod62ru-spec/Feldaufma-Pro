@@ -8,7 +8,7 @@ import java.io.*;
 final class LocalReferencePhoto {
     static final int MAX_SIDE=320, MAX_BYTES=96*1024;
     private static final long FREE_RESERVE=128L*1024*1024;
-    private static final int MAGIC=0x4C504831, MAGIC_SIGNATURE=0x4C504832;
+    private static final int MAGIC=0x4C504831, MAGIC_SIGNATURE=0x4C504832, MAGIC_EDGE_MASK=0x4C504833;
     final LocalReferencePhotoIndex.Signature signature;
     final byte[] jpeg;
     final int width,height;
@@ -20,6 +20,8 @@ final class LocalReferencePhoto {
     }
     static LocalReferencePhoto capture(LocalReferenceFeatures.ImageData image){
         if(image.width<=0||image.height<=0||(long)image.width*image.height!=image.pixels.length)return null;
+        LocalReferencePhotoIndex.Signature signature=LocalReferencePhotoIndex.signature(image.pixels,image.width,image.height);
+        if(!signature.usable())return null;
         double scale=Math.min(1.0,MAX_SIDE/(double)Math.max(image.width,image.height));
         int w=Math.max(1,(int)Math.round(image.width*scale)),h=Math.max(1,(int)Math.round(image.height*scale));
         int[] pixels=new int[w*h];
@@ -33,7 +35,7 @@ final class LocalReferencePhoto {
             ByteArrayOutputStream out=new ByteArrayOutputStream();
             if(!bitmap.compress(Bitmap.CompressFormat.JPEG,72,out)||out.size()==0||out.size()>MAX_BYTES)return null;
             float sx=w/(float)image.width,sy=h/(float)image.height;
-            return new LocalReferencePhoto(out.toByteArray(),w,h,image.fx*sx,image.fy*sy,image.cx*sx,image.cy*sy,image.timestamp,LocalReferencePhotoIndex.signature(image.pixels,image.width,image.height));
+            return new LocalReferencePhoto(out.toByteArray(),w,h,image.fx*sx,image.fy*sy,image.cx*sx,image.cy*sy,image.timestamp,signature);
         }finally{bitmap.recycle();}
     }
     // A bounded 8 azimuth x 3 elevation slots per four-metre spatial cell.
@@ -58,11 +60,12 @@ final class LocalReferencePhoto {
         FileOutputStream stream=target.startWrite();
         try{
             DataOutputStream out=new DataOutputStream(stream);
-            out.writeInt(MAGIC_SIGNATURE);out.writeInt(width);out.writeInt(height);
+            out.writeInt(MAGIC_EDGE_MASK);out.writeInt(width);out.writeInt(height);
             out.writeFloat(fx);out.writeFloat(fy);out.writeFloat(cx);out.writeFloat(cy);
             out.writeLong(timestamp);
             for(float v:pose)out.writeFloat(v);
             out.writeLong(signature.horizontal);out.writeLong(signature.vertical);out.writeInt(signature.contrast);
+            out.writeLong(signature.strongHorizontal);out.writeLong(signature.strongVertical);
             out.writeInt(jpeg.length);out.write(jpeg);out.flush();
             target.finishWrite(stream);
         }catch(IOException|RuntimeException e){target.failWrite(stream);throw e;}
@@ -72,15 +75,18 @@ final class LocalReferencePhoto {
     static LocalReferencePhotoIndex.Entry readSignature(File file) throws IOException {
         try(DataInputStream in=new DataInputStream(new BufferedInputStream(new AtomicFile(file).openRead()))){
             int magic=in.readInt(),w=in.readInt(),h=in.readInt();
-            if((magic!=MAGIC&&magic!=MAGIC_SIGNATURE)||w<1||h<1||w>MAX_SIDE||h>MAX_SIDE)return null;
+            if((magic!=MAGIC&&magic!=MAGIC_SIGNATURE&&magic!=MAGIC_EDGE_MASK)||w<1||h<1||w>MAX_SIDE||h>MAX_SIDE)return null;
             for(int i=0;i<4;i++)if(!Float.isFinite(in.readFloat()))return null;
             in.readLong();
             float[] pose=new float[7];for(int i=0;i<7;i++)pose[i]=in.readFloat();
             if(!file.getName().equals(slot(pose)))return null;
             LocalReferencePhotoIndex.Signature sig;
-            if(magic==MAGIC_SIGNATURE){
-                sig=new LocalReferencePhotoIndex.Signature(in.readLong(),in.readLong(),in.readInt());
-                int bytes=in.readInt();if(bytes<=0||bytes>MAX_BYTES||file.length()!=88L+bytes)return null;
+            if(magic==MAGIC_SIGNATURE||magic==MAGIC_EDGE_MASK){
+                long horizontal=in.readLong(),vertical=in.readLong();int contrast=in.readInt();
+                boolean masked=magic==MAGIC_EDGE_MASK;
+                sig=masked?new LocalReferencePhotoIndex.Signature(horizontal,vertical,contrast,in.readLong(),in.readLong())
+                    :new LocalReferencePhotoIndex.Signature(horizontal,vertical,contrast);
+                int bytes=in.readInt();if(bytes<=0||bytes>MAX_BYTES||file.length()!=(masked?104L:88L)+bytes)return null;
             }else{
                 int bytes=in.readInt();if(bytes<=0||bytes>MAX_BYTES)return null;
                 byte[] jpeg=new byte[bytes];in.readFully(jpeg);if(in.read()!=-1)return null;
