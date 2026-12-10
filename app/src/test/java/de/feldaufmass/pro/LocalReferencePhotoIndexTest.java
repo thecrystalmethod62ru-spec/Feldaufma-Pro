@@ -51,4 +51,24 @@ public class LocalReferencePhotoIndexTest {
         LocalReferencePhotoIndex.Signature x=LocalReferencePhotoIndex.signature(a,9,9),y=LocalReferencePhotoIndex.signature(b,9,9);
         assertTrue(x.usable());assertTrue(y.usable());assertEquals(0,x.distance(y));
     }
+    @Test public void smallImageDisplacementIsMatchedWithPenalty(){
+        long h=0x9b274dc18e62b539L,v=0x36a1ec58b749d20fL;
+        LocalReferencePhotoIndex.Signature ref=new LocalReferencePhotoIndex.Signature(h,v,100);
+        long mask=LocalReferencePhotoIndex.shift(-1L,1,0);
+        LocalReferencePhotoIndex.Signature moved=new LocalReferencePhotoIndex.Signature(
+            LocalReferencePhotoIndex.shift(h,1,0),LocalReferencePhotoIndex.shift(v,1,0),100,mask,mask);
+        assertTrue(moved.distance(ref)>20);
+        assertEquals(6,moved.alignedDistance(ref));
+        LocalReferencePhotoIndex.Entry e=new LocalReferencePhotoIndex.Entry(ref,new float[]{0,0,0,0,0,0,1});
+        assertEquals(LocalReferencePhotoIndex.Status.MATCH,LocalReferencePhotoIndex.rankDetailed(moved,Arrays.asList(e),()->false).status);
+        LocalReferencePhotoIndex.Entry far=new LocalReferencePhotoIndex.Entry(ref,new float[]{20,0,0,0,0,0,1});
+        assertEquals(LocalReferencePhotoIndex.Status.AMBIGUOUS,LocalReferencePhotoIndex.rankDetailed(moved,Arrays.asList(e,far),()->false).status);
+    }
+    @Test public void alignmentNeverWrapsEdgesAcrossRows(){
+        assertEquals(0,LocalReferencePhotoIndex.shift(0x80L,1,0));
+        assertEquals(0,LocalReferencePhotoIndex.shift(0x100L,-1,0));
+        assertEquals(0,LocalReferencePhotoIndex.shift(0xff00000000000000L,0,1));
+        assertEquals(0,LocalReferencePhotoIndex.shift(0xffL,0,-1));
+        assertEquals(0xfefefefefefefefeL,LocalReferencePhotoIndex.shift(-1L,1,0));
+    }
 }

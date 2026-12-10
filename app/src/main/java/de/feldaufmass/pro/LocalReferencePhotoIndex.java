@@ -23,15 +23,38 @@ final class LocalReferencePhotoIndex {
         boolean usable(){return contrast>=24&&contrast<=255
                 &&Long.bitCount(strongHorizontal)+Long.bitCount(strongVertical)>=MIN_SHARED_EDGES;}
         int distance(Signature other){
-            long h=strongHorizontal&other.strongHorizontal,v=strongVertical&other.strongVertical;
+            return distance(other.horizontal,other.vertical,other.strongHorizontal,other.strongVertical);
+        }
+        private int distance(long oh,long ov,long mh,long mv){
+            long h=strongHorizontal&mh,v=strongVertical&mv;
             int shared=Long.bitCount(h)+Long.bitCount(v);
             if(shared<MIN_SHARED_EDGES)return 129;
-            int different=Long.bitCount((horizontal^other.horizontal)&h)
-                    +Long.bitCount((vertical^other.vertical)&v);
-            // Normalize to the previous 128-bit scale, rounding up. A
-            // small overlap is never considered a perfect visual match.
+            int different=Long.bitCount((horizontal^oh)&h)+Long.bitCount((vertical^ov)&v);
             return (different*128+shared-1)/shared;
         }
+        // Coarse one-cell image alignment only, not a homography or pose.
+        // Penalize displaced matches and never wrap across image boundaries.
+        int alignedDistance(Signature other){
+            int best=distance(other);
+            if(best<=6)return best;
+            for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+                if(dx==0&&dy==0)continue;
+                int penalty=6*(Math.abs(dx)+Math.abs(dy));
+                int d=distance(shift(other.horizontal,dx,dy),shift(other.vertical,dx,dy),
+                    shift(other.strongHorizontal,dx,dy),shift(other.strongVertical,dx,dy));
+                if(d<=128)best=Math.min(best,d+penalty);
+            }
+            return best;
+        }
+    }
+    // Each byte is one image row. Bits shifted out of the image are discarded,
+    // including the corresponding strength mask, rather than wrapping around.
+    static long shift(long bits,int dx,int dy){
+        if(dx==1)bits=(bits&0x7f7f7f7f7f7f7f7fL)<<1;
+        else if(dx==-1)bits=(bits&0xfefefefefefefefeL)>>>1;
+        if(dy==1)bits<<=8;
+        else if(dy==-1)bits>>>=8;
+        return bits;
     }
     static Signature signature(byte[] pixels,int w,int h){
         if(pixels==null||w<9||h<9||(long)w*h!=pixels.length)return new Signature(0,0,0);
@@ -87,7 +110,7 @@ final class LocalReferencePhotoIndex {
         for(int i=0;i<entries.size();i++){
             if((i&127)==0&&cancelled.getAsBoolean())return result(Status.CANCELLED);
             Entry e=entries.get(i);if(!e.signature.usable())continue;
-            int d=query.distance(e.signature);
+            int d=query.alignedDistance(e.signature);
             if(best==null||d<score){score=d;best=e;}
         }
         if(best==null)return result(Status.NO_PHOTOS);
@@ -97,7 +120,7 @@ final class LocalReferencePhotoIndex {
             if((i&127)==0&&cancelled.getAsBoolean())return result(Status.CANCELLED);
             Entry e=entries.get(i);if(!e.signature.usable())continue;
             double dx=e.center[0]-best.center[0],dy=e.center[1]-best.center[1],dz=e.center[2]-best.center[2];
-            if(dx*dx+dy*dy+dz*dz>16&&query.distance(e.signature)<score+8)return result(Status.AMBIGUOUS);
+            if(dx*dx+dy*dy+dz*dz>16&&query.alignedDistance(e.signature)<score+8)return result(Status.AMBIGUOUS);
         }
         return cancelled.getAsBoolean()?result(Status.CANCELLED):new Search(Status.MATCH,new Match(best,score));
     }
