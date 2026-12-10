@@ -23,7 +23,9 @@ def run_command(args,deadline):
     except subprocess.TimeoutExpired as exc:raise BudgetExpired("Step exceeded time budget") from exc
 
 def load(path):return json.loads(Path(path).read_text())
-def save(path,data):Path(path).write_text(json.dumps(data,indent=2))
+def save(path,data):
+    p=Path(path);tmp=p.with_suffix(p.suffix+".tmp")
+    tmp.write_text(json.dumps(data,indent=2));tmp.replace(p)
 def fingerprint(manifest,split):
     groups=validate(manifest)
     return sorted((digest(Path(i)),digest(Path(m))) for i,m in groups[split])
@@ -92,6 +94,11 @@ def loop(base,output,minutes=240,rounds=3,epochs=12,budget=24,runner=run_command
         report["stop_reason"]="round_limit"
     except BudgetExpired as exc:
         report["stop_reason"]=str(exc)
+    except subprocess.CalledProcessError as exc:
+        report["stop_reason"]="step_failed"
+        report["failed_step_returncode"]=exc.returncode
+        checkpoint()
+        if selected_report is None:raise
     if selected_report is None:
         report["status"]="no_completed_model";checkpoint()
         raise RuntimeError("Baseline model did not complete")
@@ -114,6 +121,8 @@ def loop(base,output,minutes=240,rounds=3,epochs=12,budget=24,runner=run_command
         report["status"]="experimental_completed_not_release_approved"
     except BudgetExpired as exc:
         report["final_test_error"]=str(exc)
+    except subprocess.CalledProcessError as exc:
+        report["final_test_error"]="evaluation failed: "+str(exc.returncode)
     report["elapsed_seconds"]=round(clock()-start,2)
     checkpoint()
     return report
