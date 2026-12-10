@@ -19,7 +19,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     LocalReferenceRecovery(Context context,String projectId) {
         store=new LocalReferenceStore(context,projectId);
         features=new LocalReferenceFeatures();
-        trace=new LocalReferenceTrace(context);
+        trace=new LocalReferenceTrace(context,projectId!=null&&projectId.startsWith("production:"));
     }
     private LocalReferenceLandmarks pending;
     private long pendingRevision=-1;
@@ -620,7 +620,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     updateGuideEvidence();
                     if(pose==null&&comparisonPerformance!=null&&!cancelled.getAsBoolean())
                         comparisonPerformance.searchFailure(LocalReferenceExperiment.diagnostic(),guideFeatures,guideMatches);
-                    trace.record(candidates.map,sample,camera,pose,LocalReferenceExperiment.diagnostic());
+                    trace.record(candidates.map,sample,camera,pose,LocalReferenceExperiment.diagnostic(),candidates.globalReverse);
                     compareDirectSearch(sample,pose,candidates.total,globalNs,revision,cancelled);
                 }
             }
@@ -696,5 +696,5 @@ final class LocalReferenceRecovery implements AutoCloseable {
             android.util.Log.w("Feldaufmass","OpenCV shadow comparison skipped",e);
         }
     }
-    @Override public void close(){cancelCapture();clearRecoveryMap();features.close();}
+    @Override public void close(){trace.stop();cancelCapture();clearRecoveryMap();features.close();}
 }
