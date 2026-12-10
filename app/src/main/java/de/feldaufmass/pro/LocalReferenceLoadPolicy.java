@@ -26,7 +26,10 @@ final class LocalReferenceLoadPolicy {
         return base;
     }
     long recoveryInterval(double fps,long elapsedMs){
-        long base=Math.max(captureInterval(fps),Math.min(2500,Math.max(0,elapsedMs)/3));
+        // Foreground recovery is latency-sensitive; capture/checkpoint cadence
+        // is unchanged. Keep one worker in flight and all thermal guards.
+        long interval=thermal==0&&!powerSave&&Double.isFinite(fps)&&fps>=28?150:captureInterval(fps);
+        long base=Math.max(interval,Math.min(2500,Math.max(0,elapsedMs)/3));
         if(thermal>=3)base=Math.max(base,5000);
         return base;
     }
