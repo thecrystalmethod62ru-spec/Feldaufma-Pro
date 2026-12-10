@@ -7,6 +7,8 @@ on:
       - 'training/tiefbau/real_world_quarantine.py'
       - 'training/tiefbau/real_world_proposals.py'
       - 'training/tiefbau/real_world_priority.py'
+      - 'training/tiefbau/mixed_training.py'
+      - 'training/tiefbau/dataset.py'
       - '.github/workflows/tiefbau-real-world-discovery.yml'
   workflow_dispatch:
 permissions:
@@ -35,6 +37,8 @@ jobs:
         run: python training/tiefbau/real_world_proposals.py --self-test
       - name: Test quality and near-duplicate review prioritization
         run: python training/tiefbau/real_world_priority.py --self-test
+      - name: Test mixed training and immutable held-out data
+        run: python training/tiefbau/mixed_training.py --self-test
       - name: Quarantine up to twelve candidate images temporarily
         run: |
           python training/tiefbau/real_world_quarantine.py --inventory "$RUNNER_TEMP/real-world-candidates.json" --quarantine "$RUNNER_TEMP/real-world-quarantine" --report "$RUNNER_TEMP/real-world-quarantine-report.json" --limit 12
