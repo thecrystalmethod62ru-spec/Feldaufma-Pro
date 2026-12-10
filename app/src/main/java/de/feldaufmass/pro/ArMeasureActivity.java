@@ -1342,7 +1342,7 @@ public final class ArMeasureActivity extends Activity {
         if(visualCaptureWorker!=null){visualCaptureWorker.invalidateCapture();visualCaptureWorker.close();visualCaptureWorker=null;}
         visualMapScope=next;
         visualReferenceSaved=false;visualSavedLandmarks=-1;visualSavedQuality="unzureichend";visualChainWarning="";
-        visualQualityCell=null;visualSamplePosition=null;visualSlowCaptureUntil=0;visualCaptureNext=0;
+        visualQualityCell=null;visualQualityPosition=null;visualSamplePosition=null;visualSlowCaptureUntil=0;visualCaptureNext=0;
         visualReportUntil=0;visualSurfaceFallback=false;clearVisualCaptureHint();
         pausedCaptureTransform=null;pausedCaptureDeadline=0;pausedCaptureGeneration=-1;
         return true;
@@ -1601,6 +1601,7 @@ public final class ArMeasureActivity extends Activity {
     private long visualCaptureNext,visualReportUntil,visualSlowCaptureUntil;
     private Pose visualSamplePosition;
     private String visualQualityCell;
+    private float[] visualQualityPosition;
     private String visualReport="";
     private volatile String visualConfirmationDiagnostic="OpenCV · Positionsbestätigung: keine Versuche";
     private volatile String lastVisualRegistrationDiagnostic="OpenCV · Wiederherstellung: keine bestätigte Position in dieser Sitzung";
@@ -1620,6 +1621,8 @@ public final class ArMeasureActivity extends Activity {
         LocalReferenceRecovery.ReferenceStats stats=result.stats;
         if(stats==null||result.position==null)return;
         visualSavedLandmarks=stats.landmarks;visualSavedQuality=stats.quality;
+        visualQualityPosition=result.position.getTranslation();
+        if(!"gut".equals(stats.quality))visualSlowCaptureUntil=0;
         visualChainWarning=stats.chainWarning;
         visualReferenceSaved=stats.landmarks>0;
         visualQualityCell=LocalReferenceSelection.cell(new org.opencv.core.Point3(
@@ -1679,7 +1682,8 @@ public final class ArMeasureActivity extends Activity {
             }
             Pose position=transform.compose(frame.getCamera().getPose());
             String qualityCell=LocalReferenceSelection.cell(new org.opencv.core.Point3(position.tx(),position.ty(),position.tz()),4);
-            if(visualSavedLandmarks<0||!qualityCell.equals(visualQualityCell)){
+            if(visualSavedLandmarks<0||!qualityCell.equals(visualQualityCell)
+                    ||LocalReferenceCameraGuide.qualityRefreshNeeded(visualQualityPosition,position.getTranslation())){
                 visualCaptureWorker.submit(position,false);return;
             }
             if(now<visualSlowCaptureUntil&&visualSamplePosition!=null){
@@ -5518,7 +5522,7 @@ public final class ArMeasureActivity extends Activity {
             visualStability.reset();
             pausedAnchorRecovery.reset();
             visualSurfaceFallback=false;visualCaptureTracking=false;visualCaptureGeneration=-1;visualRenderFps=30;arAiFpsSampleAt=0;visualPowerNext=0;
-            visualReportUntil=0;visualNextAttempt=0;visualCaptureNext=0;visualSlowCaptureUntil=0;visualSamplePosition=null;visualQualityCell=null;visualGeneration=-1;visualSavedLandmarks=-1;visualSavedQuality="unzureichend";visualChainWarning="";
+            visualReportUntil=0;visualNextAttempt=0;visualCaptureNext=0;visualSlowCaptureUntil=0;visualSamplePosition=null;visualQualityCell=null;visualQualityPosition=null;visualGeneration=-1;visualSavedLandmarks=-1;visualSavedQuality="unzureichend";visualChainWarning="";
 
             // A paused activity must never persist an unconfirmed alignment preview.
             if(alignmentOrigin!=null)controller.setRouteCorrection(alignmentBase);
