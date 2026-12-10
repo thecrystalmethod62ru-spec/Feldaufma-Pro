@@ -74,12 +74,12 @@ def candidate(page,topic):
         "status":"pending_rights_privacy_and_content_review",
         "commercial_training_authorized":False,"training_eligible":False},None
 
-def search(topic,limit):
-    args=dict(action="query",format="json",formatversion=2,generator="search",
-        gsrsearch=topic,gsrnamespace=6,gsrlimit=limit,prop="imageinfo",
-        iiprop="url|size|sha1|mime|mediatype|timestamp|extmetadata",
-        iiextmetadatafilter="LicenseUrl|LicenseShortName|Artist|Credit|Attribution|Restrictions|ImageDescription",
-        maxlag=5)
+CATEGORY_TOPICS=("Trenches","Pipe laying","Underground cables","Water pipes","Road construction","Manhole covers")
+def request_pages(args):
+    args={**args,"action":"query","format":"json","formatversion":2,
+        "prop":"imageinfo","iiprop":"url|size|sha1|mime|mediatype|timestamp|extmetadata",
+        "iiextmetadatafilter":"LicenseUrl|LicenseShortName|Artist|Credit|Attribution|Restrictions|ImageDescription",
+        "maxlag":5}
     req=Request(API+"?"+urlencode(args),headers={"User-Agent":UA,"Accept":"application/json"})
     with urlopen(req,timeout=30) as resp:
         if not host_is(resp.geturl(),"commons.wikimedia.org"):raise RuntimeError("Unexpected API redirect")
@@ -89,12 +89,23 @@ def search(topic,limit):
     if result.get("error"):raise RuntimeError("Commons API error: "+str(result["error"].get("code")))
     return result.get("query",{}).get("pages",[])
 
-def discover(limit=10,fetch=search):
+def search(topic,limit):
+    return request_pages(dict(generator="search",gsrsearch=topic,gsrnamespace=6,gsrlimit=limit))
+
+def category_search(topic,limit):
+    if topic not in CATEGORY_TOPICS:raise ValueError("Unknown category")
+    return request_pages(dict(generator="categorymembers",gcmtitle="Category:"+topic,
+        gcmnamespace=6,gcmtype="file",gcmlimit=limit))
+
+def discover(limit=10,fetch=search,category_fetch=category_search):
     if type(limit) is not int or not 1<=limit<=20:raise ValueError("limit per topic must be 1..20")
     accepted=[];seen=set();rejections={};errors=[];license_histogram={}
-    for i,topic in enumerate(TOPICS):
-        if i and fetch is search:time.sleep(2)
-        try:pages=fetch(topic,limit)
+    tasks=[(topic,fetch,"text") for topic in TOPICS]
+    if category_fetch is not None:tasks.extend((topic,category_fetch,"category") for topic in CATEGORY_TOPICS)
+    source_counts={"text":0,"category":0}
+    for i,(topic,provider,kind) in enumerate(tasks):
+        if i and provider in (search,category_search):time.sleep(2)
+        try:pages=provider(topic,limit)
         except (OSError,ValueError,RuntimeError) as exc:
             errors.append({"query":topic,"error":str(exc)[:300]});continue
         for page in pages[:limit]:
@@ -105,12 +116,13 @@ def discover(limit=10,fetch=search):
             item,reason=candidate(page,topic)
             if item and item["source_sha1"] in seen:item=None;reason="duplicate_source_hash"
             if item:
-                seen.add(item["source_sha1"]);accepted.append(item)
+                seen.add(item["source_sha1"]);item["discovery_method"]=kind;accepted.append(item)
+                source_counts[kind]+=1
             else:rejections[reason]=rejections.get(reason,0)+1
     return {"schema_version":1,"status":"candidate_inventory_only",
         "retrieved_utc":datetime.now(timezone.utc).isoformat(),"provider":"Wikimedia Commons",
         "candidates":accepted,"rejections":rejections,"query_errors":errors,
-        "license_histogram":license_histogram,
+        "license_histogram":license_histogram,"accepted_by_method":source_counts,
         "training_eligible_count":0,"production_approved":False,
         "scope":"metadata allowlist only; verify original license, rights, privacy, relevance and labels before any use"}
 
@@ -131,9 +143,12 @@ def self_test():
         assert candidate(bad,"test")[0] is None
     bad=deepcopy(page);bad["imageinfo"][0]["extmetadata"]["Restrictions"]={"value":"personality rights"}
     assert candidate(bad,"test")[0] is None
-    result=discover(2,lambda topic,limit:[page,page])
+    result=discover(2,lambda topic,limit:[page,page],category_fetch=lambda topic,limit:[page,page])
     assert len(result["candidates"])==1 and result["training_eligible_count"]==0
-    assert result["rejections"]["duplicate_source_hash"]==len(TOPICS)*2-1
+    assert result["rejections"]["duplicate_source_hash"]==(len(TOPICS)+len(CATEGORY_TOPICS))*2-1
+    assert result["accepted_by_method"]=={"text":1,"category":0}
+    result=discover(2,lambda topic,limit:[],category_fetch=lambda topic,limit:[page])
+    assert result["accepted_by_method"]=={"text":0,"category":1}
     print("COMMONS_DISCOVERY_SELF_TEST_OK")
 
 if __name__=="__main__":
@@ -147,4 +162,4 @@ if __name__=="__main__":
         report=discover(a.limit)
         with a.output.open("x",encoding="utf-8") as f:json.dump(report,f,indent=2,ensure_ascii=False)
         print("Candidates",len(report["candidates"]),"query errors",len(report["query_errors"]))
-        if len(report["query_errors"])==len(TOPICS):raise RuntimeError("All discovery queries failed")
+        if len(report["query_errors"])==len(TOPICS)+len(CATEGORY_TOPICS):raise RuntimeError("All discovery queries failed")
