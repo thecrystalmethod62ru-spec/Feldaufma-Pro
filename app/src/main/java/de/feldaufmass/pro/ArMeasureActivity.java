@@ -1355,6 +1355,7 @@ public final class ArMeasureActivity extends Activity {
     private Pose visualSamplePosition;
     private String visualQualityCell;
     private String visualReport="";
+    private volatile String visualConfirmationDiagnostic="OpenCV · Positionsbestätigung: keine Versuche";
     private volatile String lastVisualRegistrationDiagnostic="OpenCV · Wiederherstellung: keine bestätigte Position in dieser Sitzung";
     // Capture advice is transient and independent of persisted reference quality.
     private String visualCaptureHint="";
@@ -1603,6 +1604,7 @@ public final class ArMeasureActivity extends Activity {
             if(points.isEmpty())points.add(new float[3]);
             Pose candidate=e==null?null:LocalReferenceRecovery.projectToWorld(result.camera,e);
             Pose verified=visualStability.accept(result.timestamp,candidate,e==null?0:e.inliers,e==null?0:e.matches,points,result.camera.getTranslation());
+            visualConfirmationDiagnostic=visualStability.diagnostic();
             visualGuideUsingAnchor=false;
             if(candidate!=null){
                 // Require two mutually consistent poses before an unverified
@@ -1950,7 +1952,7 @@ public final class ArMeasureActivity extends Activity {
             ()->{if(!draftBlocked){showExistingUtilities=!showExistingUtilities;markerOverlay.invalidate();}else Toast.makeText(this,"Zuerst Referenzpunkte registrieren.",Toast.LENGTH_SHORT).show();},()->showInventoryArchive(),()->chooseStakeTarget(),()->showCoverHistory());
     }
     private void showOpenCvPerformance(){
-        String report=controller.cameraDiagnostic()+"\n\n"+lastVisualRegistrationDiagnostic+"\n\n"+visualPerformance.report();
+        String report=controller.cameraDiagnostic()+"\n\n"+lastVisualRegistrationDiagnostic+"\n"+visualConfirmationDiagnostic+"\n\n"+visualPerformance.report();
         new android.app.AlertDialog.Builder(this).setTitle("OpenCV-Diagnose").setMessage(report)
             .setNeutralButton("Kopieren",(d,w)->{
                 android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
