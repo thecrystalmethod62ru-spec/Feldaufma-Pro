@@ -187,6 +187,13 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 return false;
             }
         }
+        if(pending!=null&&LocalReferencePendingPolicy.repeatsView(pending.viewpoints,
+                pose.getTranslation(),pose.getRotationQuaternion())){
+            String direction=LocalReferenceCameraGuide.missingViewHint(pending.viewpoints,
+                    pose.getTranslation(),pose.getRotationQuaternion());
+            captureDiagnostic=direction.isEmpty()?"Anderen Blickwinkel aufnehmen – seitlich bewegen":direction;
+            return false;
+        }
         long now=android.os.SystemClock.elapsedRealtime();
         long interval=views>=8?EXTENDED_CAPTURE_INTERVAL_MS:INITIAL_CAPTURE_INTERVAL_MS;
         if(lastCaptureAttemptMs>=0&&now-lastCaptureAttemptMs<interval)return false;
