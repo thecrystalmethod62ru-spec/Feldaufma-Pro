@@ -40,6 +40,14 @@ public class LocalReferenceRouteMathTest {
         assertEquals(100*Math.sin(a/2),shift,1e-8);
         assertTrue(shift>.05);
     }
+    @Test public void orbBudgetFollowsActualCpuResolution(){
+        assertEquals(1800,LocalReferenceFeatures.featureBudget(640,480));
+        assertEquals(3000,LocalReferenceFeatures.featureBudget(1280,720));
+        assertEquals(4500,LocalReferenceFeatures.featureBudget(1920,1080));
+        assertEquals(4500,LocalReferenceFeatures.featureBudget(1080,1920));
+        assertEquals(4500,LocalReferenceFeatures.featureBudget(3840,2160));
+        assertEquals(1800,LocalReferenceFeatures.featureBudget(0,1080));
+    }
     @Test public void reprojectionBudgetPreservesOriginalAngularTolerance(){
         assertEquals(1,LocalReferenceExperiment.reprojectionScale(438,438),0);
         assertEquals(2,LocalReferenceExperiment.reprojectionScale(876,876),0);
