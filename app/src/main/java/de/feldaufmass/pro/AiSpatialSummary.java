@@ -58,6 +58,13 @@ final class AiSpatialSummary {
         focus(b,ArSpatialDiagnostics.Event.APPLICATION_REJECTED,"Registrierungsgate prüfen");
         focus(b,ArSpatialDiagnostics.Event.COVERAGE_DEFICIT_RECURRING,"Lokale Referenzabdeckung prüfen");
         if(before==b.length())b.append(" –");
+        b.append("\nWiederkehrende Entscheidungsmuster (gezählte Vorgänge, keine bewiesene physische Ursache):");
+        before=b.length();
+        focus(b,ArSpatialDiagnostics.Event.PATTERN_VISUAL_LIMIT,"Visuelle Zuordnung prüfen");
+        focus(b,ArSpatialDiagnostics.Event.PATTERN_GEOMETRY_CONFLICT,"Geometrische Konsistenz und globale Suche prüfen");
+        focus(b,ArSpatialDiagnostics.Event.PATTERN_TIMING_LIMIT,"Zeitliche Gültigkeit und Suchlatenz prüfen");
+        focus(b,ArSpatialDiagnostics.Event.PATTERN_TECHNICAL_LIMIT,"Eingabedaten, Worker und Registrierung prüfen");
+        if(before==b.length())b.append(" –");
         b.append("\nDirekt beobachtete Zusammenhänge (gleicher Verarbeitungsvorgang):");
         before=b.length();
         focus(b,ArSpatialDiagnostics.Event.RESET_MISSING_POSE,"Fehlende metrische Pose → Bestätigungsserie unterbrochen");

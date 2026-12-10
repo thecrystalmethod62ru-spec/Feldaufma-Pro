@@ -135,4 +135,37 @@ public class ArSpatialDiagnosticsTest {
         assertEquals(ArSpatialDiagnostics.Advice.TECHNICAL,d.recoveryAdvice());
         assertFalse(d.recoveryPhotoPriority(20000));
     }
+    @Test public void mixedGeometricFailuresCountOncePerDecisionAndDoNotRequestPhotos(){
+        ArSpatialDiagnostics d=new ArSpatialDiagnostics();
+        for(int i=0;i<3;i++){
+            d.solverFailure(ArRecoveryStrategy.Cause.GEOMETRY_REJECTED);
+            d.metricResult(false,LocalReferenceStability.ResetCause.GEOMETRY,false,false);
+        }
+        assertEquals(3L,d.total(ArSpatialDiagnostics.Event.PATTERN_GEOMETRY_CONFLICT));
+        assertEquals(2,d.recoveryGlobalInterval(4,true));
+        assertFalse(d.recoveryPhotoPriority(20000));
+        for(int i=0;i<3;i++)d.discard(ArSpatialDiagnostics.Event.STALE_FRAME);
+        assertEquals(3L,d.total(ArSpatialDiagnostics.Event.PATTERN_TIMING_LIMIT));
+        assertEquals(4,d.recoveryGlobalInterval(4,true));
+        d.startRecoveryAdvice();
+        assertEquals(4,d.recoveryGlobalInterval(4,true));
+    }
+    @Test public void solverCauseCannotLeakAcrossBridgeDiscardOrRecovery(){
+        ArSpatialDiagnostics d=new ArSpatialDiagnostics();
+        d.solverFailure(ArRecoveryStrategy.Cause.TOO_FEW_MATCHES);
+        d.bridge(true);
+        d.metricResult(false,LocalReferenceStability.ResetCause.NONE,false,false);
+        assertEquals(0L,d.total(ArSpatialDiagnostics.Event.PATTERN_VISUAL_LIMIT));
+        d.solverFailure(ArRecoveryStrategy.Cause.TOO_FEW_MATCHES);
+        d.discard(ArSpatialDiagnostics.Event.MAP_CHANGED);
+        d.metricResult(false,LocalReferenceStability.ResetCause.NONE,false,false);
+        assertEquals(0L,d.total(ArSpatialDiagnostics.Event.PATTERN_VISUAL_LIMIT));
+        d.solverFailure(ArRecoveryStrategy.Cause.TOO_FEW_MATCHES);
+        d.startRecoveryAdvice();
+        d.metricResult(false,LocalReferenceStability.ResetCause.NONE,false,false);
+        assertEquals(0L,d.total(ArSpatialDiagnostics.Event.PATTERN_VISUAL_LIMIT));
+        d.solverFailure(ArRecoveryStrategy.Cause.TOO_FEW_MATCHES);
+        d.metricResult(false,LocalReferenceStability.ResetCause.NONE,false,false);
+        assertEquals(1L,d.total(ArSpatialDiagnostics.Event.PATTERN_VISUAL_LIMIT));
+    }
 }

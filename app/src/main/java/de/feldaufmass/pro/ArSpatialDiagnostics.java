@@ -12,7 +12,8 @@ final class ArSpatialDiagnostics {
         RESTORED_AFTER_BRIDGE, BRIDGE_SEQUENCE_LOST, COVERAGE_DEFICIT_RECURRING,
         RESET_MISSING_POSE, RESET_EXPIRED, RESET_INVALID_INPUT, RESET_ROTATION, RESET_GEOMETRY,
         BRIDGE_LOST_STALE_FRAME, BRIDGE_LOST_MAP_CHANGE, BRIDGE_LOST_WORKER_ERROR, BRIDGE_LOST_GEOMETRIC_SEQUENCE,
-        SOLVER_FEW_FEATURES, SOLVER_FEW_MATCHES, SOLVER_CLUSTERED, SOLVER_GEOMETRY_REJECTED, SOLVER_INVALID_INPUT
+        SOLVER_FEW_FEATURES, SOLVER_FEW_MATCHES, SOLVER_CLUSTERED, SOLVER_GEOMETRY_REJECTED, SOLVER_INVALID_INPUT,
+        PATTERN_VISUAL_LIMIT, PATTERN_GEOMETRY_CONFLICT, PATTERN_TIMING_LIMIT, PATTERN_TECHNICAL_LIMIT
     }
     private static final int WINDOW=128;
     private final ArrayDeque<Event> recent=new ArrayDeque<>(WINDOW);
@@ -32,9 +33,26 @@ final class ArSpatialDiagnostics {
         final String hint;
         Advice(String hint){this.hint=hint;}
     }
-    synchronized void startRecoveryAdvice(){adviceEvents.clear();adviceCounts.clear();}
+    // Each pattern counts a distinct decision, never the number of log
+    // events produced by that decision. Mixed symptoms remain observations.
+    private ArRecoveryStrategy.Cause pendingSolver=ArRecoveryStrategy.Cause.UNKNOWN;
+    synchronized void startRecoveryAdvice(){adviceEvents.clear();adviceCounts.clear();pendingSolver=ArRecoveryStrategy.Cause.UNKNOWN;}
+    private void classifyMetricDecision(boolean candidate,LocalReferenceStability.ResetCause cause,boolean verified,boolean applied){
+        ArRecoveryStrategy.Cause solver=pendingSolver;
+        pendingSolver=ArRecoveryStrategy.Cause.UNKNOWN;
+        if(applied)return;
+        if(cause==LocalReferenceStability.ResetCause.INVALID_INPUT||solver==ArRecoveryStrategy.Cause.INVALID_INPUT
+                ||(verified&&!applied)){record(Event.PATTERN_TECHNICAL_LIMIT);return;}
+        if(cause==LocalReferenceStability.ResetCause.EXPIRED){record(Event.PATTERN_TIMING_LIMIT);return;}
+        if(cause==LocalReferenceStability.ResetCause.ROTATION||cause==LocalReferenceStability.ResetCause.GEOMETRY
+                ||solver==ArRecoveryStrategy.Cause.GEOMETRY_REJECTED){record(Event.PATTERN_GEOMETRY_CONFLICT);return;}
+        if(!candidate&&(solver==ArRecoveryStrategy.Cause.TOO_FEW_FEATURES
+                ||solver==ArRecoveryStrategy.Cause.TOO_FEW_MATCHES||solver==ArRecoveryStrategy.Cause.CLUSTERED))
+            record(Event.PATTERN_VISUAL_LIMIT);
+    }
     synchronized void solverFailure(ArRecoveryStrategy.Cause cause){
         if(cause==null)return;
+        pendingSolver=cause;
         switch(cause){
             case TOO_FEW_FEATURES:record(Event.SOLVER_FEW_FEATURES);break;
             case TOO_FEW_MATCHES:record(Event.SOLVER_FEW_MATCHES);break;
@@ -70,9 +88,10 @@ final class ArSpatialDiagnostics {
     synchronized int recoveryGlobalInterval(int learnedInterval,boolean resourcesPermit){
         int safe=Math.max(2,Math.min(ArLearningHistory.DEFAULT_GLOBAL_INTERVAL,learnedInterval));
         if(!resourcesPermit)return safe;
+        if(countAdvice(Event.PATTERN_TECHNICAL_LIMIT)>=3||countAdvice(Event.PATTERN_TIMING_LIMIT)>=3)return safe;
         int conflicts=adviceCounts.getOrDefault(Event.RESET_GEOMETRY,0)
                 +adviceCounts.getOrDefault(Event.RESET_ROTATION,0);
-        if(conflicts>=3&&adviceCounts.getOrDefault(Event.STALE_FRAME,0)<3
+        if((conflicts>=3||countAdvice(Event.PATTERN_GEOMETRY_CONFLICT)>=3)&&adviceCounts.getOrDefault(Event.STALE_FRAME,0)<3
                 &&adviceCounts.getOrDefault(Event.WORKER_ERROR,0)<3
                 &&adviceCounts.getOrDefault(Event.RESET_EXPIRED,0)<3)
             return Math.min(safe,2);
@@ -85,6 +104,9 @@ final class ArSpatialDiagnostics {
         int misses=adviceCounts.getOrDefault(Event.NO_METRIC_POSE,0);
         int photoMisses=adviceCounts.getOrDefault(Event.PHOTO_BRIDGE_REJECTED,0);
         return (misses>=3||photoMisses>=3)
+                &&countAdvice(Event.PATTERN_TECHNICAL_LIMIT)<3
+                &&countAdvice(Event.PATTERN_TIMING_LIMIT)<3
+                &&countAdvice(Event.PATTERN_GEOMETRY_CONFLICT)<3
                 &&countAdvice(Event.SOLVER_GEOMETRY_REJECTED)<3
                 &&countAdvice(Event.SOLVER_INVALID_INPUT)<3
                 &&adviceCounts.getOrDefault(Event.WORKER_ERROR,0)<3
@@ -119,6 +141,9 @@ final class ArSpatialDiagnostics {
     }
     synchronized long total(Event event){return totals.getOrDefault(event,0L);}
     synchronized void bridge(boolean accepted){
+        // A photo bridge has no independent metric vote. Consume the
+        // solver cause here so it cannot leak into a later metric frame.
+        pendingSolver=ArRecoveryStrategy.Cause.UNKNOWN;
         record(accepted?Event.PHOTO_BRIDGE_ACCEPTED:Event.PHOTO_BRIDGE_REJECTED);
         if(accepted)bridged=true;
         else resetSequence();
@@ -127,6 +152,9 @@ final class ArSpatialDiagnostics {
         if(bridged){record(Event.BRIDGE_SEQUENCE_LOST);bridged=false;}
     }
     synchronized void discard(Event event){
+        pendingSolver=ArRecoveryStrategy.Cause.UNKNOWN;
+        if(event==Event.STALE_FRAME)record(Event.PATTERN_TIMING_LIMIT);
+        else if(event==Event.WORKER_ERROR)record(Event.PATTERN_TECHNICAL_LIMIT);
         record(event);
         if(bridged){
             if(event==Event.STALE_FRAME)record(Event.BRIDGE_LOST_STALE_FRAME);
@@ -136,6 +164,7 @@ final class ArSpatialDiagnostics {
         resetSequence();
     }
     synchronized void metricResult(boolean candidate,LocalReferenceStability.ResetCause cause,boolean verified,boolean applied){
+        classifyMetricDecision(candidate,cause,verified,applied);
         if(!candidate)record(Event.NO_METRIC_POSE);
         if(cause!=LocalReferenceStability.ResetCause.NONE){
             record(Event.EVIDENCE_RESET);
@@ -170,6 +199,12 @@ final class ArSpatialDiagnostics {
             if(counts.getOrDefault(e,0)>=3){b.append(" ").append(e.name());found=true;}
         }
         if(!found)b.append(" –");
+        b.append("\nWiederkehrende Entscheidungsmuster (aktuelle Suche):");
+        int before=b.length();
+        for(Event e:new Event[]{Event.PATTERN_VISUAL_LIMIT,Event.PATTERN_GEOMETRY_CONFLICT,
+                Event.PATTERN_TIMING_LIMIT,Event.PATTERN_TECHNICAL_LIMIT})
+            if(countAdvice(e)>=3)b.append(" ").append(e.name()).append("=").append(countAdvice(e));
+        if(before==b.length())b.append(" –");
         return b.append("\nFoto-Brücken: Wiederherstellung danach ist keine nachgewiesene Ursache. Schutzablehnung ist kein Beweis für einen Programmfehler.").toString();
     }
 }
