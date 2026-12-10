@@ -493,12 +493,16 @@ final class LocalReferenceRecovery implements AutoCloseable {
         final int inliers, matches;
         final double rmsPixels;
         final double savedGuideHeading;
+        final int stableInliers;
         Estimate(double[] p,double[] r,int n,int matches,double rms){
             this(p,r,n,matches,rms,Double.NaN);
         }
         Estimate(double[] p,double[] r,int n,int matches,double rms,double savedGuideHeading){
+            this(p,r,n,matches,rms,savedGuideHeading,-1);
+        }
+        Estimate(double[] p,double[] r,int n,int matches,double rms,double savedGuideHeading,int stableInliers){
             cameraPosition=p;cameraToProjectRotation=r;inliers=n;this.matches=matches;rmsPixels=rms;
-            this.savedGuideHeading=savedGuideHeading;
+            this.savedGuideHeading=savedGuideHeading;this.stableInliers=stableInliers;
         }
     }
     // Convert the visual camera estimate into the rigid project-to-session pose.
@@ -592,6 +596,19 @@ final class LocalReferenceRecovery implements AutoCloseable {
         }
         return false;
     }
+    // Repeated geometrically linked observations are stronger provenance,
+    // not proof that the physical object is permanent.
+    private static int stableInliers(LocalReferenceLandmarks map,LocalReferenceExperiment.Result pose){
+        if(pose==null)return 0;
+        int count=0;
+        for(int i:pose.inlierReferenceRows){
+            if(i<0||i>=map.points.size())continue;
+            LocalReferenceChainRisk risk=map.chainRisk(i);
+            if(map.support(i)>1&&map.anchorLevel(i)!=LocalReferenceSelection.UNKNOWN_LEVEL
+                    &&risk.known()&&!risk.elevated())count++;
+        }
+        return count;
+    }
     private static LocalReferenceExperiment.Result solve(LocalReferenceLandmarks map,LocalReferenceFeatures.Sample sample){
         return LocalReferenceExperiment.solve(map.descriptors,map.points,sample.descriptors,sample.pixels,sample.intrinsics);
     }
@@ -620,14 +637,17 @@ final class LocalReferenceRecovery implements AutoCloseable {
             guideFeatures=sample.descriptors.rows();
             guideImageHint=sample.scanHint;
             LocalReferenceExperiment.Result pose=null;
+            int stable=0;
             boolean global=globalAttempt;
             if(!global){
                 pose=solve(nearbyRecoveryMap,sample);
                 if(pose==null&&selectNearbyRecoveryMap(nearbyRadiusIndex+1,cancelled))
                     pose=solve(nearbyRecoveryMap,sample);
                 updateGuideEvidence();
-                if(pose!=null)
+                if(pose!=null){
+                    stable=stableInliers(nearbyRecoveryMap,pose);
                     trace.record(nearbyRecoveryMap,sample,camera,pose,LocalReferenceExperiment.diagnostic(),null,timestamp);
+                }
                 else{global=true;learningMethod=ArLearningHistory.Method.NEARBY_THEN_GLOBAL;}
             }
             if(cancelled.getAsBoolean())return null;
@@ -645,6 +665,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
                     pose=LocalReferenceExperiment.solve(candidates.map.descriptors,candidates.map.points,
                             sample.descriptors,sample.pixels,sample.intrinsics,candidates.globalReverse);
+                    stable=stableInliers(candidates.map,pose);
                     long globalNs=System.nanoTime()-globalStart;
                     updateGuideEvidence();
                     if(pose==null&&comparisonPerformance!=null&&!cancelled.getAsBoolean())
@@ -684,7 +705,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                     double currentHeading=Math.atan2(-inverse[2],inverse[8]);
                     guideHeading=LocalReferenceCameraGuide.savedHeading(nearbyRecoveryMap.viewpoints,p,currentHeading);
                 }
-                return new Estimate(p,inverse,pose.inliers,pose.matches,pose.rmsPixels,guideHeading);
+                return new Estimate(p,inverse,pose.inliers,pose.matches,pose.rmsPixels,guideHeading,stable);
             }finally{rv.release();rotation.release();}
         }
     }
