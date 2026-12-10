@@ -59,10 +59,7 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: experimental-3d-pilot-test-scenes
-          path: |
-            ${{ runner.temp }}/tiefbau-3d-pilot/manifest.json
-            ${{ runner.temp }}/tiefbau-3d-pilot/images/test_*.png
-            ${{ runner.temp }}/tiefbau-3d-pilot/masks/test_*.png
+          name: experimental-3d-pilot-dataset
+          path: ${{ runner.temp }}/tiefbau-3d-pilot/
           retention-days: 7
           if-no-files-found: error
