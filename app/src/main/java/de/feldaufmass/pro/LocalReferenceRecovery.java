@@ -953,7 +953,10 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 // map regions solely to produce an advisory hint.
                 if(nearbyRecoveryMap!=null&&Math.hypot(inverse[2],inverse[8])>=0.35){
                     double currentHeading=Math.atan2(-inverse[2],inverse[8]);
-                    guideHeading=LocalReferenceCameraGuide.savedHeading(nearbyRecoveryMap.viewpoints,p,currentHeading);
+                    LocalReferenceLandmarks source=nearbyRecoveryMap;
+                    guideHeading=photoContinuityEnabled?LocalReferenceCameraGuide.supportedHeading(
+                            source.viewpoints,p,currentHeading,source.points,i->reliableLandmark(source,i)):
+                            LocalReferenceCameraGuide.savedHeading(source.viewpoints,p,currentHeading);
                 }
                 return new Estimate(p,inverse,pose.inliers,pose.matches,pose.rmsPixels,guideHeading,stable,false,witnessIds);
             }finally{rv.release();rotation.release();}
