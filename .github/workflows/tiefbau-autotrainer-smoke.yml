@@ -1,0 +1,27 @@
+name: Spatial AI AutoTrainer orchestration smoke
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'training/tiefbau/autotrainer_loop.py'
+      - 'training/tiefbau/test_autotrainer_loop.py'
+      - 'training/tiefbau/validation_selection.py'
+      - 'training/tiefbau/dataset.py'
+      - '.github/workflows/tiefbau-autotrainer-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install Pillow==12.1.1
+      - name: Validate selection policy
+        run: python training/tiefbau/validation_selection.py --self-test
+      - name: Exercise loop control and failure recovery
+        run: python training/tiefbau/test_autotrainer_loop.py
