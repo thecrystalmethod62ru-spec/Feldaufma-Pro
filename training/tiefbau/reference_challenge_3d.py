@@ -53,6 +53,37 @@ def configure(scene,case,seed,variant):
         scene.world.node_tree.nodes.get("Background").inputs[1].default_value=.13
     bpy.context.view_layer.update()
 
+def calibration(scene):
+    cam=scene.camera
+    corners=cam.data.view_frame(scene=scene)
+    lo_x=min(v.x for v in corners);hi_x=max(v.x for v in corners)
+    lo_y=min(v.y for v in corners);hi_y=max(v.y for v in corners)
+    w=scene.render.resolution_x;h=scene.render.resolution_y
+    z=-corners[0].z
+    K=[[w*z/(hi_x-lo_x),0.,-lo_x*w/(hi_x-lo_x)-.5],
+       [0.,h*z/(hi_y-lo_y),hi_y*h/(hi_y-lo_y)-.5],[0.,0.,1.]]
+    # Blender camera looks down -Z; OpenCV looks down +Z, with +Y down.
+    rotation=cam.matrix_world.to_3x3()
+    R=[[float(rotation[i][j])*(1 if j==0 else -1) for j in range(3)] for i in range(3)]
+    return K,R,(lo_x,hi_x,lo_y,hi_y,-z)
+
+def reference_map(scene,path,frame):
+    import numpy as np
+    cam=scene.camera;w=scene.render.resolution_x;h=scene.render.resolution_y
+    xyz=np.zeros((h,w,3),dtype=np.float32);valid=np.zeros((h,w),dtype=np.uint8)
+    lo_x,hi_x,lo_y,hi_y,z=frame
+    origin=cam.matrix_world.translation.copy();rot=cam.matrix_world.to_3x3()
+    deps=bpy.context.evaluated_depsgraph_get()
+    for iy in range(h):
+        for ix in range(w):
+            u=lo_x+(ix+.5)*(hi_x-lo_x)/w;v=hi_y-(iy+.5)*(hi_y-lo_y)/h
+            hit,p,_,_,obj,_=scene.ray_cast(deps,origin,(rot@Vector((u,v,z))).normalized())
+            if hit and int(obj.get("semantic_id",0)) in (1,2,3,18):
+                xyz[iy,ix]=tuple(p);valid[iy,ix]=1
+    np.savez_compressed(path,xyz=xyz,valid=valid)
+    return {"file":path.name,"sha256":hashlib.sha256(path.read_bytes()).hexdigest(),
+            "stable_pixels":int(valid.sum())}
+
 def render(root,case,seed,variant):
     scene=build(seed,closed=False,view="overview",weather="clear",visit=0,partial=False)
     configure(scene,case,seed,variant)
@@ -70,7 +101,9 @@ def render(root,case,seed,variant):
     name=f"{case}_{variant}.png"
     scene.render.filepath=str((root/name).resolve())
     bpy.ops.render.render(write_still=True)
-    return dict(image=name,sha256=hashlib.sha256((root/name).read_bytes()).hexdigest(),
+    K,R,frame=calibration(scene)
+    depth=reference_map(scene,root/f"{case}_reference_xyz.npz",frame) if variant=="reference" else None
+    return dict(intrinsics=K,camera_to_world_cv=R,reference_xyz=depth,image=name,sha256=hashlib.sha256((root/name).read_bytes()).hexdigest(),
         case=case,variant=variant,site_id=str(seed),camera_location_m=list(cam.location),
         camera_rotation_rad=list(cam.rotation_euler),
         screen_present=case=="occluded" and variant!="reference",
