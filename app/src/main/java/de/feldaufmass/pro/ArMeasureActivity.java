@@ -92,6 +92,9 @@ public final class ArMeasureActivity extends Activity {
     private volatile boolean markerRegistration;
     private final ArAprilTagDetector markerDetector=new ArAprilTagDetector();
     private volatile int registrationGeneration;
+    private volatile int manualRecoveryGeneration=-1;
+    private final ArRecoveryAssistant recoveryAssistant=new ArRecoveryAssistant();
+    private boolean manualRecoveryActive(){return draftBlocked&&manualRecoveryGeneration==registrationGeneration;}
     private volatile String registrationMessage="";
     private volatile double registrationError=Double.NaN;
     private String lastSavedDraft="";
@@ -1595,7 +1598,7 @@ public final class ArMeasureActivity extends Activity {
         }
     }
     private void updateVisualRecovery(Frame frame,long now){
-        if(!active||!draftBlocked||savedForRegistration==null||registrationPending||requestedReference!=null||markerRegistration||visualInitFailed){
+        if(!active||!draftBlocked||savedForRegistration==null||manualRecoveryActive()||registrationPending||requestedReference!=null||markerRegistration||visualInitFailed){
             invalidateVisualSearch();return;
         }
         if(visualLoad.paused()){
@@ -1657,7 +1660,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 return;
             }
-            if(!active||!draftBlocked||registrationPending||requestedReference!=null||markerRegistration
+            if(!active||!draftBlocked||manualRecoveryActive()||registrationPending||requestedReference!=null||markerRegistration
                     ||visualGeneration!=registrationGeneration||result.generation!=registrationGeneration)return;
             if(result.error!=null)throw result.error;
             // Throttle long or unsuccessful searches without weakening pose checks.
@@ -2643,6 +2646,7 @@ public final class ArMeasureActivity extends Activity {
                 controller.cancelCloudHost();cloudSavePending=false;nextCloudHostAttempt=0;insufficientScanSince=0;
                 controller.cancelCloudResolve();cloudResolveTicket++;cloudResolveDeadline=0;cloudRestoreStopped=true;cloudRestoreAttempted=true;
                 draftBlocked=true;registrationGeneration++;
+                manualRecoveryGeneration=registrationGeneration;recoveryPreview=null;
                 visualRecoveryTrigger="Manuelle Registrierung";
                 requestedReference=null;registrationPending=false;registrationRefs.clear();registrationHits.clear();
                 accept=false;capture=false;helperCapture=false;referenceCapture=false;referenceMode=false;undo=false;
@@ -2664,6 +2668,7 @@ public final class ArMeasureActivity extends Activity {
             registrationGeneration++;requestedReference=null;registrationPending=false;
             markerRegistration=false;registrationRefs.clear();registrationHits.clear();
             resetCloudRestoreBudget();cloudRestoreAttempted=false;nextCloudRestoreAttempt=0;cloudRestoreFailures=0;
+            recoveryPreview=null;
             registrationMessage="Registrierung abgebrochen – Entwurf geschützt";
         });
     }
@@ -2677,6 +2682,7 @@ public final class ArMeasureActivity extends Activity {
         for(int g=0;g<groups.size();g++)for(int i=0;i<groups.get(g).size();i++){
             ArMeasure.Point p=groups.get(g).get(i);
             if(!registrationRefs.contains(p)&&(markerRegistration||registrationRefs.isEmpty()||registrationRefs.get(0).horizontalTo(p)>=ArRegistration.MIN_BASELINE)){options.add(p);String label=savedForRegistration.name(p,prefixes[g]+(i+1));
+                 if(g==0)label+=i==0?" · Trassenstart · Bezugspunkt":" · Trassenpunkt · Bezugspunkt";
                 if(!registrationRefs.isEmpty()){double distance=registrationRefs.get(0).horizontalTo(p);label+=String.format(Locale.GERMANY," · %.2f m%s",distance,distance<2.0?" · kurze Basis":"");}
                 try{if(draftStore.loadPhoto(p.id)!=null)label+=" · Foto";}catch(Exception ignored){}
                 labels.add(label);}
@@ -4806,7 +4812,7 @@ public final class ArMeasureActivity extends Activity {
     private boolean recoveryPlanShown;
     private void offerRecoveryPlan(){
         runOnUiThread(()->{
-            if(!active||isFinishing()||recoveryPlanShown||!draftBlocked||savedForRegistration==null)return;
+            if(!active||isFinishing()||recoveryPlanShown||!draftBlocked||manualRecoveryActive()||savedForRegistration==null)return;
             recoveryPlanShown=true;
             showSavedRouteRecovery();
         });
@@ -5787,6 +5793,11 @@ public final class ArMeasureActivity extends Activity {
                 if(scanNow>=visualCaptureHintUntil||!captureTracking||visualLoad.paused())clearVisualCaptureHint();
                 if(captureTracking&&scanNow>=visualReportUntil&&!visualCaptureHint.isEmpty())
                     referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+visualCaptureHint;
+                ArRecoveryAssistant.Stage recoveryAdvice=recoveryAssistant.assess(recoveryNow,registrationGeneration,
+                    draftBlocked&&!cloudEnabled()&&!cloudProbePending&&savedForRegistration!=null,manualRecoveryActive(),
+                    frame.getCamera().getTrackingState()==TrackingState.TRACKING,visualInitFailed,visualLoad.paused(),
+                    cloudStatus.startsWith("OpenCV · keine lokale Referenz"));
+                if(!recoveryAdvice.hint.isEmpty())referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+recoveryAdvice.hint;
                 if(!cloudEnabled()&&!visualLoad.warning().isEmpty())
                     referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+visualLoad.warning();
                 if(captureTracking&&visualSavedLandmarks==0&&controller.measurement().hasObservations())
