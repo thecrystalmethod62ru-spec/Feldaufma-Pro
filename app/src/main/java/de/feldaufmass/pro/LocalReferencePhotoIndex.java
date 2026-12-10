@@ -331,7 +331,7 @@ final class LocalReferencePhotoIndex {
                 java.util.HashMap<String,Header> restored=new java.util.HashMap<>();
                 for(int n=0;n<count;n++){
                     String name=in.readUTF();long modified=in.readLong(),length=in.readLong();
-                    if(name.length()>128||!name.matches("[0-9_\\-]+(?:alt[2-7]?)?\\.ref")
+                    if(name.length()>128||!name.matches("[-0-9_]+(?:alt[2-7]?)?[.]ref")
                             ||modified<0||length<=0||length>LocalReferencePhoto.MAX_BYTES+104)return false;
                     long h=in.readLong(),v=in.readLong();int contrast=in.readInt();
                     Signature q=new Signature(h,v,contrast,in.readLong(),in.readLong());
