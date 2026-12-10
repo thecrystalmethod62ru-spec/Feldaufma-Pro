@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'training/tiefbau/real_world_discovery.py'
+      - 'training/tiefbau/real_world_quarantine.py'
       - '.github/workflows/tiefbau-real-world-discovery.yml'
   workflow_dispatch:
 permissions:
@@ -14,7 +15,7 @@ concurrency:
 jobs:
   discover:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -24,10 +25,20 @@ jobs:
         run: python training/tiefbau/real_world_discovery.py --self-test
       - name: Discover candidate metadata only
         run: python training/tiefbau/real_world_discovery.py --limit 10 --output "$RUNNER_TEMP/real-world-candidates.json"
+      - name: Install image decoder
+        run: python -m pip install Pillow==12.1.1
+      - name: Test quarantine isolation and source integrity
+        run: python training/tiefbau/real_world_quarantine.py --self-test
+      - name: Quarantine up to twelve candidate images temporarily
+        run: |
+          python training/tiefbau/real_world_quarantine.py --inventory "$RUNNER_TEMP/real-world-candidates.json" --quarantine "$RUNNER_TEMP/real-world-quarantine" --report "$RUNNER_TEMP/real-world-quarantine-report.json" --limit 12
+          rm -rf "$RUNNER_TEMP/real-world-quarantine"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: real-world-candidate-inventory-not-training-data
-          path: ${{ runner.temp }}/real-world-candidates.json
+          path: |
+            ${{ runner.temp }}/real-world-candidates.json
+            ${{ runner.temp }}/real-world-quarantine-report.json
           retention-days: 7
           if-no-files-found: warn
