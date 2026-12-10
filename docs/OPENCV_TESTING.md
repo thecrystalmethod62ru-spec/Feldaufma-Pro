@@ -18,3 +18,40 @@ Known case: RANSAC 15/35 rejected by the former 50% threshold. Current experimen
 
 ## Alignment diagnostics
 New traces also include the route in map coordinates, the maximum route displacement relative to the first candidate in a stable sequence, angular difference, required and observed stable frames, rejection reason and final route-restored flag. The single-frame accepted flag alone does not establish route restoration or absolute metric accuracy. Thresholds remain 5 cm and 3 degrees.
+
+
+## Production AR replay (2026-12-10)
+
+In the regular AR measurement screen (OpenCV mode), choose Mehr → Replay-Test → Aufnahme starten while the automatic position search is running or before the next search in the same activity. After reproducing the failure, choose Mehr → Replay-Test → Stoppen / Teilen. This exports `opencv_production.jsonl`, at most 120 solver attempts. Starting a new recording overwrites the previous production trace. Recording is not enabled automatically and does not continue across a destroyed Activity. No raw camera images, GPS or automatic upload. The file contains potentially sensitive site descriptors and local geometry; share only when authorized. Prefer a private test scene.
+
+The production trace includes the actual candidate landmark subset and the global reverse-match decisions (schema 2), not only the isolated test map. Run:
+
+```sh
+python tools/replay_opencv.py opencv_production.jsonl --compare --output replay-report.json
+python -m unittest discover -s tools -p test_replay_opencv.py -v
+```
+
+The paired report compares the former fixed pixel reprojection gate with the current focal-scaled gate on identical inputs, using a fixed random seed. It records frame-level acceptance, rejection reasons, normalized RMS and timing. Desktop timing is not phone timing. This is a Python mirror of the Java single-frame solver, not a byte-identical Android execution. It does not rerun ORB extraction, the global candidate selector, checkpoint linking, ARCore tracking or the multiframe workspace gate. A higher acceptance count alone is not evidence of accuracy. Synthetic fixtures test known geometry and rejected cases. Never commit private traces.
+
+## Field baseline (not a controlled benchmark)
+
+| APK | Resolution | Map | Confirmed recoveries | Mean total recovery | Last spread | Notes |
+|---|---|---|---|---|---|---|
+| 2530 | VGA | 158 | 2 | 0.86 s | 1.71 cm | Successful field run; different map from HD/FHD |
+| 2532 | HD | 334 | 1 | 2.09 s | 3.17 cm | New HD map; visually on same spot |
+| 2544 | FHD | 263 | 0 | — | — | 159/159 failed before angular PnP normalization |
+| 2548 | FHD | 263 | 2 | 3.31 s | 4.47 cm | Angular normalization enabled |
+| 2553 | FHD | 263 | 0 | — | — | Extra mandatory evidence frames; reverted |
+| 2554 | FHD | 263 | 2 | 5.81 s | 3.14 cm | Original 3–4 frame gate restored |
+| 2558 | FHD | 263 | 1 | 19.20 s | 4.28 cm | Anchor required re-registration again |
+| 2560 | Adaptive ORB budget | — | — | — | — | Build succeeded; device result not yet recorded |
+
+Field measurements were made in varying viewing conditions; do not rank algorithms solely by these numbers. Preserve immutable APK commit/run references and use identical replay cases for each experimental change. Reference Full HD working solver: [APK 2548](https://github.com/thecrystalmethod62ru-spec/Feldaufma-Pro/actions/runs/48527599277); [APK 2554](https://github.com/thecrystalmethod62ru-spec/Feldaufma-Pro/actions/runs/48530571699). No absolute surveyed ground truth is available.
+
+## Release goals, not achieved guarantees
+
+- Unchanged saved route geometry: zero unintended edits.
+- No accepted incorrect registration on negative synthetic cases.
+- Field goal: 95% of cold-start trials recover, median <= 2 s, pairwise spread <= 2 cm, sustained FPS >= 28; report sample size and failures.
+- Use repeated starts in the same scene with independently measured checkpoints for absolute accuracy.
+- One experimental change per comparison. Revert regressions instead of stacking speculative thresholds.
