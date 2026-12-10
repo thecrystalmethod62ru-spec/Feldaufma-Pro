@@ -71,6 +71,9 @@ final class LocalReferencePhoto {
     }
     enum SaveResult { SAVED, RETAINED, SKIPPED }
     SaveResult save(File directory,float[] pose) throws IOException {
+        return save(directory,pose,null);
+    }
+    SaveResult save(File directory,float[] pose,java.util.function.Consumer<String> written) throws IOException {
         String key=slot(pose);if(key==null||!signature.usable())return SaveResult.SKIPPED;
         if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("Fotoordner nicht verfügbar");
         LocalReferencePhotoIndex.Entry[] prior=new LocalReferencePhotoIndex.Entry[MAX_PERSPECTIVES];
@@ -99,8 +102,9 @@ final class LocalReferencePhoto {
             out.writeLong(signature.strongHorizontal);out.writeLong(signature.strongVertical);
             out.writeInt(jpeg.length);out.write(jpeg);out.flush();
             target.finishWrite(stream);
-            return SaveResult.SAVED;
         }catch(IOException|RuntimeException e){target.failWrite(stream);throw e;}
+        if(written!=null)written.accept(path.getName());
+        return SaveResult.SAVED;
     }
     // Legacy images are decoded once during bounded index construction; new files
     // expose their signature in the header without reading or decoding the JPEG.

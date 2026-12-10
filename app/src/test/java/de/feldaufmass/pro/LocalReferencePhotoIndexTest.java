@@ -232,4 +232,19 @@ public class LocalReferencePhotoIndexTest {
         entries.add(new LocalReferencePhotoIndex.Entry(ref,new float[]{80004,0,0,0,0,0,1}));
         assertEquals(LocalReferencePhotoIndex.Status.AMBIGUOUS,LocalReferencePhotoIndex.rankDetailed(query,entries,()->false).status);
     }
+    @Test public void changingOnePerspectiveDoesNotInvalidateOtherHeaders(){
+        java.io.File dir=java.nio.file.Files.createTempDirectory("photo-slots").toFile();
+        java.io.File a=new java.io.File(dir,"a.ref"),b=new java.io.File(dir,"a_alt.ref");
+        java.io.File backup=new java.io.File(b.getPath()+".bak");
+        try{
+            java.nio.file.Files.write(a.toPath(),new byte[]{1});
+            java.nio.file.Files.write(b.toPath(),new byte[]{2});
+            LocalReferencePhotoIndex.HeaderCache cache=new LocalReferencePhotoIndex.HeaderCache();
+            cache.remember(a,entry(0,0));cache.remember(b,entry(1,1));
+            cache.invalidate(a.getName());
+            assertFalse(cache.known(a));assertTrue(cache.known(b));
+            java.nio.file.Files.write(backup.toPath(),new byte[]{3});
+            assertFalse(cache.known(b));
+        }finally{backup.delete();a.delete();b.delete();dir.delete();}
+    }
 }

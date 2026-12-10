@@ -286,7 +286,8 @@ final class LocalReferencePhotoIndex {
         private final java.util.HashMap<String,Header> headers=new java.util.HashMap<>();
         boolean known(File file){
             Header old=headers.get(file.getName());
-            return old!=null&&old.unchanged(file);
+            return old!=null&&old.unchanged(file)
+                    &&!new File(file.getPath()+".bak").exists();
         }
         Entry get(File file){Header old=headers.get(file.getName());return old==null?null:old.entry;}
         void remember(File file,Entry entry){headers.put(file.getName(),new Header(file,entry));}
@@ -321,7 +322,9 @@ final class LocalReferencePhotoIndex {
             completedAt=files.length==0?now:-1;
         }
         long until=System.nanoTime()+12_000_000L;
-        int reads=24,checks=512;
+        int reads=24,checks=4096;
+        // Cached headers do not consume the expensive-read quota. Warm
+        // scans may validate more names, still bounded by the same deadline.
         while(cursor<files.length&&reads>0&&checks-->0&&!cancelled.getAsBoolean()&&System.nanoTime()<until){
             File file=files[cursor++];
             Entry entry;

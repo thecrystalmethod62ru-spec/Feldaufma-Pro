@@ -1458,14 +1458,9 @@ final class LocalReferenceStore {
     }}
     LocalReferencePhoto.SaveResult savePhotoIfRevision(LocalReferencePhoto photo,float[] pose,long expected) throws IOException {synchronized(IO_LOCK){
         if(revision()!=expected||!present(file))return LocalReferencePhoto.SaveResult.SKIPPED;
-        LocalReferencePhoto.SaveResult result=photo.save(photoDirectory,pose);
-        if(result==LocalReferencePhoto.SaveResult.SAVED){
-            for(int n=0;n<LocalReferencePhoto.MAX_PERSPECTIVES;n++){
-                String key=LocalReferencePhoto.perspectiveSlot(pose,n);
-                photoCaptureCache.remove(key);photoIndex.changed(key);
-            }
-        }
-        return result;
+        return photo.save(photoDirectory,pose,key->{
+            photoCaptureCache.remove(key);photoIndex.changed(key);
+        });
     }}
     boolean rememberCoverage(double[] center,ArLocalCoverage.Deficit deficit,long expected){synchronized(IO_LOCK){
         if(revision()!=expected||!present(file))return false;
