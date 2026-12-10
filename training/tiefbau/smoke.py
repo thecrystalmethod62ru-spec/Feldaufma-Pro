@@ -51,6 +51,32 @@ def main():
     assert risk["abstention_rate"]==40/130
     assert reference_metrics(np.zeros_like(c))["semantic_stable_precision"] is None
     print("REFERENCE_POLICY_METRICS_OK")
+    from train import STRESS_CASES, stress_frame, SIZE
+    from dataset import IGNORE
+    frames=tf.ones((2,SIZE,SIZE,3),tf.float32)
+    truth=np.full((2,SIZE,SIZE),1,np.int32)
+    truth[:,SIZE//2,SIZE//2]=IGNORE
+    truth=tf.constant(truth)
+    for case in STRESS_CASES:
+        image,labels=stress_frame(frames,truth,case)
+        assert image.shape==frames.shape and labels.shape==truth.shape
+        assert np.isfinite(image.numpy()).all()
+        assert float(tf.reduce_min(image))>=0 and float(tf.reduce_max(image))<=1
+        assert np.all(labels[:,SIZE//2,SIZE//2].numpy()==IGNORE)
+        if case in ("partial_occlusion","combined"):
+            assert np.all(labels[:,SIZE//2,SIZE//2+1].numpy()==0)
+            assert np.all(labels[:,0,0].numpy()==1)
+            assert np.allclose(image[:,SIZE//2,SIZE//2+1,:].numpy(),.18)
+        else:
+            assert np.array_equal(labels.numpy(),truth.numpy())
+        if case in ("low_light","combined"):
+            assert float(tf.reduce_max(image))<=.316
+    # A horizontal motion kernel must spread a vertical edge.
+    edge=tf.cast(tf.range(SIZE)[None,None,:,None]>=SIZE//2,tf.float32)
+    edge=tf.broadcast_to(edge,(2,SIZE,SIZE,3))
+    blurred,_=stress_frame(edge,truth,"motion_blur")
+    assert 0<float(blurred[0,SIZE//2,SIZE//2-1,0])<1
+    print("STRESS_TRANSFORMS_OK")
     with tempfile.TemporaryDirectory() as temp:
         root=Path(temp)
         rows=[]
@@ -77,6 +103,14 @@ def main():
         assert policy[1]["stable_candidate_pixels"]<=policy[0]["stable_candidate_pixels"]
         assert policy[1]["abstention_rate"]>=policy[0]["abstention_rate"]
         assert policy[1]["movable_false_candidate_pixels"]<=policy[0]["movable_false_candidate_pixels"]
+        assert set(report["stress_metrics"])==set(STRESS_CASES)
+        for condition in report["stress_metrics"].values():
+            assert len(condition["class_metrics"])==NUM_CLASSES
+            p,q=condition["reference_policy_metrics"]
+            assert p["confidence_threshold"]==.85 and q["confidence_threshold"]==.95
+            assert q["stable_candidate_pixels"]<=p["stable_candidate_pixels"]
+            assert q["abstention_rate"]>=p["abstention_rate"]
+            assert q["movable_false_candidate_pixels"]<=p["movable_false_candidate_pixels"]
         assert report["split_counts"]=={"train":2,"val":2,"test":2}
         assert (root/"out/tiefbau.tflite").stat().st_size>0
         proposer=LocalProposer(root/"out/tiefbau.tflite")
