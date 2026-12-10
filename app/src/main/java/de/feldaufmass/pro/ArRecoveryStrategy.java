@@ -20,6 +20,12 @@ final class ArRecoveryStrategy {
     static boolean retainLocalSearch(int inliers,int stable){
         return inliers>=12&&stable>=8&&stable<=inliers&&2L*stable>=inliers;
     }
+    // A dense cluster of historically linked points on one object is
+    // weaker evidence for narrowing search than distributed support.
+    // The full-map solver and metric confirmation gates are unaffected.
+    static boolean retainLocalSearch(int inliers,int stable,int stableCells){
+        return retainLocalSearch(inliers,stable)&&stableCells>=4&&stableCells<=stable;
+    }
     static boolean expandLocal(Cause cause){
         return cause==Cause.TOO_FEW_MATCHES||cause==Cause.UNKNOWN;
     }
