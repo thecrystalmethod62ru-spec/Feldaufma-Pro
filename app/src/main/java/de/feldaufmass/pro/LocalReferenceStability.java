@@ -39,6 +39,7 @@ final class LocalReferenceStability {
     private void clearSequence(){maxDeviation=0;sequence.clear();cameraPositions.clear();count=0;required=0;sequenceStart=-1;returned=false;awaitingParallax=false;}
     void reset(){clearSequence();timestamp=-1;}
     int count(){return count;}
+    int requiredCount(){return required;}
     // The solver runs asynchronously; the image must still be recent when
     // its result reaches the render thread, independently of sequence age.
     static boolean resultFresh(long captured,long live){
