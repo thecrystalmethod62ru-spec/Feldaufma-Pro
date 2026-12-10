@@ -1,0 +1,36 @@
+name: Spatial AI Tiefbau synthetic training
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'training/tiefbau/synthetic.py'
+      - '.github/workflows/tiefbau-synthetic-training.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TF_NUM_INTEROP_THREADS: '2'
+      TF_NUM_INTRAOP_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install tensorflow-cpu==2.19.1
+      - name: Generate original synthetic images and masks
+        run: python training/tiefbau/synthetic.py "$RUNNER_TEMP/tiefbau-synthetic" --train 80 --val 16 --test 16
+      - name: Train and evaluate experimental model
+        run: python training/tiefbau/train.py "$RUNNER_TEMP/tiefbau-synthetic/manifest.json" "$RUNNER_TEMP/tiefbau-output" --epochs 3 --batch 4
+      - name: Publish synthetic metrics only
+        run: |
+          echo '## Experimental synthetic 2D results — not field accuracy' >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/tiefbau-output/report.json"
+          python -c 'import json,sys; r=json.load(open(sys.argv[1])); print("Class | Synthetic IoU | Test pixels\n---|---:|---:"); [print("{} | {} | {}".format(c["class"], "N/A" if c["iou"] is None else "{:.3f}".format(c["iou"]), c["test_pixels"])) for c in r["class_metrics"]]' "$RUNNER_TEMP/tiefbau-output/report.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-tiefbau-experimental-metrics
+          path: ${{ runner.temp }}/tiefbau-output/report.json
