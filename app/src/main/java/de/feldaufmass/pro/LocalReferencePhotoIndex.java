@@ -187,7 +187,24 @@ final class LocalReferencePhotoIndex {
     static boolean preferReplacement(Signature previous,Signature candidate){
         if(candidate==null||!candidate.usable())return false;
         if(previous==null||!previous.usable())return true;
-        return previous.distance(candidate)<=12&&candidate.quality()>=previous.quality()+8;
+        return previous.distance(candidate)<=12&&candidate.quality()>=previous.quality()+8
+                &&preservesEstablishedRegions(previous,candidate);
+    }
+    // A global similarity score can hide a changed patch (e.g. excavation,
+    // a vehicle or a worker). Protect established texture in every quadrant
+    // before replacing a stored photo. This is not semantic classification.
+    static boolean preservesEstablishedRegions(Signature previous,Signature candidate){
+        for(long mask:Signature.QUADRANTS){
+            long ph=previous.strongHorizontal&mask,pv=previous.strongVertical&mask;
+            int established=Long.bitCount(ph)+Long.bitCount(pv);
+            if(established<8)continue;
+            long h=ph&candidate.strongHorizontal,v=pv&candidate.strongVertical;
+            int shared=Long.bitCount(h)+Long.bitCount(v);
+            int changed=Long.bitCount((previous.horizontal^candidate.horizontal)&h)
+                    +Long.bitCount((previous.vertical^candidate.vertical)&v);
+            if(2*shared<established||4*changed>shared)return false;
+        }
+        return true;
     }
     // Skip encoding only near a strong, matching reference. A new scene,
     // a weak stored image or a potentially better image is still sampled.
