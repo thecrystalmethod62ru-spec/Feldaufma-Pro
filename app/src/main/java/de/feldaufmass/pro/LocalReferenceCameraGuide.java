@@ -39,6 +39,14 @@ final class LocalReferenceCameraGuide {
         if(!direction.isEmpty())return direction;
         return "Kamera langsam schwenken – feste Orientierungspunkte suchen";
     }
+    // Refresh local map quality within a grid cell as well as across its edge.
+    // 1.5 m is an advisory sampling interval, not a measurement tolerance.
+    static boolean qualityRefreshNeeded(float[] sampled,float[] current){
+        if(sampled==null||current==null||sampled.length!=3||current.length!=3)return true;
+        double dx=(double)current[0]-sampled[0],dy=(double)current[1]-sampled[1],dz=(double)current[2]-sampled[2];
+        double d=dx*dx+dy*dy+dz*dz;
+        return !Double.isFinite(d)||d>=2.25;
+    }
     // Prefer a small turn towards the less represented local viewing angle.
     // Nearby recorded poses only; no prediction of features outside the image.
     static String missingViewHint(java.util.List<float[]> views,float[] position,float[] quaternion){
