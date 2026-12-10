@@ -48,7 +48,7 @@ jobs:
               else:
                   assert meta["fill_top_m"] is None
           assert {r["weather"] for r in rows}=={"clear","overcast","wet","dusk"}
-          assert all(r["source_type"]=="synthetic_3d_v8" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v9" for r in rows)
           assert {r["street_layout"] for r in rows}=={"asphalt_residential","paved_residential","mixed_roadworks"}
           for r in rows:
               for key in ("image","mask"):
