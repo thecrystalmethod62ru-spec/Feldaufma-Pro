@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'training/tiefbau/synthetic_3d.py'
+      - 'training/tiefbau/utility_catalog.py'
       - '.github/workflows/tiefbau-3d-smoke.yml'
   workflow_dispatch:
 permissions:
@@ -28,6 +29,10 @@ jobs:
         run: |
           python3 - "$RUNNER_TEMP/tiefbau-3d" <<'PY'
           import json, struct, sys
+          sys.path.insert(0,"training/tiefbau")
+          import utility_catalog as uc
+          uc.self_test()
+          catalog={p["id"]:p for p in uc.CATALOG}
           from pathlib import Path
           root=Path(sys.argv[1])
           rows=json.loads((root/"manifest.json").read_text())["samples"]
@@ -41,17 +46,34 @@ jobs:
               pipes=meta["utilities"]
               assert bool(pipes)==(r["trench_stage"]!="closed")
               for u in pipes:
-                  assert abs(u["center_x_m"])+u["diameter_m"]/2<=meta["width_m"]/2
+                  p=catalog[u["id"]]
+                  assert u["outer_mm"]==p["outer_mm"]
+                  assert abs(u["diameter_m"]-p["outer_mm"]/1000)<.00001
+                  assert abs(u["center_x_m"])+u["max_outer_mm"]/2000<=meta["width_m"]/2+.0001
+                  for fitting in u["fittings"]:
+                      assert fitting["source"].startswith("https://")
+                      if fitting["kind"]=="Elektroschweissmuffe":
+                          assert (fitting["outer_mm"],fitting["length_mm"])==uc.EF[u["outer_mm"]]
+                      elif fitting["kind"]=="Giessharz-Verbindungsmuffe":
+                          assert u["voltage_kv"]==1 and 95<=u["section_mm2"]<=185
+                          assert fitting["outer_mm"]==110 and fitting["length_mm"]==550
+                      elif fitting["kind"]=="Bogen_90":
+                          assert fitting["bend_radius_mm"]==1.5*u["outer_mm"]
+                      elif fitting["kind"]=="T_Stueck_90":
+                          assert (fitting["length_mm"],fitting["center_to_branch_end_mm"])==uc.TEE[u["outer_mm"]]
+                      elif fitting["kind"]=="Reduktion":
+                          assert fitting["length_mm"]==uc.REDUCER[(fitting["large_mm"],fitting["small_mm"])][0]
+                      else:raise AssertionError("Unknown fitting")
                   assert u["center_z_m"]-u["diameter_m"]/2>=-meta["depth_m"]
               if r["trench_stage"]=="partial":
                   assert meta["fill_top_m"]<0
-                  assert all(u["center_z_m"]+u["diameter_m"]/2<meta["fill_top_m"] for u in pipes)
+                  assert all(u["center_z_m"]+u["max_outer_mm"]/2000<meta["fill_top_m"] for u in pipes)
               else:
                   assert meta["fill_top_m"] is None
           assert {r["weather"] for r in rows}=={"clear","overcast","wet","dusk"}
           assert {r["camera_effect"] for r in rows}=={"clean","handheld","glare","wide_angle"}
           assert len({(r["weather"],r["camera_effect"]) for r in rows})>=8
-          assert all(r["source_type"]=="synthetic_3d_v16" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v16_catalog" for r in rows)
           assert {r["vegetation_season"] for r in rows}=={"leafy","late_summer","autumn","bare"}
           assert {r["street_layout"] for r in rows}=={"asphalt_residential","paved_residential","mixed_roadworks"}
           for r in rows:
