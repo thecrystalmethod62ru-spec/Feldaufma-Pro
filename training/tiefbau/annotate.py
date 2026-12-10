@@ -4,13 +4,14 @@ Run: python training/tiefbau/annotate.py /path/to/private/dataset
 """
 import argparse
 import json
+import hashlib
 import os
 from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 import numpy as np
 import tensorflow as tf
-from dataset import CLASSES, IGNORE, digest
+from dataset import CLASSES, IGNORE
 
 COLORS = ["#808080","#2980b9","#4169e1","#9932cc","#363636","#a1a1a1",
           "#b2a38d","#edcf87","#8b4513","#d49a6a","#af693c","#f39c12",
@@ -66,10 +67,11 @@ class Annotator:
         if not file:return
         try:
             path=Path(file)
-            data=tf.io.decode_image(path.read_bytes(),channels=3,expand_animations=False).numpy()
+            raw=path.read_bytes()
+            data=tf.io.decode_image(raw,channels=3,expand_animations=False).numpy()
             h,w=data.shape[:2]
             if h*w>24_000_000:raise ValueError("Maximal 24 Megapixel")
-            self.image=path;self.mask=np.full((h,w),IGNORE,np.uint8)
+            self.image=path;self.source_hash=hashlib.sha256(raw).hexdigest();self.mask=np.full((h,w),IGNORE,np.uint8)
             self.scale=min(1000/w,700/h,1.0)
             dw,dh=max(1,int(w*self.scale)),max(1,int(h*self.scale))
             self.sx=w/dw;self.sy=h/dh
@@ -120,7 +122,9 @@ class Annotator:
             data=json.loads(manifest.read_text()) if manifest.exists() else {"schema_version":1,"samples":[]}
             if any(r["site_group"]==site.strip() and r["split"]!=split for r in data["samples"]):
                 raise ValueError("Baustelle bereits einem anderen Split zugeordnet")
-            key=digest(self.image);filename="images/"+key+self.image.suffix.lower()
+            raw=self.image.read_bytes()
+            key=hashlib.sha256(raw).hexdigest()
+            if key!=self.source_hash:raise ValueError("Quelldatei geändert")
             if any(Path(r["image"]).stem==key for r in data["samples"]):
                 raise ValueError("Bild bereits im Datensatz")
             mask=np.full_like(self.mask,IGNORE)
@@ -128,9 +132,8 @@ class Annotator:
             if np.all(mask==IGNORE):raise ValueError("Keine beschrifteten Pixel")
             (self.root/"images").mkdir(exist_ok=True);(self.root/"masks").mkdir(exist_ok=True)
             # Strip EXIF and other metadata. Pixel coordinates match original decoder.
-            pixels=tf.io.decode_image(self.image.read_bytes(),channels=3,expand_animations=False)
+            pixels=tf.io.decode_image(raw,channels=3,expand_animations=False)
             filename="images/"+key+".png"
-            if digest(self.image)!=key:raise ValueError("Quelldatei geändert")
             atomic_write(self.root/filename,bytes(tf.io.encode_png(pixels).numpy()))
             maskname="masks/"+key+".png"
             atomic_write(self.root/maskname,bytes(tf.io.encode_png(mask[...,None]).numpy()))
