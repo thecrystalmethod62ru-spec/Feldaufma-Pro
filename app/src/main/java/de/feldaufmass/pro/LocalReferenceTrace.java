@@ -28,6 +28,7 @@ final class LocalReferenceTrace {
         frames=0;pending=null;active=true;
     }
     void stop(){flushPending();active=false;}
+    boolean detectorShadowPending(){return active&&limit==120&&pending!=null&&frames<12;}
     private static JSONArray numbers(double[] values) throws JSONException{
         JSONArray a=new JSONArray();for(double v:values)a.put(v);return a;
     }
@@ -48,7 +49,20 @@ final class LocalReferenceTrace {
         if(!active)return;
         flushPending();if(!active)return;
         try{
-            JSONObject data=new JSONObject();data.put("schema",globalReverse==null?1:2);data.put("frame",frames+1);data.put("timestamp_ns",sample.timestamp);
+            JSONObject data=encode(map,sample,camera,result,diagnostic,globalReverse);data.put("frame",frames+1);
+            pending=data;
+        }catch(Exception ex){active=false;android.util.Log.w("OpenCVTrace","Recording stopped",ex);}
+    }
+    void detectorShadow(LocalReferenceLandmarks map,LocalReferenceFeatures.Sample sample,Pose camera,LocalReferenceExperiment.Result result,String diagnostic,int[] globalReverse,long elapsedMs){
+        if(!detectorShadowPending())return;
+        try{
+            JSONObject data=encode(map,sample,camera,result,diagnostic,globalReverse);
+            data.put("fast_threshold",8);data.put("elapsed_ms",elapsedMs);
+            pending.put("detector_shadow",data);
+        }catch(Exception ex){android.util.Log.w("OpenCVTrace","Detector shadow unavailable",ex);}
+    }
+    private static JSONObject encode(LocalReferenceLandmarks map,LocalReferenceFeatures.Sample sample,Pose camera,LocalReferenceExperiment.Result result,String diagnostic,int[] globalReverse) throws JSONException{
+            JSONObject data=new JSONObject();data.put("schema",globalReverse==null?1:2);data.put("timestamp_ns",sample.timestamp);
             JSONArray xyz=new JSONArray();for(Point3 p:map.points)xyz.put(numbers(new double[]{p.x,p.y,p.z}));
             JSONArray uv=new JSONArray();for(Point p:sample.pixels)uv.put(numbers(new double[]{p.x,p.y}));
             data.put("landmarks",xyz);data.put("reference_descriptors",descriptors(map.descriptors));
@@ -58,8 +72,7 @@ final class LocalReferenceTrace {
             data.put("camera_translation",numbers(camera.getTranslation()));data.put("camera_quaternion",numbers(camera.getRotationQuaternion()));
             data.put("diagnostic",result==null?diagnostic:"PnP accepted");data.put("accepted",result!=null);
             if(result!=null){data.put("inliers",result.inliers);data.put("matches",result.matches);data.put("rms_px",result.rmsPixels);data.put("rvec",numbers(result.rotationVector));data.put("tvec",numbers(result.translation));}
-            pending=data;
-        }catch(Exception ex){active=false;android.util.Log.w("OpenCVTrace","Recording stopped",ex);}
+            return data;
     }
     void alignment(java.util.List<float[]> route,int stable,int required,double shift,double angle,String reason,boolean applied){
         if(pending==null)return;
