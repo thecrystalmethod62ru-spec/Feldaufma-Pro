@@ -99,6 +99,15 @@ jobs:
                           candidates=uc.compatible_mv_joints(u)
                           match=next(j for j in candidates if j["id"]==fitting["id"])
                           assert (fitting["outer_mm"],fitting["length_mm"])==(match["outer_mm"],match["length_mm"])
+                      elif fitting["kind"]=="Schieber":
+                          assert (fitting["article"],fitting["length_mm"],fitting["weld_end_mm"],fitting["H_mm"],fitting["spindle_mm"])==uc.VALVES[u["medium"]][u["outer_mm"]]
+                          assert fitting["modeled_width_mm"]==u["max_outer_mm"]
+                      elif fitting["kind"]=="Anbohrbruecke":
+                          assert u["medium"]=="water"
+                          assert (fitting["article"],fitting["bore_mm"],fitting["length_mm"],fitting["width_mm"],fitting["H1_mm"])==uc.SADDLES[u["outer_mm"]]
+                      elif fitting["kind"]=="Flanschverbindung":
+                          assert u["medium"]=="water"
+                          assert (fitting["article"],fitting["outer_mm"],fitting["bolt_circle_mm"],fitting["bore_mm"],fitting["bolt_hole_mm"],fitting["thickness_mm"],fitting["bolt_count"])==uc.FLANGES[u["outer_mm"]]
                       elif fitting["kind"].startswith("Bogen_"):
                           angle=fitting["angle_deg"]
                           assert angle in (30,45,90)
@@ -121,7 +130,7 @@ jobs:
           assert {r["weather"] for r in rows}=={"clear","overcast","wet","dusk"}
           assert {r["camera_effect"] for r in rows}=={"clean","handheld","glare","wide_angle"}
           assert len({(r["weather"],r["camera_effect"]) for r in rows})>=8
-          assert all(r["source_type"]=="synthetic_3d_v16_catalog_mv_joints" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v16_catalog_armaturen" for r in rows)
           assert {r["vegetation_season"] for r in rows}=={"leafy","late_summer","autumn","bare"}
           assert {r["street_layout"] for r in rows}=={"asphalt_residential","paved_residential","mixed_roadworks"}
           for r in rows:
