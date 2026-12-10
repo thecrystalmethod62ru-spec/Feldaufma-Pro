@@ -183,3 +183,5 @@ Android / Java, deutsche Oberfläche, Offline-first. Bestehendes schwarz-türkis
 - [ ] Optionaler, gesondert freigegebener Replay-Export und direkter Debug-Transport nach Datenschutz-/Sicherheitsprüfung; vor Release entfernen bzw. nicht einbauen.
 
 - [x] Stabile Java-Allowlist für zunächst zehn sichere Navigations-/Hilfsaktionen, explizite deutsche/russische Sprach- und Textbefehle, Projektprüfung und technische Diagnose ohne Sprachinhalt. Bestehende Diktatfunktionen bleiben erhalten. Lokale LLM und echte Offline-Spracherkennung noch nicht integriert; keine direkte Modell-Ausführung.
+
+- [x] Typisierte AI-Vorschläge für Standard-Grabenbreite/-tiefe, Deutsch/Russisch mit Einheiten, expliziter Geltungsbereich, Projekt-/Änderungsprüfung und Bestätigungsdialog. Keine Veränderung gespeicherter Ist-Abschnitte. Leitungs- und Abschnittsbefehle folgen getrennt.

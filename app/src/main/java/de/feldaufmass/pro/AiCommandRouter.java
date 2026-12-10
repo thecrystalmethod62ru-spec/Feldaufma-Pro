@@ -55,6 +55,7 @@ final class AiCommandRouter {
             +"AR-Aufmaß öffnen · Zeichnung öffnen · Regelprofil öffnen · Längsschnitt öffnen · Mengen öffnen\n"
             +"Projektakte öffnen · Bautagesbericht öffnen · Diagnose öffnen · Projekte öffnen\n\n"
             +"Открой камеру · Открой чертёж · Открой поперечный профиль · Покажи объёмы · Открой диагностику\n\n"
-            +"Navigation ändert keine Messwerte. Freier KI-Dialog folgt später.";
+            +"Standardprofil Breite 40 cm Tiefe 1 m / Стандартный профиль ширина 40 см глубина 1 м\n\n"
+            +"Navigation ändert keine Messwerte; Standardprofil erst nach Bestätigung. Freier KI-Dialog folgt später.";
     }
 }

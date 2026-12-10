@@ -9820,9 +9820,37 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   }
   return true;
  }
+ boolean handleAiDefaultProfile(String text){
+  if(!AiDefaultProfileProposal.recognizedScope(text))return false;
+  AiDefaultProfileProposal proposal=AiDefaultProfileProposal.fromSpeech(text);
+  if(proposal==null){notice("Standardprofil: Breite und Tiefe mit Einheit angeben (0,01–100 m).");return true;}
+  return offerAiDefaultProfile(proposal);
+ }
+ boolean offerAiDefaultProfile(AiDefaultProfileProposal proposal){
+  if(proposal==null)return false;
+  if(!projectChosen){notice("Bitte zuerst ein Projekt öffnen.");return true;}
+  final String owner=activeProject;
+  final android.content.SharedPreferences prefs=projectStorage(owner);
+  final float oldWidth=prefs.getFloat("baseProfileWidth",0.4f),oldDepth=prefs.getFloat("baseProfileDepth",1.0f);
+  new android.app.AlertDialog.Builder(this).setTitle("Feldaufmaß AI · Standardprofil")
+   .setMessage(proposal.preview()+String.format(java.util.Locale.GERMANY,"\n\nBisher: %.3f × %.3f m",oldWidth,oldDepth))
+   .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->{
+    if(!projectChosen||!owner.equals(activeProject)||isFinishing()||isDestroyed()
+       ||Float.compare(oldWidth,prefs.getFloat("baseProfileWidth",0.4f))!=0
+       ||Float.compare(oldDepth,prefs.getFloat("baseProfileDepth",1.0f))!=0){
+      notice("Projekt oder Standardprofil wurde geändert. Bitte erneut prüfen.");return;
+    }
+    if(!prefs.edit().putFloat("baseProfileWidth",(float)proposal.widthM).putFloat("baseProfileDepth",(float)proposal.depthM).commit()){
+      FeldaufmassApplication.record(AiDiagnosticHistory.Event.AI_PROFILE_SAVE_FAILED);
+      notice("Standardprofil konnte nicht gespeichert werden.");return;
+    }
+    FeldaufmassApplication.record(AiDiagnosticHistory.Event.AI_PROFILE_DEFAULT_SAVED);
+    notice("Standardprofil gespeichert. Vorhandene Ist-Maße unverändert.");
+   }).show();return true;
+ }
  void handleSpeech(String text){
   int version=++speechVersion;
-  if(handleAiNavigation(AiCommandRouter.fromSpeech(text)))return;
+  if(handleAiNavigation(AiCommandRouter.fromSpeech(text))||handleAiDefaultProfile(text))return;
   if(offerVoiceDailyReport(text,version))return;
   if(offerVoiceSave(text)||offerAssistantAnswer(text))return;
   String normalized=text.toLowerCase(java.util.Locale.ROOT);
