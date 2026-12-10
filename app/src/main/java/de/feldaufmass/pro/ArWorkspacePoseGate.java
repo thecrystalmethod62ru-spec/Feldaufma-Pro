@@ -27,11 +27,21 @@ final class ArWorkspacePoseGate {
     private boolean pending, recheckRequired;
     private Pose netVisualCorrection;
     private boolean fullRegistrationRequired;
+    private void requireFullRegistration(){
+        fullRegistrationRequired=true;pending=true;recheckRequired=true;
+        geometryKnown=false;observedGeometryMetres=Double.POSITIVE_INFINITY;interrupt();
+    }
     boolean acceptBackground(Pose target,Pose relative,Geometry geometry){
-        if(fullRegistrationRequired||!ArVisualCorrectionGate.boundedTransition(accepted,target,geometry))return false;
+        if(fullRegistrationRequired||!valid(relative)||!valid(target)
+                ||!ArVisualCorrectionGate.boundedTransition(accepted,target,geometry))return false;
+        // A later expansion of the route must not hide an already excessive
+        // accumulated correction by applying an opposing incremental sample.
+        if(netVisualCorrection!=null&&!ArVisualCorrectionGate.bounded(netVisualCorrection,geometry)){
+            requireFullRegistration();return false;
+        }
         Pose net=netVisualCorrection==null?relative:netVisualCorrection.compose(relative);
         if(!ArVisualCorrectionGate.bounded(net,geometry)){
-            fullRegistrationRequired=true;pending=true;recheckRequired=true;interrupt();
+            requireFullRegistration();
             return false;
         }
         seed(target);
@@ -106,6 +116,12 @@ final class ArWorkspacePoseGate {
         if(fullRegistrationRequired||time<=0||time<=timestamp)return accepted;
         if(timestamp>=0&&time-timestamp>MAX_GAP_NS)interrupt();
         timestamp=time;
+        // Re-evaluate the independent correction budget over newly added
+        // geometry, even when the ARCore anchor itself has not moved.
+        if(netVisualCorrection!=null&&geometry!=null&&
+                !ArVisualCorrectionGate.bounded(netVisualCorrection,geometry)){
+            requireFullRegistration();return accepted;
+        }
         if(accepted==null||!valid(raw)){interrupt();geometryKnown=false;observedGeometryMetres=Double.POSITIVE_INFINITY;if(accepted!=null)pending=true;return accepted;}
         double metres=distance(accepted,raw), radians=angle(accepted,raw);
         // Compare with the last confirmed baseline as well: small consecutive
