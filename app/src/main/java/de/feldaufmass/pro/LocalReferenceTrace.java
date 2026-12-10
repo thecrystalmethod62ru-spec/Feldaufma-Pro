@@ -10,12 +10,16 @@ import org.opencv.core.*;
 
 /** Explicitly enabled diagnostic recording. No camera images, GPS or cloud uploads. */
 final class LocalReferenceTrace {
-    private static final int LIMIT=24;
+    private final int limit;
     private final File file;
     private boolean active;
     private int frames;
     private JSONObject pending;
-    LocalReferenceTrace(Context context){file=new File(new File(context.getFilesDir(),"opencv_trace"),"opencv_test.jsonl");}
+    LocalReferenceTrace(Context context){this(context,false);}
+    LocalReferenceTrace(Context context,boolean production){
+        file=new File(new File(context.getFilesDir(),"opencv_trace"),production?"opencv_production.jsonl":"opencv_test.jsonl");
+        limit=production?120:24;
+    }
     File file(){return file;}
     void start() throws IOException {
         File dir=file.getParentFile();
@@ -38,13 +42,17 @@ final class LocalReferenceTrace {
         return Base64.encodeToString(all,Base64.NO_WRAP);
     }
     void record(LocalReferenceLandmarks map,LocalReferenceFeatures.Sample sample,Pose camera,LocalReferenceExperiment.Result result,String diagnostic){
+        record(map,sample,camera,result,diagnostic,null);
+    }
+    void record(LocalReferenceLandmarks map,LocalReferenceFeatures.Sample sample,Pose camera,LocalReferenceExperiment.Result result,String diagnostic,int[] globalReverse){
         if(!active)return;
         flushPending();if(!active)return;
         try{
-            JSONObject data=new JSONObject();data.put("schema",1);data.put("frame",frames+1);data.put("timestamp_ns",sample.timestamp);
+            JSONObject data=new JSONObject();data.put("schema",globalReverse==null?1:2);data.put("frame",frames+1);data.put("timestamp_ns",sample.timestamp);
             JSONArray xyz=new JSONArray();for(Point3 p:map.points)xyz.put(numbers(new double[]{p.x,p.y,p.z}));
             JSONArray uv=new JSONArray();for(Point p:sample.pixels)uv.put(numbers(new double[]{p.x,p.y}));
             data.put("landmarks",xyz);data.put("reference_descriptors",descriptors(map.descriptors));
+            if(globalReverse!=null){JSONArray reverse=new JSONArray();for(int row:globalReverse)reverse.put(row);data.put("global_reverse",reverse);}
             data.put("pixels",uv);data.put("current_descriptors",descriptors(sample.descriptors));
             double[] intrinsics=new double[9];sample.intrinsics.get(0,0,intrinsics);data.put("intrinsics",numbers(intrinsics));
             data.put("camera_translation",numbers(camera.getTranslation()));data.put("camera_quaternion",numbers(camera.getRotationQuaternion()));
@@ -71,7 +79,7 @@ final class LocalReferenceTrace {
         try{
             byte[] line=(data.toString()+"\n").getBytes(StandardCharsets.UTF_8);
             try(FileOutputStream out=new FileOutputStream(file,true)){out.write(line);out.getFD().sync();}
-            if(++frames>=LIMIT)active=false;
+            if(++frames>=limit)active=false;
         }catch(Exception ex){active=false;android.util.Log.w("OpenCVTrace","Recording stopped",ex);}
     }
 }
