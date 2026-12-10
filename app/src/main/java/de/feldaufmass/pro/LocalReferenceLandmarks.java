@@ -46,11 +46,14 @@ final class LocalReferenceLandmarks implements AutoCloseable {
             return new CloudData(points,age,new com.google.ar.core.Pose(camera.getTranslation(),camera.getRotationQuaternion()));
         }
     }
+    private static double captureRadius(LocalReferenceFeatures.Sample sample){
+        return LocalReferencePixelIndex.captureRadius(sample.intrinsics.get(0,0)[0],sample.intrinsics.get(1,1)[0]);
+    }
     static LocalReferenceLandmarks captureCloud(CloudData cloud,LocalReferenceFeatures.Sample sample,int width,int height){
         LocalReferenceLandmarks result=new LocalReferenceLandmarks();
         try{
             result.diagnostic="ORB "+sample.pixels.size()+" · Cloud Δ "+(cloud.age/1_000_000)+" ms";
-            LocalReferencePixelIndex index=new LocalReferencePixelIndex(sample.pixels,width,height);
+            LocalReferencePixelIndex index=new LocalReferencePixelIndex(sample.pixels,width,height,captureRadius(sample));
             boolean[] used=new boolean[sample.pixels.size()];
             FloatBuffer points=Math.abs(cloud.age)>200_000_000L?FloatBuffer.allocate(0):FloatBuffer.wrap(cloud.points);
             matchCloud(result,sample,points,cloud.camera.inverse(),index,used);
@@ -89,7 +92,7 @@ final class LocalReferenceLandmarks implements AutoCloseable {
             result.points.add(closest.points[i]);result.sourcePixels.add(i);
         }
 
-        result.diagnostic+=" · Cloud "+total+" · Konf.max "+maxConfidence+" · Konf.verworfen "+lowConfidence+" · Tiefe verworfen "+badDepth+" · ungültig "+invalid+" · gültig "+eligible+" · Treffer "+result.points.size();
+        result.diagnostic+=" · Radius "+String.format(java.util.Locale.GERMANY,"%.1f px",captureRadius(sample))+" · Cloud "+total+" · Konf.max "+maxConfidence+" · Konf.verworfen "+lowConfidence+" · Tiefe verworfen "+badDepth+" · ungültig "+invalid+" · gültig "+eligible+" · Treffer "+result.points.size();
     }
 
     static LocalReferenceLandmarks capture(Frame frame, LocalReferenceFeatures.Sample sample) {
@@ -99,7 +102,7 @@ final class LocalReferenceLandmarks implements AutoCloseable {
         com.google.ar.core.Pose inverse=frame.getCamera().getPose().inverse();
         boolean[] used=new boolean[sample.pixels.size()];
         int[] dimensions=frame.getCamera().getImageIntrinsics().getImageDimensions();
-        LocalReferencePixelIndex index=new LocalReferencePixelIndex(sample.pixels,dimensions[0],dimensions[1]);
+        LocalReferencePixelIndex index=new LocalReferencePixelIndex(sample.pixels,dimensions[0],dimensions[1],captureRadius(sample));
         try(PointCloud cloud=frame.acquirePointCloud()){
             // A stale point cloud cannot safely be associated with the current image.
             long age=frame.getTimestamp()-cloud.getTimestamp();
