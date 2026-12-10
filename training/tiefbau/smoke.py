@@ -77,6 +77,36 @@ def main():
     blurred,_=stress_frame(edge,truth,"motion_blur")
     assert 0<float(blurred[0,SIZE//2,SIZE//2-1,0])<1
     print("STRESS_TRANSFORMS_OK")
+    from train import augment_training
+    base=tf.ones((SIZE,SIZE,3),tf.float32)
+    base_labels=np.ones((SIZE,SIZE),np.int32)
+    base_labels[100:120,100:120]=IGNORE
+    base_labels=tf.constant(base_labels)
+    dark_seen=blur_seen=occlusion_seen=False
+    for i in range(32):
+        seed=tf.constant([98,i],tf.int32)
+        image,labels=augment_training(base,base_labels,seed)
+        repeat,repeat_labels=augment_training(base,base_labels,seed)
+        assert np.array_equal(image.numpy(),repeat.numpy())
+        assert np.array_equal(labels.numpy(),repeat_labels.numpy())
+        assert image.shape==base.shape and labels.shape==base_labels.shape
+        assert np.isfinite(image.numpy()).all()
+        assert float(tf.reduce_min(image))>=0 and float(tf.reduce_max(image))<=1
+        assert np.all(labels[100:120,100:120].numpy()==IGNORE)
+        assert set(np.unique(labels.numpy())).issubset({0,1,IGNORE})
+        if np.any(labels.numpy()==0): occlusion_seen=True
+        if float(tf.reduce_max(image))<.85: dark_seen=True
+    # Use a nonuniform image to verify that motion kernels change content.
+    edge=tf.cast(tf.range(SIZE)[None,:,None]>=SIZE//2,tf.float32)
+    edge=tf.broadcast_to(edge,(SIZE,SIZE,3))
+    for i in range(32):
+        image,labels=augment_training(edge,base_labels,tf.constant([98,i],tf.int32))
+        if not np.any(labels.numpy()==0):
+            boundary=image[SIZE//2,SIZE//2-1:SIZE//2+2,0].numpy()
+            if np.any((boundary>0)&(boundary<.95)) and float(tf.reduce_max(image))>.95:
+                blur_seen=True
+    assert dark_seen and occlusion_seen and blur_seen
+    print("CAMERA_AUGMENTATION_OK")
     from train import focused_crop, focus_mask
     crop_truth=np.full((SIZE,SIZE),1,np.int32)
     crop_truth[3:12,4:15]=12
@@ -152,6 +182,8 @@ def main():
         assert report["status"]=="experimental_not_release_approved"
         assert report["training_batches_per_epoch"]==4
         assert report["epochs_completed"]==2
+        assert report["training_camera_augmentation"]["enabled"] is True
+        assert report["training_camera_augmentation"]["source"].startswith("training only")
         assert len(report["class_metrics"])==23
         policy=report["reference_policy_metrics"]
         assert [p["confidence_threshold"] for p in policy]==[.85,.95]
