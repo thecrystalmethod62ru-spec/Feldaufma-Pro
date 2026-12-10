@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "mask_format": "single-channel PNG, integer class IDs; 255 = ignore/unlabelled",
+  "classes": [
+    {
+      "id": 0,
+      "name": "unbekannt",
+      "reference_policy": "neutral"
+    },
+    {
+      "id": 1,
+      "name": "gebaeude_fassade",
+      "reference_policy": "potentially_stable_verify_geometry"
+    },
+    {
+      "id": 2,
+      "name": "feste_konstruktion",
+      "reference_policy": "potentially_stable_verify_geometry"
+    },
+    {
+      "id": 3,
+      "name": "bordstein",
+      "reference_policy": "potentially_stable_verify_geometry"
+    },
+    {
+      "id": 4,
+      "name": "asphalt",
+      "reference_policy": "context_only"
+    },
+    {
+      "id": 5,
+      "name": "pflaster",
+      "reference_policy": "context_only"
+    },
+    {
+      "id": 6,
+      "name": "schotter",
+      "reference_policy": "context_only"
+    },
+    {
+      "id": 7,
+      "name": "sand",
+      "reference_policy": "context_only"
+    },
+    {
+      "id": 8,
+      "name": "mutterboden",
+      "reference_policy": "context_only"
+    },
+    {
+      "id": 9,
+      "name": "grabensohle",
+      "reference_policy": "context_only"
+    },
+    {
+      "id": 10,
+      "name": "grabenwand",
+      "reference_policy": "context_only"
+    },
+    {
+      "id": 11,
+      "name": "grabenkante",
+      "reference_policy": "context_only"
+    },
+    {
+      "id": 12,
+      "name": "kabel",
+      "reference_policy": "context_only"
+    },
+    {
+      "id": 13,
+      "name": "kabelschutzrohr",
+      "reference_policy": "context_only"
+    },
+    {
+      "id": 14,
+      "name": "wasserleitung",
+      "reference_policy": "context_only"
+    },
+    {
+      "id": 15,
+      "name": "sonstige_rohrleitung",
+      "reference_policy": "context_only"
+    },
+    {
+      "id": 16,
+      "name": "muffe_formstueck",
+      "reference_policy": "context_only"
+    },
+    {
+      "id": 17,
+      "name": "hausanschluss",
+      "reference_policy": "context_only"
+    },
+    {
+      "id": 18,
+      "name": "schachtdeckel",
+      "reference_policy": "potentially_stable_verify_geometry"
+    },
+    {
+      "id": 19,
+      "name": "person",
+      "reference_policy": "potentially_movable"
+    },
+    {
+      "id": 20,
+      "name": "fahrzeug_baumaschine",
+      "reference_policy": "potentially_movable"
+    },
+    {
+      "id": 21,
+      "name": "werkzeug_material",
+      "reference_policy": "potentially_movable"
+    },
+    {
+      "id": 22,
+      "name": "vegetation",
+      "reference_policy": "context_only"
+    }
+  ],
+  "ignore_id": 255
+}
