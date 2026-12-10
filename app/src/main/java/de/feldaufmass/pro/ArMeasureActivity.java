@@ -1357,7 +1357,8 @@ public final class ArMeasureActivity extends Activity {
                 ||!visualLoad.allowBackgroundCheck(visualRenderFps)||visualSavedLandmarks==0){
             cancelVisualMonitor();return;
         }
-        boolean urgent=controller.visualBackgroundCorrectionNeeded();
+        boolean correctionNeeded=controller.visualBackgroundCorrectionNeeded();
+        boolean urgent=correctionNeeded||controller.visualLocalAnchorCheckAdvised();
         if(urgent&&!monitorUrgent)monitorNext=now;
         monitorUrgent=urgent;
         try{
@@ -1377,7 +1378,7 @@ public final class ArMeasureActivity extends Activity {
                             double discrepancy=monitorGeometry.displacement(Pose.makeTranslation(0,0,0),relative);
                             Pose verified=monitorGate.accept(captured,relative,result.estimate.inliers,result.estimate.matches,
                                 monitorGeometry,result.mapRevision,result.generation,identity);
-                            if(verified!=null&&urgent&&controller.applyBackgroundVisualCorrection(verified,identity)){
+                            if(verified!=null&&correctionNeeded&&controller.applyBackgroundVisualCorrection(verified,identity)){
                                 monitorCorrections++;monitorGate.reset();pausedAnchorRecovery.reset();
                                 if(visualCaptureWorker!=null)visualCaptureWorker.invalidateCapture();
                                 clearVisualCaptureHint();visualSamplePosition=null;visualSlowCaptureUntil=0;
