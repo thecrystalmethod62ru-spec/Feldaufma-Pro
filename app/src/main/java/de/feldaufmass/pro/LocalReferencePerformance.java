@@ -51,6 +51,11 @@ final class LocalReferencePerformance {
         photoCandidates++;if(inliers>0)photoGeometricMatches++;
         lastPhotoShadow="Bilddistanz "+distance+"/128 · Inlier "+inliers+" · stabil "+stable+" · "+ms+" ms";
     }
+    enum RecoveryPath { LOCAL, EXPANDED, GLOBAL, PHOTO }
+    private final Series[] recoveryPaths=new Series[RecoveryPath.values().length];
+    synchronized void recoveryAttempt(RecoveryPath path,long ms,boolean candidate){
+        recoveryPaths[path.ordinal()].add(ms,candidate);
+    }
     private final java.util.LinkedHashMap<String,Long> recoveryStrategies=new java.util.LinkedHashMap<>();
     synchronized void recoveryStrategy(ArRecoveryStrategy.Cause cause,String action){
         String key=cause.name()+" → "+action;
@@ -84,7 +89,10 @@ final class LocalReferencePerformance {
         checkpointDetails.addLast("#"+(++checkpointDetailCount)+" "+detail);
         pendingViews=views;pendingLandmarks=points;
     }
-    LocalReferencePerformance(){for(int i=0;i<stages.length;i++)stages[i]=new Series();}
+    LocalReferencePerformance(){
+        for(int i=0;i<stages.length;i++)stages[i]=new Series();
+        for(int i=0;i<recoveryPaths.length;i++)recoveryPaths[i]=new Series();
+    }
     synchronized void record(Stage stage,long ms,boolean ok){stages[stage.ordinal()].add(ms,ok);}
     synchronized void render(double value){
         if(!Double.isFinite(value)||value<0)return;
@@ -120,6 +128,10 @@ final class LocalReferencePerformance {
         if(recoveryStrategies.isEmpty())s.append(" –");
         else for(java.util.Map.Entry<String,Long> entry:recoveryStrategies.entrySet())
             s.append("\n").append(entry.getKey()).append(": ").append(entry.getValue());
+        s.append("\n\nSpatial AI · ausgeführte Suchwege (Kandidaten, keine bestätigten Positionen):");
+        String[] pathLabels={"Lokal","Erweitert lokal","Global","Foto-Zwischenprüfung"};
+        for(RecoveryPath path:RecoveryPath.values())
+            s.append("\n").append(pathLabels[path.ordinal()]).append(": ").append(recoveryPaths[path.ordinal()].report());
         s.append("\n\nOpenCV · A/B-Suche (identisches Kamerabild, Direkt nur Vergleich, keine Positionsänderung):");
         if(searchComparisons.isEmpty())s.append(" –");
         else for(String comparison:searchComparisons)s.append("\n").append(comparison);
