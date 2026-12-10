@@ -20,9 +20,27 @@ jobs:
           sudo apt-get install -y --no-install-recommends blender
           blender --version
       - name: Render original images and camera-ray labels
-        run: blender -b --factory-startup -t 2 --python-exit-code 1 --python training/tiefbau/synthetic_3d.py -- "$RUNNER_TEMP/tiefbau-3d" --train 3 --val 1 --test 1
+        run: blender -b --factory-startup -t 2 --python-exit-code 1 --python training/tiefbau/synthetic_3d.py -- "$RUNNER_TEMP/tiefbau-3d" --train 6 --val 2 --test 2
       - name: Validate separate splits and grayscale masks
         run: python3 training/tiefbau/dataset.py "$RUNNER_TEMP/tiefbau-3d/manifest.json"
+      - name: Check camera coverage and buried utility exclusion
+        run: |
+          python3 - "$RUNNER_TEMP/tiefbau-3d" <<'PY'
+          import json, struct, sys
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          rows=json.loads((root/"manifest.json").read_text())["samples"]
+          assert len(rows)==10
+          assert {r["camera_view"] for r in rows}=={"overview","inspection","oblique"}
+          assert any(r["closed_trench"] for r in rows)
+          for r in rows:
+              for key in ("image","mask"):
+                  with (root/r[key]).open("rb") as f:header=f.read(33)
+                  assert struct.unpack(">II",header[16:24])==(320,320)
+              if r["closed_trench"]:
+                  assert not set(r["visible_classes"]).intersection(range(9,18))
+          print("CAMERA_VIEWS_AND_CLOSED_TRENCH_OK")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: experimental-3d-scenes
