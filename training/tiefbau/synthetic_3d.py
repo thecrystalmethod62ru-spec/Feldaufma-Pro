@@ -361,12 +361,67 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             obj=mesh(label,"dimensional_profile",verts,faces)
             for poly in obj.data.polygons:poly.use_smooth=len(poly.vertices)==4
             return obj
+        def hollow_conduit(x,z,begin,end,outer,inner):
+            # Two concentric cylindrical surfaces and annular end faces.
+            # No disk closes the opening; camera rays can hit the actual contents.
+            if not 0<inner<outer or end<=begin:raise ValueError("Invalid conduit dimensions")
+            n=64;verts=[];faces=[]
+            for y,rr in ((begin,outer),(end,outer),(begin,inner),(end,inner)):
+                for k in range(n):
+                    a=2*math.pi*k/n
+                    verts.append((x+rr*math.cos(a),y,z+rr*math.sin(a)))
+            for k in range(n):
+                b=(k+1)%n
+                faces.extend([(k,b,n+b,n+k),(2*n+k,3*n+k,3*n+b,2*n+b),
+                              (k,2*n+k,2*n+b,b),(n+k,n+b,3*n+b,3*n+k)])
+            obj=mesh(13,"hollow_Kabelschutzrohr",verts,faces)
+            for i,face in enumerate(obj.data.polygons):face.use_smooth=i%4<2
+            # Verify manufactured radii against the actual mesh coordinates.
+            for i,v in enumerate(obj.data.vertices):
+                expected=outer if i<2*n else inner
+                if abs(math.hypot(v.co.x-x,v.co.z-z)-expected)>1e-6:
+                    raise RuntimeError("Conduit mesh diameter mismatch")
+            return obj
         choices=uc.compatible_options(lane_width)
         for j in range(count):
             label=trench.choice(sorted({p["class_id"] for p in choices}))
             product=trench.choice([p for p in choices if p["class_id"]==label])
             d=product["outer_mm"];r=d/2000
             x=-width/2+(j+.5)*lane_width
+            if label==13:
+                inner_mm=d-2*product["wall_mm"]
+                inner=inner_mm/2000
+                z=-depth+bedding+r
+                begin,end=-6.,10.
+                shell=hollow_conduit(x,z,begin,end,r,inner)
+                # Opaque tube walls; filled or empty ducts. MV phases form a
+                # centroid-centred trefoil inside the circular bore.
+                compatible=[]
+                for cable in uc.CATALOG:
+                    if cable["class_id"]!=12:continue
+                    cr=cable["outer_mm"]/2000
+                    reach=cr if cable["cores"]==4 else cr*(1+2/math.sqrt(3))
+                    if reach+.003<=inner:compatible.append(cable)
+                contents=[]
+                state=trench.choice(["empty","inserted","exposed_end"]) if compatible else "empty"
+                if state!="empty":
+                    cable=trench.choice(compatible);cr=cable["outer_mm"]/2000
+                    if cable["cores"]==4:offsets=[(0,0)]
+                    else:offsets=[(-cr,-cr/math.sqrt(3)),(cr,-cr/math.sqrt(3)),(0,2*cr/math.sqrt(3))]
+                    start=begin-.75 if state=="exposed_end" else begin+.04
+                    finish_y=end-.04
+                    for phase,(dx,dz) in enumerate(offsets,1):
+                        if math.hypot(dx,dz)+cr+.003>inner+1e-9:
+                            raise RuntimeError("Cable does not fit conduit bore")
+                        tube(12,(x+dx,start,z+dz),(x+dx,finish_y,z+dz),cr)
+                        contents.append({**cable,"phase":phase,"offset_x_m":dx,
+                            "offset_z_m":dz,"start_y_m":start,"end_y_m":finish_y})
+                utilities.append({**product,"diameter_m":d/1000,"inner_mm":inner_mm,
+                    "center_x_m":x,"center_z_m":z,"max_outer_mm":d,
+                    "assembly_top_m":z+r,"formation":"single","fittings":[],
+                    "duct_state":state,"duct_start_y_m":begin,"duct_end_y_m":end,
+                    "contained_cables":contents})
+                continue
             if label==12 and product["cores"]==1:
                 # A three-phase single-core circuit. Use actual OD for each phase.
                 # Flat touching, flat spaced one OD, or touching trefoil.
@@ -1056,7 +1111,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v16_catalog_circuits","vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v16_catalog_ducts","vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
