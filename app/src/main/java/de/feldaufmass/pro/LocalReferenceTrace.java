@@ -46,10 +46,13 @@ final class LocalReferenceTrace {
         record(map,sample,camera,result,diagnostic,null);
     }
     void record(LocalReferenceLandmarks map,LocalReferenceFeatures.Sample sample,Pose camera,LocalReferenceExperiment.Result result,String diagnostic,int[] globalReverse){
+        record(map,sample,camera,result,diagnostic,globalReverse,sample.timestamp);
+    }
+    void record(LocalReferenceLandmarks map,LocalReferenceFeatures.Sample sample,Pose camera,LocalReferenceExperiment.Result result,String diagnostic,int[] globalReverse,long frameTimestamp){
         if(!active)return;
         flushPending();if(!active)return;
         try{
-            JSONObject data=encode(map,sample,camera,result,diagnostic,globalReverse);data.put("frame",frames+1);
+            JSONObject data=encode(map,sample,camera,result,diagnostic,globalReverse);data.put("frame",frames+1);data.put("frame_timestamp_ns",frameTimestamp);
             pending=data;
         }catch(Exception ex){active=false;android.util.Log.w("OpenCVTrace","Recording stopped",ex);}
     }
@@ -73,6 +76,16 @@ final class LocalReferenceTrace {
             data.put("diagnostic",result==null?diagnostic:"PnP accepted");data.put("accepted",result!=null);
             if(result!=null){data.put("inliers",result.inliers);data.put("matches",result.matches);data.put("rms_px",result.rmsPixels);data.put("rvec",numbers(result.rotationVector));data.put("tvec",numbers(result.translation));}
             return data;
+    }
+    void productionAlignment(long timestamp,int generation,long revision,java.util.List<float[]> points,
+            int stable,int required,double shift,String diagnostic,boolean verified,boolean applied){
+        if(pending==null||pending.optLong("frame_timestamp_ns",-1)!=timestamp)return;
+        try{
+            pending.put("registration_generation",generation);
+            pending.put("map_revision",revision);
+            pending.put("gate_verified",verified);
+        }catch(JSONException ex){android.util.Log.w("OpenCVTrace","Gate diagnostic unavailable",ex);}
+        alignment(points,stable,required,shift,Double.NaN,diagnostic,applied);
     }
     void alignment(java.util.List<float[]> route,int stable,int required,double shift,double angle,String reason,boolean applied){
         if(pending==null)return;
