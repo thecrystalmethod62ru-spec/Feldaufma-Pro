@@ -437,6 +437,11 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 faces.extend([(a+k,a+n,a+6),(a+n,a+k,a+7)])
         return mesh(label,name,verts,faces)
     width=rng.uniform(.65,1.4);depth=rng.uniform(.75,1.45)
+    context=("residential","rural_road","open_field","industrial","narrow_street")[(seed//10000+seed%5)%5]
+    context_detail={"kind":context,"curbs":0,"sidewalks":0,"industrial_halls":0,
+                    "field_rows":0,"roadside_posts":0,"fixed_fence_posts":0}
+    rural=context in ("rural_road","open_field")
+    road_half=4.25 if context=="narrow_street" else 4.7 if context=="rural_road" else 7.
     utilities=[]
     fill_top=None
     junction=None
@@ -449,8 +454,8 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     branch_end=3.65
     surface=rng.choice([4,5,6,8])
     street_layout=("asphalt_residential","paved_residential","mixed_roadworks")[seed%3]
-    road_label=5 if street_layout=="paved_residential" else 4
-    if closed:box(road_label,(0,0,-.25),(14,24,.5))
+    road_label=8 if context=="open_field" else 4 if context in ("rural_road","industrial") else 5 if street_layout=="paved_residential" else 4
+    if closed:box(road_label,(0,0,-.25),(2*road_half,24,.5))
     else:
         ys=[-12+i*.15 for i in range(161)]
         sides={}
@@ -469,13 +474,13 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         def shift_edge(points,sign,t):
             return [(x+sign*recess(sign,y,t),y,z) for x,y,z in points]
         for sign in (-1,1):
-            ground=road_label if street_layout!="mixed_roadworks" else (surface if sign==-1 or rng.random()<.5 else rng.choice([4,5,6,8]))
+            ground=road_label if context!="residential" or street_layout!="mixed_roadworks" else (surface if sign==-1 or rng.random()<.5 else rng.choice([4,5,6,8]))
             top=[(sign*(width/2+detail.uniform(-.018,.027)+.018*math.sin(y*1.7)),y,detail.uniform(-.009,.009)) for y in ys]
             # Keep the trench bottom wide enough for all planned utilities.
             bottom=[(sign*(width/2+rng.uniform(-.025,.035)),y,-depth) for y in ys]
             middle=[((a[0]+b[0])/2+sign*detail.uniform(-.055,.065),a[1],
                      (a[2]+b[2])/2+detail.uniform(-.045,.045)) for a,b in zip(top,bottom)]
-            outside=[(sign*7,y,0.) for y in ys]
+            outside=[(sign*road_half,y,0.) for y in ys]
             # Shift shared vertices once, so cut, wall and ground meet without cracks.
             top=shift_edge(top,sign,1.)
             middle=shift_edge(middle,sign,.5)
@@ -994,11 +999,19 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         for yy in (-11.,-8.,-5.,-3.5):
             p=route_point(-width/2,yy,0,False);q=route_point(width/2,yy,0,False)
             if abs((p-q).length-width)>1e-6:raise RuntimeError("Curved width changed")
-    # Raised sidewalks physically separated from the roadway.
-    for sign in (-1,1):
-        box(5,(sign*5.78,0,.045),(1.72,24,.12))
-        for k in range(24):
-            box(3,(sign*4.82,-11.5+k,.065),(.20,.985,.18))
+    # Sidewalks and curbs are absent on fields and country roads.
+    if not rural:
+        curb_x=road_half if context=="narrow_street" else 4.82
+        sidewalk_x=curb_x+.96
+        for sign in (-1,1):
+            box(5,(sign*sidewalk_x,0,.045),(1.72,24,.12))
+            context_detail["sidewalks"]+=1
+            for k in range(24):
+                box(3,(sign*curb_x,-11.5+k,.065),(.20,.985,.18))
+                context_detail["curbs"]+=1
+    elif context=="rural_road":
+        for sign in (-1,1):
+            box(6,(sign*5.0,0,-.02),(.6,24,.04))
     # Road repair patches and thin irregular sealed cracks, not stable references.
     if road_label==4:
         patchmat=bpy.data.materials.new("asphalt_repair");patchmat.use_nodes=True
@@ -1022,7 +1035,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     dirt_rng=random.Random(seed+912073+visit*530039)
     surface_detail={"soil_heaps":0,"mud_patches":0,"track_imprints":0}
     def on_work_road(x,y,margin=.0):
-        if abs(x)-margin<width/2+.24 or abs(x)+margin>4.35 or abs(y)+margin>11.8:return False
+        if abs(x)-margin<width/2+.24 or abs(x)+margin>min(4.35,road_half-.15) or abs(y)+margin>11.8:return False
         if branch_sign*x>0 and abs(y-4.95)<.65+margin and abs(x)-margin<3.85:return False
         return True
     def road_coord(x,y,z):
@@ -1167,14 +1180,14 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     district=("detached_houses","historic_rowhouses","apartment_street","mixed_commercial")[seed%4]
     architecture_detail={"district":district,"houses":0,"flat_roofs":0,"pitched_roofs":0,
                          "balconies":0,"garage_doors":0,"street_lamps":0,"address_plaques":0}
-    for house in range(3):
+    for house in range(0 if rural or context=="industrial" else 3):
         y=-8+house*8
         height=urban.choice({"detached_houses":[4.2,4.8,5.5],"historic_rowhouses":[6.2,7.2,8.0],
                              "apartment_street":[7.5,8.5,9.3],"mixed_commercial":[4.8,6.2,7.4]}[district])
         architecture_detail["houses"]+=1
         material=urban.choice(facades)
         # Independent site-stable dimensions; no visit/weather RNG in geometry.
-        front=-6.42-architecture.uniform(0,.35)
+        front=-(road_half+1.85 if context=="narrow_street" else 6.42)-architecture.uniform(0,.35)
         if district=="detached_houses":front-=architecture.uniform(.10,.9)
         span=architecture.uniform(5.5,6.6) if district=="detached_houses" else architecture.uniform(7.5,7.85)
         depth_house=architecture.uniform(4.5,6.7)
@@ -1278,8 +1291,8 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             for k in range(4):finish(box(2,(front+.235,yy,.75+k*.065),(.018,.28,.014)),plinth)
     lampmetal=plain("streetlamp_galvanized",(.29,.32,.34),.48)
     lampmetal.node_tree.nodes.get("Principled BSDF").inputs["Metallic"].default_value=.55
-    for j in range(3):
-        sx=(-1 if j%2==0 else 1)*5.35
+    for j in range(0 if rural else 3):
+        sx=(-1 if j%2==0 else 1)*(road_half+.45 if context=="narrow_street" else 5.35)
         sy=-9+9*j
         h=4.2 if district=="detached_houses" else 5.2
         finish(tube(2,(sx,sy,.02),(sx,sy,h),.064),lampmetal)
@@ -1288,7 +1301,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         finish(tube(2,(sx,sy,h),end,.035),lampmetal)
         finish(box(2,end,(.42,.19,.09)),gutter)
         architecture_detail["street_lamps"]+=1
-    for j,y in enumerate((-2,4,8)):
+    for j,y in enumerate(() if rural else (-2,4,8)):
         x=urban.choice([-1,1])*urban.uniform(1.7,3.8)
         r=urban.uniform(.24,.35)
         if j==2:
@@ -1681,11 +1694,39 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 faces.append((a,a+1,a+nx+2,a+nx+1))
         ob=finish(mesh(22,"garden_terrain",verts,faces),grass)
         for poly in ob.data.polygons:poly.use_smooth=True
-    terrain(-40,-4.7,12,42);terrain(4.7,40,12,42)
-    finish(box(4,(0,27,-.04),(9.4,30,.08)),mats[4])
+    terrain(-40,-road_half,12,42);terrain(road_half,40,12,42)
+    finish(box(road_label,(0,27,-.04),(2*road_half,30,.08)),mats[road_label])
+    if context=="open_field":
+        for side in (-1,1):
+            for j in range(12):
+                x=side*(8.+j*.72)
+                finish(box(8,(x,10,.035),(.26,62,.045)),mats[8])
+                context_detail["field_rows"]+=1
+    if context=="rural_road":
+        for side in (-1,1):
+            for y in (-10,-2,6,14,22,30):
+                x=side*(road_half+.65)
+                finish(box(2,(x,y,.50),(.095,.12,1.)),frames)
+                finish(box(2,(x,y,.79),(.101,.125,.23)),plinth)
+                context_detail["roadside_posts"]+=1
+    if context=="industrial":
+        hallmat=textured_finish("industrial_corrugated_metal",(.32,.35,.37),100,.58)
+        for side in (-1,1):
+            x=side*12.5
+            for y in (-5,13):
+                finish(box(1,(x,y,3.8),(9.,15.,7.6)),hallmat)
+                finish(box(1,(x,y,7.72),(9.3,15.3,.24)),roofgrey)
+                front=side*7.95
+                for j in range(30):
+                    finish(box(1,(front,y-7.2+j*.49,4.1),(.12,.06,6.6)),gutter)
+                for off in (-3.7,3.7):
+                    finish(box(2,(front-side*.11,y+off,1.8),(.20,3.2,3.6)),plinth)
+                    for k in range(12):
+                        finish(box(2,(front-side*.23,y+off,.19+k*.29),(.045,3.05,.08)),gutter)
+                context_detail["industrial_halls"]+=1
     for sign in (-1,1):
-        terrain(7,19,-12,12) if sign>0 else terrain(-19,-7,-12,12)
-        for j in range(3):
+        terrain(road_half,19,-12,12) if sign>0 else terrain(-19,-road_half,-12,12)
+        for j in range(0 if rural or context=="industrial" else 3):
             y=env.uniform(14,32);x=sign*env.uniform(7.5,15)
             w=env.uniform(3.8,5.5);l=env.uniform(4.5,6.7);h=env.uniform(3.6,6.3)
             finish(box(1,(x,y,h/2),(w,l,h)),env.choice(facades))
@@ -1697,11 +1738,14 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                     finish(box(2,(x+dx*w,y-l/2-.035,z),(.78,.075,1.05)),frames)
                     finish(box(2,(x+dx*w,y-l/2-.084,z),(.60,.024,.85)),glass)
         # Garden fences and pillars, set beyond the sidewalks.
-        for j in range(13):
-            y=-12+j*2
-            finish(box(2,(sign*7.18,y,.56),(.13,.13,1.12)),plinth)
-        for z in (.32,.78):
-            finish(box(2,(sign*7.18,0,z),(.075,24,.095)),frames)
+        if not rural:
+            fence_x=max(road_half+.3,7.18)
+            for j in range(13):
+                y=-12+j*2
+                finish(box(2,(sign*fence_x,y,.56),(.13,.13,1.12)),plinth)
+                context_detail["fixed_fence_posts"]+=1
+            for z in (.32,.78):
+                finish(box(2,(sign*fence_x,0,z),(.075,24,.095)),frames)
     # Seasonal, porous tree crowns with real branch and leaf geometry.
     # No imported assets and no opaque spherical foliage proxies.
     botany=random.Random(seed+810571)
@@ -2015,6 +2059,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     scene["route_geometry"]=json.dumps({"kind":route_kind,"curvature_per_m":curvature,
         "curve_start_y_m":curve_start,"coordinate_system":"local centreline arc length",
         "centreline_m":[list(route_point(0,y,0,False)) for y in range(-12,13)]})
+    scene["context_detail"]=json.dumps(context_detail)
     scene["traffic_detail"]=json.dumps(traffic_detail)
     scene["worker_detail"]=json.dumps(worker_detail)
     scene["utility_detail"]=json.dumps(utility_detail)
@@ -2091,7 +2136,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v28","traffic_detail":json.loads(scene["traffic_detail"]),"worker_detail":json.loads(scene["worker_detail"]),"utility_detail":json.loads(scene["utility_detail"]),"architecture_detail":json.loads(scene["architecture_detail"]),"earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v29","context_detail":json.loads(scene["context_detail"]),"traffic_detail":json.loads(scene["traffic_detail"]),"worker_detail":json.loads(scene["worker_detail"]),"utility_detail":json.loads(scene["utility_detail"]),"architecture_detail":json.loads(scene["architecture_detail"]),"earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
