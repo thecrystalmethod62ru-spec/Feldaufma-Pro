@@ -1452,7 +1452,8 @@ public final class ArMeasureActivity extends Activity {
     private Pose pausedCaptureTransform;
     private int pausedCaptureGeneration=-1;
     private long pausedCaptureDeadline;
-    private double visualRenderFps=30;
+    private volatile double visualRenderFps=30;
+    private volatile long arAiFpsSampleAt;
     private final LocalReferenceLoadPolicy visualLoad=new LocalReferenceLoadPolicy();
     private final LocalReferencePerformance visualPerformance=new LocalReferencePerformance();
     private android.os.PowerManager visualPower;
@@ -2386,7 +2387,35 @@ public final class ArMeasureActivity extends Activity {
         }catch(Exception e){return false;}
     }
     private android.speech.SpeechRecognizer arAiSpeech;
+    private final android.os.Handler arAiResourceHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable arAiResourceWatch=new Runnable(){
+        @Override public void run(){
+            if(arAiSpeech==null)return;
+            ArAiResourceGate.Decision decision=arAiResourceDecision();
+            if(!active||decision!=ArAiResourceGate.Decision.ALLOW){
+                stopArAiSpeech();
+                Toast.makeText(ArMeasureActivity.this,"AI pausiert · AR hat Vorrang ("+decision+").",Toast.LENGTH_LONG).show();
+                return;
+            }
+            arAiResourceHandler.postDelayed(this,1000);
+        }
+    };
+    private ArAiResourceGate.Decision arAiResourceDecision(){
+        try{
+            android.os.PowerManager power=(android.os.PowerManager)getSystemService(POWER_SERVICE);
+            android.app.ActivityManager manager=(android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
+            if(power==null||manager==null||android.os.Build.VERSION.SDK_INT<29)return ArAiResourceGate.Decision.UNKNOWN;
+            android.app.ActivityManager.MemoryInfo info=new android.app.ActivityManager.MemoryInfo();
+            manager.getMemoryInfo(info);
+            Runtime runtime=Runtime.getRuntime();
+            long stamp=arAiFpsSampleAt;
+            return ArAiResourceGate.evaluate(visualRenderFps,stamp==0?-1:android.os.SystemClock.elapsedRealtime()-stamp,
+                power.getCurrentThermalStatus(),power.isPowerSaveMode(),info.lowMemory,info.availMem,info.threshold,
+                runtime.totalMemory()-runtime.freeMemory(),runtime.maxMemory());
+        }catch(RuntimeException ex){return ArAiResourceGate.Decision.UNKNOWN;}
+    }
     private void stopArAiSpeech(){
+        arAiResourceHandler.removeCallbacks(arAiResourceWatch);
         android.speech.SpeechRecognizer old=arAiSpeech;
         arAiSpeech=null;
         if(old!=null){try{old.cancel();}finally{old.destroy();}}
@@ -2401,6 +2430,11 @@ public final class ArMeasureActivity extends Activity {
         stopArAiSpeech();
         if(android.os.Build.VERSION.SDK_INT<31||!android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(this)){
             Toast.makeText(this,"Lokale Spracherkennung nicht verfügbar. Tastatur verwenden.",Toast.LENGTH_LONG).show();
+            input.requestFocus();return;
+        }
+        ArAiResourceGate.Decision decision=arAiResourceDecision();
+        if(decision!=ArAiResourceGate.Decision.ALLOW){
+            Toast.makeText(this,"AI pausiert · AR hat Vorrang ("+decision+"). Text eingeben oder später erneut versuchen.",Toast.LENGTH_LONG).show();
             input.requestFocus();return;
         }
         try{
@@ -2422,8 +2456,9 @@ public final class ArMeasureActivity extends Activity {
                 public void onResults(Bundle b){
                     if(arAiSpeech!=recognizer)return;
                     java.util.ArrayList<String> values=b==null?null:b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+                    ArAiResourceGate.Decision decision=arAiResourceDecision();
                     stopArAiSpeech();
-                    if(!active||generation!=registrationGeneration||!input.isAttachedToWindow())return;
+                    if(!active||generation!=registrationGeneration||!input.isAttachedToWindow()||decision!=ArAiResourceGate.Decision.ALLOW)return;
                     if(values!=null&&!values.isEmpty()&&values.get(0)!=null){
                         input.setText(values.get(0));input.setSelection(input.length());
                     }
@@ -2435,6 +2470,7 @@ public final class ArMeasureActivity extends Activity {
             speechIntent.putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
             speechIntent.putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS,false);
             recognizer.startListening(speechIntent);
+            arAiResourceHandler.postDelayed(arAiResourceWatch,1000);
             Toast.makeText(this,"Jetzt sprechen. Ergebnis anschließend prüfen.",Toast.LENGTH_SHORT).show();
         }catch(RuntimeException e){
             stopArAiSpeech();
@@ -5387,7 +5423,7 @@ public final class ArMeasureActivity extends Activity {
             }
             visualStability.reset();
             pausedAnchorRecovery.reset();
-            visualSurfaceFallback=false;visualCaptureTracking=false;visualCaptureGeneration=-1;visualRenderFps=30;visualPowerNext=0;
+            visualSurfaceFallback=false;visualCaptureTracking=false;visualCaptureGeneration=-1;visualRenderFps=30;arAiFpsSampleAt=0;visualPowerNext=0;
             visualReportUntil=0;visualNextAttempt=0;visualCaptureNext=0;visualSlowCaptureUntil=0;visualSamplePosition=null;visualQualityCell=null;visualGeneration=-1;visualSavedLandmarks=-1;visualSavedQuality="unzureichend";visualChainWarning="";
 
             // A paused activity must never persist an unconfirmed alignment preview.
@@ -5587,7 +5623,7 @@ public final class ArMeasureActivity extends Activity {
             long elapsed=now-qualityWindowStart;
             if(elapsed<2000)return;
             double fps=qualityFrames*1000.0/elapsed;
-            visualRenderFps=fps;visualPerformance.render(fps);
+            visualRenderFps=fps;arAiFpsSampleAt=now;visualPerformance.render(fps);
             // Development-only telemetry, no camera frames, coordinates or project identifiers.
             if((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0){
                 android.util.Log.i("FeldaufmassAiProbe",String.format(java.util.Locale.ROOT,
