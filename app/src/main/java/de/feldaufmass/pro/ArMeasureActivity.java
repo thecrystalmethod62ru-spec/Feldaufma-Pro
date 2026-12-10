@@ -5270,6 +5270,11 @@ public final class ArMeasureActivity extends Activity {
             if(elapsed<2000)return;
             double fps=qualityFrames*1000.0/elapsed;
             visualRenderFps=fps;visualPerformance.render(fps);
+            // Development-only telemetry, no camera frames, coordinates or project identifiers.
+            if((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0){
+                android.util.Log.i("FeldaufmassAiProbe",String.format(java.util.Locale.ROOT,
+                    "fps=%.2f quality=%d blocked=%d",fps,effectiveArQuality,draftBlocked?1:0));
+            }
             qualityWindowStart=now;qualityFrames=0;
             if(fps<24){
                 fastWindows=0;

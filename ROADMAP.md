@@ -185,3 +185,7 @@ Android / Java, deutsche Oberfläche, Offline-first. Bestehendes schwarz-türkis
 - [x] Stabile Java-Allowlist für zunächst zehn sichere Navigations-/Hilfsaktionen, explizite deutsche/russische Sprach- und Textbefehle, Projektprüfung und technische Diagnose ohne Sprachinhalt. Bestehende Diktatfunktionen bleiben erhalten. Lokale LLM und echte Offline-Spracherkennung noch nicht integriert; keine direkte Modell-Ausführung.
 
 - [x] Typisierte AI-Vorschläge für Standard-Grabenbreite/-tiefe, Deutsch/Russisch mit Einheiten, expliziter Geltungsbereich, Projekt-/Änderungsprüfung und Bestätigungsdialog. Keine Veränderung gespeicherter Ist-Abschnitte. Leitungs- und Abschnittsbefehle folgen getrennt.
+
+### LLM Machbarkeitsprüfung vor weiterer Integration
+- [x] Entwickler-PC-Probe für echtes lokales CPU-Modell parallel zu AR, debug-only FPS-Telemetrie, synthetische deutsch/russische Dialogaufgaben; keine Aktionen aus Modellantworten. Geräteausführung und Auswertung offen. Keine Kotlin-Anwendungsdateien oder Modellgewichte im APK.
+- [ ] Modell laden und auf Zielgerät ausführen, Ressourcen und Antworten prüfen; danach Java-kompatible Runtime integrieren, Objektkontext (stabile ID), bestätigte Durchmesser-/Querschnittsänderungen ohne Rohdatenverlust, Sprachdialog.
