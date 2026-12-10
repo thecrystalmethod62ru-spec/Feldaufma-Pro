@@ -1,0 +1,112 @@
+"""V32 offline metric pose diagnostic with ideal reference depth.
+Uses only reference 3D points, image matches and query intrinsics for PnP.
+Known query pose is used strictly for scoring, never for fitting or acceptance.
+Not a test of Android ARCore, actual depth accuracy or field performance."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import cv2
+import numpy as np
+from reference_challenge_eval import load
+
+def fit(a,b,xyz,valid,K):
+    cv2.setRNGSeed(42)
+    orb=cv2.ORB_create(nfeatures=1600)
+    ka,da=orb.detectAndCompute(a,None);kb,db=orb.detectAndCompute(b,None)
+    report=dict(matches=0,depth_matches=0,inliers=0,reprojection_p95_px=None,
+                grid_cells=0,candidate=False,reason="insufficient_matches")
+    if da is None or db is None or min(len(da),len(db))<2:return report,None
+    matcher=cv2.BFMatcher(cv2.NORM_HAMMING)
+    def ratio(x,y):
+        return {m.queryIdx:m.trainIdx for pair in matcher.knnMatch(x,y,k=2)
+                if len(pair)==2 for m,n in [pair] if m.distance<.75*n.distance}
+    forward=ratio(da,db);backward=ratio(db,da)
+    pairs=[(i,j) for i,j in forward.items() if backward.get(j)==i]
+    report["matches"]=len(pairs)
+    points=[];pixels=[];h,w=valid.shape
+    for i,j in pairs:
+        u,v=ka[i].pt;x,y=int(np.floor(u)),int(np.floor(v))
+        if not (0<=x<w-1 and 0<=y<h-1):continue
+        region=xyz[y:y+2,x:x+2]
+        if not valid[y:y+2,x:x+2].all():continue
+        if np.max(np.linalg.norm(region-region[0,0],axis=2))>.10:continue
+        dx,dy=u-x,v-y
+        p=(1-dy)*((1-dx)*region[0,0]+dx*region[0,1])+dy*((1-dx)*region[1,0]+dx*region[1,1])
+        points.append(p);pixels.append(kb[j].pt)
+    report["depth_matches"]=len(points)
+    if len(points)<12:return report,None
+    P=np.asarray(points,np.float64);q=np.asarray(pixels,np.float64)
+    ok,r,t,ids=cv2.solvePnPRansac(P,q,K,None,iterationsCount=300,reprojectionError=2.5,
+                                    confidence=.999,flags=cv2.SOLVEPNP_EPNP)
+    if not ok or ids is None or len(ids)<8:
+        report["reason"]="pnp_failed";return report,None
+    ids=ids.ravel();p=P[ids];u=q[ids]
+    r,t=cv2.solvePnPRefineLM(p,u,K,None,r,t)
+    R,_=cv2.Rodrigues(r);C=(-R.T@t).ravel()
+    projections,_=cv2.projectPoints(p,r,t,K,None)
+    errors=np.linalg.norm(projections.reshape(-1,2)-u,axis=1)
+    singular=np.linalg.svd(p-p.mean(axis=0),compute_uv=False)
+    depth=(R@p.T+t)[2]
+    grid=len({(min(3,int(x*4/b.shape[1])),min(3,int(y*4/b.shape[0]))) for x,y in u})
+    p95=float(np.percentile(errors,95))
+    report.update(inliers=len(ids),inlier_ratio=len(ids)/len(P),reprojection_p95_px=p95,
+                  grid_cells=grid,nonplanarity=float(singular[-1]/max(singular[0],1e-9)),
+                  reason="metric_candidate_unverified")
+    # Conservative guard: planar/repetitive walls alone cannot authorize recovery.
+    if len(ids)<20 or len(ids)/len(P)<.65 or grid<5 or p95>2. or np.any(depth<=0):
+        report["reason"]="weak_geometry";return report,(C,R.T)
+    if report["nonplanarity"]<.035:
+        report["reason"]="nearly_planar_support";return report,(C,R.T)
+    report["candidate"]=True
+    return report,(C,R.T)
+
+def evaluate(manifest,tolerance=.05):
+    if not 0<tolerance<=.05:raise ValueError("Tolerance must be positive and no greater than 5 cm")
+    root=Path(manifest).resolve().parent
+    data=json.loads(Path(manifest).read_text())
+    if data["status"]!="experimental_reference_challenges" or data["production_approved"] is not False:
+        raise ValueError("Unexpected manifest")
+    groups={}
+    for row in data["images"]:groups.setdefault(row["case"],{})[row["variant"]]=row
+    reports=[]
+    for case,group in sorted(groups.items()):
+        if set(group)!={"reference","revisit","decoy"}:raise ValueError("Missing variants")
+        ref=group["reference"];a=load(root,ref)
+        source=ref["reference_xyz"];path=(root/source["file"]).resolve()
+        if not path.is_relative_to(root) or hashlib.sha256(path.read_bytes()).hexdigest()!=source["sha256"]:
+            raise ValueError("Reference depth digest mismatch")
+        with np.load(path,allow_pickle=False) as archive:xyz=archive["xyz"];valid=archive["valid"]
+        if xyz.shape!=a.shape+(3,) or valid.shape!=a.shape or not np.isfinite(xyz).all() or int(valid.sum())!=source["stable_pixels"]:
+            raise ValueError("Reference depth dimensions or support mismatch")
+        for variant in ("revisit","decoy"):
+            row=group[variant]
+            if row["stable_geometry_sha256"]!=ref["stable_geometry_sha256"]:raise ValueError("Stable geometry changed")
+            K=np.asarray(row["intrinsics"],np.float64)
+            if K.shape!=(3,3) or not np.isfinite(K).all() or min(K[0,0],K[1,1])<=0:raise ValueError("Invalid intrinsics")
+            report,pose=fit(a,load(root,row),xyz,valid,K)
+            result=dict(case=case,variant=variant,**report,translation_error_m=None,
+                        rotation_error_deg=None,probe_errors_m=None,within_tolerance=None)
+            if pose is not None:
+                C,R=pose
+                truth=np.asarray(row["camera_location_m"]);true_R=np.asarray(row["camera_to_world_cv"])
+                ang=np.arccos(np.clip((np.trace(R.T@true_R)-1)/2,-1,1))
+                error=float(np.linalg.norm(C-truth))
+                # Virtual 3D probes at several distances along and across camera
+                # axes, not measured route points. Rotation affects distant probes.
+                probes={str(d):max(float(np.linalg.norm(C+R@v-truth-true_R@v))
+                    for v in (np.array([0.,0.,d]),np.array([d*.5,0.,d]),np.array([-d*.5,0.,d]))) for d in (1,5,10)}
+                result.update(translation_error_m=error,rotation_error_deg=float(np.degrees(ang)),
+                              probe_errors_m=probes,within_tolerance=error<=tolerance and max(probes.values())<=tolerance)
+            reports.append(result)
+    candidates=[r for r in reports if r["candidate"]]
+    return dict(status="experimental_ideal_depth_metric_diagnostics",production_approved=False,
+                tolerance_m=tolerance,reference_depth="exact_blender_rays",
+                candidate_count=len(candidates),candidate_outside_tolerance=sum(r["within_tolerance"] is not True for r in candidates),
+                pairs=reports)
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("manifest",type=Path);p.add_argument("output",type=Path)
+    p.add_argument("--tolerance",type=float,default=.05)
+    a=p.parse_args();result=evaluate(a.manifest,a.tolerance)
+    a.output.write_text(json.dumps(result,indent=2));print(json.dumps(result,indent=2))
