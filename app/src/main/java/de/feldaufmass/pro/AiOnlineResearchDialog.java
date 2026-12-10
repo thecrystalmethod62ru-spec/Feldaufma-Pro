@@ -11,18 +11,6 @@ import java.util.function.BooleanSupplier;
 
 final class AiOnlineResearchDialog {
     private AiOnlineResearchDialog(){}
-    static void show(Activity a,String question,BooleanSupplier valid){
-        if(!valid.getAsBoolean()||a.isFinishing()||a.isDestroyed())return;
-        boolean ru=ArAiDiameterCommand.russian(question);
-        EditText text=new EditText(a);
-        text.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(240)});
-        text.setText(question);text.setSingleLine(false);
-        new AlertDialog.Builder(a).setTitle(ru?"Поиск открытых источников":"Öffentliche Quellen suchen")
-            .setMessage(ru?"Проверь поисковый запрос и убери конфиденциальные данные. Только этот текст отправляется в Wikipedia. Это справочный поиск, не проверка DIN/VDE и не ответ о фактических замерах.":"Suchtext prüfen und vertrauliche Angaben entfernen. Nur dieser Text wird an Wikipedia gesendet. Recherche, keine DIN/VDE-Prüfung oder Aussage über tatsächliche Messwerte.")
-            .setView(text).setNegativeButton("Abbrechen",null).setPositiveButton("Suchen",null)
-            .create().show();
-        // See launch() for the actual guarded search action.
-    }
     static void launch(Activity a,String question,BooleanSupplier valid){
         if(!valid.getAsBoolean()||a.isFinishing()||a.isDestroyed())return;
         boolean ru=ArAiDiameterCommand.russian(question);
