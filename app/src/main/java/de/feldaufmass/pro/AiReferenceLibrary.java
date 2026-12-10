@@ -45,6 +45,49 @@ final class AiReferenceLibrary extends SQLiteOpenHelper {
         }
         return out;
     }
+    /** Match substantial whole words; private notes are not evidence. */
+    private static java.util.Set<String> words(String value){
+        java.util.Set<String> result=new java.util.LinkedHashSet<>();
+        if(value==null)return result;
+        String normalized=java.text.Normalizer.normalize(value,java.text.Normalizer.Form.NFKC)
+            .toLowerCase(java.util.Locale.ROOT).replace('ё','е');
+        for(String word:normalized.split("[^\\p{L}\\p{N}]+")){
+            if(word.length()<3||word.matches("\\p{N}+"))continue;
+            if(java.util.Arrays.asList("was","ist","sind","wie","der","die","das","den","dem","ein","eine","einer","und","oder","mit","von","für","über","mir","bitte","welche","welcher","welches","erkläre","что","это","как","для","или","мне","расскажи","объясни","такое","какой","какая","какие","пожалуйста").contains(word))continue;
+            result.add(word);
+        }
+        return result;
+    }
+    static int relevance(String question,Entry entry){
+        if(!valid(entry)||question==null||question.length()>1000)return 0;
+        java.util.Set<String> query=words(question),title=words(entry.title),body=words(entry.excerpt);
+        if(query.isEmpty()||query.size()>20)return 0;
+        int score=0,matched=0;
+        for(String word:query){
+            if(title.contains(word)){score+=4;matched++;}
+            else if(body.contains(word)){score++;matched++;}
+        }
+        return matched==query.size()?score:0;
+    }
+    /** Read-only local retrieval, limited to ten results. Never executes saved content. */
+    List<Entry> search(String question){
+        List<Entry> out=new ArrayList<>();
+        java.util.Comparator<Entry> order=java.util.Comparator
+            .comparingInt((Entry e)->relevance(question,e)).reversed()
+            .thenComparing(java.util.Comparator.comparingLong((Entry e)->e.savedAt).reversed())
+            .thenComparing(e->e.url);
+        if(question==null||question.length()>1000||words(question).isEmpty())return out;
+        try(Cursor c=getReadableDatabase().query("sources",new String[]{"url","title","excerpt","note","saved_at"},
+            null,null,null,null,null)){
+            while(c.moveToNext()){
+                Entry e=new Entry(c.getString(0),c.getString(1),c.getString(2),c.getString(3),c.getLong(4));
+                if(relevance(question,e)==0)continue;
+                out.add(e);out.sort(order);
+                if(out.size()>10)out.remove(out.size()-1);
+            }
+        }
+        return out;
+    }
     boolean delete(String url){
         return getWritableDatabase().delete("sources","url=?",new String[]{url})>0;
     }
