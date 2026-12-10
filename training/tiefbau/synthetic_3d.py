@@ -137,6 +137,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     trench=random.Random(seed+230713)
     env=random.Random(seed+730019)
     surface_rng=random.Random(seed+931031)
+    detail=random.Random(seed+731893)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     for material in list(bpy.data.materials):
@@ -238,6 +239,8 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         a,b=Vector(a),Vector(b);d=b-a
         bpy.ops.mesh.primitive_cylinder_add(vertices=24,radius=radius,depth=d.length,location=(a+b)/2)
         ob=bpy.context.object;ob.rotation_euler=d.to_track_quat("Z","Y").to_euler()
+        for face in ob.data.polygons:
+            if len(face.vertices)==4:face.use_smooth=True
         return tag(ob,label)
     def mesh(label,name,verts,faces):
         data=bpy.data.meshes.new(name)
@@ -250,6 +253,20 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         faces=[(2*i,2*i+1,2*i+3,2*i+2) for i in range(len(edge_a)-1)]
         if reverse:faces=[tuple(reversed(f)) for f in faces]
         return mesh(label,name,verts,faces)
+    # Batch small irregular angular aggregate into a single mesh per material.
+    def aggregate(label,name,stones):
+        verts=[];faces=[]
+        for x,y,z,rx,ry,rz in stones:
+            a=len(verts)
+            for k in range(6):
+                angle=math.pi*k/3
+                r=detail.uniform(.76,1.17)
+                verts.append((x+rx*r*math.cos(angle),y+ry*r*math.sin(angle),z+detail.uniform(-.18,.18)*rz))
+            verts.extend([(x+detail.uniform(-.3,.3)*rx,y,z+rz),(x,y,z-rz*.55)])
+            for k in range(6):
+                n=(k+1)%6
+                faces.extend([(a+k,a+n,a+6),(a+n,a+k,a+7)])
+        return mesh(label,name,verts,faces)
     width=rng.uniform(.65,1.4);depth=rng.uniform(.75,1.45)
     utilities=[]
     fill_top=None
@@ -258,15 +275,15 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     road_label=5 if street_layout=="paved_residential" else 4
     if closed:box(road_label,(0,0,-.25),(14,24,.5))
     else:
-        ys=[-12+i*.4 for i in range(61)]
+        ys=[-12+i*.15 for i in range(161)]
         sides={}
         for sign in (-1,1):
             ground=road_label if street_layout!="mixed_roadworks" else (surface if sign==-1 or rng.random()<.5 else rng.choice([4,5,6,8]))
-            top=[(sign*(width/2+rng.uniform(-.045,.065)),y,rng.uniform(-.012,.012)) for y in ys]
+            top=[(sign*(width/2+detail.uniform(-.018,.027)+.018*math.sin(y*1.7)),y,detail.uniform(-.009,.009)) for y in ys]
             # Keep the trench bottom wide enough for all planned utilities.
             bottom=[(sign*(width/2+rng.uniform(-.025,.035)),y,-depth) for y in ys]
-            middle=[((a[0]+b[0])/2+sign*rng.uniform(-.04,.04),a[1],
-                     (a[2]+b[2])/2+rng.uniform(-.04,.04)) for a,b in zip(top,bottom)]
+            middle=[((a[0]+b[0])/2+sign*detail.uniform(-.055,.065),a[1],
+                     (a[2]+b[2])/2+detail.uniform(-.045,.045)) for a,b in zip(top,bottom)]
             outside=[(sign*7,y,0.) for y in ys]
             lip=[(x+sign*rng.uniform(.035,.075),y,z) for x,y,z in top]
             strip(ground,"ground",lip,outside,reverse=sign<0)
@@ -274,8 +291,12 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             # Exposed pavement/sub-base/soil layers are all trench-wall semantics.
             def blend(low,high,t):
                 return [tuple((1-t)*a+t*b for a,b in zip(p,q)) for p,q in zip(low,high)]
-            asphalt_base=blend(middle,top,.82)
-            gravel_base=blend(middle,top,.48)
+            # Thicknesses in metres, not proportional to excavation depth.
+            # Sample edge elevations from the wall so material boundaries remain joined.
+            pavement_thickness=detail.uniform(.08,.15)
+            base_thickness=detail.uniform(.13,.25)
+            asphalt_base=blend(middle,top,1-pavement_thickness/(depth/2))
+            gravel_base=blend(middle,top,max(.03,1-(pavement_thickness+base_thickness)/(depth/2)))
             def band(name,low,high,material):
                 obj=strip(10,name,low,high,reverse=sign<0)
                 obj.data.materials.clear();obj.data.materials.append(mats[material])
@@ -283,20 +304,39 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             band("granular_subbase",gravel_base,asphalt_base,6)
             band("upper_soil",middle,gravel_base,8)
             band("lower_soil",bottom,middle,10)
+            # Tiny embedded stones and fragmented cut edge, not artificial large boulders.
+            stones=[]
+            for j in range(280):
+                idx=detail.randrange(2,len(ys)-2)
+                lo,hi=bottom[idx],top[idx]
+                t=detail.uniform(.12,.77)
+                x=lo[0]*(1-t)+hi[0]*t-sign*.012
+                z=lo[2]*(1-t)+hi[2]*t
+                r=detail.uniform(.008,.028)
+                stones.append((x,ys[idx],z,r*.7,r*1.4,r))
+            aggregate(10,"embedded_wall_aggregate",stones)
+            chips=[]
+            for j in range(130):
+                idx=detail.randrange(1,len(ys)-1)
+                x,y,z=top[idx];r=detail.uniform(.006,.026)
+                chips.append((x+sign*detail.uniform(.012,.065),y,z,r,r*1.2,r*.45))
+            aggregate(11,"cut_edge_fragments",chips)
             sides[sign]=bottom
         strip(9,"trench_floor",sides[-1],sides[1])
-        # Loose pieces of earth on trench floor and soil heaps outside.
-        for j in range(30):
-            y=rng.uniform(-9,9)
-            x=rng.choice([-1,1])*rng.uniform(width*.34,width*.44)
-            radius=rng.uniform(.025,.075)
-            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1,radius=radius,location=(x,y,-depth+radius*.4))
-            ob=bpy.context.object;ob.scale=(1.3,.8,.65);tag(ob,9)
-        for j in range(18):
-            y=rng.uniform(-9,9);x=rng.choice([-1,1])*rng.uniform(width/2+.2,width/2+.8)
-            radius=rng.uniform(.07,.22)
-            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1,radius=radius,location=(x,y,radius*.25))
-            ob=bpy.context.object;ob.scale=(1.5,1.2,.6);tag(ob,8)
+        # Loose earth and angular aggregate at physically plausible scales.
+        floorstones=[]
+        for j in range(330):
+            y=detail.uniform(-11,11);x=detail.uniform(-width*.45,width*.45)
+            r=detail.uniform(.008,.038)
+            floorstones.append((x,y,-depth+r*.15,r*1.3,r,r*.75))
+        aggregate(9,"loose_floor_stones",floorstones)
+        soil=[]
+        for j in range(480):
+            y=detail.uniform(-10,10)
+            x=detail.choice([-1,1])*detail.uniform(width/2+.09,width/2+.70)
+            r=detail.uniform(.009,.058)
+            soil.append((x,y,r*.2,r*1.4,r,r*.65))
+        aggregate(8,"scattered_excavated_soil",soil)
         # Bedding with exposed natural floor before the installed section.
         bedding=trench.uniform(.07,.12)
         box(7,(0,2.0,-depth+bedding/2),(width+.08,16,bedding))
@@ -310,6 +350,22 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             lift=trench.uniform(0,.085)
             z=-depth+bedding+r+lift
             tube(label,(x,-6,z),(x,10,z),r)
+            if label==13:
+                # Fine corrugation on a Schutzrohr in one batched mesh.
+                verts=[];faces=[]
+                rings=240;segments=16
+                for k in range(rings):
+                    y=-6+16*k/(rings-1)
+                    rr=r*(1.08 if k%2==0 else .99)
+                    for a in range(segments):
+                        angle=2*math.pi*a/segments
+                        verts.append((x+rr*math.cos(angle),y,z+rr*math.sin(angle)))
+                for k in range(rings-1):
+                    for a in range(segments):
+                        b=(a+1)%segments
+                        faces.append((k*segments+a,(k+1)*segments+a,(k+1)*segments+b,k*segments+b))
+                ob=mesh(13,"corrugated_conduit",verts,faces)
+                for face in ob.data.polygons:face.use_smooth=True
             utilities.append({"class_id":label,"diameter_m":round(2*r,4),
                               "center_z_m":round(z,4),"center_x_m":round(x,4)})
             if trench.random()<.75:
@@ -760,7 +816,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v13","camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v14","camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
