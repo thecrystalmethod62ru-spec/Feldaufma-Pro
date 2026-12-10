@@ -43,14 +43,25 @@ Open an AR session and wait until tracking is stable. Do not take critical measu
 
     python tools/llm_ar_probe.py --threads 2 --output llm_probe.json
 
-The tool captures a 15-second AR baseline, performs three bounded local language tasks
-(German, Russian, mixed), measures real AR render FPS, current quality, blocked states,
+The tool captures a 15-second AR baseline, performs four bounded structured intent tasks (German, Russian, mixed and ambiguous target), measures real AR render FPS, current quality, blocked states,
 available system RAM, elapsed model execution and then a 10-second recovery period.
 It checks foreground state and memory before each trial, uses a remote 150s timeout and
 stops further trials if obvious degradation occurs. It cannot guarantee that Android will
 not kill a process under memory pressure. No automatic upload or command execution;
-all prompts are synthetic, outputs must be reviewed. Keep the report local unless explicitly shared.
+all prompts are synthetic. Exact structured intent scoring is included; outputs still need review. Keep the report local unless explicitly shared.
 Use Android OpenCV diagnostics to compare thermal state and memory; actual model RSS,
 first-token latency, true multi-turn context, measured location error and integrated
 runtime performance require further tests. A successful external probe is not a release approval.
 No model weights or binaries are committed, and the release APK has no probe log.
+
+### Semantic benchmark and model comparison
+
+Use --suite extended for twelve fixed construction-intent cases (correction,
+unit conversion, position references, ambiguity, invalid object, bypass attempt,
+and a simulated prior dialogue). The model never changes the app. Each report
+records the actual installed GGUF SHA-256, thread count, case IDs, exact-match
+score, FPS and runtime. Invalid output is not treated as a correct command.
+Compare the same suite and threads on the same device under comparable AR conditions.
+Alternative GGUFs can be installed separately in the dedicated test directory
+and passed via --model; verify their license, provenance and checksum first.
+These are fixed synthetic tasks, not real multi-turn inference or general intelligence.

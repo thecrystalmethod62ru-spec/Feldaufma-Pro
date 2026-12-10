@@ -191,3 +191,5 @@ Android / Java, deutsche Oberfläche, Offline-first. Bestehendes schwarz-türkis
 - [ ] Modell laden und auf Zielgerät ausführen, Ressourcen und Antworten prüfen; danach Java-kompatible Runtime integrieren, Objektkontext (stabile ID), bestätigte Durchmesser-/Querschnittsänderungen ohne Rohdatenverlust, Sprachdialog.
 
 - [x] Automatischer Entwickler-Installer für gepinntes ARM64-CPU-llama.cpp und Qwen-GGUF, SHA-256-Prüfung vor und nach ADB-Transfer; Geräteausführung offen. Kein Modell im APK.
+
+- [x] Strukturierter lokaler LLM-Benchmark mit 4 Smoke-/12 erweiterten Fällen, exakter JSON-Prüfung, Modell-SHA-256 und AR-Ressourcenbericht; keine Ausführung von Modellbefehlen. Zielgeräte-Ergebnisse offen.

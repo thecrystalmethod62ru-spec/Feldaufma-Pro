@@ -13,14 +13,10 @@ import statistics
 import subprocess
 import threading
 import time
+from llm_intent_benchmark import CASES, prompt as intent_prompt, score as intent_score
 
 TAG = "FeldaufmassAiProbe"
 PACKAGE = "de.feldaufmass.pro"
-PROMPTS = [
-    ("de", "Fiktiver Test: Rohr R01 hat 140 mm Außendurchmesser. Der Nutzer korrigiert auf 160 mm. Nenne ID und neuen Außendurchmesser. Ändere keine Position."),
-    ("ru", "Тест: выбрана труба R01 диаметром 140 мм. Пользователь говорит: нет, 160 мм, исправь. Ответь кратко: ID и новый диаметр. Положение не меняй."),
-    ("mixed", "Тест: Abschnitt A01, Rohr R01, Außendurchmesser 160 mm. Пользователь: поставь ось на 20 см от левой стенки и на глубину 80 см. Повтори параметры без расчёта и без выполнения.")
-]
 FPS = re.compile(r"fps=(\d+(?:\.\d+)?) quality=([0-3]) blocked=([01])")
 
 
@@ -114,6 +110,12 @@ def probe(args):
         raise RuntimeError("Runtime or model not installed on device")
     if not ar_foreground(base):
         raise RuntimeError("Open ArMeasureActivity first and keep it in the foreground")
+    fingerprint = shell(base,'sha256sum '+shlex.quote(model),timeout=120)
+    fields=fingerprint.stdout.split()
+    if fingerprint.returncode or not fields or not re.fullmatch(r'[0-9a-f]{64}',fields[0]):
+        raise RuntimeError('Cannot fingerprint installed model')
+    model_sha256=fields[0]
+    cases=CASES[:4] if args.suite=='smoke' else CASES
     monitor = Monitor(base)
     trials = []
     try:
@@ -125,7 +127,9 @@ def probe(args):
         baseline = monitor.summary(baseline_start,baseline_end)
         if baseline["samples"] < 4 or baseline["blocked_samples"] or not ar_foreground(base):
             raise RuntimeError("No stable AR baseline; do not launch the model")
-        for lang,prompt in PROMPTS:
+        for case in cases:
+            case_id=case[0]
+            prompt=intent_prompt(case)
             if not ar_foreground(base):
                 raise RuntimeError("AR left foreground")
             available = memory(base)
@@ -141,7 +145,7 @@ def probe(args):
             end = time.monotonic()
             observed = monitor.summary(start,end)
             still_ar = ar_foreground(base)
-            trials.append(dict(language=lang,elapsed_s=round(end-start,2),returncode=result.returncode,
+            trials.append(dict(case_id=case_id,semantic_result=intent_score(result.stdout,case[2]) if result.returncode==0 else "runtime_error",elapsed_s=round(end-start,2),returncode=result.returncode,
                 ar_foreground_after=still_ar,ar=observed,
                 model_output=result.stdout[-12000:],runtime_log=result.stderr[-12000:]))
             if (result.returncode or not still_ar or observed["samples"]<2
@@ -155,11 +159,12 @@ def probe(args):
         recovery = monitor.summary(recovery_start,time.monotonic())
     finally:
         monitor.close()
-    return dict(schema=1,kind="local_llm_ar_concurrency_probe",threads=args.threads,
+    return dict(schema=2,kind="local_llm_ar_concurrency_probe",threads=args.threads,model_sha256=model_sha256,suite=args.suite,
+        cases_planned=len(cases),semantic_correct=sum(t["semantic_result"]=="correct" for t in trials),
         baseline=baseline,trials=trials,recovery=recovery,
-        all_trials_completed=len(trials)==len(PROMPTS) and all(t["returncode"]==0 and t["ar_foreground_after"] for t in trials),
+        all_trials_completed=len(trials)==len(cases) and all(t["returncode"]==0 and t["ar_foreground_after"] for t in trials),
         deployment_authorized=False,
-        note="External CPU CLI experiment, not integrated app inference. Review actual responses and FPS; heap, thermal and model RSS require further measurements. No claim of semantic correctness or field accuracy.")
+        note="External CPU CLI experiment, not integrated app inference. Review actual responses and FPS; heap, thermal and model RSS require further measurements. Semantic score is exact-match on fixed synthetic intents, not general intelligence or field accuracy.")
 
 
 def main():
@@ -168,6 +173,7 @@ def main():
     parser.add_argument("--executable",default="/data/local/tmp/feldaufmass-llm/llama-cli")
     parser.add_argument("--model",default="/data/local/tmp/feldaufmass-llm/model.gguf")
     parser.add_argument("--threads",type=int,choices=[1,2,4],default=2)
+    parser.add_argument("--suite",choices=["smoke","extended"],default="smoke")
     parser.add_argument("--output",type=pathlib.Path,required=True)
     args = parser.parse_args()
     if args.output.exists():
