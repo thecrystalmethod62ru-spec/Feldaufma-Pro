@@ -85,6 +85,12 @@ final class LocalReferenceTrace {
             pending.put("detector_shadow",data);
         }catch(Exception ex){android.util.Log.w("OpenCVTrace","Detector shadow unavailable",ex);}
     }
+    void photoAdvisory(LocalReferenceLandmarks map,LocalReferenceFeatures.Sample sample,Pose camera,
+            LocalReferenceExperiment.Result result,long timestamp){
+        if(pending==null||pending.optLong("frame_timestamp_ns",-1)!=timestamp)return;
+        try{pending.put("photo_advisory",encode(map,sample,camera,result,"",null));}
+        catch(JSONException|RuntimeException e){android.util.Log.w("OpenCVTrace","Photo advisory unavailable",e);}
+    }
     private static JSONObject encode(LocalReferenceLandmarks map,LocalReferenceFeatures.Sample sample,Pose camera,LocalReferenceExperiment.Result result,String diagnostic,int[] globalReverse) throws JSONException{
             JSONObject data=new JSONObject();data.put("schema",globalReverse==null?1:2);data.put("timestamp_ns",sample.timestamp);
             JSONArray xyz=new JSONArray();for(Point3 p:map.points)xyz.put(numbers(new double[]{p.x,p.y,p.z}));

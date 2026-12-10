@@ -56,7 +56,7 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
         this.context=context.getApplicationContext();this.project=project;this.performance=performance;this.compareSearch=compareSearch;
     }
     private void ensureRecovery(){
-        if(recovery==null){recovery=new LocalReferenceRecovery(context,project);if(compareSearch)recovery.enableSearchComparison(performance);}
+        if(recovery==null){recovery=new LocalReferenceRecovery(context,project);if(compareSearch){recovery.enableSearchComparison(performance);recovery.enablePhotoContinuity();}}
     }
     synchronized void traceAction(boolean start,java.util.function.Consumer<java.io.File> done,
                                   java.util.function.Consumer<Exception> failed){

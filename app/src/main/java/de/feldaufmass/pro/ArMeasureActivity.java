@@ -1857,7 +1857,14 @@ public final class ArMeasureActivity extends Activity {
             for(ArMeasure.Point p:savedForRegistration.references())points.add(new float[]{(float)p.x,(float)p.y,(float)p.z});
             if(points.isEmpty())points.add(new float[3]);
             Pose candidate=e==null?null:LocalReferenceRecovery.projectToWorld(result.camera,e);
-            Pose verified=visualStability.acceptRecovery(result.timestamp,candidate,e==null?0:e.inliers,e==null?0:e.matches,points,result.camera.getTranslation(),e==null?0:e.stableInliers);
+            boolean photoAdvisory=e!=null&&e.photoAdvisory;
+            Pose verified=null;
+            if(photoAdvisory){
+                visualStability.bridgePhoto(result.timestamp,candidate,points);
+                // Advisory poses cannot drive the view, learning outcome or anchor hints.
+                candidate=null;
+                visualGuideText="Foto-Referenz erkannt – unabhängige Position prüfen";
+            }else verified=visualStability.acceptRecovery(result.timestamp,candidate,e==null?0:e.inliers,e==null?0:e.matches,points,result.camera.getTranslation(),e==null?0:e.stableInliers);
             visualConfirmationDiagnostic=visualStability.diagnostic();
             visualGuideUsingAnchor=false;
             if(candidate!=null){

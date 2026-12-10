@@ -233,4 +233,24 @@ public class LocalReferenceStabilityTest {
         assertNull(gate.acceptRecovery(3,pose(.08f),20,30,ROUTE,new float[3],4));
         assertEquals(1,gate.count());
     }
+    @Test public void photoBridgeNeverAddsAVoteOrChangesConsensus(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        float[] camera=new float[3];
+        assertFalse(gate.bridgePhoto(1,pose(0),ROUTE));
+        assertNull(gate.acceptRecovery(2,pose(0),20,30,ROUTE,camera,12));
+        assertTrue(gate.bridgePhoto(3,pose(.02f),ROUTE));
+        assertEquals(1,gate.count());
+        assertNull(gate.acceptRecovery(4,pose(0),20,30,ROUTE,camera,12));
+        Pose confirmed=gate.acceptRecovery(5,pose(0),20,30,ROUTE,camera,12);
+        assertNotNull(confirmed);assertEquals(0,confirmed.tx(),0);
+    }
+    @Test public void photoBridgeCannotChainOrExceedHalfOfPrecisionProfile(){
+        LocalReferenceStability gate=new LocalReferenceStability(ArAccuracyProfile.PRECISION_3_CM);
+        float[] camera=new float[3];
+        assertNull(gate.acceptRecovery(1,pose(0),20,30,ROUTE,camera,12));
+        assertFalse(gate.bridgePhoto(2,pose(.02f),ROUTE));assertEquals(0,gate.count());
+        assertNull(gate.acceptRecovery(3,pose(0),20,30,ROUTE,camera,12));
+        assertTrue(gate.bridgePhoto(4,pose(.01f),ROUTE));
+        assertFalse(gate.bridgePhoto(5,pose(.01f),ROUTE));assertEquals(0,gate.count());
+    }
 }

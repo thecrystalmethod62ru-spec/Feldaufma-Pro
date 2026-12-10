@@ -14,15 +14,16 @@ final class LocalReferenceStability {
     private static final double MIN_VIEW_BASELINE_M=.08;
     private static final int MAX_EVIDENCE_FRAMES=8;
     private final ArrayList<float[]> cameraPositions=new ArrayList<>(MAX_EVIDENCE_FRAMES);
-    private boolean returned, awaitingParallax;
+    private boolean returned, awaitingParallax,photoGapUsed;
+    private long photoBridges;
     private long missing, invalid, expired, repeated, rotationRejected, geometryRejected, parallaxWaits, confirmations, precisionWaits;
     private int peakCount;
     private double largestRejectedCm,largestRejectedDeg,largestBaselineM;
     String diagnostic(){
         return String.format(java.util.Locale.GERMANY,
-            "OpenCV · Positionsbestätigung: max. %d Bilder · keine Pose %d · ungültig %d · Zeitlimit %d · doppelt/alt %d · Rotation %d (max. %.2f°) · Geometrie %d (max. geprüfte %.2f cm) · Bestätigung ohne 8-cm-Basis %d (max. %.2f cm) · Zusatzbilder (Streuung) %d · bestätigt %d",
+            "OpenCV · Positionsbestätigung: max. %d Bilder · keine Pose %d · ungültig %d · Zeitlimit %d · doppelt/alt %d · Rotation %d (max. %.2f°) · Geometrie %d (max. geprüfte %.2f cm) · Bestätigung ohne 8-cm-Basis %d (max. %.2f cm) · Zusatzbilder (Streuung) %d · bestätigt %d · Foto-Zwischenprüfung %d",
             peakCount,missing,invalid,expired,repeated,rotationRejected,largestRejectedDeg,geometryRejected,largestRejectedCm,
-            parallaxWaits,largestBaselineM*100,precisionWaits,confirmations);
+            parallaxWaits,largestBaselineM*100,precisionWaits,confirmations,photoBridges);
     }
     static boolean sameCaptureFrame(Pose before,Pose after){
         if(before==null||after==null)return false;
@@ -39,7 +40,7 @@ final class LocalReferenceStability {
     private static final long MAX_GAP_NS=20_000_000_000L;
     private static final long MAX_SEQUENCE_NS=45_000_000_000L;
     private long timestamp=-1,sequenceStart=-1;
-    private void clearSequence(){maxDeviation=0;sequence.clear();cameraPositions.clear();count=0;required=0;sequenceStart=-1;returned=false;awaitingParallax=false;}
+    private void clearSequence(){maxDeviation=0;sequence.clear();cameraPositions.clear();count=0;required=0;sequenceStart=-1;returned=false;awaitingParallax=false;photoGapUsed=false;}
     void reset(){clearSequence();timestamp=-1;}
     int count(){return count;}
     int requiredCount(){return required;}
@@ -103,6 +104,41 @@ final class LocalReferenceStability {
     Pose acceptRecovery(long time,Pose candidate,int inliers,int matches,List<float[]> points,float[] cameraPosition,int stableInliers){
         return acceptInternal(time,candidate,inliers,matches,points,cameraPosition,true,false,false,
                 provenanceExtraFrames(inliers,stableInliers));
+    }
+    // At most one photo-only gap per confirmed sequence. It must agree with
+    // every existing metric pose, but never contributes to its count or mean.
+    boolean bridgePhoto(long time,Pose advisory,List<float[]> points){
+        if(time<=timestamp)return false;
+        long previousTime=timestamp;timestamp=time;
+        if(sequence.isEmpty()||returned||photoGapUsed||advisory==null||points==null||points.isEmpty()
+                ||time-previousTime>MAX_GAP_NS||time-sequenceStart>MAX_SEQUENCE_NS){
+            clearSequence();return false;
+        }
+        float[] q=advisory.getRotationQuaternion(),t=advisory.getTranslation();
+        double norm=0;
+        for(float v:q){if(!Float.isFinite(v)){clearSequence();return false;}norm+=(double)v*v;}
+        for(float v:t)if(!Float.isFinite(v)){clearSequence();return false;}
+        if(Math.abs(norm-1)>.01){clearSequence();return false;}
+        double[] r=rotation(q,norm);
+        for(Pose previous:sequence){
+            float[] a=previous.getRotationQuaternion(),ta=previous.getTranslation();
+            double dot=0,na=0;for(int i=0;i<4;i++){dot+=(double)a[i]*q[i];na+=(double)a[i]*a[i];}
+            double angle=2*Math.acos(Math.min(1,Math.abs(dot)/Math.sqrt(na*norm)));
+            if(!Double.isFinite(angle)||angle>Math.toRadians(3)){clearSequence();return false;}
+            double[] ra=rotation(a,na);
+            for(float[] p:points){
+                if(p==null||p.length!=3){clearSequence();return false;}
+                double d=0;
+                for(int i=0;i<3;i++){
+                    double v=(double)t[i]-ta[i];
+                    for(int k=0;k<3;k++)v+=(r[3*i+k]-ra[3*i+k])*p[k];
+                    d+=v*v;
+                }
+                // A bridge uses half the working tolerance, including the future 3 cm profile.
+                if(!Double.isFinite(d)||d>accuracy.precisionSquared()){clearSequence();return false;}
+            }
+        }
+        photoGapUsed=true;photoBridges++;return true;
     }
     private Pose acceptInternal(long frameTimestamp, Pose candidate, int inliers, int matches,List<float[]> points,float[] cameraPosition,boolean trackViewBaseline,boolean preferPrecision,boolean requireParallax,int extraFrames){
         if(frameTimestamp<0||frameTimestamp<=timestamp){repeated++;return null;}

@@ -14,6 +14,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private LocalReferencePerformance comparisonPerformance;
     private int comparisonBudget=4, failedComparisonBudget=2;
     private long lastPhotoShadowMs=-10000;
+    private boolean photoContinuityEnabled;
+    void enablePhotoContinuity(){photoContinuityEnabled=true;}
     void enableSearchComparison(LocalReferencePerformance performance){comparisonPerformance=performance;}
     LocalReferenceTrace trace(){return trace;}
     LocalReferenceRecovery(Context context) {this(context,null);}
@@ -515,6 +517,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
         final double rmsPixels;
         final double savedGuideHeading;
         final int stableInliers;
+        final boolean photoAdvisory;
         Estimate(double[] p,double[] r,int n,int matches,double rms){
             this(p,r,n,matches,rms,Double.NaN);
         }
@@ -522,6 +525,10 @@ final class LocalReferenceRecovery implements AutoCloseable {
             this(p,r,n,matches,rms,savedGuideHeading,-1);
         }
         Estimate(double[] p,double[] r,int n,int matches,double rms,double savedGuideHeading,int stableInliers){
+            this(p,r,n,matches,rms,savedGuideHeading,stableInliers,false);
+        }
+        Estimate(double[] p,double[] r,int n,int matches,double rms,double savedGuideHeading,int stableInliers,boolean photoAdvisory){
+            this.photoAdvisory=photoAdvisory;
             cameraPosition=p;cameraToProjectRotation=r;inliers=n;this.matches=matches;rmsPixels=rms;
             this.savedGuideHeading=savedGuideHeading;this.stableInliers=stableInliers;
         }
@@ -700,8 +707,10 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 }
             }
             if(cancelled.getAsBoolean()||pose==null){
-                if(global&&!cancelled.getAsBoolean())comparePhotoShadow(image,sample,revision,cancelled);
-                clearNearbyRecoveryMap();return null;
+                Estimate advisory=global&&!cancelled.getAsBoolean()?comparePhotoShadow(image,sample,camera,timestamp,revision,cancelled):null;
+                clearNearbyRecoveryMap();
+                // Do not seed a nearby-only search from an appearance-selected region.
+                return photoContinuityEnabled&&!cancelled.getAsBoolean()&&store.revision()==revision?advisory:null;
             }
             Mat rv=new Mat(3,1,CvType.CV_64F), rotation=new Mat();
             try {
@@ -736,24 +745,39 @@ final class LocalReferenceRecovery implements AutoCloseable {
             }finally{rv.release();rotation.release();}
         }
     }
-    // Photo similarity selects a possible map region only. Never publish this
-    // shadow pose or narrow the production search on appearance alone.
-    private void comparePhotoShadow(LocalReferenceFeatures.ImageData image,LocalReferenceFeatures.Sample sample,
-            long revision,java.util.function.BooleanSupplier cancelled){
+    // A photo-selected pose can be an advisory continuity check only. It is
+    // never a vote for the final pose, and the next search stays global.
+    private Estimate comparePhotoShadow(LocalReferenceFeatures.ImageData image,LocalReferenceFeatures.Sample sample,
+            com.google.ar.core.Pose camera,long timestamp,long revision,java.util.function.BooleanSupplier cancelled){
         long start=android.os.SystemClock.elapsedRealtime();
-        if(start-lastPhotoShadowMs<1000||store.revision()!=revision||sample.descriptors.rows()<12)return;
+        if(start-lastPhotoShadowMs<1000||store.revision()!=revision||sample.descriptors.rows()<12)return null;
         lastPhotoShadowMs=start;
         try{
             LocalReferencePhotoIndex.Match match=store.findPhoto(image,revision,cancelled);
-            if(match==null||cancelled.getAsBoolean()||store.revision()!=revision)return;
+            if(match==null||cancelled.getAsBoolean()||store.revision()!=revision)return null;
             try(LocalReferenceStore.SpatialSnapshot region=store.loadNear(match.center,8.0,LOCAL_SEARCH_LIMIT)){
-                if(cancelled.getAsBoolean()||store.revision()!=revision)return;
+                if(cancelled.getAsBoolean()||store.revision()!=revision)return null;
                 LocalReferenceExperiment.Result shadow=solve(region.map,sample);
+                int stable=stableInliers(region.map,shadow);
                 if(comparisonPerformance!=null)comparisonPerformance.photoShadow(match.distance,
-                    shadow==null?0:shadow.inliers,stableInliers(region.map,shadow),
-                    android.os.SystemClock.elapsedRealtime()-start);
+                    shadow==null?0:shadow.inliers,stable,android.os.SystemClock.elapsedRealtime()-start);
+                if(!photoContinuityEnabled||shadow==null||shadow.inliers<12||2L*stable<shadow.inliers||stable<8
+                        ||LocalReferenceRouteMath.requiredFrames(shadow.inliers,shadow.matches)!=3
+                        ||cancelled.getAsBoolean()||store.revision()!=revision)return null;
+                Mat rv=new Mat(3,1,CvType.CV_64F),rotation=new Mat();
+                try{
+                    rv.put(0,0,shadow.rotationVector);Calib3d.Rodrigues(rv,rotation);
+                    double[] r=new double[9],p=new double[3],inverse=new double[9];rotation.get(0,0,r);
+                    for(int i=0;i<3;i++){
+                        for(int j=0;j<3;j++){inverse[i*3+j]=r[j*3+i];p[i]-=r[j*3+i]*shadow.translation[j];}
+                        inverse[i*3+1]*=-1;inverse[i*3+2]*=-1;
+                    }
+                    trace.photoAdvisory(region.map,sample,camera,shadow,timestamp);
+                    return new Estimate(p,inverse,shadow.inliers,shadow.matches,shadow.rmsPixels,Double.NaN,stable,true);
+                }finally{rv.release();rotation.release();}
             }
         }catch(Exception e){android.util.Log.w("OpenCVPhoto","Photo search comparison skipped",e);}
+        return null;
     }
 
     // Shadow comparison: only the production solver result may reach the renderer.
