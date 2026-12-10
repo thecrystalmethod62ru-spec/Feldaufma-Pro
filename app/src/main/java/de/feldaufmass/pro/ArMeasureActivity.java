@@ -1645,7 +1645,10 @@ public final class ArMeasureActivity extends Activity {
                 visualStability.reset();visualCameraGuide.reset();visualGuideUsingAnchor=false;
                 visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;return;
             }
-            if(verified!=null&&controller.applyLocalReferenceWorkspace(savedForRegistration,verified)){
+            boolean applied=verified!=null&&controller.applyLocalReferenceWorkspace(savedForRegistration,verified);
+            visualSearch.recordAlignment(result,points,visualStability.count(),visualStability.requiredCount(),
+                visualStability.deviationCm()/100,visualConfirmationDiagnostic,verified!=null,applied);
+            if(applied){
                 visualPerformance.record(LocalReferencePerformance.Stage.RESTORE,Math.max(0,now-visualSearchStarted),true);
                 restoreTrenchSections(controller.measurement());
                 restoreRouteDimensions(controller.measurement());
