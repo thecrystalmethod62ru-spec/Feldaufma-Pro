@@ -247,4 +247,23 @@ public class LocalReferencePhotoIndexTest {
             assertFalse(cache.known(b));
         }finally{backup.delete();a.delete();b.delete();dir.delete();}
     }
+    @Test public void persistedHeadersRoundTripAndRejectCorruption() throws Exception {
+        java.io.File dir=java.nio.file.Files.createTempDirectory("photo-persist").toFile();
+        java.io.File a=new java.io.File(dir,"0_0_0_4_1.ref"),b=new java.io.File(dir,"0_0_0_4_1_alt2.ref");
+        try{
+            java.nio.file.Files.write(a.toPath(),new byte[]{1,2});
+            java.nio.file.Files.write(b.toPath(),new byte[]{3});
+            LocalReferencePhotoIndex.HeaderCache cache=new LocalReferencePhotoIndex.HeaderCache();
+            cache.remember(a,entry(123,0));cache.remember(b,null);
+            byte[] bytes=cache.encode();
+            LocalReferencePhotoIndex.HeaderCache restored=new LocalReferencePhotoIndex.HeaderCache();
+            assertTrue(restored.decode(bytes));assertTrue(restored.known(a));assertFalse(restored.known(b));
+            assertEquals(123L,restored.get(a).signature.horizontal);
+            java.nio.file.Files.write(a.toPath(),new byte[]{1,2,3});
+            assertFalse(restored.known(a));
+            bytes[10]^=1;
+            LocalReferencePhotoIndex.HeaderCache invalid=new LocalReferencePhotoIndex.HeaderCache();
+            assertFalse(invalid.decode(bytes));assertFalse(invalid.known(a));
+        }finally{a.delete();b.delete();dir.delete();}
+    }
 }

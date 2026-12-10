@@ -73,7 +73,7 @@ final class LocalReferencePhoto {
     SaveResult save(File directory,float[] pose) throws IOException {
         return save(directory,pose,null);
     }
-    SaveResult save(File directory,float[] pose,java.util.function.Consumer<String> written) throws IOException {
+    SaveResult save(File directory,float[] pose,java.util.function.Predicate<String> beforeWrite) throws IOException {
         String key=slot(pose);if(key==null||!signature.usable())return SaveResult.SKIPPED;
         if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("Fotoordner nicht verfügbar");
         LocalReferencePhotoIndex.Entry[] prior=new LocalReferencePhotoIndex.Entry[MAX_PERSPECTIVES];
@@ -90,6 +90,7 @@ final class LocalReferencePhoto {
         if(selected<0)return SaveResult.RETAINED;
         File path=new File(directory,perspectiveSlot(pose,selected));
         if(directory.getUsableSpace()<FREE_RESERVE+MAX_BYTES)return SaveResult.SKIPPED;
+        if(beforeWrite!=null&&!beforeWrite.test(path.getName()))return SaveResult.SKIPPED;
         AtomicFile target=new AtomicFile(path);
         FileOutputStream stream=target.startWrite();
         try{
@@ -103,7 +104,6 @@ final class LocalReferencePhoto {
             out.writeInt(jpeg.length);out.write(jpeg);out.flush();
             target.finishWrite(stream);
         }catch(IOException|RuntimeException e){target.failWrite(stream);throw e;}
-        if(written!=null)written.accept(path.getName());
         return SaveResult.SAVED;
     }
     // Legacy images are decoded once during bounded index construction; new files

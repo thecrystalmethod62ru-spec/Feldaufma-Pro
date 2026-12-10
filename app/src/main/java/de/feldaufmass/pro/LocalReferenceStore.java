@@ -1459,7 +1459,8 @@ final class LocalReferenceStore {
     LocalReferencePhoto.SaveResult savePhotoIfRevision(LocalReferencePhoto photo,float[] pose,long expected) throws IOException {synchronized(IO_LOCK){
         if(revision()!=expected||!present(file))return LocalReferencePhoto.SaveResult.SKIPPED;
         return photo.save(photoDirectory,pose,key->{
-            photoCaptureCache.remove(key);photoIndex.changed(key);
+            if(!photoIndex.beforeWrite(photoDirectory,key))return false;
+            photoCaptureCache.remove(key);return true;
         });
     }}
     boolean rememberCoverage(double[] center,ArLocalCoverage.Deficit deficit,long expected){synchronized(IO_LOCK){

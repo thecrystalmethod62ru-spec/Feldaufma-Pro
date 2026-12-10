@@ -1,7 +1,6 @@
 package de.feldaufmass.pro;
 
-import java.io.File;
-import java.io.IOException;
+import java.io.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -280,7 +279,8 @@ final class LocalReferencePhotoIndex {
         private static final class Header {
             final long modified,length;
             final Entry entry;
-            Header(File file,Entry entry){modified=file.lastModified();length=file.length();this.entry=entry;}
+            Header(File file,Entry entry){this(file.lastModified(),file.length(),entry);}
+            Header(long modified,long length,Entry entry){this.modified=modified;this.length=length;this.entry=entry;}
             boolean unchanged(File file){return modified==file.lastModified()&&length==file.length();}
         }
         private final java.util.HashMap<String,Header> headers=new java.util.HashMap<>();
@@ -298,20 +298,97 @@ final class LocalReferencePhotoIndex {
             headers.keySet().retainAll(names);
         }
         void clear(){headers.clear();}
+        private static final int MAGIC=0x46504831,MAX_RECORDS=50000,MAX_BYTES=8*1024*1024;
+        // This is a disposable optimization. Never trust a partially decoded
+        // snapshot, and never cache a failed read across process restarts.
+        byte[] encode() throws IOException {
+            if(headers.size()>MAX_RECORDS)return null;
+            ByteArrayOutputStream body=new ByteArrayOutputStream();
+            DataOutputStream out=new DataOutputStream(body);
+            out.writeInt(MAGIC);
+            int count=0;for(Header h:headers.values())if(h.entry!=null)count++;
+            out.writeInt(count);
+            for(java.util.Map.Entry<String,Header> row:headers.entrySet()){
+                Header h=row.getValue();if(h.entry==null)continue;
+                out.writeUTF(row.getKey());out.writeLong(h.modified);out.writeLong(h.length);
+                Signature q=h.entry.signature;
+                out.writeLong(q.horizontal);out.writeLong(q.vertical);out.writeInt(q.contrast);
+                out.writeLong(q.strongHorizontal);out.writeLong(q.strongVertical);
+                for(double v:h.entry.center)out.writeFloat((float)v);
+                if(body.size()>MAX_BYTES-8)return null;
+            }
+            out.flush();byte[] raw=body.toByteArray();
+            java.util.zip.CRC32 crc=new java.util.zip.CRC32();crc.update(raw);
+            out.writeLong(crc.getValue());out.flush();return body.toByteArray();
+        }
+        boolean decode(byte[] raw){
+            if(raw==null||raw.length<16||raw.length>MAX_BYTES)return false;
+            java.util.zip.CRC32 crc=new java.util.zip.CRC32();crc.update(raw,0,raw.length-8);
+            try(DataInputStream tail=new DataInputStream(new ByteArrayInputStream(raw,raw.length-8,8));
+                DataInputStream in=new DataInputStream(new ByteArrayInputStream(raw,0,raw.length-8))){
+                if(tail.readLong()!=crc.getValue()||in.readInt()!=MAGIC)return false;
+                int count=in.readInt();if(count<0||count>MAX_RECORDS||count>(raw.length-16)/65)return false;
+                java.util.HashMap<String,Header> restored=new java.util.HashMap<>();
+                for(int n=0;n<count;n++){
+                    String name=in.readUTF();long modified=in.readLong(),length=in.readLong();
+                    if(name.length()>128||!name.matches("[0-9_\\-]+(?:alt[2-7]?)?\\.ref")
+                            ||modified<0||length<=0||length>LocalReferencePhoto.MAX_BYTES+104)return false;
+                    long h=in.readLong(),v=in.readLong();int contrast=in.readInt();
+                    Signature q=new Signature(h,v,contrast,in.readLong(),in.readLong());
+                    float[] pose={in.readFloat(),in.readFloat(),in.readFloat(),0,0,0,1};
+                    if(!q.usable()||!Float.isFinite(pose[0])||!Float.isFinite(pose[1])||!Float.isFinite(pose[2])
+                            ||restored.put(name,new Header(modified,length,new Entry(q,pose)))!=null)return false;
+                }
+                if(in.read()!=-1)return false;
+                headers.putAll(restored);return true;
+            }catch(IOException|RuntimeException invalid){return false;}
+        }
     }
     private final HeaderCache headers=new HeaderCache();
     private long revision=-1, completedAt=-1;
-    private boolean dirty;
+    private boolean dirty,diskLoaded,diskDirty=true;
     private File[] files;
     private int cursor;
     private final List<Entry> entries=new ArrayList<>();
-    void changed(String name){headers.invalidate(name);dirty=true;}
-    void clear(){headers.clear();files=null;entries.clear();cursor=0;dirty=true;completedAt=-1;}
+    void changed(String name){headers.invalidate(name);dirty=true;diskDirty=true;}
+    private static File diskFile(File directory){return new File(directory,"headers.v1");}
+    boolean beforeWrite(File directory,String name){
+        File file=diskFile(directory);
+        // Invalidate before changing a photo, including same-size writes
+        // within one filesystem timestamp tick. Refuse optional photo write
+        // if a stale snapshot cannot be removed.
+        new android.util.AtomicFile(file).delete();
+        if(file.exists()||new File(file.getPath()+".bak").exists()||new File(file.getPath()+".new").exists())return false;
+        diskLoaded=true;changed(name);return true;
+    }
+    private void loadDisk(File directory){
+        if(diskLoaded)return;
+        diskLoaded=true;
+        File file=diskFile(directory);
+        if(!file.exists()&&!new File(file.getPath()+".bak").exists())return;
+        try(DataInputStream in=new DataInputStream(new BufferedInputStream(new android.util.AtomicFile(file).openRead()))){
+            long size=file.length();if(size<16||size>HeaderCache.MAX_BYTES)return;
+            byte[] raw=new byte[(int)size];in.readFully(raw);
+            if(in.read()==-1&&headers.decode(raw))diskDirty=false;
+        }catch(IOException|RuntimeException ignored){/* rebuild from photos */}
+    }
+    private void saveDisk(File directory){
+        if(!diskDirty||!directory.isDirectory()||directory.getUsableSpace()<128L*1024*1024)return;
+        try{
+            byte[] raw=headers.encode();if(raw==null)return;
+            android.util.AtomicFile target=new android.util.AtomicFile(diskFile(directory));
+            FileOutputStream stream=target.startWrite();
+            try{stream.write(raw);target.finishWrite(stream);diskDirty=false;}
+            catch(IOException|RuntimeException e){target.failWrite(stream);throw e;}
+        }catch(IOException|RuntimeException ignored){/* optional cache */}
+    }
+    void clear(){headers.clear();files=null;entries.clear();cursor=0;dirty=true;completedAt=-1;diskLoaded=false;diskDirty=true;}
     Search find(File directory,LocalReferenceFeatures.ImageData image,long current,BooleanSupplier cancelled){
         Signature query=signature(image.pixels,image.width,image.height);
         if(cancelled.getAsBoolean())return result(Status.CANCELLED);
         if(!query.usable())return result(Status.LOW_CONTRAST);
         long now=android.os.SystemClock.elapsedRealtime();
+        loadDisk(directory);
         if(revision!=current||files==null||dirty||(cursor==files.length&&now-completedAt>60000)){
             File[] next=directory.listFiles((dir,name)->name.endsWith(".ref"));
             // Do not publish a partial or empty index after a failed listing.
@@ -333,7 +410,7 @@ final class LocalReferencePhotoIndex {
                 reads--;
                 try{entry=LocalReferencePhoto.readSignature(file);}
                 catch(IOException|RuntimeException ignored){entry=null;}
-                headers.remember(file,entry);
+                headers.remember(file,entry);diskDirty=true;
             }
             if(entry!=null)entries.add(entry);
         }
@@ -341,6 +418,7 @@ final class LocalReferencePhotoIndex {
         // No winner while unseen distant images could still invalidate it.
         if(cancelled.getAsBoolean())return result(Status.CANCELLED);
         if(cursor<files.length)return result(Status.INDEX_LOADING);
+        saveDisk(directory);
         return rankDetailed(query,entries,cancelled);
     }
 }
