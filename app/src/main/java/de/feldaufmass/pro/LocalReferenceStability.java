@@ -12,14 +12,14 @@ final class LocalReferenceStability {
     private static final int MAX_EVIDENCE_FRAMES=8;
     private final ArrayList<float[]> cameraPositions=new ArrayList<>(MAX_EVIDENCE_FRAMES);
     private boolean returned, awaitingParallax;
-    private long missing, invalid, expired, repeated, rotationRejected, geometryRejected, parallaxWaits, confirmations;
+    private long missing, invalid, expired, repeated, rotationRejected, geometryRejected, parallaxWaits, confirmations, precisionWaits;
     private int peakCount;
     private double largestRejectedCm,largestRejectedDeg,largestBaselineM;
     String diagnostic(){
         return String.format(java.util.Locale.GERMANY,
-            "OpenCV · Positionsbestätigung: max. %d Bilder · keine Pose %d · ungültig %d · Zeitlimit %d · doppelt/alt %d · Rotation %d (max. %.2f°) · Geometrie %d (max. geprüfte %.2f cm) · Bestätigung ohne 8-cm-Basis %d (max. %.2f cm) · bestätigt %d",
+            "OpenCV · Positionsbestätigung: max. %d Bilder · keine Pose %d · ungültig %d · Zeitlimit %d · doppelt/alt %d · Rotation %d (max. %.2f°) · Geometrie %d (max. geprüfte %.2f cm) · Bestätigung ohne 8-cm-Basis %d (max. %.2f cm) · Zusatzbilder (Streuung) %d · bestätigt %d",
             peakCount,missing,invalid,expired,repeated,rotationRejected,largestRejectedDeg,geometryRejected,largestRejectedCm,
-            parallaxWaits,largestBaselineM*100,confirmations);
+            parallaxWaits,largestBaselineM*100,precisionWaits,confirmations);
     }
     static boolean sameCaptureFrame(Pose before,Pose after){
         if(before==null||after==null)return false;
@@ -78,12 +78,15 @@ final class LocalReferenceStability {
         return new Pose(t,q);
     }
     Pose accept(long frameTimestamp, Pose candidate, int inliers, int matches, List<float[]> points){
-        return acceptInternal(frameTimestamp,candidate,inliers,matches,points,null,false);
+        return acceptInternal(frameTimestamp,candidate,inliers,matches,points,null,false,false);
     }
     Pose accept(long frameTimestamp, Pose candidate, int inliers, int matches, List<float[]> points,float[] cameraPosition){
-        return acceptInternal(frameTimestamp,candidate,inliers,matches,points,cameraPosition,true);
+        return acceptInternal(frameTimestamp,candidate,inliers,matches,points,cameraPosition,true,false);
     }
-    private Pose acceptInternal(long frameTimestamp, Pose candidate, int inliers, int matches,List<float[]> points,float[] cameraPosition,boolean trackViewBaseline){
+    Pose accept(long frameTimestamp, Pose candidate, int inliers, int matches,List<float[]> points,float[] cameraPosition,boolean preferPrecision){
+        return acceptInternal(frameTimestamp,candidate,inliers,matches,points,cameraPosition,true,preferPrecision);
+    }
+    private Pose acceptInternal(long frameTimestamp, Pose candidate, int inliers, int matches,List<float[]> points,float[] cameraPosition,boolean trackViewBaseline,boolean preferPrecision){
         if(frameTimestamp<0||frameTimestamp<=timestamp){repeated++;return null;}
         if(!sequence.isEmpty()&&(frameTimestamp-timestamp>MAX_GAP_NS
                 ||frameTimestamp-sequenceStart>MAX_SEQUENCE_NS)){expired++;clearSequence();}
@@ -160,9 +163,11 @@ final class LocalReferenceStability {
         // narrow scene may never provide an 8 cm baseline even with a valid
         // pose. Keep all-pair geometric checks; report the missing baseline
         // without blocking the registration.
-        if(count>=required&&!diverse)parallaxWaits++;
+        int target=required+(preferPrecision&&maxDeviation>.000625?2:0);
+        if(count>=required&&count<target)precisionWaits++;
+        if(count>=target&&!diverse)parallaxWaits++;
         awaitingParallax=false;
-        returned=count>=required;
+        returned=count>=target;
         if(returned)confirmations++;
         return returned?consensus():null;
     }
