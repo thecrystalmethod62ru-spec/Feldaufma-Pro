@@ -16,12 +16,16 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
         final long elapsedMs;
         final int features,matches;
         final boolean clustered;
+        final ArLearningHistory.Method learningMethod;
         Result(long epoch,int generation,long timestamp,Pose camera,
                LocalReferenceRecovery.Estimate estimate,Exception error,long elapsedMs,long mapRevision,
                int features,int matches,boolean clustered){
+            this(epoch,generation,timestamp,camera,estimate,error,elapsedMs,mapRevision,features,matches,clustered,ArLearningHistory.Method.UNKNOWN);
+        }
+        Result(long epoch,int generation,long timestamp,Pose camera,LocalReferenceRecovery.Estimate estimate,Exception error,long elapsedMs,long mapRevision,int features,int matches,boolean clustered,ArLearningHistory.Method learningMethod){
             this.epoch=epoch;this.generation=generation;this.timestamp=timestamp;this.mapRevision=mapRevision;
             this.camera=camera;this.estimate=estimate;this.error=error;this.elapsedMs=elapsedMs;
-            this.features=features;this.matches=matches;this.clustered=clustered;
+            this.features=features;this.matches=matches;this.clustered=clustered;this.learningMethod=learningMethod;
         }
     }
     private final Context context;
@@ -101,7 +105,7 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
                 performance.record(LocalReferencePerformance.Stage.SEARCH,elapsed,estimate!=null&&error==null);
             return new Result(ticket,generation,timestamp,captured,estimate,error,elapsed,revision,
                     recovery==null?0:recovery.guideFeatures(),recovery==null?0:recovery.guideMatches(),
-                    recovery!=null&&recovery.guideClustered());
+                    recovery!=null&&recovery.guideClustered(),recovery==null?ArLearningHistory.Method.UNKNOWN:recovery.learningMethod());
         });
         return true;
     }

@@ -13,6 +13,9 @@ final class ArDraftStore {
         preferences=context.getSharedPreferences("legacy".equals(projectId)?"MainActivity":"project_"+projectId,Context.MODE_PRIVATE);
     }
     private static final String VISUAL_SCOPE_KEY="arVisualMapScopeV1";
+    private static final String LEARNING_KEY="arRecoveryLearningV1";
+    ArLearningHistory loadLearningHistory(){return ArLearningHistory.decode(preferences.getString(LEARNING_KEY,null));}
+    void saveLearningHistory(ArLearningHistory history){preferences.edit().putString(LEARNING_KEY,history.encode()).apply();}
     private static final String VISUAL_HISTORY_KEY="arVisualMapHistoryV1";
     private static final String VISUAL_BASELINE_KEY="arVisualOriginalBaselineV1";
     private static final String VISUAL_RELATION_KEY="arVisualRelationV1";

@@ -43,6 +43,8 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private long lastRecoveryFrameTimestamp=-1;
     private int views,searchAttempts;
     private int guideFeatures,guideMatches;
+    private ArLearningHistory.Method learningMethod=ArLearningHistory.Method.UNKNOWN;
+    ArLearningHistory.Method learningMethod(){return learningMethod;}
     private boolean guideClustered;
     int guideFeatures(){return guideFeatures;}
     int guideMatches(){return guideMatches;}
@@ -579,7 +581,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     }
     Estimate recover(LocalReferenceFeatures.ImageData image,com.google.ar.core.Pose camera,long timestamp,
                      java.util.function.BooleanSupplier cancelled) throws Exception {
-        guideFeatures=0;guideMatches=0;guideClustered=false;
+        guideFeatures=0;guideMatches=0;guideClustered=false;learningMethod=ArLearningHistory.Method.UNKNOWN;
         if(cancelled.getAsBoolean())return null;
         long revision=store.revision();
         if(recoveryMapRevision!=revision){
@@ -589,6 +591,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
         if(timestamp==0||timestamp==lastRecoveryFrameTimestamp)return null;
         lastRecoveryFrameTimestamp=timestamp;
         boolean globalAttempt=++searchAttempts%4==0||nearbyRecoveryMap==null;
+        learningMethod=globalAttempt?ArLearningHistory.Method.GLOBAL:ArLearningHistory.Method.NEARBY;
         try(LocalReferenceFeatures.Sample sample=features.extract(image)){
             guideFeatures=sample.descriptors.rows();
             LocalReferenceExperiment.Result pose=null;
@@ -600,7 +603,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 updateGuideEvidence();
                 if(pose!=null)
                     trace.record(nearbyRecoveryMap,sample,camera,pose,LocalReferenceExperiment.diagnostic(),null,timestamp);
-                else global=true;
+                else{global=true;learningMethod=ArLearningHistory.Method.NEARBY_THEN_GLOBAL;}
             }
             if(store.revision()!=recoveryMapRevision){clearRecoveryMap();return null;}
             if(global){

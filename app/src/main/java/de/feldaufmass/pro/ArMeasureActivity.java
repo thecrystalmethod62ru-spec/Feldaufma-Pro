@@ -57,6 +57,9 @@ public final class ArMeasureActivity extends Activity {
     private volatile boolean referenceMode;
     private Button routeModeButton, referenceModeButton;
     private ArDraftStore draftStore;
+    private ArLearningHistory learningHistory=new ArLearningHistory();
+    private int learningUnsaved;
+    private void flushLearningHistory(){if(draftStore!=null&&learningUnsaved>0){draftStore.saveLearningHistory(learningHistory);learningUnsaved=0;}}
     private static final int REFERENCE_PHOTO_REQUEST=7421;
     private String pendingPhotoId;
     private volatile boolean draftBlocked;
@@ -234,6 +237,7 @@ public final class ArMeasureActivity extends Activity {
         if(projectId==null||projectId.isEmpty()){Toast.makeText(this,"Projekt fehlt.",Toast.LENGTH_LONG).show();finish();return;}
         android.os.Bundle incoming=getIntent().getExtras()==null?new android.os.Bundle():new android.os.Bundle(getIntent().getExtras());
         draftStore=new ArDraftStore(this,projectId);
+        learningHistory=draftStore.loadLearningHistory();
         boolean selectedSectionUpdate=incoming.containsKey("ar_selected_profile")&&draftStore.exists();
         pendingSelectedProfile=selectedSectionUpdate?new android.os.Bundle(incoming):null;
         // A selected section is an update, not the default geometry of every AR segment.
@@ -1872,6 +1876,10 @@ public final class ArMeasureActivity extends Activity {
                 visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;return;
             }
             boolean applied=verified!=null&&controller.applyLocalReferenceWorkspace(savedForRegistration,verified);
+            learningHistory.record(result.learningMethod,applied?ArLearningHistory.Outcome.VISUALLY_APPLIED:
+                verified!=null?ArLearningHistory.Outcome.APPLICATION_REJECTED:candidate!=null?ArLearningHistory.Outcome.CANDIDATE:ArLearningHistory.Outcome.MISS,
+                result.elapsedMs,ArReferenceMapScope.provisional(visualMapScope));
+            learningUnsaved++;if(applied||learningUnsaved>=8)flushLearningHistory();
             visualSearch.recordAlignment(result,points,visualStability.count(),visualStability.requiredCount(),
                 visualStability.deviationCm()/100,visualConfirmationDiagnostic,verified!=null,applied,visualRecoveryTrigger,controller.visualAnchorDiagnostic());
             if(applied){
@@ -2236,7 +2244,7 @@ public final class ArMeasureActivity extends Activity {
         return "";
     }
     private void showOpenCvPerformance(){
-        String report=controller.cameraDiagnostic()+"\n"+monitorDiagnostic+"\n"+originalMapDiagnostic+"\n"+historicalMapDiagnostic()+"\n\n"+lastVisualRegistrationDiagnostic+"\n"+visualConfirmationDiagnostic+"\n\n"+visualPerformance.report();
+        String report=controller.cameraDiagnostic()+"\n"+monitorDiagnostic+"\n"+originalMapDiagnostic+"\n"+historicalMapDiagnostic()+"\n\n"+lastVisualRegistrationDiagnostic+"\n"+visualConfirmationDiagnostic+"\n\n"+visualPerformance.report()+"\n\n"+learningHistory.report();
         new android.app.AlertDialog.Builder(this).setTitle("OpenCV-Diagnose").setMessage(report)
             .setNeutralButton("Kopieren",(d,w)->{
                 android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
@@ -5014,6 +5022,7 @@ public final class ArMeasureActivity extends Activity {
             active=false;
             aimFeedbackReady=false;
             surface.onPause();
+            flushLearningHistory();
             anchorRecheckProjected=new float[0];
             cancelOriginalMapCheck();cancelVisualMonitor();monitorNext=0;
             aimFeedback.reset();
