@@ -30,6 +30,11 @@ jobs:
       - run: python -m pip install tensorflow-cpu==2.19.1
       - name: Train isolated experimental model
         run: python training/tiefbau/train.py "$RUNNER_TEMP/tiefbau-3d-pilot/manifest.json" "$RUNNER_TEMP/tiefbau-3d-output" --epochs 12 --batch 4
+      - name: Plan next training round from validation only
+        run: |
+          python training/tiefbau/reevaluate.py "$RUNNER_TEMP/tiefbau-3d-output/tiefbau.tflite" "$RUNNER_TEMP/tiefbau-3d-pilot/manifest.json" "$RUNNER_TEMP/tiefbau-3d-output/validation-evaluation.json" --split val
+          python training/tiefbau/autotrainer.py "$RUNNER_TEMP/tiefbau-3d-output/validation-evaluation.json" --budget 24 > "$RUNNER_TEMP/tiefbau-3d-output/next-round-plan.json"
+          cat "$RUNNER_TEMP/tiefbau-3d-output/next-round-plan.json"
       - name: Reevaluate exported TFLite and screen reference risk
         run: |
           python training/tiefbau/reevaluate.py "$RUNNER_TEMP/tiefbau-3d-output/tiefbau.tflite" "$RUNNER_TEMP/tiefbau-3d-pilot/manifest.json" "$RUNNER_TEMP/tiefbau-3d-output/exported-evaluation.json"
