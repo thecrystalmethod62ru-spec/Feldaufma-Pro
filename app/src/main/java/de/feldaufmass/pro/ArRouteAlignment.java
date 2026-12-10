@@ -15,6 +15,18 @@ final class ArRouteAlignment {
   cos=Math.cos(rotationRadians);sin=Math.sin(rotationRadians);
  }
 
+ /** A continuation has all existing stable IDs, in order, followed by new IDs. */
+ static boolean isStrictExtension(java.util.List<String> existing,java.util.List<String> incoming){
+  if(existing==null||incoming==null||existing.size()<2||incoming.size()<=existing.size())return false;
+  java.util.HashSet<String> seen=new java.util.HashSet<>();
+  for(int i=0;i<incoming.size();i++){
+   String id=incoming.get(i);
+   if(id==null||id.trim().isEmpty()||!seen.add(id))return false;
+   if(i<existing.size()&&!id.equals(existing.get(i)))return false;
+  }
+  return true;
+ }
+
  double[] map(double x,double z) {
   double[] p=mapUnbounded(x,z);
   if(p[0]<0||p[0]>1||p[1]<0||p[1]>1)throw new IllegalArgumentException("AR-Trasse außerhalb der Zeichenfläche");
