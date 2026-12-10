@@ -93,4 +93,27 @@ public class LocalReferenceCameraGuideTest {
         assertFalse(LocalReferenceCameraGuide.movingTooFast(1_000_000_000L,yaw(0),1_100_000_000L,new float[]{0,0,0,-1}));
         assertTrue(Double.isNaN(LocalReferenceCameraGuide.heading(new float[]{(float)Math.sqrt(.5),0,0,(float)Math.sqrt(.5)})));
     }
+
+    private static float[] view(float x,double degrees){
+        float[] q=yaw(degrees);
+        return new float[]{x,0,0,q[0],q[1],q[2],q[3]};
+    }
+    @Test public void captureGuidePrefersLocallyMissingDirection(){
+        assertTrue(LocalReferenceCameraGuide.missingViewHint(
+            java.util.Arrays.asList(view(0,0),view(.1f,25)),ORIGIN,yaw(0)).contains("rechts"));
+        assertTrue(LocalReferenceCameraGuide.missingViewHint(
+            java.util.Arrays.asList(view(0,0),view(.1f,-25)),ORIGIN,yaw(0)).contains("links"));
+    }
+    @Test public void captureGuideDoesNotGuessWhenEvidenceIsAmbiguous(){
+        assertEquals("",LocalReferenceCameraGuide.missingViewHint(
+            java.util.Arrays.asList(view(0,25),view(0,-25)),ORIGIN,yaw(0)));
+        assertEquals("",LocalReferenceCameraGuide.missingViewHint(
+            java.util.Arrays.asList(view(0,0),view(3,25)),ORIGIN,yaw(0)));
+        float[] down={(float)Math.sqrt(.5),0,0,(float)Math.sqrt(.5)};
+        assertEquals("",LocalReferenceCameraGuide.missingViewHint(
+            java.util.Arrays.asList(view(0,0),view(0,25)),ORIGIN,down));
+        String hint="Vorsichtig nach rechts schwenken – weiterer Blickwinkel";
+        assertEquals(hint,LocalReferenceCameraGuide.captureHint(hint,false));
+        assertEquals("",LocalReferenceCameraGuide.captureHint(hint,true));
+    }
 }
