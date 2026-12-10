@@ -89,6 +89,37 @@ def main():
     assert np.count_nonzero(zoom_labels.numpy()==12)>np.count_nonzero(crop_truth==12)
     assert set(np.unique(zoom_labels.numpy())).issubset({1,12,IGNORE})
     print("FOCUSED_CROP_OK")
+    from synthetic import scene, generate
+    from dataset import validate
+    # Exercise the actual generator, including rasterization and PNG roundtrip.
+    first,first_mask=scene(10000,"train")
+    again,again_mask=scene(10000,"train")
+    other,_=scene(10001,"train")
+    assert np.array_equal(first,again) and np.array_equal(first_mask,again_mask)
+    assert not np.array_equal(first,other)
+    assert first.dtype==np.uint8 and first_mask.dtype==np.uint8
+    with tempfile.TemporaryDirectory() as synthetic_temp:
+        generated=Path(synthetic_temp)/"scenes"
+        generate(generated,(24,24,24))
+        splits=validate(generated/"manifest.json")
+        assert {k:len(v) for k,v in splits.items()}=={"train":24,"val":24,"test":24}
+        totals=np.zeros(NUM_CLASSES,np.int64)
+        for split,paths in splits.items():
+            present=np.zeros(NUM_CLASSES,np.int64)
+            for image_path,mask_path in paths:
+                img=tf.io.decode_png(tf.io.read_file(image_path),channels=3).numpy()
+                lab=tf.io.decode_png(tf.io.read_file(mask_path),channels=1).numpy()[...,0]
+                assert img.shape==(SIZE,SIZE,3) and lab.shape==(SIZE,SIZE)
+                assert int(lab.max())<NUM_CLASSES
+                present+=np.bincount(lab.ravel(),minlength=NUM_CLASSES)
+            totals+=present
+            print("GENERATOR_SPLIT_COVERAGE",split,np.flatnonzero(present).tolist())
+        assert np.all(totals>0),f"Missing synthetic classes: {np.flatnonzero(totals==0)}"
+        manifest_data=json.loads((generated/"manifest.json").read_text())
+        seeds=[row["seed"] for row in manifest_data["samples"]]
+        assert len(set(seeds))==72
+        assert all(row["source_type"]=="synthetic_2d_v3" for row in manifest_data["samples"])
+    print("SYNTHETIC_GENERATOR_V3_OK")
     with tempfile.TemporaryDirectory() as temp:
         root=Path(temp)
         rows=[]
