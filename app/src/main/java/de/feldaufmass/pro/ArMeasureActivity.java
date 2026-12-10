@@ -1480,6 +1480,8 @@ public final class ArMeasureActivity extends Activity {
     private Pose monitorWorkspace;
     private Object monitorAnchorIdentity;
     private final ArVisualCorrectionGate monitorGate=new ArVisualCorrectionGate();
+    private final ArTrackingRisk trackingRisk=new ArTrackingRisk();
+    private volatile String trackingRiskReport="Spatial AI · Tracking-Risiko: noch keine Prüfung";
     private boolean monitorUrgent;
     private int monitorCorrections,traceAnchorNumber;
     private Object lastTraceAnchor;
@@ -1500,6 +1502,10 @@ public final class ArMeasureActivity extends Activity {
         }
         boolean correctionNeeded=controller.visualBackgroundCorrectionNeeded();
         boolean urgent=correctionNeeded||controller.visualLocalAnchorCheckAdvised();
+        // An early warning only advances an optional independent check. All
+        // existing resource, freshness and correction gates remain unchanged.
+        boolean riskCheck=trackingRisk.checkSoon();
+        if(riskCheck)monitorNext=Math.min(monitorNext,now+1500);
         if(urgent&&!monitorUrgent)monitorNext=now;
         monitorUrgent=urgent;
         try{
@@ -1529,6 +1535,7 @@ public final class ArMeasureActivity extends Activity {
                                 clearVisualCaptureHint();visualSamplePosition=null;visualSlowCaptureUntil=0;
                                 capture=helperCapture=referenceCapture=false;
                             }
+                            trackingRisk.checked(now,identity,discrepancy);
                             if(Double.isFinite(discrepancy)){
                                 monitorAccepted++;if(discrepancy>ArWorkspacePoseGate.WORKING_M)monitorWarnings++;
                                 monitorDiagnostic=String.format(java.util.Locale.GERMANY,
@@ -1536,6 +1543,7 @@ public final class ArMeasureActivity extends Activity {
                                     monitorAccepted,monitorChecks,100*discrepancy,ArAccuracyProfile.ACTIVE.centimetres,monitorWarnings,monitorGate.count(),monitorCorrections);
                             }
                         }else{
+                            trackingRisk.checked(now,identity,Double.NaN);
                             monitorGate.reset();
                             monitorDiagnostic=String.format(java.util.Locale.GERMANY,
                                 "OpenCV · Hintergrundkontrolle: %d/%d Posen · zuletzt keine unabhängige Position · >%d cm: %d · Korrekturen %d",
@@ -1561,7 +1569,7 @@ public final class ArMeasureActivity extends Activity {
                 if(correction!=null){ArMeasure.Point shifted=correction.map(p);monitorGeometry.add(shifted.x,shifted.y,shifted.z);}
             });
             if(!monitorGeometry.available())return;
-            monitorNext=now+(urgent?500:visualLoad.backgroundCheckInterval(false));
+            monitorNext=now+(urgent?500:visualLoad.backgroundCheckInterval(riskCheck));
             LocalReferenceFeatures.ImageData image=LocalReferenceFeatures.snapshot(frame);
             if(visualMonitor.submit(image,frame.getCamera().getPose(),frame.getTimestamp(),registrationGeneration)){
                 monitorWorkspace=rawWorkspace;monitorAnchorIdentity=identity;monitorTimestamp=frame.getTimestamp();
@@ -2290,7 +2298,7 @@ public final class ArMeasureActivity extends Activity {
             }).show();
     }
     private void showOpenCvPerformance(){
-        String report=controller.cameraDiagnostic()+"\n"+monitorDiagnostic+"\n"+originalMapDiagnostic+"\n"+historicalMapDiagnostic()+"\n\n"+lastVisualRegistrationDiagnostic+"\n"+visualConfirmationDiagnostic+"\n\n"+visualPerformance.report()+"\n\n"+learningHistory.report();
+        String report=controller.cameraDiagnostic()+"\n"+monitorDiagnostic+"\n"+trackingRiskReport+"\n"+originalMapDiagnostic+"\n"+historicalMapDiagnostic()+"\n\n"+lastVisualRegistrationDiagnostic+"\n"+visualConfirmationDiagnostic+"\n\n"+visualPerformance.report()+"\n\n"+learningHistory.report();
         new android.app.AlertDialog.Builder(this).setTitle("OpenCV-Diagnose").setMessage(report)
             .setNeutralButton("Kopieren",(d,w)->{
                 android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
@@ -5514,7 +5522,7 @@ public final class ArMeasureActivity extends Activity {
             surface.onPause();
             flushLearningHistory();
             anchorRecheckProjected=new float[0];
-            cancelOriginalMapCheck();cancelVisualMonitor();monitorNext=0;
+            cancelOriginalMapCheck();cancelVisualMonitor();trackingRisk.reset();monitorNext=0;
             aimFeedback.reset();
             invalidateVisualSearch();
             // The GL thread is paused. Transfer any remaining valid batch to
@@ -5766,6 +5774,11 @@ public final class ArMeasureActivity extends Activity {
                 ArMeasure interrupted=controller.measurement();
                 long recoveryNow=android.os.SystemClock.elapsedRealtime();
                 refreshVisualPower(recoveryNow);
+                if(!draftBlocked&&!cloudEnabled()&&!cloudProbePending&&interrupted.hasSpatialObservations()
+                        &&frame.getCamera().getTrackingState()==TrackingState.TRACKING&&controller.visualBackgroundCheckAvailable()){
+                    trackingRisk.observe(recoveryNow,registrationGeneration,controller.visualBackgroundAnchorIdentity(),
+                        frame.getTimestamp(),frame.getCamera().getPose().getRotationQuaternion(),controller.anchorRangeWarning());
+                }else trackingRisk.reset();
                 boolean pausedFallbackEligible=!cloudProbePending&&!cloudEnabled()&&!draftBlocked
                         &&!pointDecisionPending&&alignmentOrigin==null
                         &&interrupted.hasSpatialObservations()&&!interrupted.isInterrupted()
@@ -5853,6 +5866,7 @@ public final class ArMeasureActivity extends Activity {
                 if(frame.getCamera().getTrackingState()==TrackingState.TRACKING&&!draftBlocked&&!cloudEnabled()){
                     updateOriginalMapCheck(frame,recoveryNow);updateVisualMonitor(frame,recoveryNow);
                 }else{cancelOriginalMapCheck();cancelVisualMonitor();}
+                trackingRiskReport=trackingRisk.report();
                 if(!cloudProbePending&&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
                     if(cloudEnabled())tryCloudRestore();
                     else if(draftBlocked)updateVisualRecovery(frame,recoveryNow);
@@ -6474,6 +6488,8 @@ public final class ArMeasureActivity extends Activity {
                     FeldaufmassApplication.record(AiDiagnosticHistory.Event.valueOf("AR_"+recoveryAdvice.name()));
                 }
                 if(!recoveryAdvice.hint.isEmpty())referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+recoveryAdvice.hint;
+                if(captureTracking&&!trackingRisk.level().hint.isEmpty())
+                    referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+trackingRisk.level().hint;
                 if(!cloudEnabled()&&!visualLoad.warning().isEmpty())
                     referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+visualLoad.warning();
                 if(!cloudEnabled()&&ArReferenceMapScope.provisional(visualMapScope))
