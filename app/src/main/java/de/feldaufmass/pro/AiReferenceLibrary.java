@@ -1,0 +1,51 @@
+package de.feldaufmass.pro;
+
+import android.content.ContentValues;
+import android.content.Context;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteOpenHelper;
+import java.util.ArrayList;
+import java.util.List;
+
+/** User-reviewed reference material only; not executable commands or validated engineering facts. */
+final class AiReferenceLibrary extends SQLiteOpenHelper {
+    static final class Entry {
+        final String url,title,excerpt,note;
+        final long savedAt;
+        Entry(String url,String title,String excerpt,String note,long savedAt){
+            this.url=url;this.title=title;this.excerpt=excerpt;this.note=note;this.savedAt=savedAt;
+        }
+    }
+    AiReferenceLibrary(Context c){super(c,"ai_reference_library.db",null,1);}
+    @Override public void onCreate(SQLiteDatabase db){
+        db.execSQL("CREATE TABLE sources (url TEXT PRIMARY KEY NOT NULL,title TEXT NOT NULL,excerpt TEXT NOT NULL,note TEXT NOT NULL,saved_at INTEGER NOT NULL)");
+    }
+    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){
+        throw new IllegalStateException("Unsupported reference schema");
+    }
+    static boolean valid(Entry e){
+        return e!=null&&e.url!=null&&e.url.matches("https://(?:de|ru)\\.wikipedia\\.org/\\?curid=[1-9][0-9]{0,18}")
+            &&e.title!=null&&!e.title.trim().isEmpty()&&e.title.length()<=300
+            &&e.excerpt!=null&&!e.excerpt.trim().isEmpty()&&e.excerpt.length()<=2000
+            &&e.note!=null&&e.note.length()<=2000&&e.savedAt>0;
+    }
+    boolean save(Entry e){
+        if(!valid(e))return false;
+        ContentValues v=new ContentValues();
+        v.put("url",e.url);v.put("title",e.title);v.put("excerpt",e.excerpt);v.put("note",e.note);v.put("saved_at",e.savedAt);
+        return getWritableDatabase().insertWithOnConflict("sources",null,v,SQLiteDatabase.CONFLICT_REPLACE)!=-1;
+    }
+    List<Entry> page(int offset){
+        List<Entry> out=new ArrayList<>();
+        if(offset<0)return out;
+        try(Cursor c=getReadableDatabase().query("sources",new String[]{"url","title","excerpt","note","saved_at"},
+            null,null,null,null,"saved_at DESC, url ASC","50 OFFSET "+offset)){
+            while(c.moveToNext())out.add(new Entry(c.getString(0),c.getString(1),c.getString(2),c.getString(3),c.getLong(4)));
+        }
+        return out;
+    }
+    boolean delete(String url){
+        return getWritableDatabase().delete("sources","url=?",new String[]{url})>0;
+    }
+}
