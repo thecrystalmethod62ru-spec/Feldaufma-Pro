@@ -1,0 +1,68 @@
+name: Spatial AI Tiefbau 3D pilot training
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-3d-pilot
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      TF_NUM_INTEROP_THREADS: '2'
+      TF_NUM_INTRAOP_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender and its system NumPy
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends blender python3-numpy
+          blender -b --factory-startup --python-exit-code 1 --python-expr 'import numpy; print(numpy.__version__)'
+      - name: Generate bounded original 3D pilot dataset
+        run: |
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python training/tiefbau/synthetic_3d.py -- "$RUNNER_TEMP/tiefbau-3d-pilot" --train 48 --val 12 --test 16
+          python3 training/tiefbau/dataset.py "$RUNNER_TEMP/tiefbau-3d-pilot/manifest.json"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install tensorflow-cpu==2.19.1
+      - name: Train isolated experimental model
+        run: python training/tiefbau/train.py "$RUNNER_TEMP/tiefbau-3d-pilot/manifest.json" "$RUNNER_TEMP/tiefbau-3d-output" --epochs 12 --batch 4
+      - name: Reevaluate exported TFLite and screen reference risk
+        run: |
+          python training/tiefbau/reevaluate.py "$RUNNER_TEMP/tiefbau-3d-output/tiefbau.tflite" "$RUNNER_TEMP/tiefbau-3d-pilot/manifest.json" "$RUNNER_TEMP/tiefbau-3d-output/exported-evaluation.json"
+          python training/tiefbau/quality_gate.py "$RUNNER_TEMP/tiefbau-3d-output/exported-evaluation.json" > "$RUNNER_TEMP/tiefbau-3d-output/quality-gate.json"
+          python training/tiefbau/benchmark.py "$RUNNER_TEMP/tiefbau-3d-output/tiefbau.tflite" "$RUNNER_TEMP"/tiefbau-3d-pilot/images/test_*.png --warmup 3 --repeats 16 > "$RUNNER_TEMP/tiefbau-3d-output/host-benchmark.json"
+      - name: Publish pilot summary
+        run: |
+          echo '## Experimental 3D pilot — not field accuracy' >> "$GITHUB_STEP_SUMMARY"
+          echo '48 training, 12 validation and 16 test images. The pilot cannot pass the 64-test-image qualification requirement.' >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/tiefbau-3d-output/quality-gate.json"
+          python - "$RUNNER_TEMP/tiefbau-3d-output/exported-evaluation.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json,sys
+          r=json.load(open(sys.argv[1]))
+          print("Class | Synthetic IoU | Test pixels\n---|---:|---:")
+          for c in r["class_metrics"]:
+              iou="N/A" if c["iou"] is None else f'{c["iou"]:.3f}'
+              print(f'{c["class"]} | {iou} | {c["test_pixels"]}')
+          print("\nNo production approval, physical reference verification or Android performance evidence.")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-3d-pilot-model-not-for-release
+          path: |
+            ${{ runner.temp }}/tiefbau-3d-output/tiefbau.tflite
+            ${{ runner.temp }}/tiefbau-3d-output/*.json
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-3d-pilot-test-scenes
+          path: |
+            ${{ runner.temp }}/tiefbau-3d-pilot/manifest.json
+            ${{ runner.temp }}/tiefbau-3d-pilot/images/test_*.png
+            ${{ runner.temp }}/tiefbau-3d-pilot/masks/test_*.png
+          retention-days: 7
+          if-no-files-found: error
