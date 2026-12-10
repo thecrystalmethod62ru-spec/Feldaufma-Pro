@@ -45,6 +45,44 @@ final class ArCoverageMemory {
         }catch(IOException|RuntimeException e){file.failWrite(stream);throw e;}
         return false;
     }
+    // Separate record type, same per-map cleanup and coarse cell key.
+    private static final int RECOVERY_MAGIC=0x41525231;
+    static int nextRecoveryScore(int prior,boolean difficult){
+        int safe=Math.max(0,Math.min(6,prior));
+        return difficult?Math.min(6,safe+2):Math.max(0,safe-1);
+    }
+    static int readRecovery(DataInputStream in) throws IOException {
+        if(in.readInt()!=RECOVERY_MAGIC)return 0;
+        int n=in.readUnsignedByte();
+        return n>=1&&n<=6&&in.read()==-1?n:0;
+    }
+    static void writeRecovery(DataOutputStream out,int score) throws IOException {
+        out.writeInt(RECOVERY_MAGIC);out.writeByte(score);
+    }
+    private static File recoveryPath(File directory,double[] center){
+        String k=key(center);
+        return k==null?null:new File(directory,k+".rec");
+    }
+    static int recoveryScore(File directory,double[] center){
+        File path=recoveryPath(directory,center);
+        if(path==null||(!path.exists()&&!new File(path.getPath()+".bak").exists()))return 0;
+        try(DataInputStream in=new DataInputStream(new android.util.AtomicFile(path).openRead())){
+            return readRecovery(in);
+        }catch(IOException|RuntimeException invalid){return 0;}
+    }
+    static void observeRecovery(File directory,double[] center,boolean difficult) throws IOException {
+        File path=recoveryPath(directory,center);if(path==null)return;
+        int prior=recoveryScore(directory,center),score=nextRecoveryScore(prior,difficult);
+        if(score==prior)return;
+        android.util.AtomicFile file=new android.util.AtomicFile(path);
+        if(score==0){file.delete();return;}
+        if(!directory.isDirectory()&&!directory.mkdirs())return;
+        if(directory.getUsableSpace()<128L*1024*1024)return;
+        FileOutputStream stream=file.startWrite();
+        try{
+            DataOutputStream out=new DataOutputStream(stream);writeRecovery(out,score);out.flush();file.finishWrite(stream);
+        }catch(IOException|RuntimeException e){file.failWrite(stream);throw e;}
+    }
     static void clear(File directory){
         File[] entries=directory.listFiles();
         if(entries!=null)for(File entry:entries)if(entry.isFile())entry.delete();

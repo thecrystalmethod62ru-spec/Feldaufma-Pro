@@ -89,6 +89,13 @@ final class LocalReferenceAsyncRecovery implements AutoCloseable {
         executor.execute(()->recovery.trace().workspace(result.timestamp,result.generation,result.mapRevision,
                 anchor,raw,independent,points));
     }
+    // The render thread calls this only after a successful metric registration.
+    // Persist the coarse cell on the existing worker, never on the GL thread.
+    synchronized void rememberVerifiedRecovery(float[] center,boolean difficult,long revision){
+        if(closed||center==null||center.length!=3)return;
+        double[] copy={center[0],center[1],center[2]};
+        executor.execute(()->new LocalReferenceStore(context,project).rememberVerifiedRecovery(copy,difficult,revision));
+    }
     synchronized void invalidate(){epoch++;}
     synchronized boolean busy(){return running!=null&&!running.isDone();}
     synchronized boolean available(){return !closed&&running==null;}

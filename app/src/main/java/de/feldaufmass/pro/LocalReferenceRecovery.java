@@ -118,14 +118,18 @@ final class LocalReferenceRecovery implements AutoCloseable {
         final String quality,chainWarning;
         final ArLocalCoverage coverage;
         final boolean recurringDeficit;
+        final int recoveryPriority;
         ReferenceStats(int landmarks,String quality){this(landmarks,quality,"");}
         ReferenceStats(int landmarks,String quality,String chainWarning){this(landmarks,quality,chainWarning,null);}
         ReferenceStats(int landmarks,String quality,String chainWarning,ArLocalCoverage coverage){
             this(landmarks,quality,chainWarning,coverage,false);
         }
         ReferenceStats(int landmarks,String quality,String chainWarning,ArLocalCoverage coverage,boolean recurringDeficit){
+            this(landmarks,quality,chainWarning,coverage,recurringDeficit,0);
+        }
+        ReferenceStats(int landmarks,String quality,String chainWarning,ArLocalCoverage coverage,boolean recurringDeficit,int recoveryPriority){
             this.landmarks=landmarks;this.quality=quality;this.chainWarning=chainWarning;this.coverage=coverage;
-            this.recurringDeficit=recurringDeficit;
+            this.recurringDeficit=recurringDeficit;this.recoveryPriority=recoveryPriority;
         }
     }
     ReferenceStats savedReferenceStats() throws Exception {
@@ -172,7 +176,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
             String warning=worst.warning();
             if(unknown||!found)warning=warning.isEmpty()?LocalReferenceChainRisk.UNKNOWN.warning():warning+" · weitere Historie unbekannt";
             boolean recurring=store.rememberCoverage(center,local.deficit,snapshot.revision);
-            return new ReferenceStats(snapshot.total,local.quality,warning,local,recurring);
+            return new ReferenceStats(snapshot.total,local.quality,warning,local,recurring,store.recoveryPriority(center,snapshot.revision));
         }
     }
     int savedLandmarks() throws Exception {

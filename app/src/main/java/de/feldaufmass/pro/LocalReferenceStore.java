@@ -1472,6 +1472,15 @@ final class LocalReferenceStore {
         try{return ArCoverageMemory.observe(coverageDirectory,center,deficit);}
         catch(IOException|RuntimeException e){android.util.Log.w("OpenCVCoverage","Coverage memory skipped",e);return false;}
     }}
+    void rememberVerifiedRecovery(double[] center,boolean difficult,long expected){synchronized(IO_LOCK){
+        if(revision()!=expected||!present(file))return;
+        try{ArCoverageMemory.observeRecovery(coverageDirectory,center,difficult);}
+        catch(IOException|RuntimeException e){android.util.Log.w("OpenCVCoverage","Recovery memory skipped",e);}
+    }}
+    int recoveryPriority(double[] center,long expected){synchronized(IO_LOCK){
+        if(revision()!=expected||!present(file))return 0;
+        return ArCoverageMemory.recoveryScore(coverageDirectory,center);
+    }}
     void clear(){synchronized(IO_LOCK){
         ArCoverageMemory.clear(coverageDirectory);
         LocalReferencePhoto.clear(photoDirectory);photoIndex.clear();
