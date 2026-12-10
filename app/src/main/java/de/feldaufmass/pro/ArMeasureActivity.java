@@ -1988,6 +1988,9 @@ public final class ArMeasureActivity extends Activity {
             visualPerformance.spatial.observeScene(now,result.imageHint,!photoAdvisory&&candidate!=null,result.clustered);
             if(e!=null&&candidate!=null)
                 visualPerformance.spatial.observeLandmarkProvenance(e.inliers,e.stableInliers,photoAdvisory);
+            visualPerformance.spatial.mapRevalidation.observe(result.timestamp,result.mapRevision,
+                    result.camera.getTranslation(),e==null||photoAdvisory,
+                    result.failure,result.imageHint,result.features,result.clustered,fastMotion);
             boolean applied=verified!=null&&controller.applyLocalReferenceWorkspace(savedForRegistration,verified);
             if(applied){
                 long elapsed=Math.max(0,now-visualSearchStarted);
@@ -1997,6 +2000,14 @@ public final class ArMeasureActivity extends Activity {
                 // Ambiguous intermediate durations do not erase history.
                 if(difficult||elapsed<=10000)
                     visualSearch.rememberVerifiedRecovery(confirmedCamera,difficult,result.mapRevision);
+                boolean recheck=visualPerformance.spatial.mapRevalidation.needsRecheck(result.timestamp,result.mapRevision,
+                        result.camera.getTranslation());
+                if(recheck){
+                    visualPerformance.spatial.record(ArSpatialDiagnostics.Event.MAP_REVALIDATION_NEEDED);
+                    recoveryPhotoPriority.start(now,registrationGeneration,visualMapKey(),confirmedCamera);
+                    visualSearch.rememberRevalidation(confirmedCamera,true,result.mapRevision);
+                }else if(elapsed<=10000&&e!=null&&ArRecoveryStrategy.retainLocalSearch(e.inliers,e.stableInliers))
+                    visualSearch.rememberRevalidation(confirmedCamera,false,result.mapRevision);
             }
             visualPerformance.spatial.adaptiveGlobalOutcome(result.advancedGlobal,
                     !photoAdvisory&&candidate!=null,applied);

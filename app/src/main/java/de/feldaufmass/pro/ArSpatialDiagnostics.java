@@ -16,7 +16,7 @@ final class ArSpatialDiagnostics {
         PATTERN_VISUAL_LIMIT, PATTERN_GEOMETRY_CONFLICT, PATTERN_TIMING_LIMIT, PATTERN_TECHNICAL_LIMIT,
         EXTRA_GLOBAL_MISS, EXTRA_GLOBAL_CANDIDATE, EXTRA_GLOBAL_APPLIED, EXTRA_GLOBAL_COOLDOWN,
         SCENE_DARK, SCENE_GLARE, SCENE_LOW_CONTRAST, SCENE_BLUR_OR_SMOOTH, SCENE_POOR_DISTRIBUTION,
-        WEAK_LANDMARK_PROVENANCE
+        WEAK_LANDMARK_PROVENANCE, MAP_REVALIDATION_NEEDED
     }
     private static final int WINDOW=128;
     private final ArrayDeque<Event> recent=new ArrayDeque<>(WINDOW);
@@ -39,6 +39,7 @@ final class ArSpatialDiagnostics {
     // Each pattern counts a distinct decision, never the number of log
     // events produced by that decision. Mixed symptoms remain observations.
     private ArRecoveryStrategy.Cause pendingSolver=ArRecoveryStrategy.Cause.UNKNOWN;
+    final ArMapRevalidationEvidence mapRevalidation=new ArMapRevalidationEvidence();
     private int extraGlobalMisses,extraGlobalCooldown;
     private int scenePressure;
     private long sceneObservedAt=-1;
@@ -69,7 +70,7 @@ final class ArSpatialDiagnostics {
         return sceneObservedAt<0||now<sceneObservedAt||now-sceneObservedAt>10000||scenePressure<3;
     }
     synchronized void startRecoveryAdvice(){adviceEvents.clear();adviceCounts.clear();pendingSolver=ArRecoveryStrategy.Cause.UNKNOWN;
-        extraGlobalMisses=extraGlobalCooldown=0;scenePressure=0;sceneObservedAt=-1;}
+        extraGlobalMisses=extraGlobalCooldown=0;scenePressure=0;sceneObservedAt=-1;mapRevalidation.clear();}
     // Count only completed, current observations of a genuinely advanced
     // global search. A visually applied pose is not causal proof or truth.
     synchronized void adaptiveGlobalOutcome(boolean advanced,boolean candidate,boolean applied){

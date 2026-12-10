@@ -64,15 +64,27 @@ final class ArCoverageMemory {
         return k==null?null:new File(directory,k+".rec");
     }
     static int recoveryScore(File directory,double[] center){
-        File path=recoveryPath(directory,center);
+        return scoreAt(recoveryPath(directory,center));
+    }
+    private static int scoreAt(File path){
         if(path==null||(!path.exists()&&!new File(path.getPath()+".bak").exists()))return 0;
         try(DataInputStream in=new DataInputStream(new android.util.AtomicFile(path).openRead())){
             return readRecovery(in);
         }catch(IOException|RuntimeException invalid){return 0;}
     }
     static void observeRecovery(File directory,double[] center,boolean difficult) throws IOException {
-        File path=recoveryPath(directory,center);if(path==null)return;
-        int prior=recoveryScore(directory,center),score=nextRecoveryScore(prior,difficult);
+        updateScore(directory,recoveryPath(directory,center),difficult);
+    }
+    private static File revalidationPath(File directory,double[] center){
+        String k=key(center);return k==null?null:new File(directory,k+".recheck");
+    }
+    static int revalidationScore(File directory,double[] center){return scoreAt(revalidationPath(directory,center));}
+    static void observeRevalidation(File directory,double[] center,boolean needed) throws IOException {
+        updateScore(directory,revalidationPath(directory,center),needed);
+    }
+    private static void updateScore(File directory,File path,boolean difficult) throws IOException {
+        if(path==null)return;
+        int prior=scoreAt(path),score=nextRecoveryScore(prior,difficult);
         if(score==prior)return;
         android.util.AtomicFile file=new android.util.AtomicFile(path);
         if(score==0){file.delete();return;}
