@@ -103,6 +103,27 @@ final class ArMeasure {
         UtilityLine line=new UtilityLine(java.util.UUID.randomUUID().toString(),kind,catalogKey,name,Collections.emptyList());
         checkpoint();utilities.add(line);return line.id;
     }
+    /** Metadata-only correction; keep all raw observations and stable IDs.
+     * Linked profile entries and fittings require a coordinated edit. */
+    boolean correctPipeCatalog(UtilityLine expected,PipeCatalog.Entry replacement){
+        if(interrupted||expected==null||replacement==null||!"Rohr".equals(expected.kind))return false;
+        PipeCatalog.Entry allowed=ArAiDiameterCommand.replacement(expected.catalogKey,replacement.diameter);
+        if(allowed==null||!allowed.key().equals(replacement.key())||expected.catalogKey.equals(allowed.key()))return false;
+        int index=utilities.indexOf(expected);if(index<0)return false;
+        for(UtilityFitting fitting:fittings)if(fitting.lineId.equals(expected.id))return false;
+        try{
+            for(String raw:segmentProfiles.values()){
+                org.json.JSONObject profile=new org.json.JSONObject(raw);
+                org.json.JSONArray items=profile.optJSONArray("utilities");
+                if(profile.has("utilities")&&items==null)return false;
+                if(items==null)continue;
+                for(int i=0;i<items.length();i++)if(expected.id.equals(items.getJSONObject(i).optString("utilityId","")))return false;
+            }
+        }catch(org.json.JSONException e){return false;}
+        checkpoint();
+        utilities.set(index,new UtilityLine(expected.id,expected.kind,allowed.key(),allowed.label(),expected.vertices));
+        return true;
+    }
     boolean appendUtilityPath(String id,List<Point> additions){
         if(interrupted||additions==null||additions.isEmpty())return false;
         for(int i=0;i<utilities.size();i++){

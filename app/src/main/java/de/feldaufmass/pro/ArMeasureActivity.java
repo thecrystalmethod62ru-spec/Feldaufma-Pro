@@ -2370,9 +2370,68 @@ public final class ArMeasureActivity extends Activity {
             });
         });
     }
+    private boolean aiDiameterUnlinked(ArMeasure.UtilityLine line){
+        try{
+            for(ProfileUtility item:profileUtilities)if(line.id.equals(item.source.optString("utilityId","")))return false;
+            if(sessionProject==null)return false;
+            android.content.SharedPreferences prefs=getSharedPreferences("legacy".equals(sessionProject)?"MainActivity":"project_"+sessionProject,MODE_PRIVATE);
+            org.json.JSONArray route=new org.json.JSONArray(prefs.getString("routeSketch","[]"));
+            for(int i=0;i<route.length();i++){
+                org.json.JSONObject row=route.optJSONObject(i);if(row==null)continue;
+                if(!row.has("arUtilitySketch"))continue;
+                org.json.JSONArray lines=row.getJSONArray("arUtilitySketch");
+                for(int j=0;j<lines.length();j++)if(line.id.equals(lines.getJSONObject(j).optString("id","")))return false;
+            }
+            return true;
+        }catch(Exception e){return false;}
+    }
+    private void showArAiDiameter(){
+        if(!active||draftBlocked||pointDecisionPending||alignmentMode||surface==null)return;
+        surface.queueEvent(()->{
+            ArMeasure m=controller.measurement();
+            if(!active||draftBlocked||m.isInterrupted()||!controller.spatialReady())return;
+            ArMeasure.UtilityLine selected=aiObjectContext.resolve(m);
+            if(selected==null||!"Rohr".equals(selected.kind)){
+                runOnUiThread(()->Toast.makeText(this,"Zuerst ein Rohr im AI-Kontext auswählen.",Toast.LENGTH_SHORT).show());return;
+            }
+            final int generation=registrationGeneration;
+            runOnUiThread(()->{
+                if(!active||isFinishing()||draftBlocked||generation!=registrationGeneration)return;
+                EditText input=new EditText(this);
+                input.setSingleLine(true);input.setHint("z. B. 160 mm / нет, 160 мм");
+                android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("AI · "+selected.name)
+                    .setMessage("Außendurchmesser korrigieren. Material, Medium, SDR und gemessene Punkte bleiben unverändert. Nur AR-Entwurf; bereits verknüpfte Leitungen separat bearbeiten.")
+                    .setView(input).setNegativeButton("Abbrechen",null).setPositiveButton("Prüfen",null).create();
+                dialog.show();dialog.getButton(-1).setOnClickListener(v->{
+                    int mm=ArAiDiameterCommand.millimetres(input.getText().toString());
+                    PipeCatalog.Entry replacement=ArAiDiameterCommand.replacement(selected.catalogKey,mm);
+                    if(replacement==null){input.setError("Eindeutigen Außendurchmesser aus derselben Katalogserie mit Einheit eingeben.");return;}
+                    if(selected.catalogKey.equals(replacement.key())){input.setError("Durchmesser bereits vorhanden.");return;}
+                    dialog.dismiss();
+                    new android.app.AlertDialog.Builder(this).setTitle("Rohrdurchmesser ändern?")
+                        .setMessage(selected.name+" → "+replacement.label()+"\n\nMesspunkte und Rohkoordinaten bleiben unverändert. Die aus dem Scheitel abgeleitete Achse kann sich ändern.")
+                        .setNegativeButton("Abbrechen",null).setPositiveButton("Übernehmen",(d,w)->surface.queueEvent(()->{
+                            ArMeasure current=controller.measurement();
+                            if(!active||draftBlocked||pointDecisionPending||alignmentMode||generation!=registrationGeneration||current.isInterrupted()
+                                ||!controller.spatialReady()||aiObjectContext.resolve(current)!=selected||!aiDiameterUnlinked(selected)){
+                                runOnUiThread(()->Toast.makeText(this,"Rohr geändert, AR-Bezug fehlt oder Leitung bereits verknüpft.",Toast.LENGTH_LONG).show());return;
+                            }
+                            if(!current.correctPipeCatalog(selected,replacement)){
+                                runOnUiThread(()->Toast.makeText(this,"Änderung nicht möglich: Profil oder Formstücke prüfen.",Toast.LENGTH_LONG).show());return;
+                            }
+                            confirmedAxisLine=null;axisProjected=new float[0];
+                            saveDraftIfChanged(current);
+                            boolean saved=!draftSaveFailed;
+                            FeldaufmassApplication.record(saved?AiDiagnosticHistory.Event.AI_PIPE_DIAMETER_SAVED:AiDiagnosticHistory.Event.AI_PIPE_DIAMETER_FAILED);
+                            runOnUiThread(()->{markerOverlay.invalidate();Toast.makeText(this,saved?"Durchmesser gespeichert · Querschnitt aktualisiert":"Durchmesser geändert, Speichern fehlgeschlagen.",Toast.LENGTH_LONG).show();});
+                        })).show();
+                });
+            });
+        });
+    }
     private void showArMore(){
         if(!cloudEnabled()){
-            arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Manuell ausrichten","Kontrollmaß","Toleranz",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","OpenCV-Diagnose","Feldaufmaß AI · Leitung wählen","Feldaufmaß AI · Diagnose","AR-Lerndaten exportieren","Replay-Test","Kamerastabilisierung (Beta)","Kameraauflösung (Beta)","Schließen"},()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->showOpenCvPerformance(),()->showArAiContext(),()->AiDiagnosticExport.show(this),()->exportTrainingDataset(),()->showReplayControls(),()->showCameraStabilization(),()->showCpuCameraResolution(),()->requestArExit());return;
+            arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Manuell ausrichten","Kontrollmaß","Toleranz",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","OpenCV-Diagnose","Feldaufmaß AI · Leitung wählen","AI · Rohrdurchmesser ändern","Feldaufmaß AI · Diagnose","AR-Lerndaten exportieren","Replay-Test","Kamerastabilisierung (Beta)","Kameraauflösung (Beta)","Schließen"},()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->showOpenCvPerformance(),()->showArAiContext(),()->showArAiDiameter(),()->AiDiagnosticExport.show(this),()->exportTrainingDataset(),()->showReplayControls(),()->showCameraStabilization(),()->showCpuCameraResolution(),()->requestArExit());return;
         }
         arMenu("Mehr",new String[]{"Neues AR-Aufmaß","Fortsetzen","Kontrollmaß","Toleranz","Cloud-Scan erneut starten","Cloud-Diagnose",showRoutePoints?"Trassenpunkte ausblenden":"Trassenpunkte anzeigen","Messstatus","Schließen"},
             ()->newArDraft(),()->beginRegistration(),()->controlDialog(),()->insertionToleranceDialog(),()->surface.queueEvent(()->{if(!cloudSavePending&&!cloudProbePending){controller.cancelCloudHost();insufficientScanSince=0;nextCloudHostAttempt=0;nextScanQualityUpdate=0;liveScanQuality="";}}),()->cloudProbeMenu(),()->{showRoutePoints=!showRoutePoints;markerOverlay.invalidate();},()->new android.app.AlertDialog.Builder(this).setTitle("Messstatus").setMessage(status.getText()).setPositiveButton("OK",null).show(),()->requestArExit());

@@ -195,3 +195,5 @@ Android / Java, deutsche Oberfläche, Offline-first. Bestehendes schwarz-türkis
 - [x] Strukturierter lokaler LLM-Benchmark mit 4 Smoke-/12 erweiterten Fällen, exakter JSON-Prüfung, Modell-SHA-256 und AR-Ressourcenbericht; keine Ausführung von Modellbefehlen. Zielgeräte-Ergebnisse offen.
 
 - [x] AR-Objektkontext für AI: vorhandene Leitungen anhand des Fadenkreuzes vorschlagen (nur aktuelle Tracking-Projektion), eindeutige ID nach expliziter Auswahl merken, überlappende Kandidaten nicht automatisch entscheiden, AI-Markierung ohne Wechsel des Messmodus. Kontext sitzungsbezogen; keine Sprachänderungen oder automatische Erkennung neuer physischer Rohre. Geräteprüfung offen.
+
+- [x] AI-Rohrdurchmesser im aktiven AR-Entwurf per deutsch/russischem Text, explizite Bestätigung, Katalogserie unverändert, stabile IDs/Rohmesspunkte erhalten, Undo/Redo über vorhandenen Checkpoint. AR und neu geöffneter Querschnitt verwenden korrigierten Katalog. Verknüpfte Profile, Formstücke und bereits importierte Projektleitungen werden vorsorglich blockiert; gemeinsame Änderung und Voice-Adapter folgen. Geräteprüfung offen.
