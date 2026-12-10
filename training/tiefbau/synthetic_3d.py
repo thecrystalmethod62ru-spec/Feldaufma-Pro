@@ -123,6 +123,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     urban=random.Random(seed+890219)
     trench=random.Random(seed+230713)
     env=random.Random(seed+730019)
+    surface_rng=random.Random(seed+931031)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     for material in list(bpy.data.materials):
@@ -174,9 +175,9 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 vector=uv.outputs[0]
             links.new(vector,brick.inputs["Vector"])
             brick.inputs["Scale"].default_value=1.
-            brick.inputs["Brick Width"].default_value=.24 if i==1 else .20
-            brick.inputs["Row Height"].default_value=.075 if i==1 else .10
-            brick.inputs["Mortar Size"].default_value=.006
+            brick.inputs["Brick Width"].default_value=surface_rng.uniform(.21,.26) if i==1 else surface_rng.uniform(.14,.26)
+            brick.inputs["Row Height"].default_value=surface_rng.uniform(.065,.085) if i==1 else surface_rng.uniform(.085,.15)
+            brick.inputs["Mortar Size"].default_value=surface_rng.uniform(.003,.008)
             brick.inputs["Color1"].default_value=(*c,1)
             brick.inputs["Color2"].default_value=(*(v*.72 for v in c),1)
             brick.inputs["Mortar"].default_value=(.09,.085,.075,1)
@@ -197,6 +198,21 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             bump.inputs["Distance"].default_value=.004
         if i==18:
             p.inputs["Metallic"].default_value=.55
+        if i in (1,3,4,5,6,7,8,9,10,11,18,22):
+            # Layer broad wear/dirt variations over the fine aggregate or joints.
+            macro=nodes.new("ShaderNodeTexNoise")
+            links.new(position,macro.inputs["Vector"])
+            macro.inputs["Scale"].default_value=surface_rng.uniform(.65,2.4)
+            macro.inputs["Detail"].default_value=3.
+            tint=nodes.new("ShaderNodeValToRGB")
+            tint.color_ramp.elements[0].color=(.54,.48,.41,1)
+            tint.color_ramp.elements[1].color=(1.,.98,.93,1)
+            links.new(macro.outputs["Fac"],tint.inputs[0])
+            existing=p.inputs["Base Color"].links[0].from_socket
+            mix=nodes.new("ShaderNodeMixRGB");mix.blend_type="MULTIPLY"
+            mix.inputs[0].default_value=surface_rng.uniform(.27,.65)
+            links.new(existing,mix.inputs[1]);links.new(tint.outputs[0],mix.inputs[2])
+            links.new(mix.outputs[0],p.inputs["Base Color"])
         mats.append(m)
     def tag(obj,label):
         obj["semantic_id"]=label;obj.data.materials.append(mats[label]);return obj
@@ -508,10 +524,29 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     bark=plain("tree_bark",(.105,.068,.035))
     leafmats=[plain("leaf_%d"%i,c) for i,c in enumerate(
         [(.09,.18,.025),(.15,.26,.045),(.20,.29,.07),(.045,.13,.025)])]
-    finish(box(8,(0,27,-.23),(80,30,.4)),grass)
-    finish(box(4,(0,20,-.04),(9.4,16,.08)),mats[4])
+    def terrain(x0,x1,y0,y1):
+        # Continuous garden relief, flat at road/sidewalk interfaces.
+        nx,ny=18,24
+        verts=[]
+        for iy in range(ny+1):
+            y=y0+(y1-y0)*iy/ny
+            for ix in range(nx+1):
+                x=x0+(x1-x0)*ix/nx
+                edge=min(ix,nx-ix,iy,ny-iy)
+                amp=min(1.,edge/3)*.10
+                z=-.025+amp*(.55*math.sin(x*.77+y*.18)+.30*math.cos(y*.81-x*.31))
+                verts.append((x,y,z))
+        faces=[]
+        for iy in range(ny):
+            for ix in range(nx):
+                a=iy*(nx+1)+ix
+                faces.append((a,a+1,a+nx+2,a+nx+1))
+        ob=finish(mesh(22,"garden_terrain",verts,faces),grass)
+        for poly in ob.data.polygons:poly.use_smooth=True
+    terrain(-40,-4.7,12,42);terrain(4.7,40,12,42)
+    finish(box(4,(0,27,-.04),(9.4,30,.08)),mats[4])
     for sign in (-1,1):
-        finish(box(8,(sign*13,0,-.17),(12,24,.32)),grass)
+        terrain(7,19,-12,12) if sign>0 else terrain(-19,-7,-12,12)
         for j in range(3):
             y=env.uniform(14,32);x=sign*env.uniform(7.5,15)
             w=env.uniform(3.8,5.5);l=env.uniform(4.5,6.7);h=env.uniform(3.6,6.3)
@@ -548,10 +583,28 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 ob=bpy.context.object;ob.scale=(env.uniform(.63,1.05),env.uniform(.63,1.05),env.uniform(.66,1.18))
                 finish(tag(ob,22),env.choice(leafmats))
         ellipsoid(22,(x,y,height*.96),(.9,.95,1.0),env.choice(leafmats))
-    # Low hedges break up flat ground without intruding into the trench.
+    # Irregular small leaves and grass blades in a single lightweight mesh.
+    foliage_verts=[];foliage_faces=[]
+    def blade(x,y,z,height,width,angle):
+        dx=math.cos(angle)*width;dy=math.sin(angle)*width
+        a=len(foliage_verts)
+        foliage_verts.extend([(x-dx,y-dy,z),(x+dx,y+dy,z),
+                              (x+dy*2,y-dx*2,z+height)])
+        foliage_faces.append((a,a+1,a+2))
     for j in range(14):
-        y=-10+j*1.6
-        ellipsoid(22,(7.7,y,.48),(.47,.86,.54),env.choice(leafmats))
+        y=-10+j*1.6+env.uniform(-.22,.22)
+        ellipsoid(22,(7.7,y,.48),(.47,env.uniform(.65,.94),env.uniform(.38,.62)),env.choice(leafmats))
+        for k in range(65):
+            angle=env.uniform(0,2*math.pi);u=env.uniform(-1,1)
+            radial=math.sqrt(1-u*u)
+            x=7.7+.47*radial*math.cos(angle)
+            yy=y+.82*radial*math.sin(angle)
+            z=.48+.51*u
+            blade(x,yy,z,env.uniform(.04,.12),env.uniform(.018,.04),env.uniform(0,2*math.pi))
+    for j in range(600):
+        x=env.choice([-1,1])*env.uniform(7.4,9.5);y=env.uniform(-11,11)
+        blade(x,y,-.04,env.uniform(.07,.20),env.uniform(.006,.018),env.uniform(0,2*math.pi))
+    finish(mesh(22,"fine_vegetation",foliage_verts,foliage_faces),leafmats[1])
     scene=bpy.context.scene
     scene.render.engine="CYCLES";scene.cycles.device="CPU";scene.cycles.samples=32
     scene.cycles.seed=seed;scene.cycles.use_denoising=True
@@ -694,7 +747,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v11","camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v12","camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
