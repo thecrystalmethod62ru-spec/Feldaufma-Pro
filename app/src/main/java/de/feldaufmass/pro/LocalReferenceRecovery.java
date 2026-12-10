@@ -12,7 +12,7 @@ final class LocalReferenceRecovery implements AutoCloseable {
     private final LocalReferenceFeatures features;
     private final LocalReferenceTrace trace;
     private LocalReferencePerformance comparisonPerformance;
-    private int comparisonBudget=4;
+    private int comparisonBudget=4, failedComparisonBudget=2;
     void enableSearchComparison(LocalReferencePerformance performance){comparisonPerformance=performance;}
     LocalReferenceTrace trace(){return trace;}
     LocalReferenceRecovery(Context context) {this(context,null);}
@@ -653,12 +653,12 @@ final class LocalReferenceRecovery implements AutoCloseable {
         }
     }
     // Shadow comparison: only the production solver result may reach the renderer.
-    // Small maps only, four global attempts per worker lifetime, no extra camera frame.
+    // Small maps only, four successful and two failed global attempts per worker lifetime.
     private void compareDirectSearch(LocalReferenceFeatures.Sample sample,LocalReferenceExperiment.Result global,
             int total,long globalNs,long revision,java.util.function.BooleanSupplier cancelled){
-        if(comparisonPerformance==null||comparisonBudget<=0||total<12||total>1000
+        if(comparisonPerformance==null||(global==null?failedComparisonBudget<=0:comparisonBudget<=0)||total<12||total>1000
                 ||cancelled.getAsBoolean()||store.revision()!=revision)return;
-        comparisonBudget--;
+        if(global==null)failedComparisonBudget--;else comparisonBudget--;
         long start=System.nanoTime();
         try(LocalReferenceLandmarks whole=store.load()){
             if(whole.points.size()!=total||cancelled.getAsBoolean()||store.revision()!=revision)return;
