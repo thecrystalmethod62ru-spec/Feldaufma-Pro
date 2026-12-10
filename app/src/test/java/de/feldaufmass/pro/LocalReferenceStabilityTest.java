@@ -120,6 +120,33 @@ public class LocalReferenceStabilityTest {
         assertEquals(1,gate.count());
     }
 
+    @Test public void stationaryRecoveryCannotConfirmEvenWithManyStrongFrames(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        for(int i=1;i<=12;i++)
+            assertNull(gate.accept(i,pose(0),25,30,ROUTE,new float[]{.001f*i,0,0}));
+        assertTrue(gate.awaitingParallax());
+        assertTrue(gate.count()<=8);
+        assertNotNull(gate.accept(13,pose(0),25,30,ROUTE,new float[]{.12f,0,0}));
+        assertFalse(gate.awaitingParallax());
+    }
+    @Test public void translatedViewMustAlsoAgreeOnProjectGeometry(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        for(int i=1;i<=3;i++)
+            assertNull(gate.accept(i,pose(0),25,30,ROUTE,new float[3]));
+        assertNull(gate.accept(4,pose(.22f),25,30,ROUTE,new float[]{.12f,0,0}));
+        assertEquals(1,gate.count());
+        assertNull(gate.accept(5,pose(.22f),25,30,ROUTE,new float[]{.12f,0,0}));
+        assertNull(gate.accept(6,pose(.22f),25,30,ROUTE,new float[]{.12f,0,0}));
+        assertTrue(gate.awaitingParallax());
+        assertNotNull(gate.accept(7,pose(.22f),25,30,ROUTE,new float[]{.24f,0,0}));
+    }
+    @Test public void invalidCameraPositionResetsVisualEvidence(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        assertNull(gate.accept(1,pose(0),25,30,ROUTE,new float[3]));
+        assertNull(gate.accept(2,pose(0),25,30,ROUTE,new float[]{Float.NaN,0,0}));
+        assertEquals(0,gate.count());
+        assertFalse(gate.awaitingParallax());
+    }
     @Test public void delayedWorkerResultCannotConfirmPosition(){
         long s=1_000_000_000L;
         assertTrue(LocalReferenceStability.resultFresh(s,21*s));
