@@ -9892,6 +9892,59 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
    return true;
   }catch(Exception ex){notice("Leitungsprofile nicht übernommen: "+ex.getMessage());return true;}
  }
+ // Continue an already imported AR route without duplicating its prefix.
+ boolean offerArContinuation(RouteSketch route,ArMeasure draft,android.content.Intent data,double[] xyz,double scale,String[] names){
+  if(draft==null||route.vertices.size()<2||draft.points().size()<=route.vertices.size())return false;
+  java.util.List<String> known=new java.util.ArrayList<>(),incoming=new java.util.ArrayList<>();
+  for(RouteSketch.Vertex v:route.vertices)known.add(v.id);
+  for(ArMeasure.Point p:draft.points())incoming.add(p.id);
+  if(!ArRouteAlignment.isStrictExtension(known,incoming))return false;
+  try{
+   final int first=known.size(),last=first-1,offset=last;
+   final String before=route.encode(),project=activeProject;
+   final RouteSketch extended=new RouteSketch(this,before);
+   double metric=extended.uniformMetresPerUnit();
+   if(!Double.isFinite(metric)||metric<=0)throw new IllegalArgumentException("Einheitlichen Trassenmaßstab herstellen.");
+   android.graphics.PointF a=extended.vertices.get(last-1).point,b=extended.vertices.get(last).point;
+   double dx=b.x-a.x,dy=b.y-a.y,ax=xyz[3*last]-xyz[3*(last-1)],az=xyz[3*last+2]-xyz[3*(last-1)+2];
+   if(Math.hypot(dx,dy)*metric<.01||Math.hypot(ax,az)*scale<.01)
+    throw new IllegalArgumentException("Letzter gemeinsamer Abschnitt zu kurz.");
+   ArRouteAlignment alignment=new ArRouteAlignment(xyz[3*last],xyz[3*last+2],b.x,b.y,scale,metric,Math.atan2(dy,dx)-Math.atan2(az,ax));
+   double maxDifference=0;
+   for(int i=0;i<first;i++){
+    double[] p=alignment.mapUnbounded(xyz[3*i],xyz[3*i+2]);
+    android.graphics.PointF v=extended.vertices.get(i).point;
+    maxDifference=Math.max(maxDifference,Math.hypot(p[0]-v.x,p[1]-v.y)*metric);
+   }
+   if(maxDifference>.05)throw new IllegalArgumentException("Gemeinsame Trassenpunkte weichen um mehr als 5 cm ab. Bestand zuerst prüfen.");
+   double added=0;
+   for(int i=first;i<incoming.size();i++){
+    double[] p=alignment.mapUnbounded(xyz[3*i],xyz[3*i+2]);
+    double length=Math.hypot(xyz[3*i]-xyz[3*(i-1)],xyz[3*i+2]-xyz[3*(i-1)+2])*scale;
+    RouteSketch.Vertex vertex=new RouteSketch.Vertex(new android.graphics.PointF((float)p[0],(float)p[1]),length);
+    vertex.id=incoming.get(i);vertex.measurementSource="AR";vertex.originalArMetres=length;
+    if(names!=null&&i<names.length&&names[i]!=null)vertex.name=names[i];
+    extended.vertices.add(vertex);added+=length;
+   }
+   // Only the new station intervals receive AR dimensions and profile rows.
+   final double[] widths=arTail(data.getDoubleArrayExtra("ar_widths"),offset),depths=arTail(data.getDoubleArrayExtra("ar_depths"),offset);
+   final double[] left=arTail(data.getDoubleArrayExtra("ar_cut_left_values"),offset),right=arTail(data.getDoubleArrayExtra("ar_cut_right_values"),offset);
+   final String[] surfaces=arTail(data.getStringArrayExtra("ar_surface_values"),offset),profiles=arTail(data.getStringArrayExtra("ar_segment_profiles"),offset);
+   extended.fitImportedGeometry();
+   String hint=draft.objects().isEmpty()&&draft.utilities().isEmpty()&&draft.fittings().isEmpty()?"":"\nObjekte, Leitungen und Formstücke bleiben bei dieser Verlängerung unverändert; ihre AR-Daten bleiben im Entwurf.";
+   new android.app.AlertDialog.Builder(this).setTitle("AR-Trasse fortsetzen")
+    .setMessage(String.format(java.util.Locale.GERMANY,"%d vorhandene Punkte bleiben erhalten. %d neue Punkte · %.3f m zusätzliche Länge.\nGemeinsame Punkte: max. %.1f cm Abweichung. Vorhandene Maße und Profile bleiben erhalten.",first,incoming.size()-first,added,maxDifference*100)+hint)
+    .setNegativeButton("Abbrechen",null).setPositiveButton("Verlängern",(d,w)->{
+     if(!java.util.Objects.equals(project,activeProject)||!before.equals(new RouteSketch(this,routeData()).encode())){notice("Projekt oder Trasse wurde geändert.");return;}
+     if(saveArRouteWithProfiles(extended,first,widths,depths,data.getStringExtra("ar_planning_profile"),left,right,surfaces,profiles)){
+      refreshRoute();refreshMainQuantities();notice("AR-Trasse fortgesetzt.");
+     }
+    }).show();
+  }catch(IllegalArgumentException ex){notice("AR-Fortsetzung nicht möglich: "+ex.getMessage());}
+  return true;
+ }
+ private static double[] arTail(double[] values,int offset){return values==null?null:java.util.Arrays.copyOfRange(values,Math.min(offset,values.length),values.length);}
+ private static String[] arTail(String[] values,int offset){return values==null?null:java.util.Arrays.copyOfRange(values,Math.min(offset,values.length),values.length);}
  void offerArRouteImport(android.content.Intent data){offerArRouteImport(data,true);}
  void offerArRouteImport(android.content.Intent data,boolean updateProfiles){
   final double[] arWidths=data.getDoubleArrayExtra("ar_widths"),arDepths=data.getDoubleArrayExtra("ar_depths");
@@ -9935,6 +9988,7 @@ boolean omitted=false;java.util.LinkedHashMap<String,Integer> utilityLegend=new 
   double span=Math.max(maxX-minX,maxZ-minZ);
   if(!Double.isFinite(total)||!Double.isFinite(span)||span<=0)return;
   RouteSketch route=new RouteSketch(this,routeData());
+  if(offerArContinuation(route,fittingDraft,data,xyz,scale,arNames))return;
   if(updateProfiles&&offerExistingArUtilityUpdate(route,fittingDraft,data))return;
   if(!route.vertices.isEmpty()){
    boolean samePointIds=fittingDraft!=null&&route.vertices.size()==fittingDraft.points().size();
