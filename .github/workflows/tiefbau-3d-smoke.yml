@@ -128,9 +128,21 @@ jobs:
               else:
                   assert meta["fill_top_m"] is None
           assert {r["weather"] for r in rows}=={"clear","overcast","wet","dusk"}
+          for r in rows:
+              light=r["lighting"]
+              import math
+              assert light["view_transform"]=="AgX" and light["cycles_samples"]==48
+              assert abs(sum(v*v for v in light["sun_direction"])-1)<1e-5
+              assert abs(light["sun_direction"][2]-math.sin(math.radians(light["sun_elevation_deg"])))<1e-5
+              if r["weather"]=="clear":
+                  assert 18<=light["sun_elevation_deg"]<=65 and light["sun_angle_deg"]<2.1
+              elif r["weather"]=="dusk":
+                  assert 3<=light["sun_elevation_deg"]<=10
+              else:
+                  assert light["direct_energy"]<.19 and light["sun_angle_deg"]>=17.99
           assert {r["camera_effect"] for r in rows}=={"clean","handheld","glare","wide_angle"}
           assert len({(r["weather"],r["camera_effect"]) for r in rows})>=8
-          assert all(r["source_type"]=="synthetic_3d_v16_catalog_armaturen" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v17" for r in rows)
           assert {r["vegetation_season"] for r in rows}=={"leafy","late_summer","autumn","bare"}
           assert {r["street_layout"] for r in rows}=={"asphalt_residential","paved_residential","mixed_roadworks"}
           for r in rows:
