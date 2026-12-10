@@ -17,7 +17,7 @@ final class LocalReferenceStability {
     private double largestRejectedCm,largestRejectedDeg,largestBaselineM;
     String diagnostic(){
         return String.format(java.util.Locale.GERMANY,
-            "OpenCV · Positionsbestätigung: max. %d Bilder · keine Pose %d · ungültig %d · Zeitlimit %d · doppelt/alt %d · Rotation %d (max. %.2f°) · Geometrie %d (max. geprüfte %.2f cm) · Basis fehlt %d (max. %.2f cm) · bestätigt %d",
+            "OpenCV · Positionsbestätigung: max. %d Bilder · keine Pose %d · ungültig %d · Zeitlimit %d · doppelt/alt %d · Rotation %d (max. %.2f°) · Geometrie %d (max. geprüfte %.2f cm) · Bestätigung ohne 8-cm-Basis %d (max. %.2f cm) · bestätigt %d",
             peakCount,missing,invalid,expired,repeated,rotationRejected,largestRejectedDeg,geometryRejected,largestRejectedCm,
             parallaxWaits,largestBaselineM*100,confirmations);
     }
@@ -56,7 +56,7 @@ final class LocalReferenceStability {
     Pose accept(long frameTimestamp, Pose candidate, int inliers, int matches, List<float[]> points,float[] cameraPosition){
         return acceptInternal(frameTimestamp,candidate,inliers,matches,points,cameraPosition,true);
     }
-    private Pose acceptInternal(long frameTimestamp, Pose candidate, int inliers, int matches,List<float[]> points,float[] cameraPosition,boolean requireParallax){
+    private Pose acceptInternal(long frameTimestamp, Pose candidate, int inliers, int matches,List<float[]> points,float[] cameraPosition,boolean trackViewBaseline){
         if(frameTimestamp<0||frameTimestamp<=timestamp){repeated++;return null;}
         if(!sequence.isEmpty()&&(frameTimestamp-timestamp>MAX_GAP_NS
                 ||frameTimestamp-sequenceStart>MAX_SEQUENCE_NS)){expired++;clearSequence();}
@@ -77,11 +77,11 @@ final class LocalReferenceStability {
             if(p==null||p.length!=3){invalid++;clearSequence();return null;}
             for(float v:p)if(!Float.isFinite(v)){invalid++;clearSequence();return null;}
         }
-        if(requireParallax){
+        if(trackViewBaseline){
             if(cameraPosition==null||cameraPosition.length!=3){invalid++;clearSequence();return null;}
             for(float v:cameraPosition)if(!Float.isFinite(v)){invalid++;clearSequence();return null;}
         }
-        // A returned confirmation is single-use; a stationary sequence is not.
+        // A returned confirmation is single-use. Camera motion is advisory, not a gate.
         if(returned)clearSequence();
         boolean consistent=!sequence.isEmpty();
         double deviation=maxDeviation;
@@ -118,9 +118,9 @@ final class LocalReferenceStability {
             if(!cameraPositions.isEmpty())cameraPositions.remove(1);
         }
         sequence.add(candidate);
-        if(requireParallax)cameraPositions.add(cameraPosition.clone());
+        if(trackViewBaseline)cameraPositions.add(cameraPosition.clone());
         count=sequence.size();required=Math.max(required,need);peakCount=Math.max(peakCount,count);
-        boolean diverse=!requireParallax;
+        boolean diverse=!trackViewBaseline;
         for(int i=0;i<cameraPositions.size();i++)
             for(int j=0;j<i;j++){
                 float[] a=cameraPositions.get(i),b=cameraPositions.get(j);
@@ -129,9 +129,13 @@ final class LocalReferenceStability {
                 largestBaselineM=Math.max(largestBaselineM,Math.sqrt(squared));
                 diverse|=squared>=MIN_VIEW_BASELINE_M*MIN_VIEW_BASELINE_M;
             }
-        awaitingParallax=count>=required&&!diverse;
-        returned=count>=required&&diverse;
-        if(awaitingParallax)parallaxWaits++;
+        // Restore the original stationary recovery behaviour. A small or
+        // narrow scene may never provide an 8 cm baseline even with a valid
+        // pose. Keep all-pair geometric checks; report the missing baseline
+        // without blocking the registration.
+        if(count>=required&&!diverse)parallaxWaits++;
+        awaitingParallax=false;
+        returned=count>=required;
         if(returned)confirmations++;
         return returned?candidate:null;
     }
