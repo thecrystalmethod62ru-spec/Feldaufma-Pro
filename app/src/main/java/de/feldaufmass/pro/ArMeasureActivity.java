@@ -2387,13 +2387,27 @@ public final class ArMeasureActivity extends Activity {
         }catch(Exception e){return false;}
     }
     private android.speech.SpeechRecognizer arAiSpeech;
+    private final ArAiResourceGate.Recovery arAiRecovery=new ArAiResourceGate.Recovery();
+    private final Runnable arAiRecoveryWatch=new Runnable(){
+        @Override public void run(){
+            if(!active)return;
+            if(!arAiRecovery.allow(arAiResourceDecision(),android.os.SystemClock.elapsedRealtime())){
+                arAiResourceHandler.postDelayed(this,1000);return;
+            }
+            Toast.makeText(ArMeasureActivity.this,"AI wieder bereit · Spracheingabe bei Bedarf starten.",Toast.LENGTH_SHORT).show();
+        }
+    };
+    private void scheduleArAiRecovery(){
+        arAiResourceHandler.removeCallbacks(arAiRecoveryWatch);
+        if(active)arAiResourceHandler.postDelayed(arAiRecoveryWatch,1000);
+    }
     private final android.os.Handler arAiResourceHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable arAiResourceWatch=new Runnable(){
         @Override public void run(){
             if(arAiSpeech==null)return;
             ArAiResourceGate.Decision decision=arAiResourceDecision();
-            if(!active||decision!=ArAiResourceGate.Decision.ALLOW){
-                stopArAiSpeech();
+            if(!active||!arAiRecovery.allow(decision,android.os.SystemClock.elapsedRealtime())){
+                stopArAiSpeech();scheduleArAiRecovery();
                 Toast.makeText(ArMeasureActivity.this,"AI pausiert · AR hat Vorrang ("+decision+").",Toast.LENGTH_LONG).show();
                 return;
             }
@@ -2433,7 +2447,8 @@ public final class ArMeasureActivity extends Activity {
             input.requestFocus();return;
         }
         ArAiResourceGate.Decision decision=arAiResourceDecision();
-        if(decision!=ArAiResourceGate.Decision.ALLOW){
+        if(!arAiRecovery.allow(decision,android.os.SystemClock.elapsedRealtime())){
+            scheduleArAiRecovery();
             Toast.makeText(this,"AI pausiert · AR hat Vorrang ("+decision+"). Text eingeben oder später erneut versuchen.",Toast.LENGTH_LONG).show();
             input.requestFocus();return;
         }
@@ -2458,7 +2473,8 @@ public final class ArMeasureActivity extends Activity {
                     java.util.ArrayList<String> values=b==null?null:b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
                     ArAiResourceGate.Decision decision=arAiResourceDecision();
                     stopArAiSpeech();
-                    if(!active||generation!=registrationGeneration||!input.isAttachedToWindow()||decision!=ArAiResourceGate.Decision.ALLOW)return;
+                    if(!active||generation!=registrationGeneration||!input.isAttachedToWindow())return;
+                    if(!arAiRecovery.allow(decision,android.os.SystemClock.elapsedRealtime())){scheduleArAiRecovery();return;}
                     if(values!=null&&!values.isEmpty()&&values.get(0)!=null){
                         input.setText(values.get(0));input.setSelection(input.length());
                     }
@@ -2469,6 +2485,7 @@ public final class ArMeasureActivity extends Activity {
             speechIntent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE,language);
             speechIntent.putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
             speechIntent.putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS,false);
+            arAiResourceHandler.removeCallbacks(arAiRecoveryWatch);
             recognizer.startListening(speechIntent);
             arAiResourceHandler.postDelayed(arAiResourceWatch,1000);
             Toast.makeText(this,"Jetzt sprechen. Ergebnis anschließend prüfen.",Toast.LENGTH_SHORT).show();
@@ -5396,6 +5413,7 @@ public final class ArMeasureActivity extends Activity {
     private android.content.SharedPreferences arVisibility;
     @Override protected void onPause() {
         stopArAiSpeech();
+        arAiResourceHandler.removeCallbacks(arAiRecoveryWatch);
         aiProjectionTime=0;
         if(arVisibility!=null)arVisibility.edit().putBoolean("depth",showDepth).putBoolean("utilities",showExistingUtilities).putBoolean("pipes",showPipeLayer).putBoolean("cables",showCableLayer).putBoolean("areas",showAreaLayer).apply();
         if(controlBle!=null){controlBle.close();controlBle=null;}
@@ -5466,6 +5484,7 @@ public final class ArMeasureActivity extends Activity {
     }
     @Override protected void onDestroy() {
         stopArAiSpeech();
+        arAiResourceHandler.removeCallbacks(arAiRecoveryWatch);
         cancelOriginalMapCheck();
         if(visualSearch!=null){visualSearch.close();visualSearch=null;}
         if(visualMonitor!=null){visualMonitor.close();visualMonitor=null;}
