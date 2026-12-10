@@ -3,7 +3,7 @@ import base64
 import unittest
 import cv2
 import numpy as np
-from replay_opencv import replay
+from replay_opencv import replay, compare, reprojection_scale
 
 def case(inliers=35, total=35, clustered=False):
     rng = np.random.default_rng(42)
@@ -23,6 +23,40 @@ def case(inliers=35, total=35, clustered=False):
 class ReplayTests(unittest.TestCase):
     def setUp(self):
         cv2.setRNGSeed(42)
+
+    def test_focal_scaling_is_bounded(self):
+        for focal, expected in [(438,1),(876,2),(1314,3),(2000,3)]:
+            k = np.diag([float(focal),float(focal),1.])
+            self.assertAlmostEqual(expected, reprojection_scale(k))
+
+    def test_same_angular_scene_at_three_resolutions(self):
+        original = case()
+        rng = np.random.default_rng(99)
+        uv = np.array(original["pixels"]) + rng.normal(0,.8,(35,2))
+        for factor in (438/800,876/800,1314/800):
+            d = dict(original)
+            k = np.array(original["intrinsics"]).reshape(3,3)
+            k[:2] *= factor
+            d["intrinsics"] = k.ravel().tolist()
+            d["pixels"] = (uv*factor).tolist()
+            cv2.setRNGSeed(42)
+            self.assertIn("candidate 35/35",replay(d))
+
+    def test_compare_report_keeps_paired_inputs_and_negative_cases(self):
+        records = [case(),case(inliers=6),case(clustered=True)]
+        report = compare(records)
+        self.assertEqual(3,report["summary"]["frames"])
+        self.assertEqual(1,report["summary"]["angular_accepted"])
+        self.assertEqual(1,report["summary"]["fixed_pixels_accepted"])
+        self.assertEqual(0,report["summary"]["regressed"])
+
+    def test_recorded_global_reverse_matches_are_used(self):
+        d = case()
+        d["schema"] = 2
+        d["global_reverse"] = [-1]*35
+        self.assertEqual("ORB 0/12",replay(d))
+        d["global_reverse"] = list(range(35))
+        self.assertIn("candidate 35/35",replay(d))
 
     def test_exact_pose(self):
         result = replay(case())
