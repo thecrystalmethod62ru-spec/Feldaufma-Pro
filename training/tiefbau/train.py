@@ -94,7 +94,35 @@ def training_examples(rows, focus_crops):
                 examples.append((image,mask,True))
     return examples
 
-def dataset(rows, batch, training=False, weights=None, focus_crops=True):
+def augment_training(rgb, labels, seed):
+    # Train-only stochastic corruptions with geometry-preserving masks.
+    # Distributions differ from the fixed held-out stress transformations.
+    seeds=tf.random.experimental.stateless_split(seed,9)
+    choices=tf.random.stateless_uniform((3,),seeds[0])
+    def dark():
+        gain=tf.random.stateless_uniform((),seeds[1],minval=.22,maxval=.78)
+        bias=tf.random.stateless_uniform((),seeds[2],minval=0.,maxval=.045)
+        return tf.clip_by_value(rgb*gain+bias,0.,1.)
+    image=tf.cond(choices[0]<.35,dark,lambda:rgb)
+    def blur():
+        return tf.cond(choices[1]<.14,
+            lambda:tf.nn.avg_pool2d(image[None],(1,9),1,"SAME")[0],
+            lambda:tf.nn.avg_pool2d(image[None],(7,1),1,"SAME")[0])
+    image=tf.cond(choices[1]<.28,blur,lambda:image)
+    def occlude():
+        y=tf.random.stateless_uniform((),seeds[3],minval=0,maxval=SIZE,dtype=tf.int32)
+        x=tf.random.stateless_uniform((),seeds[4],minval=0,maxval=SIZE,dtype=tf.int32)
+        h=tf.random.stateless_uniform((),seeds[5],minval=20,maxval=100,dtype=tf.int32)
+        w=tf.random.stateless_uniform((),seeds[6],minval=20,maxval=100,dtype=tf.int32)
+        yy=tf.range(SIZE)[:,None]
+        xx=tf.range(SIZE)[None,:]
+        covered=(tf.abs(yy-y)<h//2)&(tf.abs(xx-x)<w//2)
+        color=tf.random.stateless_uniform((1,1,3),seeds[7],minval=.05,maxval=.8)
+        return (tf.where(covered[...,None],color,image),
+                tf.where(covered&(labels!=IGNORE),tf.zeros_like(labels),labels))
+    return tf.cond(choices[2]<.25,occlude,lambda:(image,labels))
+
+def dataset(rows, batch, training=False, weights=None, focus_crops=True, camera_augmentation=True):
     examples=training_examples(rows,training and focus_crops)
     a,b,c=zip(*examples)
     ds=tf.data.Dataset.from_tensor_slices((list(a),list(b),list(c))).enumerate()
@@ -109,6 +137,13 @@ def dataset(rows, batch, training=False, weights=None, focus_crops=True):
             return tf.cond(crop,lambda:focused_crop(index,(rgb,labels)),lambda:(rgb,labels))
         return rgb,labels
     ds=ds.map(load,num_parallel_calls=2)
+    if training and camera_augmentation:
+        # A fresh deterministic seed stream per epoch; parallel mapping does
+        # not change the association between each image and its random seed.
+        seeds=tf.data.Dataset.random(seed=729,rerandomize_each_iteration=True).batch(2)
+        ds=tf.data.Dataset.zip((ds,seeds))
+        ds=ds.map(lambda example,seed:augment_training(example[0],example[1],tf.cast(seed,tf.int32)),
+                  num_parallel_calls=2)
     if weights is not None:
         def weighted(rgb, labels):
             valid = labels != IGNORE
@@ -203,6 +238,7 @@ def main():
     p.add_argument("--epochs",type=int,default=30)
     p.add_argument("--batch",type=int,default=4)
     p.add_argument("--no-focus-crops",action="store_true",help="Disable additional training-only crops")
+    p.add_argument("--no-camera-augmentation",action="store_true",help="Disable training-only camera corruptions")
     args=p.parse_args()
     if args.epochs<1 or args.batch<1: p.error("positive epochs and batch required")
     groups=validate(args.manifest)
@@ -210,7 +246,7 @@ def main():
     out.mkdir(parents=True,exist_ok=False)
     tf.keras.utils.set_random_seed(42)
     weights, training_pixels = class_weights(groups["train"])
-    train = dataset(groups["train"], args.batch, True, weights,not args.no_focus_crops)
+    train = dataset(groups["train"], args.batch, True, weights,not args.no_focus_crops,not args.no_camera_augmentation)
     val = dataset(groups["val"], args.batch, weights=weights)
     test = dataset(groups["test"], args.batch)
     net=model()
@@ -253,6 +289,9 @@ def main():
         "stress_metrics":stress_report,
         "stress_scope":"deterministic corruptions of held-out scenes; not an independent field dataset",
         "reference_policy_scope":"semantic candidates only; metric geometry verification mandatory; not field accuracy",
+        "training_camera_augmentation":{"enabled":not args.no_camera_augmentation,
+            "dark_probability":.35,"blur_probability":.28,"occlusion_probability":.25,
+            "source":"training only; independent from fixed stress transforms"},
         "training_batches_per_epoch":train_batches,
         "epochs_completed":len(history.epoch),
         "training_focus_crops":{"enabled":not args.no_focus_crops,"classes":list(FOCUS_CLASSES),
