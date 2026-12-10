@@ -15,7 +15,10 @@ API="https://commons.wikimedia.org/w/api.php"
 UA="FeldaufmassProResearch/1.0 (https://github.com/thecrystalmethod62ru-spec/Feldaufma-Pro)"
 TOPICS=("Tiefbau Kabelgraben","Kabelverlegung Baustelle","Rohrleitungsbau Graben",
         "water pipe trench construction","underground cable installation trench",
-        "Straßenbau Bordstein Schachtdeckel","PE Rohr Muffe Baustelle")
+        "Straßenbau Bordstein Schachtdeckel","PE Rohr Muffe Baustelle",
+        "utility trench","water main construction","pipe laying excavation",
+        "underground power cable trench","street construction excavation",
+        "roadworks pavement curb","manhole cover","construction excavator trench")
 LICENSES={"https://creativecommons.org/publicdomain/zero/1.0/":"CC0-1.0",
           "https://creativecommons.org/licenses/by/4.0/":"CC-BY-4.0",
           "https://creativecommons.org/licenses/by/3.0/":"CC-BY-3.0",
@@ -64,7 +67,7 @@ def candidate(page,topic):
     if not re.fullmatch(r"[a-z0-9]{31,40}",sha):return None,"missing_source_hash"
     return {"title":page.get("title",""),"page_id":page.get("pageid"),
         "source_page":page_url,"original_url":original,"source_sha1":sha,
-        "source_timestamp":info.get("timestamp"),"license":LICENSES[url],"license_url":url,
+        "source_timestamp":info.get("timestamp"),"mime":info["mime"],"license":LICENSES[url],"license_url":url,
         "author":artist,"credit":getmeta(meta,"Credit"),"attribution":getmeta(meta,"Attribution"),
         "description":getmeta(meta,"ImageDescription"),"query":topic,
         "width":info["width"],"height":info["height"],"bytes":info["size"],
@@ -88,13 +91,17 @@ def search(topic,limit):
 
 def discover(limit=10,fetch=search):
     if type(limit) is not int or not 1<=limit<=20:raise ValueError("limit per topic must be 1..20")
-    accepted=[];seen=set();rejections={};errors=[]
+    accepted=[];seen=set();rejections={};errors=[];license_histogram={}
     for i,topic in enumerate(TOPICS):
         if i and fetch is search:time.sleep(2)
         try:pages=fetch(topic,limit)
         except (OSError,ValueError,RuntimeError) as exc:
             errors.append({"query":topic,"error":str(exc)[:300]});continue
         for page in pages[:limit]:
+            infos=page.get("imageinfo",[])
+            meta=infos[0].get("extmetadata",{}) if infos else {}
+            license_name=getmeta(meta,"LicenseShortName") or "unknown"
+            license_histogram[license_name]=license_histogram.get(license_name,0)+1
             item,reason=candidate(page,topic)
             if item and item["source_sha1"] in seen:item=None;reason="duplicate_source_hash"
             if item:
@@ -103,6 +110,7 @@ def discover(limit=10,fetch=search):
     return {"schema_version":1,"status":"candidate_inventory_only",
         "retrieved_utc":datetime.now(timezone.utc).isoformat(),"provider":"Wikimedia Commons",
         "candidates":accepted,"rejections":rejections,"query_errors":errors,
+        "license_histogram":license_histogram,
         "training_eligible_count":0,"production_approved":False,
         "scope":"metadata allowlist only; verify original license, rights, privacy, relevance and labels before any use"}
 
