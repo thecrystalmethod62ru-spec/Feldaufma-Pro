@@ -83,6 +83,31 @@ def compatible_mv_joints(cable):
             and j["min_section_mm2"]<=cable["section_mm2"]<=j["max_section_mm2"]
             and j["outer_mm"]>cable["outer_mm"]]
 
+# Product-specific catalogue dimensions (mm). Body shapes and unlisted
+# dimensions are approximations, never installation/measurement specifications.
+VALVE_SOURCE={"water":"https://www.hawle.de/produkte/infos/product-group/405-00/",
+              "gas":"https://www.hawle.de/produkte/infos/product-group/405-00G/"}
+# PE OD -> article, L, L1, H, spindle square. Omit ambiguous/incomplete rows.
+VALVES={
+ "water":{63:("4050633006",650,185,235,14.3),90:("4050903006",670,180,315,17.3),
+          110:("4051103006",710,185,345,19.3),125:("4051253006",755,180,345,19.3),
+          160:("4051603006",790,180,460,19.3),180:("4051803006",810,180,435,19.3)},
+ "gas":{63:("4050633000",650,185,235,14.3),90:("4050903000",670,180,315,17.3),
+        110:("4051103000",710,185,345,19.3),125:("4051253000",755,180,345,19.3),
+        140:("4051402000",780,180,450,19.3)}}
+SADDLE_SOURCE="https://www.hawle.de/produkte/infos/product-group/521-00/"
+# d -> article, bore, L, B, H1 for IG 1 1/4 water tapping bridge.
+SADDLES={63:("5210634000",32,100,124,87),90:("5210904000",32,110,150,103),
+         110:("5211104000",32,120,170,113),160:("5211604000",32,120,230,141)}
+FLANGE_SOURCE="https://poelsan.de/produkt/pp-ummantelter-losflansch/"
+# d -> article, D, D3 (bolt circle), D2 (bore), D1 (bolt hole), k (thickness), bolt count.
+FLANGES={63:("SP16100606",165,125,78,18,17.5,4),
+         90:("SP16100808",200,160,108,18,19,8),
+         110:("SP16100909",220,180,128,18,19,8),
+         125:("SP16101010",220,180,135,18,19,8),
+         140:("SP16101111",250,210,158,18,23,8),
+         160:("SP16101212",285,240,178,22,23,8)}
+
 def compatible_options(lane_width):
     return [p for p in CATALOG if p["outer_mm"]*.001<=lane_width*.64]
 
@@ -102,3 +127,8 @@ def self_test():
         assert set(rows)==set(ENDCAP)
         for d,(le,z) in rows.items():assert z>=le>0 and d>0
     assert all(length>0 for length in ENDCAP.values())
+    for d,(_,od,pcd,bore,hole,thick,n) in FLANGES.items():
+        assert d<bore<pcd-hole<pcd+hole<od and thick>0 and n in (4,8)
+    for medium,rows in VALVES.items():
+        for d,(_,length,end,height,spindle) in rows.items():assert length>2*end and height>d and spindle>0
+    for d,(_,bore,length,width,h1) in SADDLES.items():assert 0<bore<d<width and length>0 and h1>d/2
