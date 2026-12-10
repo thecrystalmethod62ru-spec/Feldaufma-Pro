@@ -1,0 +1,139 @@
+"""Build an isolated mixed training dataset from reviewed real-world annotations.
+Held-out data is preserved byte for byte. No network, no automatic approval."""
+import argparse
+import json
+from pathlib import Path
+import shutil
+import numpy as np
+from PIL import Image
+from dataset import validate,validate_real_world,local_path,digest,NUM_CLASSES,IGNORE
+
+def check_annotation(image,mask):
+    with Image.open(image) as im, Image.open(mask) as labels:
+        if labels.mode!="L" or im.size!=labels.size:
+            raise ValueError("Reviewed mask must match image dimensions")
+        a=np.asarray(labels)
+        if not np.all((a<NUM_CLASSES)|(a==IGNORE)):
+            raise ValueError("Invalid reviewed label IDs")
+        if not np.any((a>0)&(a<NUM_CLASSES)):
+            raise ValueError("No reviewed foreground pixels")
+        return int(np.count_nonzero(a!=IGNORE))
+
+def merge(base_manifest,reviewed_manifest,output,max_real=128,max_fraction=.6):
+    if type(max_real) is not int or not 1<=max_real<=1000 or not 0<max_fraction<=.6:
+        raise ValueError("Invalid real-world budget")
+    base_manifest=Path(base_manifest).resolve();reviewed_manifest=Path(reviewed_manifest).resolve()
+    root=Path(output).resolve()
+    if root.is_relative_to(base_manifest.parent) or root.is_relative_to(reviewed_manifest.parent):
+        raise ValueError("Output must be outside source datasets")
+    if root.exists():raise FileExistsError(root)
+    validate(base_manifest)
+    base=json.loads(base_manifest.read_text())
+    reviewed=json.loads(reviewed_manifest.read_text())
+    if reviewed.get("schema_version")!=1 or reviewed.get("status")!="reviewed_real_world_training_only":
+        raise ValueError("Require explicit reviewed training inventory")
+    originals=base["samples"]
+    if any(not str(r.get("source_type","")).startswith("synthetic") for r in originals):
+        raise ValueError("Base must be synthetic")
+    train_count=sum(r["split"]=="train" for r in originals)
+    cap=min(max_real,int(train_count*max_fraction/(1-max_fraction)))
+    used_sites={r["site_group"] for r in originals}
+    used_hashes={digest(local_path(base_manifest.parent,r["image"])) for r in originals}
+    real_sources=set();pending=[]
+    for row in reviewed["samples"]:
+        if row.get("split")!="train" or row.get("source_type")!="real_world_reviewed" or row.get("commercial_training_authorized") is not True or row.get("training_eligible") is not True:
+            raise ValueError("Unreviewed or held-out real photo")
+        if not isinstance(row.get("site_group"),str) or not row["site_group"].startswith("real_site_") or row["site_group"] in used_sites:
+            raise ValueError("Invalid or conflicting site")
+        image=local_path(reviewed_manifest.parent,row["image"])
+        mask=local_path(reviewed_manifest.parent,row["mask"])
+        validate_real_world(row,image,mask)
+        pixels=check_annotation(image,mask)
+        sha=digest(image)
+        source=row["real_world_review"]["source_page"]
+        if sha in used_hashes or source in real_sources:
+            raise ValueError("Duplicate real image or source")
+        used_hashes.add(sha);real_sources.add(source)
+        pending.append((row,image,mask,sha,pixels))
+    chosen=pending[:cap]
+    if not chosen:raise ValueError("No reviewed real photographs available")
+    try:
+        root.mkdir(parents=True,exist_ok=False)
+        for row in originals:
+            for field in ("image","mask"):
+                src=local_path(base_manifest.parent,row[field])
+                dst=root/row[field]
+                if not dst.resolve().is_relative_to(root):raise ValueError("Invalid base path")
+                dst.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(src,dst)
+        added=[]
+        for row,image,mask,sha,pixels in chosen:
+            ip="real/images/"+sha+image.suffix.lower()
+            mp="real/masks/"+sha+".png"
+            for src,dst in ((image,root/ip),(mask,root/mp)):
+                dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(src,dst)
+            added.append({**row,"image":ip,"mask":mp,"reviewed_pixels":pixels})
+        result={**base,"samples":originals+added}
+        manifest=root/"manifest.json"
+        manifest.write_text(json.dumps(result,indent=2))
+        validate(manifest)
+        for row in originals:
+            for key in ("image","mask"):
+                if digest(root/row[key])!=digest(local_path(base_manifest.parent,row[key])):
+                    raise RuntimeError("Base file changed")
+        report={"status":"experimental_mixed_training_only","synthetic_train":train_count,
+            "real_train":len(added),"real_fraction":len(added)/(train_count+len(added)),
+            "deferred_reviewed":len(pending)-len(added),"held_out_unchanged":True,
+            "production_approved":False}
+        (root/"merge-report.json").write_text(json.dumps(report,indent=2))
+        return report
+    except Exception:
+        if root.exists():shutil.rmtree(root)
+        raise
+
+def self_test():
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        p=Path(d);b=p/"base";b.mkdir();r=p/"real";r.mkdir()
+        rows=[]
+        for i,split in enumerate(("train","train","val","test")):
+            ip=f"{i}.jpg";mp=f"{i}.png"
+            Image.new("RGB",(32,32),(i*40,50,80)).save(b/ip)
+            Image.new("L",(32,32),12).save(b/mp)
+            rows.append(dict(image=ip,mask=mp,split=split,site_group="synthetic_"+str(i),
+                source_type="synthetic_fixture",commercial_training_authorized=True,rights_record="test fixture"))
+        bm=b/"manifest.json";bm.write_text(json.dumps(dict(schema_version=1,samples=rows)))
+        image=r/"image.png";mask=r/"mask.png"
+        Image.new("RGB",(32,32),(250,50,20)).save(image)
+        Image.new("L",(32,32),14).save(mask)
+        review=dict(rights_status="reviewed_approved",privacy_status="reviewed_approved",
+            label_status="independently_reviewed",rights_reviewer="test",label_reviewer="test",
+            reviewed_at="2026-01-01",license="CC0-1.0",source_page="fixture",author="fixture",
+            rights_evidence="test fixture",image_sha256=digest(image),mask_sha256=digest(mask),
+            label_method="manual_independent")
+        row=dict(image=image.name,mask=mask.name,split="train",site_group="real_site_fixture",
+            source_type="real_world_reviewed",commercial_training_authorized=True,training_eligible=True,
+            rights_record="fixture only",real_world_review=review)
+        rm=r/"manifest.json"
+        def write(row):rm.write_text(json.dumps(dict(schema_version=1,status="reviewed_real_world_training_only",samples=[row])))
+        write(row)
+        result=merge(bm,rm,p/"mixed")
+        assert result["real_train"]==1 and result["held_out_unchanged"]
+        for bad in ({**row,"training_eligible":False},{**row,"split":"test"},
+                    {**row,"real_world_review":{**review,"mask_sha256":"0"*64}}):
+            write(bad)
+            try:merge(bm,rm,p/"bad")
+            except ValueError:pass
+            else:raise AssertionError("Invalid real sample accepted")
+        assert not (p/"bad").exists()
+    print("MIXED_TRAINING_SELF_TEST_OK")
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--base",type=Path);p.add_argument("--reviewed",type=Path);p.add_argument("--output",type=Path)
+    p.add_argument("--max-real",type=int,default=128);p.add_argument("--max-fraction",type=float,default=.6)
+    p.add_argument("--self-test",action="store_true");a=p.parse_args()
+    if a.self_test:self_test()
+    else:
+        if not all((a.base,a.reviewed,a.output)):p.error("all paths required")
+        print(json.dumps(merge(a.base,a.reviewed,a.output,a.max_real,a.max_fraction)))
