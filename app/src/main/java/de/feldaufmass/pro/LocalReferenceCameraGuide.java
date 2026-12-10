@@ -39,10 +39,36 @@ final class LocalReferenceCameraGuide {
         if(!direction.isEmpty())return direction;
         return "Kamera langsam schwenken – feste Orientierungspunkte suchen";
     }
+    // Prefer a small turn towards the less represented local viewing angle.
+    // Nearby recorded poses only; no prediction of features outside the image.
+    static String missingViewHint(java.util.List<float[]> views,float[] position,float[] quaternion){
+        if(views==null||position==null||position.length!=3||quaternion==null||quaternion.length!=4)return "";
+        double current=heading(quaternion);
+        if(!Double.isFinite(current))return "";
+        double left=Math.toRadians(45),right=left;
+        int local=0;
+        for(float[] v:views){
+            if(v==null||v.length!=7)continue;
+            double dx=v[0]-position[0],dy=v[1]-position[1],dz=v[2]-position[2];
+            double d=dx*dx+dy*dy+dz*dz;
+            if(!Double.isFinite(d)||d>.75*.75)continue;
+            double h=heading(new float[]{v[3],v[4],v[5],v[6]});
+            if(!Double.isFinite(h))continue;
+            local++;
+            left=Math.min(left,Math.abs(turn(current-Math.toRadians(25),h)));
+            right=Math.min(right,Math.abs(turn(current+Math.toRadians(25),h)));
+        }
+        if(local<2||Math.abs(left-right)<Math.toRadians(12)
+                ||Math.max(left,right)<Math.toRadians(15))return "";
+        return right>left?"Vorsichtig nach rechts schwenken – weiterer Blickwinkel":
+                "Vorsichtig nach links schwenken – weiterer Blickwinkel";
+    }
     // Capture guidance is intentionally limited to explicit capture outcomes.
     // Throttling and successful frames must not be shown as scanning failures.
     static String captureHint(String diagnostic,boolean strongReference){
         if(diagnostic==null)return "";
+        if(diagnostic.startsWith("Vorsichtig nach ")&&diagnostic.endsWith(" – weiterer Blickwinkel"))
+            return strongReference?"":diagnostic;
         if(diagnostic.startsWith("Anderen Blickwinkel"))
             return strongReference?"":"Anderen Blickwinkel aufnehmen – langsam seitlich bewegen";
         if(diagnostic.startsWith("Nur ")){
