@@ -23,6 +23,14 @@ final class ArDraftStore {
         history.add(visualMapScope());
         return preferences.edit().putString(VISUAL_SCOPE_KEY,scope).putStringSet(VISUAL_HISTORY_KEY,history).commit();
     }
+    boolean hasOriginalVisualMapHistory(){
+        return preferences.getStringSet(VISUAL_HISTORY_KEY,java.util.Collections.emptySet()).contains(ArReferenceMapScope.ORIGINAL);
+    }
+    synchronized boolean restoreVisualMapScope(String expected,String previous){
+        if(!visualMapScope().equals(expected))return false;
+        ArReferenceMapScope.key("validation",previous);
+        return preferences.edit().putString(VISUAL_SCOPE_KEY,previous).commit();
+    }
     private static final String ROUTE_CORRECTION_KEY="arRouteCorrectionV1";
     /** Rigid correction expressed in the saved project frame, not camera coordinates. */
     boolean saveRouteCorrection(double dx,double dy,double dz,double yaw,double pivotX,double pivotZ) throws org.json.JSONException {

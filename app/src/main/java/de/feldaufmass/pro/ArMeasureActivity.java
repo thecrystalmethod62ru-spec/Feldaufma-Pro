@@ -1319,7 +1319,7 @@ public final class ArMeasureActivity extends Activity {
     private boolean startIsolatedVisualMap(){
         String next=ArReferenceMapScope.manual(java.util.UUID.randomUUID());
         if(!draftStore.beginManualVisualMap(next))return false;
-        invalidateVisualSearch();cancelVisualMonitor();
+        invalidateVisualSearch();cancelVisualMonitor();cancelOriginalMapCheck();
         if(visualSearch!=null){visualSearch.close();visualSearch=null;}
         if(visualMonitor!=null){visualMonitor.close();visualMonitor=null;}
         if(visualCaptureWorker!=null){visualCaptureWorker.invalidateCapture();visualCaptureWorker.close();visualCaptureWorker=null;}
@@ -1330,6 +1330,76 @@ public final class ArMeasureActivity extends Activity {
         pausedCaptureTransform=null;pausedCaptureDeadline=0;pausedCaptureGeneration=-1;
         return true;
     }
+    private LocalReferenceAsyncRecovery originalMapCheck;
+    private Pose originalMapExpected;
+    private Object originalMapAnchor;
+    private long originalMapTimestamp=-1,originalMapNext;
+    private volatile String originalMapDiagnostic="";
+    private void cancelOriginalMapCheck(){
+        if(originalMapCheck!=null){originalMapCheck.close();originalMapCheck=null;}
+        originalMapExpected=null;originalMapAnchor=null;originalMapTimestamp=-1;
+        originalMapNext=0;originalMapDiagnostic="";
+    }
+    /** Read-only cross-map observation. Never apply a pose or write either map.
+     * Both poses refer to the same captured ARCore frame, not today's world origin. */
+    private void updateOriginalMapCheck(Frame frame,long now){
+        if(!active||draftBlocked||cloudEnabled()||cloudProbePending||visualInitFailed
+                ||!ArReferenceMapScope.provisional(visualMapScope)||!controller.spatialReady()
+                ||alignmentMode||pointDecisionPending||!visualLoad.allowBackgroundCheck(visualRenderFps)){
+            cancelOriginalMapCheck();return;
+        }
+        try{
+            if(originalMapCheck!=null&&originalMapTimestamp>=0){
+                LocalReferenceAsyncRecovery.Result r=originalMapCheck.poll(registrationGeneration);
+                if(r!=null){
+                    Pose expected=originalMapExpected;Object anchor=originalMapAnchor;long timestamp=originalMapTimestamp;
+                    originalMapExpected=null;originalMapAnchor=null;originalMapTimestamp=-1;
+                    if(r.error==null&&r.estimate!=null&&expected!=null&&anchor!=null
+                            &&anchor==controller.visualBackgroundAnchorIdentity()&&r.timestamp==timestamp
+                            &&LocalReferenceStability.resultFresh(r.timestamp,frame.getTimestamp())
+                            &&LocalReferenceRouteMath.requiredFrames(r.estimate.inliers,r.estimate.matches)>0){
+                        Pose independent=LocalReferenceRecovery.projectToWorld(r.camera,r.estimate);
+                        if(independent!=null){
+                            Pose relative=ArVisualCorrectionGate.relative(expected,independent);
+                            ArWorkspacePoseGate.Geometry geometry=new ArWorkspacePoseGate.Geometry();
+                            controller.measurement().forEachSpatialPoint(p->geometry.add(p.x,p.y,p.z));
+                            double delta=geometry.displacement(Pose.makeTranslation(0,0,0),relative);
+                            if(Double.isFinite(delta))
+                                originalMapDiagnostic=String.format(Locale.GERMANY,
+                                    "Alte Referenz: Kandidat · max. Lageunterschied %.1f cm · nicht bestätigt",delta*100);
+                        }
+                    }else originalMapDiagnostic="Alte Referenz: kein bestätigter Vergleich";
+                }else if(originalMapCheck.available()){
+                    originalMapExpected=null;originalMapAnchor=null;originalMapTimestamp=-1;
+                    originalMapDiagnostic="Alte Referenz: Vergleich verworfen";
+                }
+            }
+            if(now<originalMapNext||originalMapTimestamp>=0
+                    ||(visualCaptureWorker!=null&&visualCaptureWorker.busy())
+                    ||(visualMonitor!=null&&visualMonitor.busy())
+                    ||(visualSearch!=null&&visualSearch.busy()))return;
+            originalMapNext=now+8000;
+            if(originalMapCheck==null){
+                if(!draftStore.hasOriginalVisualMapHistory())return;
+                String originalKey=ArReferenceMapScope.key(sessionProject,ArReferenceMapScope.ORIGINAL);
+                if(!new LocalReferenceStore(this,originalKey).exists())return;
+                if(!org.opencv.android.OpenCVLoader.initLocal())return;
+                originalMapCheck=new LocalReferenceAsyncRecovery(this,originalKey,new LocalReferencePerformance(),false);
+            }
+            if(!originalMapCheck.available())return;
+            Pose worldToProject=controller.localReferenceCaptureTransform();
+            Object anchor=controller.visualBackgroundAnchorIdentity();
+            if(worldToProject==null||anchor==null)return;
+            LocalReferenceFeatures.ImageData image=LocalReferenceFeatures.snapshot(frame);
+            if(originalMapCheck.submit(image,frame.getCamera().getPose(),frame.getTimestamp(),registrationGeneration)){
+                originalMapExpected=worldToProject.inverse();originalMapAnchor=anchor;originalMapTimestamp=frame.getTimestamp();
+            }
+        }catch(Exception e){
+            cancelOriginalMapCheck();originalMapNext=now+8000;
+            originalMapDiagnostic="Alte Referenz: Vergleich nicht verfügbar";
+        }
+    }
+    private boolean originalMapBusy(){return originalMapCheck!=null&&originalMapCheck.busy();}
     private boolean visualSurfaceFallback,visualCaptureTracking;
     private int visualCaptureGeneration=-1;
     private Pose pausedCaptureTransform;
@@ -1377,7 +1447,7 @@ public final class ArMeasureActivity extends Activity {
     private void updateVisualMonitor(Frame frame,long now){
         if(!active||draftBlocked||cloudEnabled()||cloudProbePending||visualInitFailed
                 ||pointDecisionPending||alignmentOrigin!=null||!controller.visualBackgroundCheckAvailable()
-                ||!visualLoad.allowBackgroundCheck(visualRenderFps)||visualSavedLandmarks==0){
+                ||!visualLoad.allowBackgroundCheck(visualRenderFps)||visualSavedLandmarks==0||originalMapBusy()){
             cancelVisualMonitor();return;
         }
         boolean correctionNeeded=controller.visualBackgroundCorrectionNeeded();
@@ -1509,7 +1579,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private void updateVisualCapture(Frame frame,long now){
         if(!active||draftBlocked||visualInitFailed||!controller.measurement().hasObservations()||now<visualCaptureNext)return;
-        if((visualSearch!=null&&visualSearch.busy())||(visualMonitor!=null&&visualMonitor.busy()))return;
+        if(originalMapBusy()||(visualSearch!=null&&visualSearch.busy())||(visualMonitor!=null&&visualMonitor.busy()))return;
         visualCaptureNext=now+visualCaptureInterval();
         Pose transform=controller.localReferenceCaptureTransform();
         if(transform==null)return;
@@ -2121,7 +2191,7 @@ public final class ArMeasureActivity extends Activity {
         });
     }
     private void showOpenCvPerformance(){
-        String report=controller.cameraDiagnostic()+"\n"+monitorDiagnostic+"\n\n"+lastVisualRegistrationDiagnostic+"\n"+visualConfirmationDiagnostic+"\n\n"+visualPerformance.report();
+        String report=controller.cameraDiagnostic()+"\n"+monitorDiagnostic+"\n"+originalMapDiagnostic+"\n\n"+lastVisualRegistrationDiagnostic+"\n"+visualConfirmationDiagnostic+"\n\n"+visualPerformance.report();
         new android.app.AlertDialog.Builder(this).setTitle("OpenCV-Diagnose").setMessage(report)
             .setNeutralButton("Kopieren",(d,w)->{
                 android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
@@ -2938,6 +3008,7 @@ public final class ArMeasureActivity extends Activity {
                         surface.queueEvent(()->{
                         try{
                             if(generation!=registrationGeneration||!active)return;
+                            String previousVisualScope=visualMapScope;
                             if(!cloudEnabled()&&!startIsolatedVisualMap()){
                                 registrationMessage="Neue Referenzkarte konnte nicht gesichert werden – Entwurf geschützt";return;
                             }
@@ -2950,7 +3021,10 @@ public final class ArMeasureActivity extends Activity {
                                 draftBlocked=false;markerRegistration=false;registrationMessage="";registrationError=refs.length==1?Double.NaN:result.maxError;lastSavedDraft="";accept=false;
                                 applyPendingSelectedProfile(controller.measurement());
                                 saveDraftIfChanged(controller.measurement());
-                            }else registrationMessage="Registrierung abgelehnt – Geometrie oder Abweichung prüfen";
+                            }else{
+                                if(!visualMapScope.equals(previousVisualScope)&&draftStore.restoreVisualMapScope(visualMapScope,previousVisualScope))visualMapScope=previousVisualScope;
+                                registrationMessage="Registrierung abgelehnt – Geometrie oder Abweichung prüfen";
+                            }
                         }catch(Exception e){registrationMessage="Registrierung fehlgeschlagen";}
                         finally{registrationPending=false;}
                     });}).setOnCancelListener(d->cancelManualRegistration(generation)).show();
@@ -4896,7 +4970,7 @@ public final class ArMeasureActivity extends Activity {
             aimFeedbackReady=false;
             surface.onPause();
             anchorRecheckProjected=new float[0];
-            cancelVisualMonitor();monitorNext=0;
+            cancelOriginalMapCheck();cancelVisualMonitor();monitorNext=0;
             aimFeedback.reset();
             invalidateVisualSearch();
             // The GL thread is paused. Transfer any remaining valid batch to
@@ -4956,6 +5030,7 @@ public final class ArMeasureActivity extends Activity {
         rotation=getWindowManager().getDefaultDisplay().getRotation();
     }
     @Override protected void onDestroy() {
+        cancelOriginalMapCheck();
         if(visualSearch!=null){visualSearch.close();visualSearch=null;}
         if(visualMonitor!=null){visualMonitor.close();visualMonitor=null;}
         if(visualCaptureWorker!=null){visualCaptureWorker.close();visualCaptureWorker=null;}
@@ -5224,7 +5299,9 @@ public final class ArMeasureActivity extends Activity {
                 visualCaptureTracking=captureTracking;visualCaptureGeneration=registrationGeneration;
                 if(cloudProbePending||cloudEnabled()||!draftBlocked||frame.getCamera().getTrackingState()!=TrackingState.TRACKING)
                     invalidateVisualSearch();
-                if(frame.getCamera().getTrackingState()==TrackingState.TRACKING&&!draftBlocked&&!cloudEnabled())updateVisualMonitor(frame,recoveryNow);else cancelVisualMonitor();
+                if(frame.getCamera().getTrackingState()==TrackingState.TRACKING&&!draftBlocked&&!cloudEnabled()){
+                    updateOriginalMapCheck(frame,recoveryNow);updateVisualMonitor(frame,recoveryNow);
+                }else{cancelOriginalMapCheck();cancelVisualMonitor();}
                 if(!cloudProbePending&&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
                     if(cloudEnabled())tryCloudRestore();
                     else if(draftBlocked)updateVisualRecovery(frame,recoveryNow);
@@ -5844,6 +5921,7 @@ public final class ArMeasureActivity extends Activity {
                     referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+visualLoad.warning();
                 if(!cloudEnabled()&&ArReferenceMapScope.provisional(visualMapScope))
                     referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+"Separate Referenzkarte · Lage vorläufig · Kontrollmaß erforderlich";
+                if(!draftBlocked&&!originalMapDiagnostic.isEmpty())referenceStatus+=(referenceStatus.isEmpty()?"":" · ")+originalMapDiagnostic;
                 if(captureTracking&&visualSavedLandmarks==0&&controller.measurement().hasObservations())
                     referenceStatus="Referenz noch nicht gespeichert"+(referenceStatus.isEmpty()?"":" · "+referenceStatus);
                 final String displayMessage="CPU "+controller.cpuResolution()+" | "+(draftBlocked&&savedForRegistration!=null?"Entwurf gespeichert · "+message:message)+(cloudProbePending?" | Cloud-Test: "+cloudProbeResult:referenceStatus.isEmpty()?"":" | "+referenceStatus);
