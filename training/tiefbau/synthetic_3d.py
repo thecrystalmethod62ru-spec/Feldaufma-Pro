@@ -146,8 +146,8 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     for material in list(bpy.data.materials):
         if material.users==0:bpy.data.materials.remove(material)
     palette=[(.3,.4,.5),(.45,.32,.24),(.2,.22,.24),(.42,.42,.39),
-             (.06,.065,.07),(.36,.29,.23),(.25,.23,.18),(.55,.41,.22),
-             (.22,.12,.065),(.26,.17,.09),(.20,.12,.07),(.35,.25,.14),
+             (.045,.048,.050),(.29,.275,.25),(.24,.23,.21),(.48,.39,.27),
+             (.20,.145,.09),(.24,.18,.12),(.23,.17,.115),(.29,.23,.17),
              (.025,.025,.03),(.65,.15,.035),(.025,.20,.48),(.27,.29,.31),
              (.12,.12,.12),(.25,.19,.12),(.09,.10,.11),(.65,.27,.03),
              (.68,.43,.035),(.26,.19,.1),(.07,.22,.045)]
@@ -230,6 +230,34 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             mix.inputs[0].default_value=surface_rng.uniform(.27,.65)
             links.new(existing,mix.inputs[1]);links.new(tint.outputs[0],mix.inputs[2])
             links.new(mix.outputs[0],p.inputs["Base Color"])
+        if i in (4,6,7,8,9,10,11):
+            # Two independent physical scales: broad damp/compacted patches
+            # and fine angular mineral grain. Avoid identical smooth surfaces.
+            fine=nodes.new("ShaderNodeTexNoise")
+            fine.inputs["Scale"].default_value={4:180,6:65,7:245,8:95,9:115,10:95,11:130}[i]
+            fine.inputs["Detail"].default_value=2.5
+            links.new(position,fine.inputs["Vector"])
+            grains=nodes.new("ShaderNodeTexVoronoi")
+            grains.inputs["Scale"].default_value={4:150,6:42,7:220,8:75,9:90,10:75,11:110}[i]
+            links.new(position,grains.inputs["Vector"])
+            mineral=nodes.new("ShaderNodeValToRGB")
+            mineral.color_ramp.elements[0].position=.16
+            mineral.color_ramp.elements[0].color=(.42,.39,.35,1)
+            mineral.color_ramp.elements[1].position=.68
+            mineral.color_ramp.elements[1].color=(1.,.98,.93,1)
+            links.new(grains.outputs["Distance"],mineral.inputs[0])
+            existing=p.inputs["Base Color"].links[0].from_socket
+            mult=nodes.new("ShaderNodeMixRGB");mult.blend_type="MULTIPLY"
+            mult.inputs[0].default_value=.48
+            links.new(existing,mult.inputs[1]);links.new(mineral.outputs[0],mult.inputs[2])
+            links.new(mult.outputs[0],p.inputs["Base Color"])
+            second=nodes.new("ShaderNodeBump")
+            second.inputs["Strength"].default_value=.36
+            second.inputs["Distance"].default_value=.0025 if i in (4,7) else .009
+            links.new(fine.outputs["Fac"],second.inputs["Height"])
+            links.new(bump.outputs["Normal"],second.inputs["Normal"])
+            links.new(second.outputs["Normal"],p.inputs["Normal"])
+            bump.inputs["Distance"].default_value=.006 if i in (4,7) else .024
         mats.append(m)
     # Curvature is restricted to the approach, outside all fitting envelopes.
     # y is arc length along the original centreline, not a projected length.
@@ -1034,10 +1062,16 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 finish(box(18,(x,y+(k-2)*r*.25,.058),(r*1.25,.025,.008)),plinth)
     # Detailed mobile objects use independent visit RNG; all subparts share
     # their parent's semantic label, including glass, metal and clothing.
-    rubber=plain("track_rubber",(.035,.035,.038))
-    steel=plain("machine_steel",(.20,.22,.24),.32)
-    cabglass=plain("cab_dark_glazing",(.035,.07,.085),.22)
-    paint=plain("excavator_paint",mr.choice([(.8,.47,.045),(.80,.24,.055),(.36,.43,.12)]),.4)
+    rubber=textured_finish("track_rubber",(.035,.035,.038),110,.88)
+    steel=textured_finish("machine_steel",(.20,.22,.24),85,.45)
+    steel.node_tree.nodes.get("Principled BSDF").inputs["Metallic"].default_value=.68
+    chrome=plain("hydraulic_chrome",(.48,.51,.53),.19)
+    chrome.node_tree.nodes.get("Principled BSDF").inputs["Metallic"].default_value=.94
+    cabglass=plain("cab_dark_glazing",(.035,.065,.075),.18)
+    cabglass.node_tree.nodes.get("Principled BSDF").inputs["Metallic"].default_value=.36
+    paint=textured_finish("excavator_paint",mr.choice([(.68,.39,.035),(.70,.20,.035),(.36,.43,.12)]),95,.43)
+    workmud=textured_finish("machine_dried_mud",(.17,.115,.065),64,.93)
+    machine_detail={"machines":0,"rounded_panels":0,"track_links":0,"hydraulic_hoses":0,"bucket_teeth":0}
     black=plain("work_boots",(.035,.03,.025))
     cloth=plain("workwear",mr.choice([(.10,.15,.23),(.22,.23,.21),(.10,.22,.17)]))
     vest=plain("hi_vis",mr.choice([(.85,.38,.025),(.62,.75,.035)]))
@@ -1048,9 +1082,17 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     def ellipsoid(label,loc,scale,mat):
         bpy.ops.mesh.primitive_uv_sphere_add(segments=16,ring_count=8,radius=1,location=loc)
         ob=bpy.context.object;ob.scale=scale
+        for face in ob.data.polygons:face.use_smooth=True
         return finish(tag(ob,label),mat)
     def part(label,loc,size,mat):
-        return finish(box(label,loc,size),mat)
+        ob=finish(box(label,loc,size),mat)
+        if label==20 and min(size)>.035:
+            bevel=ob.modifiers.new("manufactured rounded edges","BEVEL")
+            bevel.width=min(.032,min(size)*.14);bevel.segments=2
+            bevel.limit_method="ANGLE"
+            ob.modifiers.new("weighted panel normals","WEIGHTED_NORMAL")
+            machine_detail["rounded_panels"]+=1
+        return ob
     def rod(label,a,b,r,mat):
         return finish(tube(label,a,b,r),mat)
     def beam(label,a,b,w,h,mat):
@@ -1059,15 +1101,34 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         ob.rotation_euler=d.to_track_quat("Z","Y").to_euler()
         return ob
     if mr.random()<.88:
+        machine_detail["machines"]+=1
         x=mr.choice([-1,1])*2.65;y=mr.uniform(-1,5)
         for side in (-1,1):
             xx=x+side*.66
-            part(20,(xx,y,.28),(.42,2.4,.48),rubber)
-            for k in range(12):
-                yy=y-1.08+k*.195
-                for zz in (.065,.51):part(20,(xx,yy,zz),(.46,.13,.045),steel)
-            for yy in (y-.88,y-.44,y,y+.44,y+.88):
-                rod(20,(xx-.22,yy,.29),(xx+.22,yy,.29),.17,steel)
+            # Continuous track around end sprockets, with actual rounded return.
+            part(20,(xx,y,.28),(.33,1.90,.32),rubber)
+            for yy in (y-.94,y+.94):
+                rod(20,(xx-.19,yy,.28),(xx+.19,yy,.28),.24,rubber)
+                rod(20,(xx-.215,yy,.28),(xx+.215,yy,.28),.18,steel)
+                rod(20,(xx-.235,yy,.28),(xx+.235,yy,.28),.075,chrome)
+            for k in range(15):
+                yy=y-.94+k*(1.88/14)
+                for zz in (.045,.515):
+                    part(20,(xx,yy,zz),(.43,.11,.041),steel)
+                    machine_detail["track_links"]+=1
+            for end in (-1,1):
+                for k in range(1,7):
+                    a=k*math.pi/7
+                    yy=y+end*(.94+.235*math.sin(a))
+                    zz=.28+.235*math.cos(a)
+                    shoe=part(20,(xx,yy,zz),(.43,.102,.041),steel)
+                    shoe.rotation_euler.x=-end*a
+                    machine_detail["track_links"]+=1
+            for yy in (y-.70,y-.35,y,y+.35,y+.70):
+                rod(20,(xx-.185,yy,.19),(xx+.185,yy,.19),.115,steel)
+                rod(20,(xx-.205,yy,.19),(xx+.205,yy,.19),.055,chrome)
+            for k in range(4):
+                part(20,(xx+side*.18,y-.66+k*.44,.13),(.035,.17,.075),workmud)
         part(20,(x,y,.61),(1.24,1.66,.25),steel)
         rod(20,(x,y,.71),(x,y,.85),.56,steel)
         part(20,(x,y+.35,1.03),(1.42,1.38,.55),paint)
@@ -1079,7 +1140,20 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 part(20,(cx+dx,y-.45+dy,1.31),(.045,.045,1.13),steel)
         part(20,(cx,y-.45,1.88),(.78,.86,.10),paint)
         part(20,(cx,y-.83,1.27),(.72,.035,.045),steel)
-        for k in range(5):part(20,(x-.72,y+.12+k*.14,1.07),(.02,.07,.18),rubber)
+        for k in range(7):part(20,(x-.72,y+.10+k*.095,1.08),(.022,.048,.19),rubber)
+        # Cab door seam, lower steps, handrails, work lights and exhaust.
+        part(20,(cx+.37,y-.45,1.29),(.025,.68,.025),rubber)
+        rod(20,(cx+.39,y-.32,1.28),(cx+.39,y-.13,1.28),.018,steel)
+        for zz in (.48,.69):part(20,(cx+.42,y-.57,zz),(.21,.32,.045),steel)
+        rod(20,(cx+.46,y-.72,.74),(cx+.46,y-.72,1.50),.018,steel)
+        rod(20,(cx+.46,y-.72,1.50),(cx+.46,y-.48,1.50),.018,steel)
+        for dx in (-.26,.26):
+            part(20,(cx+dx,y-.86,1.80),(.13,.06,.085),steel)
+            part(20,(cx+dx,y-.898,1.80),(.10,.018,.062),reflective)
+        rod(20,(x-.35,y+.72,1.28),(x-.35,y+.72,1.62),.045,steel)
+        rod(20,(x-.35,y+.72,1.62),(x-.35,y+.84,1.66),.045,rubber)
+        part(20,(x,y+.99,1.04),(.25,.045,.12),rubber)
+        for k in range(3):part(20,(x-.20+k*.20,y+1.00,.91),(.11,.025,.055),reflective)
         sign=1 if x>0 else -1
         pivot=Vector((x-.34*sign,y-.35,1.05))
         elbow=Vector((x-.95*sign,y-1.08,2.36))
@@ -1087,16 +1161,29 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         beam(20,pivot,elbow,.24,.28,paint);beam(20,elbow,tip,.20,.22,paint)
         for p in (pivot,elbow,tip):rod(20,p+Vector((-.14,0,0)),p+Vector((.14,0,0)),.11,steel)
         h1=pivot+Vector((0,.18,-.22));h2=pivot.lerp(elbow,.64)
-        rod(20,h1,h1.lerp(h2,.60),.075,steel);rod(20,h1.lerp(h2,.55),h2,.045,steel)
+        rod(20,h1,h1.lerp(h2,.60),.075,steel);rod(20,h1.lerp(h2,.55),h2,.045,chrome)
         h3=elbow+Vector((0,.14,.12));h4=elbow.lerp(tip,.65)
-        rod(20,h3,h3.lerp(h4,.62),.065,steel);rod(20,h3.lerp(h4,.58),h4,.038,steel)
+        rod(20,h3,h3.lerp(h4,.62),.065,steel);rod(20,h3.lerp(h4,.58),h4,.038,chrome)
+        # Paired hydraulic lines follow the articulated boom; curved joints.
+        for off in (-.09,.09):
+            points=[pivot+Vector((off,.11,.11)),pivot.lerp(elbow,.40)+Vector((off,.11,.10)),
+                    elbow+Vector((off,.17,.13)),elbow.lerp(tip,.42)+Vector((off,.09,.08)),
+                    tip+Vector((off,.07,.07))]
+            for aa,bb in zip(points,points[1:]):rod(20,aa,bb,.018,rubber)
+            machine_detail["hydraulic_hoses"]+=1
         # Bucket side plates, back and teeth instead of a solid abstract cube.
         bx,by,bz=tip;bw=.55
         profile=[(-.26,.11),(.22,.11),(.34,-.13),(.23,-.27),(-.19,-.24)]
         verts=[(bx+dx,by+yy,bz+zz) for dx in (-bw/2,bw/2) for yy,zz in profile]
         faces=[(0,1,2,3,4),(9,8,7,6,5),(0,5,6,1),(1,6,7,2),(3,8,9,4),(4,9,5,0)]
         finish(mesh(20,"bucket",verts,faces),steel)
-        for k in range(4):part(20,(bx-.21+k*.14,by+.35,bz-.15),(.075,.13,.055),steel)
+        for k in range(4):
+            xx=bx-.21+k*.14
+            verts=[(xx+dx,by+yy,bz+zz) for yy,zz,w in ((.29,-.13,.043),(.43,-.18,.029)) for dx in (-w,w)]
+            # Closed tapered tooth with finite thickness.
+            verts=verts+[(a,b,c-.045) for a,b,c in verts]
+            finish(mesh(20,"bucket_tapered_tooth",verts,[(0,1,3,2),(4,6,7,5),(0,4,5,1),(2,3,7,6),(0,2,6,4),(1,5,7,3)]),steel)
+            machine_detail["bucket_teeth"]+=1
     if mr.random()<.88:
         for j in range(mr.randint(1,2)):
             x=mr.choice([-1,1])*mr.uniform(1.45,3.8);y=mr.uniform(-3,6)
@@ -1460,6 +1547,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     scene["route_geometry"]=json.dumps({"kind":route_kind,"curvature_per_m":curvature,
         "curve_start_y_m":curve_start,"coordinate_system":"local centreline arc length",
         "centreline_m":[list(route_point(0,y,0,False)) for y in range(-12,13)]})
+    scene["machine_detail"]=json.dumps(machine_detail)
     scene["surface_detail"]=json.dumps(surface_detail)
     scene["vegetation_season"]=season
     scene["street_layout"]=street_layout
@@ -1530,7 +1618,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v21","view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v22","machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
