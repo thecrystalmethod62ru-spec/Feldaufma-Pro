@@ -60,4 +60,29 @@ public class ArLearningHistoryTest {
         assertTrue(ArLearningHistory.globalDue(true,3,100));
         assertFalse(ArLearningHistory.globalDue(true,2,4));
     }
+    @Test public void optionalAccelerationHistoryIsScopedBoundedAndSurvivesRestart(){
+        ArLearningHistory h=new ArLearningHistory();
+        for(int i=0;i<6;i++)h.record(GLOBAL,ArLearningHistory.Outcome.MISS,100,false,true);
+        assertFalse(h.allowOptionalAcceleration(false));
+        assertTrue(h.allowOptionalAcceleration(true));
+        h.record(GLOBAL,ArLearningHistory.Outcome.CANDIDATE,30,true,true);
+        h.record(GLOBAL,ArLearningHistory.Outcome.VISUALLY_APPLIED,50,false);
+        h=ArLearningHistory.decode(h.encode());
+        assertFalse(h.allowOptionalAcceleration(false));
+        assertEquals(6,h.advancedStats(false,true).attempts);
+        assertEquals(1,h.advancedStats(false,false).applied);
+        assertEquals(1,h.advancedStats(true,true).candidates);
+        for(int i=0;i<24;i++)h.record(GLOBAL,ArLearningHistory.Outcome.CANDIDATE,20,false);
+        assertTrue(h.allowOptionalAcceleration(false));
+    }
+    @Test public void optionalSearchCanNeverSuppressNormalGlobalVerification(){
+        ArLearningHistory h=new ArLearningHistory();
+        for(int i=0;i<8;i++)h.record(ArLearningHistory.Method.NEARBY_THEN_GLOBAL,ArLearningHistory.Outcome.CANDIDATE,200,false);
+        for(int i=0;i<6;i++)h.record(GLOBAL,ArLearningHistory.Outcome.MISS,100,false,true);
+        assertFalse(h.allowOptionalAcceleration(false));
+        assertTrue(ArLearningHistory.globalDue(false,0,h.globalInterval(false)));
+        assertTrue(ArLearningHistory.globalDue(true,3,h.globalInterval(false)));
+        assertEquals(0,ArLearningHistory.decode("1;NEARBY,MISS,20,0,1").size());
+        assertEquals(1,ArLearningHistory.decode("1;GLOBAL,CANDIDATE,20,0").size());
+    }
 }

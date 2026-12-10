@@ -1860,9 +1860,11 @@ public final class ArMeasureActivity extends Activity {
                     cloudStatus="OpenCV · "+visualGuideText;
                 if(now>=visualNextAttempt&&visualSearch.available()){
                     LocalReferenceFeatures.ImageData image=LocalReferenceFeatures.snapshot(frame);
-                    int learnedInterval=learningHistory.globalInterval(ArReferenceMapScope.provisional(visualMapScope));
+                    boolean provisional=ArReferenceMapScope.provisional(visualMapScope);
+                    int learnedInterval=learningHistory.globalInterval(provisional);
                     int searchInterval=visualPerformance.spatial.recoveryGlobalInterval(learnedInterval,
-                            visualLoad.allowReferenceReinforcement(visualRenderFps)&&!fastMotion);
+                            visualLoad.allowReferenceReinforcement(visualRenderFps)&&!fastMotion
+                                    &&learningHistory.allowOptionalAcceleration(provisional));
                     if(visualSearch.submit(image,frame.getCamera().getPose(),frame.getTimestamp(),registrationGeneration,
                             searchInterval,learnedInterval)){
                         visualNextAttempt=now+visualRecoveryInterval(0);
@@ -1996,7 +1998,8 @@ public final class ArMeasureActivity extends Activity {
             ArLearningHistory.Outcome learningOutcome=applied?ArLearningHistory.Outcome.VISUALLY_APPLIED:
                 verified!=null?ArLearningHistory.Outcome.APPLICATION_REJECTED:candidate!=null?ArLearningHistory.Outcome.CANDIDATE:ArLearningHistory.Outcome.MISS;
             boolean provisionalLearning=ArReferenceMapScope.provisional(visualMapScope);
-            learningHistory.record(result.learningMethod,learningOutcome,result.elapsedMs,provisionalLearning);
+            learningHistory.record(result.learningMethod,learningOutcome,result.elapsedMs,provisionalLearning,
+                    result.advancedGlobal&&result.learningMethod==ArLearningHistory.Method.GLOBAL);
             trainingDataset.record(result.learningMethod,learningOutcome,result.elapsedMs,provisionalLearning);
             if(applied)FeldaufmassApplication.record(AiDiagnosticHistory.Event.AR_VISUALLY_APPLIED);
             else if(verified!=null)FeldaufmassApplication.record(AiDiagnosticHistory.Event.AR_APPLICATION_REJECTED);
