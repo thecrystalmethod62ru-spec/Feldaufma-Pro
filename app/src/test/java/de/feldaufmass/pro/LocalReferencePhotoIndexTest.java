@@ -266,4 +266,14 @@ public class LocalReferencePhotoIndexTest {
             assertFalse(invalid.decode(bytes));assertFalse(invalid.known(a));
         }finally{a.delete();b.delete();dir.delete();}
     }
+    @Test public void optionalIndexPreservesHeapHeadroomAndRejectsOverflow(){
+        long mib=1024L*1024;
+        assertFalse(LocalReferencePhotoIndex.memoryPermits(15*mib,0));
+        assertTrue(LocalReferencePhotoIndex.memoryPermits(16*mib,0));
+        assertFalse(LocalReferencePhotoIndex.memoryPermits(16*mib,1));
+        assertTrue(LocalReferencePhotoIndex.memoryPermits(32*mib,16*mib));
+        assertFalse(LocalReferencePhotoIndex.memoryPermits(32*mib,16*mib+1));
+        assertFalse(LocalReferencePhotoIndex.memoryPermits(64*mib,Long.MAX_VALUE));
+        assertFalse(LocalReferencePhotoIndex.memoryPermits(64*mib,-1));
+    }
 }

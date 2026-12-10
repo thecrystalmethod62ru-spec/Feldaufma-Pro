@@ -238,7 +238,7 @@ final class LocalReferencePhotoIndex {
         final int distance;
         Match(Entry entry,int distance){center=entry.center.clone();this.distance=distance;}
     }
-    enum Status { LOW_CONTRAST, INDEX_LOADING, NO_PHOTOS, NO_MATCH, AMBIGUOUS, MATCH, CANCELLED, MAP_CHANGED }
+    enum Status { LOW_CONTRAST, INDEX_LOADING, NO_PHOTOS, NO_MATCH, AMBIGUOUS, MATCH, CANCELLED, MAP_CHANGED, RESOURCE_LIMIT }
     static final class Search {
         final Status status;
         final Match match;
@@ -283,7 +283,8 @@ final class LocalReferencePhotoIndex {
             Header(long modified,long length,Entry entry){this.modified=modified;this.length=length;this.entry=entry;}
             boolean unchanged(File file){return modified==file.lastModified()&&length==file.length();}
         }
-        private final java.util.HashMap<String,Header> headers=new java.util.HashMap<>();
+        private java.util.HashMap<String,Header> headers=new java.util.HashMap<>();
+        int size(){return headers.size();}
         boolean known(File file){
             Header old=headers.get(file.getName());
             return old!=null&&old.unchanged(file)
@@ -297,7 +298,7 @@ final class LocalReferencePhotoIndex {
             for(File file:files)names.add(file.getName());
             headers.keySet().retainAll(names);
         }
-        void clear(){headers.clear();}
+        void clear(){headers=new java.util.HashMap<>();}
         private static final int MAGIC=0x46504831,MAX_RECORDS=50000,MAX_BYTES=8*1024*1024;
         // This is a disposable optimization. Never trust a partially decoded
         // snapshot, and never cache a failed read across process restarts.
@@ -349,7 +350,23 @@ final class LocalReferencePhotoIndex {
     private boolean dirty,diskLoaded,diskDirty=true;
     private File[] files;
     private int cursor;
-    private final List<Entry> entries=new ArrayList<>();
+    private List<Entry> entries=new ArrayList<>();
+    private static final long MIB=1024L*1024;
+    private static final long MIN_FREE=16*MIB;
+    static boolean memoryPermits(long available,long estimated){
+        return available>=MIN_FREE&&estimated>=0&&estimated<=Math.min(available-MIN_FREE,available/2);
+    }
+    private static long availableHeap(){
+        Runtime r=Runtime.getRuntime();return r.maxMemory()-(r.totalMemory()-r.freeMemory());
+    }
+    private static boolean memoryPermits(long estimated){return memoryPermits(availableHeap(),estimated);}
+    private long memoryRetryAt=-1;
+    private Search releaseForPressure(long now){
+        // Keep disk data. Replace collections rather than retain their
+        // backing capacity after clear; never rank an incomplete subset.
+        clear();memoryRetryAt=now+5000;
+        return result(Status.RESOURCE_LIMIT);
+    }
     void changed(String name){headers.invalidate(name);dirty=true;diskDirty=true;}
     private static File diskFile(File directory){return new File(directory,"headers.v1");}
     boolean beforeWrite(File directory,String name){
@@ -367,13 +384,14 @@ final class LocalReferencePhotoIndex {
         File file=diskFile(directory);
         if(!file.exists()&&!new File(file.getPath()+".bak").exists())return;
         try(DataInputStream in=new DataInputStream(new BufferedInputStream(new android.util.AtomicFile(file).openRead()))){
-            long size=file.length();if(size<16||size>HeaderCache.MAX_BYTES)return;
+            long size=file.length();if(size<16||size>HeaderCache.MAX_BYTES||!memoryPermits(size*6))return;
             byte[] raw=new byte[(int)size];in.readFully(raw);
             if(in.read()==-1&&headers.decode(raw))diskDirty=false;
         }catch(IOException|RuntimeException ignored){/* rebuild from photos */}
     }
     private void saveDisk(File directory){
-        if(!diskDirty||!directory.isDirectory()||directory.getUsableSpace()<128L*1024*1024)return;
+        if(!diskDirty||!directory.isDirectory()||directory.getUsableSpace()<128L*1024*1024
+                ||!memoryPermits(256L*headers.size()+MIB))return;
         try{
             byte[] raw=headers.encode();if(raw==null)return;
             android.util.AtomicFile target=new android.util.AtomicFile(diskFile(directory));
@@ -382,18 +400,24 @@ final class LocalReferencePhotoIndex {
             catch(IOException|RuntimeException e){target.failWrite(stream);throw e;}
         }catch(IOException|RuntimeException ignored){/* optional cache */}
     }
-    void clear(){headers.clear();files=null;entries.clear();cursor=0;dirty=true;completedAt=-1;diskLoaded=false;diskDirty=true;}
+    void clear(){headers.clear();files=null;entries=new ArrayList<>();cursor=0;dirty=true;completedAt=-1;diskLoaded=false;diskDirty=true;memoryRetryAt=-1;}
     Search find(File directory,LocalReferenceFeatures.ImageData image,long current,BooleanSupplier cancelled){
         Signature query=signature(image.pixels,image.width,image.height);
         if(cancelled.getAsBoolean())return result(Status.CANCELLED);
         if(!query.usable())return result(Status.LOW_CONTRAST);
         long now=android.os.SystemClock.elapsedRealtime();
+        if(memoryRetryAt>=0&&now<memoryRetryAt)return result(Status.RESOURCE_LIMIT);
+        if(!memoryPermits(MIB))return releaseForPressure(now);
         loadDisk(directory);
         if(revision!=current||files==null||dirty||(cursor==files.length&&now-completedAt>60000)){
             File[] next=directory.listFiles((dir,name)->name.endsWith(".ref"));
             // Do not publish a partial or empty index after a failed listing.
             if(next==null&&directory.isDirectory())return result(Status.INDEX_LOADING);
             if(next==null)next=new File[0];
+            // Conservative allowance for file names, entries and map
+            // bookkeeping. Existing headers already occupy current heap.
+            if(!memoryPermits(128L*next.length+256L*Math.max(0,next.length-headers.size())))
+                return releaseForPressure(now);
             headers.retain(next);
             files=next;cursor=0;entries.clear();revision=current;dirty=false;
             completedAt=files.length==0?now:-1;
@@ -403,6 +427,7 @@ final class LocalReferencePhotoIndex {
         // Cached headers do not consume the expensive-read quota. Warm
         // scans may validate more names, still bounded by the same deadline.
         while(cursor<files.length&&reads>0&&checks-->0&&!cancelled.getAsBoolean()&&System.nanoTime()<until){
+            if((cursor&127)==0&&!memoryPermits(MIB))return releaseForPressure(now);
             File file=files[cursor++];
             Entry entry;
             if(headers.known(file))entry=headers.get(file);
@@ -418,6 +443,7 @@ final class LocalReferencePhotoIndex {
         // No winner while unseen distant images could still invalidate it.
         if(cancelled.getAsBoolean())return result(Status.CANCELLED);
         if(cursor<files.length)return result(Status.INDEX_LOADING);
+        if(!memoryPermits(MIB+entries.size()))return releaseForPressure(now);
         saveDisk(directory);
         return rankDetailed(query,entries,cancelled);
     }
