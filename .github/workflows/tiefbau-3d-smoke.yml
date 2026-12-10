@@ -86,8 +86,14 @@ jobs:
                       elif fitting["kind"]=="Giessharz-Verbindungsmuffe":
                           assert u["voltage_kv"]==1 and 95<=u["section_mm2"]<=185
                           assert fitting["outer_mm"]==110 and fitting["length_mm"]==550
-                      elif fitting["kind"]=="Bogen_90":
+                      elif fitting["kind"].startswith("Bogen_"):
+                          angle=fitting["angle_deg"]
+                          assert angle in (30,45,90)
+                          assert fitting["kind"]=="Bogen_"+str(angle)
                           assert fitting["bend_radius_mm"]==1.5*u["outer_mm"]
+                          assert (fitting["weld_end_mm"],fitting["center_to_end_mm"])==uc.BENDS[angle][u["outer_mm"]]
+                      elif fitting["kind"]=="Endkappe":
+                          assert fitting["length_mm"]==uc.ENDCAP[u["outer_mm"]]
                       elif fitting["kind"]=="T_Stueck_90":
                           assert (fitting["length_mm"],fitting["center_to_branch_end_mm"])==uc.TEE[u["outer_mm"]]
                       elif fitting["kind"]=="Reduktion":
@@ -102,7 +108,7 @@ jobs:
           assert {r["weather"] for r in rows}=={"clear","overcast","wet","dusk"}
           assert {r["camera_effect"] for r in rows}=={"clean","handheld","glare","wide_angle"}
           assert len({(r["weather"],r["camera_effect"]) for r in rows})>=8
-          assert all(r["source_type"]=="synthetic_3d_v16_catalog_ducts" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v16_catalog_fittings" for r in rows)
           assert {r["vegetation_season"] for r in rows}=={"leafy","late_summer","autumn","bare"}
           assert {r["street_layout"] for r in rows}=={"asphalt_residential","paved_residential","mixed_roadworks"}
           for r in rows:
