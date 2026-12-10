@@ -188,8 +188,9 @@ final class LocalReferenceVisualLink {
             if(pose==null){stats.last=LocalReferenceExperiment.diagnostic();return;}
             stats.maxInliers=Math.max(stats.maxInliers,pose.inliers);
             // Do not admit weak recovery candidates into the extension map.
-            if(pose.inliers<12||pose.inliers*2<pose.matches||pose.rmsPixels>2.5){
-                stats.last="PnP-Evidenz zu schwach";return;
+            double normalizedRms=pose.rmsPixels/LocalReferenceExperiment.reprojectionScale(image.intrinsics[0],image.intrinsics[4]);
+            if(pose.inliers<12||pose.inliers*2<pose.matches||!Double.isFinite(normalizedRms)||normalizedRms>2.5){
+                stats.last="PnP-Evidenz zu schwach · "+pose.inliers+"/"+pose.matches+" · RMS normiert "+normalizedRms+" px";return;
             }
             stats.poseOK++;
             rv.put(0,0,pose.rotationVector);Calib3d.Rodrigues(rv,rotation);
