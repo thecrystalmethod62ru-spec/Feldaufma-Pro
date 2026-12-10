@@ -58,6 +58,18 @@ class ReplayTests(unittest.TestCase):
         d["global_reverse"] = list(range(35))
         self.assertIn("candidate 35/35",replay(d))
 
+    def test_detector_shadow_is_paired_and_does_not_change_baseline(self):
+        d = case(inliers=6)
+        d["timestamp_ns"] = 123
+        d["detector_shadow"] = dict(case(),timestamp_ns=123,fast_threshold=8)
+        report = compare([d])["summary"]
+        self.assertEqual(0,report["angular_accepted"])
+        self.assertEqual(1,report["detector_pairs"])
+        self.assertEqual(1,report["detector_shadow_accepted"])
+        d["detector_shadow"]["timestamp_ns"] = 124
+        with self.assertRaises(ValueError):
+            compare([d])
+
     def test_exact_pose(self):
         result = replay(case())
         self.assertIn("candidate 35/35",result)
