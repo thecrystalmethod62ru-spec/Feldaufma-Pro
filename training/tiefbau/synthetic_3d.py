@@ -23,7 +23,7 @@ def grayscale_png(path, rows):
     path.write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",SIZE,SIZE,8,0,0,0,0))+
                      chunk(b"IDAT",zlib.compress(payload))+chunk(b"IEND",b""))
 
-def build(seed,closed=False):
+def build(seed,closed=False,view="overview"):
     rng=random.Random(seed)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
@@ -129,11 +129,24 @@ def build(seed,closed=False):
     bpy.ops.object.light_add(type="SUN",location=(4,-3,8))
     light=bpy.context.object;light.data.energy=rng.uniform(.7,3.2)
     light.rotation_euler=(rng.uniform(.25,.85),rng.uniform(-.7,.7),rng.uniform(-3,3))
-    bpy.ops.object.camera_add(location=(rng.uniform(-2.2,2.2),rng.uniform(-8,-5),rng.uniform(1.2,2.2)))
+    # Separate walking, downward trench inspection and oblique views.
+    if view=="inspection" and not closed:
+        y=rng.uniform(-2,4)
+        location=(rng.choice([-1,1])*rng.uniform(.65,1.15),y,rng.uniform(1.1,1.8))
+        target=Vector((rng.uniform(-.25,.25),y+rng.uniform(.2,1.5),-depth+.10))
+        lens=rng.uniform(21,32)
+    elif view=="oblique":
+        location=(rng.choice([-1,1])*rng.uniform(2.1,3.8),rng.uniform(-5,-2),rng.uniform(1.3,2.1))
+        target=Vector((0,rng.uniform(0,4),-.25))
+        lens=rng.uniform(20,30)
+    else:
+        location=(rng.uniform(-2.2,2.2),rng.uniform(-8,-5),rng.uniform(1.2,2.2))
+        target=Vector((rng.uniform(-.45,.45),rng.uniform(1,5),-.25))
+        lens=rng.uniform(19,30)
+    bpy.ops.object.camera_add(location=location)
     cam=bpy.context.object
-    target=Vector((rng.uniform(-.45,.45),rng.uniform(1,5),-.25))
     cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler()
-    cam.data.lens=rng.uniform(19,30);scene.camera=cam
+    cam.data.lens=lens;scene.camera=cam
     bpy.context.view_layer.update()
     return scene
 
@@ -165,7 +178,11 @@ def generate(root,counts):
     samples=[]
     for split,count,base in zip(("train","val","test"),counts,(110000,150000,190000)):
         for i in range(count):
-            seed=base+i;scene=build(seed,closed=(i%5==4))
+            seed=base+i
+            closed=i%5==4
+            view=("overview","inspection","oblique")[i%3]
+            if closed and view=="inspection":view="overview"
+            scene=build(seed,closed=closed,view=view)
             img=f"images/{split}_{seed}.png";mask=f"masks/{split}_{seed}.png"
             scene.render.filepath=str((root/img).resolve())
             bpy.ops.render.render(write_still=True)
@@ -174,8 +191,9 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v1",
-                "visible_classes":classes,"commercial_training_authorized":True,
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v2",
+                "visible_classes":classes,"camera_view":view,"closed_trench":closed,
+                "commercial_training_authorized":True,
                 "rights_record":"original procedural geometry and materials; no external assets"})
             print("RENDERED",split,seed,classes,flush=True)
     (root/"manifest.json").write_text(json.dumps({"schema_version":1,"samples":samples},indent=2))
