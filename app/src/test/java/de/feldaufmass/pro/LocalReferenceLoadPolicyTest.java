@@ -79,9 +79,11 @@ public class LocalReferenceLoadPolicyTest {
         LocalReferenceLoadPolicy p=new LocalReferenceLoadPolicy();
         p.update(4,false,0);
         p.update(2,false,2000);
+        for(long t=4000;t<=20000;t+=2000)p.update(2,false,t);
         p.update(2,false,21000);
         assertTrue(p.paused());
         p.update(3,false,22000);
+        for(long t=24000;t<=40000;t+=2000)p.update(3,false,t);
         p.update(3,false,41000);
         assertTrue(p.paused());
         p.update(3,false,42000);
@@ -91,7 +93,7 @@ public class LocalReferenceLoadPolicyTest {
         p.update(4,false,45000);
         assertTrue(p.paused());
         p.update(0,false,46000);
-        p.update(0,false,66000);
+        for(long t=48000;t<=66000;t+=2000)p.update(0,false,t);
         assertFalse(p.paused());
         assertEquals(350,p.captureInterval(30));
     }
@@ -135,5 +137,29 @@ public class LocalReferenceLoadPolicyTest {
         assertFalse(p.allowAdaptiveSearch(27,30300));
         p.update(0,true,30300);
         assertFalse(p.allowAdaptiveSearch(30,30300));
+    }
+    @Test public void backgroundGapDoesNotCountAsObservedCooling(){
+        LocalReferenceLoadPolicy p=new LocalReferenceLoadPolicy();
+        p.update(4,false,0);
+        p.update(0,false,2000);
+        p.update(0,false,4000);
+        p.update(0,false,60000);
+        assertTrue(p.paused());
+        for(long t=62000;t<80000;t+=2000){
+            p.update(0,false,t);
+            assertTrue(p.paused());
+        }
+        p.update(0,false,80000);
+        assertFalse(p.paused());
+    }
+    @Test public void failedThermalReadingRestartsCoolingWindow(){
+        LocalReferenceLoadPolicy p=new LocalReferenceLoadPolicy();
+        p.update(4,false,0);
+        for(long t=2000;t<=18000;t+=2000)p.update(0,false,t);
+        p.update(-1,false,20000);
+        p.update(0,false,22000);
+        assertTrue(p.paused());
+        for(long t=24000;t<=42000;t+=2000)p.update(0,false,t);
+        assertFalse(p.paused());
     }
 }
