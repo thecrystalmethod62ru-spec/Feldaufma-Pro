@@ -45,16 +45,44 @@ final class AiReferenceLibrary extends SQLiteOpenHelper {
         }
         return out;
     }
+    /** Curated bilingual equivalents for reference discovery only, never for command execution. */
+    private static final java.util.Map<String,String> TERMS=buildTerms();
+    private static java.util.Map<String,String> buildTerms(){
+        java.util.Map<String,String> terms=new java.util.HashMap<>();
+        String[][] groups={
+            {"kabel","kabeln","кабель","кабеля","кабелю","кабели","кабелей","кабелем","кабел"},
+            {"rohr","rohre","rohren","rohrs","труба","трубы","трубе","трубу","труб","трубой"},
+            {"schutzrohr","schutzrohre","schutzrohren","kabelschutzrohr","kabelschutzrohre","защитнаятруба","защитныетрубы"},
+            {"graben","gräben","graeben","grabens","траншея","траншеи","траншею","траншее","траншей"},
+            {"aushub","bodenaushub","выемка","выемки"},
+            {"bettung","rohrbettung","подсыпка","подсыпки","подсыпку"},
+            {"verfüllung","verfuellung","verfullung","засыпка","засыпки","засыпку"},
+            {"böschung","boeschung","boschung","откос","откоса","откосы","откосов"},
+            {"durchmesser","durchmessers","durchmeser","диаметр","диаметра","диаметром","диаметры"},
+            {"tiefe","tiefen","глубина","глубины","глубину","глубине"},
+            {"breite","breiten","ширина","ширины","ширину","ширине"},
+            {"länge","laenge","длина","длины","длину","длине"},
+            {"glasfaser","glasfasern","оптоволокно","оптоволокна"},
+            {"muffe","muffen","муфта","муфты","муфту"},
+            {"querschnitt","querschnitte","поперечноесечение"},
+            {"millimeter","мм","mm"},{"zentimeter","сантиметр","см","cm"},
+            {"kilovolt","киловольт","кв","kv"}
+        };
+        for(String[] group:groups)for(String word:group)terms.put(word,group[0]);
+        return java.util.Collections.unmodifiableMap(terms);
+    }
     /** Match substantial whole words; private notes are not evidence. */
     private static java.util.Set<String> words(String value){
         java.util.Set<String> result=new java.util.LinkedHashSet<>();
         if(value==null)return result;
         String normalized=java.text.Normalizer.normalize(value,java.text.Normalizer.Form.NFKC)
-            .toLowerCase(java.util.Locale.ROOT).replace('ё','е');
+            .toLowerCase(java.util.Locale.ROOT).replace('ё','е')
+            .replaceAll("(?<!\\p{L})защитн(?:ая|ые)\\s+труб(?:а|ы)(?!\\p{L})","защитнаятруба")
+            .replaceAll("(?<!\\p{L})поперечное\\s+сечение(?!\\p{L})","поперечноесечение");
         for(String word:normalized.split("[^\\p{L}\\p{N}]+")){
-            if(word.length()<3||word.matches("\\p{N}+"))continue;
+            if(word.length()<3&&!TERMS.containsKey(word)&&!word.matches("\\p{N}+"))continue;
             if(java.util.Arrays.asList("was","ist","sind","wie","der","die","das","den","dem","ein","eine","einer","und","oder","mit","von","für","über","mir","bitte","welche","welcher","welches","erkläre","что","это","как","для","или","мне","расскажи","объясни","такое","какой","какая","какие","пожалуйста").contains(word))continue;
-            result.add(word);
+            result.add(TERMS.getOrDefault(word,word));
         }
         return result;
     }
