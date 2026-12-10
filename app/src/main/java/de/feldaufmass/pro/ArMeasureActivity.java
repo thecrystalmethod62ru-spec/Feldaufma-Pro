@@ -1845,6 +1845,13 @@ public final class ArMeasureActivity extends Activity {
             visualNextAttempt=visualLoad.nextRecoveryAttempt(now,visualNextAttempt,visualRenderFps,
                 result.elapsedMs,result.estimate!=null&&!result.estimate.photoAdvisory&&!fastMotion&&LocalReferenceStability.resultFresh(result.timestamp,frameTime),
                 prolonged);
+            // Never feed an obsolete map result into the current evidence series.
+            if(result.mapRevision!=LocalReferenceStore.currentRevision()){
+                visualPerformance.spatial.discard(ArSpatialDiagnostics.Event.MAP_CHANGED);
+                visualStability.reset();visualCameraGuide.reset();visualStableRevision=-1;
+                visualGuideUsingAnchor=false;visualOverlayCue=LocalReferenceCameraGuide.Cue.NONE;
+                return;
+            }
             if(visualStableRevision!=result.mapRevision){
                 visualPerformance.spatial.resetSequence();
                 visualStability.reset();visualCameraGuide.reset();visualGuideUsingAnchor=false;visualStableRevision=result.mapRevision;
@@ -1898,8 +1905,12 @@ public final class ArMeasureActivity extends Activity {
             boolean photoAdvisory=e!=null&&e.photoAdvisory;
             Pose verified=null;
             if(photoAdvisory){
+                int evidenceBeforePhoto=visualStability.count();
                 boolean bridged=visualStability.bridgePhoto(result.timestamp,candidate,points);
-                visualPerformance.photoBridge(bridged);
+                // Duplicate/older photo frames leave an existing metric series intact.
+                // Do not report a lost bridge when the gate did not discard evidence.
+                if(bridged||evidenceBeforePhoto==0||visualStability.count()==0)
+                    visualPerformance.photoBridge(bridged);
                 // Advisory poses cannot drive the view, learning outcome or anchor hints.
                 candidate=null;
                 visualGuideText=bridged?"Foto-Referenz erkannt – unabhängige Position prüfen":"Foto-Referenz nicht bestätigt – Position erneut prüfen";
@@ -5573,6 +5584,7 @@ public final class ArMeasureActivity extends Activity {
                 }
                 visualCaptureWorker.pause(!draftBlocked,pausedCaptureTransform!=null);
             }
+            visualPerformance.spatial.resetSequence();
             visualStability.reset();
             pausedAnchorRecovery.reset();
             visualSurfaceFallback=false;visualCaptureTracking=false;visualCaptureGeneration=-1;visualRenderFps=30;arAiFpsSampleAt=0;visualPowerNext=0;
