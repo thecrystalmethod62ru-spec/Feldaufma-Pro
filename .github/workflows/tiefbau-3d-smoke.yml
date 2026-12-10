@@ -146,6 +146,14 @@ jobs:
                   assert meta["fill_top_m"] is None
           assert any(r["trench_metadata"]["junction"] for r in rows)
           assert {r["weather"] for r in rows}=={"clear","overcast","wet","dusk"}
+          for r in rows:
+              details=r["surface_detail"]
+              assert 0<=details["mud_patches"]<=10
+              assert 0<=details["track_imprints"]<=600
+              assert 0<=details["soil_heaps"]<=6
+              if r["closed_trench"]:assert details["soil_heaps"]==0
+          assert sum(r["surface_detail"]["soil_heaps"] for r in rows)>0
+          assert all(r["surface_detail"]["track_imprints"]>0 for r in rows)
           import math
           for r in rows:
               route=r["route_geometry"]
@@ -176,7 +184,7 @@ jobs:
                   assert light["direct_energy"]<.19 and light["sun_angle_deg"]>=17.99
           assert {r["camera_effect"] for r in rows}=={"clean","handheld","glare","wide_angle"}
           assert len({(r["weather"],r["camera_effect"]) for r in rows})>=8
-          assert all(r["source_type"]=="synthetic_3d_v19" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v20" for r in rows)
           assert {r["vegetation_season"] for r in rows}=={"leafy","late_summer","autumn","bare"}
           assert {r["street_layout"] for r in rows}=={"asphalt_residential","paved_residential","mixed_roadworks"}
           for r in rows:
