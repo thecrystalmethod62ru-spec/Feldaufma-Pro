@@ -42,4 +42,21 @@ public class ArWitnessHistoryTest {
         assertEquals(2,copy.days(383,101));
         assertFalse(copy.observe(102,new long[129]));
     }
+    @Test public void onlyMatureHistoryWithLowOverlapAdvisesGlobal(){
+        ArWitnessHistory h=new ArWitnessHistory();
+        long[] established=new long[16],unfamiliar=new long[16];
+        for(int i=0;i<16;i++){established[i]=i;unfamiliar[i]=100+i;}
+        assertFalse(h.recommendsGlobal(100,unfamiliar));
+        h.observe(100,established);
+        assertFalse(h.recommendsGlobal(100,unfamiliar));
+        h.observe(101,established);
+        assertTrue(h.recommendsGlobal(101,unfamiliar));
+        assertFalse(h.recommendsGlobal(101,established));
+        System.arraycopy(established,0,unfamiliar,0,4);
+        assertFalse(h.recommendsGlobal(101,unfamiliar));
+        assertFalse(h.recommendsGlobal(132,unfamiliar));
+        assertFalse(h.recommendsGlobal(99,unfamiliar));
+        assertFalse(h.recommendsGlobal(101,new long[]{100,101}));
+        assertFalse(h.recommendsGlobal(101,new long[16]));
+    }
 }
