@@ -1301,6 +1301,17 @@ public final class ArMeasureActivity extends Activity {
     private LocalReferenceAsyncCapture visualCaptureWorker;
     private boolean visualSurfaceFallback,visualCaptureTracking;
     private int visualCaptureGeneration=-1;
+    private Pose pausedCaptureTransform;
+    private int pausedCaptureGeneration=-1;
+    private long pausedCaptureDeadline;
+    private static boolean sameCaptureFrame(Pose before,Pose after){
+        if(before==null||after==null)return false;
+        Pose delta=after.compose(before.inverse());
+        double distance=Math.sqrt((double)delta.tx()*delta.tx()+(double)delta.ty()*delta.ty()+(double)delta.tz()*delta.tz());
+        float[] q=delta.getRotationQuaternion();
+        double angle=2*Math.acos(Math.min(1,Math.abs(q[3])));
+        return Double.isFinite(distance)&&Double.isFinite(angle)&&distance<=.02&&angle<=Math.toRadians(.25);
+    }
     private double visualRenderFps=30;
     private final LocalReferenceLoadPolicy visualLoad=new LocalReferenceLoadPolicy();
     private final LocalReferencePerformance visualPerformance=new LocalReferencePerformance();
@@ -4709,7 +4720,17 @@ public final class ArMeasureActivity extends Activity {
             invalidateVisualSearch();
             // The GL thread is paused. Transfer any remaining valid batch to
             // the serial worker; no full map write is performed in onPause.
-            if(visualCaptureWorker!=null)visualCaptureWorker.pause(!draftBlocked);
+            // An unfinished first map can survive a temporary backgrounding
+            // of this activity, but never a new workspace or changed frame.
+            pausedCaptureTransform=null;pausedCaptureGeneration=-1;pausedCaptureDeadline=0;
+            if(visualCaptureWorker!=null){
+                if(!isFinishing()&&!isChangingConfigurations()&&!draftBlocked&&visualCaptureTracking
+                        &&visualSavedLandmarks==0&&!pointDecisionPending&&alignmentOrigin==null){
+                    pausedCaptureTransform=controller.localReferenceCaptureTransform();
+                    if(pausedCaptureTransform!=null)pausedCaptureGeneration=registrationGeneration+1;
+                }
+                visualCaptureWorker.pause(!draftBlocked,pausedCaptureTransform!=null);
+            }
             visualStability.reset();
             pausedAnchorRecovery.reset();
             visualSurfaceFallback=false;visualCaptureTracking=false;visualCaptureGeneration=-1;visualRenderFps=30;visualPowerNext=0;
@@ -4975,7 +4996,23 @@ public final class ArMeasureActivity extends Activity {
                 boolean captureTracking=!cloudProbePending&&!cloudEnabled()&&!draftBlocked
                         &&frame.getCamera().getTrackingState()==TrackingState.TRACKING
                         &&controller.spatialReady();
-                if((visualCaptureTracking&&!captureTracking)||visualCaptureGeneration!=registrationGeneration){
+                if(pausedCaptureTransform!=null){
+                    if(pausedCaptureDeadline==0)pausedCaptureDeadline=recoveryNow+5000;
+                    boolean abandoned=draftBlocked||registrationGeneration!=pausedCaptureGeneration
+                            ||interrupted.isInterrupted()||recoveryNow>=pausedCaptureDeadline;
+                    if(captureTracking||abandoned){
+                        boolean retain=!abandoned&&sameCaptureFrame(pausedCaptureTransform,controller.localReferenceCaptureTransform());
+                        if(!retain&&visualCaptureWorker!=null)visualCaptureWorker.invalidateCapture();
+                        pausedCaptureTransform=null;pausedCaptureGeneration=-1;pausedCaptureDeadline=0;
+                        visualCaptureGeneration=registrationGeneration;
+                        visualCaptureTracking=captureTracking;
+                    }else{
+                        // Wait for the same session's anchor to stabilize before
+                        // reusing its buffered points. No capture is allowed here.
+                        visualCaptureGeneration=registrationGeneration;
+                    }
+                }
+                if(pausedCaptureTransform==null&&((visualCaptureTracking&&!captureTracking)||visualCaptureGeneration!=registrationGeneration)){
                     if(visualCaptureWorker!=null)visualCaptureWorker.invalidateCapture();
                     clearVisualCaptureHint();
                     visualSurfaceFallback=false;
@@ -5679,6 +5716,7 @@ public final class ArMeasureActivity extends Activity {
                     // An exception may bypass the normal tracking-state transition.
                     // Never carry a pending visual result or capture across it.
                     invalidateVisualSearch();
+                    pausedCaptureTransform=null;pausedCaptureGeneration=-1;pausedCaptureDeadline=0;
                     if(visualCaptureWorker!=null)visualCaptureWorker.invalidateCapture();
                     visualCaptureTracking=false;
                     clearVisualCaptureHint();
