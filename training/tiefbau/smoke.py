@@ -123,6 +123,14 @@ def main():
             validate(manifest)
             raise AssertionError("Assisted test annotation accepted")
         except ValueError:pass
+        # Benchmark uses the actual exported model and local images, not mocks.
+        from benchmark import benchmark
+        perf=benchmark(root/"out/tiefbau.tflite",[root/"image4.png",root/"image5.png"],1,3)
+        assert perf["model_sha256"]==proposer.sha
+        assert perf["model_bytes"]==(root/"out/tiefbau.tflite").stat().st_size
+        assert perf["io_tensor_bytes"]==320*320*(3+NUM_CLASSES)*4
+        assert perf["samples"]==3 and 0<=perf["p50_ms"]<=perf["p95_ms"]<=perf["max_ms"]
+        print("HOST_BENCHMARK_OK",json.dumps(perf))
         print("MODEL_PROPOSAL_SMOKE_OK")
         print("SYNTHETIC_PIPELINE_OK; no real-world recognition accuracy measured")
 if __name__=="__main__":
