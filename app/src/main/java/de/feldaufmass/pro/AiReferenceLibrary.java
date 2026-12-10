@@ -79,8 +79,11 @@ final class AiReferenceLibrary extends SQLiteOpenHelper {
             .toLowerCase(java.util.Locale.ROOT).replace('ё','е')
             .replaceAll("(?<!\\p{L})защитн(?:ая|ые)\\s+труб(?:а|ы)(?!\\p{L})","защитнаятруба")
             .replaceAll("(?<!\\p{L})поперечное\\s+сечение(?!\\p{L})","поперечноесечение");
-        for(String word:normalized.split("[^\\p{L}\\p{N}]+")){
-            if(word.length()<3&&!TERMS.containsKey(word)&&!word.matches("\\p{N}+"))continue;
+        java.util.regex.Matcher tokens=java.util.regex.Pattern.compile("\\p{L}+|[0-9]+(?:[.,][0-9]+)?").matcher(normalized);
+        while(tokens.find()){
+            String word=tokens.group();
+            if(word.length()<3&&!TERMS.containsKey(word)&&!word.matches("[0-9]+")
+                &&!java.util.Arrays.asList("dn","pe","pp","od","id","pn","ps","sn","m","м","v","в").contains(word))continue;
             if(java.util.Arrays.asList("was","ist","sind","wie","der","die","das","den","dem","ein","eine","einer","und","oder","mit","von","für","über","mir","bitte","welche","welcher","welches","erkläre","что","это","как","для","или","мне","расскажи","объясни","такое","какой","какая","какие","пожалуйста").contains(word))continue;
             result.add(TERMS.getOrDefault(word,word));
         }
