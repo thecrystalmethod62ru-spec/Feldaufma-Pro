@@ -21,6 +21,33 @@ final class AiUtilityKnowledge {
         if(matches(t,"(?:из какого материала (?:труба|она)|какой материал(?: трубы)?|aus welchem material ist (?:das rohr|die leitung)|material)"))return Topic.MATERIAL;
         return Topic.UNKNOWN;
     }
+    static AiQuestionHistory.Reason gap(String phrase,ArMeasure.UtilityLine line,double scale){
+        Topic t=topic(phrase);
+        if(t==Topic.UNKNOWN)return AiQuestionHistory.Reason.UNKNOWN_INTENT;
+        if(line==null)return AiQuestionHistory.Reason.MISSING_OBJECT;
+        if(t==Topic.DEPTH||t==Topic.DUCT)return AiQuestionHistory.Reason.UNSUPPORTED_RELATION;
+        if(t==Topic.TYPE)return null;
+        CableCatalog.Entry cable=null;
+        if("Kabel".equals(line.kind))for(CableCatalog.Entry e:CableCatalog.entries())
+            if(e.key().equals(line.catalogKey)){cable=e;break;}
+        PipeCatalog.Entry pipe="Rohr".equals(line.kind)?ArAiDiameterCommand.currentEntry(line.catalogKey):null;
+        boolean diameter=pipe!=null||(cable!=null&&cable.hasCatalogDiameter());
+        boolean voltage=cable!=null&&"Stromkabel".equals(cable.medium);
+        boolean length=line.vertices.size()>=2&&Double.isFinite(scale)&&scale>0&&
+            Double.isFinite(line.spatialLength(scale))&&line.spatialLength(scale)>0;
+        switch(t){
+            case DIAMETER:if(diameter)return null;break;
+            case VOLTAGE:if(voltage)return null;break;
+            case MATERIAL:if(pipe!=null)return null;break;
+            case LENGTH:if(length)return null;break;
+            case HORIZONTAL_LENGTH:
+                if(length&&Double.isFinite(line.horizontalLength(scale))&&line.horizontalLength(scale)>0)return null;break;
+            case SUMMARY:
+                if(diameter&&length&&(!"Kabel".equals(line.kind)||voltage))return null;break;
+            default:return null;
+        }
+        return AiQuestionHistory.Reason.MISSING_DATA;
+    }
     static String answer(String phrase,ArMeasure.UtilityLine line,double scale){
         boolean ru=ArAiDiameterCommand.russian(phrase);
         Topic topic=topic(phrase);
