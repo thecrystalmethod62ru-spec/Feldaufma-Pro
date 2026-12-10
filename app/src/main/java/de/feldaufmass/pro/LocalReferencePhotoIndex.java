@@ -364,9 +364,17 @@ final class LocalReferencePhotoIndex {
     private Search releaseForPressure(long now){
         // Keep disk data. Replace collections rather than retain their
         // backing capacity after clear; never rank an incomplete subset.
-        clear();memoryRetryAt=now+5000;
+        trimForPressure(now);
         return result(Status.RESOURCE_LIMIT);
     }
+    // External memory-pressure signals use the same backoff as local
+    // heap checks. Do not rebuild the optional index immediately after trim.
+    void trimForPressure(long now){
+        long previousRetry=memoryRetryAt;
+        clear();
+        memoryRetryAt=Math.max(previousRetry,now+5000);
+    }
+    boolean memoryCoolingDown(long now){return memoryRetryAt>=0&&now<memoryRetryAt;}
     void changed(String name){headers.invalidate(name);dirty=true;diskDirty=true;}
     private static File diskFile(File directory){return new File(directory,"headers.v1");}
     boolean beforeWrite(File directory,String name){
@@ -406,7 +414,7 @@ final class LocalReferencePhotoIndex {
         if(cancelled.getAsBoolean())return result(Status.CANCELLED);
         if(!query.usable())return result(Status.LOW_CONTRAST);
         long now=android.os.SystemClock.elapsedRealtime();
-        if(memoryRetryAt>=0&&now<memoryRetryAt)return result(Status.RESOURCE_LIMIT);
+        if(memoryCoolingDown(now))return result(Status.RESOURCE_LIMIT);
         if(!memoryPermits(MIB))return releaseForPressure(now);
         loadDisk(directory);
         if(revision!=current||files==null||dirty||(cursor==files.length&&now-completedAt>60000)){
