@@ -113,9 +113,12 @@ final class LocalReferenceAsyncCapture implements AutoCloseable {
     }
     // Called after GLSurfaceView has paused. Queue a final valid checkpoint
     // after any existing job, and never wait for disk I/O on the UI thread.
-    synchronized void pause(boolean save){
+    synchronized void pause(boolean save){pause(save,false);}
+    synchronized void pause(boolean save,boolean retainIncomplete){
         if(closed)return;
-        running=executor.submit(()->perform(null,save,true));
+        // Retention is only for a temporarily paused activity with the same
+        // session; the caller must revalidate the workspace before reuse.
+        running=executor.submit(()->perform(null,save,!save||!retainIncomplete));
     }
     @Override public synchronized void close(){
         if(closed)return;closed=true;
