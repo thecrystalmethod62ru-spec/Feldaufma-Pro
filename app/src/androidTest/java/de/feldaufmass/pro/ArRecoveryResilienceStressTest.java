@@ -341,4 +341,89 @@ public class ArRecoveryResilienceStressTest {
         }
         assertTrue("known translation must yield correct baseline matches",baselineCorrect>=12);
     }
+
+    /** Actual native solver plus persisted cross-day history. Simulated
+     * scheduling, not live ARCore, and no new map points are committed here. */
+    @Test public void crossDayChangedSiteUsesHistoryWithoutForcingPose() throws Exception {
+        final int rows=120;
+        for(int scenario=0;scenario<4;scenario++){
+            String label=new String[]{"unchanged","partly_changed","old_witnesses_gone","unknown_site"}[scenario];
+            Random random=new Random(92817);
+            List<Point3> map=new ArrayList<>();
+            byte[][] descriptors=new byte[rows][32];
+            long[] ids=new long[rows];
+            Mat ref=new Mat(rows,32,CvType.CV_8UC1),k=Mat.eye(3,3,CvType.CV_64F);
+            Mat local=ref.rowRange(0,60);
+            try{
+                k.put(0,0,500);k.put(1,1,500);k.put(0,2,320);k.put(1,2,240);
+                for(int n=0;n<rows;n++){
+                    Point3 p=new Point3((random.nextDouble()-.5)*3,(random.nextDouble()-.5)*2,4+random.nextDouble()*2);
+                    map.add(p);random.nextBytes(descriptors[n]);ref.put(n,0,descriptors[n]);
+                    ids[n]=ArWitnessHistory.identifier(p.x,p.y,p.z,descriptors[n]);
+                }
+                ArWitnessHistory history=new ArWitnessHistory();
+                long[] original=Arrays.copyOf(ids,24);
+                history.observe(100,original);history.observe(100,original);
+                history.observe(101,original);
+                java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+                history.write(new java.io.DataOutputStream(bytes));
+                history=ArWitnessHistory.read(new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray())));
+                LocalReferenceStability gate=new LocalReferenceStability();
+                Pose verified=null;
+                boolean global=false;
+                int localCount=0,globalCount=0,historyDecisions=0,misses=0;
+                long start=SystemClock.elapsedRealtime();
+                for(int frame=0;frame<6&&verified==null;frame++){
+                    float cx=.06f*frame;
+                    Mat query=new Mat(60,32,CvType.CV_8UC1);
+                    List<Point> uv=new ArrayList<>();
+                    try{
+                        for(int n=0;n<60;n++){
+                            int id=-1;
+                            if(scenario==0&&n<32)id=n;
+                            if(scenario==1&&n<32)id=n<4?n:n+24;
+                            if(scenario==2&&n<32)id=n+64;
+                            byte[] d=new byte[32];double u,v;
+                            if(id>=0){
+                                d=descriptors[id].clone();
+                                Point3 p=map.get(id);
+                                u=320+500*(p.x-cx)/p.z;v=240+500*p.y/p.z;
+                            }else{
+                                random.nextBytes(d);u=40+random.nextDouble()*560;v=30+random.nextDouble()*420;
+                            }
+                            query.put(n,0,d);uv.add(new Point(u,v));
+                        }
+                        boolean usedGlobal=global;
+                        LocalReferenceExperiment.Result result;
+                        if(!global){
+                            localCount++;result=LocalReferenceExperiment.solve(local,map.subList(0,60),query,uv,k);
+                        }else{globalCount++;result=LocalReferenceExperiment.solve(ref,map,query,uv,k);}
+                        if(result==null&&!usedGlobal){
+                            globalCount++;usedGlobal=true;result=LocalReferenceExperiment.solve(ref,map,query,uv,k);
+                        }
+                        global=false;
+                        if(result==null){misses++;global=true;}
+                        else if(!usedGlobal){
+                            long[] seen=new long[result.inlierReferenceRows.length];
+                            for(int n=0;n<seen.length;n++)seen[n]=ids[result.inlierReferenceRows[n]];
+                            if(history.recommendsGlobal(102,seen)){historyDecisions++;global=true;}
+                        }
+                        verified=gate.acceptRecovery((frame+1)*1_000_000_000L,candidate(result,cx),
+                                result==null?0:result.inliers,result==null?0:result.matches,ROUTE,new float[]{cx,0,0},
+                                result==null?0:result.inliers);
+                    }finally{query.release();}
+                }
+                double cm=verified==null?-1:100*error(verified);
+                Log.i(TAG,String.format(Locale.ROOT,
+                    "cross_day scenario=%s local=%d global=%d history_global=%d misses=%d confirmed=%s error_cm=%.3f elapsed_ms=%d",
+                    label,localCount,globalCount,historyDecisions,misses,verified!=null,cm,SystemClock.elapsedRealtime()-start));
+                if(scenario<3){
+                    assertNotNull(label,verified);assertTrue(label,Double.isFinite(cm)&&cm<=5);
+                    if(scenario==0){assertEquals(0,historyDecisions);assertEquals(0,globalCount);}
+                    if(scenario==1){assertTrue(historyDecisions>0);assertTrue(globalCount>0);}
+                    if(scenario==2)assertTrue(globalCount>0);
+                }else{assertNull(verified);assertEquals(0,gate.count());}
+            }finally{local.release();ref.release();k.release();}
+        }
+    }
 }
