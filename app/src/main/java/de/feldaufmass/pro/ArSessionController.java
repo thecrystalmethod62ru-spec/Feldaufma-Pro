@@ -244,6 +244,10 @@ final class ArSessionController implements AutoCloseable {
     }
     boolean workspaceTrackingPaused(){return anchorDisagreement||(workspaceAnchor!=null&&workspaceAnchor.getTrackingState()!=TrackingState.TRACKING);}
     boolean visualWorkspaceNeedsRecheck(){return visualWorkspace&&workspaceGate.recheckRequired();}
+    boolean visualWorkspacePreviewNeeded(){
+        return visualWorkspace&&lastWorkspaceCorrection!=null&&(workspaceGate.pending()||workspaceTrackingPaused());
+    }
+    String visualAnchorDiagnostic(){return workspaceGate.report();}
     boolean workspaceAnchorPaused(){return workspaceAnchor!=null&&workspaceAnchor.getTrackingState()==TrackingState.PAUSED;}
     boolean anchorDisagreement(){return anchorDisagreement;}
     private void updateAnchorConsistency(){
