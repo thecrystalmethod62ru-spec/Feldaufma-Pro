@@ -61,7 +61,41 @@ def fit(a,b,xyz,valid,K):
     report["candidate"]=True
     return report,(C,R.T)
 
-def evaluate(manifest,tolerance=.05):
+DEPTH_PROFILES={
+    "ideal":(0.,0.,0.,0.,0.),
+    "moderate":(.006,.004,.008,.15,.015),
+    "difficult":(.015,.012,.025,.35,.04),
+    "severe":(.030,.025,.050,.55,.08),
+}
+
+def perturb_depth(xyz,valid,origin,profile,seed):
+    """Synthetic engineering stress profiles, not calibrated ARCore errors.
+    Bias and noise apply along reference rays; correlated holes simulate
+    missing depth. No query truth is used."""
+    if profile not in DEPTH_PROFILES:raise ValueError("Invalid depth profile")
+    if profile=="ideal":return xyz.copy(),valid.copy()
+    sigma0,range_factor,bias_max,dropout,outliers=DEPTH_PROFILES[profile]
+    rng=np.random.default_rng(seed)
+    h,w=valid.shape
+    vec=xyz.astype(np.float64)-np.asarray(origin,dtype=np.float64)
+    dist=np.linalg.norm(vec,axis=2)
+    unit=vec/np.maximum(dist[...,None],1e-8)
+    # Spatially correlated bias over 8x8 patches, plus per-pixel noise.
+    coarse=rng.normal(0,sigma0*.55,size=(8,8))
+    field=cv2.resize(coarse,(w,h),interpolation=cv2.INTER_LINEAR)
+    bias=rng.uniform(-bias_max,bias_max)
+    delta=bias+field+rng.normal(0,sigma0+range_factor*dist,size=(h,w))
+    bad=rng.random((h,w))<outliers
+    delta[bad]+=rng.choice([-1.,1.],size=int(bad.sum()))*rng.uniform(.08,.30,size=int(bad.sum()))
+    new_xyz=(np.asarray(origin)+unit*np.maximum(.04,dist+delta)[...,None]).astype(np.float32)
+    # Coarse spatial holes keep adjacent valid pixels together for interpolation.
+    holes=cv2.resize((rng.random((16,16))<dropout).astype(np.uint8),(w,h),interpolation=cv2.INTER_NEAREST)
+    mask=((valid!=0)&(holes==0)).astype(np.uint8)
+    new_xyz[mask==0]=0
+    return new_xyz,mask
+
+def evaluate(manifest,tolerance=.05,depth_profile="ideal"):
+    if depth_profile not in DEPTH_PROFILES:raise ValueError("Unknown depth profile")
     if not 0<tolerance<=.05:raise ValueError("Tolerance must be positive and no greater than 5 cm")
     root=Path(manifest).resolve().parent
     data=json.loads(Path(manifest).read_text())
@@ -79,13 +113,14 @@ def evaluate(manifest,tolerance=.05):
         with np.load(path,allow_pickle=False) as archive:xyz=archive["xyz"];valid=archive["valid"]
         if xyz.shape!=a.shape+(3,) or valid.shape!=a.shape or not np.isfinite(xyz).all() or int(valid.sum())!=source["stable_pixels"]:
             raise ValueError("Reference depth dimensions or support mismatch")
+        xyz,valid=perturb_depth(xyz,valid,ref["camera_location_m"],depth_profile, int(ref["site_id"])+71)
         for variant in ("revisit","decoy"):
             row=group[variant]
             if row["stable_geometry_sha256"]!=ref["stable_geometry_sha256"]:raise ValueError("Stable geometry changed")
             K=np.asarray(row["intrinsics"],np.float64)
             if K.shape!=(3,3) or not np.isfinite(K).all() or min(K[0,0],K[1,1])<=0:raise ValueError("Invalid intrinsics")
             report,pose=fit(a,load(root,row),xyz,valid,K)
-            result=dict(case=case,variant=variant,**report,translation_error_m=None,
+            result=dict(case=case,variant=variant,depth_profile=depth_profile,reference_valid_pixels=int(valid.sum()),**report,translation_error_m=None,
                         rotation_error_deg=None,probe_errors_m=None,within_tolerance=None)
             if pose is not None:
                 C,R=pose
@@ -100,13 +135,15 @@ def evaluate(manifest,tolerance=.05):
                               probe_errors_m=probes,within_tolerance=error<=tolerance and max(probes.values())<=tolerance)
             reports.append(result)
     candidates=[r for r in reports if r["candidate"]]
-    return dict(status="experimental_ideal_depth_metric_diagnostics",production_approved=False,
-                tolerance_m=tolerance,reference_depth="exact_blender_rays",
+    return dict(status="experimental_depth_metric_diagnostics",production_approved=False,
+                tolerance_m=tolerance,reference_depth="exact_blender_rays" if depth_profile=="ideal" else "synthetically_perturbed_blender_rays",
+                depth_profile=depth_profile,
                 candidate_count=len(candidates),candidate_outside_tolerance=sum(r["within_tolerance"] is not True for r in candidates),
                 pairs=reports)
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("manifest",type=Path);p.add_argument("output",type=Path)
     p.add_argument("--tolerance",type=float,default=.05)
-    a=p.parse_args();result=evaluate(a.manifest,a.tolerance)
+    p.add_argument("--depth-profile",choices=DEPTH_PROFILES,default="ideal")
+    a=p.parse_args();result=evaluate(a.manifest,a.tolerance,a.depth_profile)
     a.output.write_text(json.dumps(result,indent=2));print(json.dumps(result,indent=2))
