@@ -14,7 +14,7 @@ final class ArSessionController implements AutoCloseable {
     private volatile String cpuResolution="–";
     String cpuResolution(){return cpuResolution;}
     private final ArCameraDiagnostics cameraDiagnostics=new ArCameraDiagnostics();
-    String cameraDiagnostic(){return cameraDiagnostics.report()+"\n\n"+workspaceGate.report();}
+    String cameraDiagnostic(){return cameraDiagnostics.report()+"\n\n"+visualAnchorDiagnostic();}
     private long recoveredSince;
     private boolean recovering;
     private Pose recoveryBaseline;
@@ -241,6 +241,10 @@ final class ArSessionController implements AutoCloseable {
     }
     private final java.util.List<CheckAnchor> checkAnchors=new java.util.ArrayList<>();
     private boolean anchorDisagreement;
+    private final ArLocalAnchorAgreement localAnchorAgreement=new ArLocalAnchorAgreement();
+    private volatile String localAnchorDiagnostic="ARCore · Lokale Anker: noch keine Prüfung";
+    private long localAnchorReportAt;
+    boolean visualLocalAnchorCheckAdvised(){return visualWorkspace&&localAnchorAgreement.conflicting();}
     private double nearestAnchorDistance=Double.NaN;
     double nearestAnchorDistance(){return nearestAnchorDistance;}
     boolean anchorRangeWarning(){return Double.isFinite(nearestAnchorDistance)&&nearestAnchorDistance>5.0;}
@@ -258,7 +262,7 @@ final class ArSessionController implements AutoCloseable {
     boolean visualWorkspacePreviewNeeded(){
         return visualWorkspace&&lastWorkspaceCorrection!=null&&(workspaceGate.pending()||workspaceTrackingPaused());
     }
-    String visualAnchorDiagnostic(){return workspaceGate.report();}
+    String visualAnchorDiagnostic(){return workspaceGate.report()+"\n"+localAnchorDiagnostic;}
     boolean visualBackgroundCheckAvailable(){
         return visualWorkspace&&resumed&&latestTrackingCameraPose!=null&&!recovering
                 &&!measure.isInterrupted()&&!workspaceTrackingPaused()&&workspaceAnchor!=null&&initialAnchorPose!=null;
@@ -301,14 +305,24 @@ final class ArSessionController implements AutoCloseable {
     boolean anchorDisagreement(){return anchorDisagreement;}
     private void updateAnchorConsistency(){
         anchorDisagreement=false;
-        if(workspaceAnchor==null||workspaceAnchor.getTrackingState()!=TrackingState.TRACKING)return;
+        localAnchorAgreement.reset();
+        if(workspaceAnchor==null||initialAnchorPose==null||workspaceAnchor.getTrackingState()!=TrackingState.TRACKING){
+            localAnchorDiagnostic="ARCore · Lokale Anker: Hauptanker nicht verfügbar";return;
+        }
         Pose correction=workspaceAnchor.getPose().compose(initialAnchorPose.inverse());
         if(correction==null)return;
         for(CheckAnchor check:checkAnchors){
             if(check.anchor.getTrackingState()!=TrackingState.TRACKING)continue;
             Pose expected=correction.compose(check.original),actual=check.anchor.getPose();
             double dx=expected.tx()-actual.tx(),dy=expected.ty()-actual.ty(),dz=expected.tz()-actual.tz();
-            if(dx*dx+dy*dy+dz*dz>ANCHOR_DISAGREEMENT_M*ANCHOR_DISAGREEMENT_M){anchorDisagreement=true;break;}
+            if(dx*dx+dy*dy+dz*dz>ANCHOR_DISAGREEMENT_M*ANCHOR_DISAGREEMENT_M)anchorDisagreement=true;
+            if(latestTrackingCameraPose!=null)
+                localAnchorAgreement.observe(correction,initialAnchorPose,check.original,actual,latestTrackingCameraPose);
+        }
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(now>=localAnchorReportAt){
+            localAnchorReportAt=now+500;
+            localAnchorDiagnostic=localAnchorAgreement.report();
         }
     }
     private void tryLocalRecovery(Frame frame){
@@ -380,7 +394,7 @@ final class ArSessionController implements AutoCloseable {
     private void clearWorkspaceAnchor(){
         resetRenderState();
         for(CheckAnchor check:checkAnchors)check.anchor.detach();
-        checkAnchors.clear();anchorDisagreement=false;nearestAnchorDistance=Double.NaN;aimSamples.clear();resetMotion();
+        checkAnchors.clear();anchorDisagreement=false;localAnchorAgreement.reset();localAnchorReportAt=0;localAnchorDiagnostic="ARCore · Lokale Anker: noch keine Prüfung";nearestAnchorDistance=Double.NaN;aimSamples.clear();resetMotion();
         if(workspaceAnchor!=null)workspaceAnchor.detach();
         workspaceAnchor=null;initialAnchorPose=null;lastWorkspaceCorrection=null;
         visualWorkspace=false;workspaceGate.clear();
