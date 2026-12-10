@@ -4906,7 +4906,7 @@ public final class ArMeasureActivity extends Activity {
                         &&!pointDecisionPending&&alignmentOrigin==null
                         &&interrupted.hasSpatialObservations()&&!interrupted.isInterrupted()
                         &&frame.getCamera().getTrackingState()==TrackingState.TRACKING
-                        &&controller.workspaceAnchorPaused();
+                        &&(controller.workspaceAnchorPaused()||controller.visualWorkspaceNeedsRecheck());
                 if(pausedAnchorRecovery.observe(recoveryNow,pausedFallbackEligible)){
                     // Prefer recovery within the same ARCore session during the
                     // grace period. After it, use the existing verified OpenCV
@@ -4915,7 +4915,7 @@ public final class ArMeasureActivity extends Activity {
                     if(!draftSaveFailed&&!visualInitFailed
                             &&new LocalReferenceStore(ArMeasureActivity.this,"production:"+sessionProject).exists()){
                         if(visualCaptureWorker!=null)visualCaptureWorker.invalidateCapture();
-                        cloudStatus="OpenCV · Referenzanker pausiert – automatische Positionssuche";
+                        cloudStatus=controller.visualWorkspaceNeedsRecheck()?"OpenCV · Ankerabweichung – automatische Neuregistrierung":"OpenCV · Referenzanker pausiert – automatische Positionssuche";
                         capture=undo=accept=helperCapture=referenceCapture=false;
                         interrupted.trackingLost();
                     }
