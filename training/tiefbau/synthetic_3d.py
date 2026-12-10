@@ -323,6 +323,12 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     width=rng.uniform(.65,1.4);depth=rng.uniform(.75,1.45)
     utilities=[]
     fill_top=None
+    junction=None
+    crossings=[]
+    junction_rng=random.Random(seed+625019)
+    branch_sign=(1 if seed%2 else -1) if not closed and not partial and seed%3!=1 else 0
+    branch_i0,branch_i1=110,116
+    branch_end=3.65
     surface=rng.choice([4,5,6,8])
     street_layout=("asphalt_residential","paved_residential","mixed_roadworks")[seed%3]
     road_label=5 if street_layout=="paved_residential" else 4
@@ -339,8 +345,13 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                      (a[2]+b[2])/2+detail.uniform(-.045,.045)) for a,b in zip(top,bottom)]
             outside=[(sign*7,y,0.) for y in ys]
             lip=[(x+sign*rng.uniform(.035,.075),y,z) for x,y,z in top]
-            strip(ground,"ground",lip,outside,reverse=sign<0)
-            strip(11,"cut_edge",top,lip,reverse=sign<0)
+            has_branch=sign==branch_sign
+            def interrupted_strip(label,name,low,high):
+                if not has_branch:return [strip(label,name,low,high,reverse=sign<0)]
+                return [strip(label,name+"_before",low[:branch_i0+1],high[:branch_i0+1],reverse=sign<0),
+                        strip(label,name+"_after",low[branch_i1:],high[branch_i1:],reverse=sign<0)]
+            interrupted_strip(ground,"ground",lip,outside)
+            interrupted_strip(11,"cut_edge",top,lip)
             # Exposed pavement/sub-base/soil layers are all trench-wall semantics.
             def blend(low,high,t):
                 return [tuple((1-t)*a+t*b for a,b in zip(p,q)) for p,q in zip(low,high)]
@@ -351,16 +362,40 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             asphalt_base=blend(middle,top,1-pavement_thickness/(depth/2))
             gravel_base=blend(middle,top,max(.03,1-(pavement_thickness+base_thickness)/(depth/2)))
             def band(name,low,high,material):
-                obj=strip(10,name,low,high,reverse=sign<0)
-                obj.data.materials.clear();obj.data.materials.append(mats[material])
+                for obj in interrupted_strip(10,name,low,high):
+                    obj.data.materials.clear();obj.data.materials.append(mats[material])
             band("pavement_cut",asphalt_base,top,ground)
             band("granular_subbase",gravel_base,asphalt_base,6)
             band("upper_soil",middle,gravel_base,8)
             band("lower_soil",bottom,middle,10)
+            if has_branch:
+                i0,i1=branch_i0,branch_i1
+                y0,y1=ys[i0],ys[i1]
+                # Actual opening in the main wall and surface, not a painted line.
+                # Connect side-wall endpoints to a closed rectangular branch end.
+                def end_point(p):return (sign*branch_end,p[1],p[2])
+                for i in (i0,i1):
+                    for low,high,material in ((bottom,middle,10),(middle,gravel_base,8),
+                                               (gravel_base,asphalt_base,6),(asphalt_base,top,ground)):
+                        obj=mesh(10,"branch_layer", [low[i],end_point(low[i]),end_point(high[i]),high[i]],[(0,1,2,3)])
+                        obj.data.materials.clear();obj.data.materials.append(mats[material])
+                    outside_lip=(sign*branch_end,ys[i],0.)
+                    mesh(11,"branch_cut_edge",[top[i],outside_lip,
+                         (sign*branch_end,ys[i]+(-.05 if i==i0 else .05),0.),lip[i]],[(0,1,2,3)])
+                mesh(9,"branch_floor",[bottom[i0],end_point(bottom[i0]),end_point(bottom[i1]),bottom[i1]],[(0,1,2,3)])
+                mesh(10,"branch_end_wall",[(sign*branch_end,y0,-depth),(sign*branch_end,y1,-depth),
+                    (sign*branch_end,y1,0),(sign*branch_end,y0,0)],[(0,1,2,3)])
+                # Preserve the road beyond the excavated branch.
+                mesh(ground,"ground_beyond_branch",[(sign*branch_end,y0,0),outside[i0],
+                    outside[i1],(sign*branch_end,y1,0)],[(0,1,2,3)])
+                junction={"kind":"side_excavation","side":"right" if sign>0 else "left",
+                    "width_m":y1-y0,"depth_m":depth,"start_y_m":y0,"end_y_m":y1,
+                    "outer_end_x_m":sign*branch_end,"connection_to_main":True}
             # Tiny embedded stones and fragmented cut edge, not artificial large boulders.
             stones=[]
             for j in range(280):
                 idx=detail.randrange(2,len(ys)-2)
+                if has_branch and branch_i0<=idx<=branch_i1:continue
                 lo,hi=bottom[idx],top[idx]
                 t=detail.uniform(.12,.77)
                 x=lo[0]*(1-t)+hi[0]*t-sign*.012
@@ -371,6 +406,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             chips=[]
             for j in range(130):
                 idx=detail.randrange(1,len(ys)-1)
+                if has_branch and branch_i0<=idx<=branch_i1:continue
                 x,y,z=top[idx];r=detail.uniform(.006,.026)
                 chips.append((x+sign*detail.uniform(.012,.065),y,z,r,r*1.2,r*.45))
             aggregate(11,"cut_edge_fragments",chips)
@@ -387,6 +423,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         for j in range(480):
             y=detail.uniform(-10,10)
             x=detail.choice([-1,1])*detail.uniform(width/2+.09,width/2+.70)
+            if branch_sign*x>0 and ys[branch_i0]-.08<y<ys[branch_i1]+.08:continue
             r=detail.uniform(.009,.058)
             soil.append((x,y,r*.2,r*1.4,r,r*.65))
         aggregate(8,"scattered_excavated_soil",soil)
@@ -708,6 +745,24 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                     mark_fitting(profile_y(16,x,y,z,[(-l/2,rr),(-l*.44,rr),(l*.44,rr),(l/2,rr)]),"Elektroschweissmuffe")
                 meta["fittings"].append(fitting)
             utilities.append(meta)
+        if not partial:
+            # Exposed transverse service line crosses above the longitudinal
+            # utilities. Clearance is synthetic geometry, not a laying rule.
+            product=junction_rng.choice([p for p in uc.CATALOG if p["class_id"]==14 and p["outer_mm"] in (63,90)])
+            radius=product["outer_mm"]/2000
+            highest=max(u["assembly_top_m"] for u in utilities)
+            clearance=junction_rng.uniform(.10,.18)
+            z=highest+clearance+radius
+            if z+radius<-.08 and (junction or seed%4==0):
+                yy=(junction["start_y_m"]+junction["end_y_m"])/2 if junction else 5.0
+                end_x=junction["outer_end_x_m"] if junction else width/2+.08
+                start_x=-(width/2+.08) if end_x>0 else width/2+.08
+                tube(17,(start_x,yy,z),(end_x,yy,z),radius)
+                crossings.append({**product,"class_id":17,"underlying_catalog_class_id":14,
+                    "start_x_m":start_x,"end_x_m":end_x,"y_m":yy,"center_z_m":z,
+                    "min_vertical_gap_m":clearance,"highest_main_envelope_m":highest,
+                    "connection_to_main_utility":False,
+                    "scope":"exposed existing service crossing; connection beyond excavation unknown"})
         if partial:
             # Backfill the far section with an opaque volume above all pipe tops.
             # The near section stays open; hidden utilities never label the image.
@@ -1276,7 +1331,8 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     scene["street_layout"]=street_layout
     scene["trench_stage"]="closed" if closed else ("partial" if partial else "open")
     scene["trench_metadata"]=json.dumps({"width_m":round(width,4),"depth_m":round(depth,4),
-                                        "utilities":utilities,"fill_top_m":fill_top})
+                                        "utilities":utilities,"fill_top_m":fill_top,
+                                        "junction":junction,"crossings":crossings})
     return scene
 
 def geometry_fingerprint(scene,labels):
@@ -1340,7 +1396,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v18","route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v19","route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
