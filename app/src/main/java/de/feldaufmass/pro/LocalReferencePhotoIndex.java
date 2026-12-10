@@ -155,6 +155,32 @@ final class LocalReferencePhotoIndex {
         double d=dx*dx+dy*dy+dz*dz;
         return Double.isFinite(d)&&d>=.75*.75&&previous.signature.alignedDistance(candidate)>20;
     }
+    // No target quota: every new perspective must add information relative
+    // to ALL existing photographs. Better matching nearby images may replace
+    // their own slot only, while corrupted/unknown occupied files are kept.
+    static int selectPerspective(Entry[] prior,boolean[] occupied,Signature candidate,float[] pose){
+        if(prior==null||occupied==null||prior.length!=occupied.length||candidate==null
+                ||!candidate.usable()||pose==null||pose.length!=7)return -1;
+        for(float v:pose)if(!Float.isFinite(v))return -1;
+        int free=-1,replacement=-1,bestScore=129;
+        boolean novel=true;
+        for(int n=0;n<prior.length;n++){
+            Entry e=prior[n];
+            if(e==null){
+                if(!occupied[n]&&free<0)free=n;
+                continue;
+            }
+            double dx=pose[0]-e.center[0],dy=pose[1]-e.center[1],dz=pose[2]-e.center[2];
+            double d=dx*dx+dy*dy+dz*dz;
+            int score=e.signature.distance(candidate);
+            if(Double.isFinite(d)&&d<.75*.75&&preferReplacement(e.signature,candidate)&&score<bestScore){
+                replacement=n;bestScore=score;
+            }
+            if(!distinctPerspective(e,candidate,pose))novel=false;
+        }
+        if(replacement>=0)return replacement;
+        return novel?free:-1;
+    }
     static final class Match {
         final double[] center;
         final int distance;

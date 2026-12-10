@@ -149,4 +149,32 @@ public class LocalReferencePhotoIndexTest {
         assertFalse(LocalReferencePhotoIndex.distinctPerspective(e,new LocalReferencePhotoIndex.Signature(0,0,5),far));
         assertFalse(LocalReferencePhotoIndex.distinctPerspective(e,different,new float[]{Float.NaN,0,0,0,0,0,1}));
     }
+    @Test public void dynamicPhotoCountGrowsOnlyForNewVerifiedPerspectives(){
+        LocalReferencePhotoIndex.Entry[] entries=new LocalReferencePhotoIndex.Entry[8];
+        boolean[] occupied=new boolean[8];
+        LocalReferencePhotoIndex.Signature a=new LocalReferencePhotoIndex.Signature(0,0,100);
+        LocalReferencePhotoIndex.Signature b=new LocalReferencePhotoIndex.Signature(-1L,-1L,100);
+        LocalReferencePhotoIndex.Signature c=new LocalReferencePhotoIndex.Signature(0,-1L,100);
+        float[] p={0,0,0,0,0,0,1},q={1,0,0,0,0,0,1},r={2,0,0,0,0,0,1};
+        assertEquals(0,LocalReferencePhotoIndex.selectPerspective(entries,occupied,a,p));
+        entries[0]=new LocalReferencePhotoIndex.Entry(a,p);occupied[0]=true;
+        assertEquals(-1,LocalReferencePhotoIndex.selectPerspective(entries,occupied,a,q));
+        assertEquals(1,LocalReferencePhotoIndex.selectPerspective(entries,occupied,b,q));
+        entries[1]=new LocalReferencePhotoIndex.Entry(b,q);occupied[1]=true;
+        assertEquals(2,LocalReferencePhotoIndex.selectPerspective(entries,occupied,c,r));
+        assertEquals(-1,LocalReferencePhotoIndex.selectPerspective(entries,occupied,b,r));
+        assertEquals(-1,LocalReferencePhotoIndex.selectPerspective(entries,occupied,c,q));
+        occupied[2]=true; // unreadable file: do not overwrite
+        assertEquals(3,LocalReferencePhotoIndex.selectPerspective(entries,occupied,c,r));
+        java.util.Arrays.fill(occupied,true);
+        assertEquals(-1,LocalReferencePhotoIndex.selectPerspective(entries,occupied,c,r));
+    }
+    @Test public void betterSimilarPhotoUpdatesItsOwnSlotInsteadOfGrowingCollection(){
+        long h=0x9b274dc18e62b539L,v=0x36a1ec58b749d20fL;
+        LocalReferencePhotoIndex.Signature weak=new LocalReferencePhotoIndex.Signature(h,v,100,0xeeeeeeeeeeeeeeeeL,0xeeeeeeeeeeeeeeeeL);
+        LocalReferencePhotoIndex.Signature strong=new LocalReferencePhotoIndex.Signature(h,v,100);
+        float[] p={0,0,0,0,0,0,1};
+        LocalReferencePhotoIndex.Entry[] entries={new LocalReferencePhotoIndex.Entry(weak,p),null};
+        assertEquals(0,LocalReferencePhotoIndex.selectPerspective(entries,new boolean[]{true,false},strong,p));
+    }
 }

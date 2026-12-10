@@ -54,39 +54,38 @@ final class LocalReferencePhoto {
         return (long)Math.floor(pose[0]/4.0)+"_"+(long)Math.floor(pose[1]/4.0)+"_"
             +(long)Math.floor(pose[2]/4.0)+"_"+heading+"_"+elevation+".ref";
     }
-    // At most one extra independently verified perspective per original slot.
-    // Preserve legacy filenames and the original appearance when it changes.
-    static String alternateSlot(float[] pose){
+    // Per direction, retain only useful verified perspectives. The ceiling
+    // bounds disk and index costs, not the number of cells along the route.
+    static final int MAX_PERSPECTIVES=8;
+    static String perspectiveSlot(float[] pose,int index){
         String key=slot(pose);
-        return key==null?null:key.substring(0,key.length()-4)+"_alt.ref";
+        if(key==null||index<0||index>=MAX_PERSPECTIVES)return null;
+        if(index==0)return key;
+        return key.substring(0,key.length()-4)+(index==1?"_alt":"_alt"+index)+".ref";
     }
+    static String alternateSlot(float[] pose){return perspectiveSlot(pose,1);}
     static boolean validSlot(String name,float[] pose){
-        return name!=null&&(name.equals(slot(pose))||name.equals(alternateSlot(pose)));
+        if(name==null)return false;
+        for(int i=0;i<MAX_PERSPECTIVES;i++)if(name.equals(perspectiveSlot(pose,i)))return true;
+        return false;
     }
     enum SaveResult { SAVED, RETAINED, SKIPPED }
     SaveResult save(File directory,float[] pose) throws IOException {
         String key=slot(pose);if(key==null||!signature.usable())return SaveResult.SKIPPED;
         if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("Fotoordner nicht verfügbar");
-        File path=new File(directory,key);
-        // Keep the existing valid image if the new one cannot prove that
-        // it depicts the same scene with materially better texture.
-        if(path.exists()||new File(path.getPath()+".bak").exists()){
-            LocalReferencePhotoIndex.Entry previous=null;
-            try{previous=readSignature(path);}
-            catch(IOException damaged){android.util.Log.w("OpenCVPhoto","Unreadable photo retained",damaged);return SaveResult.SKIPPED;}
-            if(previous!=null&&!LocalReferencePhotoIndex.preferReplacement(previous.signature,signature)){
-                if(!LocalReferencePhotoIndex.distinctPerspective(previous,signature,pose))
-                    return SaveResult.RETAINED;
-                path=new File(directory,alternateSlot(pose));
-                if(path.exists()||new File(path.getPath()+".bak").exists()){
-                    LocalReferencePhotoIndex.Entry alternate;
-                    try{alternate=readSignature(path);}
-                    catch(IOException damaged){return SaveResult.SKIPPED;}
-                    if(alternate!=null&&!LocalReferencePhotoIndex.preferReplacement(alternate.signature,signature))
-                        return SaveResult.RETAINED;
-                }
+        LocalReferencePhotoIndex.Entry[] prior=new LocalReferencePhotoIndex.Entry[MAX_PERSPECTIVES];
+        boolean[] occupied=new boolean[MAX_PERSPECTIVES];
+        for(int n=0;n<MAX_PERSPECTIVES;n++){
+            File source=new File(directory,perspectiveSlot(pose,n));
+            occupied[n]=source.exists()||new File(source.getPath()+".bak").exists();
+            if(occupied[n]){
+                try{prior[n]=readSignature(source);}
+                catch(IOException damaged){android.util.Log.w("OpenCVPhoto","Unreadable photo retained",damaged);}
             }
         }
+        int selected=LocalReferencePhotoIndex.selectPerspective(prior,occupied,signature,pose);
+        if(selected<0)return SaveResult.RETAINED;
+        File path=new File(directory,perspectiveSlot(pose,selected));
         if(directory.getUsableSpace()<FREE_RESERVE+MAX_BYTES)return SaveResult.SKIPPED;
         AtomicFile target=new AtomicFile(path);
         FileOutputStream stream=target.startWrite();

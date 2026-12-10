@@ -1437,7 +1437,8 @@ final class LocalReferenceStore {
         if(revision()!=expected)return false;
         if(photoCaptureRevision!=expected){photoCaptureCache.clear();photoCaptureRevision=expected;}
         String primary=LocalReferencePhoto.slot(pose);if(primary==null)return false;
-        for(String key:new String[]{primary,LocalReferencePhoto.alternateSlot(pose)}){
+        for(int n=0;n<LocalReferencePhoto.MAX_PERSPECTIVES;n++){
+        String key=LocalReferencePhoto.perspectiveSlot(pose,n);
         if(!photoCaptureCache.containsKey(key)){
             LocalReferencePhotoIndex.Entry prior=null;
             File source=new File(photoDirectory,key);
@@ -1459,7 +1460,8 @@ final class LocalReferenceStore {
         if(revision()!=expected||!present(file))return LocalReferencePhoto.SaveResult.SKIPPED;
         LocalReferencePhoto.SaveResult result=photo.save(photoDirectory,pose);
         if(result==LocalReferencePhoto.SaveResult.SAVED){
-            for(String key:new String[]{LocalReferencePhoto.slot(pose),LocalReferencePhoto.alternateSlot(pose)}){
+            for(int n=0;n<LocalReferencePhoto.MAX_PERSPECTIVES;n++){
+                String key=LocalReferencePhoto.perspectiveSlot(pose,n);
                 photoCaptureCache.remove(key);photoIndex.changed(key);
             }
         }

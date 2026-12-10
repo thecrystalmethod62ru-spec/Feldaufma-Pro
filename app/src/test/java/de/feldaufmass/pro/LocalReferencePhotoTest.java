@@ -24,4 +24,16 @@ public class LocalReferencePhotoTest {
         assertFalse(LocalReferencePhoto.validSlot(LocalReferencePhoto.alternateSlot(new float[]{4,0,0,0,0,0,1}),p));
         assertNull(LocalReferencePhoto.alternateSlot(null));
     }
+    @Test public void dynamicSlotsAreUniqueBoundedAndCompatible(){
+        float[] p={0,0,0,0,0,0,1};
+        java.util.Set<String> keys=new java.util.HashSet<>();
+        for(int n=0;n<LocalReferencePhoto.MAX_PERSPECTIVES;n++){
+            String key=LocalReferencePhoto.perspectiveSlot(p,n);
+            assertTrue(keys.add(key));assertTrue(LocalReferencePhoto.validSlot(key,p));
+        }
+        assertEquals(8,keys.size());
+        assertEquals(LocalReferencePhoto.slot(p),LocalReferencePhoto.perspectiveSlot(p,0));
+        assertEquals(LocalReferencePhoto.alternateSlot(p),LocalReferencePhoto.perspectiveSlot(p,1));
+        assertNull(LocalReferencePhoto.perspectiveSlot(p,8));
+    }
 }
