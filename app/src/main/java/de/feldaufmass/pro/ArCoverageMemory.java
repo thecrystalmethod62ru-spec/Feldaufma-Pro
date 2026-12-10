@@ -101,6 +101,59 @@ final class ArCoverageMemory {
             DataOutputStream out=new DataOutputStream(stream);writeRecovery(out,score);out.flush();file.finishWrite(stream);
         }catch(IOException|RuntimeException e){file.failWrite(stream);throw e;}
     }
+    // Calendar-day evidence (UTC) from applied registrations only.
+    // Repeated recoveries on one day cannot manufacture cross-day support.
+    private static final int DAY_MAGIC=0x41524431;
+    static final class DayHistory {
+        final long day;
+        final int difficultDays;
+        DayHistory(long day,int difficultDays){this.day=day;this.difficultDays=difficultDays;}
+    }
+    static long utcDay(long millis){return Math.floorDiv(millis,86400000L);}
+    static DayHistory nextDay(DayHistory prior,long day,boolean difficult){
+        if(day<0||prior!=null&&day<prior.day)return prior;
+        if(prior!=null&&day==prior.day){
+            if(!difficult||prior.difficultDays>0)return prior;
+            return new DayHistory(day,1);
+        }
+        int count=prior==null||day-prior.day>30?0:prior.difficultDays;
+        return new DayHistory(day,difficult?Math.min(3,count+1):0);
+    }
+    static int dayPriority(DayHistory history,long day){
+        return history!=null&&day>=history.day&&day-history.day<=30&&history.difficultDays>=2?4:0;
+    }
+    static DayHistory readDays(DataInputStream in) throws IOException {
+        if(in.readInt()!=DAY_MAGIC)return null;
+        long day=in.readLong();int n=in.readUnsignedByte();
+        return day>=0&&n<=3&&in.read()==-1?new DayHistory(day,n):null;
+    }
+    static void writeDays(DataOutputStream out,DayHistory history) throws IOException {
+        out.writeInt(DAY_MAGIC);out.writeLong(history.day);out.writeByte(history.difficultDays);
+    }
+    private static File dayPath(File directory,double[] center){
+        String k=key(center);return k==null?null:new File(directory,k+".days");
+    }
+    private static DayHistory historyAt(File path){
+        if(path==null||(!path.exists()&&!new File(path.getPath()+".bak").exists()))return null;
+        try(DataInputStream in=new DataInputStream(new android.util.AtomicFile(path).openRead())){
+            return readDays(in);
+        }catch(IOException|RuntimeException invalid){return null;}
+    }
+    static int crossDayPriority(File directory,double[] center,long day){
+        return dayPriority(historyAt(dayPath(directory,center)),day);
+    }
+    static void observeDay(File directory,double[] center,long day,boolean difficult) throws IOException {
+        File path=dayPath(directory,center);if(path==null)return;
+        DayHistory prior=historyAt(path),next=nextDay(prior,day,difficult);
+        if(next==null||next==prior)return;
+        if(!directory.isDirectory()&&!directory.mkdirs())return;
+        if(directory.getUsableSpace()<128L*1024*1024)return;
+        android.util.AtomicFile file=new android.util.AtomicFile(path);
+        FileOutputStream stream=file.startWrite();
+        try{
+            DataOutputStream out=new DataOutputStream(stream);writeDays(out,next);out.flush();file.finishWrite(stream);
+        }catch(IOException|RuntimeException e){file.failWrite(stream);throw e;}
+    }
     static void clear(File directory){
         File[] entries=directory.listFiles();
         if(entries!=null)for(File entry:entries)if(entry.isFile())entry.delete();
