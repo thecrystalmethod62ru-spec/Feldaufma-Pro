@@ -176,3 +176,8 @@ Android / Java, deutsche Oberfläche, Offline-first. Bestehendes schwarz-türkis
 - [ ] Weitere Diagnosequellen (Speicherung, Mengen, Regelprofil, Zeichnung, KI, Performance, optional getrennt freigegebene Replay-Daten) anschließen; vollständige Fehlerdiagnose noch offen.
 
 - [x] Automatische lokale Lernwartung per Android JobScheduler bei Laden, Leerlauf und ausreichender Batterie/Speicher; höchstens 64 Projekte pro Durchlauf, Bericht in Diagnose, keine Änderung von Messwerten oder Produktionsprofilen. Geräteabnahme offen. Hintergrundaufgaben sind nicht zeitgenau garantiert; nach App-Start erneut geplant. Echtes Modelltraining und kontrollierte Profilfreigabe bleiben offen.
+
+### Temporärer Diagnosekanal für die Entwicklung
+- [x] Externes PC-Bridge-Werkzeug für Debug-APKs (ADB run-as, allowlist, private GitHub-Zielprüfung, GH-CLI-Authentifizierung nur auf dem PC). Kein Netzwerk-Uploader im APK; Einrichtung und Geräteprüfung offen.
+- [ ] Separates privates Diagnose-Repository einrichten und Verbindung freigeben. Öffentliches Quellrepo niemals für Gerätedaten verwenden.
+- [ ] Optionaler, gesondert freigegebener Replay-Export und direkter Debug-Transport nach Datenschutz-/Sicherheitsprüfung; vor Release entfernen bzw. nicht einbauen.
