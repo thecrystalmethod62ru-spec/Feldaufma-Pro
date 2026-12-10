@@ -1,0 +1,189 @@
+"""Original procedural 3D Tiefbau fixtures. Run with Blender in background.
+No imported assets. RGB rendered by Cycles, masks by first-hit camera rays.
+Experimental synthetic data only, not a substitute for field validation.
+"""
+import argparse
+import json
+import math
+from pathlib import Path
+import random
+import struct
+import sys
+import zlib
+import bpy
+from mathutils import Vector
+
+SIZE=320
+NUM_CLASSES=23
+
+def grayscale_png(path, rows):
+    def chunk(tag,data):
+        return struct.pack(">I",len(data))+tag+data+struct.pack(">I",zlib.crc32(tag+data)&0xffffffff)
+    payload=b"".join(b"\x00"+bytes(row) for row in rows)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",SIZE,SIZE,8,0,0,0,0))+
+                     chunk(b"IDAT",zlib.compress(payload))+chunk(b"IEND",b""))
+
+def build(seed,closed=False):
+    rng=random.Random(seed)
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
+    for material in list(bpy.data.materials):
+        if material.users==0:bpy.data.materials.remove(material)
+    palette=[(.3,.4,.5),(.45,.32,.24),(.2,.22,.24),(.42,.42,.39),
+             (.06,.065,.07),(.36,.29,.23),(.25,.23,.18),(.55,.41,.22),
+             (.22,.12,.065),(.26,.17,.09),(.20,.12,.07),(.35,.25,.14),
+             (.025,.025,.03),(.65,.15,.035),(.025,.20,.48),(.27,.29,.31),
+             (.12,.12,.12),(.25,.19,.12),(.09,.10,.11),(.65,.27,.03),
+             (.68,.43,.035),(.26,.19,.1),(.07,.22,.045)]
+    mats=[]
+    for i,color in enumerate(palette):
+        m=bpy.data.materials.new("class_%d"%i);m.use_nodes=True
+        nodes=m.node_tree.nodes;links=m.node_tree.links
+        p=nodes.get("Principled BSDF")
+        c=tuple(min(1,v*rng.uniform(.7,1.3)) for v in color)
+        p.inputs["Base Color"].default_value=(*c,1)
+        p.inputs["Roughness"].default_value=rng.uniform(.45,.95)
+        noise=nodes.new("ShaderNodeTexNoise")
+        noise.inputs["Scale"].default_value=28 if i in (4,6,7,8,9,10) else 8
+        ramp=nodes.new("ShaderNodeValToRGB")
+        ramp.color_ramp.elements[0].color=(*(v*.55 for v in c),1)
+        ramp.color_ramp.elements[1].color=(*(min(1,v*1.35) for v in c),1)
+        links.new(noise.outputs["Fac"],ramp.inputs["Fac"])
+        links.new(ramp.outputs["Color"],p.inputs["Base Color"])
+        bump=nodes.new("ShaderNodeBump");bump.inputs["Strength"].default_value=.22
+        bump.inputs["Distance"].default_value=.04
+        links.new(noise.outputs["Fac"],bump.inputs["Height"])
+        links.new(bump.outputs["Normal"],p.inputs["Normal"])
+        mats.append(m)
+    def tag(obj,label):
+        obj["semantic_id"]=label;obj.data.materials.append(mats[label]);return obj
+    def box(label,loc,size):
+        bpy.ops.mesh.primitive_cube_add(size=1,location=loc)
+        ob=bpy.context.object;ob.dimensions=size
+        bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+        return tag(ob,label)
+    def tube(label,a,b,radius):
+        a,b=Vector(a),Vector(b);d=b-a
+        bpy.ops.mesh.primitive_cylinder_add(vertices=24,radius=radius,depth=d.length,location=(a+b)/2)
+        ob=bpy.context.object;ob.rotation_euler=d.to_track_quat("Z","Y").to_euler()
+        return tag(ob,label)
+    width=rng.uniform(.65,1.4);depth=rng.uniform(.65,1.3)
+    surface=rng.choice([4,5,6,8])
+    if closed:box(surface,(0,0,-.25),(14,24,.5))
+    else:
+        side=(14-width)/2
+        for sign in (-1,1):
+            box(surface,(sign*(width+side)/2,0,-.1),(side,24,.2))
+            box(10,(sign*(width/2+.15),0,-depth/2-.1),(.3,24,depth-.2))
+            box(11,(sign*(width/2+.035),0,.014),(.07,24,.028))
+        box(9,(0,0,-depth-.08),(width,24,.16))
+        if rng.random()<.7:box(7,(0,3,-depth+.04),(width,10,.08))
+        for j in range(rng.randint(1,3)):
+            label=rng.choice([12,13,14,15])
+            r=rng.uniform(.025,.055) if label==12 else rng.uniform(.045,.11)
+            x=(j-1)*width*.24
+            z=-depth+.10+r
+            tube(label,(x,-9,z),(x,10,z),r)
+            if rng.random()<.75:
+                y=rng.uniform(-2,5);tube(16,(x,y-.13,z),(x,y+.13,z),r*1.3)
+            if rng.random()<.45:
+                y=rng.uniform(0,5);tube(17,(x,y,z),(width*.48,y,z),r*.9)
+    box(1,(-6.5,0,2.1),(.4,22,4.2))
+    for y in range(-9,11,3):
+        box(2,(-6.23,y,1.7),(.18,.95,1.7))
+    box(3,(-4.9,0,.07),(.22,24,.14))
+    for y in (-2,4,8):
+        x=rng.choice([-1,1])*rng.uniform(1.7,3.8)
+        tube(18,(x,y,.005),(x,y,.045),rng.uniform(.24,.38))
+    if rng.random()<.75:
+        x=rng.choice([-1,1])*2.4;y=rng.uniform(-1,5)
+        box(20,(x,y,.55),(1.6,2.7,.8))
+        box(20,(x,y+.3,1.25),(1.25,1.2,.9))
+        for s in (-1,1):box(20,(x+s*.76,y,.22),(.35,2.8,.4))
+        tube(20,(x,y-1,1),(x*.6,y-2,2),.12)
+        tube(20,(x*.6,y-2,2),(x*.3,y-3,.6),.10)
+    if rng.random()<.7:
+        x=rng.choice([-1,1])*1.9;y=rng.uniform(-2,4)
+        tube(19,(x,y,.65),(x,y,1.4),.15)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=.13,location=(x,y,1.56));tag(bpy.context.object,19)
+        for s in (-1,1):
+            tube(19,(x+s*.09,y,.08),(x+s*.09,y,.72),.065)
+            tube(19,(x+s*.18,y,.85),(x+s*.13,y,1.35),.05)
+    for j in range(4):
+        x=rng.choice([-1,1])*rng.uniform(1.1,3);y=rng.uniform(-4,7)
+        box(21,(x,y,.16),(.38,.48,.32))
+        tube(21,(x+.3,y,.08),(x+.7,y+.6,.08),.025)
+    for j in range(5):
+        y=rng.uniform(-10,10)
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2,radius=rng.uniform(.3,.65),location=(5.4,y,.4))
+        tag(bpy.context.object,22)
+    scene=bpy.context.scene
+    scene.render.engine="CYCLES";scene.cycles.device="CPU";scene.cycles.samples=12
+    scene.cycles.seed=seed;scene.cycles.use_denoising=True
+    scene.render.resolution_x=SIZE;scene.render.resolution_y=SIZE;scene.render.resolution_percentage=100
+    scene.render.image_settings.file_format="PNG";scene.render.image_settings.color_mode="RGB"
+    scene.render.image_settings.color_depth="8";scene.render.film_transparent=False
+    scene.world.use_nodes=True
+    scene.world.node_tree.nodes["Background"].inputs[0].default_value=(.48,.57,.72,1)
+    scene.world.node_tree.nodes["Background"].inputs[1].default_value=rng.uniform(.25,.85)
+    bpy.ops.object.light_add(type="SUN",location=(4,-3,8))
+    light=bpy.context.object;light.data.energy=rng.uniform(.7,3.2)
+    light.rotation_euler=(rng.uniform(.25,.85),rng.uniform(-.7,.7),rng.uniform(-3,3))
+    bpy.ops.object.camera_add(location=(rng.uniform(-2.2,2.2),rng.uniform(-8,-5),rng.uniform(1.2,2.2)))
+    cam=bpy.context.object
+    target=Vector((rng.uniform(-.45,.45),rng.uniform(1,5),-.25))
+    cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler()
+    cam.data.lens=rng.uniform(19,30);scene.camera=cam
+    bpy.context.view_layer.update()
+    return scene
+
+def mask_rows(scene):
+    cam=scene.camera
+    corners=cam.data.view_frame(scene=scene)
+    lo_x=min(v.x for v in corners);hi_x=max(v.x for v in corners)
+    lo_y=min(v.y for v in corners);hi_y=max(v.y for v in corners)
+    z=corners[0].z
+    transform=cam.matrix_world;origin=transform.translation.copy()
+    rotation=transform.to_3x3();deps=bpy.context.evaluated_depsgraph_get()
+    rows=[]
+    for y in range(SIZE):
+        cy=hi_y-(y+.5)*(hi_y-lo_y)/SIZE
+        row=[]
+        for x in range(SIZE):
+            cx=lo_x+(x+.5)*(hi_x-lo_x)/SIZE
+            direction=(rotation@Vector((cx,cy,z))).normalized()
+            hit,_,_,_,obj,_=scene.ray_cast(deps,origin,direction)
+            label=int(obj.get("semantic_id",0)) if hit else 0
+            if not 0<=label<NUM_CLASSES:raise RuntimeError("Invalid semantic ID")
+            row.append(label)
+        rows.append(row)
+    return rows
+
+def generate(root,counts):
+    root=Path(root);root.mkdir(parents=True,exist_ok=False)
+    (root/"images").mkdir();(root/"masks").mkdir()
+    samples=[]
+    for split,count,base in zip(("train","val","test"),counts,(110000,150000,190000)):
+        for i in range(count):
+            seed=base+i;scene=build(seed,closed=(i%5==4))
+            img=f"images/{split}_{seed}.png";mask=f"masks/{split}_{seed}.png"
+            scene.render.filepath=str((root/img).resolve())
+            bpy.ops.render.render(write_still=True)
+            rows=mask_rows(scene)
+            grayscale_png(root/mask,rows)
+            classes=sorted({v for row in rows for v in row})
+            if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
+            samples.append({"image":img,"mask":mask,"split":split,
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v1",
+                "visible_classes":classes,"commercial_training_authorized":True,
+                "rights_record":"original procedural geometry and materials; no external assets"})
+            print("RENDERED",split,seed,classes,flush=True)
+    (root/"manifest.json").write_text(json.dumps({"schema_version":1,"samples":samples},indent=2))
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("output");p.add_argument("--train",type=int,default=3)
+    p.add_argument("--val",type=int,default=1);p.add_argument("--test",type=int,default=1)
+    a=p.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
+    if min(a.train,a.val,a.test)<1 or max(a.train,a.val,a.test)>10000:p.error("counts must be 1..10000")
+    generate(a.output,(a.train,a.val,a.test))
