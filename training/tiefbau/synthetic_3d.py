@@ -425,6 +425,31 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             if label==12 and product["cores"]==1:
                 # A three-phase single-core circuit. Use actual OD for each phase.
                 # Flat touching, flat spaced one OD, or touching trefoil.
+                # Stagger the three joints longitudinally so that joint bodies
+                # never intersect one another or the neighbouring cable.
+                joint_options=uc.compatible_mv_joints(product)
+                joint=trench.choice(joint_options) if joint_options else None
+                if joint and trench.random()<.55:
+                    jr=joint["outer_mm"]/2000
+                    pitch=max(4*r,jr+r+.004)
+                    envelope=2*(pitch+jr)
+                    if envelope<=lane_width*.90:
+                        z=-depth+bedding+jr
+                        l=joint["length_mm"]/1000
+                        phases=[];fittings=[]
+                        for phase,dx in enumerate((-pitch,0,pitch),1):
+                            xx=x+dx;yy=-2+(phase-1)*(l+.25)
+                            tube(12,(xx,-6,z),(xx,10,z),r)
+                            profile_y(16,xx,yy,z,[(-l/2,r),(-l*.38,r),(-l*.28,jr),
+                                (l*.28,jr),(l*.38,r),(l/2,r)])
+                            phases.append({"phase":phase,"center_x_m":xx,"center_z_m":z,"outer_mm":d})
+                            fittings.append({**joint,"phase":phase,"center_y_m":yy,
+                                "center_x_m":xx,"center_z_m":z})
+                        utilities.append({**product,"diameter_m":d/1000,
+                            "center_x_m":x,"center_z_m":z,"max_outer_mm":envelope*1000,
+                            "assembly_top_m":z+jr,"formation":"flat_staggered_joints",
+                            "phases":phases,"fittings":fittings})
+                        continue
                 formations=["trefoil"] if 2*d/1000<=lane_width*.90 else []
                 if 3*d/1000<=lane_width*.90:formations.append("flat_touching")
                 if 5*d/1000<=lane_width*.90:formations.append("flat_spaced")
@@ -1132,7 +1157,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v16_catalog_fittings","vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v16_catalog_mv_joints","vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
