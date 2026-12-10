@@ -102,6 +102,46 @@ final class LocalReferencePhotoIndex {
             return best;
         }
     }
+    // Prepare the inverse image shifts once per query. Comparing shifted
+    // reference edges is exactly equivalent to comparing the reverse-shifted
+    // query edges: both strength masks discard pixels outside the overlap.
+    // Quadrant occlusion is NOT translation invariant; keep that calculation
+    // in the original query coordinate system.
+    static final class PreparedQuery {
+        private final Signature query;
+        private final Signature[] inverse=new Signature[8];
+        private final int[] dx=new int[8],dy=new int[8],penalties=new int[8];
+        PreparedQuery(Signature query){
+            this.query=query;
+            int n=0;
+            for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+                if(x==0&&y==0)continue;
+                dx[n]=x;dy[n]=y;penalties[n]=6*(Math.abs(x)+Math.abs(y));
+                inverse[n]=new Signature(shift(query.horizontal,-x,-y),shift(query.vertical,-x,-y),
+                        query.contrast,shift(query.strongHorizontal,-x,-y),shift(query.strongVertical,-x,-y));
+                n++;
+            }
+        }
+        int distance(Signature other){
+            int best=query.distance(other);
+            if(best<=6)return best;
+            if(best>20)best=Math.min(best,query.occlusionDistance(other));
+            for(int n=0;n<inverse.length;n++){
+                int penalty=penalties[n];
+                // A displaced score cannot beat its own nonnegative penalty.
+                if(best<=penalty)continue;
+                int d=inverse[n].distance(other);
+                if(d<=128)best=Math.min(best,d+penalty);
+                if(best>20&&penalty==6){
+                    int x=dx[n],y=dy[n];
+                    int partial=query.occlusionDistance(shift(other.horizontal,x,y),shift(other.vertical,x,y),
+                            shift(other.strongHorizontal,x,y),shift(other.strongVertical,x,y));
+                    if(partial+penalty<=20)best=partial+penalty;
+                }
+            }
+            return best;
+        }
+    }
     // Each byte is one image row. Bits shifted out of the image are discarded,
     // including the corresponding strength mask, rather than wrapping around.
     static long shift(long bits,int dx,int dy){
@@ -213,13 +253,14 @@ final class LocalReferencePhotoIndex {
         if(cancelled.getAsBoolean())return result(Status.CANCELLED);
         if(!query.usable())return result(Status.LOW_CONTRAST);
         Entry best=null;int score=129;
+        PreparedQuery prepared=new PreparedQuery(query);
         // Scores fit in unsigned bytes, including the 129 sentinel.
         byte[] scores=new byte[entries.size()];
         java.util.Arrays.fill(scores,(byte)129);
         for(int i=0;i<entries.size();i++){
             if((i&127)==0&&cancelled.getAsBoolean())return result(Status.CANCELLED);
             Entry e=entries.get(i);if(!e.signature.usable())continue;
-            int d=query.alignedDistance(e.signature);scores[i]=(byte)d;
+            int d=prepared.distance(e.signature);scores[i]=(byte)d;
             if(best==null||d<score){score=d;best=e;}
         }
         if(best==null)return result(Status.NO_PHOTOS);

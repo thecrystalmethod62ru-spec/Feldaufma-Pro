@@ -200,4 +200,36 @@ public class LocalReferencePhotoIndexTest {
                 LocalReferencePhotoIndex.shift(v,1,0)^blocked,100,mask,mask);
         assertTrue(query.alignedDistance(ref)>20);
     }
+    @Test public void preparedQueryPreservesExactScoresForRandomAndShiftedSignatures(){
+        java.util.Random random=new java.util.Random(8261);
+        for(int i=0;i<2000;i++){
+            long h=random.nextLong(),v=random.nextLong();
+            long mh=random.nextLong(),mv=random.nextLong();
+            LocalReferencePhotoIndex.Signature q=new LocalReferencePhotoIndex.Signature(h,v,100,mh,mv);
+            LocalReferencePhotoIndex.PreparedQuery prepared=new LocalReferencePhotoIndex.PreparedQuery(q);
+            LocalReferencePhotoIndex.Signature arbitrary=new LocalReferencePhotoIndex.Signature(
+                    random.nextLong(),random.nextLong(),100,random.nextLong(),random.nextLong());
+            assertEquals(q.alignedDistance(arbitrary),prepared.distance(arbitrary));
+            for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+                LocalReferencePhotoIndex.Signature moved=new LocalReferencePhotoIndex.Signature(
+                        LocalReferencePhotoIndex.shift(h,x,y),LocalReferencePhotoIndex.shift(v,x,y),100,
+                        LocalReferencePhotoIndex.shift(mh,x,y),LocalReferencePhotoIndex.shift(mv,x,y));
+                assertEquals(q.alignedDistance(moved),prepared.distance(moved));
+            }
+        }
+    }
+    @Test public void preparedQueryRetainsOcclusionFallbackAndDistantAmbiguity(){
+        long h=0x9b274dc18e62b539L,v=0x36a1ec58b749d20fL,blocked=0x000000000f0f0f0fL;
+        LocalReferencePhotoIndex.Signature ref=new LocalReferencePhotoIndex.Signature(h,v,100);
+        long mask=LocalReferencePhotoIndex.shift(-1L,1,0);
+        LocalReferencePhotoIndex.Signature query=new LocalReferencePhotoIndex.Signature(
+                LocalReferencePhotoIndex.shift(h,1,0)^blocked,LocalReferencePhotoIndex.shift(v,1,0)^blocked,100,mask,mask);
+        assertEquals(query.alignedDistance(ref),new LocalReferencePhotoIndex.PreparedQuery(query).distance(ref));
+        java.util.ArrayList<LocalReferencePhotoIndex.Entry> entries=new java.util.ArrayList<>();
+        entries.add(new LocalReferencePhotoIndex.Entry(ref,new float[]{0,0,0,0,0,0,1}));
+        for(int i=1;i<=20000;i++)entries.add(entry(-1L,i*4f));
+        assertEquals(LocalReferencePhotoIndex.Status.MATCH,LocalReferencePhotoIndex.rankDetailed(query,entries,()->false).status);
+        entries.add(new LocalReferencePhotoIndex.Entry(ref,new float[]{80004,0,0,0,0,0,1}));
+        assertEquals(LocalReferencePhotoIndex.Status.AMBIGUOUS,LocalReferencePhotoIndex.rankDetailed(query,entries,()->false).status);
+    }
 }
