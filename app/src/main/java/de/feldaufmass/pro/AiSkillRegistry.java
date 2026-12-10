@@ -9,6 +9,7 @@ import java.util.List;
 final class AiSkillRegistry {
     enum Skill {
         SELECT_UTILITY("ar.utility.select","Leitung auswählen","Выбрать трубу или кабель",false),
+        UTILITY_INFO("ar.utility.info","Leitungsdaten abfragen","Спросить о трубе или кабеле",false),
         PIPE_DIAMETER("ar.pipe.diameter","Rohrdurchmesser anzeigen oder korrigieren","Узнать или исправить диаметр трубы",true),
         PROFILE_POSITION("ar.profile.position","Geplante Rohrposition im Querschnitt ändern","Изменить проектное положение трубы в поперечном профиле",true);
         final String id,de,ru;
