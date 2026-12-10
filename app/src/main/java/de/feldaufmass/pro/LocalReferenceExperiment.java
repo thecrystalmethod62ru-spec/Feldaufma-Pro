@@ -14,6 +14,13 @@ final class LocalReferenceExperiment {
     private static final ThreadLocal<Integer> guideMatches=new ThreadLocal<>();
     static int guideMatches(){Integer value=guideMatches.get();return value==null?0:value;}
     private static Result reject(String reason){diagnostic.set(reason);return null;}
+    // The original solver's tolerance was calibrated at fx/fy ~438 px.
+    // Preserve its angular error budget, not its literal pixel count.
+    static double reprojectionScale(double fx,double fy){
+        double focal=Math.min(fx,fy);
+        if(!Double.isFinite(focal)||focal<=0)return 1;
+        return Math.max(1,Math.min(3,focal/438.0));
+    }
     static final class Result {
         final double[] rotationVector, translation;
         final int inliers, matches;
@@ -82,8 +89,11 @@ final class LocalReferenceExperiment {
             }
             guideMatches.set(xyz.size());
             if(xyz.size()<12) return reject("ORB Treffer "+xyz.size()+"/12 · Referenz "+landmarks.size()+" · Bild "+currentPixels.size());
+            double fx=intrinsics.get(0,0)[0],fy=intrinsics.get(1,1)[0];
+            if(!Double.isFinite(fx)||!Double.isFinite(fy)||fx<=0||fy<=0)return reject("Ungültige Kamerakalibrierung");
+            double pixelScale=reprojectionScale(fx,fy);
             world.fromList(xyz); pixels.fromList(uv);
-            if(!Calib3d.solvePnPRansac(world,pixels,intrinsics,distortion,r,t,false,1000,3f,0.99,inliers,Calib3d.SOLVEPNP_EPNP)) return reject("PnP fehlgeschlagen · Treffer "+xyz.size());
+            if(!Calib3d.solvePnPRansac(world,pixels,intrinsics,distortion,r,t,false,1000,(float)(3*pixelScale),0.99,inliers,Calib3d.SOLVEPNP_EPNP)) return reject("PnP fehlgeschlagen · Treffer "+xyz.size());
             int requiredFrames=LocalReferenceRouteMath.requiredFrames(inliers.rows(),xyz.size());
             if(requiredFrames==0) return reject("RANSAC "+inliers.rows()+"/"+xyz.size()+" · zu wenige sichere Treffer");
             // Refine only on RANSAC inliers, never on rejected matches.
@@ -124,11 +134,10 @@ final class LocalReferenceExperiment {
                 sum+=dx*dx+dy*dy;
             }
             // Reject tightly clustered matches: a low pixel error alone is not reliable.
-            double fx=intrinsics.get(0,0)[0],fy=intrinsics.get(1,1)[0];
             double spread=requiredFrames==4?0.12:0.08;
             if(!(fx>0 && fy>0) || maxX-minX<spread*fx || maxY-minY<spread*fy) return reject("Merkmale zu eng verteilt · Inlier "+inliers.rows());
             double rms=Math.sqrt(sum/inliers.rows());
-            if(!Double.isFinite(rms)||rms>(requiredFrames==4?2.5:3.0)) return reject("Projektionsfehler "+rms+" px");
+            if(!Double.isFinite(rms)||rms>(requiredFrames==4?2.5:3.0)*pixelScale) return reject("Projektionsfehler "+rms+" px · normiert "+(rms/pixelScale)+" px");
             double[] rv=new double[3],tv=new double[3];
             r.get(0,0,rv);t.get(0,0,tv);
             for(int i=0;i<3;i++) if(!Double.isFinite(rv[i])||!Double.isFinite(tv[i])) return reject("Ungültige Pose");
