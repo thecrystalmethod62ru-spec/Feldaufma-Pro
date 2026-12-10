@@ -109,6 +109,19 @@ final class LocalReferenceCameraGuide {
     }
     // A provisional HOLD cue must describe the live view, not a pose from
     // an old frame. This does not invalidate the independent solver result.
+    static boolean isImageHint(String hint){
+        return "Mehr Licht oder hellere Struktur anvisieren".equals(hint)
+            ||"Blendung vermeiden – Blickwinkel ändern".equals(hint)
+            ||"Kontrastreiche, feste Struktur anvisieren".equals(hint)
+            ||"Kamera ruhig halten – Bild wirkt unscharf oder strukturarm".equals(hint);
+    }
+    static String recoveryImageHint(String normal,String imageHint,boolean candidate,
+                                    long analysedTime,long liveTime,double analysed,double current,
+                                    float[] analysedPosition,float[] livePosition){
+        return !candidate&&isImageHint(imageHint)
+            &&holdFresh(analysedTime,liveTime,analysed,current,analysedPosition,livePosition)
+            ?imageHint:normal;
+    }
     static boolean holdFresh(long analysedTime,long liveTime,double analysed,double current,
                              float[] analysedPosition,float[] livePosition){
         if(!directionalFresh(analysedTime,liveTime,analysed,current)
