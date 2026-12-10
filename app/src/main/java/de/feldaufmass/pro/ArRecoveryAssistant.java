@@ -15,6 +15,10 @@ final class ArRecoveryAssistant {
         final String hint;
         Stage(String hint){this.hint=hint;}
     }
+    /** One point is a provisional manual placement, never a marker solution. */
+    static boolean canUseSingleControl(boolean marker,int references,int observations){
+        return !marker&&references==1&&observations==1;
+    }
     private int generation;
     private long started=-1;
     Stage assess(long now,int currentGeneration,boolean blocked,boolean manual,

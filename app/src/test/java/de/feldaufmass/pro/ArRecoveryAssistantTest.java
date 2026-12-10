@@ -2,6 +2,13 @@ package de.feldaufmass.pro;
 import org.junit.Test;
 import static org.junit.Assert.*;
 public class ArRecoveryAssistantTest {
+    @Test public void provisionalSingleControlRequiresExactlyOneMatchedPoint(){
+        assertTrue(ArRecoveryAssistant.canUseSingleControl(false,1,1));
+        assertFalse(ArRecoveryAssistant.canUseSingleControl(true,1,1));
+        assertFalse(ArRecoveryAssistant.canUseSingleControl(false,1,0));
+        assertFalse(ArRecoveryAssistant.canUseSingleControl(false,0,0));
+        assertFalse(ArRecoveryAssistant.canUseSingleControl(false,2,2));
+    }
     private final ArRecoveryAssistant a=new ArRecoveryAssistant();
     private ArRecoveryAssistant.Stage search(long now,int generation){
         return a.assess(now,generation,true,false,true,false,false,false);

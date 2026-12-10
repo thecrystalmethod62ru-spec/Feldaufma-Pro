@@ -2697,12 +2697,29 @@ public final class ArMeasureActivity extends Activity {
             }
             labels.set(0,labels.get(0)+" · empfohlen");
         }
-        if(options.isEmpty()){registrationMessage="Kein weiterer Referenzpunkt mit mindestens 0,30 m Abstand – Registrierung erneut starten";return;}
-        new android.app.AlertDialog.Builder(this).setTitle(registrationRefs.isEmpty()?"Referenzpunkt auswählen":"Richtungspunkt auswählen (mind. 0,30 m Abstand)")
+        boolean singleAvailable=ArRecoveryAssistant.canUseSingleControl(markerRegistration,registrationRefs.size(),registrationHits.size());
+        if(options.isEmpty()&&singleAvailable){reviewSingleControl(generation);return;}
+        if(options.isEmpty()){
+            registrationMessage="Keine weiteren geeigneten Bezugspunkte – Registrierung neu starten";
+            cancelManualRegistration(generation);return;
+        }
+        android.app.AlertDialog.Builder chooser=new android.app.AlertDialog.Builder(this)
+            .setTitle(registrationRefs.isEmpty()?"Referenzpunkt auswählen":"Richtungspunkt auswählen (mind. 0,30 m Abstand)")
             .setItems(labels.toArray(new String[0]),(d,w)->{
                 if(generation!=registrationGeneration||!draftBlocked||!active)return;
                 confirmRegistrationReference(options.get(w),labels.get(w),generation);
-            }).setNegativeButton("Abbrechen",(d,w)->cancelManualRegistration(generation)).setOnCancelListener(d->cancelManualRegistration(generation)).show();
+            }).setNegativeButton("Abbrechen",(d,w)->cancelManualRegistration(generation))
+            .setOnCancelListener(d->cancelManualRegistration(generation));
+        if(singleAvailable)chooser.setNeutralButton("Nur 1 Punkt",(d,w)->reviewSingleControl(generation));
+        chooser.show();
+    }
+    private void reviewSingleControl(int generation){
+        surface.queueEvent(()->{
+            if(!active||!draftBlocked||generation!=registrationGeneration||!manualRecoveryActive()
+                    ||registrationPending||requestedReference!=null
+                    ||!ArRecoveryAssistant.canUseSingleControl(markerRegistration,registrationRefs.size(),registrationHits.size()))return;
+            reviewRegistrationHits();
+        });
     }
     private void confirmRegistrationReference(ArMeasure.Point ref,String name,int generation){
         Runnable arm=()->{
@@ -2782,6 +2799,9 @@ public final class ArMeasureActivity extends Activity {
         registrationRefs.add(reference);registrationHits.add(hit);
         if(registrationRefs.size()==1&&!markerRegistration)recoveryPreview=ArRegistration.single(reference,hit);
         if(registrationRefs.size()<registrationTarget()){if(markerRegistration){registrationMessage="Marker "+(registrationRefs.size()+1)+"/3 anvisieren und + drücken";}else{final int generation=registrationGeneration;runOnUiThread(()->{if(generation==registrationGeneration)chooseRegistrationReference();});}return;}
+        reviewRegistrationHits();
+    }
+    private void reviewRegistrationHits(){
         try{
             ArMeasure.Point[] refs=registrationRefs.toArray(new ArMeasure.Point[0]),hits=registrationHits.toArray(new ArMeasure.Point[0]);
             ArRegistration result=refs.length==1?ArRegistration.single(refs[0],hits[0]):ArRegistration.fit(refs,hits);
@@ -2892,7 +2912,7 @@ public final class ArMeasureActivity extends Activity {
                 android.app.AlertDialog review=registrationDialog
                     .setMessage((refs.length>=2&&refs[0].horizontalTo(refs[1])<2.0?"Kurze Referenzbasis: erhöhte Richtungsunsicherheit. Kontrollmessung erforderlich.\n\n":"")+String.format(Locale.GERMANY,refs.length==1?"Einzelpunkt: Nur die Position wird angepasst. Die Richtung ist nicht überprüft; die Trasse kann verdreht sein. Nur als vorläufige Orientierung übernehmen.":refs.length==2?"Zwei Punkte: Restabweichung %.2f m. Keine unabhängige Kontrolle. Kontrollmessung empfohlen.":"Max. Abweichung: %.2f m. Nur bei eindeutig wiedergefundenen Punkten übernehmen. AR bleibt eine Schätzung.",result.maxError))
                     .setNegativeButton("Abbrechen",(d,w)->cancelManualRegistration(generation))
-                    .setPositiveButton(refs.length==1?"Übernehmen":"Registrierung abschließen",(d,w)->{
+                    .setPositiveButton(refs.length==1?"Vorläufig übernehmen":"Registrierung abschließen",(d,w)->{
                         double degrees=0;
                         if(refs.length==1){try{degrees=Double.parseDouble(yawInput.getText().toString().trim().replace(',','.'));if(!Double.isFinite(degrees)||Math.abs(degrees)>180)throw new NumberFormatException();}catch(NumberFormatException e){cancelManualRegistration(generation);Toast.makeText(this,"Drehwinkel zwischen -180 und 180 Grad eingeben.",Toast.LENGTH_LONG).show();return;}}
                         final double yawRadians=-Math.toRadians(degrees);
@@ -2902,7 +2922,7 @@ public final class ArMeasureActivity extends Activity {
                             if(controller.restoreRegistered(savedForRegistration,refs,hits,.30,yawRadians)){
                                 controller.cancelCloudHost();cloudSavePending=false;nextCloudHostAttempt=0;
                                 if(!draftStore.clearCloudReference())android.util.Log.w("Feldaufmass","Could not invalidate previous cloud reference");
-                                cloudStatus=cloudEnabled()?"AR-Referenz wird neu gesichert":"OpenCV · manuell ausgerichtet · Kontrollmaß erforderlich";
+                                cloudStatus=cloudEnabled()?"AR-Referenz wird neu gesichert":refs.length==1?"OpenCV · Einzelpunkt · Richtung ungeprüft · Kontrollmaß erforderlich":"OpenCV · manuell ausgerichtet · Kontrollmaß erforderlich";
                                 restoreTrenchSections(controller.measurement());
                                 routeDepth=savedForRegistration.nextRouteDepth;segmentDepths.clear();segmentDepths.addAll(savedForRegistration.routeDepths);routeWidth=savedForRegistration.nextRouteWidth;segmentWidths.clear();segmentWidths.addAll(savedForRegistration.routeWidths);
                                 draftBlocked=false;markerRegistration=false;registrationMessage="";registrationError=refs.length==1?Double.NaN:result.maxError;lastSavedDraft="";accept=false;
