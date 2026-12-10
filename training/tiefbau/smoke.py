@@ -7,6 +7,17 @@ import sys
 import tensorflow as tf
 
 def main():
+    import numpy as np
+    from rasterize import rasterize
+    mask=np.full((10,10),255,np.uint8)
+    rasterize(mask,[(1,1),(8,1),(8,8),(1,8)],4)
+    assert np.count_nonzero(mask==4)==49
+    rasterize(mask,[(3,3),(5,3),(5,5),(3,5)],12)
+    assert np.count_nonzero(mask==12)==4
+    assert mask[0,0]==255 and mask[2,2]==4
+    rasterize(mask,[(3,3),(5,3),(5,5),(3,5)],255)
+    assert np.count_nonzero(mask==255)==55
+    print("ANNOTATION_RASTER_OK")
     with tempfile.TemporaryDirectory() as temp:
         root=Path(temp)
         rows=[]
