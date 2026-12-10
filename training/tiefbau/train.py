@@ -38,11 +38,38 @@ def decode(image, mask):
     label = tf.cast(tf.image.resize(label, (SIZE,SIZE), method="nearest"),tf.int32)
     return rgb, tf.squeeze(label, -1)
 
-def dataset(rows, batch, training=False):
+def class_weights(rows):
+    # Derive weights exclusively from training masks; rare thin objects must
+    # not be drowned out by large regions such as facades and soil.
+    import numpy as np
+    counts = np.zeros(NUM_CLASSES, dtype=np.int64)
+    for _, path in rows:
+        mask = tf.io.decode_png(tf.io.read_file(path), channels=1, dtype=tf.uint8)
+        mask = tf.cast(tf.image.resize(mask, (SIZE, SIZE), method="nearest"), tf.int32).numpy()
+        valid = mask[(mask >= 0) & (mask < NUM_CLASSES)]
+        counts += np.bincount(valid, minlength=NUM_CLASSES)
+    if not counts.sum():
+        raise ValueError("No labeled training pixels")
+    present = counts > 0
+    freq = counts / counts.sum()
+    weights = np.zeros(NUM_CLASSES, dtype=np.float32)
+    weights[present] = np.clip(np.sqrt(1 / (NUM_CLASSES * freq[present])), .25, 12.)
+    weights /= np.sum(weights * freq)
+    return tf.constant(weights), counts.tolist()
+
+def dataset(rows, batch, training=False, weights=None):
     a,b=zip(*rows)
     ds=tf.data.Dataset.from_tensor_slices((list(a),list(b)))
     if training: ds=ds.shuffle(len(rows),seed=42,reshuffle_each_iteration=True)
-    return ds.map(decode,num_parallel_calls=2).batch(batch).prefetch(1)
+    ds = ds.map(decode,num_parallel_calls=2)
+    if weights is not None:
+        def weighted(rgb, labels):
+            valid = labels != IGNORE
+            safe = tf.where(valid, labels, 0)
+            pixel_weights = tf.where(valid, tf.gather(weights, safe), 0.)
+            return rgb, labels, pixel_weights
+        ds = ds.map(weighted, num_parallel_calls=2)
+    return ds.batch(batch).prefetch(1)
 
 def evaluate(net, data):
     counts=tf.zeros((NUM_CLASSES,NUM_CLASSES),tf.int64)
@@ -73,7 +100,10 @@ def main():
     out=Path(args.output)
     out.mkdir(parents=True,exist_ok=False)
     tf.keras.utils.set_random_seed(42)
-    train,val,test=(dataset(groups[s],args.batch,s=="train") for s in ("train","val","test"))
+    weights, training_pixels = class_weights(groups["train"])
+    train = dataset(groups["train"], args.batch, True, weights)
+    val = dataset(groups["val"], args.batch, weights=weights)
+    test = dataset(groups["test"], args.batch)
     net=model()
     net.compile(optimizer=tf.keras.optimizers.Adam(1e-3),
                 loss=tf.keras.losses.SparseCategoricalCrossentropy(ignore_class=IGNORE))
@@ -101,6 +131,8 @@ def main():
     (out/"report.json").write_text(json.dumps({"status":"experimental_not_release_approved",
         "model_sha256":hashlib.sha256(binary).hexdigest(),"manifest_sha256":hashlib.sha256(Path(args.manifest).read_bytes()).hexdigest(),
         "schema_version":CLASSES["schema_version"],"input":[1,SIZE,SIZE,3],"class_metrics":metrics,
+        "training_class_pixels":training_pixels,
+        "training_class_weights":weights.numpy().tolist(),
         "split_counts":{k:len(v) for k,v in groups.items()}},indent=2),encoding="utf-8")
 if __name__=="__main__":
     main()
