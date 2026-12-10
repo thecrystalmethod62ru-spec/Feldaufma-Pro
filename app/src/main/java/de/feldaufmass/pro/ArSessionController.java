@@ -259,7 +259,43 @@ final class ArSessionController implements AutoCloseable {
         return visualWorkspace&&lastWorkspaceCorrection!=null&&(workspaceGate.pending()||workspaceTrackingPaused());
     }
     String visualAnchorDiagnostic(){return workspaceGate.report();}
-    boolean visualBackgroundCheckAvailable(){return visualWorkspace&&spatialReady();}
+    boolean visualBackgroundCheckAvailable(){
+        return visualWorkspace&&resumed&&latestTrackingCameraPose!=null&&!recovering
+                &&!measure.isInterrupted()&&!workspaceTrackingPaused()&&workspaceAnchor!=null&&initialAnchorPose!=null;
+    }
+    boolean visualBackgroundCorrectionNeeded(){return workspaceGate.pending()||workspaceGate.backgroundCheckAdvised();}
+    // The raw anchor and the camera must be sampled in the same frame.
+    Pose visualBackgroundRawTransform(){
+        return visualBackgroundCheckAvailable()?workspaceAnchor.getPose().compose(initialAnchorPose.inverse()):null;
+    }
+    Object visualBackgroundAnchorIdentity(){return initialAnchorPose;}
+    boolean applyBackgroundVisualCorrection(Pose relative,Object anchorIdentity){
+        if(!visualBackgroundCheckAvailable()||!visualBackgroundCorrectionNeeded()
+                ||anchorIdentity!=initialAnchorPose)return false;
+        workspaceGeometry.reset();
+        ArRegistration correction=routeCorrection;
+        measure.forEachSpatialPoint(p->{
+            workspaceGeometry.add(p.x,p.y,p.z);
+            if(correction!=null){ArMeasure.Point shifted=correction.map(p);workspaceGeometry.add(shifted.x,shifted.y,shifted.z);}
+        });
+        if(!ArVisualCorrectionGate.bounded(relative,workspaceGeometry))return false;
+        Pose anchorNow=workspaceAnchor.getPose();
+        Pose target=anchorNow.compose(initialAnchorPose.inverse()).compose(relative);
+        // Existing secondary anchors remain independent; do not rewrite their
+        // project coordinates merely to make them agree with a new correction.
+        for(CheckAnchor check:checkAnchors){
+            if(check.anchor.getTrackingState()!=TrackingState.TRACKING)continue;
+            if(distanceSquared(target.compose(check.original),check.anchor.getPose())
+                    >ANCHOR_DISAGREEMENT_M*ANCHOR_DISAGREEMENT_M)return false;
+        }
+        // Change only the mapping of the existing anchor, not the measurement,
+        // its undo history or the stored landmark map.
+        initialAnchorPose=target.inverse().compose(anchorNow);
+        lastWorkspaceCorrection=target;
+        workspaceGate.seed(target);
+        aimSamples.clear();renderStabilizer.reset();
+        return true;
+    }
     boolean visualBackgroundCheckAdvised(){return visualWorkspace&&workspaceGate.backgroundCheckAdvised();}
     boolean workspaceAnchorPaused(){return workspaceAnchor!=null&&workspaceAnchor.getTrackingState()==TrackingState.PAUSED;}
     boolean anchorDisagreement(){return anchorDisagreement;}
