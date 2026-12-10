@@ -40,6 +40,13 @@ public class LocalReferenceRouteMathTest {
         assertEquals(100*Math.sin(a/2),shift,1e-8);
         assertTrue(shift>.05);
     }
+    @Test public void reprojectionBudgetPreservesOriginalAngularTolerance(){
+        assertEquals(1,LocalReferenceExperiment.reprojectionScale(438,438),0);
+        assertEquals(2,LocalReferenceExperiment.reprojectionScale(876,876),0);
+        assertEquals(3,LocalReferenceExperiment.reprojectionScale(1314,1314),0);
+        assertEquals(3,LocalReferenceExperiment.reprojectionScale(2000,2000),0);
+        assertEquals(1,LocalReferenceExperiment.reprojectionScale(Double.NaN,438),0);
+    }
     @Test public void marginalRansacRequiresExtraConfirmation(){
         assertEquals(4,LocalReferenceRouteMath.requiredFrames(15,35));
         assertEquals(3,LocalReferenceRouteMath.requiredFrames(18,35));
