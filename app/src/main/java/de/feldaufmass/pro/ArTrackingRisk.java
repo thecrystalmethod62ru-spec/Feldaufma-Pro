@@ -77,5 +77,5 @@ final class ArTrackingRisk {
     void reinforcementCaptured(){reinforcementCaptures++;}
     String report(){return "Spatial AI · Tracking-Risiko: "+level.name()+" · Warnwechsel "+warnings+
         " · auffällige Kontrollposen "+drift+" · fehlende Kontrollposen "+misses+
-        " · zusätzliche Referenzbilder "+reinforcementCaptures+" (Hinweis, keine Genauigkeitsmessung)";}
+        " · zusätzliche Referenzbild-Aufträge "+reinforcementCaptures+" (Hinweis, keine Genauigkeitsmessung)";}
 }

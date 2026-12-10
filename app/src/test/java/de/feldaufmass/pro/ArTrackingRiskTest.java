@@ -22,7 +22,7 @@ public class ArTrackingRiskTest {
         Object a=new Object();ArTrackingRisk risk=new ArTrackingRisk();
         risk.observe(0,1,a,1,Q,false);
         risk.checked(100,a,Double.NaN);risk.checked(200,a,Double.NaN);
-        assertEquals(ArTrackingRisk.Level.WEAK_EVIDENCE,risk.level());assertFalse(risk.checkSoon());
+        assertEquals(ArTrackingRisk.Level.WEAK_EVIDENCE,risk.level());assertTrue(risk.checkSoon());assertFalse(risk.reinforce(200));
         risk.observe(12500,1,a,12500000001L,Q,false);assertEquals(ArTrackingRisk.Level.NONE,risk.level());
     }
     @Test public void fastMovementNeedsSustainedSignalAndClearsAfterQuietPeriod(){
