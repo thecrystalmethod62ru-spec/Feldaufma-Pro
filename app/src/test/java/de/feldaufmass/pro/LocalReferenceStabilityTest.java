@@ -143,6 +143,24 @@ public class LocalReferenceStabilityTest {
         assertEquals(0,gate.count());
         assertFalse(gate.awaitingParallax());
     }
+    @Test public void recoveryUsesConsensusNotTheLastFrame(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        assertNull(gate.accept(1,pose(0),25,30,ROUTE));
+        assertNull(gate.accept(2,pose(.01f),25,30,ROUTE));
+        Pose result=gate.accept(3,pose(.045f),25,30,ROUTE);
+        assertNotNull(result);
+        assertEquals(.055/3,result.tx(),.000001);
+        assertEquals(4.5,gate.deviationCm(),.00001);
+    }
+    @Test public void consensusAlignsOppositeQuaternionSigns(){
+        LocalReferenceStability gate=new LocalReferenceStability();
+        Pose negative=new Pose(new float[]{.01f,0,0},new float[]{0,0,0,-1});
+        assertNull(gate.accept(1,pose(0),25,30,ROUTE));
+        assertNull(gate.accept(2,negative,25,30,ROUTE));
+        Pose result=gate.accept(3,pose(.02f),25,30,ROUTE);
+        assertNotNull(result);assertEquals(.01f,result.tx(),.000001);
+        assertEquals(1f,Math.abs(result.getRotationQuaternion()[3]),.000001);
+    }
     @Test public void delayedWorkerResultCannotConfirmPosition(){
         long s=1_000_000_000L;
         assertTrue(LocalReferenceStability.resultFresh(s,21*s));
