@@ -116,8 +116,12 @@ final class LocalReferenceRecovery implements AutoCloseable {
     static final class ReferenceStats {
         final int landmarks;
         final String quality,chainWarning;
+        final ArLocalCoverage coverage;
         ReferenceStats(int landmarks,String quality){this(landmarks,quality,"");}
-        ReferenceStats(int landmarks,String quality,String chainWarning){this.landmarks=landmarks;this.quality=quality;this.chainWarning=chainWarning;}
+        ReferenceStats(int landmarks,String quality,String chainWarning){this(landmarks,quality,chainWarning,null);}
+        ReferenceStats(int landmarks,String quality,String chainWarning,ArLocalCoverage coverage){
+            this.landmarks=landmarks;this.quality=quality;this.chainWarning=chainWarning;this.coverage=coverage;
+        }
     }
     ReferenceStats savedReferenceStats() throws Exception {
         if(!store.exists())return new ReferenceStats(0,"unzureichend");
@@ -128,18 +132,22 @@ final class LocalReferenceRecovery implements AutoCloseable {
     // Capture cadence must reflect the current location, not the total number
     // of landmarks accumulated kilometres away.
     ReferenceStats savedReferenceStats(com.google.ar.core.Pose position) throws Exception {
-        if(!store.exists())return new ReferenceStats(0,"unzureichend");
+        if(!store.exists())return new ReferenceStats(0,"unzureichend","",new ArLocalCoverage(0,0,0,0,0,0));
         double[] center={position.tx(),position.ty(),position.tz()};
         try(LocalReferenceStore.SpatialSnapshot snapshot=store.loadNear(center,4.0,LOCAL_SEARCH_LIMIT)){
             LocalReferenceLandmarks map=snapshot.map;
             java.util.Set<String> distinct=new java.util.HashSet<>(),coverage=new java.util.HashSet<>();
+            java.util.Set<String> reliable=new java.util.HashSet<>(),reliableCells=new java.util.HashSet<>();
             LocalReferenceChainRisk worst=LocalReferenceChainRisk.SEED;
             boolean found=false,unknown=false;
             for(int i=0;i<map.points.size();i++){
                 if(map.support(i)<2||map.anchorLevel(i)==LocalReferenceSelection.UNKNOWN_LEVEL)continue;
                 Point3 p=map.points.get(i);
-                distinct.add(LocalReferenceSelection.cell(p,0.025));
-                coverage.add(LocalReferenceSelection.cell(p,0.25));
+                double dx=p.x-center[0],dy=p.y-center[1],dz=p.z-center[2];
+                if(!Double.isFinite(dx*dx+dy*dy+dz*dz)||dx*dx+dy*dy+dz*dz>16)continue;
+                String fine=LocalReferenceSelection.cell(p,0.025),coarse=LocalReferenceSelection.cell(p,0.25);
+                distinct.add(fine);coverage.add(coarse);
+                if(reliableLandmark(map,i)){reliable.add(fine);reliableCells.add(coarse);}
                 LocalReferenceChainRisk risk=map.chainRisk(i);
                 found=true;
                 if(risk.known())worst=LocalReferenceChainRisk.worst(worst,risk);
@@ -154,12 +162,11 @@ final class LocalReferenceRecovery implements AutoCloseable {
                 double x=p[3],y=p[4],z=p[5],w=p[6];
                 directions.add(LocalReferenceSelection.cell(new Point3(-2*(x*z+w*y),-2*(y*z-w*x),-(1-2*(x*x+y*y))),0.35));
             }
-            String quality="unzureichend";
-            if(distinct.size()>=36&&coverage.size()>=8&&positions.size()>=2)quality="ausreichend";
-            if(distinct.size()>=72&&coverage.size()>=12&&positions.size()>=3&&directions.size()>=3)quality="gut";
+            ArLocalCoverage local=new ArLocalCoverage(distinct.size(),coverage.size(),positions.size(),
+                    directions.size(),reliable.size(),reliableCells.size());
             String warning=worst.warning();
             if(unknown||!found)warning=warning.isEmpty()?LocalReferenceChainRisk.UNKNOWN.warning():warning+" · weitere Historie unbekannt";
-            return new ReferenceStats(snapshot.total,quality,warning);
+            return new ReferenceStats(snapshot.total,local.quality,warning,local);
         }
     }
     int savedLandmarks() throws Exception {

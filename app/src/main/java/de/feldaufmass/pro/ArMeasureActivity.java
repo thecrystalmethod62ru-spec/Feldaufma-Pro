@@ -1341,6 +1341,7 @@ public final class ArMeasureActivity extends Activity {
         if(visualMonitor!=null){visualMonitor.close();visualMonitor=null;}
         if(visualCaptureWorker!=null){visualCaptureWorker.invalidateCapture();visualCaptureWorker.close();visualCaptureWorker=null;}
         visualMapScope=next;
+        visualLocalCoverage=null;visualCoverageReport="Spatial AI · Lokale Abdeckung: noch keine Prüfung";
         visualReferenceSaved=false;visualSavedLandmarks=-1;visualSavedQuality="unzureichend";visualChainWarning="";
         visualQualityCell=null;visualQualityPosition=null;visualSamplePosition=null;visualSlowCaptureUntil=0;visualCaptureNext=0;
         visualReportUntil=0;visualSurfaceFallback=false;clearVisualCaptureHint();
@@ -1624,11 +1625,15 @@ public final class ArMeasureActivity extends Activity {
     private boolean visualReferenceSaved;
     private int visualSavedLandmarks=-1;
     private String visualSavedQuality="unzureichend",visualChainWarning="";
+    private ArLocalCoverage visualLocalCoverage;
+    private volatile String visualCoverageReport="Spatial AI · Lokale Abdeckung: noch keine Prüfung";
     private String visualChainSuffix(){return visualChainWarning.isEmpty()?"":" · "+visualChainWarning;}
     private void applyVisualCaptureStats(LocalReferenceAsyncCapture.Result result){
         LocalReferenceRecovery.ReferenceStats stats=result.stats;
         if(stats==null||result.position==null)return;
         visualSavedLandmarks=stats.landmarks;visualSavedQuality=stats.quality;
+        visualLocalCoverage=stats.coverage;
+        visualCoverageReport=stats.coverage==null?"Spatial AI · Lokale Abdeckung: unbekannt":stats.coverage.report();
         visualQualityPosition=result.position.getTranslation();
         if(!"gut".equals(stats.quality))visualSlowCaptureUntil=0;
         visualChainWarning=stats.chainWarning;
@@ -1695,6 +1700,8 @@ public final class ArMeasureActivity extends Activity {
             String qualityCell=LocalReferenceSelection.cell(new org.opencv.core.Point3(position.tx(),position.ty(),position.tz()),4);
             if(visualSavedLandmarks<0||!qualityCell.equals(visualQualityCell)
                     ||LocalReferenceCameraGuide.qualityRefreshNeeded(visualQualityPosition,position.getTranslation())){
+                visualLocalCoverage=null;
+                visualCoverageReport="Spatial AI · Lokale Abdeckung: neue Prüfung angefordert";
                 visualCaptureWorker.submit(position,false);return;
             }
             if(!reinforce&&now<visualSlowCaptureUntil&&visualSamplePosition!=null){
@@ -1736,6 +1743,10 @@ public final class ArMeasureActivity extends Activity {
                 }
                 else{
                     updateVisualCaptureHint(captureEngine.captureDiagnostic(),now);
+                    // Guidance only. Existing specific camera hints take precedence.
+                    if(visualLocalCoverage!=null&&visualCaptureHint.isEmpty()&&!visualLocalCoverage.deficit.hint.isEmpty()){
+                        visualCaptureHint=visualLocalCoverage.deficit.hint;visualCaptureHintUntil=now+3500;
+                    }
                 }
             }
         }catch(com.google.ar.core.exceptions.NotYetAvailableException e){
@@ -2304,7 +2315,7 @@ public final class ArMeasureActivity extends Activity {
             }).show();
     }
     private void showOpenCvPerformance(){
-        String report=controller.cameraDiagnostic()+"\n"+monitorDiagnostic+"\n"+trackingRiskReport+"\n"+originalMapDiagnostic+"\n"+historicalMapDiagnostic()+"\n\n"+lastVisualRegistrationDiagnostic+"\n"+visualConfirmationDiagnostic+"\n\n"+visualPerformance.report()+"\n\n"+learningHistory.report();
+        String report=controller.cameraDiagnostic()+"\n"+monitorDiagnostic+"\n"+trackingRiskReport+"\n"+visualCoverageReport+"\n"+originalMapDiagnostic+"\n"+historicalMapDiagnostic()+"\n\n"+lastVisualRegistrationDiagnostic+"\n"+visualConfirmationDiagnostic+"\n\n"+visualPerformance.report()+"\n\n"+learningHistory.report();
         new android.app.AlertDialog.Builder(this).setTitle("OpenCV-Diagnose").setMessage(report)
             .setNeutralButton("Kopieren",(d,w)->{
                 android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
@@ -5529,6 +5540,7 @@ public final class ArMeasureActivity extends Activity {
             flushLearningHistory();
             anchorRecheckProjected=new float[0];
             cancelOriginalMapCheck();cancelVisualMonitor();trackingRisk.reset();monitorNext=0;
+            visualLocalCoverage=null;visualCoverageReport="Spatial AI · Lokale Abdeckung: noch keine Prüfung";
             aimFeedback.reset();
             invalidateVisualSearch();
             // The GL thread is paused. Transfer any remaining valid batch to
