@@ -8,13 +8,18 @@ import java.util.ArrayList;
 final class LocalReferenceStability {
     private final ArrayList<Pose> sequence=new ArrayList<>(4);
     private double maxDeviation;
+    private static final double MIN_VIEW_BASELINE_M=.08;
+    private static final int MAX_EVIDENCE_FRAMES=8;
+    private final ArrayList<float[]> cameraPositions=new ArrayList<>(MAX_EVIDENCE_FRAMES);
+    private boolean returned, awaitingParallax;
+    boolean awaitingParallax(){return awaitingParallax;}
     double deviationCm(){return 100*Math.sqrt(maxDeviation);}
     private int count, required;
     // Generous relative to the 5 s thermal-throttle interval; field tune if needed.
     private static final long MAX_GAP_NS=20_000_000_000L;
     private static final long MAX_SEQUENCE_NS=45_000_000_000L;
     private long timestamp=-1,sequenceStart=-1;
-    private void clearSequence(){maxDeviation=0;sequence.clear();count=0;required=0;sequenceStart=-1;}
+    private void clearSequence(){maxDeviation=0;sequence.clear();cameraPositions.clear();count=0;required=0;sequenceStart=-1;returned=false;awaitingParallax=false;}
     void reset(){clearSequence();timestamp=-1;}
     int count(){return count;}
     // The solver runs asynchronously; the image must still be recent when
@@ -37,6 +42,12 @@ final class LocalReferenceStability {
         };
     }
     Pose accept(long frameTimestamp, Pose candidate, int inliers, int matches, List<float[]> points){
+        return acceptInternal(frameTimestamp,candidate,inliers,matches,points,null,false);
+    }
+    Pose accept(long frameTimestamp, Pose candidate, int inliers, int matches, List<float[]> points,float[] cameraPosition){
+        return acceptInternal(frameTimestamp,candidate,inliers,matches,points,cameraPosition,true);
+    }
+    private Pose acceptInternal(long frameTimestamp, Pose candidate, int inliers, int matches,List<float[]> points,float[] cameraPosition,boolean requireParallax){
         if(frameTimestamp<0||frameTimestamp<=timestamp)return null;
         if(!sequence.isEmpty()&&(frameTimestamp-timestamp>MAX_GAP_NS
                 ||frameTimestamp-sequenceStart>MAX_SEQUENCE_NS))clearSequence();
@@ -56,8 +67,12 @@ final class LocalReferenceStability {
             if(p==null||p.length!=3){clearSequence();return null;}
             for(float v:p)if(!Float.isFinite(v)){clearSequence();return null;}
         }
-        // A returned confirmation is single-use.
-        if(count>0&&count>=required)clearSequence();
+        if(requireParallax){
+            if(cameraPosition==null||cameraPosition.length!=3){clearSequence();return null;}
+            for(float v:cameraPosition)if(!Float.isFinite(v)){clearSequence();return null;}
+        }
+        // A returned confirmation is single-use; a stationary sequence is not.
+        if(returned)clearSequence();
         boolean consistent=!sequence.isEmpty();
         double deviation=maxDeviation;
         for(Pose previous:sequence){
@@ -85,8 +100,23 @@ final class LocalReferenceStability {
         if(!consistent)clearSequence();
         else maxDeviation=deviation;
         if(sequence.isEmpty())sequenceStart=frameTimestamp;
+        if(sequence.size()>=MAX_EVIDENCE_FRAMES){
+            // Preserve the initial view and bound memory/comparison cost.
+            sequence.remove(1);
+            if(!cameraPositions.isEmpty())cameraPositions.remove(1);
+        }
         sequence.add(candidate);
+        if(requireParallax)cameraPositions.add(cameraPosition.clone());
         count=sequence.size();required=Math.max(required,need);
-        return count>=required?candidate:null;
+        boolean diverse=!requireParallax;
+        for(int i=0;i<cameraPositions.size()&&!diverse;i++)
+            for(int j=0;j<i&&!diverse;j++){
+                float[] a=cameraPositions.get(i),b=cameraPositions.get(j);
+                double dx=(double)a[0]-b[0],dy=(double)a[1]-b[1],dz=(double)a[2]-b[2];
+                diverse=dx*dx+dy*dy+dz*dz>=MIN_VIEW_BASELINE_M*MIN_VIEW_BASELINE_M;
+            }
+        awaitingParallax=count>=required&&!diverse;
+        returned=count>=required&&diverse;
+        return returned?candidate:null;
     }
 }
