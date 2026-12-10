@@ -2015,6 +2015,7 @@ public final class ArMeasureActivity extends Activity {
                 long elapsed=Math.max(0,now-visualSearchStarted);
                 boolean difficult=visualPerformance.spatial.recoveryPhotoPriority(elapsed);
                 float[] confirmedCamera=verified.inverse().compose(result.camera).getTranslation();
+                visualSearch.rememberVerifiedWitnesses(confirmedCamera,result);
                 if(difficult)recoveryPhotoPriority.start(now,registrationGeneration,visualMapKey(),confirmedCamera);
                 // Ambiguous intermediate durations do not erase history.
                 if(difficult||elapsed<=10000)
