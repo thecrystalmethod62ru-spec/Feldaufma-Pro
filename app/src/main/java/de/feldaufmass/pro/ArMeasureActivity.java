@@ -2385,6 +2385,62 @@ public final class ArMeasureActivity extends Activity {
             return true;
         }catch(Exception e){return false;}
     }
+    private android.speech.SpeechRecognizer arAiSpeech;
+    private void stopArAiSpeech(){
+        android.speech.SpeechRecognizer old=arAiSpeech;
+        arAiSpeech=null;
+        if(old!=null){try{old.cancel();}finally{old.destroy();}}
+    }
+    private void startArAiSpeech(EditText input,String language,int generation){
+        if(!active||!input.isAttachedToWindow()||generation!=registrationGeneration)return;
+        if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},7422);
+            Toast.makeText(this,"Mikrofon erlauben und Spracheingabe erneut starten.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        stopArAiSpeech();
+        if(android.os.Build.VERSION.SDK_INT<31||!android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(this)){
+            Toast.makeText(this,"Lokale Spracherkennung nicht verfügbar. Tastatur verwenden.",Toast.LENGTH_LONG).show();
+            input.requestFocus();return;
+        }
+        try{
+            final android.speech.SpeechRecognizer recognizer=android.speech.SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
+            arAiSpeech=recognizer;
+            recognizer.setRecognitionListener(new android.speech.RecognitionListener(){
+                public void onReadyForSpeech(Bundle b){}
+                public void onBeginningOfSpeech(){}
+                public void onRmsChanged(float rms){}
+                public void onBufferReceived(byte[] bytes){}
+                public void onEndOfSpeech(){}
+                public void onPartialResults(Bundle b){}
+                public void onEvent(int type,Bundle b){}
+                public void onError(int error){
+                    if(arAiSpeech!=recognizer)return;
+                    stopArAiSpeech();
+                    Toast.makeText(ArMeasureActivity.this,"Spracheingabe fehlgeschlagen ("+error+"). Text eingeben oder erneut versuchen.",Toast.LENGTH_LONG).show();
+                }
+                public void onResults(Bundle b){
+                    if(arAiSpeech!=recognizer)return;
+                    java.util.ArrayList<String> values=b==null?null:b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+                    stopArAiSpeech();
+                    if(!active||generation!=registrationGeneration||!input.isAttachedToWindow())return;
+                    if(values!=null&&!values.isEmpty()&&values.get(0)!=null){
+                        input.setText(values.get(0));input.setSelection(input.length());
+                    }
+                }
+            });
+            Intent speechIntent=new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            speechIntent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            speechIntent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE,language);
+            speechIntent.putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
+            speechIntent.putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS,false);
+            recognizer.startListening(speechIntent);
+            Toast.makeText(this,"Jetzt sprechen. Ergebnis anschließend prüfen.",Toast.LENGTH_SHORT).show();
+        }catch(RuntimeException e){
+            stopArAiSpeech();
+            Toast.makeText(this,"Lokale Spracheingabe nicht verfügbar. Text eingeben.",Toast.LENGTH_LONG).show();
+        }
+    }
     private void showArAiDiameter(){
         if(!active||draftBlocked||pointDecisionPending||alignmentMode||surface==null)return;
         surface.queueEvent(()->{
@@ -2407,17 +2463,14 @@ public final class ArMeasureActivity extends Activity {
                     speech.setText("ru-RU".equals(language)?"Русский · Spracheingabe":"Deutsch · Spracheingabe");
                     speech.setOnClickListener(v->{
                         if(!active||generation!=registrationGeneration)return;
-                        input.requestFocus();
-                        input.setImeHintLocales(new android.os.LocaleList(java.util.Locale.forLanguageTag(language)));
-                        android.view.inputmethod.InputMethodManager keyboard=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
-                        if(keyboard!=null)keyboard.showSoftInput(input,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
-                        Toast.makeText(this,"Mikrofon der Tastatur verwenden, Text prüfen und bestätigen.",Toast.LENGTH_LONG).show();
+                        startArAiSpeech(input,language,generation);
                     });
                     commandView.addView(speech);
                 }
                 android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("AI · "+selected.name)
                     .setMessage("Außendurchmesser korrigieren. Material, Medium, SDR und gemessene Punkte bleiben unverändert. Nur AR-Entwurf; bereits verknüpfte Leitungen separat bearbeiten.")
                     .setView(commandView).setNegativeButton("Abbrechen",null).setPositiveButton("Prüfen",null).create();
+                dialog.setOnDismissListener(d->stopArAiSpeech());
                 dialog.show();dialog.getButton(-1).setOnClickListener(v->{
                     int mm=ArAiDiameterCommand.millimetres(input.getText().toString());
                     PipeCatalog.Entry replacement=ArAiDiameterCommand.replacement(selected.catalogKey,mm);
@@ -5166,6 +5219,7 @@ public final class ArMeasureActivity extends Activity {
     }
     private android.content.SharedPreferences arVisibility;
     @Override protected void onPause() {
+        stopArAiSpeech();
         aiProjectionTime=0;
         if(arVisibility!=null)arVisibility.edit().putBoolean("depth",showDepth).putBoolean("utilities",showExistingUtilities).putBoolean("pipes",showPipeLayer).putBoolean("cables",showCableLayer).putBoolean("areas",showAreaLayer).apply();
         if(controlBle!=null){controlBle.close();controlBle=null;}
@@ -5235,6 +5289,7 @@ public final class ArMeasureActivity extends Activity {
         rotation=getWindowManager().getDefaultDisplay().getRotation();
     }
     @Override protected void onDestroy() {
+        stopArAiSpeech();
         cancelOriginalMapCheck();
         if(visualSearch!=null){visualSearch.close();visualSearch=null;}
         if(visualMonitor!=null){visualMonitor.close();visualMonitor=null;}
