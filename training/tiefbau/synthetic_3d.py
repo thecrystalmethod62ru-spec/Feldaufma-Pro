@@ -138,6 +138,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     env=random.Random(seed+730019)
     surface_rng=random.Random(seed+931031)
     detail=random.Random(seed+731893)
+    architecture=random.Random(seed+451039)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     for material in list(bpy.data.materials):
@@ -433,38 +434,109 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         return mat
     def finish(obj,mat):
         obj.data.materials.clear();obj.data.materials.append(mat);return obj
-    facades=[plain("cream_plaster",(.65,.56,.42)),plain("grey_plaster",(.40,.44,.47)),
-             plain("warm_plaster",(.53,.32,.20)),mats[1]]
-    darkroof=plain("roof_tiles",(.13,.065,.045))
-    plinth=plain("stone_plinth",(.18,.19,.19))
+    def textured_finish(name,color,scale,rough=.8):
+        mat=plain(name,color,rough)
+        nodes=mat.node_tree.nodes;links=mat.node_tree.links
+        p=nodes.get("Principled BSDF")
+        pos=nodes.new("ShaderNodeNewGeometry").outputs["Position"]
+        fine=nodes.new("ShaderNodeTexNoise")
+        fine.inputs["Scale"].default_value=scale
+        fine.inputs["Detail"].default_value=3.
+        links.new(pos,fine.inputs["Vector"])
+        coarse=nodes.new("ShaderNodeTexNoise")
+        coarse.inputs["Scale"].default_value=1.4
+        links.new(pos,coarse.inputs["Vector"])
+        ramp=nodes.new("ShaderNodeValToRGB")
+        ramp.color_ramp.elements[0].color=(*(v*.63 for v in color),1)
+        ramp.color_ramp.elements[1].color=(*(min(1,v*1.12) for v in color),1)
+        links.new(coarse.outputs["Fac"],ramp.inputs["Fac"])
+        links.new(ramp.outputs[0],p.inputs["Base Color"])
+        bump=nodes.new("ShaderNodeBump")
+        bump.inputs["Strength"].default_value=.32;bump.inputs["Distance"].default_value=.006
+        links.new(fine.outputs["Fac"],bump.inputs["Height"])
+        links.new(bump.outputs["Normal"],p.inputs["Normal"])
+        return mat
+    facades=[textured_finish("cream_plaster",(.65,.56,.42),105),
+             textured_finish("grey_plaster",(.40,.44,.47),85),
+             textured_finish("warm_plaster",(.53,.32,.20),92),mats[1],
+             textured_finish("white_render",(.75,.72,.64),110)]
+    darkroof=textured_finish("roof_tiles",(.13,.065,.045),45)
+    roofgrey=textured_finish("slate_roof",(.09,.10,.12),55)
+    plinth=textured_finish("stone_plinth",(.18,.19,.19),50)
     frames=plain("window_frame",(.63,.62,.56))
-    door=plain("door",(.12,.08,.045))
+    door=textured_finish("door",(.12,.08,.045),25,.55)
+    gutter=plain("zinc_gutter",(.29,.31,.32),.34)
+    trim=plain("light_stone_trim",(.55,.53,.47))
+    glass=bpy.data.materials.new("window_panel");glass.use_nodes=True
+    shader=glass.node_tree.nodes.get("Principled BSDF")
+    shader.inputs["Base Color"].default_value=(.035,.055,.075,1)
+    shader.inputs["Roughness"].default_value=.19
+    shader.inputs["Metallic"].default_value=.42
     for house in range(3):
         y=-8+house*8
         height=urban.choice([4.8,5.5,6.2])
         material=urban.choice(facades)
-        finish(box(1,(-7.3,y,height/2),(2.1,7.85,height)),material)
-        finish(box(1,(-6.21,y,.36),(.12,7.85,.72)),plinth)
-        verts=[(-8.5,y-3.98,height),(-6.05,y-3.98,height),(-7.28,y-3.98,height+1.35),
-               (-8.5,y+3.98,height),(-6.05,y+3.98,height),(-7.28,y+3.98,height+1.35)]
-        finish(mesh(1,"pitched_roof",verts,[(0,2,1),(3,4,5),(0,3,5,2),(2,5,4,1),(0,1,4,3)]),darkroof)
-        finish(box(2,(-6.20,y-.95,1.12),(.15,1.04,2.24)),door)
-        finish(box(2,(-6.09,y-1.30,1.03),(.05,.07,.07)),frames)
-    # Recess-like dark window panels and frames, all tagged as fixed structure.
-    glass=bpy.data.materials.new("window_panel");glass.use_nodes=True
-    shader=glass.node_tree.nodes.get("Principled BSDF")
-    shader.inputs["Base Color"].default_value=(.035,.055,.075,1)
-    shader.inputs["Roughness"].default_value=.27
-    shader.inputs["Metallic"].default_value=.3
-    for house in range(3):
-        for offset in (-2.55,1.65):
-            for z in (1.55,3.55):
-                y=-8+house*8+offset
-                finish(box(2,(-6.20,y,z),(.16,1.08,1.48)),frames)
-                finish(box(2,(-6.105,y,z),(.025,.88,1.28)),glass)
-                finish(box(2,(-6.08,y,z),(.045,.045,1.28)),frames)
-                finish(box(2,(-6.08,y,z),(.045,.88,.045)),frames)
-                finish(box(2,(-6.08,y,z-.77),(.24,1.18,.07)),plinth)
+        # Independent site-stable dimensions; no visit/weather RNG in geometry.
+        front=-6.42-architecture.uniform(0,.35)
+        span=architecture.uniform(6.7,7.65)
+        depth_house=architecture.uniform(4.5,6.7)
+        back=front-depth_house
+        center=(front+back)/2
+        ridge=height+architecture.uniform(1.35,2.1)
+        roofmat=architecture.choice([darkroof,roofgrey])
+        finish(box(1,(center,y,height/2),(depth_house,span,height)),material)
+        finish(box(1,(front+.045,y,.36),(.12,span,.72)),plinth)
+        verts=[(back-.18,y-span/2-.16,height),(front+.20,y-span/2-.16,height),(center,y-span/2-.16,ridge),
+               (back-.18,y+span/2+.16,height),(front+.20,y+span/2+.16,height),(center,y+span/2+.16,ridge)]
+        finish(mesh(1,"pitched_roof",verts,[(0,2,1),(3,4,5),(0,3,5,2),(2,5,4,1),(0,1,4,3)]),roofmat)
+        # Roof tile ridges and verge: raised strips on the visible roof slope.
+        tileverts=[];tilefaces=[]
+        for k in range(1,13):
+            t=k/13
+            xx=front+.20+(center-front-.20)*t
+            zz=height+(ridge-height)*t+.012
+            for j in range(1,23):
+                yy=y-span/2+(j-.5)*span/23
+                shift=(span/46 if k%2 else 0)
+                yy=min(y+span/2-.06,yy+shift)
+                a=len(tileverts)
+                tileverts.extend([(xx-.023,yy-.07,zz),(xx+.023,yy-.07,zz),
+                                  (xx+.023,yy+.07,zz+.012),(xx-.023,yy+.07,zz+.012)])
+                tilefaces.append((a,a+1,a+2,a+3))
+        finish(mesh(1,"roof_tile_relief",tileverts,tilefaces),roofmat)
+        finish(tube(2,(front+.23,y-span/2,height-.045),(front+.23,y+span/2,height-.045),.065),gutter)
+        pipe_y=y+architecture.choice([-1,1])*(span/2-.20)
+        finish(tube(2,(front+.085,pipe_y,.18),(front+.085,pipe_y,height-.12),.048),gutter)
+        finish(box(1,(center-.4,y+.7,ridge-.1),(.48,.58,1.35)),mats[1])
+        dy=y+architecture.uniform(-.6,.6)
+        door_w=architecture.uniform(.90,1.10)
+        finish(box(2,(front+.035,dy,1.10),(.10,door_w+.16,2.20)),trim)
+        finish(box(2,(front+.095,dy,1.10),(.045,door_w,2.08)),door)
+        finish(box(2,(front+.13,dy+door_w*.34,1.03),(.05,.07,.07)),gutter)
+        for k in range(2):
+            finish(box(2,(front+.18+k*.14,dy,.10-k*.04),(.38,door_w+.26,.12-k*.04)),plinth)
+        # Window sizes, spacing, shutters and sills vary by house and floor.
+        window_w=architecture.uniform(.85,1.25)
+        window_h=architecture.uniform(1.18,1.50)
+        levels=(1.65,3.55) if height<5.8 else (1.65,3.85)
+        for offset in (-span*.30,span*.30):
+            for z in levels:
+                wy=y+offset+architecture.uniform(-.12,.12)
+                finish(box(2,(front+.035,wy,z),(.10,window_w+.13,window_h+.12)),trim)
+                finish(box(2,(front+.095,wy,z),(.08,window_w,window_h)),frames)
+                finish(box(2,(front+.145,wy,z),(.023,window_w-.15,window_h-.15)),glass)
+                finish(box(2,(front+.164,wy,z),(.04,.04,window_h-.14)),frames)
+                finish(box(2,(front+.164,wy,z),(.04,window_w-.14,.045)),frames)
+                finish(box(2,(front+.12,wy,z-window_h/2-.05),(.29,window_w+.26,.075)),plinth)
+                if architecture.random()<.30:
+                    for side in (-1,1):
+                        sy=wy+side*(window_w/2+.18)
+                        finish(box(2,(front+.08,sy,z),(.085,.29,window_h)),door)
+        # Fixed wall-mounted utility cabinet and ventilation grille.
+        if architecture.random()<.65:
+            yy=y+span*.43
+            finish(box(2,(front+.12,yy,.85),(.20,.36,.48)),gutter)
+            for k in range(4):finish(box(2,(front+.235,yy,.75+k*.065),(.018,.28,.014)),plinth)
     for j,y in enumerate((-2,4,8)):
         x=urban.choice([-1,1])*urban.uniform(1.7,3.8)
         r=urban.uniform(.24,.35)
@@ -816,7 +888,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v14","camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v15","camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
