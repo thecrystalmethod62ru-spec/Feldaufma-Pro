@@ -1338,46 +1338,65 @@ public final class ArMeasureActivity extends Activity {
     private long visualRecoveryInterval(long elapsed){return visualLoad.recoveryInterval(visualRenderFps,elapsed);}
     private LocalReferenceAsyncRecovery visualSearch,visualMonitor;
     private Pose monitorWorkspace;
+    private Object monitorAnchorIdentity;
+    private final ArVisualCorrectionGate monitorGate=new ArVisualCorrectionGate();
+    private boolean monitorUrgent;
+    private int monitorCorrections;
     private final ArWorkspacePoseGate.Geometry monitorGeometry=new ArWorkspacePoseGate.Geometry();
     private long monitorNext,monitorTimestamp=-1;
     private int monitorChecks,monitorAccepted,monitorWarnings;
     private volatile String monitorDiagnostic="OpenCV · Hintergrundkontrolle: noch keine Prüfung";
     private void cancelVisualMonitor(){
         if(monitorTimestamp>=0&&visualMonitor!=null)visualMonitor.invalidate();
-        monitorTimestamp=-1;monitorWorkspace=null;
+        monitorTimestamp=-1;monitorWorkspace=null;monitorAnchorIdentity=null;monitorGate.reset();monitorUrgent=false;
         if(visualMonitor!=null)visualMonitor.discardCompleted();
     }
     private void updateVisualMonitor(Frame frame,long now){
         if(!active||draftBlocked||cloudEnabled()||cloudProbePending||visualInitFailed
                 ||pointDecisionPending||alignmentOrigin!=null||!controller.visualBackgroundCheckAvailable()
-                ||!visualLoad.allowBackgroundCheck(visualRenderFps)||visualSavedLandmarks<=0){
+                ||!visualLoad.allowBackgroundCheck(visualRenderFps)||visualSavedLandmarks==0){
             cancelVisualMonitor();return;
         }
+        boolean urgent=controller.visualBackgroundCorrectionNeeded();
+        if(urgent&&!monitorUrgent)monitorNext=now;
+        monitorUrgent=urgent;
         try{
             if(visualMonitor!=null&&monitorTimestamp>=0){
                 LocalReferenceAsyncRecovery.Result result=visualMonitor.poll(registrationGeneration);
                 if(result!=null){
-                    Pose expected=monitorWorkspace;long captured=monitorTimestamp;
-                    monitorTimestamp=-1;monitorWorkspace=null;
-                    if(result.timestamp==captured&&expected!=null&&result.error==null&&
-                            frame.getTimestamp()>=captured&&frame.getTimestamp()-captured<=2_000_000_000L){
+                    Pose expected=monitorWorkspace;long captured=monitorTimestamp;Object identity=monitorAnchorIdentity;
+                    monitorTimestamp=-1;monitorWorkspace=null;monitorAnchorIdentity=null;
+                    if(result.timestamp==captured&&expected!=null&&result.error==null&&identity==controller.visualBackgroundAnchorIdentity()&&
+                            frame.getTimestamp()>=captured&&frame.getTimestamp()-captured<=500_000_000L){
                         monitorChecks++;
                         if(result.estimate!=null){
                             Pose independent=LocalReferenceRecovery.projectToWorld(result.camera,result.estimate);
                             // Both transforms belong to the same captured ARCore frame.
                             // This comparison is unaffected by a common world rebase.
-                            double discrepancy=monitorGeometry.displacement(expected,independent);
+                            Pose relative=ArVisualCorrectionGate.relative(expected,independent);
+                            double discrepancy=monitorGeometry.displacement(Pose.makeTranslation(0,0,0),relative);
+                            Pose verified=monitorGate.accept(captured,relative,result.estimate.inliers,result.estimate.matches,
+                                monitorGeometry,result.mapRevision,result.generation,identity);
+                            if(verified!=null&&urgent&&controller.applyBackgroundVisualCorrection(verified,identity)){
+                                monitorCorrections++;monitorGate.reset();pausedAnchorRecovery.reset();
+                                if(visualCaptureWorker!=null)visualCaptureWorker.invalidateCapture();
+                                clearVisualCaptureHint();visualSamplePosition=null;visualSlowCaptureUntil=0;
+                                capture=helperCapture=referenceCapture=false;
+                            }
                             if(Double.isFinite(discrepancy)){
                                 monitorAccepted++;if(discrepancy>ArWorkspacePoseGate.WORKING_M)monitorWarnings++;
                                 monitorDiagnostic=String.format(java.util.Locale.GERMANY,
-                                    "OpenCV · Hintergrundkontrolle: %d/%d Posen · zuletzt %.2f cm · >5 cm: %d · nur Vergleich",
-                                    monitorAccepted,monitorChecks,100*discrepancy,monitorWarnings);
+                                    "OpenCV · Hintergrundkontrolle: %d/%d Posen · zuletzt %.2f cm · >5 cm: %d · Serie %d · Korrekturen %d",
+                                    monitorAccepted,monitorChecks,100*discrepancy,monitorWarnings,monitorGate.count(),monitorCorrections);
                             }
-                        }else monitorDiagnostic=String.format(java.util.Locale.GERMANY,
-                            "OpenCV · Hintergrundkontrolle: %d/%d Posen · zuletzt keine unabhängige Position · >5 cm: %d",
-                            monitorAccepted,monitorChecks,monitorWarnings);
-                    }
-                }else if(visualMonitor.available()){monitorTimestamp=-1;monitorWorkspace=null;}
+                        }else{
+                            monitorGate.reset();
+                            monitorDiagnostic=String.format(java.util.Locale.GERMANY,
+                                "OpenCV · Hintergrundkontrolle: %d/%d Posen · zuletzt keine unabhängige Position · >5 cm: %d · Korrekturen %d",
+                                monitorAccepted,monitorChecks,monitorWarnings,monitorCorrections);
+                        }
+                    }else monitorGate.reset();
+                }else if(visualMonitor.available()){monitorTimestamp=-1;monitorWorkspace=null;monitorAnchorIdentity=null;monitorGate.reset();}
             }
             if(now<monitorNext||monitorTimestamp>=0||(visualSearch!=null&&visualSearch.busy())
                     ||(visualCaptureWorker!=null&&visualCaptureWorker.busy()))return;
@@ -1386,8 +1405,9 @@ public final class ArMeasureActivity extends Activity {
                 visualMonitor=new LocalReferenceAsyncRecovery(this,"production:"+sessionProject,new LocalReferencePerformance(),false);
             }
             if(!visualMonitor.available())return;
-            Pose worldToProject=controller.localReferenceCaptureTransform();
-            if(worldToProject==null)return;
+            Pose rawWorkspace=controller.visualBackgroundRawTransform();
+            Object identity=controller.visualBackgroundAnchorIdentity();
+            if(rawWorkspace==null||identity==null)return;
             monitorGeometry.reset();
             ArRegistration correction=controller.routeCorrection();
             controller.measurement().forEachSpatialPoint(p->{
@@ -1395,10 +1415,10 @@ public final class ArMeasureActivity extends Activity {
                 if(correction!=null){ArMeasure.Point shifted=correction.map(p);monitorGeometry.add(shifted.x,shifted.y,shifted.z);}
             });
             if(!monitorGeometry.available())return;
-            monitorNext=now+visualLoad.backgroundCheckInterval(controller.visualBackgroundCheckAdvised());
+            monitorNext=now+(urgent?500:visualLoad.backgroundCheckInterval(false));
             LocalReferenceFeatures.ImageData image=LocalReferenceFeatures.snapshot(frame);
             if(visualMonitor.submit(image,frame.getCamera().getPose(),frame.getTimestamp(),registrationGeneration)){
-                monitorWorkspace=worldToProject.inverse();monitorTimestamp=frame.getTimestamp();
+                monitorWorkspace=rawWorkspace;monitorAnchorIdentity=identity;monitorTimestamp=frame.getTimestamp();
             }
         }catch(Exception e){
             cancelVisualMonitor();monitorNext=now+5000;
@@ -5149,7 +5169,7 @@ public final class ArMeasureActivity extends Activity {
                 visualCaptureTracking=captureTracking;visualCaptureGeneration=registrationGeneration;
                 if(cloudProbePending||cloudEnabled()||!draftBlocked||frame.getCamera().getTrackingState()!=TrackingState.TRACKING)
                     invalidateVisualSearch();
-                if(captureTracking)updateVisualMonitor(frame,recoveryNow);else cancelVisualMonitor();
+                if(frame.getCamera().getTrackingState()==TrackingState.TRACKING&&!draftBlocked&&!cloudEnabled())updateVisualMonitor(frame,recoveryNow);else cancelVisualMonitor();
                 if(!cloudProbePending&&frame.getCamera().getTrackingState()==TrackingState.TRACKING){
                     if(cloudEnabled())tryCloudRestore();
                     else if(draftBlocked)updateVisualRecovery(frame,recoveryNow);
