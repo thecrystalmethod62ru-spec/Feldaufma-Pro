@@ -2,6 +2,9 @@ package de.feldaufmass.pro;
 
 /** Advisory only: never changes the pose solver, acceptance gate or measurements. */
 final class LocalReferenceCameraGuide {
+    // Float quaternion rounding can move an exact 45-degree view a few
+    // nanoradians across the advisory boundary. Never used for pose acceptance.
+    private static final double MAX_SAVED_VIEW_ANGLE=Math.toRadians(45)+1e-7;
     private double heading=Double.NaN;
     private double x,y,z;
     private int matches=-1;
@@ -160,7 +163,7 @@ final class LocalReferenceCameraGuide {
             if(!Double.isFinite(d)||d>0.75*0.75)continue;
             double target=heading(new float[]{view[3],view[4],view[5],view[6]});
             double angle=Math.abs(turn(current,target));
-            if(!Double.isFinite(angle)||angle>Math.toRadians(45))continue;
+            if(!Double.isFinite(angle)||angle>MAX_SAVED_VIEW_ANGLE)continue;
             double score=d+angle*angle;
             if(score<best){best=score;selected=target;}
         }
@@ -183,7 +186,7 @@ final class LocalReferenceCameraGuide {
             if(!Double.isFinite(d)||d>.75*.75)continue;
             double target=heading(new float[]{view[3],view[4],view[5],view[6]});
             double angle=turn(current,target);
-            if(!Double.isFinite(angle)||Math.abs(angle)>Math.toRadians(45))continue;
+            if(!Double.isFinite(angle)||Math.abs(angle)>MAX_SAVED_VIEW_ANGLE)continue;
             int bin=Math.max(0,Math.min(6,(int)Math.round(Math.toDegrees(angle)/15)+3));
             double score=d+angle*angle;
             if(score<cost[bin]){cost[bin]=score;targets[bin]=target;}
