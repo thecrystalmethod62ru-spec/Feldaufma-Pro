@@ -1,0 +1,197 @@
+name: Blender V68 native Full HD wet surface comparison
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-blender-v68-fullhd.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-blender-v68-fullhd
+  cancel-in-progress: false
+jobs:
+  render:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {seed: 661004, weather: wet, view: overview, lighting: original}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      SITE: ${{ matrix.seed }}
+      WEATHER: ${{ matrix.weather }}
+      VIEW: ${{ matrix.view }}
+      LIGHTING: ${{ matrix.lighting }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9fffcddc88bd89b5e13793b8a72931ec2aa79d09
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy python3-pil
+      - name: Render matched baseline and V68 wet surface shading
+        run: |
+          cat > "$RUNNER_TEMP/v68.py" <<'PY'
+          import hashlib,json,math,os,struct,sys
+          from pathlib import Path
+          import bpy
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          from reference_challenge_3d import calibration
+          root=Path(os.environ["RUNNER_TEMP"])/"v68";root.mkdir()
+          seed=int(os.environ["SITE"]);weather=os.environ["WEATHER"]
+          s.SIZE=320
+          from mathutils import Vector
+          def visible(scene, inventory):
+              cam=scene.camera
+              corners=cam.data.view_frame(scene=scene)
+              lo_x,hi_x=min(v.x for v in corners),max(v.x for v in corners)
+              lo_y,hi_y=min(v.y for v in corners),max(v.y for v in corners)
+              origin=cam.matrix_world.translation.copy();rot=cam.matrix_world.to_3x3()
+              deps=bpy.context.evaluated_depsgraph_get();hits={}
+              for y in range(54):
+                  for x in range(96):
+                      v=Vector((lo_x+(x+.5)*(hi_x-lo_x)/96,hi_y-(y+.5)*(hi_y-lo_y)/54,corners[0].z))
+                      hit,_,_,face,ob,_=scene.ray_cast(deps,origin,(rot@v).normalized())
+                      if not hit or not ob.data.materials:continue
+                      # Skip multi-material meshes rather than guess a face's material.
+                      if len(ob.data.materials)!=1:continue
+                      m=ob.data.materials[0]
+                      if m and m.name in inventory:
+                          group=inventory[m.name];hits[group]=hits.get(group,0)+1
+              return hits
+          attempts=[]
+          for trial_seed,trial_view in ((seed,"overview"),(seed+1,"oblique"),(seed+2,"overview")):
+              scene=s.build(trial_seed,view=trial_view,weather=weather,lighting_profile=os.environ["LIGHTING"])
+              scene.render.resolution_x=1920;scene.render.resolution_y=1080
+              scene.render.resolution_percentage=100
+              scene.render.pixel_aspect_x=scene.render.pixel_aspect_y=1.
+              cam=scene.camera;cam.data.sensor_fit="HORIZONTAL"
+              cam.data.lens=cam.data.sensor_width*1311/1920
+              cam.data.shift_x=cam.data.shift_y=0
+              scene.cycles.samples=48;scene.cycles.adaptive_threshold=.035
+              bpy.context.view_layer.update()
+              K,R,_=calibration(scene)
+              assert abs(K[0][0]-1311)<1 and abs(K[1][1]-1311)<1
+              used={m.name:m for ob in scene.objects if ob.type=="MESH" for m in ob.data.materials if m}
+              inventory={}
+              for name,m in used.items():
+                  key=name.split(".")[0]
+                  group="puddle" if key=="wet_puddle" else "mud" if key=="tracked_mud" else "road" if key in ("class_4","class_5") else "soil" if key in ("class_6","class_7","class_8","class_9","class_10","class_11") else None
+                  if group:inventory[name]=group
+              hits=visible(scene,inventory)
+              attempts.append(dict(seed=trial_seed,view=trial_view,hits=hits))
+              print("V68_VISIBILITY",attempts[-1],flush=True)
+              if hits.get("puddle",0)>=3 and hits.get("soil",0)+hits.get("mud",0)>=30 and hits.get("road",0)>=30:
+                  break
+          else:
+              (root/"preflight.json").write_text(json.dumps(attempts,indent=2))
+              raise RuntimeError("No visible wet road, soil and puddle in bounded preflight")
+          seed=trial_seed
+          def signature():
+              bpy.context.view_layer.update()
+              return dict(geometry=s.geometry_fingerprint(scene,set(range(23))),
+                  camera_location=list(cam.location),camera_rotation=list(cam.rotation_euler),
+                  intrinsics=calibration(scene)[0],trench=json.loads(scene["trench_metadata"]))
+          before=signature()
+          def render(name):
+              path=root/(name+".png")
+              scene.render.filepath=str(path)
+              bpy.ops.render.render(write_still=True)
+              with path.open("rb") as f:header=f.read(24)
+              assert header[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",header[16:24])==(1920,1080)
+              return dict(image=path.name,sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+          def improve(material,kind):
+              t=material.node_tree;n=t.nodes;l=t.links
+              bs=n.get("Principled BSDF")
+              pos=n.new("ShaderNodeNewGeometry").outputs["Position"]
+              def noise(scale,detail):
+                  node=n.new("ShaderNodeTexNoise")
+                  node.inputs["Scale"].default_value=scale
+                  node.inputs["Detail"].default_value=detail
+                  l.new(pos,node.inputs["Vector"])
+                  return node.outputs["Fac"]
+              def remap(source,a,b,c,d):
+                  node=n.new("ShaderNodeMapRange");node.clamp=True
+                  for key,value in (("From Min",a),("From Max",b),("To Min",c),("To Max",d)):node.inputs[key].default_value=value
+                  l.new(source,node.inputs["Value"])
+                  return node.outputs["Result"]
+              def blend(input_name,factor,wet_value):
+                  socket=bs.inputs[input_name]
+                  node=n.new("ShaderNodeMixRGB") if input_name=="Base Color" else n.new("ShaderNodeMath")
+                  if input_name=="Base Color":
+                      node.blend_type="MULTIPLY"
+                      if socket.is_linked:l.new(socket.links[0].from_socket,node.inputs[1])
+                      else:node.inputs[1].default_value=socket.default_value[:]
+                      node.inputs[2].default_value=wet_value
+                      l.new(factor,node.inputs[0]);l.new(node.outputs[0],socket)
+                  else:
+                      raise ValueError(input_name)
+              if kind=="puddle":
+                  # Retain dielectric water IOR and geometry; reflections vary
+                  # with centimetre-scale surface disturbances, not fake metal.
+                  bs.inputs["IOR"].default_value=1.333
+                  bs.inputs["Metallic"].default_value=0.
+                  l.new(remap(noise(5.,2.),.25,.78,.035,.16),bs.inputs["Roughness"])
+                  ripple=n.new("ShaderNodeBump")
+                  ripple.inputs["Strength"].default_value=.22
+                  ripple.inputs["Distance"].default_value=.00035
+                  l.new(noise(35.,2.),ripple.inputs["Height"])
+                  l.new(ripple.outputs["Normal"],bs.inputs["Normal"])
+                  return
+              # A common physical moisture field drives darker albedo and
+              # smoother wet patches, while preserving the original dry texture.
+              moisture=remap(noise(2.4 if kind=="road" else 4.2,3.),.30,.72,0.,1.)
+              blend("Base Color",moisture,(.65,.66,.68,1.) if kind=="road" else (.54,.57,.61,1.))
+              rough_min,rough_max=(.15,.62) if kind=="road" else (.24,.76)
+              l.new(remap(moisture,0.,1.,rough_max,rough_min),bs.inputs["Roughness"])
+              if "Coat Weight" in bs.inputs and kind=="road":
+                  l.new(remap(moisture,0.,1.,.02,.16),bs.inputs["Coat Weight"])
+                  bs.inputs["Coat Roughness"].default_value=.22
+          targets=[used[name] for name in sorted(inventory)]
+          baseline=render("v59_baseline")
+          for m in targets:improve(m,inventory[m.name])
+          assert signature()==before,"Shader experiment changed geometry or calibration"
+          candidate=render("v68_candidate")
+          assert signature()==before
+          report=dict(status="experimental_visual_comparison",production_approved=False,training_promoted=False,
+              seed=seed,weather=weather,view=trial_view,resolution=[1920,1080],
+              source_sha="9fffcddc88bd89b5e13793b8a72931ec2aa79d09",
+              baseline=baseline,candidate=candidate,materials=[m.name for m in targets],wet_materials=inventory,visible_coarse_rays=hits,preflight=attempts,
+              modification="correlated wetness, dielectric puddle roughness and subtle ripple normals; shader only",
+              identical_geometry_and_camera=True,geometry_and_camera=before,
+              scope="One procedural scene, matched raw native RGB; no real-photo comparison or model validation.")
+          (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2),flush=True)
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/v68.py"
+      - name: Create review sheet from original native frames
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import os,json
+          from pathlib import Path
+          from PIL import Image,ImageDraw,ImageChops
+          root=Path(os.environ["RUNNER_TEMP"])/"v68"
+          a,b=[Image.open(root/f).convert("RGB") for f in ("v59_baseline.png","v68_candidate.png")]
+          assert a.size==b.size==(1920,1080)
+          canvas=Image.new("RGB",(1920,600),"white");d=ImageDraw.Draw(canvas)
+          for x,img,name in ((0,a,"V59 baseline"),(960,b,"V68 wet surfaces")):
+              canvas.paste(img.resize((960,540),Image.Resampling.LANCZOS),(x,30))
+              d.text((x+10,8),name,fill="black")
+          d.text((10,580),"Native 1920 x 1080 originals included. Matched camera and geometry.",fill="black")
+          canvas.save(root/"comparison.jpg",quality=95)
+          diff=ImageChops.difference(a,b)
+          changed=sum(n for i,n in enumerate(diff.convert("L").histogram()) if i>0)
+          print("CHANGED_LUMA_PIXELS",changed,"OF",1920*1080)
+          (root/"pixel_audit.json").write_text(json.dumps(dict(changed_luma_pixels=changed,total_pixels=1920*1080,
+              visual_quality_proven=False),indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-blender-v68-${{ matrix.seed }}
+          path: ${{ runner.temp }}/v68/
+          retention-days: 7
+          if-no-files-found: warn
