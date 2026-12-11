@@ -102,7 +102,7 @@ def orb_matches(a,b):
     pairs=[(i,j) for i,j in forward.items() if backward.get(j)==i]
     return [k.pt for k in ka],[k.pt for k in kb],pairs
 
-def fit(a,b,xyz,valid,K,tolerance=.05,match_fn=None):
+def fit(a,b,xyz,valid,K,tolerance=.05,match_fn=None,audit=None):
     import time
     cv2.setRNGSeed(42)
     report=dict(matches=0,depth_matches=0,inliers=0,reprojection_p95_px=None,
@@ -126,6 +126,10 @@ def fit(a,b,xyz,valid,K,tolerance=.05,match_fn=None):
         dx,dy=u-x,v-y
         p=(1-dy)*((1-dx)*region[0,0]+dx*region[0,1])+dy*((1-dx)*region[1,0]+dx*region[1,1])
         points.append(p);pixels.append(kb[j]);reference_pixels.append(ka[i])
+    if audit is not None:
+        audit.update(points=np.asarray(points,dtype=np.float64).reshape(-1,3),
+                     query=np.asarray(pixels,dtype=np.float64).reshape(-1,2),
+                     reference=np.asarray(reference_pixels,dtype=np.float64).reshape(-1,2))
     report["depth_matches"]=len(points)
     if len(points)<12:return report,None
     P=np.asarray(points,np.float64);q=np.asarray(pixels,np.float64)
@@ -190,6 +194,54 @@ def perturb_depth(xyz,valid,origin,profile,seed):
     new_xyz[mask==0]=0
     return new_xyz,mask
 
+def project_truth(points,row):
+    """Known pose projection, exclusively for post-fit scoring."""
+    C=np.asarray(row["camera_location_m"],np.float64)
+    R=np.asarray(row["camera_to_world_cv"],np.float64)
+    K=np.asarray(row["intrinsics"],np.float64)
+    if C.shape!=(3,) or R.shape!=(3,3) or K.shape!=(3,3):
+        raise ValueError("Invalid truth dimensions")
+    if not np.isfinite(C).all() or not np.isfinite(R).all() or not np.isfinite(K).all():
+        raise ValueError("Nonfinite truth")
+    if not np.allclose(R.T@R,np.eye(3),atol=1e-5) or abs(np.linalg.det(R)-1)>1e-5:
+        raise ValueError("Invalid truth rotation")
+    camera=(points-C)@R
+    p=camera@K.T
+    valid=(camera[:,2]>1e-6)&np.isfinite(p).all(axis=1)
+    uv=np.full((len(points),2),np.nan)
+    uv[valid]=p[valid,:2]/p[valid,2,None]
+    return uv,valid
+
+def error_summary(pred,actual,valid):
+    if not valid.any():return dict(count=0,median_px=None,p95_px=None,within_2_5_px=None)
+    d=np.linalg.norm(pred[valid]-actual[valid],axis=1)
+    return dict(count=len(d),median_px=float(np.median(d)),
+                p95_px=float(np.percentile(d,95)),within_2_5_px=float(np.mean(d<=2.5)))
+
+def calibration_audit(xyz,valid,ref):
+    # Ray map should reproject onto its own pixels before synthetic depth noise.
+    y,x=np.nonzero(valid)
+    if not len(x):return dict(count=0,median_px=None,p95_px=None,within_2_5_px=None)
+    step=max(1,len(x)//4096);x=x[::step];y=y[::step]
+    projected,positive=project_truth(xyz[y,x],ref)
+    return error_summary(projected,np.column_stack([x,y]),positive)
+
+def match_audit(a,b,audit,ref,row):
+    # These diagnostics never participate in pose fitting or acceptance.
+    out=dict(identical_rgb_grayscale=bool(np.array_equal(a,b)),
+             mean_absolute_gray_difference=float(np.mean(np.abs(a.astype(np.float32)-b))),
+             known_camera_displacement_m=float(np.linalg.norm(np.asarray(row["camera_location_m"])-np.asarray(ref["camera_location_m"]))))
+    if "points" not in audit or not len(audit["points"]):return out
+    points=audit["points"];q=audit["query"];source=audit["reference"]
+    expected,valid=project_truth(points,row)
+    previous,prev_valid=project_truth(points,ref)
+    out.update(reference_reprojection=error_summary(previous,source,prev_valid),
+               query_truth_reprojection=error_summary(expected,q,valid),
+               query_vs_old_pose_reprojection=error_summary(previous,q,prev_valid),
+               observed_image_motion=error_summary(q,source,np.ones(len(q),dtype=bool)),
+               expected_image_motion=error_summary(expected,previous,valid&prev_valid))
+    return out
+
 def evaluate(manifest,tolerance=.05,depth_profile="ideal",matcher="orb"):
     if matcher not in ("orb","disk_lightglue"):raise ValueError("Unknown matcher")
     match_fn=DiskLightGlue() if matcher=="disk_lightglue" else None
@@ -211,13 +263,17 @@ def evaluate(manifest,tolerance=.05,depth_profile="ideal",matcher="orb"):
         with np.load(path,allow_pickle=False) as archive:xyz=archive["xyz"];valid=archive["valid"]
         if xyz.shape!=a.shape+(3,) or valid.shape!=a.shape or not np.isfinite(xyz).all() or int(valid.sum())!=source["stable_pixels"]:
             raise ValueError("Reference depth dimensions or support mismatch")
+        calibration=calibration_audit(xyz,valid,ref)
         xyz,valid=perturb_depth(xyz,valid,ref["camera_location_m"],depth_profile, int(ref["site_id"])+71)
         for variant in ("revisit","decoy"):
             row=group[variant]
             if row["stable_geometry_sha256"]!=ref["stable_geometry_sha256"]:raise ValueError("Stable geometry changed")
             K=np.asarray(row["intrinsics"],np.float64)
             if K.shape!=(3,3) or not np.isfinite(K).all() or min(K[0,0],K[1,1])<=0:raise ValueError("Invalid intrinsics")
-            report,pose=fit(a,load(root,row),xyz,valid,K,tolerance,match_fn)
+            b=load(root,row);audit={}
+            report,pose=fit(a,b,xyz,valid,K,tolerance,match_fn,audit)
+            report["calibration_audit"]=calibration
+            report["match_audit"]=match_audit(a,b,audit,ref,row)
             result=dict(case=case,variant=variant,depth_profile=depth_profile,reference_valid_pixels=int(valid.sum()),**report,translation_error_m=None,
                         rotation_error_deg=None,probe_errors_m=None,within_tolerance=None)
             if pose is not None:
