@@ -1207,6 +1207,21 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             z=highest+clearance+radius
             if z+radius<-.08 and (junction or seed%4==0):
                 yy=(junction["start_y_m"]+junction["end_y_m"])/2 if junction else 5.0
+                crossing_target=None
+                # A non-branch crossing may pass over a fitting. Preserve
+                # catalogue OD, vertical clearance and junction positions.
+                if not junction:
+                    bpy.context.view_layer.update()
+                    candidates=[]
+                    for ob in bpy.context.scene.objects:
+                        if ob.type!="MESH" or not ob.get("fitting_kind"):continue
+                        if ob.get("fitting_instance_id")!=ob.name:continue
+                        py=[(ob.matrix_world@v.co).y for v in ob.data.vertices]
+                        mid=(min(py)+max(py))*.5
+                        if -3.4<=mid<=8.:candidates.append((ob.name,mid,ob["fitting_kind"]))
+                    target_rng=random.Random(f"crossing_target:{seed}")
+                    if candidates and target_rng.random()<.75:
+                        _,yy,crossing_target=target_rng.choice(sorted(candidates))
                 end_x=junction["outer_end_x_m"] if junction else width/2+.08
                 start_x=-(width/2+.08) if end_x>0 else width/2+.08
                 tube(17,(start_x,yy,z),(end_x,yy,z),radius)
@@ -1214,6 +1229,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                     "start_x_m":start_x,"end_x_m":end_x,"y_m":yy,"center_z_m":z,
                     "min_vertical_gap_m":clearance,"highest_main_envelope_m":highest,
                     "connection_to_main_utility":False,
+                    "over_fitting_kind":crossing_target,
                     "scope":"exposed existing service crossing; connection beyond excavation unknown"})
         if partial:
             # Backfill the far section with an opaque volume above all pipe tops.
@@ -2626,7 +2642,7 @@ def geometry_fingerprint(scene,labels):
     payload=json.dumps(sorted(objects),separators=(",",":")).encode()
     return hashlib.sha256(payload).hexdigest()
 
-def mask_rows(scene,family_ids=None):
+def mask_rows(scene,family_ids=None,instance_ids=None,instance_lookup=None):
     cam=scene.camera
     corners=cam.data.view_frame(scene=scene)
     lo_x=min(v.x for v in corners);hi_x=max(v.x for v in corners)
@@ -2646,6 +2662,8 @@ def mask_rows(scene,family_ids=None):
             if not 0<=label<NUM_CLASSES:raise RuntimeError("Invalid semantic ID")
             if family_ids is not None and hit:
                 family_ids[y,x]=obj.get("fitting_family_id",255)
+            if instance_ids is not None and hit:
+                instance_ids[y,x]=instance_lookup.get(obj.get("fitting_instance_id"),255)
             row.append(label)
         rows.append(row)
     return rows
@@ -2657,6 +2675,7 @@ def generate(root,counts):
     root=Path(root);root.mkdir(parents=True,exist_ok=False)
     (root/"images").mkdir();(root/"masks").mkdir()
     (root/"fitting_masks").mkdir()
+    (root/"fitting_instances").mkdir()
     samples=[]
     for split_index,(split,count,base) in enumerate(zip(("train","val","test"),counts,(110000,150000,190000))):
         for i in range(count):
@@ -2674,20 +2693,43 @@ def generate(root,counts):
             scene.render.filepath=str((root/img).resolve())
             bpy.ops.render.render(write_still=True)
             family_ids=np.full((SIZE,SIZE),255,dtype=np.uint8)
-            rows=mask_rows(scene,family_ids)
+            # Frame-local instance IDs separate multiple fittings of the same
+            # family. All parts of one assembly share a single ID.
+            by_instance={}
+            for ob in scene.objects:
+                key=ob.get("fitting_instance_id")
+                if key is None:continue
+                entry=by_instance.setdefault(key,{"family_id":int(ob["fitting_family_id"]),"kind":None})
+                assert entry["family_id"]==int(ob["fitting_family_id"])
+                if ob.get("fitting_kind"):entry["kind"]=ob["fitting_kind"]
+            assert len(by_instance)<255
+            lookup={key:k for k,key in enumerate(sorted(by_instance),1)}
+            instances={lookup[key]:value for key,value in by_instance.items()}
+            assert all(v["kind"] is not None for v in instances.values())
+            instance_ids=np.full((SIZE,SIZE),255,dtype=np.uint8)
+            rows=mask_rows(scene,family_ids,instance_ids,lookup)
             capture_seed=seed+visit*100043
             exposure_mode=EXPOSURE_MODES[(i//4+i%4+2*split_index)%4]
             rows=apply_camera(root/img,rows,mode,capture_seed,exposure_mode)
             if mode in ("handheld","wide_angle"):
                 # Replay the identical geometric transform and boundary exclusions.
                 _,family_ids=camera_effect(np.zeros((SIZE,SIZE,3),dtype=np.uint8),family_ids,mode,capture_seed)
+                _,instance_ids=camera_effect(np.zeros((SIZE,SIZE,3),dtype=np.uint8),instance_ids,mode,capture_seed)
             family_ids[np.asarray(rows)==255]=255
+            instance_ids[(np.asarray(rows)==255)|(family_ids==255)]=255
+            for iid,entry in instances.items():
+                pixels=instance_ids==iid
+                assert np.all(family_ids[pixels]==entry["family_id"])
+                entry["visible_pixels"]=int(pixels.sum())
+            assert set(np.unique(instance_ids))<=set(instances)|{255}
+            instance_path="fitting_instances/"+Path(mask).name
+            grayscale_png(root/instance_path,instance_ids)
             family_path="fitting_masks/"+Path(mask).name
             grayscale_png(root/family_path,family_ids)
             grayscale_png(root/mask,rows)
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
-            samples.append({"image":img,"mask":mask,"fitting_family_mask":family_path,"split":split,
+            samples.append({"image":img,"mask":mask,"fitting_family_mask":family_path,"fitting_instance_mask":instance_path,"fitting_instances":instances,"split":split,
                 "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v44","context_detail":json.loads(scene["context_detail"]),"traffic_detail":json.loads(scene["traffic_detail"]),"worker_detail":json.loads(scene["worker_detail"]),"utility_detail":json.loads(scene["utility_detail"]),"architecture_detail":json.loads(scene["architecture_detail"]),"earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
@@ -2695,7 +2737,7 @@ def generate(root,counts):
                 "commercial_training_authorized":True,
                 "rights_record":"original procedural geometry and materials; no external assets"})
             print("RENDERED",split,seed,classes,flush=True)
-    (root/"manifest.json").write_text(json.dumps({"schema_version":1,"fitting_family_ids":FITTING_FAMILIES,"fitting_family_ignore":255,"samples":samples},indent=2))
+    (root/"manifest.json").write_text(json.dumps({"schema_version":1,"fitting_family_ids":FITTING_FAMILIES,"fitting_family_ignore":255,"fitting_instance_ignore":255,"samples":samples},indent=2))
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()
