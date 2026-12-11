@@ -13,16 +13,18 @@ concurrency:
 jobs:
   plan:
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           ref: 5ec898c51cc2f3bc15c893dfdb308eaa17f0ce35
       - name: Install Blender and NumPy only
-        timeout-minutes: 6
+        timeout-minutes: 12
         run: |
           sudo apt-get -o Acquire::Retries=3 -o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- update -qq
           sudo apt-get -o Acquire::Retries=3 -o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install -y --no-install-recommends blender python3-numpy
+          blender --version
+          blender -b --factory-startup --python-exit-code 1 --python-expr 'import numpy; print(numpy.__version__)'
       - name: Inspect class visibility without rendering
         timeout-minutes: 10
         run: |
