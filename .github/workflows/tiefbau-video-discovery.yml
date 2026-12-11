@@ -1,0 +1,122 @@
+name: Spatial AI real construction video discovery
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-video-discovery.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-video-discovery
+  cancel-in-progress: false
+jobs:
+  discover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Discover and quarantine construction video candidates
+        timeout-minutes: 4
+        run: |
+          mkdir -p "$RUNNER_TEMP/video-discovery"
+          python3 - <<'PY'
+          import datetime, html, json, os, re, time
+          from pathlib import Path
+          from urllib.parse import urlencode, urlparse
+          from urllib.request import Request, urlopen
+          root=Path(os.environ["RUNNER_TEMP"])/"video-discovery"
+          api="https://commons.wikimedia.org/w/api.php"
+          topics=("pipe laying","water pipeline construction","cable laying","trench excavation",
+                  "sewer construction","excavator digging","Tiefbau","Kabelverlegung")
+          def plain(value):
+              return html.unescape(re.sub(r"<[^>]*>"," ",str(value or ""))).strip()
+          def license_candidate(short,url):
+              # Conservative metadata triage only; never certify training rights.
+              match=re.fullmatch(r"CC BY (2\.0|2\.5|3\.0|4\.0)",short,re.I)
+              if match:
+                  version=match.group(1)
+                  valid=urlparse(url).hostname=="creativecommons.org" and urlparse(url).scheme=="https" and urlparse(url).path.rstrip("/")==f"/licenses/by/{version}"
+                  return f"CC-BY-{version}" if valid else None
+              if short.lower() in ("cc0","cc0 1.0","cc0 1.0 universal"):
+                  return "CC0-1.0" if urlparse(url).hostname=="creativecommons.org" and urlparse(url).scheme=="https" and urlparse(url).path.rstrip("/")=="/publicdomain/zero/1.0" else None
+              return None
+          assert license_candidate("CC BY 4.0","https://creativecommons.org/licenses/by/4.0/")=="CC-BY-4.0"
+          assert license_candidate("CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0/") is None
+          assert license_candidate("CC BY 4.0","https://example.org/licenses/by/4.0/") is None
+          assert license_candidate("Public domain","") is None
+          assert license_candidate("CC0","https://creativecommons.org/publicdomain/zero/1.0/")=="CC0-1.0"
+          def request(**params):
+              params.update(action="query",format="json",formatversion=2,
+                            prop="imageinfo",iiprop="url|mime|size|sha1|extmetadata",
+                            iiextmetadatafilter="LicenseShortName|LicenseUrl|Artist|Credit|Restrictions|Copyrighted|ImageDescription|AttributionRequired")
+              req=Request(api+"?"+urlencode(params),headers={"User-Agent":"FeldaufmassProResearch/1.0 (https://github.com/thecrystalmethod62ru-spec/Feldaufma-Pro)","Accept":"application/json"})
+              with urlopen(req,timeout=12) as res:
+                  data=json.loads(res.read(4*1024*1024))
+              if "error" in data: raise RuntimeError(str(data["error"]))
+              return data.get("query",{}).get("pages",[])
+          rows={};errors=[];completed=[]
+          def ingest(pages,topic):
+              for page in pages:
+                  info=(page.get("imageinfo") or [{}])[0]
+                  if not info.get("mime","").startswith("video/"):continue
+                  meta=info.get("extmetadata",{})
+                  def get(k):return plain(meta.get(k,{}).get("value",""))
+                  short=get("LicenseShortName");url=get("LicenseUrl")
+                  candidate=license_candidate(short,url)
+                  restrictions=get("Restrictions")
+                  author=get("Artist")
+                  key=str(page["pageid"])
+                  if key in rows:
+                      if topic not in rows[key]["topics"]:rows[key]["topics"].append(topic)
+                      continue
+                  rows[key]=dict(provider="Wikimedia Commons",page_id=page["pageid"],
+                      title=page["title"],source_page=info.get("descriptionurl"),
+                      file_url_metadata_only=info.get("url"),file_sha1=info.get("sha1"),
+                      size_bytes=info.get("size"),width=info.get("width"),height=info.get("height"),
+                      mime=info.get("mime"),topics=[topic],author=author,credit=get("Credit"),
+                      description=get("ImageDescription")[:1000],published_license=short,license_url=url,
+                      copyright_metadata=get("Copyrighted"),restrictions=restrictions,
+                      attribution_required=get("AttributionRequired"),license_candidate=candidate,
+                      review_priority="license_candidate" if candidate and author and not restrictions else "manual_rights_review",
+                      rights_status="unreviewed",privacy_status="unreviewed",label_status="unreviewed",
+                      training_eligible=False,commercial_training_authorized=False,downloaded=False)
+          for topic in topics:
+              try:
+                  ingest(request(generator="search",gsrnamespace=6,gsrsearch=topic+" filetype:video",gsrlimit=10),topic)
+                  completed.append(topic)
+              except Exception as e:errors.append(dict(topic=topic,error=str(e)))
+              time.sleep(.5)
+          seeds=("File:Hyundai excavator undergoing excavation work (20240311) V2.webm",
+                 "File:Excavator digging land and loading truck.webm")
+          try:
+              ingest(request(titles="|".join(seeds)),"known construction candidates")
+          except Exception as e:errors.append(dict(topic="known candidates",error=str(e)))
+          external=[
+              ("YouTube","https://www.youtube.com/watch?v=3hgrdipbi2U","cable trench construction"),
+              ("YouTube","https://www.youtube.com/watch?v=Qopu2jYwWRY","house connection"),
+              ("YouTube","https://www.youtube.com/watch?v=EpN10TcfN7E","pipe laying"),
+              ("DVIDS","https://www.dvidshub.net/video/1027856/digging-trench-waterline","waterline trench"),
+              ("DVIDS","https://www.dvidshub.net/video/868784/groundwater-interceptor-trench","pipe trench")]
+          candidates=list(rows.values())
+          for provider,url,topic in external:
+              candidates.append(dict(provider=provider,source_page=url,topics=[topic],
+                  rights_status="unreviewed",privacy_status="unreviewed",label_status="unreviewed",
+                  review_priority="manual_source_and_access_review",training_eligible=False,
+                  commercial_training_authorized=False,downloaded=False))
+          assert all(not c["training_eligible"] and not c["downloaded"] and not c["commercial_training_authorized"] for c in candidates)
+          report=dict(schema_version=1,created_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              scope="Metadata discovery only; no download, no scene verification, no training or rights approval",
+              completed_queries=completed,errors=errors,commons_candidates=len(rows),
+              license_candidates=sum(c.get("review_priority")=="license_candidate" for c in candidates),
+              external_manual_candidates=len(external),approved_count=0,candidates=candidates)
+          (root/"video-candidates.json").write_text(json.dumps(report,ensure_ascii=False,indent=2))
+          print(json.dumps({k:v for k,v in report.items() if k!="candidates"},ensure_ascii=False,indent=2))
+          if not completed:raise RuntimeError("All automatic discovery queries failed")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spatial-ai-video-candidates-unreviewed
+          path: ${{ runner.temp }}/video-discovery/
+          retention-days: 7
+          if-no-files-found: warn
