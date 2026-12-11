@@ -46,6 +46,55 @@ final class ArFittingViewAssociation {
         // recognition of the same physical object is evidence to retain.
         return distance(a,b)<=Math.min(MAX_DISTANCE_M,a.uncertaintyM+b.uncertaintyM);
     }
+    static final int MAX_TRACK_OBSERVATIONS=32;
+    static final long MAX_TRACK_AGE_NS=30_000_000_000L;
+    /** Validate a proposed extension after mutually unique frame association.
+     * Keep the original observation; never slide the baseline or shrink the
+     * reported uncertainty based on correlated ARCore measurements.
+     * A rejected or exhausted track needs independent re-localization.
+     */
+    static boolean canExtendTrack(List<Observation> history,Observation next){
+        if(history==null||history.isEmpty()||history.size()>=MAX_TRACK_OBSERVATIONS
+                ||next==null||!next.usable())return false;
+        Observation first=history.get(0);
+        if(first==null||!first.usable()||next.frameNs<=first.frameNs
+                ||next.frameNs-first.frameNs>MAX_TRACK_AGE_NS)return false;
+        Observation previous=null;
+        for(int i=0;i<history.size();i++){
+            Observation a=history.get(i);
+            if(a==null||!a.usable()||!first.workspaceRevision.equals(a.workspaceRevision)
+                    ||!first.workspaceRevision.equals(next.workspaceRevision))return false;
+            if(previous!=null&&!possible(previous,a))return false;
+            // Revalidate all historical pairs, not only the incoming sample.
+            // Pairwise overlap is necessary, not proof of a shared 3-D centre.
+            for(int j=0;j<i;j++){
+                Observation b=history.get(j);
+                if(distance(a,b)>Math.min(MAX_DISTANCE_M,a.uncertaintyM+b.uncertaintyM))return false;
+            }
+            if(distance(a,next)>Math.min(MAX_DISTANCE_M,a.uncertaintyM+next.uncertaintyM))return false;
+            previous=a;
+        }
+        return possible(previous,next);
+    }
+    /** Only extend mutually unique frame matches whose complete history also
+     * agrees. A rejected history is not removed before matching neighbours,
+     * because doing so could create a false unique match. */
+    static List<Pair> associateTracks(List<List<Observation>> histories,List<Observation> current){
+        if(histories==null||histories.size()>128||!coherentFrame(current))return Collections.emptyList();
+        List<Observation> latest=new ArrayList<>();
+        for(List<Observation> history:histories){
+            if(history==null||history.isEmpty()||history.size()>MAX_TRACK_OBSERVATIONS)return Collections.emptyList();
+            latest.add(history.get(history.size()-1));
+        }
+        List<Pair> safe=new ArrayList<>();
+        for(Pair pair:associate(latest,current)){
+            for(int i=0;i<latest.size();i++)if(pair.previousId.equals(latest.get(i).id)){
+                for(Observation next:current)if(pair.currentId.equals(next.id)
+                        &&canExtendTrack(histories.get(i),next))safe.add(pair);
+            }
+        }
+        return Collections.unmodifiableList(safe);
+    }
     private static boolean coherentFrame(List<Observation> rows){
         if(rows==null||rows.size()>128)return false;
         Set<String> ids=new HashSet<>();
