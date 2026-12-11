@@ -2,6 +2,8 @@
 Small pilot only; no external model weights, no release authorization."""
 import argparse,hashlib,json,sys
 from pathlib import Path
+# Blender --python does not add the script directory to sys.path.
+sys.path.insert(0,str(Path(__file__).resolve().parent))
 import numpy as np
 from synthetic_3d import bpy,Vector,build,geometry_fingerprint
 from reference_challenge_3d import calibration
