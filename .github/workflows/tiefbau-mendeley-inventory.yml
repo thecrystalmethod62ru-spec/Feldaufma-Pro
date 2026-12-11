@@ -126,7 +126,7 @@ jobs:
                       "disk_field_counts":disks,"parsed_bytes":offset,"sample_only":True,
                       "status":"central_headers_verified" if entries else "no_complete_central_headers"}
           def probe_range(dataset, row, total, central=None, byte_range=None, candidates=None, rar_inventory=False):
-              # Follow only explicitly approved HTTPS hosts; never fetch complete archives.
+              # Follow approved HTTPS hosts; full downloads only for the pinned small RAR.
               cap=min(total,65633) if dataset=="rz8723t6d7" else 64
               start=total-cap if dataset=="rz8723t6d7" else 0
               if central is not None:
@@ -138,7 +138,7 @@ jobs:
                   if not (0<=start<total and 1<=cap<=2_000_000 and start+cap<=total):
                       return {"status":"invalid_payload_bounds"}
               if rar_inventory:
-                  if dataset!="xjm2czccx9" or row.get("id")!="e86ff262-d958-4abd-a1b4-1353bccf729f" or total!=64831115:
+                  if dataset!="xjm2czccx9" or row.get("id")!="4c3c63ca-6d46-4130-979f-25d5db6b8ba7" or total!=35353108:
                       return {"status":"rar_source_or_size_mismatch"}
                   start,cap=0,total
               end=start+cap-1
@@ -231,7 +231,7 @@ jobs:
                               if " = " in line:
                                   key,value=line.split(" = ",1); fields[key]=value
                           if "Path" in fields and "Size" in fields: rows.append(fields)
-                      counts={}; candidates=[]
+                      counts={}; candidates=[]; sample_limit=16
                       for fields in rows:
                           name=fields["Path"]
                           if fields.get("Folder")=="+": ext="(directory)"
@@ -240,8 +240,11 @@ jobs:
                           counts[key]=counts.get(key,0)+1
                           size=fields["Size"]
                           # Only exact uncomplicated member names; do not extract paths to disk.
-                          if len(candidates)<8 and ext in {".jpg",".jpeg"} and size.isdecimal() and 0<int(size)<=4_000_000 and fields.get("Encrypted","-")=="-" and not name.startswith(("/","-","@","\\")) and ".." not in name.replace("\\","/").split("/") and not any(ord(c)<32 for c in name):
+                          if ext in {".jpg",".jpeg"} and size.isdecimal() and 0<int(size)<=4_000_000 and fields.get("Encrypted","-")=="-" and not name.startswith(("/","-","@","\\")) and ".." not in name.replace("\\","/").split("/") and not any(ord(c)<32 for c in name):
                               candidates.append((name,int(size)))
+                      eligible_count=len(candidates)
+                      if eligible_count>sample_limit:
+                          candidates=[candidates[i*(eligible_count-1)//(sample_limit-1)] for i in range(sample_limit)]
                       samples=[]; seen_pixels=set()
                       for name,size in candidates:
                           image=Path(work)/"payload.bin"
@@ -263,7 +266,7 @@ jobs:
                               samples.append({"status":"rar_member_not_verified","error_type":type(e).__name__,"reason":str(e)[:120] if isinstance(e,ValueError) else None})
                           finally:
                               image.unlink(missing_ok=True)
-                      return {"status":"rar_listing_verified" if rows else "rar_listing_empty","bytes_read":total,"entries":len(rows),"extension_counts":counts,"jpeg_samples":samples,"sample_limit":8,"fully_decoded_samples":sum(x.get("full_decode_verified",False) for x in samples),"unique_decoded_samples":len(seen_pixels),"archive_retained":False}
+                      return {"status":"rar_listing_verified" if rows else "rar_listing_empty","bytes_read":total,"entries":len(rows),"extension_counts":counts,"jpeg_samples":samples,"sample_limit":sample_limit,"eligible_jpeg_entries":eligible_count,"sample_strategy":"evenly_spaced_archive_order","full_hd_samples":sum(x.get("full_hd_or_larger",False) for x in samples),"fully_decoded_samples":sum(x.get("full_decode_verified",False) for x in samples),"unique_decoded_samples":len(seen_pixels),"archive_retained":False}
                   except (OSError,subprocess.TimeoutExpired) as e:
                       return {"status":"rar_inventory_failed","error_type":type(e).__name__}
           def jpeg_dimensions(raw):
@@ -396,7 +399,7 @@ jobs:
                   report[dataset]={"version":version,"status":"root_listing_received","pagination_capped":truncated,**summarize(rows)}
               except (OSError,ValueError,TypeError) as e:
                   report[dataset]={"version":version,"status":"metadata_unavailable_or_incomplete","error":str(e)[:250],**summarize(rows)}
-              targets={"rz8723t6d7":"Bbox_dataset_classified.zip","xjm2czccx9":"excavator.rar"}
+              targets={"rz8723t6d7":"Bbox_dataset_classified.zip","xjm2czccx9":"scene.rar"}
               if dataset in targets:
                   matches=[r for r in rows if (r.get("filename") or r.get("name"))==targets[dataset]]
                   if len(matches)==1:
@@ -428,7 +431,7 @@ jobs:
                                   report[dataset]["jpeg_probe_limit"]=3
                               else:
                                   report[dataset]["central_directory_sample"]={"status":"physical_offset_not_verified"}
-              report[dataset].update(provenance=source_provenance(dataset,version),training_eligible=False,commercial_training_authorized=False,scope="Publisher license recorded; bounded ZIP probes and one fixed 64.8 MB RAR inventory with up to eight RAR JPEG samples with strict pixel decoding and duplicate checks. Temporary files deleted; visual relevance and privacy review pending; no training.")
+              report[dataset].update(provenance=source_provenance(dataset,version),training_eligible=False,commercial_training_authorized=False,scope="Publisher license recorded; bounded ZIP probes and one pinned 35.35 MB scene RAR inventory with up to sixteen evenly spaced JPEG samples, strict pixel decoding and duplicate checks. Temporary files deleted; visual relevance and privacy review pending; no training.")
           path=Path(os.environ["RUNNER_TEMP"])/"mendeley-file-inventory.json"
           path.write_text(json.dumps(report,indent=2))
           print("MENDELEY_INVENTORY",json.dumps(report))
