@@ -5,7 +5,7 @@ from datetime import datetime,timezone
 import json
 from pathlib import Path
 import time
-from urllib.parse import urlsplit,unquote,urlencode
+from urllib.parse import urlsplit,unquote,urlencode,parse_qs
 from urllib.request import Request,build_opener,HTTPRedirectHandler
 from real_world_discovery import API,UA,candidate,LICENSES
 
@@ -21,8 +21,20 @@ def commons_title(url):
     if not title.startswith("File:") or len(title)>400 or any(ord(c)<32 or c in "|#[]" for c in title):return None
     return title
 
+def commons_page_id(url):
+    # Openverse indexes Wikimedia descriptionshorturl, normally curid.
+    if not isinstance(url,str):return None
+    p=urlsplit(url)
+    if p.scheme!="https" or p.netloc!="commons.wikimedia.org" or p.fragment or p.path!="/w/index.php":return None
+    q=parse_qs(p.query,keep_blank_values=True)
+    if set(q)!={"curid"} or len(q["curid"])!=1:return None
+    raw=q["curid"][0]
+    if not raw.isascii() or not raw.isdigit() or not 1<=len(raw)<=12 or int(raw)<=0:return None
+    return int(raw)
+
 def lookup(title):
-    args=dict(action="query",format="json",formatversion=2,titles=title,
+    selector={"pageids":title} if type(title) is int else {"titles":title}
+    args=dict(action="query",format="json",formatversion=2,**selector,
         redirects=1,prop="imageinfo",iiprop="url|size|sha1|mime|mediatype|timestamp|extmetadata",
         iiextmetadatafilter="LicenseUrl|LicenseShortName|Artist|Credit|Attribution|Restrictions|ImageDescription",maxlag=5)
     request=Request(API+"?"+urlencode(args),headers={"User-Agent":UA,"Accept":"application/json"})
@@ -33,6 +45,8 @@ def lookup(title):
     if result.get("error"):raise ValueError("Commons API error")
     pages=result.get("query",{}).get("pages",[])
     if len(pages)!=1 or pages[0].get("missing"):raise ValueError("Original file not found")
+    if pages[0].get("ns")!=6:raise ValueError("Not a Commons file")
+    if type(title) is int and pages[0].get("pageid")!=title:raise ValueError("Page ID mismatch")
     return pages[0]
 
 def resolve(leads,base,limit=12,fetch=lookup):
@@ -45,13 +59,14 @@ def resolve(leads,base,limit=12,fetch=lookup):
     for lead in leads["leads"]:
         if lead.get("training_eligible") is not False or lead.get("commercial_training_authorized") is not False:
             raise ValueError("Unexpected approval in leads")
-        title=commons_title(lead.get("source_page"))
+        title=commons_title(lead.get("source_page")) or commons_page_id(lead.get("source_page"))
         if not title:count("unsupported_original_provider");continue
         if attempts>=limit:count("budget_skipped");continue
         attempts+=1
         try:
             if fetch is lookup:time.sleep(2)
             page=fetch(title)
+            if type(title) is int and page.get("pageid")!=title:raise ValueError("Page ID mismatch")
             row,reason=candidate(page,lead.get("query",""))
         except (OSError,ValueError,RuntimeError) as exc:
             count("source_lookup_failed");continue
@@ -85,6 +100,17 @@ def self_test():
     assert r["candidates"][0]["original_metadata_rechecked"] and not r["candidates"][0]["training_eligible"]
     r=resolve({"status":"external_metadata_leads_only","leads":[{**lead,"license_url":"https://creativecommons.org/publicdomain/zero/1.0/"}]},base,fetch=lambda title:page)
     assert not r["candidates"] and r["openverse_resolution"]["counts"]["license_changed_or_conflicting"]==1
+    assert commons_page_id("https://commons.wikimedia.org/w/index.php?curid=123")==123
+    for url in ("https://commons.wikimedia.org/w/index.php?curid=123&oldid=456",
+                "https://commons.wikimedia.org/w/index.php?curid=123&curid=456",
+                "https://commons.wikimedia.org.evil.test/w/index.php?curid=123",
+                "https://commons.wikimedia.org/w/index.php?curid=-1"):
+        assert commons_page_id(url) is None
+    short={**lead,"source_page":"https://commons.wikimedia.org/w/index.php?curid=123"}
+    r=resolve({"status":"external_metadata_leads_only","leads":[short]},base,fetch=lambda title:page if title==123 else {})
+    assert len(r["candidates"])==1 and r["candidates"][0]["original_metadata_rechecked"]
+    r=resolve({"status":"external_metadata_leads_only","leads":[short]},base,fetch=lambda title:{**page,"pageid":124})
+    assert not r["candidates"] and r["openverse_resolution"]["counts"]["source_lookup_failed"]==1
     print("SOURCE_RESOLUTION_SELF_TEST_OK")
 
 if __name__=="__main__":

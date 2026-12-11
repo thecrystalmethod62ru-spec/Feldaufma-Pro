@@ -25,6 +25,7 @@ jobs:
           name: real-media-scale-metadata-not-training-data
           path: ${{ runner.temp }}/inventory
       - run: python3 training/tiefbau/real_media_shortlist.py --self-test
+      - run: python3 training/tiefbau/real_world_source_resolution.py --self-test
       - name: Resolve original Commons sources and select diverse candidates
         run: python3 training/tiefbau/real_media_shortlist.py --source "$RUNNER_TEMP/inventory/real-media-scale.json" --output "$RUNNER_TEMP/real-media-shortlist.json"
       - name: Install bounded image review dependencies

@@ -62,7 +62,7 @@ def main(source,output):
     if len(leads)!=data["summary"]["openverse_unverified_leads"]:raise ValueError("Lead mismatch")
     leads=sorted(leads,key=lambda r:-profile(r)[1])
     checked=resolve({"status":"external_metadata_leads_only","leads":leads},
-        {"status":"candidate_inventory_only","candidates":rows},limit=12)
+        {"status":"candidate_inventory_only","candidates":rows},limit=20)
     result=shortlist(checked["candidates"])
     result["source_run"]=48862478254
     result["source_resolution"]=checked["openverse_resolution"]
