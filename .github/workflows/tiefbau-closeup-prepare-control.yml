@@ -1,0 +1,96 @@
+name: Spatial AI closeup preparation regression
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'training/tiefbau/fitting_closeup_prepare.py'
+      - '.github/workflows/tiefbau-closeup-prepare-control.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  control:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==2.1.3 pillow==11.3.0
+      - name: Verify closeup preparation and data isolation
+        run: |
+          PYTHONPATH=training/tiefbau python - <<'PY'
+          import copy,json,tempfile
+          from pathlib import Path
+          import numpy as np
+          from PIL import Image
+          from dataset import digest,validate
+          from fitting_closeup_prepare import append_closeups,prepare_view,FAMILIES
+
+          with tempfile.TemporaryDirectory() as tmp:
+              root=Path(tmp);base=root/"base";base.mkdir()
+              source=root/"source";source.mkdir()
+              samples=[]
+              for seed,split in [(110003,"train"),(150000,"val"),(190000,"test")]:
+                  image=base/f"{split}.png";mask=base/f"{split}-mask.png"
+                  Image.new("RGB",(320,320),(seed%255,34,56)).save(image)
+                  Image.new("L",(320,320),14).save(mask)
+                  samples.append(dict(image=image.name,mask=mask.name,split=split,
+                      site_group=f"procedural_3d_{seed}",source_type="synthetic_3d_v44",
+                      commercial_training_authorized=True,rights_record="original procedural fixture"))
+              manifest=base/"manifest.json"
+              manifest.write_text(json.dumps(dict(schema_version=1,samples=samples,
+                  fitting_family_ids=FAMILIES,fitting_instance_ignore=255)))
+              original=digest(manifest)
+              rgb=source/"target.png"
+              Image.new("RGB",(640,640),(128,45,75)).save(rgb)
+              sem=np.full((640,640),14,np.uint8)
+              fam=np.full_like(sem,255);ins=fam.copy()
+              # Instance 1 has one ambiguous boundary block and four valid blocks.
+              fam[20:24,20:24]=1;ins[20:24,20:24]=1
+              fam[24,24]=1;ins[24,24]=1
+              # Instance 2 is a different kind and shares no identity.
+              fam[50:54,50:54]=2;ins[50:54,50:54]=2
+              sem[50:54,50:54]=16
+              for name,a in [("labels",sem),("families",fam),("instances",ins)]:
+                  Image.fromarray(a).save(source/f"target-{name}.png")
+              inventory={"1":{"kind":"Schieber","family_id":1},"2":{"kind":"Elektroschweissmuffe","family_id":2}}
+              view=dict(mode="targeted",image=rgb.name,sha256=digest(rgb),
+                  fitting_pixels=33,fitting_instances={k:{**v,"visible_pixels":n}
+                  for (k,v),n in zip(inventory.items(),(17,16))})
+              def site(seed):
+                  return dict(seed=seed,site_group=f"procedural_3d_{seed}",
+                      fitting_inventory=inventory,renders=[view])
+              report=dict(annotation_schema_version=2,native_resolution=640,
+                  production_approved=False,training_promoted=False,
+                  rights="original procedural assets only",
+                  sites=[site(110003),site(150000),site(190000),site(999999)])
+              p=source/"closeup-report.json";p.write_text(json.dumps(report))
+              def rejects(fn):
+                  try:fn()
+                  except (ValueError,FileExistsError):return
+                  raise AssertionError("Invalid fixture was accepted")
+              _,(s,f,i),inv=prepare_view(source,view,site(110003))
+              assert (s[12,12],f[12,12],i[12,12])==(255,255,255)
+              assert inv["1"]["visible_pixels"]==4 and inv["2"]["visible_pixels"]==4
+              assert np.array_equal(i!=255,f!=255)
+              bad=copy.deepcopy(view);bad["sha256"]="0"*64
+              rejects(lambda:prepare_view(source,bad,site(110003)))
+              bad=copy.deepcopy(view);bad["fitting_instances"]["1"]["visible_pixels"]=16
+              rejects(lambda:prepare_view(source,bad,site(110003)))
+              bad=copy.deepcopy(view);bad["fitting_instances"]["1"]["kind"]="Endkappe"
+              rejects(lambda:prepare_view(source,bad,site(110003)))
+              out=append_closeups(manifest,p)
+              assert out["added"]==1 and len(out["skipped"])==3
+              assert out["production_approved"] is False
+              assert digest(manifest)==original
+              prepared=Path(out["manifest"])
+              assert {k:len(v) for k,v in validate(prepared).items()}=={"train":2,"val":1,"test":1}
+              final=json.loads(prepared.read_text())
+              assert final["samples"][:3]==samples
+              assert final["samples"][-1]["site_group"]==samples[0]["site_group"]
+              assert final["samples"][-1]["split"]=="train"
+              rejects(lambda:append_closeups(manifest,p))
+              print("CLOSEUP_PREPARATION_REGRESSION_OK: mask ambiguity, instance counts, kind identity, image digest, held-out sites, original preservation, overwrite protection")
+          PY
