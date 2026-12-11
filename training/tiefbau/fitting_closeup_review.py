@@ -13,6 +13,10 @@ import synthetic_3d as s
 def run(root):
     root.mkdir(parents=True,exist_ok=False)
     reports=[]
+    # V58 pilot: coverage-aware selection, with a native visibility floor.
+    # This is an experimental quality screen, not proof of recognition.
+    minimum_native_pixels=256
+    selected_families={int(v):0 for v in s.FITTING_FAMILIES.values()}
     for seed in (110003,150000,190000):
         s.SIZE=640
         scene=s.build(seed,closed=False,partial=False,view="inspection",weather="overcast",visit=1)
@@ -77,6 +81,7 @@ def run(root):
         _,_,base_inst=masks(baseline,96)
         base_id,base_count=count(base_inst)
         best=(base_count,baseline,base_id)
+        candidates_by_family={}
         tested=0
         profile_counts={"standing":0,"crouched":0,"optical_closeup":0}
         selected_profile="baseline"
@@ -124,24 +129,50 @@ def run(root):
                         # fitting at the image boundary.
                         p=inst==lookup[key]
                         if p[:2,:].any() or p[-2:,:].any() or p[:,:2].any() or p[:,-2:].any():continue
-                        if n>best[0]:
-                            best=(n,candidate,lookup[key])
-                            selected_profile=profile
-        # Coarse ray sampling can mis-rank small objects. Compare the exact
-        # native masks before accepting an alternative camera.
-        _,_,native_base=masks(baseline,640)
-        native_id,native_count=count(native_base)
-        _,_,native_target=masks(best[1],640)
-        if best[2] is None or int((native_target==best[2]).sum())<=native_count:
-            best=(best[0],baseline,native_id)
-            selected_profile="baseline"
+                        family=expected_families[lookup[key]]
+                        if n>0 and n>=base_count:
+                            previous=candidates_by_family.get(family)
+                            if previous is None or n>previous[0]:
+                                candidates_by_family[family]=(n,candidate,lookup[key],profile)
+        # Exact native masks arbitrate the three most promising family
+        # candidates. Reuse masks for the final renders to bound ray cost.
+        native_base_masks=masks(baseline,640)
+        native_id,native_count=count(native_base_masks[2])
+        best=(base_count,baseline,native_id)
+        selected_masks=native_base_masks
+        selected_profile="baseline"
+        verified=[]
+        shortlist=sorted(candidates_by_family.items(),
+                         key=lambda item:(selected_families[item[0]],-item[1][0],item[0]))[:3]
+        for family,(n,candidate,iid,profile) in shortlist:
+            data=masks(candidate,640)
+            pixels=data[2]==iid
+            visible=int(pixels.sum())
+            edge_clipped=bool(pixels[:4,:].any() or pixels[-4:,:].any()
+                              or pixels[:,:4].any() or pixels[:,-4:].any())
+            eligible=visible>=minimum_native_pixels and visible>native_count and not edge_clipped
+            verified.append(dict(family_id=family,instance_id=iid,coarse_pixels=n,
+                                 native_pixels=visible,edge_clipped=edge_clipped,
+                                 eligible=eligible,profile=profile))
+            if eligible:
+                best=(n,candidate,iid)
+                selected_masks=data
+                selected_profile=profile
+                break
+        chosen_family=expected_families.get(best[2])
+        accepted=selected_profile!="baseline" and chosen_family is not None
+        if accepted:selected_families[chosen_family]+=1
         row=dict(seed=seed,candidates_tested=tested,coarse_baseline_pixels=base_count,
                  coarse_selected_pixels=best[0],target_instance=best[2],
                  candidate_profiles=profile_counts,selected_profile=selected_profile,
+                 native_candidate_checks=verified,minimum_native_pixels=minimum_native_pixels,
+                 target_quality_gate_passed=accepted,
+                 target_family_id=chosen_family,
                  site_group=f"procedural_3d_{seed}",fitting_inventory=inventory,renders=[])
         # Retain general views; target close-ups are additional examples.
         for name,candidate in (("baseline",baseline),("targeted",best[1])):
-            labels,fam,inst=masks(candidate,640)
+            labels,fam,inst=native_base_masks if name=="baseline" else selected_masks
+            set_camera(candidate,640)
             stem=f"{seed}_{name}"
             scene.render.filepath=str(root/(stem+".png"))
             s.bpy.ops.render.render(write_still=True)
@@ -161,9 +192,18 @@ def run(root):
         assert b["target_instance_pixels"]>=a["largest_instance_pixels"]
         row["native_gain_pixels"]=b["target_instance_pixels"]-a["largest_instance_pixels"]
         row["native_improved"]=row["native_gain_pixels"]>0
+        if accepted:
+            assert b["target_instance_pixels"]>=minimum_native_pixels and row["native_improved"]
+            assert chosen_family in expected_families.values()
         reports.append(row)
     result=dict(status="experimental_closeup_review",production_approved=False,training_promoted=False,
-                native_resolution=640,annotation_schema_version=2,camera_search_version=2,rights="original procedural assets only",sites=reports)
+                native_resolution=640,annotation_schema_version=2,camera_search_version=3,
+                minimum_native_pixels=minimum_native_pixels,
+                selected_family_counts=selected_families,
+                accepted_target_frames=sum(selected_families.values()),
+                unrepresented_families=[name for name,fid in s.FITTING_FAMILIES.items() if not selected_families[int(fid)]],
+                scope="Three-site diagnostic; baseline/fallback frames remain audit evidence, only target_quality_gate_passed identifies eligible closeups, no automatic training promotion.",
+                rights="original procedural assets only",sites=reports)
     (root/"closeup-report.json").write_text(json.dumps(result,indent=2))
     print(json.dumps(result,indent=2),flush=True)
 
