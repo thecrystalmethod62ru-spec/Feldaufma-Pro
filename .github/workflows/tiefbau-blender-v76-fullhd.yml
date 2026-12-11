@@ -1,0 +1,163 @@
+name: Blender V76 native Full HD seasonal revisit comparison
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-blender-v76-fullhd.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-blender-v76-fullhd
+  cancel-in-progress: true
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7b847c89c34cc6b1c7ecfc460a9695e819698d11
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy python3-pil
+      - name: Render leafy, autumn and leafless variants of one scene
+        run: |
+          mkdir -p "$RUNNER_TEMP/v76"
+          cat > "$RUNNER_TEMP/v76.py" <<'PY'
+          import hashlib,json,os,struct,sys
+          from pathlib import Path
+          import bpy
+          import numpy as np
+          from mathutils import Vector
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          from reference_challenge_3d import calibration
+          root=Path(os.environ["RUNNER_TEMP"])/"v76"
+          s.SIZE=320
+          def is_leaf(ob):
+              return ob.type=="MESH" and int(ob.get("semantic_id",0))==22 and any(
+                  m and m.name.startswith("leaf_") for m in ob.data.materials)
+          def grid(scene):
+              cam=scene.camera
+              _,_,frame=calibration(scene)
+              lo_x,hi_x,lo_y,hi_y,z=frame
+              deps=bpy.context.evaluated_depsgraph_get()
+              origin=cam.matrix_world.translation.copy();rot=cam.matrix_world.to_3x3()
+              ids=np.zeros((90,160),np.uint8);leaves=np.zeros_like(ids)
+              for iy in range(90):
+                  for ix in range(160):
+                      u=lo_x+(ix+.5)*(hi_x-lo_x)/160
+                      v=hi_y-(iy+.5)*(hi_y-lo_y)/90
+                      hit,_,_,_,ob,_=scene.ray_cast(deps,origin,(rot@Vector((u,v,z))).normalized())
+                      if hit:
+                          ids[iy,ix]=int(ob.get("semantic_id",0))
+                          leaves[iy,ix]=int(is_leaf(ob))
+              return ids,leaves
+          attempts=[]
+          for seed,view in ((661004,"overview"),(661008,"oblique"),(661012,"overview")):
+              scene=s.build(seed,view=view,weather="clear",visit=0,lighting_profile="original")
+              assert scene["vegetation_season"]=="leafy"
+              scene.render.resolution_x=1920;scene.render.resolution_y=1080
+              scene.render.resolution_percentage=100
+              scene.render.pixel_aspect_x=scene.render.pixel_aspect_y=1.
+              cam=scene.camera;cam.data.sensor_fit="HORIZONTAL"
+              cam.data.lens=cam.data.sensor_width*1311/1920
+              cam.data.shift_x=cam.data.shift_y=0
+              scene.cycles.samples=48;scene.cycles.adaptive_threshold=.035
+              scene.render.image_settings.file_format="PNG"
+              scene.render.image_settings.color_mode="RGB"
+              scene.render.image_settings.color_depth="8"
+              bpy.context.view_layer.update()
+              K,R,frame=calibration(scene)
+              assert abs(K[0][0]-1311)<1 and abs(K[1][1]-1311)<1
+              ids,leaf_rays=grid(scene)
+              row=dict(seed=seed,view=view,leaf_rays=int(leaf_rays.sum()),
+                  fixed_rays=int(np.isin(ids,[1,2,3,18]).sum()))
+              attempts.append(row);print("V76_PREFLIGHT",row,flush=True)
+              if row["leaf_rays"]>=20 and row["fixed_rays"]>=30:break
+          else:
+              (root/"preflight.json").write_text(json.dumps(attempts,indent=2))
+              raise RuntimeError("No visible foliage and fixed references in bounded search")
+          leaf_objects=[ob for ob in scene.objects if is_leaf(ob)]
+          leaf_names={ob.name for ob in leaf_objects}
+          leaf_materials={m.name:m for ob in leaf_objects for m in ob.data.materials if m}
+          turf={m.name:m for ob in scene.objects if ob.type=="MESH" for m in ob.data.materials
+                if m and m.name.startswith("uneven_turf")}
+          assert leaf_objects and leaf_materials and turf
+          def signature():
+              bpy.context.view_layer.update()
+              # Hash all existing meshes including hidden foliage: no relocation,
+              # rescaling, new tree trunks, or changed utilities across seasons.
+              return dict(geometry=s.geometry_fingerprint(scene,set(range(23))),
+                  fixed=s.geometry_fingerprint(scene,{1,2,3,18}),
+                  intrinsics=calibration(scene)[0],rotation=calibration(scene)[1],
+                  origin=list(cam.matrix_world.translation))
+          before=signature()
+          def tint_leaf(m,color):
+              n=m.node_tree.nodes
+              n.get("Principled BSDF").inputs["Base Color"].default_value=(*color,1.)
+              for node in n:
+                  if node.type=="BSDF_TRANSLUCENT":node.inputs["Color"].default_value=(*color,1.)
+          def tint_turf(m,color):
+              n=m.node_tree.nodes;l=m.node_tree.links
+              bs=n.get("Principled BSDF");socket=bs.inputs["Base Color"]
+              assert socket.is_linked
+              mix=n.new("ShaderNodeMixRGB");mix.blend_type="MIX"
+              mix.inputs[0].default_value=.65;mix.inputs[2].default_value=(*color,1.)
+              l.new(socket.links[0].from_socket,mix.inputs[1]);l.new(mix.outputs[0],socket)
+          palette=[(.36,.14,.025),(.52,.28,.035),(.24,.23,.055),(.12,.19,.035)]
+          records={}
+          for season in ("leafy","autumn","leafless"):
+              if season=="autumn":
+                  for i,m in enumerate(sorted(leaf_materials.values(),key=lambda m:m.name)):
+                      tint_leaf(m,palette[i%len(palette)])
+                  for m in turf.values():tint_turf(m,(.18,.15,.06))
+              elif season=="leafless":
+                  for ob in leaf_objects:
+                      ob.hide_render=True
+                      ob.hide_set(True)
+                  for m in turf.values():tint_turf(m,(.14,.12,.075))
+              assert signature()==before,"Season changed original geometry or calibration"
+              ids,leaf_rays=grid(scene)
+              if season=="leafless":assert not leaf_rays.any(),"Leaf geometry remains visible in diagnostic grid"
+              p=root/(season+".png");scene.render.filepath=str(p)
+              bpy.ops.render.render(write_still=True)
+              with p.open("rb") as f:header=f.read(24)
+              assert header[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",header[16:24])==(1920,1080)
+              records[season]=dict(image=p.name,sha256=hashlib.sha256(p.read_bytes()).hexdigest(),
+                  leaf_rays=int(leaf_rays.sum()),fixed_rays=int(np.isin(ids,[1,2,3,18]).sum()),
+                  hidden_leaf_objects=sum(ob.hide_render for ob in leaf_objects))
+          assert signature()==before
+          report=dict(source_sha="7b847c89c34cc6b1c7ecfc460a9695e819698d11",seed=seed,view=view,resolution=[1920,1080],
+              geometry_and_camera=before,variants=records,preflight=attempts,
+              leaf_objects=len(leaf_names),lighting_locked=True,production_approved=False,training_promoted=False,
+              scope="One procedural site; same tree trunks, branches and other original mesh vertices. Autumn is recoloring, leafless is visibility removal; no snow or physical growth simulation. Not a real-world validation.")
+          (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/v76.py"
+      - name: Create native source review sheet
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import os,json
+          from pathlib import Path
+          from PIL import Image,ImageDraw,ImageChops
+          root=Path(os.environ["RUNNER_TEMP"])/"v76"
+          report=json.loads((root/"manifest.json").read_text())
+          images=[Image.open(root/(name+".png")).convert("RGB") for name in ("leafy","autumn","leafless")]
+          assert all(im.size==(1920,1080) for im in images)
+          canvas=Image.new("RGB",(1440,300),"white");draw=ImageDraw.Draw(canvas)
+          for i,(name,im) in enumerate(zip(("leafy","autumn","leafless"),images)):
+              canvas.paste(im.resize((480,270),Image.Resampling.LANCZOS),(i*480,25))
+              draw.text((i*480+8,5),name,fill="black")
+              if i:assert ImageChops.difference(images[0],im).getbbox() is not None
+          canvas.save(root/"comparison.jpg",quality=95)
+          print(json.dumps(report,indent=2),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-blender-v76-seasonal-fullhd
+          path: ${{ runner.temp }}/v76/
+          retention-days: 7
+          if-no-files-found: warn
