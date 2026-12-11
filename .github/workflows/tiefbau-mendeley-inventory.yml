@@ -12,11 +12,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Inspect public file metadata only
+      - name: Inspect public metadata and bounded in-memory JPEG integrity
         shell: bash
         run: |
           python3 - <<'PY'
-          import json, os, re, struct, urllib.request, urllib.error, urllib.parse
+          import json, os, re, struct, zlib, hashlib, urllib.request, urllib.error, urllib.parse
           from pathlib import Path
           sources = {"rz8723t6d7": 2, "xjm2czccx9": 1, "fyw6ps2d2j": 1}
           # Publisher landing pages checked on 2026-12-12, pinned to exact versions.
@@ -90,7 +90,7 @@ jobs:
                       result["central_directory_in_bounds"]=result["central_directory_offset"]+result["central_directory_bytes"]<=base+(pos if zip64 and result.get("zip64_record_verified") else offset)
                   return result
               return {"eocd_found":False}
-          def central_sample(raw):
+          def central_sample(raw, candidates=None):
               # Parse only consecutive, complete central-directory headers; never extract payloads.
               offset=0; counts={}; entries=0; image_entries=0; disks={}
               image_ext={".jpg",".jpeg",".png",".bmp",".tif",".tiff",".webp"}
@@ -106,11 +106,17 @@ jobs:
                   counts[key]=counts.get(key,0)+1
                   image_entries+=int(ext in image_ext)
                   disks[str(disk)]=disks.get(str(disk),0)+1
+                  if candidates is not None and len(candidates)<3 and ext in {".jpg",".jpeg"} and disk==0:
+                      flags,method=struct.unpack_from("<2H",raw,offset+8)
+                      crc,compressed,uncompressed=struct.unpack_from("<3I",raw,offset+16)
+                      local=struct.unpack_from("<I",raw,offset+42)[0]
+                      if not flags&0x2041 and method in (0,8) and 0<compressed<=2_000_000 and 0<uncompressed<=4_000_000 and local!=4294967295:
+                          candidates.append((local,flags,method,crc,compressed,uncompressed,raw[offset+46:offset+46+name_len]))
                   entries+=1;offset=end
               return {"parsed_entries":entries,"image_filename_entries":image_entries,"extension_counts":counts,
                       "disk_field_counts":disks,"parsed_bytes":offset,"sample_only":True,
                       "status":"central_headers_verified" if entries else "no_complete_central_headers"}
-          def probe_range(dataset, row, total, central=None):
+          def probe_range(dataset, row, total, central=None, byte_range=None, candidates=None):
               # Follow only explicitly approved HTTPS hosts; never fetch complete archives.
               cap=min(total,65633) if dataset=="rz8723t6d7" else 64
               start=total-cap if dataset=="rz8723t6d7" else 0
@@ -118,6 +124,10 @@ jobs:
                   start,cap=central
                   if not (0<=start<total and 46<=cap<=1048576 and start+cap<=total):
                       return {"status":"invalid_central_sample_bounds"}
+              if byte_range is not None:
+                  start,cap=byte_range
+                  if not (0<=start<total and 1<=cap<=2_000_000 and start+cap<=total):
+                      return {"status":"invalid_payload_bounds"}
               end=start+cap-1
               details=row.get("content_details") or {}
               url=details.get("download_url") if isinstance(details,dict) else None
@@ -143,7 +153,8 @@ jobs:
                           raw=response.read(cap+1)
                       if len(raw)!=cap: return {"status":"range_length_mismatch"}
                       result={"status":"partial_download_verified","bytes_read":len(raw),"redirect_hosts":hops}
-                      if central is not None: result.update(central_sample(raw))
+                      if byte_range is not None: return raw
+                      if central is not None: result.update(central_sample(raw,candidates))
                       elif dataset=="rz8723t6d7":result.update(zip_footer(raw,total))
                       else:result["rar_signature"]=raw.startswith((b"Rar!\x1a\x07\x00",b"Rar!\x1a\x07\x01\x00"))
                       return result
@@ -158,6 +169,69 @@ jobs:
                   except (OSError,ValueError) as e:
                       return {"status":"range_unavailable","error_type":type(e).__name__,"redirect_hosts":hops}
               return {"status":"redirect_limit","redirect_hosts":hops}
+          def jpeg_dimensions(raw):
+              if not raw.startswith(b"\xff\xd8") or not raw.endswith(b"\xff\xd9"):
+                  raise ValueError("JPEG boundary markers missing")
+              pos=2
+              while pos+4<=len(raw):
+                  if raw[pos]!=255: break
+                  while pos<len(raw) and raw[pos]==255: pos+=1
+                  if pos>=len(raw): break
+                  marker=raw[pos];pos+=1
+                  if marker in (0xda,0xd9): break
+                  if marker==1 or 0xd0<=marker<=0xd7: continue
+                  if pos+2>len(raw): break
+                  length=struct.unpack_from(">H",raw,pos)[0]
+                  if length<2 or pos+length>len(raw): break
+                  if marker in (0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf) and length>=8:
+                      h,w=struct.unpack_from(">HH",raw,pos+3)
+                      if 0<w<=10000 and 0<h<=10000 and w*h<=40_000_000: return w,h
+                      break
+                  pos+=length
+              raise ValueError("JPEG dimensions not verified")
+          def verify_jpeg(dataset,row,total,candidate,central_start,reader=probe_range):
+              local,flags,method,crc,compressed,uncompressed,name=candidate
+              transferred=0
+              def read(start,count):
+                  nonlocal transferred
+                  if start<0 or count<=0 or start+count>central_start: raise ValueError("local range outside data area")
+                  data=reader(dataset,row,total,byte_range=(start,count))
+                  if not isinstance(data,bytes): raise ValueError("range unavailable: "+data.get("status","unknown"))
+                  if len(data)!=count: raise ValueError("range length mismatch")
+                  transferred+=count
+                  return data
+              try:
+                  header=read(local,30)
+                  if header[:4]!=b"PK\x03\x04": raise ValueError("local header signature mismatch")
+                  local_flags,local_method=struct.unpack_from("<2H",header,6)
+                  name_len,extra_len=struct.unpack_from("<2H",header,26)
+                  if local_flags!=flags or local_method!=method or name_len!=len(name):
+                      raise ValueError("local and central headers differ")
+                  if read(local+30,name_len)!=name: raise ValueError("local filename differs")
+                  data=read(local+30+name_len+extra_len,compressed)
+                  if method==8:
+                      inflater=zlib.decompressobj(-15)
+                      raw=inflater.decompress(data,uncompressed+1)
+                      if not inflater.eof or inflater.unused_data or inflater.unconsumed_tail:
+                          raise ValueError("incomplete or excess deflate stream")
+                  else: raw=data
+                  if len(raw)!=uncompressed or zlib.crc32(raw)!=crc: raise ValueError("size or CRC mismatch")
+                  w,h=jpeg_dimensions(raw)
+                  return {"status":"jpeg_structure_and_crc_verified","width":w,"height":h,"bytes_read":transferred,
+                          "sha256":hashlib.sha256(raw).hexdigest(),"image_retained":False,"full_decode_verified":False}
+              except (ValueError,struct.error,zlib.error) as e:
+                  return {"status":"sample_not_verified","reason":str(e)[:160],"bytes_read":transferred}
+          # Synthetic ZIP stored entry: test the range logic without network or real photos.
+          fixture=b"\xff\xd8\xff\xc0\x00\x0b\x08\x00\x02\x00\x03\x01\x01\x11\x00\xff\xd9"
+          fixture_name=b"a.jpg"
+          local_header=struct.pack("<4s5H3I2H",b"PK\x03\x04",20,0,0,0,0,zlib.crc32(fixture),len(fixture),len(fixture),len(fixture_name),0)
+          blob=local_header+fixture_name+fixture
+          def test_reader(dataset,row,total,byte_range=None):
+              start,count=byte_range
+              return blob[start:start+count]
+          candidate=(0,0,0,zlib.crc32(fixture),len(fixture),len(fixture),fixture_name)
+          assert verify_jpeg("",{},len(blob),candidate,len(blob),test_reader)["width"]==3
+          assert verify_jpeg("",{},len(blob),(0,0,0,0,len(fixture),len(fixture),fixture_name),len(blob),test_reader)["status"]=="sample_not_verified"
           assert zip_footer(b"PK\x05\x06"+bytes(18))["eocd_found"]
           assert not zip_footer(bytes(100))["eocd_found"]
           # Synthetic single-volume ZIP64 with saturated legacy disk fields.
@@ -204,10 +278,13 @@ jobs:
                               start=footer["central_directory_offset"]
                               size=footer["central_directory_bytes"]
                               if size>=46 and start+size==footer["zip64_record_offset"]:
-                                  report[dataset]["central_directory_sample"]=probe_range(dataset,matches[0],total,central=(start,min(size,1048576)))
+                                  candidates=[]
+                                  report[dataset]["central_directory_sample"]=probe_range(dataset,matches[0],total,central=(start,min(size,1048576)),candidates=candidates)
+                                  report[dataset]["jpeg_integrity_probe"]=[verify_jpeg(dataset,matches[0],total,c,start) for c in candidates]
+                                  report[dataset]["jpeg_probe_limit"]=3
                               else:
                                   report[dataset]["central_directory_sample"]={"status":"physical_offset_not_verified"}
-              report[dataset].update(provenance=source_provenance(dataset,version),training_eligible=False,commercial_training_authorized=False,scope="Publisher license recorded; archive metadata only. Individual content, privacy, relevance and extraction validation remain pending; no training.")
+              report[dataset].update(provenance=source_provenance(dataset,version),training_eligible=False,commercial_training_authorized=False,scope="Publisher license recorded; metadata and up to three in-memory JPEG integrity probes only. No images retained; full decode, visual relevance and privacy review remain pending; no training.")
           path=Path(os.environ["RUNNER_TEMP"])/"mendeley-file-inventory.json"
           path.write_text(json.dumps(report,indent=2))
           print("MENDELEY_INVENTORY",json.dumps(report))
