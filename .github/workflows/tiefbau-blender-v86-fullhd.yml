@@ -1,0 +1,375 @@
+name: Blender V86 native Full HD asphalt cut face realism
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-blender-v86-fullhd.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-blender-v86-fullhd
+  cancel-in-progress: true
+jobs:
+  render:
+    strategy:
+      fail-fast: false
+      matrix:
+        view: [inspection]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      VIEW: ${{ matrix.view }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 1d15e4b70e9f8b9714fa2171257f3f9c42f57bce
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy python3-pil
+      - name: Acquire verified-source CC0 photogrammetry material maps
+        run: |
+          mkdir -p "$RUNNER_TEMP/v86/assets"
+          /usr/bin/python3 - <<'PY'
+          import hashlib,json,os,zipfile,subprocess
+          from pathlib import Path
+          from PIL import Image
+          root=Path(os.environ["RUNNER_TEMP"])/"v86"/"assets"
+          specs={"asphalt":("Asphalt033",2.5),"soil":("Ground036",1.5),
+                 "gravel":("Gravel043",1.0),"sand":("Ground052",2.0)}
+          manifest={}
+          for role,(asset,meters) in specs.items():
+              url=f"https://ambientcg.com/get?file={asset}_2K-JPG.zip"
+              dest=root/(asset+".zip")
+              subprocess.run(["curl","--fail","--location","--retry","3","--connect-timeout","30",
+                              "--max-time","300","--output",str(dest),url],check=True)
+              maps={}
+              with zipfile.ZipFile(dest) as z:
+                  for suffix in ("Color","Roughness","Displacement"):
+                      matches=[n for n in z.namelist() if Path(n).name.lower().endswith("_"+suffix.lower()+".jpg")]
+                      assert len(matches)==1,(asset,suffix,matches)
+                      data=z.read(matches[0]);p=root/(asset+"_"+suffix+".jpg");p.write_bytes(data)
+                      with Image.open(p) as im:assert im.size==(2048,2048),(asset,suffix,im.size)
+                      maps[suffix]=dict(file=p.name,sha256=hashlib.sha256(data).hexdigest())
+              manifest[role]=dict(asset=asset,source=f"https://ambientcg.com/view?id={asset}",
+                  download=url,license="CC0-1.0",technique="Surface Photogrammetry",
+                  meters_per_tile=meters,scale_source="publisher" if role in ("asphalt","sand") else "provisional estimate",
+                  zip_sha256=hashlib.sha256(dest.read_bytes()).hexdigest(),maps=maps)
+              dest.unlink()
+          (root/"provenance.json").write_text(json.dumps(manifest,indent=2))
+          PY
+      - name: Matched Full HD construction PBR comparison
+        run: |
+          mkdir -p "$RUNNER_TEMP/v86"
+          cat > "$RUNNER_TEMP/v86.py" <<'PY'
+          import hashlib,json,os,struct,sys,math
+          from pathlib import Path
+          import bpy
+          import numpy as np
+          from mathutils import Vector
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          from reference_challenge_3d import calibration
+          root=Path(os.environ["RUNNER_TEMP"])/"v86"
+          view=os.environ["VIEW"]
+          s.SIZE=320
+          scene=s.build(661004,view=view,weather="clear",visit=0,lighting_profile="original")
+          scene.render.resolution_x=1920;scene.render.resolution_y=1080
+          scene.render.resolution_percentage=100
+          scene.render.pixel_aspect_x=scene.render.pixel_aspect_y=1.
+          cam=scene.camera;cam.data.sensor_fit="HORIZONTAL"
+          cam.data.lens=cam.data.sensor_width*1311/1920
+          cam.data.shift_x=cam.data.shift_y=0
+          scene.cycles.samples=32;scene.cycles.adaptive_threshold=.035
+          scene.render.image_settings.file_format="PNG"
+          scene.render.image_settings.color_mode="RGB"
+          scene.render.image_settings.color_depth="8"
+          bpy.context.view_layer.update()
+          # Select a physically reachable view of the existing asphalt
+          # cut face; do not generate or move the target to fit the camera.
+          def is_cut(ob):
+              return ob.type=="MESH" and ob.get("semantic_id")==10 and ob.name.startswith("pavement_cut_rough") and any(m and m.name.split(".")[0]=="class_4" for m in ob.data.materials)
+          deps=bpy.context.evaluated_depsgraph_get()
+          original=(cam.location.copy(),cam.rotation_euler.copy())
+          width=json.loads(scene["trench_metadata"])["width_m"]
+          poses=[original]
+          for side in (-1,1):
+              for yy in (-2.,0.,2.):
+                  loc=Vector((side*(width/2+.65),yy,1.35))
+                  target=Vector((-side*width/2,yy+.65,-.22))
+                  poses.append((loc,(target-loc).to_track_quat("-Z","Y").to_euler()))
+          checks=[];eligible=[]
+          for index,(loc,rotation) in enumerate(poses):
+              cam.location=loc;cam.rotation_euler=rotation
+              bpy.context.view_layer.update()
+              deps=bpy.context.evaluated_depsgraph_get()
+              hit,p,_,_,ob,_=scene.ray_cast(deps,loc,Vector((0,0,-1)),distance=2.2)
+              if not hit or not(-.10<=p.z<=.12) or int(ob.get("semantic_id",0)) not in (4,5,6,7,8,11):continue
+              if any(scene.ray_cast(deps,loc,Vector(d),distance=.25)[0] for d in ((1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1))):continue
+              lo,hi,bot,top,zz=calibration(scene)[2]
+              rot=cam.matrix_world.to_3x3();count=0
+              for iy in range(54):
+                  for ix in range(96):
+                      d=(rot@Vector((lo+(ix+.5)*(hi-lo)/96,top-(iy+.5)*(top-bot)/54,zz))).normalized()
+                      hit,p,norm,_,ob,_=scene.ray_cast(deps,loc,d)
+                      if hit and is_cut(ob):count+=1
+              checks.append(dict(index=index,asphalt_cut_rays=count,location=list(loc)))
+              if count>=35:eligible.append((count,index))
+          (root/"camera_preflight.json").write_text(json.dumps(checks,indent=2))
+          assert eligible,"No safely visible asphalt cut"
+          _,chosen=max(eligible)
+          cam.location,cam.rotation_euler=poses[chosen]
+          bpy.context.view_layer.update()
+          K,R,frame=calibration(scene)
+          assert abs(K[0][0]-1311)<1 and abs(K[1][1]-1311)<1
+          def signature():
+              bpy.context.view_layer.update()
+              return dict(geometry=s.geometry_fingerprint(scene,set(range(23))),
+                  camera_origin=list(cam.matrix_world.translation),
+                  rotation=calibration(scene)[1],intrinsics=calibration(scene)[0],
+                  trench=json.loads(scene["trench_metadata"]))
+          before=signature()
+          # Sample visible regions by actual surface hits, independent of RGB.
+          labels=np.zeros((180,320),np.uint8)
+          lo_x,hi_x,lo_y,hi_y,z=frame
+          origin=cam.matrix_world.translation.copy();rot=cam.matrix_world.to_3x3()
+          deps=bpy.context.evaluated_depsgraph_get()
+          for iy in range(180):
+              for ix in range(320):
+                  u=lo_x+(ix+.5)*(hi_x-lo_x)/320;v=hi_y-(iy+.5)*(hi_y-lo_y)/180
+                  hit,_,_,_,ob,_=scene.ray_cast(deps,origin,(rot@Vector((u,v,z))).normalized())
+                  if hit:labels[iy,ix]=int(ob.get("semantic_id",0))
+          np.save(root/"semantic_grid.npy",labels)
+          assert np.isin(labels,[4,5,6,7,8,9,10,11]).sum()>100
+          def render(name):
+              assert signature()==before
+              p=root/(name+".png");scene.render.filepath=str(p)
+              bpy.ops.render.render(write_still=True)
+              with p.open("rb") as f:header=f.read(24)
+              assert header[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",header[16:24])==(1920,1080)
+              return dict(image=p.name,sha256=hashlib.sha256(p.read_bytes()).hexdigest())
+          suns=[ob for ob in scene.objects if ob.type=="LIGHT" and ob.data.type=="SUN"]
+          assert len(suns)==1
+          sun=suns[0];bg=scene.world.node_tree.nodes.get("Background")
+          def lighting():
+              return dict(sun_energy=sun.data.energy,sun_angle_deg=math.degrees(sun.data.angle),
+                  sky_strength=bg.inputs["Strength"].default_value,exposure=scene.view_settings.exposure,
+                  look=scene.view_settings.look,samples=scene.cycles.samples,denoising=scene.cycles.use_denoising)
+          old_light=lighting()
+          # Replace exaggerated procedural micro-detail with actual scanned
+          # reflectance, roughness and height maps. No mesh displacement.
+          # World-metre box projection works on trench walls and floors alike;
+          # a scalar height map avoids incorrect tangent-space normal blending.
+          assets=root/"assets"
+          provenance=json.loads((assets/"provenance.json").read_text())
+          roles={4:"asphalt",6:"gravel",7:"sand",8:"soil",9:"soil",10:"soil",11:"soil"}
+          bump_distance={"asphalt":.0015,"gravel":.008,"sand":.0012,"soil":.004}
+          images={}
+          def image(role,channel):
+              key=(role,channel)
+              if key not in images:
+                  im=bpy.data.images.load(str(assets/provenance[role]["maps"][channel]["file"]),check_existing=True)
+                  im.colorspace_settings.name="sRGB" if channel=="Color" else "Non-Color"
+                  assert tuple(im.size)==(2048,2048)
+                  images[key]=im
+              return images[key]
+          def material(role,old,label):
+              mat=old.copy();mat.name=f"v86_{role}_{label}_{old.name}"
+              mat.use_nodes=True;n=mat.node_tree.nodes;l=mat.node_tree.links
+              n.clear()
+              out=n.new("ShaderNodeOutputMaterial");bs=n.new("ShaderNodeBsdfPrincipled")
+              l.new(bs.outputs["BSDF"],out.inputs["Surface"])
+              bs.inputs["Metallic"].default_value=0.
+              geo=n.new("ShaderNodeNewGeometry")
+              scale=n.new("ShaderNodeVectorMath");scale.operation="SCALE"
+              scale.inputs["Scale"].default_value=1./provenance[role]["meters_per_tile"]
+              l.new(geo.outputs["Position"],scale.inputs[0])
+              tex={}
+              for channel in ("Color","Roughness","Displacement"):
+                  node=n.new("ShaderNodeTexImage");node.image=image(role,channel)
+                  node.projection="BOX";node.projection_blend=.20;node.extension="REPEAT"
+                  l.new(scale.outputs["Vector"],node.inputs["Vector"]);tex[channel]=node
+              # Keep low-amplitude geological color differences between actual
+              # semantic soil layers without a synthetic high-contrast pattern.
+              if role=="soil":
+                  tint=n.new("ShaderNodeMixRGB");tint.blend_type="MULTIPLY"
+                  tint.inputs[0].default_value=.22
+                  tint.inputs[2].default_value={8:(.72,.60,.48,1),9:(.88,.86,.78,1),10:(.93,.89,.82,1),11:(.81,.76,.66,1)}[label]
+                  l.new(tex["Color"].outputs["Color"],tint.inputs[1]);l.new(tint.outputs[0],bs.inputs["Base Color"])
+              else:l.new(tex["Color"].outputs["Color"],bs.inputs["Base Color"])
+              l.new(tex["Roughness"].outputs["Color"],bs.inputs["Roughness"])
+              bump=n.new("ShaderNodeBump");bump.inputs["Strength"].default_value=.65
+              bump.inputs["Distance"].default_value=bump_distance[role]
+              l.new(tex["Displacement"].outputs["Color"],bump.inputs["Height"])
+              l.new(bump.outputs["Normal"],bs.inputs["Normal"])
+              return mat
+          changed={};cache={}
+          for ob in scene.objects:
+              if ob.type!="MESH":continue
+              label=int(ob.get("semantic_id",0))
+              if label not in roles:continue
+              # Respect mixed-layer meshes: replace only matching class slots.
+              # Preserve pavers, warning markings, utility materials and foreign classes.
+              for slot in ob.material_slots:
+                  old=slot.material
+                  if not old:continue
+                  base=old.name.split(".")[0]
+                  if base not in {f"class_{i}" for i in roles}:continue
+                  actual=int(base.split("_")[1]);role=roles[actual]
+                  key=(old.name,actual)
+                  if key not in cache:cache[key]=material(role,old,actual)
+                  slot.link="OBJECT";slot.material=cache[key]
+                  changed[role]=changed.get(role,0)+1
+          assert "soil" in changed and len(changed)>=2,changed
+          changes=dict(replaced_slots=changed,source_provenance=provenance,
+              projection="world position in metres, box blend",height_method="bump only",
+              approximate_bump_distance_m=bump_distance)
+          assert signature()==before
+          baseline=render("baseline")
+          # Only the actual vertical cut-face meshes that originally used
+          # asphalt receive this material. Top road surfaces remain PBR-only.
+          targets=[o for o in scene.objects if o.type=="MESH" and o.get("semantic_id")==10
+              and o.name.startswith("pavement_cut_rough") and
+              any(slot.material and slot.material.name.startswith("v86_asphalt_") for slot in o.material_slots)]
+          assert targets,"No scanned asphalt cut-face material"
+          face_materials={};count=0
+          for ob in targets:
+              for slot in ob.material_slots:
+                  base=slot.material
+                  if not base or not base.name.startswith("v86_asphalt_"):continue
+                  if base.name not in face_materials:
+                      mat=base.copy();mat.name="v86_fresh_cut_"+base.name
+                      n=mat.node_tree.nodes;l=mat.node_tree.links
+                      bs=n.get("Principled BSDF")
+                      pos=n.new("ShaderNodeNewGeometry").outputs["Position"]
+                      def calc(op,a,b):
+                          node=n.new("ShaderNodeMath");node.operation=op
+                          for i,val in enumerate((a,b)):
+                              if isinstance(val,(float,int)):node.inputs[i].default_value=val
+                              else:l.new(val,node.inputs[i])
+                          return node.outputs[0]
+                      def remap(source,lo,hi,a,b):
+                          m=n.new("ShaderNodeMapRange");m.clamp=True
+                          l.new(source,m.inputs["Value"])
+                          for key,val in (("From Min",lo),("From Max",hi),("To Min",a),("To Max",b)):m.inputs[key].default_value=val
+                          return m.outputs["Result"]
+                      def noise(scale,detail=2.,vector=pos):
+                          t=n.new("ShaderNodeTexNoise")
+                          t.inputs["Scale"].default_value=scale;t.inputs["Detail"].default_value=detail
+                          l.new(vector,t.inputs["Vector"]);return t.outputs["Fac"]
+                      def mix(socket,fac,color,mode="MIX"):
+                          m=n.new("ShaderNodeMixRGB");m.blend_type=mode
+                          if socket.is_linked:l.new(socket.links[0].from_socket,m.inputs[1])
+                          else:
+                              val=socket.default_value
+                              m.inputs[1].default_value=(val,val,val,1.) if isinstance(val,(float,int)) else tuple(val)
+                          l.new(fac,m.inputs[0]);m.inputs[2].default_value=color;l.new(m.outputs[0],socket)
+                      # Cut binder has a relatively dark matrix. Keep the
+                      # photographic base instead of repainting the full band.
+                      mix(bs.inputs["Base Color"],.28,(.46,.44,.42,1.),"MULTIPLY")
+                      # Mineral inclusion cell spacing ~7–12 mm (not an exact
+                      # diameter or certified asphalt mix). Aperiodic cell
+                      # shape plus coarse patch mask avoid uniform white dots.
+                      for scale,weight in ((95.,.58),(165.,.26)):
+                          cell=n.new("ShaderNodeTexVoronoi")
+                          cell.inputs["Scale"].default_value=scale
+                          l.new(pos,cell.inputs["Vector"])
+                          core=remap(cell.outputs["Distance"],.11,.40,1.,0.)
+                          exposed=calc("MULTIPLY",core,remap(noise(13.,3.),.25,.78,.28,1.))
+                          exposed=calc("MULTIPLY",exposed,weight)
+                          stone=n.new("ShaderNodeValToRGB")
+                          stone.color_ramp.elements[0].color=(.12,.115,.10,1.)
+                          stone.color_ramp.elements[1].color=(.37,.35,.32,1.)
+                          l.new(cell.outputs["Color"],stone.inputs[0])
+                          color=bs.inputs["Base Color"]
+                          m=n.new("ShaderNodeMixRGB")
+                          l.new(exposed,m.inputs[0]);l.new(color.links[0].from_socket,m.inputs[1])
+                          l.new(stone.outputs[0],m.inputs[2]);l.new(m.outputs[0],color)
+                      # Intermittent fine tool striations along the cut face,
+                      # not horizontal milling grooves painted on the road.
+                      stretch=n.new("ShaderNodeVectorMath");stretch.operation="MULTIPLY"
+                      stretch.inputs[1].default_value=(1.,2.8,.26)
+                      l.new(pos,stretch.inputs[0])
+                      fine=noise(145.,2.,stretch.outputs["Vector"])
+                      marks=calc("MULTIPLY",remap(fine,.53,.76,0.,1.),
+                          remap(noise(3.2,3.),.45,.75,0.,.75))
+                      mix(bs.inputs["Base Color"],calc("MULTIPLY",marks,.12),(.15,.14,.13,1.))
+                      bump=n.new("ShaderNodeBump");bump.invert=True
+                      bump.inputs["Strength"].default_value=.5
+                      bump.inputs["Distance"].default_value=.0007
+                      l.new(marks,bump.inputs["Height"])
+                      normal=bs.inputs["Normal"]
+                      if normal.is_linked:l.new(normal.links[0].from_socket,bump.inputs["Normal"])
+                      l.new(bump.outputs["Normal"],normal)
+                      face_materials[base.name]=mat
+                  slot.link="OBJECT";slot.material=face_materials[base.name];count+=1
+          assert count>=1 and signature()==before
+          changes["asphalt_cut"]=dict(modified_meshes=[o.name for o in targets],modified_slots=count,
+              mineral_cell_spacing_mm=[6.1,10.5],tool_mark_bump_m=.0007,
+              camera_preflight=checks,selected_pose=chosen,
+              surface_road_material_unchanged=True,geometry_unchanged=True)
+          candidate=render("v86_candidate")
+          assert signature()==before
+          report=dict(source_sha="1d15e4b70e9f8b9714fa2171257f3f9c42f57bce",seed=661004,view=view,resolution=[1920,1080],
+              geometry_and_camera=before,baseline=baseline,candidate=candidate,
+              baseline_light=old_light,candidate_light=lighting(),pbr_changes=changes,
+              production_approved=False,training_promoted=False,
+              scope="Matched PBR-only versus PBR plus fresh asphalt cut-face shader. Mineral inclusion and cutting marks are approximate appearance only. No milling geometry, certified grain sizes or changed layer dimensions. Native Full HD, 32 samples for review, not approved for training.")
+          (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/v86.py"
+      - name: Compare original frames and surface luminance
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import os,json
+          from pathlib import Path
+          import numpy as np
+          from PIL import Image,ImageDraw
+          root=Path(os.environ["RUNNER_TEMP"])/"v86"
+          report=json.loads((root/"manifest.json").read_text())
+          labels=np.load(root/"semantic_grid.npy")
+          images=[Image.open(root/(name+".png")).convert("RGB") for name in ("baseline","v86_candidate")]
+          assert all(im.size==(1920,1080) for im in images)
+          assert not np.array_equal(np.array(images[0]),np.array(images[1]))
+          metrics={}
+          for name,im in zip(("baseline","candidate"),images):
+              # 6x6 blocks match the coarse first-hit sampling cells.
+              a=np.asarray(im,dtype=np.float32).reshape(180,6,320,6,3).mean(axis=(1,3))
+              luma=a@np.array([.2126,.7152,.0722],np.float32)
+              groups={"trench_wall_floor":np.isin(labels,[9,10,11]),"road":labels==4,
+                      "utility":np.isin(labels,[12,13,14,15,16,17]),"fixed":np.isin(labels,[1,2,3,18])}
+              metrics[name]={key:dict(rays=int(mask.sum()),p10=float(np.percentile(luma[mask],10)),
+                   median=float(np.median(luma[mask])),p90=float(np.percentile(luma[mask],90)))
+                   for key,mask in groups.items() if mask.any()}
+              rgb=np.asarray(im)
+              metrics[name]["clipping"]={"near_black":float((rgb.max(axis=2)<=4).mean()),
+                  "near_white":float((rgb.min(axis=2)>=250).mean())}
+          canvas=Image.new("RGB",(1920,600),"white");draw=ImageDraw.Draw(canvas)
+          for i,(name,im) in enumerate(zip(("PBR only","PBR + fresh asphalt cut"),images)):
+              canvas.paste(im.resize((960,540),Image.Resampling.LANCZOS),(960*i,30))
+              draw.text((960*i+10,8),name,fill="black")
+          draw.text((10,580),"Native Full HD originals included. Luminance metrics are diagnostic, not realism scores.",fill="black")
+          canvas.save(root/"comparison.jpg",quality=95)
+          # Archive source texture contact sheet, not the full map library.
+          assets=root/"assets"
+          provenance=json.loads((assets/"provenance.json").read_text())
+          sheet=Image.new("RGB",(1200,330),"white");sd=ImageDraw.Draw(sheet)
+          for i,(role,spec) in enumerate(provenance.items()):
+              im=Image.open(assets/spec["maps"]["Color"]["file"]).convert("RGB")
+              sheet.paste(im.resize((300,300),Image.Resampling.LANCZOS),(i*300,30))
+              sd.text((i*300+8,8),role+" / "+spec["asset"],fill="black")
+          sheet.save(root/"texture_sources.jpg",quality=95)
+          import shutil
+          shutil.copyfile(assets/"provenance.json",root/"texture_provenance.json")
+          shutil.rmtree(assets)
+          report.update(status="experimental_asphalt_cut_comparison",surface_luma=metrics,visual_review_required=True)
+          (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-blender-v86-${{ matrix.view }}-fullhd
+          path: ${{ runner.temp }}/v86/
+          retention-days: 7
+          if-no-files-found: warn
