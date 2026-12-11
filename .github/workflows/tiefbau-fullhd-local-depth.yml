@@ -1,0 +1,186 @@
+name: Full HD AR robust local depth diagnostic
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-fullhd-local-depth.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-fullhd-local-depth
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 467ccf625dd1520f8a9dce3dc571836e0561951f
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48781807376
+          name: experimental-fullhd-ar-scenes-v55
+          path: ${{ runner.temp }}/fullhd
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48787468486
+          name: experimental-fullhd-stable-orb
+          path: ${{ runner.temp }}/baseline
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==2.1.3 opencv-python==4.11.0.86
+      - name: Compare robust reference range filtering without changing metric gates
+        run: |
+          python - <<'PY'
+          import json,os,sys,math,warnings,time
+          from pathlib import Path
+          import cv2,numpy as np
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import reference_metric_eval as e
+          root=Path(os.environ["RUNNER_TEMP"]);out=root/"local-depth";out.mkdir()
+          manifest=root/"fullhd/manifest.json"
+          original_fit=e.fit
+          original_perturb=e.perturb_depth
+          def denoise_range(xyz,valid,origin):
+              # Preserve measured camera rays and missing data. Use a robust
+              # local median only in coherent neighborhoods; do not inpaint.
+              eye=np.asarray(origin,dtype=np.float32)
+              vectors=xyz.astype(np.float32)-eye
+              distance=np.linalg.norm(vectors,axis=2)
+              supported=valid.astype(bool)&np.isfinite(distance)&(distance>.04)
+              h,w=supported.shape
+              padded=np.pad(np.where(supported,distance,np.nan),2,constant_values=np.nan)
+              filtered=distance.copy()
+              changed=0
+              for y in range(0,h,64):
+                  n=min(64,h-y)
+                  window=np.lib.stride_tricks.sliding_window_view(padded[y:y+n+4,:],(5,5))
+                  values=window.reshape(n,w,25)
+                  with warnings.catch_warnings():
+                      warnings.simplefilter("ignore",RuntimeWarning)
+                      median=np.nanmedian(values,axis=2)
+                      mad=np.nanmedian(np.abs(values-median[...,None]),axis=2)
+                  center=distance[y:y+n]
+                  keep=supported[y:y+n]&(np.isfinite(values).sum(axis=2)>=15)&(mad<=.035)
+                  keep &= np.abs(median-center)<=.10
+                  # Limit change and never use synthetic truth for filtering.
+                  block=filtered[y:y+n]
+                  block[keep]=center[keep]+np.clip(median[keep]-center[keep],-.05,.05)
+                  changed+=int(np.count_nonzero(keep))
+              result=xyz.copy()
+              result[supported]=eye+vectors[supported]*(filtered[supported]/distance[supported])[:,None]
+              return result,changed
+
+          # Deterministic contract tests, including a depth discontinuity.
+          yy,xx=np.mgrid[-10:11,-10:11];direction=np.stack((xx*.005,yy*.005,np.ones_like(xx)),axis=2)
+          direction=direction/np.linalg.norm(direction,axis=2)[...,None]
+          truth=np.where(xx<0,1.5,2.0)
+          rng=np.random.default_rng(42);noise=truth+rng.normal(0,.012,truth.shape)
+          validity=np.ones(truth.shape,np.uint8);validity[4:7,4:7]=0
+          noisy=(direction*noise[...,None]).astype(np.float32);noisy[validity==0]=0
+          clean,_=denoise_range(noisy,validity,[0,0,0])
+          assert np.array_equal(clean[validity==0],noisy[validity==0])
+          assert np.mean(np.abs(np.linalg.norm(clean[validity!=0],axis=1)-truth[validity!=0])) < np.mean(np.abs(noise[validity!=0]-truth[validity!=0]))
+          assert np.max(np.abs(np.linalg.norm(clean[validity!=0],axis=1)-noise[validity!=0]))<=.05001
+          assert np.all(np.linalg.norm(clean[:,9],axis=1)<1.65) and np.all(np.linalg.norm(clean[:,10],axis=1)>1.85)
+
+          modes=(("raw4000",4000),("median4000",4000))
+          results=[]
+          for profile in ("moderate",):
+              baseline=json.loads((root/"baseline"/f"stable4000-{profile}.json").read_text())
+              assert baseline["matcher"]=="orb" and baseline["tolerance_m"]==.05
+              assert baseline["production_approved"] is False
+              expected={(p["case"],p["variant"]):p for p in baseline["pairs"]}
+              assert len(expected)==4
+              for mode,budget in modes:
+                  depth_stats=[]
+                  def perturb(xyz,valid,origin,depth_profile,seed):
+                      noisy,mask=original_perturb(xyz,valid,origin,depth_profile,seed)
+                      start=time.perf_counter()
+                      result,changed=(denoise_range(noisy,mask,origin) if mode=="median4000" else (noisy,0))
+                      good=mask.astype(bool)
+                      # Exact reference geometry is used only for offline
+                      # error measurement, never for filtering or acceptance.
+                      before=np.linalg.norm(noisy[good]-xyz[good],axis=1)
+                      after=np.linalg.norm(result[good]-xyz[good],axis=1)
+                      depth_stats.append(dict(seed=seed,valid_pixels=int(good.sum()),filtered_pixels=changed,
+                          before_median_m=float(np.median(before)),after_median_m=float(np.median(after)),
+                          before_p95_m=float(np.percentile(before,95)),after_p95_m=float(np.percentile(after,95)),
+                          filter_ms=(time.perf_counter()-start)*1000))
+                      return result,mask
+                  e.perturb_depth=perturb
+                  def fit(a,b,xyz,valid,K,tolerance=.05,match_fn=None,audit=None):
+                      assert match_fn is None
+                      # Reference depth support only. No query truth, query
+                      # mask, target pose or decoy identity is used for matching.
+                      support=np.ascontiguousarray(valid.astype(np.uint8)*255)
+                      mask=cv2.erode(support,np.ones((3,3),np.uint8),borderType=cv2.BORDER_CONSTANT,borderValue=0)
+                      stats={}
+                      def match(ref,query):
+                          cv2.setRNGSeed(42)
+                          orb=cv2.ORB_create(nfeatures=budget)
+                          ka,da=orb.detectAndCompute(ref,mask)
+                          kb,db=orb.detectAndCompute(query,None)
+                          stats.update(reference_keypoints=len(ka),query_keypoints=len(kb),
+                                       reference_mask_pixels=int(np.count_nonzero(mask)))
+                          if da is None or db is None or min(len(da),len(db))<2:return [],[],[]
+                          matcher=cv2.BFMatcher(cv2.NORM_HAMMING)
+                          def ratio(x,y):
+                              return {m.queryIdx:m.trainIdx for pair in matcher.knnMatch(x,y,k=2)
+                                      if len(pair)==2 for m,n in [pair] if m.distance<.75*n.distance}
+                          forward=ratio(da,db);backward=ratio(db,da)
+                          pairs=[(i,j) for i,j in forward.items() if backward.get(j)==i]
+                          return [k.pt for k in ka],[k.pt for k in kb],pairs
+                      report,pose=original_fit(a,b,xyz,valid,K,tolerance,match,audit)
+                      report.update(stats)
+                      return report,pose
+                  e.fit=fit
+                  report=e.evaluate(manifest,tolerance=.05,depth_profile=profile,matcher="orb")
+                  report["feature_mode"]=mode
+                  report["depth_diagnostics"]=depth_stats
+                  report["feature_budget"]=budget
+                  report["training_promoted"]=False
+                  rows=[]
+                  assert {(p["case"],p["variant"]) for p in report["pairs"]}==expected.keys()
+                  for p in report["pairs"]:
+                      old=expected[(p["case"],p["variant"])]
+                      assert p["reference_valid_pixels"]==old["reference_valid_pixels"]
+                      if mode=="raw4000":
+                          assert p["depth_matches"]==old["depth_matches"] and p["inliers"]==old["inliers"] and p["candidate"]==old["candidate"]
+                      rows.append(dict(case=p["case"],variant=p["variant"],
+                          baseline_matches=old["matches"],matches=p["matches"],
+                          baseline_depth_matches=old["depth_matches"],depth_matches=p["depth_matches"],
+                          baseline_inliers=old["inliers"],inliers=p["inliers"],
+                          reference_keypoints=p["reference_keypoints"],
+                          query_keypoints=p["query_keypoints"],
+                          baseline_reason=old["reason"],reason=p["reason"],
+                          candidate=p["candidate"],within_tolerance=p["within_tolerance"],
+                          matching_ms=p["matching_ms"]))
+                  results.append(dict(mode=mode,profile=profile,pairs=rows,depth_diagnostics=depth_stats,
+                      accepted_revisits=sum(p["candidate"] and p["within_tolerance"] is True and p["variant"]=="revisit" for p in report["pairs"]),
+                      accepted_decoys=sum(p["candidate"] and p["variant"]=="decoy" for p in report["pairs"]),
+                      outside_tolerance=report["candidate_outside_tolerance"]))
+                  (out/f"{mode}-{profile}.json").write_text(json.dumps(report,indent=2))
+              e.fit=original_fit
+              e.perturb_depth=original_perturb
+          summary=dict(status="experimental_local_depth_diagnostic",production_approved=False,
+              training_promoted=False,tolerance_m=.05,rendered_rgb_frames=0,resolution=[1920,1080],
+              limitations="Existing two synthetic sites; reference validity is idealized. Robust range filtering does not correct global bias. No change to pose acceptance, no Android timing claim.",
+              results=results)
+          (out/"summary.json").write_text(json.dumps(summary,indent=2))
+          print(json.dumps(summary,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-fullhd-local-depth
+          path: ${{ runner.temp }}/local-depth/
+          retention-days: 7
+          if-no-files-found: error
