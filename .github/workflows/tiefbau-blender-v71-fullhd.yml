@@ -9,7 +9,7 @@ permissions:
   contents: read
 concurrency:
   group: tiefbau-blender-v71-fullhd
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   render:
     runs-on: ubuntu-24.04
@@ -45,14 +45,14 @@ jobs:
           scene.render.image_settings.color_mode="RGB"
           scene.render.image_settings.color_depth="8"
           bpy.context.view_layer.update()
-          K,R,T=calibration(scene)
+          K,R,frame=calibration(scene)
           assert abs(K[0][0]-1311)<1 and abs(K[1][1]-1311)<1
           p=root/"source.png";scene.render.filepath=str(p)
           bpy.ops.render.render(write_still=True)
           with p.open("rb") as f:header=f.read(24)
           assert header[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",header[16:24])==(1920,1080)
           report=dict(source_sha="3d2b78855addef27bb588824b0ff0cc7e425e462",seed=661004,weather="clear",view="overview",
-              resolution=[1920,1080],intrinsics=K,rotation=R,translation=T,
+              resolution=[1920,1080],intrinsics=K,camera_to_world_rotation=R,camera_origin_world_m=list(cam.matrix_world.translation),view_frame=frame,
               geometry=s.geometry_fingerprint(scene,set(range(23))),
               source_sha256=hashlib.sha256(p.read_bytes()).hexdigest(),
               production_approved=False,training_promoted=False)
