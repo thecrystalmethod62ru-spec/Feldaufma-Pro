@@ -11,8 +11,17 @@ KINDS={"Schieber","Anbohrbruecke","Flanschverbindung","Reduktion",
        "Bogen_30","Bogen_45","Bogen_90","Endkappe","T_Stueck_90",
        "Elektroschweissmuffe","Giessharz-Verbindungsmuffe","MV_Schrumpfmuffe"}
 
-def bounds(obj):
-    points=[obj.matrix_world@v.co for v in obj.data.vertices]
+def assembly(scene,target):
+    instance=target["fitting_instance_id"]
+    parts=[obj for obj in scene.objects if obj.type=="MESH" and obj.get("fitting_instance_id")==instance]
+    if not parts or any(p.get("fitting_family_id")!=target["fitting_family_id"] for p in parts):
+        raise RuntimeError("Inconsistent fitting assembly labels")
+    minimum={"Schieber":7,"Anbohrbruecke":4,"Flanschverbindung":3}.get(target.get("fitting_kind"),1)
+    if len(parts)<minimum:raise RuntimeError("Missing characteristic fitting components")
+    return parts
+
+def bounds(parts):
+    points=[obj.matrix_world@v.co for obj in parts for v in obj.data.vertices]
     lo=Vector(tuple(min(v[k] for v in points) for k in range(3)))
     hi=Vector(tuple(max(v[k] for v in points) for k in range(3)))
     return (lo+hi)/2,hi-lo
@@ -32,11 +41,11 @@ def visibility(scene,target):
             x=lo_x+(j+.5)*(hi_x-lo_x)/n
             y=hi_y-(i+.5)*(hi_y-lo_y)/n
             hit,_,_,_,obj,_=scene.ray_cast(deps,origin,(rotation@Vector((x,y,z))).normalized())
-            if hit and obj.original==target.original:hits+=1
+            if hit and obj.get("fitting_instance_id")==target["fitting_instance_id"]:hits+=1
     return hits/(n*n)
 
 def position_camera(scene,obj):
-    center,extent=bounds(obj)
+    center,extent=bounds(assembly(scene,obj))
     cam=scene.camera
     # In-trench close-up, not a reconstruction of normal phone use.
     # The camera stays above the fitting and is aimed at the real mesh.
@@ -82,7 +91,8 @@ def review(root,max_scenes,max_images):
                 lens_mm=40,wide_lens_mm=24,
                 tagged_mesh_extent_mm=[round(v*1000,2) for v in extent],
                 target_center_m=list(center),sampled_visible_fraction=coverage,
-                scope="tagged visible component; not necessarily complete assembly"))
+                tagged_component_count=len(assembly(scene,obj)),
+                scope="tagged fitting assembly; catalogue envelope approximation"))
             found.add(kind)
             print("FITTING_REVIEW",kind,coverage,flush=True)
             if len(rows)>=max_images:break
