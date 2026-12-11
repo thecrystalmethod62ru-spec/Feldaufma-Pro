@@ -189,6 +189,37 @@ jobs:
                       break
                   pos+=length
               raise ValueError("JPEG dimensions not verified")
+          def matching_local_headers(raw, base, candidate):
+              _,flags,method,_,_,_,name=candidate
+              found=[]; cursor=0
+              while True:
+                  pos=raw.find(b"PK\x03\x04",cursor)
+                  if pos<0: break
+                  cursor=pos+4
+                  if pos+30>len(raw): continue
+                  local_flags,local_method=struct.unpack_from("<2H",raw,pos+6)
+                  name_len,extra_len=struct.unpack_from("<2H",raw,pos+26)
+                  if local_flags==flags and local_method==method and name_len==len(name) and pos+30+name_len<=len(raw) and raw[pos+30:pos+30+name_len]==name:
+                      found.append(base+pos)
+              return found
+          def resolve_local_offsets(dataset,row,total,candidates,central_start,reader=probe_range):
+              # Bounded investigation only; exact local filename and flags must match.
+              prefix=reader(dataset,row,total,byte_range=(0,min(1048576,central_start)))
+              result=[]; bytes_read=len(prefix) if isinstance(prefix,bytes) else 0
+              for candidate in candidates:
+                  local=candidate[0]
+                  found=matching_local_headers(prefix,0,candidate) if isinstance(prefix,bytes) else []
+                  start=max(0,local-4096); end=min(central_start,local+4096+30+len(candidate[-1]))
+                  if end>start:
+                      window=reader(dataset,row,total,byte_range=(start,end-start))
+                      if isinstance(window,bytes):
+                          bytes_read+=len(window)
+                          found+=matching_local_headers(window,start,candidate)
+                  found=sorted(set(found))
+                  result.append({"declared_offset":local,"matching_offsets":found,
+                                 "status":"unique_header_match" if len(found)==1 else "unresolved_or_ambiguous"})
+              return {"bytes_read":bytes_read,"prefix_signature":prefix[:4].hex() if isinstance(prefix,bytes) else None,
+                      "candidates":result}
           def verify_jpeg(dataset,row,total,candidate,central_start,reader=probe_range):
               local,flags,method,crc,compressed,uncompressed,name=candidate
               transferred=0
@@ -230,6 +261,9 @@ jobs:
               start,count=byte_range
               return blob[start:start+count]
           candidate=(0,0,0,zlib.crc32(fixture),len(fixture),len(fixture),fixture_name)
+          assert matching_local_headers(b"xxxx"+blob,0,candidate)==[4]
+          assert matching_local_headers(blob[:30],0,candidate)==[]
+          assert matching_local_headers(blob,0,candidate[:-1]+(b"b.jpg",))==[]
           assert verify_jpeg("",{},len(blob),candidate,len(blob),test_reader)["width"]==3
           assert verify_jpeg("",{},len(blob),(0,0,0,0,len(fixture),len(fixture),fixture_name),len(blob),test_reader)["status"]=="sample_not_verified"
           assert zip_footer(b"PK\x05\x06"+bytes(18))["eocd_found"]
@@ -281,6 +315,17 @@ jobs:
                                   candidates=[]
                                   report[dataset]["central_directory_sample"]=probe_range(dataset,matches[0],total,central=(start,min(size,1048576)),candidates=candidates)
                                   report[dataset]["jpeg_integrity_probe"]=[verify_jpeg(dataset,matches[0],total,c,start) for c in candidates]
+                                  if candidates and any(x["status"]!="jpeg_structure_and_crc_verified" for x in report[dataset]["jpeg_integrity_probe"]):
+                                      resolution=resolve_local_offsets(dataset,matches[0],total,candidates,start)
+                                      report[dataset]["local_offset_diagnostic"]=resolution
+                                      corrected=[]
+                                      for c,r in zip(candidates,resolution["candidates"]):
+                                          found=r["matching_offsets"]
+                                          if len(found)==1 and found[0]!=c[0]:
+                                              corrected.append(verify_jpeg(dataset,matches[0],total,(found[0],)+c[1:],start))
+                                          else:
+                                              corrected.append({"status":"no_unique_alternative_offset"})
+                                      report[dataset]["corrected_jpeg_integrity_probe"]=corrected
                                   report[dataset]["jpeg_probe_limit"]=3
                               else:
                                   report[dataset]["central_directory_sample"]={"status":"physical_offset_not_verified"}
