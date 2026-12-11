@@ -16,7 +16,7 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import json, os, urllib.request, urllib.error, urllib.parse
+          import json, os, re, struct, urllib.request, urllib.error, urllib.parse
           from pathlib import Path
           sources = {"rz8723t6d7": 2, "xjm2czccx9": 1, "fyw6ps2d2j": 1}
           class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -46,6 +46,46 @@ jobs:
                       "entries":[{"filename":r.get("filename") or r.get("name"),"id":r.get("id"),"size_bytes":s,"type":r.get("type")} for r,s in zip(rows,sizes)]}
           assert summarize([{"content_details":{"size":20}},{}])["known_bytes"]==20
           assert summarize([{"content_details":{"size":20}},{}])["unknown_size_entries"]==1
+          def zip_footer(raw):
+              # EOCD can have a comment of up to 65535 bytes.
+              for offset in range(len(raw)-22,max(-1,len(raw)-65558),-1):
+                  if raw[offset:offset+4]!=b"PK\\x05\\x06": continue
+                  disk,cd_disk,n_disk,n_total,cd_size,cd_offset,comment=struct.unpack_from("<4H2IH",raw,offset+4)
+                  if offset+22+comment!=len(raw): continue
+                  return {"eocd_found":True,"zip64_indicator":n_total==65535 or cd_size==4294967295 or cd_offset==4294967295,
+                          "zip64_locator_present":raw[max(0,offset-20):max(0,offset-16)]==b"PK\\x06\\x07",
+                          "multidisk_indicator":disk!=0 or cd_disk!=0,"entry_count_16bit":n_total}
+              return {"eocd_found":False}
+          def probe_range(dataset, row, total):
+              # Do not follow redirects or fetch complete archives.
+              cap=65557 if dataset=="rz8723t6d7" else 64
+              start=total-cap if dataset=="rz8723t6d7" else 0
+              end=start+cap-1
+              details=row.get("content_details") or {}
+              url=details.get("download_url") if isinstance(details,dict) else None
+              if not isinstance(url,str) or not url:
+                  return {"status":"no_public_download_url_in_metadata"}
+              parsed=urllib.parse.urlparse(url)
+              if parsed.scheme!="https" or parsed.netloc!="data.mendeley.com":
+                  return {"status":"download_host_not_allowlisted"}
+              request=urllib.request.Request(url,headers={"Range":f"bytes={start}-{end}","Accept-Encoding":"identity","User-Agent":"FeldaufmassProResearch/1.0"})
+              try:
+                  with opener.open(request,timeout=12) as response:
+                      if response.status!=206:
+                          return {"status":"range_not_supported","http_status":response.status}
+                      expected=f"bytes {start}-{end}/{total}"
+                      if response.headers.get("Content-Range")!=expected or response.headers.get("Content-Encoding","identity")!="identity":
+                          return {"status":"invalid_content_range"}
+                      raw=response.read(cap+1)
+                  if len(raw)!=cap: return {"status":"range_length_mismatch"}
+                  result={"status":"partial_download_verified","bytes_read":len(raw)}
+                  if dataset=="rz8723t6d7":result.update(zip_footer(raw))
+                  else:result["rar_signature"]=raw.startswith((b"Rar!\\x1a\\x07\\x00",b"Rar!\\x1a\\x07\\x01\\x00"))
+                  return result
+              except (OSError,ValueError) as e:
+                  return {"status":"range_unavailable","error_type":type(e).__name__,"http_status":getattr(e,"code",None)}
+          assert zip_footer(b"PK\\x05\\x06"+bytes(18))["eocd_found"]
+          assert not zip_footer(bytes(100))["eocd_found"]
           report={}
           for dataset,version in sources.items():
               rows=[]; ids=set(); truncated=True
@@ -62,7 +102,15 @@ jobs:
                   report[dataset]={"version":version,"status":"root_listing_received","pagination_capped":truncated,**summarize(rows)}
               except (OSError,ValueError,TypeError) as e:
                   report[dataset]={"version":version,"status":"metadata_unavailable_or_incomplete","error":str(e)[:250],**summarize(rows)}
-              report[dataset].update(training_eligible=False,commercial_training_authorized=False,scope="Root file metadata only; nested folders and archive contents not inspected.")
+              targets={"rz8723t6d7":"Bbox_dataset_classified.zip","xjm2czccx9":"excavator.rar"}
+              if dataset in targets:
+                  matches=[r for r in rows if (r.get("filename") or r.get("name"))==targets[dataset]]
+                  if len(matches)==1:
+                      detail=matches[0].get("content_details") or {}
+                      total=detail.get("size") if isinstance(detail,dict) else None
+                      if type(total) is int and total>=65557:
+                          report[dataset]["partial_download_probe"]=probe_range(dataset,matches[0],total)
+              report[dataset].update(training_eligible=False,commercial_training_authorized=False,scope="Root metadata and bounded byte-range probe only; no images extracted or used for training.")
           path=Path(os.environ["RUNNER_TEMP"])/"mendeley-file-inventory.json"
           path.write_text(json.dumps(report,indent=2))
           print("MENDELEY_INVENTORY",json.dumps(report))
