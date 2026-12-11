@@ -1,0 +1,119 @@
+name: Spatial AI fitting dataset coverage audit
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-fitting-coverage.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-fitting-coverage
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48781033237
+          name: experimental-3d-scenes
+          path: ${{ runner.temp }}/v54
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48780131906
+          name: experimental-v51-native-640
+          path: ${{ runner.temp }}/v51
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==2.1.3 pillow==11.3.0
+      - name: Audit true positive instances and independent site coverage
+        run: |
+          python - <<'PY'
+          import json,math,os
+          from pathlib import Path
+          import numpy as np
+          from PIL import Image
+          root=Path(os.environ["RUNNER_TEMP"])
+          datasets=[]
+          for version,resolution,run in (("v54",320,48781033237),("v51",640,48780131906)):
+              manifests=list((root/version).rglob("manifest.json"))
+              assert len(manifests)==1
+              path=manifests[0]
+              data=json.loads(path.read_text())
+              families={int(v):k for k,v in data["fitting_family_ids"].items()}
+              assert len(families)==len(data["fitting_family_ids"])
+              # V58's provisional 256 pixels at 640x640, normalized by area.
+              # Not an established model accuracy threshold.
+              floor=math.ceil(256*(resolution/640)**2)
+              splits={k:dict(frames=0,frames_with_visible_fittings=0,eligible_frames=0,visible_pixels=0,
+                     families={f:dict(visible_instances=0,eligible_instances=0,eligible_sites=set(),kinds={})
+                               for f in families}) for k in ("train","val","test")}
+              site_splits={}
+              seen=set()
+              for row in data["samples"]:
+                  split=row["split"];site=row["site_group"]
+                  assert split in splits and site_splits.setdefault(site,split)==split
+                  key=(split,row["seed"],row["visit"])
+                  assert key not in seen;seen.add(key)
+                  stats=splits[split];stats["frames"]+=1
+                  def mask(field):
+                      p=(path.parent/row[field]).resolve()
+                      assert p.is_relative_to(path.parent.resolve())
+                      with Image.open(p) as im:
+                          assert im.size==(resolution,resolution) and im.mode=="L"
+                          return np.asarray(im)
+                  inst=mask("fitting_instance_mask");fam=mask("fitting_family_mask")
+                  assert np.array_equal(inst!=255,fam!=255)
+                  inventory=row["fitting_instances"]
+                  assert set(np.unique(inst))<={int(k) for k in inventory}|{255}
+                  total=int((inst!=255).sum())
+                  stats["visible_pixels"]+=total
+                  stats["frames_with_visible_fittings"]+=int(total>0)
+                  has_eligible=False
+                  for iid,entry in inventory.items():
+                      pixels=inst==int(iid);n=int(pixels.sum())
+                      fid=int(entry["family_id"])
+                      assert fid in families and n==entry["visible_pixels"]
+                      assert np.all(fam[pixels]==fid)
+                      if not n:continue
+                      counts=stats["families"][fid];counts["visible_instances"]+=1
+                      kind=entry["kind"]
+                      kind_counts=counts["kinds"].setdefault(kind,dict(visible=0,eligible=0))
+                      kind_counts["visible"]+=1
+                      if n>=floor:
+                          counts["eligible_instances"]+=1
+                          counts["eligible_sites"].add(site)
+                          kind_counts["eligible"]+=1
+                          has_eligible=True
+                  stats["eligible_frames"]+=int(has_eligible)
+              blockers=[]
+              for split,stats in splits.items():
+                  minimum_sites=2 if split=="train" else 1
+                  assert stats["frames"]>0
+                  for fid,counts in stats["families"].items():
+                      counts["eligible_sites"]=sorted(counts["eligible_sites"])
+                      counts["independent_site_count"]=len(counts["eligible_sites"])
+                      if counts["independent_site_count"]<minimum_sites:
+                          blockers.append(dict(split=split,family=families[fid],
+                             independent_sites=counts["independent_site_count"],provisional_minimum=minimum_sites))
+                  stats["families"]={families[fid]:counts for fid,counts in stats["families"].items()}
+              datasets.append(dict(version=version,run_id=run,resolution=resolution,
+                  minimum_visible_pixels=floor,splits=splits,coverage_screen_passed=not blockers,blockers=blockers))
+          report=dict(status="experimental_coverage_audit",production_approved=False,training_promoted=False,
+              scope="Existing artifacts only. Provisional visibility and site coverage screen; not a statistical validation or a training pipeline integration. Repeated visits are not independent sites.",
+              datasets=datasets)
+          output=root/"coverage.json";output.write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-fitting-coverage-audit
+          path: ${{ runner.temp }}/coverage.json
+          retention-days: 7
+          if-no-files-found: error
