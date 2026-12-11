@@ -335,6 +335,36 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             links.new(p.inputs["Base Color"].links[0].from_socket,tint.inputs[1])
             links.new(grains.outputs[0],tint.inputs[2])
             links.new(tint.outputs[0],p.inputs["Base Color"])
+        if i==8:
+            # Decimetre clods remain visible across an open field at phone
+            # resolution. Use the same boundaries for creases and albedo.
+            cells=nodes.new("ShaderNodeTexVoronoi")
+            cells.feature="DISTANCE_TO_EDGE"
+            cells.inputs["Scale"].default_value=8.
+            warp=nodes.new("ShaderNodeTexNoise")
+            warp.inputs["Scale"].default_value=6.
+            links.new(position,warp.inputs["Vector"])
+            offset=nodes.new("ShaderNodeVectorMath");offset.operation="SCALE"
+            offset.inputs["Scale"].default_value=.095
+            links.new(warp.outputs["Color"],offset.inputs[0])
+            distorted=nodes.new("ShaderNodeVectorMath");distorted.operation="ADD"
+            links.new(position,distorted.inputs[0]);links.new(offset.outputs[0],distorted.inputs[1])
+            links.new(distorted.outputs[0],cells.inputs["Vector"])
+            relief=nodes.new("ShaderNodeValToRGB")
+            relief.color_ramp.elements[0].position=.015
+            relief.color_ramp.elements[0].color=(.16,.13,.11,1)
+            relief.color_ramp.elements[1].position=.18
+            links.new(cells.outputs["Distance"],relief.inputs[0])
+            clods=nodes.new("ShaderNodeMixRGB");clods.blend_type="MULTIPLY"
+            clods.inputs[0].default_value=.85
+            links.new(p.inputs["Base Color"].links[0].from_socket,clods.inputs[1])
+            links.new(relief.outputs[0],clods.inputs[2])
+            links.new(clods.outputs[0],p.inputs["Base Color"])
+            creases=nodes.new("ShaderNodeBump")
+            creases.inputs["Strength"].default_value=.55;creases.inputs["Distance"].default_value=.012
+            links.new(p.inputs["Normal"].links[0].from_socket,creases.inputs["Normal"])
+            links.new(relief.outputs[0],creases.inputs["Height"])
+            links.new(creases.outputs[0],p.inputs["Normal"])
         mats.append(m)
     # Finish variations are site-stable and independent of pipe diameters.
     # No imported textures, logos or fabricated manufacturer markings.
@@ -876,11 +906,39 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         tube(label,(x,-6,z),(x,y-l/2,z),r)
                         tube(label,(x,y+l/2,z),(x,10,z),r)
                         tube(label,(x,y-l/2,z),(x,y+l/2,z),r)
-                        ob=mark_fitting(box(label,(x,y,z),(w,body,w)),"Schieber")
-                        # H treated as nominal axis-to-top in this approximate shape.
-                        top=z+height/1000
-                        box(label,(x,y,(z+w/2+top-spindle/1000)/2),(w*.60,body*.72,top-spindle/1000-z-w/2))
-                        box(label,(x,y,top-spindle/2000),(spindle/1000,spindle/1000,spindle/1000))
+                        # Rounded casting with short shoulders at the PE weld ends.
+                        casting=[(-body/2,r),(-body*.45,r*1.12),(-body*.31,w*.45),
+                                 (-body*.19,w/2),(body*.19,w/2),(body*.31,w*.45),
+                                 (body*.45,r*1.12),(body/2,r)]
+                        mark_fitting(profile_y(label,x,y,z,casting),"Schieber")
+                        # Catalogue H is interpreted as axis-to-spindle-top.
+                        # The bonnet and cover proportions are illustrative.
+                        top=z+height/1000;stem=spindle/1000
+                        neck=top-stem
+                        rings=[(z+w*.16,.37,.31),(z+w*.45,.45,.38),
+                               (z+w*.49,.45,.38),(z+w*.51,.39,.33),
+                               (z+w*.54,.43,.36),(z+w*.57,.43,.36),
+                               (z+w*.58,.30,.23),(neck-.02,.13,.12),(neck,.11,.10)]
+                        verts=[];faces=[];sides=32
+                        for elevation,rx,ry in rings:
+                            for k in range(sides):
+                                angle=math.tau*k/sides
+                                verts.append((x+w*rx*math.cos(angle),y+body*ry*math.sin(angle),elevation))
+                        for level in range(len(rings)-1):
+                            for k in range(sides):
+                                a=level*sides+k;b=level*sides+(k+1)%sides
+                                faces.append((a,b,b+sides,a+sides))
+                        faces.append(tuple(range(len(verts)-sides,len(verts))))
+                        bonnet=mesh(label,"valve_bonnet",verts,faces)
+                        bonnet.data.materials[0]=cast_finish
+                        for face in bonnet.data.polygons:face.use_smooth=len(face.vertices)==4
+                        for k in range(4):
+                            angle=(k+.5)*math.pi/2
+                            bx=x+w*.37*math.cos(angle);by=y+body*.30*math.sin(angle)
+                            bolt=tube(label,(bx,by,z+w*.566),(bx,by,z+w*.601),w*.036)
+                            bolt.data.materials[0]=seam_finish
+                        spindle_obj=box(label,(x,y,top-stem/2),(stem,stem,stem))
+                        spindle_obj.data.materials[0]=cast_finish
                         fittings.append(dict(kind="Schieber",article=article,length_mm=length,weld_end_mm=end,
                             H_mm=height,spindle_mm=spindle,source=uc.VALVE_SOURCE[medium],
                             modeled_width_mm=w*1000,shape_kind="nominal_envelope_approximation"))
@@ -2396,7 +2454,7 @@ def generate(root,counts):
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
             samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v41","context_detail":json.loads(scene["context_detail"]),"traffic_detail":json.loads(scene["traffic_detail"]),"worker_detail":json.loads(scene["worker_detail"]),"utility_detail":json.loads(scene["utility_detail"]),"architecture_detail":json.loads(scene["architecture_detail"]),"earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v43","context_detail":json.loads(scene["context_detail"]),"traffic_detail":json.loads(scene["traffic_detail"]),"worker_detail":json.loads(scene["worker_detail"]),"utility_detail":json.loads(scene["utility_detail"]),"architecture_detail":json.loads(scene["architecture_detail"]),"earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
