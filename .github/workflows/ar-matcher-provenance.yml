@@ -1,0 +1,61 @@
+name: AR matcher weight provenance
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ar-matcher-provenance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hash exact upstream weights without deserializing or retaining them
+        timeout-minutes: 3
+        run: |
+          mkdir -p "$RUNNER_TEMP/ar-matcher-provenance"
+          python3 - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          from urllib.request import Request,urlopen
+          from urllib.parse import urlparse
+          registry=json.loads(Path("commercial-review.json").read_text())
+          results=[]
+          for row in registry["items"]:
+              if row["component"] not in ("DISK","LightGlue"):continue
+              assert row["publisher_license"]=="Apache-2.0"
+              size=row["weight_size_bytes"]
+              assert 0<size<=50*1024*1024
+              h=hashlib.sha256();git=hashlib.sha1(f"blob {size}".encode()+bytes([0]))
+              # Read only; never load the PyTorch pickle or retain raw weights.
+              received=0
+              with urlopen(Request(row["weight_url"],headers={"User-Agent":"FeldaufmassProResearch/1.0","Accept-Encoding":"identity"}),timeout=30) as f:
+                  assert urlparse(f.geturl()).scheme=="https"
+                  assert urlparse(f.geturl()).hostname in ("raw.githubusercontent.com","github.com","release-assets.githubusercontent.com","objects.githubusercontent.com")
+                  while True:
+                      chunk=f.read(65536)
+                      if not chunk:break
+                      received+=len(chunk)
+                      assert received<=size
+                      h.update(chunk);git.update(chunk)
+              assert received==size
+              if "weight_git_blob_sha1" in row:
+                  assert git.hexdigest()==row["weight_git_blob_sha1"],"Upstream blob identity mismatch"
+              results.append(dict(component=row["component"],source=row["weight_url"],
+                  bytes=received,sha256=h.hexdigest(),git_blob_sha1=git.hexdigest(),
+                  publisher_license=row["publisher_license"],evidence=row["evidence"],
+                  raw_weights_saved=False,deserialized=False,commercial_release_approved=False))
+          assert len(results)==2
+          report=dict(scope="Publisher licensing and artifact identity evidence only; not commercial clearance",
+              results=results,training_performed=False,production_approved=False)
+          p=Path(os.environ["RUNNER_TEMP"])/"ar-matcher-provenance/report.json"
+          p.write_text(json.dumps(report,indent=2));print(p.read_text())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-ar-matcher-weight-provenance
+          path: ${{ runner.temp }}/ar-matcher-provenance/report.json
+          retention-days: 7

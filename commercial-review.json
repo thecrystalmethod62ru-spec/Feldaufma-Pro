@@ -68,17 +68,46 @@
     },
     {
       "component": "DISK",
-      "identifier": "exact weight/version inventory pending",
+      "identifier": "kornia==0.7.4 DISK depth; upstream 8dc6d4d65b47210f629e21ad1fbfb56944b11696",
       "scope": "research candidate; Android inclusion not established",
-      "status": "unreviewed",
-      "commercial_release_approved": false
+      "status": "publisher_license_confirmed_exact_weight_hash_pending",
+      "commercial_release_approved": false,
+      "publisher_license": "Apache-2.0",
+      "evidence": [
+        "https://github.com/cvg/LightGlue/blob/edb2b838efb2ecfe3f88097c5fad9887d95aedad/README.md#license",
+        "https://github.com/cvlab-epfl/disk/blob/8dc6d4d65b47210f629e21ad1fbfb56944b11696/LICENSE.txt",
+        "https://github.com/kornia/kornia/blob/v0.7.4/kornia/feature/disk/disk.py"
+      ],
+      "weight_url": "https://raw.githubusercontent.com/cvlab-epfl/disk/8dc6d4d65b47210f629e21ad1fbfb56944b11696/depth-save.pth",
+      "weight_size_bytes": 4375832,
+      "weight_git_blob_sha1": "0ae0911444297ea0fa5179ac7e9d0e8d7354d537",
+      "obligations": [
+        "Retain license and applicable notices",
+        "Identify modifications in distributed modified files",
+        "Review dependency and training-data lineage and exact weight identity before release"
+      ],
+      "notes": "Publisher license permits commercial use subject to its terms; no final legal or Android release approval."
     },
     {
       "component": "LightGlue",
-      "identifier": "exact weight/version inventory pending",
+      "identifier": "cvg/LightGlue edb2b838efb2ecfe3f88097c5fad9887d95aedad; disk_lightglue v0.1_arxiv",
       "scope": "research candidate; Android inclusion not established",
-      "status": "unreviewed",
-      "commercial_release_approved": false
+      "status": "publisher_license_confirmed_exact_weight_hash_pending",
+      "commercial_release_approved": false,
+      "publisher_license": "Apache-2.0",
+      "evidence": [
+        "https://github.com/cvg/LightGlue/blob/edb2b838efb2ecfe3f88097c5fad9887d95aedad/README.md#license",
+        "https://github.com/cvg/LightGlue/blob/edb2b838efb2ecfe3f88097c5fad9887d95aedad/LICENSE"
+      ],
+      "weight_url": "https://github.com/cvg/LightGlue/releases/download/v0.1_arxiv/disk_lightglue.pth",
+      "weight_size_bytes": 47631405,
+      "release_asset_id": 114312647,
+      "obligations": [
+        "Retain license and applicable notices",
+        "Identify modifications in distributed modified files",
+        "Review dependency and training-data lineage and exact weight identity before release"
+      ],
+      "notes": "Publisher license permits commercial use subject to its terms; no final legal or Android release approval."
     },
     {
       "component": "MobileNetV2",
