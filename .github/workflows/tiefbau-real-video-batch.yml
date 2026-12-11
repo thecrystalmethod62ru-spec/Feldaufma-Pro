@@ -1,0 +1,46 @@
+name: Spatial AI additional real roadwork video batch
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'training/tiefbau/real_video_batch.py'
+      - '.github/workflows/tiefbau-real-video-batch.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-real-video-batch
+  cancel-in-progress: false
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48868555569
+          name: real-construction-collections-metadata-not-training-data
+          path: ${{ runner.temp }}/inventory
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48874826181
+          name: real-video-diversity-metadata-not-training-data
+          path: ${{ runner.temp }}/prior
+      - run: python3 -m pip install Pillow==12.1.1 numpy==2.1.3 imageio-ffmpeg==0.6.0
+      - run: |
+          python3 training/tiefbau/real_video_diversity.py --self-test
+          python3 training/tiefbau/real_video_batch.py --self-test
+      - name: Stream up to six additional roadwork clips
+        timeout-minutes: 14
+        run: python3 training/tiefbau/real_video_batch.py --source "$RUNNER_TEMP/inventory/real-collections.json" --prior "$RUNNER_TEMP/prior/video-diversity.json" --output "$RUNNER_TEMP/video-batch.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-video-batch-metadata-not-training-data
+          path: ${{ runner.temp }}/video-batch.json
+          retention-days: 30
+          if-no-files-found: warn
