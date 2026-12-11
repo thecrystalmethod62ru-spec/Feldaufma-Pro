@@ -1,0 +1,115 @@
+name: Spatial AI external annotated photo discovery
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-open-images-discovery.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-open-images-discovery
+  cancel-in-progress: false
+jobs:
+  discover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Discover annotated real-image candidates from official metadata
+        timeout-minutes: 5
+        run: |
+          mkdir -p "$RUNNER_TEMP/oi-discovery"
+          python - <<'PY'
+          import csv,io,json,os,hashlib
+          from collections import Counter,defaultdict
+          from pathlib import Path
+          from urllib.request import Request,urlopen
+          from urllib.parse import urlparse
+          root=Path(os.environ["RUNNER_TEMP"])/"oi-discovery"
+          base="https://storage.googleapis.com/openimages/"
+          sources={
+            "names":("v7/oidv7-class-descriptions-boxable.csv",1024*1024),
+            "classes":("v7/oidv7-classes-segmentation.txt",1024*1024),
+            "masks":("v5/validation-annotations-object-segmentation.csv",96*1024*1024),
+            "images":("2018_04/validation/validation-images-with-rotation.csv",64*1024*1024)
+          }
+          provenance={}
+          def fetch(key):
+              path,cap=sources[key]
+              url=base+path
+              with urlopen(Request(url,headers={"User-Agent":"FeldaufmassProResearch/1.0"}),timeout=30) as f:
+                  assert urlparse(f.geturl()).hostname=="storage.googleapis.com"
+                  data=f.read(cap+1)
+              assert len(data)<=cap,(key,"metadata byte cap")
+              provenance[key]=dict(url=url,bytes=len(data),sha256=hashlib.sha256(data).hexdigest())
+              return data.decode("utf-8-sig")
+          names={r[0]:r[1] for r in csv.reader(io.StringIO(fetch("names"))) if len(r)>=2}
+          mids=set(fetch("classes").split())
+          # Mapping is a review suggestion, not a converted semantic label.
+          desired={"Building":1,"House":1,"Fence":2,"Wall":2,"Traffic sign":2,
+                   "Person":19,"Car":20,"Truck":20,"Bus":20,"Vehicle":20,
+                   "Tree":22,"Plant":22,"Excavator":20,"Construction equipment":20,
+                   "Pipe":None,"Cable":None,"Manhole":None,"Curb":None}
+          available={k:dict(name=names[k],suggested_id=desired[names[k]]) for k in mids
+                     if names.get(k) in desired}
+          assert available,"No matching classes"
+          candidates=defaultdict(list)
+          totals=Counter()
+          for row in csv.DictReader(io.StringIO(fetch("masks"))):
+              mid=row["LabelName"]
+              if mid not in available:continue
+              totals[mid]+=1
+              quality=row.get("PredictedIoU","")
+              try:q=float(quality)
+              except ValueError:continue
+              if not .85<=q<=1:continue
+              image=row["ImageID"]
+              assert len(image)==16 and all(c in "0123456789abcdef" for c in image)
+              candidates[image].append(dict(mask_path=row["MaskPath"],mid=mid,
+                  source_class=available[mid]["name"],suggested_id=available[mid]["suggested_id"],
+                  predicted_iou=q,box_id=row["BoxID"]))
+          pool=[]
+          for row in csv.DictReader(io.StringIO(fetch("images"))):
+              image=row["ImageID"]
+              if image not in candidates:continue
+              license=row.get("License","")
+              if license.rstrip("/") not in ("https://creativecommons.org/licenses/by/2.0","http://creativecommons.org/licenses/by/2.0"):continue
+              if not row.get("Author") or not row.get("OriginalLandingURL"):continue
+              masks=candidates[image]
+              ids={m["suggested_id"] for m in masks}
+              pool.append(dict(image_id=image,source_split="validation",source_page=row["OriginalLandingURL"],
+                  author=row["Author"],listed_image_license=license,annotation_license="CC-BY-4.0",
+                  annotation_author="Google LLC",masks=masks,classes=sorted({m["source_class"] for m in masks}),
+                  context_priority=int(bool(ids&{1,2}) and bool(ids&{19,20,22})),
+                  original_license_verified=False,rights_status="unreviewed",privacy_status="unreviewed",
+                  label_status="unreviewed",training_eligible=False,commercial_training_authorized=False,
+                  image_downloaded=False,mask_downloaded=False,proposed_use="diagnostic_review_only"))
+          selected=[];covered=Counter()
+          while pool and len(selected)<24:
+              def score(row):
+                  return (sum(1/(1+covered[c]) for c in row["classes"])+.5*row["context_priority"],row["image_id"])
+              row=max(pool,key=score);pool.remove(row);selected.append(row);covered.update(row["classes"])
+          # Instance masks are partial. Unannotated pixels must be ignored, not
+          # relabeled as unknown/background. No actual masks or photos fetched here.
+          report=dict(scope="Metadata discovery only; independent real-photo license and visual checks required",
+              source="Open Images V7",source_documentation=base+"web/download_v7.html",
+              available_classes=list(available.values()),missing_requested_classes=sorted(set(desired)-{v["name"] for v in available.values()}),
+              annotation_counts={available[k]["name"]:v for k,v in totals.items()},
+              selected_count=len(selected),selected_class_coverage=dict(covered),
+              metadata_provenance=provenance,training_eligible_count=0,photos_downloaded=0,
+              production_approved=False)
+          (root/"candidates.json").write_text(json.dumps(selected,indent=2))
+          (root/"report.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2),flush=True)
+          assert selected,"No candidate images meet metadata filter"
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-open-images-unreviewed-candidates
+          path: ${{ runner.temp }}/oi-discovery/
+          retention-days: 7
+          if-no-files-found: warn
