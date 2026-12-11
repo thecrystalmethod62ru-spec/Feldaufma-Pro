@@ -377,7 +377,8 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     utility_rng=random.Random(seed+689041)
     utility_detail={"striped_tubes":0,"surface_variants":0,"fitting_surface_variants":0,
                     "stripe_faces":0,"profile_band_faces":0,
-                    "fitting_conditions":{},"weathered_materials":0,"corroded_materials":0}
+                    "fitting_conditions":{},"weathered_materials":0,"corroded_materials":0,
+                    "partial_burial_count":0,"partial_burial_targets":[]}
     def utility_finish(name,color,roughness,metal=0.):
         m=bpy.data.materials.new(name);m.use_nodes=True
         nd=m.node_tree.nodes;lk=m.node_tree.links
@@ -1243,6 +1244,53 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                     utility_detail["corroded_materials"]+=int(rust)
                 ob.data.materials[slot]=cache[key]
     assert sum(utility_detail["fitting_conditions"].values())==len(assemblies)
+    # Local, irregular bedding heaps can hide the lower portions of fittings.
+    # Opaque soil is separate geometry, not painted pixels or a modified fitting.
+    # Use a site-specific RNG so both visits preserve the same installed scene.
+    if not closed and not partial and assemblies:
+        bpy.context.view_layer.update()
+        for index,(instance,parts) in enumerate(sorted(assemblies.items())):
+            burial=random.Random(f"fitting_burial:{seed}:{index}")
+            if burial.random()>=.45:continue
+            points=[ob.matrix_world@v.co for ob in parts for v in ob.data.vertices]
+            low=Vector(tuple(min(v[k] for v in points) for k in range(3)))
+            high=Vector(tuple(max(v[k] for v in points) for k in range(3)))
+            if high.z-low.z<.035:continue
+            # Keep loose material inside the excavated footprint and below
+            # the upper fitting silhouette. Avoid the curved approach.
+            floor=-depth+bedding
+            center=(low+high)*.5
+            top=min(-.09,low.z+(high.z-low.z)*burial.uniform(.32,.58))
+            if top<=floor+.015:continue
+            x0=max(-width/2+.015,low.x-.12)
+            x1=min(width/2-.015,high.x+.12)
+            y0=max(-3.45,low.y-.18);y1=min(9.8,high.y+.18)
+            if x1-x0<.08 or y1-y0<.08:continue
+            verts=[];faces=[];n=12
+            for iy in range(n+1):
+                v=iy/n
+                for ix in range(n+1):
+                    u=ix/n
+                    # Rounded mound with a broad interior and a sloped edge.
+                    weight=min(1.,4*u,4*(1-u),4*v,4*(1-v))
+                    height=floor+(top-floor)*weight*burial.uniform(.88,1.)
+                    verts.append((x0+(x1-x0)*u,y0+(y1-y0)*v,height))
+            for iy in range(n):
+                for ix in range(n):
+                    q=iy*(n+1)+ix
+                    faces.append((q,q+1,q+n+2,q+n+1))
+            # The perimeter rests on existing opaque bedding, so this mesh
+            # does not introduce a transparent gap underneath the mound.
+            mound=mesh(7,"local_fitting_backfill",verts,faces)
+            mound["occludes_fitting_instance"]=instance
+            assert mound.get("fitting_family_id") is None
+            assert max(v[2] for v in verts)<high.z
+            utility_detail["partial_burial_count"]+=1
+            utility_detail["partial_burial_targets"].append({
+                "kind":next(p["fitting_kind"] for p in parts if p.get("fitting_kind")),
+                "cover_top_m":round(top,5),"fitting_top_m":round(high.z,5),
+                "scope":"geometric cover; image visibility depends on camera"})
+    assert utility_detail["partial_burial_count"]==len(utility_detail["partial_burial_targets"])
     if curvature:
         # Apply the same centreline mapping to terrain, bedding and utilities.
         # All fitting geometry lies in the straight portion (y >= -3.5).
