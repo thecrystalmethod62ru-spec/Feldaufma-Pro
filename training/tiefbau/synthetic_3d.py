@@ -418,6 +418,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     utility_detail={"striped_tubes":0,"surface_variants":0,"fitting_surface_variants":0,
                     "stripe_faces":0,"profile_band_faces":0,
                     "fitting_conditions":{},"weathered_materials":0,"corroded_materials":0,
+                    "wet_fitting_materials":0,"wet_fitting_assemblies":0,
                     "partial_burial_count":0,"partial_burial_targets":[]}
     def utility_finish(name,color,roughness,metal=0.):
         m=bpy.data.materials.new(name);m.use_nodes=True
@@ -1346,8 +1347,13 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         utility_detail["fitting_conditions"][condition]=utility_detail["fitting_conditions"].get(condition,0)+1
         kind=next(p["fitting_kind"] for p in parts if p.get("fitting_kind"))
         cache={}
+        # Separate weather RNG: identical installed geometry and wear across visits.
+        wet_rng=random.Random(f"fitting_wetness:{seed}:{index}")
+        wetness=wet_rng.uniform(.45,.90) if weather=="wet" else 0.
+        utility_detail["wet_fitting_assemblies"]+=int(wetness>0)
         for ob in parts:
             ob["fitting_condition"]=condition
+            ob["fitting_wetness"]=wetness
             for slot,base in enumerate(list(ob.data.materials)):
                 if base is None or not base.use_nodes:continue
                 # Rust belongs to explicitly metallic castings only, never PE,
@@ -1387,11 +1393,52 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                     normal=p.inputs["Normal"]
                     if normal.is_linked:lk.new(normal.links[0].from_socket,bump.inputs["Normal"])
                     lk.new(noise.outputs["Fac"],bump.inputs["Height"]);lk.new(bump.outputs["Normal"],normal)
+                    if wetness>0:
+                        # Patchy water film over the existing wear/dirt shader.
+                        # Use object-independent world scale and preserve all
+                        # existing geometry, material labels and corrosion rules.
+                        moisture=nd.new("ShaderNodeTexNoise")
+                        moisture.inputs["Scale"].default_value=wet_rng.uniform(24.,65.)
+                        moisture.inputs["Detail"].default_value=2.
+                        lk.new(pos,moisture.inputs["Vector"])
+                        film=nd.new("ShaderNodeMapRange");film.clamp=True
+                        film.inputs["From Min"].default_value=.28
+                        film.inputs["From Max"].default_value=.72
+                        film.inputs["To Max"].default_value=wetness
+                        lk.new(moisture.outputs["Fac"],film.inputs["Value"])
+                        # Saturated dirt darkens; avoid making every material
+                        # uniformly glossy or changing the semantic class.
+                        dark=nd.new("ShaderNodeMixRGB");dark.blend_type="MULTIPLY"
+                        lk.new(target.links[0].from_socket,dark.inputs[1])
+                        dark.inputs[2].default_value=(.48,.53,.58,1)
+                        lk.new(film.outputs["Result"],dark.inputs[0])
+                        lk.new(dark.outputs[0],target)
+                        wet_rough=nd.new("ShaderNodeMixRGB");wet_rough.blend_type="MIX"
+                        lk.new(rough.links[0].from_socket,wet_rough.inputs[1])
+                        wet_rough.inputs[2].default_value=(.12,.12,.12,1)
+                        lk.new(film.outputs["Result"],wet_rough.inputs[0])
+                        lk.new(wet_rough.outputs[0],rough)
+                        # Thin water film adds dielectric reflections, including
+                        # on otherwise matte PE and resin joint shells.
+                        coat=p.inputs["Coat Weight"]
+                        baseline=coat.default_value
+                        coat_mix=nd.new("ShaderNodeMapRange");coat_mix.clamp=True
+                        coat_mix.inputs["To Min"].default_value=baseline
+                        coat_mix.inputs["To Max"].default_value=max(baseline,.82)
+                        lk.new(film.outputs["Result"],coat_mix.inputs["Value"])
+                        lk.new(coat_mix.outputs["Result"],coat)
+                        p.inputs["Coat Roughness"].default_value=.09
+                        p.inputs["Coat IOR"].default_value=1.333
+                        utility_detail["wet_fitting_materials"]+=1
                     cache[key]=mat
                     utility_detail["weathered_materials"]+=1
                     utility_detail["corroded_materials"]+=int(rust)
                 ob.data.materials[slot]=cache[key]
     assert sum(utility_detail["fitting_conditions"].values())==len(assemblies)
+    assert utility_detail["wet_fitting_assemblies"]==(len(assemblies) if weather=="wet" else 0)
+    assert 0<=utility_detail["wet_fitting_materials"]<=utility_detail["weathered_materials"]
+    if weather=="wet" and assemblies:assert utility_detail["wet_fitting_materials"]>0
+    if weather!="wet":assert utility_detail["wet_fitting_materials"]==0
     # Local, irregular bedding heaps can hide the lower portions of fittings.
     # Opaque soil is separate geometry, not painted pixels or a modified fitting.
     # Use a site-specific RNG so both visits preserve the same installed scene.
