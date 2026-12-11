@@ -1,0 +1,160 @@
+name: Spatial AI fitting camera visibility screen
+on:
+  workflow_run:
+    workflows: ["Spatial AI fitting family geometry inventory"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      inventory_run_id:
+        description: Completed geometry inventory run ID
+        required: true
+        default: '48784685057'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: fitting-camera-visibility-${{ github.event.workflow_run.id || inputs.inventory_run_id }}
+  cancel-in-progress: false
+jobs:
+  screen:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {split: train, base: 510000, minimum: 2}
+          - {split: val, base: 550000, minimum: 1}
+          - {split: test, base: 590000, minimum: 1}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SPLIT: ${{ matrix.split }}
+      BASE: ${{ matrix.base }}
+      MINIMUM: ${{ matrix.minimum }}
+      SOURCE_SHA: 2f75611560d53103c4829a096f8735875a69900c
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2f75611560d53103c4829a096f8735875a69900c
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id || inputs.inventory_run_id }}
+          name: experimental-fitting-geometry-${{ matrix.split }}
+          path: ${{ runner.temp }}/inventory
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy
+      - name: Screen actual first-hit visibility and framing without RGB rendering
+        run: |
+          cat > "$RUNNER_TEMP/screen.py" <<'PY'
+          import json, math, os, sys
+          from pathlib import Path
+          import bpy
+          from bpy_extras.object_utils import world_to_camera_view
+          from mathutils import Vector
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+
+          root=Path(os.environ["RUNNER_TEMP"])
+          data=json.loads((root/"inventory/inventory.json").read_text())
+          split=os.environ["SPLIT"];base=int(os.environ["BASE"]);minimum=int(os.environ["MINIMUM"])
+          assert data["split"]==split and data["source_sha"]==os.environ["SOURCE_SHA"]
+          assert data["status"]=="geometry_inventory_only"
+          assert not data["production_approved"] and not data["training_promoted"]
+          sites={r["seed"]:r for r in data["sites"]}
+          assert len(sites)==len(data["sites"])
+          assert all(base<=seed<base+16 for seed in sites)
+          assert all(r["site_group"]==f"procedural_3d_{seed}" for seed,r in sites.items())
+          selected=data["selected_seeds"]
+          assert len(set(selected))==len(selected) and set(selected)<=set(sites)
+          n=64
+          # 8/4096 pixels is a conservative provisional coarse-screen threshold.
+          # It is NOT a native-resolution visibility or model-quality guarantee.
+          minimum_hits=8
+          by_family={f:set() for f in s.FITTING_FAMILIES}
+          results=[]
+          for seed in selected:
+              s.SIZE=96
+              scene=s.build(seed,closed=False,partial=False,view="inspection",weather="overcast",visit=0)
+              cam=scene.camera
+              original_location=cam.location.copy()
+              original_rotation=cam.rotation_euler.copy()
+              original_lens=cam.data.lens
+              instances={}
+              for ob in scene.objects:
+                  key=ob.get("fitting_instance_id")
+                  if ob.type=="MESH" and key is not None:
+                      instances.setdefault(key,[]).append(ob)
+              assert set(instances)=={i["instance"] for i in sites[seed]["instances"]}
+              def screen(key,points):
+                  bpy.context.view_layer.update()
+                  deps=bpy.context.evaluated_depsgraph_get()
+                  projections=[world_to_camera_view(scene,cam,p) for p in points]
+                  framed=all(.02<=v.x<=.98 and .02<=v.y<=.98 and v.z>0 for v in projections)
+                  corners=cam.data.view_frame(scene=scene)
+                  lx,hx=min(v.x for v in corners),max(v.x for v in corners)
+                  ly,hy=min(v.y for v in corners),max(v.y for v in corners)
+                  transform=cam.matrix_world;origin=transform.translation.copy()
+                  rotation=transform.to_3x3()
+                  hits=near=0
+                  border=False
+                  for y in range(n):
+                      for x in range(n):
+                          direction=(rotation@Vector((lx+(x+.5)*(hx-lx)/n,
+                              hy-(y+.5)*(hy-ly)/n,corners[0].z))).normalized()
+                          hit,p,_,_,obj,_=scene.ray_cast(deps,origin,direction)
+                          if not hit:continue
+                          if (p-origin).length<.22:near+=1
+                          if obj.get("fitting_instance_id")==key:
+                              hits+=1
+                              border=border or x in (0,n-1) or y in (0,n-1)
+                  return dict(visible_rays=hits,near_rays=near,bounds_in_frame=framed,
+                              touches_border=border,eligible=framed and hits>=minimum_hits and not near and not border,
+                              location_m=list(cam.location),rotation_rad=list(cam.rotation_euler),
+                              lens_mm=float(cam.data.lens))
+              for entry in sites[seed]["instances"]:
+                  key=entry["instance"];family=entry["family"]
+                  assert family in by_family
+                  points=[ob.matrix_world@Vector(v) for ob in instances[key] for v in ob.bound_box]
+                  low=Vector([min(p[i] for p in points) for i in range(3)])
+                  high=Vector([max(p[i] for p in points) for i in range(3)])
+                  for a,b in zip([*low,*high],sum(entry["bounds_m"],[])):
+                      assert math.isclose(a,b,abs_tol=1e-5)
+                  target=(low+high)*.5
+                  cam.location=original_location
+                  cam.rotation_euler=original_rotation;cam.data.lens=original_lens
+                  candidates=[dict(mode="original",**screen(key,points))]
+                  direction=target-original_location
+                  if direction.length>.22:
+                      cam.rotation_euler=direction.to_track_quat("-Z","Y").to_euler()
+                      for lens in (24.,40.,55.):
+                          cam.data.lens=lens
+                          candidates.append(dict(mode="targeted",**screen(key,points)))
+                  eligible=[c for c in candidates if c["eligible"]]
+                  best=max(eligible,key=lambda c:c["visible_rays"]) if eligible else None
+                  if best:by_family[family].add(seed)
+                  results.append(dict(seed=seed,instance=key,family=family,kind=entry["kind"],
+                                      best=best,candidates=candidates))
+                  print("VISIBILITY",split,seed,family,key,
+                        "eligible",bool(best),"max_hits",max(c["visible_rays"] for c in candidates),flush=True)
+              cam.rotation_euler=original_rotation;cam.data.lens=original_lens
+          missing={f:max(0,minimum-len(v)) for f,v in by_family.items()}
+          report=dict(status="experimental_camera_screen",split=split,source_sha=data["source_sha"],
+                      production_approved=False,training_promoted=False,rendered_rgb_frames=0,
+                      sampled_grid=[n,n],minimum_visible_rays=minimum_hits,
+                      eligible_sites={f:sorted(v) for f,v in by_family.items()},
+                      unmet_site_counts=missing,coarse_screen_passed=not any(missing.values()),
+                      limitations="Original safe-position candidate only; targeted orientation and lens changes. Coarse ray sampling, not RGB, native Full HD or model validation.",
+                      instances=results)
+          (root/"camera-screen.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps({k:v for k,v in report.items() if k!="instances"},indent=2),flush=True)
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/screen.py"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-fitting-camera-${{ matrix.split }}
+          path: ${{ runner.temp }}/camera-screen.json
+          retention-days: 7
+          if-no-files-found: error
