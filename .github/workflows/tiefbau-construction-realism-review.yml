@@ -1,0 +1,134 @@
+name: Blender construction realism V81-V86 visual review
+on:
+  workflow_run:
+    workflows:
+      - Blender V81 native Full HD scanned construction materials
+      - Blender V82 native Full HD excavation wall realism
+      - Blender V83 native Full HD excavated soil clods and aggregate
+      - Blender V84 native Full HD sand bedding surface realism
+      - Blender V85 native Full HD granular subbase geometry realism
+      - Blender V86 native Full HD asphalt cut face realism
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: tiefbau-construction-realism-review
+  cancel-in-progress: false
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check pinned experiment outcomes
+        id: readiness
+        run: |
+          mkdir -p "$RUNNER_TEMP/construction-review"
+          python3 - <<'PY'
+          import json,os,subprocess
+          from pathlib import Path
+          pinned={81:48798557621,82:48799162918,83:48799396986,
+                  84:48799686192,85:48800034397,86:48800280153}
+          expected={81:"028a13e",82:"356e261",83:"581d6c3",
+                    84:"1a0f72d",85:"1d15e4b",86:"beff828"}
+          results={}
+          for version,run in pinned.items():
+              raw=subprocess.check_output(["gh","api",f"repos/{os.environ['GH_REPO']}/actions/runs/{run}"])
+              doc=json.loads(raw)
+              assert doc["head_sha"].startswith(expected[version]),(version,doc["head_sha"])
+              results[version]=dict(run_id=run,sha=doc["head_sha"],status=doc["status"],
+                  conclusion=doc["conclusion"],url=doc["html_url"])
+          root=Path(os.environ["RUNNER_TEMP"])/"construction-review"
+          (root/"run_status.json").write_text(json.dumps(results,indent=2))
+          ready=all(r["status"]=="completed" for r in results.values())
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:out.write(f"ready={str(ready).lower()}\n")
+          print(json.dumps(results,indent=2))
+          PY
+      - name: Download existing completed artifacts only
+        if: steps.readiness.outputs.ready == 'true'
+        run: |
+          python3 - <<'PY'
+          import json,os,subprocess
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])/"construction-review"
+          status=json.loads((root/"run_status.json").read_text())
+          for v,r in status.items():
+              if r["conclusion"]!="success":continue
+              target=root/"inputs"/("v"+v);target.mkdir(parents=True)
+              subprocess.run(["gh","run","download",str(r["run_id"]),"-R",os.environ["GH_REPO"],
+                              "-p",f"experimental-blender-v{v}-*-fullhd","-D",str(target)],check=True)
+          PY
+      - name: Validate source images and prepare review sheets
+        if: steps.readiness.outputs.ready == 'true'
+        run: |
+          sudo apt-get -o Acquire::Retries=2 update -qq
+          sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends python3-pil
+          /usr/bin/python3 - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          from PIL import Image,ImageDraw
+          root=Path(os.environ["RUNNER_TEMP"])/"construction-review"
+          status=json.loads((root/"run_status.json").read_text())
+          expected={81:{"overview","inspection"},82:{"inspection"},83:{"overview"},
+                    84:{"inspection"},85:{"inspection"},86:{"inspection"}}
+          items=[];problems=[]
+          for v,run in sorted(status.items(),key=lambda x:int(x[0])):
+              version=int(v)
+              if run["conclusion"]!="success":
+                  problems.append(dict(version=version,reason="run not successful",conclusion=run["conclusion"]))
+                  continue
+              seen=set()
+              for manifest in sorted((root/"inputs"/("v"+v)).rglob("manifest.json")):
+                  doc=json.loads(manifest.read_text())
+                  view=doc["view"]
+                  assert view in expected[version] and view not in seen,(version,view)
+                  seen.add(view)
+                  assert doc["resolution"]==[1920,1080]
+                  assert doc["production_approved"] is False and doc["training_promoted"] is False
+                  verified=[]
+                  for name in ("baseline","candidate"):
+                      rec=doc[name];path=manifest.parent/rec["image"]
+                      assert path.parent==manifest.parent and path.is_file()
+                      assert hashlib.sha256(path.read_bytes()).hexdigest()==rec["sha256"]
+                      with Image.open(path) as im:assert im.size==(1920,1080)
+                      verified.append(path)
+                  title=f"V{v} / {view}"
+                  sheet=Image.new("RGB",(1920,1120),"white");draw=ImageDraw.Draw(sheet)
+                  # Use unscaled native-resolution crops of central image
+                  # regions, alongside a half-resolution overview.
+                  for i,(name,path) in enumerate(zip(("Baseline","Candidate"),verified)):
+                      im=Image.open(path).convert("RGB")
+                      sheet.paste(im.resize((960,540),Image.Resampling.LANCZOS),(i*960,30))
+                      sheet.paste(im.crop((480,270,1440,810)),(i*960,575))
+                      draw.text((i*960+10,9),f"{title} - {name}",fill="black")
+                  sheet.save(root/f"V{v}_{view}_review.jpg",quality=96)
+                  items.append(dict(version=version,view=view,run_id=run["run_id"],
+                      baseline_sha256=doc["baseline"]["sha256"],candidate_sha256=doc["candidate"]["sha256"],
+                      geometry_and_camera=doc["geometry_and_camera"],
+                      changes=doc.get("pbr_changes"),review_image=f"V{v}_{view}_review.jpg",
+                      visual_status="not reviewed",approved=False))
+              if seen!=expected[version]:problems.append(dict(version=version,missing_views=sorted(expected[version]-seen)))
+          # No automatic realism score or generator merge. Passing file
+          # validation cannot substitute for comparison with real photography.
+          result=dict(verified_pairs=len(items),expected_pairs=7,items=items,problems=problems,
+              training_promoted=False,production_approved=False,
+              review_policy="Human visual inspection against real construction photos required. Do not select by luma or CI success alone.")
+          (root/"review_manifest.json").write_text(json.dumps(result,indent=2))
+          print(json.dumps(dict(verified_pairs=len(items),problems=problems),indent=2))
+          if problems:raise SystemExit(1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: construction-realism-v81-v86-review
+          path: |
+            ${{ runner.temp }}/construction-review/run_status.json
+            ${{ runner.temp }}/construction-review/review_manifest.json
+            ${{ runner.temp }}/construction-review/*_review.jpg
+          retention-days: 7
+          if-no-files-found: warn
