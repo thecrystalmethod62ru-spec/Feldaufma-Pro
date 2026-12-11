@@ -1,0 +1,117 @@
+name: Full HD DISK scale diagnostic
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-fullhd-disk-scale.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-fullhd-disk-scale
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+  # Native input, native depth and native metric thresholds remain unchanged.
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 467ccf625dd1520f8a9dce3dc571836e0561951f
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48781807376
+          name: experimental-fullhd-ar-scenes-v55
+          path: ${{ runner.temp }}/fullhd
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48781807376
+          name: experimental-fullhd-ar-matching-report-v55
+          path: ${{ runner.temp }}/baseline
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          python -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install numpy==2.1.3 opencv-python==4.11.0.86 kornia==0.7.4 matplotlib==3.10.0
+          python -m pip install --no-deps "lightglue @ git+https://github.com/cvg/LightGlue.git@edb2b838efb2ecfe3f88097c5fad9887d95aedad"
+      - name: Evaluate native-coordinate DISK scale alternatives
+        run: |
+          python - <<'PY'
+          import json,os,sys
+          from pathlib import Path
+          import cv2,numpy as np,torch
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import reference_metric_eval as e
+          torch.manual_seed(42)
+          torch.set_num_threads(2)
+          root=Path(os.environ["RUNNER_TEMP"]);out=root/"scale";out.mkdir()
+          manifest=root/"fullhd/manifest.json"
+          Native=e.DiskLightGlue
+          def to_native(points,small_shape,native_shape):
+              # OpenCV resize uses pixel center coordinates.
+              sh,sw=small_shape;nh,nw=native_shape
+              return (np.asarray(points,dtype=np.float64)+.5)*np.array([nw/sw,nh/sh])-.5
+          for small in ((720,1280),(540,960)):
+              original=np.array([[0.,0.],[1310.2,539.8],[1919.,1079.]])
+              reduced=(original+.5)*np.array([small[1]/1920,small[0]/1080])-.5
+              assert np.allclose(to_native(reduced,small,(1080,1920)),original)
+              assert np.array_equal(to_native(original,(1080,1920),(1080,1920)),original)
+          model=Native()
+          rows=[]
+          for profile in ("ideal","moderate"):
+              candidates=list((root/"baseline").rglob(f"disk_lightglue-{profile}.json"))
+              assert len(candidates)==1, candidates
+              baseline=json.loads(candidates[0].read_text())
+              assert baseline["production_approved"] is False and baseline["tolerance_m"]==.05
+              assert baseline["matcher"]=="disk_lightglue" and baseline["depth_profile"]==profile
+              expected={(p["case"],p["variant"]):p for p in baseline["pairs"]}
+              assert len(expected)==4
+              for width,height in ((1280,720),(960,540)):
+                  class Scaled:
+                      def __call__(self,a,b):
+                          assert a.shape==b.shape==(1080,1920)
+                          aa=cv2.resize(a,(width,height),interpolation=cv2.INTER_AREA)
+                          bb=cv2.resize(b,(width,height),interpolation=cv2.INTER_AREA)
+                          ka,kb,pairs=model(aa,bb)
+                          return to_native(ka,aa.shape,a.shape),to_native(kb,bb.shape,b.shape),pairs
+                  e.DiskLightGlue=Scaled
+                  result=e.evaluate(manifest,tolerance=.05,depth_profile=profile,matcher="disk_lightglue")
+                  assert result["production_approved"] is False and result["tolerance_m"]==.05
+                  assert {(p["case"],p["variant"]) for p in result["pairs"]}==expected.keys()
+                  result["inference_resolution"]=[width,height]
+                  result["metric_resolution"]=[1920,1080]
+                  result["training_promoted"]=False
+                  pairs=[]
+                  for p in result["pairs"]:
+                      old=expected[(p["case"],p["variant"])]
+                      assert p["reference_valid_pixels"]==old["reference_valid_pixels"]
+                      fields=("matches","depth_matches","inliers","reason","candidate","within_tolerance","translation_error_m","probe_errors_m","matching_ms")
+                      pairs.append(dict(case=p["case"],variant=p["variant"],
+                          native={k:old.get(k) for k in fields},scaled={k:p.get(k) for k in fields}))
+                  rows.append(dict(profile=profile,inference_resolution=[width,height],pairs=pairs,
+                      correct_revisits=sum(p["candidate"] and p["within_tolerance"] is True and p["variant"]=="revisit" for p in result["pairs"]),
+                      accepted_decoys=sum(p["candidate"] and p["variant"]=="decoy" for p in result["pairs"]),
+                      outside_tolerance=result["candidate_outside_tolerance"]))
+                  (out/f"disk-{width}-{profile}.json").write_text(json.dumps(result,indent=2))
+          e.DiskLightGlue=Native
+          summary=dict(status="experimental_disk_scale",production_approved=False,training_promoted=False,
+              tolerance_m=.05,metric_resolution=[1920,1080],rendered_rgb_frames=0,
+              limitations="Two existing synthetic sites only. Native metric gates are not relaxed. CPU timings are not Android timings. Model weights and depth profiles unchanged.",results=rows)
+          (out/"summary.json").write_text(json.dumps(summary,indent=2))
+          print(json.dumps(summary,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-fullhd-disk-scale
+          path: ${{ runner.temp }}/scale/
+          retention-days: 7
+          if-no-files-found: warn
