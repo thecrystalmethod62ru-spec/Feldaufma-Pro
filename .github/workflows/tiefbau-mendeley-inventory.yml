@@ -291,25 +291,55 @@ jobs:
                   self.inp=self.interpreter.get_input_details()[0]
                   self.out=self.interpreter.get_output_details()[0]
                   if list(self.inp["shape"])!=[1,320,320,3] or self.inp["dtype"]!=np.float32: raise ValueError("model input mismatch")
-              def infer(self,path):
-                  with Image.open(path,formats=["JPEG","PNG","WEBP"]) as im:
-                      rgb=ImageOps.exif_transpose(im).convert("RGB")
-                      x=np.asarray(rgb.resize((320,320),Image.Resampling.BILINEAR),dtype=np.float32)[None]/255.
+              def predict(self,rgb):
+                  x=np.asarray(rgb.resize((320,320),Image.Resampling.BILINEAR),dtype=np.float32)[None]/255.
                   self.interpreter.set_tensor(self.inp["index"],x)
                   self.interpreter.invoke()
                   probs=self.interpreter.get_tensor(self.out["index"])[0]
                   if probs.shape!=(320,320,23) or not np.isfinite(probs).all() or np.min(probs)<-1e-5 or np.max(probs)>1.00001 or not np.allclose(probs.sum(axis=-1),1,atol=.02):
                       raise ValueError("unexpected probability tensor")
-                  labels=probs.argmax(axis=-1); confidence=probs.max(axis=-1)
-                  accepted=(confidence>=.85)&(labels!=0)
-                  hist=np.bincount(labels[accepted],minlength=23)
-                  names=[{"id":int(i),"name":self.classes[i]["name"],"confident_fraction":round(float(hist[i]/labels.size),6)}
-                         for i in np.argsort(hist)[::-1] if hist[i]>0][:8]
-                  def fraction(ids):return round(float((accepted&np.isin(labels,ids)).mean()),6)
-                  return {"status":"unlabeled_model_prediction","confident_nonbackground_fraction":round(float(accepted.mean()),6),
-                          "trench_fraction":fraction([9,10,11]),"utility_fraction":fraction([12,13,14,15,16,17]),
-                          "potential_stable_fraction":fraction([1,2,3,18]),"movable_fraction":fraction([19,20,21]),
-                          "top_classes":names,"training_eligible":False}
+                  return probs.argmax(axis=-1),probs.max(axis=-1)
+              def summarize(self,parts):
+                  result={}
+                  groups={"trench_fraction":[9,10,11],"utility_fraction":[12,13,14,15,16,17],
+                          "potential_stable_fraction":[1,2,3,18],"movable_fraction":[19,20,21]}
+                  for threshold in (.50,.70,.85):
+                      hist=np.zeros(23,dtype=np.float64)
+                      for labels,confidence,weight in parts:
+                          accepted=(confidence>=threshold)&(labels!=0)
+                          hist+=np.bincount(labels[accepted],minlength=23)*weight/labels.size
+                      names=[{"id":int(i),"name":self.classes[i]["name"],"confident_fraction":round(float(hist[i]),6)}
+                             for i in np.argsort(hist)[::-1] if hist[i]>0][:8]
+                      result[f"{threshold:.2f}"]={"confident_nonbackground_fraction":round(float(hist.sum()),6),
+                           **{key:round(float(hist[ids].sum()),6) for key,ids in groups.items()},"top_classes":names}
+                  return result
+              def infer(self,path):
+                  with Image.open(path,formats=["JPEG","PNG","WEBP"]) as im:
+                      rgb=ImageOps.exif_transpose(im).convert("RGB")
+                  w,h=rgb.size
+                  full=self.summarize([(*self.predict(rgb),1.0)])
+                  tiled=[]
+                  for y0,y1 in ((0,h//2),(h//2,h)):
+                      for x0,x1 in ((0,w//2),(w//2,w)):
+                          if x1>x0 and y1>y0:
+                              crop=rgb.crop((x0,y0,x1,y1))
+                              tiled.append((*self.predict(crop),(x1-x0)*(y1-y0)/(w*h)))
+                  tile_summary=self.summarize(tiled)
+                  return {"status":"unlabeled_model_prediction",**full["0.85"],
+                          "modes":{"full_resize":full,"quadrant_tiles":tile_summary},
+                          "inference_calls":1+len(tiled),"training_eligible":False}
+          def compare_scene_modes(samples):
+              predictions=[x["scene_prediction"] for x in samples if x.get("scene_prediction",{}).get("status")=="unlabeled_model_prediction"]
+              metrics=("confident_nonbackground_fraction","trench_fraction","utility_fraction","potential_stable_fraction","movable_fraction")
+              result={}
+              for mode in ("full_resize","quadrant_tiles"):
+                  result[mode]={}
+                  for threshold in ("0.50","0.70","0.85"):
+                      rows=[p["modes"][mode][threshold] for p in predictions]
+                      result[mode][threshold]={"images":len(rows),
+                         "mean_area_fraction":{m:round(sum(r[m] for r in rows)/len(rows),6) if rows else None for m in metrics},
+                         "images_with_prediction":{m:sum(r[m]>0 for r in rows) for m in metrics}}
+              return result
           def rar_listing(dataset,row,total):
               executable=shutil.which("7zz") or shutil.which("7z")
               if not executable: return {"status":"rar_reader_unavailable"}
@@ -373,7 +403,7 @@ jobs:
                               samples.append({"status":"rar_member_not_verified","error_type":type(e).__name__,"reason":str(e)[:120] if isinstance(e,ValueError) else None})
                           finally:
                               image.unlink(missing_ok=True)
-                      return {"status":"rar_listing_verified" if rows else "rar_listing_empty","bytes_read":total,"entries":len(rows),"extension_counts":counts,"jpeg_samples":samples,"sample_limit":sample_limit,"eligible_jpeg_entries":eligible_count,"sample_strategy":"all_eligible_up_to_limit","time_budget_stopped":budget_stopped,"attempted_samples":len(samples),"full_hd_samples":sum(x.get("full_hd_or_larger",False) for x in samples),"fully_decoded_samples":sum(x.get("full_decode_verified",False) for x in samples),"unique_decoded_samples":len(seen_pixels),"near_duplicate_candidates":sum(x.get("near_duplicate_candidate",False) and not x.get("duplicate_decoded_pixels",False) for x in samples),"extension_mismatches":sum(x.get("extension_mismatch",False) for x in samples),"archive_retained":False,"model_diagnostic":{"model_sha256":diagnostic.sha,"model_source_run":48811675648,"sample_limit":16,"scope":"Unlabeled predictions only, not verified accuracy or training labels","predicted_samples":sum(x.get("scene_prediction",{}).get("status")=="unlabeled_model_prediction" for x in samples)}}
+                      return {"status":"rar_listing_verified" if rows else "rar_listing_empty","bytes_read":total,"entries":len(rows),"extension_counts":counts,"jpeg_samples":samples,"sample_limit":sample_limit,"eligible_jpeg_entries":eligible_count,"sample_strategy":"all_eligible_up_to_limit","time_budget_stopped":budget_stopped,"attempted_samples":len(samples),"full_hd_samples":sum(x.get("full_hd_or_larger",False) for x in samples),"fully_decoded_samples":sum(x.get("full_decode_verified",False) for x in samples),"unique_decoded_samples":len(seen_pixels),"near_duplicate_candidates":sum(x.get("near_duplicate_candidate",False) and not x.get("duplicate_decoded_pixels",False) for x in samples),"extension_mismatches":sum(x.get("extension_mismatch",False) for x in samples),"archive_retained":False,"model_diagnostic":{"model_sha256":diagnostic.sha,"model_source_run":48811675648,"sample_limit":16,"scope":"Unlabeled predictions only, not verified accuracy or training labels","predicted_samples":sum(x.get("scene_prediction",{}).get("status")=="unlabeled_model_prediction" for x in samples),"mode_comparison":compare_scene_modes(samples)}}
                   except (OSError,subprocess.TimeoutExpired) as e:
                       return {"status":"rar_inventory_failed","error_type":type(e).__name__}
           def jpeg_dimensions(raw):
@@ -517,7 +547,7 @@ jobs:
                           footer=report[dataset]["partial_download_probe"]
                           if dataset=="xjm2czccx9" and footer.get("rar_signature"):
                               report[dataset]["rar_inventory"]=rar_listing(dataset,matches[0],total)
-                          if dataset=="rz8723t6d7" and footer.get("zip64_record_verified") and footer.get("central_directory_in_bounds"):
+                          if dataset=="rz8723t6d7" and os.environ.get("RECHECK_LARGE_ZIP")=="1" and footer.get("zip64_record_verified") and footer.get("central_directory_in_bounds"):
                               start=footer["central_directory_offset"]
                               size=footer["central_directory_bytes"]
                               if size>=46 and start+size==footer["zip64_record_offset"]:
