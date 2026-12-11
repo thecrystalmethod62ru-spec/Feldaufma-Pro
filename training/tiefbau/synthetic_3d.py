@@ -2025,9 +2025,24 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     shader.inputs["Base Color"].default_value=(.035,.055,.075,1)
     shader.inputs["Roughness"].default_value=.19
     shader.inputs["Metallic"].default_value=.42
+    # V49: distinct glazing finishes and fixed facade details. Use a separate
+    # site RNG so new choices never move the original building or its windows.
+    glazing_finishes=[glass]
+    for name,color,roughness in (
+            ("window_cool_reflection",(.065,.105,.15),.14),
+            ("window_neutral_reflection",(.075,.085,.09),.23),
+            ("window_dark_reflection",(.025,.037,.048),.17)):
+        mat=plain(name,color,roughness)
+        bs=mat.node_tree.nodes.get("Principled BSDF")
+        bs.inputs["Metallic"].default_value=.28
+        glazing_finishes.append(mat)
+    shutter_finish=textured_finish("roller_shutter_painted_metal",(.31,.32,.30),95,.55)
+    facade_rng=random.Random(seed+659321)
     district=("detached_houses","historic_rowhouses","apartment_street","mixed_commercial")[seed%4]
     architecture_detail={"district":district,"houses":0,"flat_roofs":0,"pitched_roofs":0,
-                         "balconies":0,"garage_doors":0,"street_lamps":0,"address_plaques":0}
+                         "balconies":0,"garage_doors":0,"street_lamps":0,"address_plaques":0,
+                         "detailed_windows":0,"roller_shutters":0,"shutter_slats":0,
+                         "downpipe_brackets":0,"door_handles":0,"entry_lights":0}
     for house in range(0 if rural or context=="industrial" else 3):
         reference_group=f"building:{house}"
         y=-8+house*8
@@ -2078,12 +2093,25 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         finish(tube(2,(front+.23,y-span/2,height-.045),(front+.23,y+span/2,height-.045),.065),gutter)
         pipe_y=y+architecture.choice([-1,1])*(span/2-.20)
         finish(tube(2,(front+.085,pipe_y,.18),(front+.085,pipe_y,height-.12),.048),gutter)
+        for bracket_z in (.50,height*.45,height-.38):
+            # Wall mount and narrow pipe collar; no free-floating ornaments.
+            finish(box(2,(front+.035,pipe_y,bracket_z),(.07,.12,.038)),gutter)
+            finish(tube(2,(front+.085,pipe_y,bracket_z-.015),
+                        (front+.085,pipe_y,bracket_z+.015),.058),gutter)
+            architecture_detail["downpipe_brackets"]+=1
         if not flat:finish(box(1,(center-.4,y+.7,ridge-.1),(.48,.58,1.35)),mats[1])
         dy=y+architecture.uniform(-.6,.6)
         door_w=architecture.uniform(.90,1.10)
         finish(box(2,(front+.035,dy,1.10),(.10,door_w+.16,2.20)),trim)
         finish(box(2,(front+.095,dy,1.10),(.045,door_w,2.08)),door)
         finish(box(2,(front+.13,dy+door_w*.34,1.03),(.05,.07,.07)),gutter)
+        finish(tube(2,(front+.15,dy+door_w*.34,1.03),
+                    (front+.15,dy+door_w*.20,1.03),.013),gutter)
+        architecture_detail["door_handles"]+=1
+        if facade_rng.random()<.75 and height>2.65:
+            finish(box(2,(front+.085,dy,2.38),(.10,.19,.12)),gutter)
+            finish(box(2,(front+.14,dy,2.38),(.025,.15,.075)),frames)
+            architecture_detail["entry_lights"]+=1
         for k in range(2):
             finish(box(2,(front+.18+k*.14,dy,.10-k*.04),(.38,door_w+.26,.12-k*.04)),plinth)
         # Window sizes, spacing, shutters and sills vary by house and floor.
@@ -2095,7 +2123,22 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 wy=y+offset+architecture.uniform(-.12,.12)
                 finish(box(2,(front+.035,wy,z),(.10,window_w+.13,window_h+.12)),trim)
                 finish(box(2,(front+.095,wy,z),(.08,window_w,window_h)),frames)
-                finish(box(2,(front+.145,wy,z),(.023,window_w-.15,window_h-.15)),glass)
+                finish(box(2,(front+.145,wy,z),(.023,window_w-.15,window_h-.15)),
+                       facade_rng.choice(glazing_finishes))
+                architecture_detail["detailed_windows"]+=1
+                # Partially closed external roller shutters provide realistic
+                # facade variation, not a feature baked into a class texture.
+                if district!="historic_rowhouses" and facade_rng.random()<.35:
+                    clear_h=window_h-.15;clear_w=window_w-.15
+                    shutter_h=clear_h*facade_rng.uniform(.24,.62)
+                    top=z+clear_h/2
+                    count=max(1,int(shutter_h/.045))
+                    for slat in range(count):
+                        pitch=shutter_h/count
+                        finish(box(2,(front+.195,wy,top-(slat+.5)*pitch),
+                                   (.025,clear_w,pitch*.88)),shutter_finish)
+                    architecture_detail["roller_shutters"]+=1
+                    architecture_detail["shutter_slats"]+=count
                 finish(box(2,(front+.164,wy,z),(.04,.04,window_h-.14)),frames)
                 finish(box(2,(front+.164,wy,z),(.04,window_w-.14,.045)),frames)
                 finish(box(2,(front+.12,wy,z-window_h/2-.05),(.29,window_w+.26,.075)),plinth)
@@ -2138,6 +2181,10 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             yy=y+span*.43
             finish(box(2,(front+.12,yy,.85),(.20,.36,.48)),gutter)
             for k in range(4):finish(box(2,(front+.235,yy,.75+k*.065),(.018,.28,.014)),plinth)
+    assert architecture_detail["downpipe_brackets"]==3*architecture_detail["houses"]
+    assert architecture_detail["door_handles"]==architecture_detail["houses"]
+    assert architecture_detail["roller_shutters"]<=architecture_detail["detailed_windows"]
+    assert architecture_detail["shutter_slats"]>=architecture_detail["roller_shutters"]
     reference_group=None
     lampmetal=plain("streetlamp_galvanized",(.29,.32,.34),.48)
     lampmetal.node_tree.nodes.get("Principled BSDF").inputs["Metallic"].default_value=.55
