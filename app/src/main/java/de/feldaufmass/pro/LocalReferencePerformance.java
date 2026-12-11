@@ -34,6 +34,18 @@ final class LocalReferencePerformance {
     private boolean saver;
     private final java.util.ArrayDeque<String> searchComparisons=new java.util.ArrayDeque<>();
     private long searchComparisonCount;
+    private final java.util.EnumMap<ArNeuralSearchPolicy.Decision,Long> neuralShadowDecisions=
+        new java.util.EnumMap<>(ArNeuralSearchPolicy.Decision.class);
+    // Counterfactual telemetry only: assume future model/map availability.
+    // Java heap headroom is a provisional proxy, not a native memory budget.
+    // No model inference, file access or position change follows a decision.
+    synchronized void neuralShadowDecision(ArNeuralSearchPolicy policy,long frame,long now,
+            ArRecoveryStrategy.Cause cause,boolean candidate,boolean global,boolean usableImage){
+        boolean headroom=javaUsed>=0&&javaLimit>=javaUsed&&javaLimit-javaUsed>=64L*1024*1024;
+        ArNeuralSearchPolicy.Decision decision=policy.afterOrb(frame,now,cause,candidate,global,
+            usableImage,true,true,true,thermal,saver,headroom);
+        neuralShadowDecisions.put(decision,neuralShadowDecisions.getOrDefault(decision,0L)+1L);
+    }
     private long photoCandidates,photoGeometricMatches,photoBridgesAccepted,photoBridgesRejected;
     private final java.util.EnumMap<LocalReferencePhotoIndex.Status,Long> photoSearchResults=new java.util.EnumMap<>(LocalReferencePhotoIndex.Status.class);
     private final Series photoSearchTime=new Series();
@@ -128,6 +140,13 @@ final class LocalReferencePerformance {
         if(recoveryStrategies.isEmpty())s.append(" –");
         else for(java.util.Map.Entry<String,Long> entry:recoveryStrategies.entrySet())
             s.append("\n").append(entry.getKey()).append(": ").append(entry.getValue());
+        s.append("\n\nSpatial AI · DISK/LightGlue Plansimulation (kein Modell geladen, keine Inferenz):");
+        if(neuralShadowDecisions.isEmpty())s.append(" –");
+        else{
+            s.append("\nAnnahme: kompatible Karte und Modell verfügbar; Java-Heap-Puffer nur Näherung.");
+            for(java.util.Map.Entry<ArNeuralSearchPolicy.Decision,Long> entry:neuralShadowDecisions.entrySet())
+                s.append("\n").append(entry.getKey().name()).append(": ").append(entry.getValue());
+        }
         s.append("\n\nSpatial AI · ausgeführte Suchwege (Kandidaten, keine bestätigten Positionen):");
         String[] pathLabels={"Lokal","Erweitert lokal","Global","Foto-Zwischenprüfung"};
         for(RecoveryPath path:RecoveryPath.values())

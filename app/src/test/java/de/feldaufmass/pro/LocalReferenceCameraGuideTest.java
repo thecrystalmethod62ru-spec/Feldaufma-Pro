@@ -158,6 +158,25 @@ public class LocalReferenceCameraGuideTest {
         assertEquals(0,LocalReferenceCameraGuide.supportedHeading(
             java.util.Arrays.asList(view(0,0),view(2,-35)),new double[3],0,points,n->true),1e-6);
     }
+    @Test public void planarDensityDoesNotOutrankComparableVolume(){
+        java.util.List<float[]> views=java.util.Arrays.asList(view(0,0),view(.1f,-45));
+        java.util.List<org.opencv.core.Point3> wall=new java.util.ArrayList<>();
+        for(int i=0;i<6;i++)for(int j=0;j<6;j++)
+            wall.add(new org.opencv.core.Point3(-.75+.3*i,.3*j,-3));
+        java.util.List<org.opencv.core.Point3> volume=new java.util.ArrayList<>();
+        for(int angle:new int[]{36,45,54})for(int d=3;d<=6;d++)for(int y=0;y<3;y++){
+            double a=Math.toRadians(angle);
+            volume.add(new org.opencv.core.Point3(d*Math.sin(a),.6*y,-d*Math.cos(a)));
+        }
+        assertEquals(0,LocalReferenceCameraGuide.volumeProxy(wall),1e-10);
+        assertTrue(LocalReferenceCameraGuide.volumeProxy(volume)>.02);
+        java.util.List<org.opencv.core.Point3> points=new java.util.ArrayList<>(wall);
+        points.addAll(volume);
+        assertEquals(Math.toRadians(45),LocalReferenceCameraGuide.supportedHeading(
+            views,new double[3],0,points,n->true),1e-6);
+        assertEquals(0,LocalReferenceCameraGuide.supportedHeading(
+            views,new double[3],0,points,n->n<wall.size()),1e-6);
+    }
     @Test public void manyDuplicatePointsDoNotSteerCamera(){
         java.util.List<org.opencv.core.Point3> points=new java.util.ArrayList<>();
         for(int n=0;n<100;n++)points.add(new org.opencv.core.Point3(2,.001*n,-2));

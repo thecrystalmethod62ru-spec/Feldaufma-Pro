@@ -1,0 +1,27 @@
+name: AR neural shadow scheduling control
+on:
+  push:
+    branches: [ar-dev, main]
+    paths:
+      - 'app/src/main/java/de/feldaufmass/pro/ArNeuralSearchPolicy.java'
+      - 'app/src/test/java/de/feldaufmass/pro/ArNeuralSearchPolicyControl.java'
+      - '.github/workflows/ar-neural-scheduler.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ar-neural-scheduler-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: |
+          javac -d "$RUNNER_TEMP/ar-policy" app/src/main/java/de/feldaufmass/pro/ArRecoveryStrategy.java "app/src/main/java/de/feldaufmass/pro/ArNeuralSearchPolicy.java" "app/src/test/java/de/feldaufmass/pro/ArNeuralSearchPolicyControl.java"
+          java -cp "$RUNNER_TEMP/ar-policy" de.feldaufmass.pro.ArNeuralSearchPolicyControl
