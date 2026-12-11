@@ -10,14 +10,23 @@ permissions:
 jobs:
   inventory:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
+      - name: Prepare bounded Python image decoder
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/spatial-image-env"
+          "$RUNNER_TEMP/spatial-image-env/bin/python" -m pip install --disable-pip-version-check --timeout 15 --retries 1 'Pillow==12.1.1'
+          "$RUNNER_TEMP/spatial-image-env/bin/python" -c 'from PIL import Image, features; assert features.check("jpg"); print("JPEG decoder ready", Image.__version__)'
       - name: Inspect public metadata and bounded in-memory JPEG integrity
         shell: bash
         run: |
-          python3 - <<'PY'
+          "$RUNNER_TEMP/spatial-image-env/bin/python" - <<'PY'
           import json, os, re, struct, zlib, hashlib, tempfile, shutil, subprocess, resource, urllib.request, urllib.error, urllib.parse
           from pathlib import Path
+          from PIL import Image, ImageFile
+          Image.MAX_IMAGE_PIXELS=40_000_000
+          ImageFile.LOAD_TRUNCATED_IMAGES=False
           sources = {"rz8723t6d7": 2, "xjm2czccx9": 1, "fyw6ps2d2j": 1}
           # Publisher landing pages checked on 2026-12-12, pinned to exact versions.
           license_evidence={
@@ -174,21 +183,30 @@ jobs:
                       return {"status":"range_unavailable","error_type":type(e).__name__,"redirect_hosts":hops}
               return {"status":"redirect_limit","redirect_hosts":hops}
           def full_jpeg_decode(image,w,h):
-              # Decode pixels, rather than trusting SOF/EOI markers. No decoded pixels retained.
-              executable=shutil.which("ffmpeg")
-              if not executable: return {"full_decode_verified":False,"decode_status":"decoder_unavailable"}
+              # Strict format, dimensions and full pixel decode, without retaining pixels.
               try:
-                  proc=subprocess.run([executable,"-nostdin","-v","error","-xerror","-err_detect","explode",
-                      "-threads","1","-max_pixels","40000000","-f","image2","-c:v","mjpeg","-i",str(image),
-                      "-map","0:v:0","-frames:v","1","-an","-pix_fmt","rgb24","-c:v","rawvideo","-threads","1",
-                      "-f","hash","-hash","sha256","pipe:1"],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
-                      stdin=subprocess.DEVNULL,timeout=12)
-                  match=re.fullmatch(rb"SHA256=([0-9a-f]{64})\s*",proc.stdout)
-                  if proc.returncode!=0 or not match: return {"full_decode_verified":False,"decode_status":"decoder_rejected"}
-                  return {"full_decode_verified":True,"decode_status":"decoded_rgb24","pixel_sha256":match.group(1).decode(),
-                          "full_hd_or_larger":w>=1920 and h>=1080}
-              except (OSError,subprocess.TimeoutExpired):
-                  return {"full_decode_verified":False,"decode_status":"decoder_failed_or_timeout"}
+                  with Image.open(image,formats=["JPEG"]) as im:
+                      if im.format!="JPEG" or im.size!=(w,h) or not (0<w<=10000 and 0<h<=10000 and w*h<=40_000_000):
+                          return {"full_decode_verified":False,"decode_status":"format_or_dimension_mismatch"}
+                      im.verify()
+                  with Image.open(image,formats=["JPEG"]) as im:
+                      im.load()
+                      rgb=im.convert("RGB")
+                      digest=hashlib.sha256()
+                      for y in range(0,h,64):
+                          digest.update(rgb.crop((0,y,w,min(y+64,h))).tobytes())
+                      return {"full_decode_verified":True,"decode_status":"pillow_rgb24",
+                              "pixel_sha256":digest.hexdigest(),"full_hd_or_larger":w>=1920 and h>=1080}
+              except (OSError,ValueError,Image.DecompressionBombError):
+                  return {"full_decode_verified":False,"decode_status":"decoder_rejected"}
+          # Verify the actual decoder with a locally generated image, no dataset needed.
+          with tempfile.TemporaryDirectory() as test_dir:
+              test_path=Path(test_dir)/"decoder-test.jpg"
+              Image.new("RGB",(32,24),(110,130,150)).save(test_path,format="JPEG")
+              assert full_jpeg_decode(test_path,32,24)["full_decode_verified"]
+              assert not full_jpeg_decode(test_path,31,24)["full_decode_verified"]
+              test_path.write_bytes(b"not an image")
+              assert not full_jpeg_decode(test_path,32,24)["full_decode_verified"]
           def rar_listing(dataset,row,total):
               executable=shutil.which("7zz") or shutil.which("7z")
               if not executable: return {"status":"rar_reader_unavailable"}
