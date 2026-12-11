@@ -63,30 +63,69 @@ def spatial_agreement(P,q,src,K,shape,full_pose,tolerance):
                   reason="agreement" if delta<=tolerance else "spatial_disagreement")
     return result
 
-def fit(a,b,xyz,valid,K,tolerance=.05):
+class DiskLightGlue:
+    """Optional CPU reference matcher; never used by Android production.
+    Install upstream LightGlue and its dependencies explicitly before use.
+    DISK and LightGlue use Apache-2.0; do not substitute SuperPoint weights.
+    """
+    def __init__(self):
+        import torch
+        from lightglue import DISK, LightGlue
+        self.torch=torch
+        self.extractor=DISK(max_num_keypoints=1600).eval().cpu()
+        self.matcher=LightGlue(features="disk").eval().cpu()
+
+    def __call__(self,a,b):
+        torch=self.torch
+        def tensor(image):
+            rgb=cv2.cvtColor(image,cv2.COLOR_GRAY2RGB)
+            return torch.from_numpy(rgb).permute(2,0,1).float()/255.
+        with torch.inference_mode():
+            fa=self.extractor.extract(tensor(a),resize=None)
+            fb=self.extractor.extract(tensor(b),resize=None)
+            out=self.matcher({"image0":fa,"image1":fb})
+            ka=fa["keypoints"][0].cpu().numpy()
+            kb=fb["keypoints"][0].cpu().numpy()
+            pairs=out["matches"][0].cpu().numpy().reshape(-1,2)
+        return ka,kb,pairs
+
+def orb_matches(a,b):
     cv2.setRNGSeed(42)
     orb=cv2.ORB_create(nfeatures=1600)
     ka,da=orb.detectAndCompute(a,None);kb,db=orb.detectAndCompute(b,None)
-    report=dict(matches=0,depth_matches=0,inliers=0,reprojection_p95_px=None,
-                grid_cells=0,candidate=False,baseline_candidate=False,independent_agreement=None,reason="insufficient_matches")
-    if da is None or db is None or min(len(da),len(db))<2:return report,None
+    if da is None or db is None or min(len(da),len(db))<2:return [],[],[]
     matcher=cv2.BFMatcher(cv2.NORM_HAMMING)
     def ratio(x,y):
         return {m.queryIdx:m.trainIdx for pair in matcher.knnMatch(x,y,k=2)
                 if len(pair)==2 for m,n in [pair] if m.distance<.75*n.distance}
     forward=ratio(da,db);backward=ratio(db,da)
     pairs=[(i,j) for i,j in forward.items() if backward.get(j)==i]
+    return [k.pt for k in ka],[k.pt for k in kb],pairs
+
+def fit(a,b,xyz,valid,K,tolerance=.05,match_fn=None):
+    import time
+    cv2.setRNGSeed(42)
+    report=dict(matches=0,depth_matches=0,inliers=0,reprojection_p95_px=None,
+                grid_cells=0,candidate=False,baseline_candidate=False,independent_agreement=None,reason="insufficient_matches")
+    start=time.perf_counter()
+    ka,kb,pairs=(orb_matches if match_fn is None else match_fn)(a,b)
+    report["matching_ms"]=1000*(time.perf_counter()-start)
+    # Both matchers must pass identical metric checks; appearance alone cannot authorize recovery.
+    pairs=[(int(i),int(j)) for i,j in pairs if 0<=i<len(ka) and 0<=j<len(kb)
+           and np.isfinite(ka[i]).all() and np.isfinite(kb[j]).all()]
+    if len({i for i,j in pairs})!=len(pairs) or len({j for i,j in pairs})!=len(pairs):
+        report["reason"]="ambiguous_match_indices";return report,None
     report["matches"]=len(pairs)
     points=[];pixels=[];reference_pixels=[];h,w=valid.shape
     for i,j in pairs:
-        u,v=ka[i].pt;x,y=int(np.floor(u)),int(np.floor(v))
+        u,v=ka[i];x,y=int(np.floor(u)),int(np.floor(v))
         if not (0<=x<w-1 and 0<=y<h-1):continue
         region=xyz[y:y+2,x:x+2]
         if not valid[y:y+2,x:x+2].all():continue
         if np.max(np.linalg.norm(region-region[0,0],axis=2))>.10:continue
         dx,dy=u-x,v-y
         p=(1-dy)*((1-dx)*region[0,0]+dx*region[0,1])+dy*((1-dx)*region[1,0]+dx*region[1,1])
-        points.append(p);pixels.append(kb[j].pt);reference_pixels.append(ka[i].pt)
+        points.append(p);pixels.append(kb[j]);reference_pixels.append(ka[i])
     report["depth_matches"]=len(points)
     if len(points)<12:return report,None
     P=np.asarray(points,np.float64);q=np.asarray(pixels,np.float64)
@@ -151,7 +190,9 @@ def perturb_depth(xyz,valid,origin,profile,seed):
     new_xyz[mask==0]=0
     return new_xyz,mask
 
-def evaluate(manifest,tolerance=.05,depth_profile="ideal"):
+def evaluate(manifest,tolerance=.05,depth_profile="ideal",matcher="orb"):
+    if matcher not in ("orb","disk_lightglue"):raise ValueError("Unknown matcher")
+    match_fn=DiskLightGlue() if matcher=="disk_lightglue" else None
     if depth_profile not in DEPTH_PROFILES:raise ValueError("Unknown depth profile")
     if not 0<tolerance<=.05:raise ValueError("Tolerance must be positive and no greater than 5 cm")
     root=Path(manifest).resolve().parent
@@ -176,7 +217,7 @@ def evaluate(manifest,tolerance=.05,depth_profile="ideal"):
             if row["stable_geometry_sha256"]!=ref["stable_geometry_sha256"]:raise ValueError("Stable geometry changed")
             K=np.asarray(row["intrinsics"],np.float64)
             if K.shape!=(3,3) or not np.isfinite(K).all() or min(K[0,0],K[1,1])<=0:raise ValueError("Invalid intrinsics")
-            report,pose=fit(a,load(root,row),xyz,valid,K,tolerance)
+            report,pose=fit(a,load(root,row),xyz,valid,K,tolerance,match_fn)
             result=dict(case=case,variant=variant,depth_profile=depth_profile,reference_valid_pixels=int(valid.sum()),**report,translation_error_m=None,
                         rotation_error_deg=None,probe_errors_m=None,within_tolerance=None)
             if pose is not None:
@@ -194,7 +235,7 @@ def evaluate(manifest,tolerance=.05,depth_profile="ideal"):
     candidates=[r for r in reports if r["candidate"]]
     baseline=[r for r in reports if r["baseline_candidate"]]
     return dict(status="experimental_depth_metric_diagnostics",production_approved=False,
-                tolerance_m=tolerance,reference_depth="exact_blender_rays" if depth_profile=="ideal" else "synthetically_perturbed_blender_rays",
+                matcher=matcher,tolerance_m=tolerance,reference_depth="exact_blender_rays" if depth_profile=="ideal" else "synthetically_perturbed_blender_rays",
                 depth_profile=depth_profile,
                 baseline_candidate_count=len(baseline),baseline_outside_tolerance=sum(r["within_tolerance"] is not True for r in baseline),
                 candidate_count=len(candidates),candidate_outside_tolerance=sum(r["within_tolerance"] is not True for r in candidates),
@@ -204,5 +245,6 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("manifest",type=Path);p.add_argument("output",type=Path)
     p.add_argument("--tolerance",type=float,default=.05)
     p.add_argument("--depth-profile",choices=DEPTH_PROFILES,default="ideal")
-    a=p.parse_args();result=evaluate(a.manifest,a.tolerance,a.depth_profile)
+    p.add_argument("--matcher",choices=("orb","disk_lightglue"),default="orb")
+    a=p.parse_args();result=evaluate(a.manifest,a.tolerance,a.depth_profile,a.matcher)
     a.output.write_text(json.dumps(result,indent=2));print(json.dumps(result,indent=2))
