@@ -637,6 +637,62 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             links.new(age_height.outputs[0],age_relief.inputs["Height"])
             links.new(p.inputs["Normal"].links[0].from_socket,age_relief.inputs["Normal"])
             links.new(age_relief.outputs["Normal"],p.inputs["Normal"])
+        if i in (3,4,5):
+            # V59: individually colored exposed mineral grains, at physical
+            # millimetre scales rather than a texture tied to image pixels.
+            # Keep macroscopic joints, weathering and geometry unchanged.
+            grain_rng=random.Random(seed+119807+i*197)
+            grain=nodes.new("ShaderNodeTexVoronoi")
+            # Mean cell spacing roughly 4–12 mm, independent of resolution.
+            grain.inputs["Scale"].default_value=grain_rng.uniform(85.,145.) if i==4 else grain_rng.uniform(145.,240.)
+            links.new(position,grain.inputs["Vector"])
+            core=nodes.new("ShaderNodeMapRange");core.clamp=True
+            core.inputs["From Min"].default_value=.08
+            core.inputs["From Max"].default_value=.38
+            core.inputs["To Min"].default_value=1.
+            core.inputs["To Max"].default_value=0.
+            links.new(grain.outputs["Distance"],core.inputs["Value"])
+            # A coarse exposure field interrupts individual grains; avoid
+            # uniform speckle and preserve the original substrate color.
+            exposure_mask=nodes.new("ShaderNodeTexNoise")
+            exposure_mask.inputs["Scale"].default_value=grain_rng.uniform(9.,23.)
+            exposure_mask.inputs["Detail"].default_value=2.
+            links.new(position,exposure_mask.inputs["Vector"])
+            visibility=nodes.new("ShaderNodeMath");visibility.operation="MULTIPLY"
+            links.new(core.outputs["Result"],visibility.inputs[0])
+            links.new(exposure_mask.outputs["Fac"],visibility.inputs[1])
+            stone=nodes.new("ShaderNodeValToRGB")
+            stone.color_ramp.elements[0].color=(.075,.068,.060,1) if i==4 else (.16,.15,.13,1)
+            stone.color_ramp.elements[1].color=(.23,.22,.20,1) if i==4 else (.38,.35,.30,1)
+            links.new(grain.outputs["Color"],stone.inputs[0])
+            if weather=="wet":
+                for element in stone.color_ramp.elements:
+                    rgba=tuple(element.color)
+                    element.color=(*(v*.72 for v in rgba[:3]),1.)
+            strength=nodes.new("ShaderNodeMath");strength.operation="MULTIPLY"
+            strength.inputs[1].default_value=.7 if i==4 else .42
+            links.new(visibility.outputs[0],strength.inputs[0])
+            if i==5:
+                # The brick texture's Fac is 1 on mortar: exclude joints.
+                no_mortar=nodes.new("ShaderNodeMath");no_mortar.operation="SUBTRACT"
+                no_mortar.inputs[0].default_value=1.
+                links.new(brick.outputs["Fac"],no_mortar.inputs[1])
+                grain_mask=nodes.new("ShaderNodeMath");grain_mask.operation="MULTIPLY"
+                links.new(strength.outputs[0],grain_mask.inputs[0])
+                links.new(no_mortar.outputs[0],grain_mask.inputs[1])
+                factor=grain_mask.outputs[0]
+            else:factor=strength.outputs[0]
+            aggregate_mix=nodes.new("ShaderNodeMixRGB")
+            links.new(factor,aggregate_mix.inputs[0])
+            links.new(p.inputs["Base Color"].links[0].from_socket,aggregate_mix.inputs[1])
+            links.new(stone.outputs[0],aggregate_mix.inputs[2])
+            links.new(aggregate_mix.outputs[0],p.inputs["Base Color"])
+            aggregate_relief=nodes.new("ShaderNodeBump")
+            aggregate_relief.inputs["Strength"].default_value=.22
+            aggregate_relief.inputs["Distance"].default_value=.0008 if i==4 else .0004
+            links.new(factor,aggregate_relief.inputs["Height"])
+            links.new(p.inputs["Normal"].links[0].from_socket,aggregate_relief.inputs["Normal"])
+            links.new(aggregate_relief.outputs["Normal"],p.inputs["Normal"])
         mats.append(m)
     # Finish variations are site-stable and independent of pipe diameters.
     # No imported textures, logos or fabricated manufacturer markings.
@@ -1893,7 +1949,9 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                     "asphalt_weathering_shader":"intermittent_warped_cracks_v1" if road_label==4 else "not_applicable",
                     "asphalt_crack_cell_scale":crack_scale if road_label==4 else None,
                     "soil_appearance_shader":"sediment_lenses_and_mineral_inclusions_v1",
-                    "material_aging_shader":"masonry_mineral_deposits_and_iron_oxide_v1"}
+                    "material_aging_shader":"masonry_mineral_deposits_and_iron_oxide_v1",
+                    "mineral_grain_shader":"millimetre_exposed_aggregate_v59",
+                    "mineral_grain_geometry_changed":False}
     def on_work_road(x,y,margin=.0):
         if abs(x)-margin<width/2+.24 or abs(x)+margin>min(4.35,road_half-.15) or abs(y)+margin>11.8:return False
         if branch_sign*x>0 and abs(y-4.95)<.65+margin and abs(x)-margin<3.85:return False
