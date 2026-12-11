@@ -116,6 +116,7 @@ jobs:
           steel=old_pillars[0].data.materials[0]
           rubber=next(o.data.materials[0] for o in original if kind(o)=="track_rubber")
           paint=next(o.data.materials[0] for o in original if kind(o)=="excavator_paint")
+          original=[o for o in original if o not in old_pillars]
           for o in old_pillars:bpy.data.objects.remove(o,do_unlink=True)
           new=[]
           def beam(name,a,b,width,depth,mat,bevel=.004):
@@ -152,6 +153,8 @@ jobs:
           buckets=[o for o in original if o.name.split(".")[0]=="bucket"]
           assert len(buckets)==1
           bucket=buckets[0]
+          world=[bucket.matrix_world@v.co for v in bucket.data.vertices]
+          assert len(world)==10
           bm=bmesh.new();bm.from_mesh(bucket.data)
           bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
           bm.to_mesh(bucket.data);bm.free();bucket.data.update()
@@ -161,8 +164,6 @@ jobs:
           bucket.modifiers.new("v80 bucket normals","WEIGHTED_NORMAL")
           # Add finite-thickness cutting edge across the mouth, using the
           # original profile vertices rather than guessing a new bucket pose.
-          world=[bucket.matrix_world@v.co for v in bucket.data.vertices]
-          assert len(world)==10
           a,b=world[2],world[7]
           beam("v80_bucket_cutting_edge",a,b,.065,.050,steel,.004)
           # Replace exaggerated spherical counterweight with a continuous
