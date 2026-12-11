@@ -2189,7 +2189,9 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     glinks.new(blend.outputs[0],glazing.get("Material Output").inputs["Surface"])
     paint=textured_finish("excavator_paint",mr.choice([(.68,.39,.035),(.70,.20,.035),(.36,.43,.12)]),95,.43)
     workmud=textured_finish("machine_dried_mud",(.17,.115,.065),64,.93)
-    machine_detail={"machines":0,"rounded_panels":0,"track_links":0,"hydraulic_hoses":0,"bucket_teeth":0}
+    machine_detail={"machines":0,"rounded_panels":0,"track_links":0,"hydraulic_hoses":0,"bucket_teeth":0,
+                    "cab_mirrors":0,"windscreen_wipers":0,"hose_ferrules":0,"bucket_reinforcements":0,
+                    "track_tread_bars":0}
     black=plain("work_boots",(.035,.03,.025))
     cloth=plain("workwear",mr.choice([(.10,.15,.23),(.22,.23,.21),(.10,.22,.17)]))
     vest=plain("hi_vis",mr.choice([(.85,.38,.025),(.62,.75,.035)]))
@@ -2229,6 +2231,10 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 for zz in (.045,.515):
                     part(20,(xx,yy,zz),(.43,.11,.041),steel)
                     machine_detail["track_links"]+=1
+                # Raised transverse grouser on each visible upper steel shoe.
+                # All details remain in the mobile-object mask, never anchors.
+                part(20,(xx,yy,.542),(.39,.022,.015),steel)
+                machine_detail["track_tread_bars"]+=1
             for end in (-1,1):
                 for k in range(1,7):
                     a=k*math.pi/7
@@ -2281,6 +2287,21 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         for dx in (-.26,.26):
             part(20,(cx+dx,y-.86,1.80),(.13,.06,.085),steel)
             part(20,(cx+dx,y-.898,1.80),(.10,.018,.062),reflective)
+        # Thin windscreen wiper follows the existing raked front pane.
+        def windscreen_point(dx,z):
+            front=-.86+(z-cab_bottom)*.09/(cab_top-cab_bottom)
+            return Vector((cx+dx,y+front-.012,z))
+        wiper_base=windscreen_point(-.16,1.08)
+        wiper_tip=windscreen_point(.03,1.48)
+        rod(20,wiper_base,wiper_tip,.009,rubber)
+        rod(20,windscreen_point(-.07,1.31),windscreen_point(.11,1.64),.009,rubber)
+        machine_detail["windscreen_wipers"]+=1
+        # Both mirror brackets stay attached to the front cab pillars.
+        for side in (-1,1):
+            rod(20,(cx+side*.35,y-.74,1.68),(cx+side*.48,y-.74,1.68),.012,steel)
+            part(20,(cx+side*.48,y-.74,1.68),(.085,.045,.15),rubber)
+            part(20,(cx+side*.48,y-.712,1.68),(.067,.009,.12),chrome)
+            machine_detail["cab_mirrors"]+=1
         rod(20,(x-.35,y+.72,1.28),(x-.35,y+.72,1.62),.045,steel)
         rod(20,(x-.35,y+.72,1.62),(x-.35,y+.84,1.66),.045,rubber)
         part(20,(x,y+.99,1.04),(.25,.045,.12),rubber)
@@ -2320,12 +2341,25 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                     tip+Vector((off,.07,.07))]
             for aa,bb in zip(points,points[1:]):rod(20,aa,bb,.018,rubber)
             machine_detail["hydraulic_hoses"]+=1
+            for a,b in ((points[0],points[1]),(points[-1],points[-2])):
+                # Short crimp sleeve seated directly on each hose end.
+                rod(20,a,a+(b-a).normalized()*.055,.023,steel)
+                machine_detail["hose_ferrules"]+=1
         # Bucket side plates, back and teeth instead of a solid abstract cube.
         bx,by,bz=tip;bw=.55
         profile=[(-.26,.11),(.22,.11),(.34,-.13),(.23,-.27),(-.19,-.24)]
         verts=[(bx+dx,by+yy,bz+zz) for dx in (-bw/2,bw/2) for yy,zz in profile]
         faces=[(0,1,2,3,4),(9,8,7,6,5),(0,5,6,1),(1,6,7,2),(3,8,9,4),(4,9,5,0)]
         finish(mesh(20,"bucket",verts,faces),steel)
+        # Exterior wear strips follow the existing rear and lower shell
+        # profile; do not obstruct the open bucket mouth.
+        for dx in (-.18,0.,.18):
+            for a,b in ((profile[3],profile[4]),(profile[4],profile[0])):
+                aa=Vector((bx+dx,by+a[0],bz+a[1]))
+                bb=Vector((bx+dx,by+b[0],bz+b[1]))
+                rib=part(20,(aa+bb)/2,(.055,.026,(bb-aa).length),steel)
+                rib.rotation_euler=(bb-aa).to_track_quat("Z","Y").to_euler()
+                machine_detail["bucket_reinforcements"]+=1
         for k in range(4):
             xx=bx-.21+k*.14
             verts=[(xx+dx,by+yy,bz+zz) for yy,zz,w in ((.29,-.13,.043),(.43,-.18,.029)) for dx in (-w,w)]
@@ -2333,6 +2367,11 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             verts=verts+[(a,b,c-.045) for a,b,c in verts]
             finish(mesh(20,"bucket_tapered_tooth",verts,[(0,1,3,2),(4,6,7,5),(0,4,5,1),(2,3,7,6),(0,2,6,4),(1,5,7,3)]),steel)
             machine_detail["bucket_teeth"]+=1
+    assert machine_detail["cab_mirrors"]==2*machine_detail["machines"]
+    assert machine_detail["windscreen_wipers"]==machine_detail["machines"]
+    assert machine_detail["hose_ferrules"]==4*machine_detail["machines"]
+    assert machine_detail["bucket_reinforcements"]==6*machine_detail["machines"]
+    assert machine_detail["track_tread_bars"]==30*machine_detail["machines"]
     # Articulated workers with connected tapered limbs and tailored workwear.
     # Visit-dependent poses and positions; every garment/helmet remains class 19.
     worker_rng=random.Random(seed+917153+visit*401113)
