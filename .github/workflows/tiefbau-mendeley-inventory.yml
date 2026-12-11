@@ -19,6 +19,20 @@ jobs:
           import json, os, re, struct, urllib.request, urllib.error, urllib.parse
           from pathlib import Path
           sources = {"rz8723t6d7": 2, "xjm2czccx9": 1, "fyw6ps2d2j": 1}
+          # Publisher landing pages checked on 2026-12-12, pinned to exact versions.
+          license_evidence={
+              "rz8723t6d7":{"version":2,"title":"Development of an AI Dataset for Object Detection at Construction Sites","authors":["jongho na","HyuSoung Shin","IlDong Yun","JaeKang Lee"],"published":"2025-04-04","reported_images":87766,"reported_object_annotations":856485},
+              "xjm2czccx9":{"version":1,"title":"A Comprehensive Image Dataset for Computer Vision-Based Safety Monitoring in Foundation Pit Construction","authors":["Weiwei Ye"],"published":"2025-10-30"},
+              "fyw6ps2d2j":{"version":1,"title":"Data for: End-to-end visual detection, tracking and activity analysis of interacting earthmoving equipment","authors":["Dominic Roberts","Mani Golparvar-Fard"],"published":"2019-05-24","reported_videos":10}
+          }
+          def source_provenance(dataset,version):
+              evidence=license_evidence[dataset]
+              assert evidence["version"]==version
+              return {**evidence,"doi":f"10.17632/{dataset}.{version}",
+                      "source_url":f"https://data.mendeley.com/datasets/{dataset}/{version}",
+                      "publisher_license":"CC-BY-4.0","license_url":"https://creativecommons.org/licenses/by/4.0/",
+                      "publisher_license_review_date":"2026-12-12","license_allows_commercial_use":True,
+                      "attribution_required":True,"third_party_rights_and_privacy_review_pending":True}
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, *args, **kwargs):
                   return None
@@ -193,7 +207,7 @@ jobs:
                                   report[dataset]["central_directory_sample"]=probe_range(dataset,matches[0],total,central=(start,min(size,1048576)))
                               else:
                                   report[dataset]["central_directory_sample"]={"status":"physical_offset_not_verified"}
-              report[dataset].update(training_eligible=False,commercial_training_authorized=False,scope="Root metadata and bounded byte-range probe only; no images extracted or used for training.")
+              report[dataset].update(provenance=source_provenance(dataset,version),training_eligible=False,commercial_training_authorized=False,scope="Publisher license recorded; archive metadata only. Individual content, privacy, relevance and extraction validation remain pending; no training.")
           path=Path(os.environ["RUNNER_TEMP"])/"mendeley-file-inventory.json"
           path.write_text(json.dumps(report,indent=2))
           print("MENDELEY_INVENTORY",json.dumps(report))
