@@ -39,6 +39,7 @@ def grayscale_png(path, rows):
 
 WEATHER=("clear","overcast","wet","dusk")
 CAMERA_MODES=("clean","handheld","glare","wide_angle")
+EXPOSURE_MODES=("normal","underexposed","overexposed","shadow_contrast")
 
 def capture_conditions(index,split_index):
     # Four consecutive groups of four span every weather/camera combination.
@@ -149,8 +150,36 @@ def camera_effect(rgb,labels,mode,seed):
     image=np.clip(np.rint(image*255),0,255).astype(np.uint8)
     return image,mask
 
-def apply_camera(path,rows,mode,seed):
-    if mode=="clean":return rows
+def exposure_stress(rgb,labels,mode,seed):
+    """Photometric challenge independent of utility class and optical warp."""
+    if mode not in EXPOSURE_MODES:raise ValueError("Unknown exposure mode")
+    if mode=="normal":return rgb.copy(),labels.copy()
+    rng=np.random.default_rng(seed+921043)
+    # Approximate linear-light gain on display-encoded renders.
+    image=(rgb.astype(np.float32)/255.)**2.2
+    if mode=="underexposed":
+        image*=2**rng.uniform(-2.5,-1.2)
+        image+=rng.normal(0,.0018,size=image.shape)
+    elif mode=="overexposed":
+        image*=2**rng.uniform(.8,1.8)
+    else:
+        # Broad directional shadow, with a soft transition instead of an
+        # artificial rectangular black patch. Preserve image geometry.
+        h,w=labels.shape
+        y,x=np.indices((h,w),dtype=np.float32)
+        angle=rng.uniform(0,2*math.pi)
+        axis=(x/w-.5)*math.cos(angle)+(y/h-.5)*math.sin(angle)
+        shade=1/(1+np.exp(np.clip((axis-rng.uniform(-.25,.25))*rng.uniform(12,25),-40,40)))
+        image*=1-shade[...,None]*rng.uniform(.65,.88)
+    out=np.rint(np.clip(image,0,1)**(1/2.2)*255).astype(np.uint8)
+    # Pixels with no usable signal are unknown, not background or invented
+    # semantic detail. Other pixels retain their original labels.
+    lost=(out.max(axis=2)<=4)|(out.min(axis=2)>=253)
+    mask=labels.copy();mask[lost]=255
+    return out,mask
+
+def apply_camera(path,rows,mode,seed,exposure_mode="normal"):
+    if mode=="clean" and exposure_mode=="normal":return rows
     im=bpy.data.images.load(str(path.resolve()),check_existing=False)
     try:
         # Keep display-encoded RGB values for the approximate camera simulation.
@@ -162,6 +191,7 @@ def apply_camera(path,rows,mode,seed):
     finally:
         bpy.data.images.remove(im)
     rgb,mask=camera_effect(rgb,np.asarray(rows,dtype=np.uint8),mode,seed)
+    rgb,mask=exposure_stress(rgb,mask,exposure_mode,seed)
     rgb_png(path,rgb)
     return mask.tolist()
 
@@ -179,6 +209,16 @@ def camera_self_test():
         elif mode=="glare":assert np.array_equal(b,labels)
         elif mode=="wide_angle":
             assert b[0,0]==labels[0,0] and b[-1,-1]==labels[-1,-1]
+    gray=np.full((32,32,3),120,dtype=np.uint8)
+    for mode in EXPOSURE_MODES:
+        a,b=exposure_stress(gray,labels,mode,123)
+        c,d=exposure_stress(gray,labels,mode,123)
+        assert np.array_equal(a,c) and np.array_equal(b,d)
+        assert np.all((b==labels)|(b==255))
+        if mode=="normal":assert np.array_equal(a,gray)
+        elif mode=="underexposed":assert a.mean()<gray.mean()
+        elif mode=="overexposed":assert a.mean()>gray.mean()
+        else:assert a.std()>0 and a.mean()<gray.mean()
     print("CAMERA_EFFECTS_SELF_TEST_OK",flush=True)
 
 def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=False):
@@ -2636,7 +2676,8 @@ def generate(root,counts):
             family_ids=np.full((SIZE,SIZE),255,dtype=np.uint8)
             rows=mask_rows(scene,family_ids)
             capture_seed=seed+visit*100043
-            rows=apply_camera(root/img,rows,mode,capture_seed)
+            exposure_mode=EXPOSURE_MODES[(i//4+i%4+2*split_index)%4]
+            rows=apply_camera(root/img,rows,mode,capture_seed,exposure_mode)
             if mode in ("handheld","wide_angle"):
                 # Replay the identical geometric transform and boundary exclusions.
                 _,family_ids=camera_effect(np.zeros((SIZE,SIZE,3),dtype=np.uint8),family_ids,mode,capture_seed)
@@ -2650,7 +2691,7 @@ def generate(root,counts):
                 "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v44","context_detail":json.loads(scene["context_detail"]),"traffic_detail":json.loads(scene["traffic_detail"]),"worker_detail":json.loads(scene["worker_detail"]),"utility_detail":json.loads(scene["utility_detail"]),"architecture_detail":json.loads(scene["architecture_detail"]),"earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
-                "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
+                "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,"exposure_mode":exposure_mode,
                 "commercial_training_authorized":True,
                 "rights_record":"original procedural geometry and materials; no external assets"})
             print("RENDERED",split,seed,classes,flush=True)
