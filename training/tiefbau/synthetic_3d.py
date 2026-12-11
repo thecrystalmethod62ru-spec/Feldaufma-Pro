@@ -338,25 +338,22 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         if i==8:
             # Decimetre clods remain visible across an open field at phone
             # resolution. Use the same boundaries for creases and albedo.
-            cells=nodes.new("ShaderNodeTexVoronoi")
-            cells.feature="DISTANCE_TO_EDGE"
-            cells.inputs["Scale"].default_value=8.
-            warp=nodes.new("ShaderNodeTexNoise")
-            warp.inputs["Scale"].default_value=6.
-            links.new(position,warp.inputs["Vector"])
-            offset=nodes.new("ShaderNodeVectorMath");offset.operation="SCALE"
-            offset.inputs["Scale"].default_value=.095
-            links.new(warp.outputs["Color"],offset.inputs[0])
-            distorted=nodes.new("ShaderNodeVectorMath");distorted.operation="ADD"
-            links.new(position,distorted.inputs[0]);links.new(offset.outputs[0],distorted.inputs[1])
-            links.new(distorted.outputs[0],cells.inputs["Vector"])
+            # A continuous cellular edge pattern resembles paving. Broken
+            # clumps of varied sizes leave areas of fine, level earth between.
+            clumps=nodes.new("ShaderNodeTexNoise")
+            clumps.inputs["Scale"].default_value=7.5
+            clumps.inputs["Detail"].default_value=3.5
+            clumps.inputs["Roughness"].default_value=.68
+            clumps.inputs["Distortion"].default_value=.32
+            links.new(position,clumps.inputs["Vector"])
             relief=nodes.new("ShaderNodeValToRGB")
-            relief.color_ramp.elements[0].position=.015
-            relief.color_ramp.elements[0].color=(.16,.13,.11,1)
-            relief.color_ramp.elements[1].position=.18
-            links.new(cells.outputs["Distance"],relief.inputs[0])
+            relief.color_ramp.interpolation="EASE"
+            relief.color_ramp.elements[0].position=.38
+            relief.color_ramp.elements[0].color=(.13,.105,.09,1)
+            relief.color_ramp.elements[1].position=.60
+            links.new(clumps.outputs["Fac"],relief.inputs[0])
             clods=nodes.new("ShaderNodeMixRGB");clods.blend_type="MULTIPLY"
-            clods.inputs[0].default_value=.85
+            clods.inputs[0].default_value=.93
             links.new(p.inputs["Base Color"].links[0].from_socket,clods.inputs[1])
             links.new(relief.outputs[0],clods.inputs[2])
             links.new(clods.outputs[0],p.inputs["Base Color"])
@@ -910,7 +907,15 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         casting=[(-body/2,r),(-body*.45,r*1.12),(-body*.31,w*.45),
                                  (-body*.19,w/2),(body*.19,w/2),(body*.31,w*.45),
                                  (body*.45,r*1.12),(body/2,r)]
-                        mark_fitting(profile_y(label,x,y,z,casting),"Schieber")
+                        housing=mark_fitting(profile_y(label,x,y,z,casting),"Schieber")
+                        enamel=cast_finish.copy();enamel.name="coated_valve_casting"
+                        shader=enamel.node_tree.nodes.get("Principled BSDF")
+                        coating=shader.inputs["Base Color"].links[0].from_node.color_ramp
+                        coating.elements[0].color=(.035,.20,.43,1) if medium=="water" else (.28,.22,.07,1)
+                        shader.inputs["Metallic"].default_value=.06
+                        shader.inputs["Coat Weight"].default_value=.32
+                        shader.inputs["Coat Roughness"].default_value=.22
+                        housing.data.materials[0]=enamel
                         # Catalogue H is interpreted as axis-to-spindle-top.
                         # The bonnet and cover proportions are illustrative.
                         top=z+height/1000;stem=spindle/1000
@@ -930,7 +935,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                                 faces.append((a,b,b+sides,a+sides))
                         faces.append(tuple(range(len(verts)-sides,len(verts))))
                         bonnet=mesh(label,"valve_bonnet",verts,faces)
-                        bonnet.data.materials[0]=cast_finish
+                        bonnet.data.materials[0]=enamel
                         for face in bonnet.data.polygons:face.use_smooth=len(face.vertices)==4
                         for k in range(4):
                             angle=(k+.5)*math.pi/2
@@ -1197,11 +1202,15 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         x=dirt_rng.choice((-1,1))*dirt_rng.uniform(1.7,3.8);y=dirt_rng.uniform(-9.8,9.8)
         rx=dirt_rng.uniform(.13,.42);ry=dirt_rng.uniform(.20,.75)
         if not on_work_road(x,y,max(rx,ry)*1.25):continue
-        vs=[road_coord(x,y,.014)]
-        for k in range(26):
-            ang=2*math.pi*k/26;rr=dirt_rng.uniform(.62,1.18)
-            vs.append(road_coord(x+rx*rr*math.cos(ang),y+ry*rr*math.sin(ang),.013))
-        mud_mesh(8,"mud_smear",vs,[(0,k+1,1+(k+1)%26) for k in range(26)])
+        vs=[road_coord(x,y,.012)]
+        # Correlate neighbouring radii to form smears instead of spiky discs.
+        radii=[dirt_rng.uniform(.62,1.18) for _ in range(26)]
+        for k,radius in enumerate(radii):
+            ang=math.tau*k/26
+            rr=(radii[k-1]+2*radius+radii[(k+1)%26])/4
+            vs.append(road_coord(x+rx*rr*math.cos(ang),y+ry*rr*math.sin(ang),.004))
+        patch=mud_mesh(8,"mud_smear",vs,[(0,k+1,1+(k+1)%26) for k in range(26)])
+        if road_label==8:patch.data.materials[0]=mats[8]
         surface_detail["mud_patches"]+=1
     # Twin tyre runs. Missing tread blocks and slight meander avoid perfect stripes.
     tread_verts=[];tread_faces=[]
