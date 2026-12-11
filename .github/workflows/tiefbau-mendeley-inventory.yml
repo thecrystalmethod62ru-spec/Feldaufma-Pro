@@ -76,10 +76,34 @@ jobs:
                       result["central_directory_in_bounds"]=result["central_directory_offset"]+result["central_directory_bytes"]<=base+(pos if zip64 and result.get("zip64_record_verified") else offset)
                   return result
               return {"eocd_found":False}
-          def probe_range(dataset, row, total):
+          def central_sample(raw):
+              # Parse only consecutive, complete central-directory headers; never extract payloads.
+              offset=0; counts={}; entries=0; image_entries=0; disks={}
+              image_ext={".jpg",".jpeg",".png",".bmp",".tif",".tiff",".webp"}
+              while offset+46<=len(raw):
+                  if raw[offset:offset+4]!=b"PK\x01\x02": break
+                  name_len,extra_len,comment_len,disk=struct.unpack_from("<4H",raw,offset+28)
+                  end=offset+46+name_len+extra_len+comment_len
+                  if not name_len or end>len(raw): break
+                  name=raw[offset+46:offset+46+name_len].decode("utf-8",errors="replace")
+                  ext=Path(name).suffix.lower() if not name.endswith("/") else "(directory)"
+                  # Limit output to known types; do not emit filenames or arbitrary extensions.
+                  key=ext if ext in image_ext or ext in {".txt",".xml",".json",".csv",".yaml",".yml","(directory)"} else "(other)"
+                  counts[key]=counts.get(key,0)+1
+                  image_entries+=int(ext in image_ext)
+                  disks[str(disk)]=disks.get(str(disk),0)+1
+                  entries+=1;offset=end
+              return {"parsed_entries":entries,"image_filename_entries":image_entries,"extension_counts":counts,
+                      "disk_field_counts":disks,"parsed_bytes":offset,"sample_only":True,
+                      "status":"central_headers_verified" if entries else "no_complete_central_headers"}
+          def probe_range(dataset, row, total, central=None):
               # Follow only explicitly approved HTTPS hosts; never fetch complete archives.
               cap=min(total,65633) if dataset=="rz8723t6d7" else 64
               start=total-cap if dataset=="rz8723t6d7" else 0
+              if central is not None:
+                  start,cap=central
+                  if not (0<=start<total and 46<=cap<=1048576 and start+cap<=total):
+                      return {"status":"invalid_central_sample_bounds"}
               end=start+cap-1
               details=row.get("content_details") or {}
               url=details.get("download_url") if isinstance(details,dict) else None
@@ -105,7 +129,8 @@ jobs:
                           raw=response.read(cap+1)
                       if len(raw)!=cap: return {"status":"range_length_mismatch"}
                       result={"status":"partial_download_verified","bytes_read":len(raw),"redirect_hosts":hops}
-                      if dataset=="rz8723t6d7":result.update(zip_footer(raw,total))
+                      if central is not None: result.update(central_sample(raw))
+                      elif dataset=="rz8723t6d7":result.update(zip_footer(raw,total))
                       else:result["rar_signature"]=raw.startswith((b"Rar!\x1a\x07\x00",b"Rar!\x1a\x07\x01\x00"))
                       return result
                   except urllib.error.HTTPError as e:
@@ -128,6 +153,14 @@ jobs:
           test=zip_footer(record+locator+legacy,1100+len(record+locator+legacy))
           assert test["zip64_record_verified"] and test["entry_count"]==70000 and test["multidisk_indicator"] is False
           assert test["central_directory_in_bounds"]
+          # Verify metadata-only sampling and truncated headers.
+          sample_header=bytearray(46)
+          sample_header[:4]=b"PK\x01\x02"
+          struct.pack_into("<4H",sample_header,28,5,0,0,0)
+          sample=bytes(sample_header)+b"a.jpg"
+          assert central_sample(sample+sample[:30])["image_filename_entries"]==1
+          assert central_sample(sample[:-1])["parsed_entries"]==0
+          assert central_sample(bytes(100))["parsed_entries"]==0
           report={}
           for dataset,version in sources.items():
               rows=[]; ids=set(); truncated=True
@@ -152,6 +185,14 @@ jobs:
                       total=detail.get("size") if isinstance(detail,dict) else None
                       if type(total) is int and total>=65557:
                           report[dataset]["partial_download_probe"]=probe_range(dataset,matches[0],total)
+                          footer=report[dataset]["partial_download_probe"]
+                          if dataset=="rz8723t6d7" and footer.get("zip64_record_verified") and footer.get("central_directory_in_bounds"):
+                              start=footer["central_directory_offset"]
+                              size=footer["central_directory_bytes"]
+                              if size>=46 and start+size==footer["zip64_record_offset"]:
+                                  report[dataset]["central_directory_sample"]=probe_range(dataset,matches[0],total,central=(start,min(size,1048576)))
+                              else:
+                                  report[dataset]["central_directory_sample"]={"status":"physical_offset_not_verified"}
               report[dataset].update(training_eligible=False,commercial_training_authorized=False,scope="Root metadata and bounded byte-range probe only; no images extracted or used for training.")
           path=Path(os.environ["RUNNER_TEMP"])/"mendeley-file-inventory.json"
           path.write_text(json.dumps(report,indent=2))
