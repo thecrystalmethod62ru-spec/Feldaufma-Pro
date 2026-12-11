@@ -1,0 +1,73 @@
+name: Blender high resolution detail review
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-blender-detail.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-blender-detail
+  cancel-in-progress: true
+jobs:
+  detail-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy
+      - name: Render paired clean close-ups at native resolution
+        run: |
+          cat > "$RUNNER_TEMP/detail_review.py" <<'PY'
+          import sys, os, json
+          from pathlib import Path
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          root=Path(os.environ["RUNNER_TEMP"])/"blender-detail"
+          root.mkdir()
+          rows=[]
+          # Existing catalogued valve, joint and sleeve cases; same geometry
+          # and camera for each resolution. No image-space blur or upscaling.
+          for seed in (110003,150000,190000):
+              for size in (320,640):
+                  s.SIZE=size
+                  scene=s.build(seed,closed=False,partial=False,view="inspection",weather="overcast",visit=1)
+                  scene.render.resolution_x=size
+                  scene.render.resolution_y=size
+                  scene.render.resolution_percentage=100
+                  assert scene.render.engine=="CYCLES"
+                  name=f"{seed}_{size}"
+                  scene.render.filepath=str(root/(name+".png"))
+                  s.bpy.ops.render.render(write_still=True)
+                  family=s.np.full((size,size),255,dtype=s.np.uint8)
+                  labels=s.np.asarray(s.mask_rows(scene,family_ids=family),dtype=s.np.uint8)
+                  s.grayscale_png(root/(name+"-labels.png"),labels)
+                  s.grayscale_png(root/(name+"-families.png"),family)
+                  families={k:int((family==v).sum()) for k,v in s.FITTING_FAMILIES.items()}
+                  rows.append(dict(seed=seed,resolution=size,rgb=name+".png",
+                      fitting_pixels=int((labels==16).sum()),family_pixels=families,
+                      stable_geometry_sha256=s.geometry_fingerprint(scene,{1,2,3,18}),
+                      utility_geometry_sha256=s.geometry_fingerprint(scene,{12,13,14,15,16,17}),
+                      camera_matrix=[[float(x) for x in row] for row in scene.camera.matrix_world],
+                      camera_lens_mm=float(scene.camera.data.lens)))
+              a,b=rows[-2:]
+              assert a["stable_geometry_sha256"]==b["stable_geometry_sha256"]
+              assert a["utility_geometry_sha256"]==b["utility_geometry_sha256"]
+              assert a["camera_matrix"]==b["camera_matrix"] and a["camera_lens_mm"]==b["camera_lens_mm"]
+          (root/"detail-report.json").write_text(json.dumps(dict(
+              status="experimental_visual_review",production_approved=False,
+              capture_effects="disabled_for_visual_inspection",renders=rows),indent=2))
+          print(json.dumps(rows,indent=2))
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/detail_review.py"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-blender-detail-review
+          path: ${{ runner.temp }}/blender-detail/
+          retention-days: 7
+          if-no-files-found: warn
