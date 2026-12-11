@@ -7,11 +7,12 @@ import numpy as np
 from PIL import Image
 from real_media_scale import fetch
 from real_world_discovery import API,UA,LICENSES,license_url,host_is
-from real_collection_discovery import item,EXCLUDE
+from real_collection_discovery import item,SA
+import imageio_ffmpeg
 
 MAX_CLIPS=3
-MAX_CLIP_BYTES=30_000_000
-MAX_TOTAL_BYTES=75_000_000
+MAX_CLIP_BYTES=55_000_000
+MAX_TOTAL_BYTES=120_000_000
 MAX_FRAMES=150
 W,H=320,180
 FRAME_BYTES=W*H*3
@@ -19,24 +20,25 @@ FRAME_BYTES=W*H*3
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
 
+# Individually selected by title from run 48868555569, not visual or rights approval.
+# SA candidates are diagnostics only, never training.
+PILOT_IDS=(74197618,134068123,163666284)
+
 def select(data):
     if data["status"]!="collection_metadata_review_only" or data["summary"]["training_eligible_count"]!=0:raise ValueError("Unexpected inventory")
-    candidates=[]
+    candidates={}
     for r in data["candidates"]:
         if r["training_eligible"] is not False or r["commercial_training_authorized"] is not False:raise ValueError("Unexpected approval")
-        if not r["mime"].startswith("video/") or r["rights_tier"]!="standard_license_candidate":continue
-        if LICENSES.get(license_url(r["license_url"]))!=r["license"] or not r["author"]:continue
-        if not 0<r["bytes"]<=MAX_CLIP_BYTES or EXCLUDE.search(r["title"]):continue
-        if r["metadata_relevance_score"]<4 or r["topic_hint"] not in ("cable","pipe","fitting","trench"):continue
-        candidates.append(r)
-    candidates.sort(key=lambda r:(-r["metadata_relevance_score"],r["bytes"],r["source_sha1"]))
-    chosen=[];total=0
-    for unique in (True,False):
-        for r in candidates:
-            if len(chosen)>=MAX_CLIPS:break
-            if r in chosen or total+r["bytes"]>MAX_TOTAL_BYTES:continue
-            if unique and any(c["topic_hint"]==r["topic_hint"] for c in chosen):continue
-            chosen.append(r);total+=r["bytes"]
+        if r["page_id"] not in PILOT_IDS:continue
+        if not r["mime"].startswith("video/") or not r["author"]:raise ValueError("Invalid pilot source")
+        allowed={**LICENSES,**SA}
+        if allowed.get(license_url(r["license_url"]))!=r["license"]:raise ValueError("Unexpected license")
+        if r["rights_tier"] not in ("standard_license_candidate","sharealike_review_required"):raise ValueError("Unexpected rights tier")
+        if not 0<r["bytes"]<=MAX_CLIP_BYTES:raise ValueError("Unexpected clip size")
+        candidates[r["page_id"]]=r
+    if set(candidates)!=set(PILOT_IDS):raise ValueError("Missing selected pilot source")
+    chosen=[candidates[k] for k in PILOT_IDS]
+    if sum(r["bytes"] for r in chosen)>MAX_TOTAL_BYTES:raise ValueError("Total byte budget")
     return chosen
 
 def recheck(row,provider=fetch):
@@ -46,7 +48,7 @@ def recheck(row,provider=fetch):
     pages=data.get("query",{}).get("pages",[])
     if len(pages)!=1 or pages[0].get("ns")!=6:raise ValueError("File no longer available")
     fresh=item(pages[0],"verified source",row["query"])
-    if not fresh or fresh["rights_tier"]!="standard_license_candidate":raise ValueError("Source rights metadata changed")
+    if not fresh or fresh["rights_tier"]!=row["rights_tier"]:raise ValueError("Source rights metadata changed")
     for k in ("page_id","source_sha1","original_url","mime","bytes","author","license"):
         if fresh[k]!=row[k]:raise ValueError("Source metadata changed: "+k)
     if license_url(fresh["license_url"])!=license_url(row["license_url"]):raise ValueError("License URL changed")
@@ -77,7 +79,7 @@ def read_exact(stream,n):
 
 def stream(row):
     if not host_is(row["original_url"],"upload.wikimedia.org"):raise ValueError("Unexpected source host")
-    proc=subprocess.Popen(["ffmpeg","-v","error","-nostdin","-threads","2","-protocol_whitelist","pipe",
+    proc=subprocess.Popen([imageio_ffmpeg.get_ffmpeg_exe(),"-v","error","-nostdin","-threads","2","-protocol_whitelist","pipe",
         "-i","pipe:0","-an","-sn","-vf","fps=1/2,scale=320:180:force_original_aspect_ratio=decrease,pad=320:180:(ow-iw)/2:(oh-ih)/2",
         "-frames:v",str(MAX_FRAMES),"-f","rawvideo","-pix_fmt","rgb24","pipe:1"],
         stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
@@ -139,6 +141,7 @@ def run(source,out):
                   sampled=result["sampled_frames"],diverse=result["diverse_frame_candidates"])),flush=True)
         except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
             errors.append(dict(page_id=r["page_id"],error=str(exc)[:300]))
+            print("REAL_VIDEO_DIVERSITY_ERROR",json.dumps(errors[-1]),flush=True)
         time.sleep(2)
     summary=dict(selected=len(chosen),verified_clips=len(results),sampled_frames=sum(r["sampled_frames"] for r in results),
                  diverse_frame_candidates=sum(r["diverse_frame_candidates"] for r in results),
@@ -146,6 +149,7 @@ def run(source,out):
     out.write_text(json.dumps(dict(status="video_diversity_diagnostic_only",summary=summary,results=results,errors=errors,
        production_approved=False,commercial_training_authorized=False,scope="Within-video visual diversity hints; no content, rights, privacy or label approval; no frame files retained."),indent=2,ensure_ascii=False))
     print("REAL_VIDEO_DIVERSITY_SUMMARY",json.dumps(summary),flush=True)
+    if not results:raise RuntimeError("No verified video decoded")
 
 def self_test():
     previous=[]
