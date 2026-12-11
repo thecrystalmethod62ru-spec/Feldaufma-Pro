@@ -67,7 +67,19 @@ def review(root,max_scenes,max_images):
             filename=kind.replace("-","_")+"_"+str(seed)+".png"
             scene.render.filepath=str((root/filename).resolve())
             bpy.ops.render.render(write_still=True)
+            # Keep the object, lighting and viewpoint fixed. At a different
+            # focal length its outline spans fewer pixels with the same label.
+            scene.camera.data.lens=24
+            bpy.context.view_layer.update()
+            wide_coverage=visibility(scene,obj)
+            if not 0 < wide_coverage < coverage:
+                raise RuntimeError(f"Invalid scale pair for {kind}: {coverage}, {wide_coverage}")
+            wide_filename=Path(filename).stem+"_wide.png"
+            scene.render.filepath=str((root/wide_filename).resolve())
+            bpy.ops.render.render(write_still=True)
             rows.append(dict(kind=kind,seed=seed,image=filename,
+                wide_image=wide_filename,wide_visible_fraction=wide_coverage,
+                lens_mm=40,wide_lens_mm=24,
                 tagged_mesh_extent_mm=[round(v*1000,2) for v in extent],
                 target_center_m=list(center),sampled_visible_fraction=coverage,
                 scope="tagged visible component; not necessarily complete assembly"))

@@ -21,6 +21,15 @@ import utility_catalog as uc
 SIZE=320
 NUM_CLASSES=23
 
+# Sparse family annotations describe visible tagged geometry only.
+FITTING_FAMILIES={"Schieber":1,"Muffe":2,"Bogen":3,"T_Stueck":4,"Reduktion":5,
+                  "Endkappe":6,"Anbohrbruecke":7,"Flanschverbindung":8}
+FITTING_FAMILY_BY_KIND={
+    "Schieber":"Schieber","Elektroschweissmuffe":"Muffe","MV_Schrumpfmuffe":"Muffe",
+    "Giessharz-Verbindungsmuffe":"Muffe","Bogen_30":"Bogen","Bogen_45":"Bogen",
+    "Bogen_90":"Bogen","T_Stueck_90":"T_Stueck","Reduktion":"Reduktion",
+    "Endkappe":"Endkappe","Anbohrbruecke":"Anbohrbruecke","Flanschverbindung":"Flanschverbindung"}
+
 def grayscale_png(path, rows):
     def chunk(tag,data):
         return struct.pack(">I",len(data))+tag+data+struct.pack(">I",zlib.crc32(tag+data)&0xffffffff)
@@ -784,6 +793,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             return utility_skin(obj,13)
         def mark_fitting(obj,kind):
             obj["fitting_kind"]=kind
+            obj["fitting_family_id"]=FITTING_FAMILIES[FITTING_FAMILY_BY_KIND[kind]]
             if kind in ("Schieber","Anbohrbruecke","Flanschverbindung"):
                 obj.data.materials.clear();obj.data.materials.append(cast_finish)
             elif kind.startswith("Bogen_") or kind in ("T_Stueck_90","Reduktion","Endkappe"):
@@ -904,8 +914,16 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         tube(label,(x,y+l/2,z),(x,10,z),r)
                         tube(label,(x,y-l/2,z),(x,y+l/2,z),r)
                         # Rounded casting with short shoulders at the PE weld ends.
-                        casting=[(-body/2,r),(-body*.45,r*1.12),(-body*.31,w*.45),
-                                 (-body*.19,w/2),(body*.19,w/2),(body*.31,w*.45),
+                        # Vary undocumented casting features independently of nominal
+                        # diameter. The same installed part survives repeat visits.
+                        style=random.Random(f"valve:{seed}:{j}")
+                        shoulder=style.uniform(.24,.38)
+                        barrel=style.uniform(.09,.20)
+                        bolts=style.choice((4,6,8))
+                        flange_level=style.uniform(.39,.50)
+                        neck_fraction=style.uniform(.09,.18)
+                        casting=[(-body/2,r),(-body*.45,r*1.12),(-body*shoulder,w*.45),
+                                 (-body*barrel,w/2),(body*barrel,w/2),(body*shoulder,w*.45),
                                  (body*.45,r*1.12),(body/2,r)]
                         housing=mark_fitting(profile_y(label,x,y,z,casting),"Schieber")
                         enamel=cast_finish.copy();enamel.name="coated_valve_casting"
@@ -920,10 +938,12 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         # The bonnet and cover proportions are illustrative.
                         top=z+height/1000;stem=spindle/1000
                         neck=top-stem
-                        rings=[(z+w*.16,.37,.31),(z+w*.45,.45,.38),
-                               (z+w*.49,.45,.38),(z+w*.51,.39,.33),
-                               (z+w*.54,.43,.36),(z+w*.57,.43,.36),
-                               (z+w*.58,.30,.23),(neck-.02,.13,.12),(neck,.11,.10)]
+                        flange_z=z+w*flange_level
+                        rings=[(z+w*.16,.37,.31),(flange_z,.45,.38),
+                               (flange_z+w*.04,.45,.38),(flange_z+w*.06,.39,.33),
+                               (flange_z+w*.09,.43,.36),(flange_z+w*.12,.43,.36),
+                               (flange_z+w*.13,.30,.23),(neck-.02,neck_fraction+.02,.12),
+                               (neck,neck_fraction,.10)]
                         verts=[];faces=[];sides=32
                         for elevation,rx,ry in rings:
                             for k in range(sides):
@@ -936,15 +956,18 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         faces.append(tuple(range(len(verts)-sides,len(verts))))
                         bonnet=mesh(label,"valve_bonnet",verts,faces)
                         bonnet.data.materials[0]=enamel
+                        bonnet["fitting_family_id"]=housing["fitting_family_id"]
                         for face in bonnet.data.polygons:face.use_smooth=len(face.vertices)==4
-                        for k in range(4):
-                            angle=(k+.5)*math.pi/2
+                        for k in range(bolts):
+                            angle=(k+.5)*math.tau/bolts
                             bx=x+w*.37*math.cos(angle);by=y+body*.30*math.sin(angle)
-                            bolt=tube(label,(bx,by,z+w*.566),(bx,by,z+w*.601),w*.036)
+                            bolt=tube(label,(bx,by,flange_z+w*.116),(bx,by,flange_z+w*.151),w*.036)
                             bolt.data.materials[0]=seam_finish
+                            bolt["fitting_family_id"]=housing["fitting_family_id"]
                         spindle_obj=box(label,(x,y,top-stem/2),(stem,stem,stem))
                         spindle_obj.data.materials[0]=cast_finish
-                        fittings.append(dict(kind="Schieber",article=article,length_mm=length,weld_end_mm=end,
+                        spindle_obj["fitting_family_id"]=housing["fitting_family_id"]
+                        fittings.append(dict(kind="Schieber",illustrative_bolt_count=bolts,article=article,length_mm=length,weld_end_mm=end,
                             H_mm=height,spindle_mm=spindle,source=uc.VALVE_SOURCE[medium],
                             modeled_width_mm=w*1000,shape_kind="nominal_envelope_approximation"))
                     elif kind=="saddle":
@@ -2413,7 +2436,7 @@ def geometry_fingerprint(scene,labels):
     payload=json.dumps(sorted(objects),separators=(",",":")).encode()
     return hashlib.sha256(payload).hexdigest()
 
-def mask_rows(scene):
+def mask_rows(scene,family_ids=None):
     cam=scene.camera
     corners=cam.data.view_frame(scene=scene)
     lo_x=min(v.x for v in corners);hi_x=max(v.x for v in corners)
@@ -2431,6 +2454,8 @@ def mask_rows(scene):
             hit,_,_,_,obj,_=scene.ray_cast(deps,origin,direction)
             label=int(obj.get("semantic_id",0)) if hit else 0
             if not 0<=label<NUM_CLASSES:raise RuntimeError("Invalid semantic ID")
+            if family_ids is not None and hit:
+                family_ids[y,x]=obj.get("fitting_family_id",255)
             row.append(label)
         rows.append(row)
     return rows
@@ -2441,6 +2466,7 @@ def generate(root,counts):
     capture_schedule_self_test()
     root=Path(root);root.mkdir(parents=True,exist_ok=False)
     (root/"images").mkdir();(root/"masks").mkdir()
+    (root/"fitting_masks").mkdir()
     samples=[]
     for split_index,(split,count,base) in enumerate(zip(("train","val","test"),counts,(110000,150000,190000))):
         for i in range(count):
@@ -2457,20 +2483,28 @@ def generate(root,counts):
             img=f"images/{split}_{seed}_{visit}.png";mask=f"masks/{split}_{seed}_{visit}.png"
             scene.render.filepath=str((root/img).resolve())
             bpy.ops.render.render(write_still=True)
-            rows=mask_rows(scene)
-            rows=apply_camera(root/img,rows,mode,seed+visit*100043)
+            family_ids=np.full((SIZE,SIZE),255,dtype=np.uint8)
+            rows=mask_rows(scene,family_ids)
+            capture_seed=seed+visit*100043
+            rows=apply_camera(root/img,rows,mode,capture_seed)
+            if mode in ("handheld","wide_angle"):
+                # Replay the identical geometric transform and boundary exclusions.
+                _,family_ids=camera_effect(np.zeros((SIZE,SIZE,3),dtype=np.uint8),family_ids,mode,capture_seed)
+            family_ids[np.asarray(rows)==255]=255
+            family_path="fitting_masks/"+Path(mask).name
+            grayscale_png(root/family_path,family_ids)
             grayscale_png(root/mask,rows)
             classes=sorted({v for row in rows for v in row if v!=255})
             if len(classes)<3:raise RuntimeError("Insufficient visible geometry")
-            samples.append({"image":img,"mask":mask,"split":split,
-                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v43","context_detail":json.loads(scene["context_detail"]),"traffic_detail":json.loads(scene["traffic_detail"]),"worker_detail":json.loads(scene["worker_detail"]),"utility_detail":json.loads(scene["utility_detail"]),"architecture_detail":json.loads(scene["architecture_detail"]),"earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
+            samples.append({"image":img,"mask":mask,"fitting_family_mask":family_path,"split":split,
+                "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v44","context_detail":json.loads(scene["context_detail"]),"traffic_detail":json.loads(scene["traffic_detail"]),"worker_detail":json.loads(scene["worker_detail"]),"utility_detail":json.loads(scene["utility_detail"]),"architecture_detail":json.loads(scene["architecture_detail"]),"earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,
                 "commercial_training_authorized":True,
                 "rights_record":"original procedural geometry and materials; no external assets"})
             print("RENDERED",split,seed,classes,flush=True)
-    (root/"manifest.json").write_text(json.dumps({"schema_version":1,"samples":samples},indent=2))
+    (root/"manifest.json").write_text(json.dumps({"schema_version":1,"fitting_family_ids":FITTING_FAMILIES,"fitting_family_ignore":255,"samples":samples},indent=2))
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()

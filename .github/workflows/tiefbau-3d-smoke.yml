@@ -39,7 +39,7 @@ jobs:
           root=Path(sys.argv[1])
           rows=json.loads((root/"manifest.json").read_text())["samples"]
           assert len(rows)==12
-          assert all(r["source_type"]=="synthetic_3d_v43" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v44" for r in rows)
           machines=0
           for r in rows:
               d=r["machine_detail"]
@@ -284,7 +284,7 @@ jobs:
                   assert light["direct_energy"]<.19 and light["sun_angle_deg"]>=17.99
           assert {r["camera_effect"] for r in rows}=={"clean","handheld","glare","wide_angle"}
           assert len({(r["weather"],r["camera_effect"]) for r in rows})>=8
-          assert all(r["source_type"]=="synthetic_3d_v43" for r in rows)
+          assert all(r["source_type"]=="synthetic_3d_v44" for r in rows)
           assert {r["vegetation_season"] for r in rows}=={"leafy","late_summer","autumn","bare"}
           assert {r["street_layout"] for r in rows}=={"asphalt_residential","paved_residential","mixed_roadworks"}
           for r in rows:
@@ -307,6 +307,27 @@ jobs:
               assert len({r["movable_geometry_sha256"] for r in visits})==2
           print("CAMERA_WEATHER_CLOSED_TRENCH_AND_REVISITS_OK")
           PY
+      - name: Verify visible fitting family labels
+        run: |
+          /usr/bin/python3 - "$RUNNER_TEMP/tiefbau-3d" <<'PYTHON'
+          import json, sys
+          import numpy as np
+          from pathlib import Path
+          from PIL import Image
+          root=Path(sys.argv[1])
+          data=json.loads((root/"manifest.json").read_text())
+          valid=set(data["fitting_family_ids"].values())
+          observed=set()
+          for row in data["samples"]:
+              ids=np.array(Image.open(root/row["fitting_family_mask"]))
+              semantic=np.array(Image.open(root/row["mask"]))
+              known=ids!=255
+              assert ids.shape==semantic.shape and set(np.unique(ids[known]))<=valid
+              assert np.all(np.isin(semantic[known],[12,13,14,15,16,17]))
+              if row["closed_trench"]: assert not np.any(known)
+              observed.update(np.unique(ids[known]))
+          assert observed, "No fitting components in any frame"
+          PYTHON
       - name: Compare Blender renders with real construction photo profiles
         run: /usr/bin/python3 training/tiefbau/render_photo_review.py "$RUNNER_TEMP/tiefbau-3d"
       - uses: actions/upload-artifact@v4
