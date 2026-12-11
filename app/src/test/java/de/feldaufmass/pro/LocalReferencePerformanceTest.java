@@ -48,6 +48,23 @@ public class LocalReferencePerformanceTest {
         assertTrue(report.contains("Referenz-Checkpoint: 1 Versuche, 0 ohne Erfolg · Ø 1234 ms"));
         assertTrue(report.contains("Qualitätsprüfung: 1 Versuche, 0 ohne Erfolg · Ø 45 ms"));
     }
+    @Test public void neuralPlanningIsCounterfactualAndCannotCountAsRecovery(){
+        LocalReferencePerformance p=new LocalReferencePerformance();
+        ArNeuralSearchPolicy policy=new ArNeuralSearchPolicy();
+        ArRecoveryStrategy.Cause miss=ArRecoveryStrategy.Cause.TOO_FEW_MATCHES;
+        assertTrue(p.report().contains("kein Modell geladen, keine Inferenz): –"));
+        p.neuralShadowDecision(policy,1,100,miss,false,true,true);
+        p.power(0,false);p.memory(16*1048576L,256*1048576L,100*1048576L);
+        p.neuralShadowDecision(policy,2,200,miss,false,true,true);
+        p.neuralShadowDecision(policy,3,300,miss,false,true,true);
+        p.power(3,false);
+        p.neuralShadowDecision(policy,4,400,miss,false,true,true);
+        String report=p.report();
+        assertTrue(report.contains("SHADOW_TRIAL: 1"));
+        assertTrue(report.contains("RESOURCE_LIMIT: 2"));
+        assertTrue(report.contains("Bestätigte Wiederherstellung (Gesamtdauer): –"));
+        assertEquals(0,p.spatial.total(ArSpatialDiagnostics.Event.RESTORED));
+    }
     @Test public void searchPathCandidatesAreNotConfirmedRestorations(){
         LocalReferencePerformance p=new LocalReferencePerformance();
         p.recoveryStrategy(ArRecoveryStrategy.Cause.TOO_FEW_MATCHES,"Lokalen Suchradius erweitern");
