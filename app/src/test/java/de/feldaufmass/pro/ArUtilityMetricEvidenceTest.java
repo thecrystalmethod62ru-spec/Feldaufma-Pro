@@ -43,6 +43,20 @@ public class ArUtilityMetricEvidenceTest {
         }
         assertNull(ArUtilityMetricEvidence.fit(sparse,new double[]{0,0,1},2));
     }
+    @Test public void rejectsStaleCatalogConfirmationAndMalformedEstimate(){
+        ArUtilityMetricEvidence.Estimate e=ArUtilityMetricEvidence.fit(arc(.16,180),new double[]{0,0,1},2);
+        assertNotNull(e);
+        assertTrue(ArUtilityMetricEvidence.candidateDiameters(e,null).contains(160));
+        assertTrue(ArUtilityMetricEvidence.candidateDiameters(e,"Gas|unknown|SDR 11|140").isEmpty());
+        assertTrue(ArUtilityMetricEvidence.candidateDiameters(e,"").isEmpty());
+        double[][] invalid={{160,0,Double.POSITIVE_INFINITY,180},{160,0,-1,180},
+                {160,0,80,180},{160,Double.NaN,4,180},{160,0,4,90},
+                {160,0,4,Double.NaN},{Double.NaN,0,4,180}};
+        for(double[] v:invalid){
+            assertTrue(ArUtilityMetricEvidence.candidateDiameters(
+                    new ArUtilityMetricEvidence.Estimate(v[0],v[1],v[2],v[3]),null).isEmpty());
+        }
+    }
     @Test public void fitsRotatedAxisAndRejectsOutlier(){
         double[][] points=arc(.14,200);
         for(double[] p:points){double y=p[1];p[1]=p[2];p[2]=y;}

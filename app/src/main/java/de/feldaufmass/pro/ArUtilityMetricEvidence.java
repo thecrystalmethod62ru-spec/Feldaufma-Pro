@@ -98,8 +98,15 @@ final class ArUtilityMetricEvidence {
         return new Estimate(radius*2000,maxResidual,uncertainty,coverage);
     }
     static List<Integer> candidateDiameters(Estimate e,String confirmedCatalogKey){
-        if(e==null)return Collections.emptyList();
+        if(e==null||!Double.isFinite(e.outerMm)||!Double.isFinite(e.uncertaintyMm)
+                ||!Double.isFinite(e.residualMm)||!Double.isFinite(e.coverageDegrees)
+                ||e.outerMm<10||e.outerMm>3000||e.uncertaintyMm<=0
+                ||e.uncertaintyMm>=e.outerMm*.5||e.residualMm<0
+                ||e.coverageDegrees<150||e.coverageDegrees>360)return Collections.emptyList();
         PipeCatalog.Entry selected=ArAiDiameterCommand.currentEntry(confirmedCatalogKey);
+        // A missing confirmation permits broad read-only suggestions; a stale or
+        // invalid supplied confirmation must never silently widen the family.
+        if(confirmedCatalogKey!=null&&selected==null)return Collections.emptyList();
         TreeSet<Integer> sizes=new TreeSet<>();
         for(PipeCatalog.Entry entry:PipeCatalog.entries()){
             // A confirmed family narrows sizes only; vision cannot establish it.
