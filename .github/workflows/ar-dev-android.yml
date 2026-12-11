@@ -7,6 +7,13 @@ on:
       - 'app/src/main/java/de/feldaufmass/pro/ArNeuralSearchPolicy.java'
       - 'app/src/test/java/de/feldaufmass/pro/LocalReference*.java'
       - '.github/workflows/ar-dev-android.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/src/main/java/de/feldaufmass/pro/LocalReference*.java'
+      - 'app/src/main/java/de/feldaufmass/pro/ArNeuralSearchPolicy.java'
+      - 'app/src/test/java/de/feldaufmass/pro/LocalReference*.java'
+      - '.github/workflows/ar-dev-android.yml'
   workflow_dispatch:
 permissions:
   contents: read
