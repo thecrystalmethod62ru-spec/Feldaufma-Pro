@@ -1,0 +1,116 @@
+name: ORB stable reference coverage control
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-stable-coverage.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-stable-coverage
+  cancel-in-progress: true
+jobs:
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy
+      - name: Render stable-oriented and trench-oriented control on same site
+        run: |
+          cat > "$RUNNER_TEMP/coverage_render.py" <<'PY'
+          import sys,os,json,hashlib
+          from pathlib import Path
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import reference_challenge_3d as r
+          root=Path(os.environ["RUNNER_TEMP"])/"coverage"
+          root.mkdir()
+          images=[]
+          for case,target in (("toward_trench",(-.15,1.,-.05)),("toward_stable",(-7.,.5,1.25))):
+              for variant,shift in (("reference",0.),("revisit",.2),("decoy",2.)):
+                  scene=r.build(410004,closed=False,view="overview",weather="clear",visit=0,partial=False)
+                  scene.render.resolution_x=640
+                  scene.render.resolution_y=360
+                  scene.render.resolution_percentage=100
+                  cam=scene.camera
+                  origin=r.Vector((1.65,-2.,1.55))
+                  cam.location=origin+r.Vector((0.,shift,0.))
+                  cam.rotation_euler=(r.Vector(target)-origin).to_track_quat("-Z","Y").to_euler()
+                  cam.data.lens=25
+                  r.bpy.context.view_layer.update()
+                  name=f"{case}_{variant}.png"
+                  scene.render.filepath=str(root/name)
+                  r.bpy.ops.render.render(write_still=True)
+                  K,R,frame=r.calibration(scene)
+                  depth=r.reference_map(scene,root/f"{case}_reference_xyz.npz",frame) if variant=="reference" else None
+                  images.append(dict(intrinsics=K,camera_to_world_cv=R,reference_xyz=depth,image=name,
+                      sha256=hashlib.sha256((root/name).read_bytes()).hexdigest(),
+                      case=case,variant=variant,site_id="410004",camera_location_m=list(cam.location),
+                      stable_geometry_sha256=r.geometry_fingerprint(scene,{1,2,3,18})))
+          (root/"manifest.json").write_text(json.dumps(dict(status="experimental_reference_challenges",
+              production_approved=False,images=images),indent=2))
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/coverage_render.py"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==2.1.3 opencv-python-headless==4.11.0.86
+      - name: Compare ordinary ORB and stable-region reference feature selection
+        run: |
+          PYTHONPATH=training/tiefbau python - <<'PY'
+          import os,json,cv2,numpy as np
+          from pathlib import Path
+          import reference_metric_eval as m
+          root=Path(os.environ["RUNNER_TEMP"])/"coverage"
+          manifest=json.loads((root/"manifest.json").read_text())
+          rows=[]
+          for case in ("toward_trench","toward_stable"):
+              group={r["variant"]:r for r in manifest["images"] if r["case"]==case}
+              ref=group["reference"];a=m.load(root,ref)
+              with np.load(root/ref["reference_xyz"]["file"],allow_pickle=False) as data:
+                  xyz,valid=data["xyz"],data["valid"]
+              mask=cv2.erode((valid!=0).astype(np.uint8)*255,np.ones((3,3),np.uint8))
+              def selected(a,b):
+                  orb=cv2.ORB_create(nfeatures=1600)
+                  ka,da=orb.detectAndCompute(a,mask)
+                  kb,db=orb.detectAndCompute(b,None)
+                  if da is None or db is None or min(len(da),len(db))<2:return [],[],[]
+                  matcher=cv2.BFMatcher(cv2.NORM_HAMMING)
+                  def ratio(x,y):
+                      return {p.queryIdx:p.trainIdx for pair in matcher.knnMatch(x,y,k=2)
+                          if len(pair)==2 for p,q in [pair] if p.distance<.75*q.distance}
+                  forward=ratio(da,db);backward=ratio(db,da)
+                  return [p.pt for p in ka],[p.pt for p in kb],[(i,j) for i,j in forward.items() if backward.get(j)==i]
+              for variant in ("revisit","decoy"):
+                  row=group[variant];b=m.load(root,row)
+                  assert row["stable_geometry_sha256"]==ref["stable_geometry_sha256"]
+                  K=np.asarray(row["intrinsics"])
+                  for name,matcher in (("ordinary_orb",None),("stable_reference_mask",selected)):
+                      audit={}
+                      report,pose=m.fit(a,b,xyz,valid,K,.05,matcher,audit)
+                      result=dict(case=case,variant=variant,method=name,stable_pixel_fraction=float(np.mean(valid!=0)),**report)
+                      result["truth_audit"]=m.match_audit(a,b,audit,ref,row)
+                      result["within_tolerance"]=None
+                      if pose is not None:
+                          C,R=pose;truth=np.asarray(row["camera_location_m"]);true_R=np.asarray(row["camera_to_world_cv"])
+                          probes=[np.zeros(3)]+[np.array([x*d,0.,d]) for d in (1.,5.,10.) for x in (-.5,0.,.5)]
+                          error=max(float(np.linalg.norm(C+R@p-truth-true_R@p)) for p in probes)
+                          result.update(max_probe_error_m=error,within_tolerance=error<=.05)
+                      rows.append(result)
+          report=dict(status="experimental_reference_coverage",production_approved=False,tolerance_m=.05,pairs=rows)
+          assert len(rows)==8
+          (root/"coverage-report.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-stable-reference-coverage
+          path: |
+            ${{ runner.temp }}/coverage/*.png
+            ${{ runner.temp }}/coverage/*.json
+          retention-days: 7
+          if-no-files-found: warn
