@@ -1,0 +1,234 @@
+name: Spatial AI frozen visual encoder experiment
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-transfer-training.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-transfer-training
+  cancel-in-progress: false
+jobs:
+  diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      TF_NUM_INTEROP_THREADS: '2'
+      TF_NUM_INTRAOP_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 734b592e4bfc6be6b0783781028308e88a11e1c7
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-bounded-pbr-pilot-not-for-release
+          run-id: 48805321704
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pbr-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-pbr-normalization-diagnostic
+          run-id: 48811675648
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pbr-baseline
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-utility-augmentation
+          run-id: 48825675465
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/utility-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-utility-training-comparison
+          run-id: 48827671369
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/utility-baseline
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-balanced-crop-comparison
+          run-id: 48828737066
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/balanced-baseline
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-landmark-augmentation
+          run-id: 48830486848
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/landmark-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU dependencies
+        timeout-minutes: 4
+        run: python -m pip install tensorflow-cpu==2.19.1
+      - name: Train specialized decoder with frozen visual encoder
+        timeout-minutes: 15
+        run: |
+          cat > "$RUNNER_TEMP/utility_train.py" <<'PY'
+          import hashlib,json,os,sys,shutil
+          from pathlib import Path
+          import numpy as np
+          import tensorflow as tf
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import train
+          root=Path(os.environ["RUNNER_TEMP"])
+          original=root/"pbr-source/dataset/manifest.json"
+          extra=root/"utility-source"
+          aug=json.loads((extra/"augmentation.json").read_text())
+          gen=json.loads((extra/"generation.json").read_text())
+          assert aug["augmentation_only"] is True and gen["rendered"]==12
+          out=root/"utility-training"
+          out.mkdir()
+          target=root/"merged-dataset"
+          shutil.copytree(original.parent,target)
+          doc=json.loads(original.read_text())
+          old_groups=train.validate(original)
+          assert {k:len(v) for k,v in old_groups.items()}=={"train":12,"val":4,"test":6}
+          before_sites={r["site_group"] for r in doc["samples"]}
+          for row in aug["samples"]:
+              assert row["split"] in ("train","val") and row["site_group"] not in before_sites
+              assert row["source_type"]=="synthetic_3d_pbr_utility_augmentation"
+              assert row["commercial_training_authorized"] is True
+              row=dict(row)
+              for key in ("image","mask"):
+                  p=(extra/row[key]).resolve()
+                  assert p.is_relative_to(extra.resolve()) and p.is_file()
+                  dest=target/"utility"/row[key]
+                  dest.parent.mkdir(parents=True,exist_ok=True)
+                  shutil.copyfile(p,dest)
+                  row[key]=str(dest.relative_to(target))
+              doc["samples"].append(row)
+          shutil.copyfile(extra/"texture-provenance.json",target/"utility"/"texture-provenance.json")
+          manifest=target/"manifest.json"
+          manifest.write_text(json.dumps(doc,indent=2))
+          groups=train.validate(manifest)
+          assert {k:len(v) for k,v in groups.items()}=={"train":20,"val":8,"test":6}
+          previous_groups=groups
+          previous_manifest_sha=hashlib.sha256(manifest.read_bytes()).hexdigest()
+          # Extend the exact earlier manifest, preserving both previous splits.
+          extra=root/"landmark-source"
+          aug=json.loads((extra/"augmentation.json").read_text())
+          gen=json.loads((extra/"generation.json").read_text())
+          assert aug["augmentation_only"] is True and gen["rendered"]==12
+          sites={r["site_group"] for r in doc["samples"]}
+          for row in aug["samples"]:
+              assert row["split"] in ("train","val") and row["site_group"] not in sites
+              assert row["source_type"]=="synthetic_3d_pbr_landmark_augmentation"
+              assert row["commercial_training_authorized"] is True
+              sites.add(row["site_group"])
+              row=dict(row)
+              for key in ("image","mask"):
+                  p=(extra/row[key]).resolve()
+                  assert p.is_relative_to(extra.resolve()) and p.is_file()
+                  dest=target/"landmark"/row[key]
+                  dest.parent.mkdir(parents=True,exist_ok=True)
+                  shutil.copyfile(p,dest)
+                  row[key]=str(dest.relative_to(target))
+              doc["samples"].append(row)
+          shutil.copyfile(extra/"texture-provenance.json",target/"landmark"/"texture-provenance.json")
+          manifest.write_text(json.dumps(doc,indent=2))
+          groups=train.validate(manifest)
+          assert {k:len(v) for k,v in groups.items()}=={"train":28,"val":12,"test":6}
+          assert groups["val"][:8]==previous_groups["val"]
+          assert groups["test"]==previous_groups["test"]
+          # Preserve the frozen original validation set and separate new sites.
+          prior_path=list((root/"pbr-baseline").rglob("tiefbau.keras"))
+          assert len(prior_path)==1
+          prior=json.loads(prior_path[0].with_name("report.json").read_text())
+          assert prior["evaluation_split"]=="val"
+          assert prior["manifest_sha256"]==hashlib.sha256(original.read_bytes()).hexdigest()
+          assert prior["validation_content_sha256"]==train.test_content_fingerprint(old_groups["val"])
+          assert prior["evaluation_sha256"]==train.evaluation_fingerprint()
+          assert hashlib.sha256(prior_path[0].with_name("tiefbau.tflite").read_bytes()).hexdigest()==prior["model_sha256"]
+          # Research-only transfer experiment. No external weights enter the
+          # Android tree. Commercial redistribution requires a separate review.
+          from urllib.request import Request,urlopen
+          weight_url="https://storage.googleapis.com/tensorflow/keras-applications/mobilenet_v2/mobilenet_v2_weights_tf_dim_ordering_tf_kernels_0.35_224_no_top.h5"
+          with urlopen(Request(weight_url,headers={"User-Agent":"FeldaufmassProResearch/1.0"}),timeout=30) as f:
+              assert f.geturl()==weight_url
+              weight_bytes=f.read(8*1024*1024+1)
+          assert 0<len(weight_bytes)<=8*1024*1024
+          weight_file=root/"mobilenet-v2-0.35-224.h5"
+          weight_file.write_bytes(weight_bytes)
+          provenance=dict(source=weight_url,sha256=hashlib.sha256(weight_bytes).hexdigest(),
+              bytes=len(weight_bytes),architecture="MobileNetV2 alpha 0.35",
+              pretrained_dataset="ImageNet (publisher description)",
+              commercial_redistribution_reviewed=False,production_approved=False)
+          (out/"encoder-provenance.json").write_text(json.dumps(provenance,indent=2))
+          def transfer_model():
+              L=tf.keras.layers
+              base=tf.keras.applications.MobileNetV2(input_shape=(320,320,3),
+                  alpha=.35,include_top=False,weights=str(weight_file))
+              names=("block_1_expand_relu","block_3_expand_relu",
+                     "block_6_expand_relu","block_13_expand_relu")
+              encoder=tf.keras.Model(base.input,[base.get_layer(k).output for k in names],
+                  name="frozen_visual_encoder")
+              encoder.trainable=False
+              inputs=L.Input((320,320,3),name="rgb_0_to_1")
+              a,b,c,x=encoder(L.Rescaling(2.,offset=-1.)(inputs),training=False)
+              def block(x,channels):
+                  x=L.SeparableConv2D(channels,3,padding="same",use_bias=False)(x)
+                  return L.ReLU()(L.GroupNormalization(groups=8,axis=-1)(x))
+              x=block(x,64)
+              for skip,channels in ((c,48),(b,32),(a,16)):
+                  x=L.UpSampling2D(2,interpolation="nearest")(x)
+                  x=block(L.Concatenate()([x,skip]),channels)
+              x=L.UpSampling2D(2,interpolation="nearest")(x)
+              outputs=L.Conv2D(train.NUM_CLASSES,1,activation="softmax",name="class_probabilities")(x)
+              net=tf.keras.Model(inputs,outputs,name="SpatialAI_Tiefbau_transfer_experimental")
+              assert net.output_shape==(None,320,320,train.NUM_CLASSES)
+              assert not encoder.trainable_weights
+              return net
+          train.model=transfer_model
+          original_focus=train.FOCUS_CLASSES
+          train.FOCUS_CLASSES=tuple(sorted(set(original_focus)|{1,2,3}))
+          assert set(train.FOCUS_CLASSES)-set(original_focus)=={1,2,3}
+          sys.argv=["train.py",str(manifest),str(out/"candidate"),"--epochs","30","--batch","2","--validation-only"]
+          train.main()
+          report=json.loads((out/"candidate/report.json").read_text())
+          assert report["evaluation_split"]=="val"
+          assert report["evaluation_sha256"]==prior["evaluation_sha256"]
+          assert report["validation_content_sha256"]==train.test_content_fingerprint(groups["val"])
+          previous=list((root/"utility-baseline").rglob("tiefbau.keras"))
+          assert len(previous)==1
+          previous_report=json.loads(previous[0].with_name("report.json").read_text())
+          assert previous_report["model_sha256"]=="6fa96e0354bbb5858d0ae197a92276c9dfeeb69c7c49aefa65562064c82f4f18"
+          assert hashlib.sha256(previous[0].with_name("tiefbau.tflite").read_bytes()).hexdigest()==previous_report["model_sha256"]
+          balanced=list((root/"balanced-baseline").rglob("tiefbau.keras"))
+          assert len(balanced)==1
+          balanced_report=json.loads(balanced[0].with_name("report.json").read_text())
+          assert balanced_report["model_sha256"]=="8d4068f5cf9438b17d0e701c7ae139d71afc3895ac1ea0dfd674fd6727e327b1"
+          assert hashlib.sha256(balanced[0].with_name("tiefbau.tflite").read_bytes()).hexdigest()==balanced_report["model_sha256"]
+          for old_report in (previous_report,balanced_report):
+              assert old_report["manifest_sha256"]==previous_manifest_sha
+              assert old_report["validation_content_sha256"]==train.test_content_fingerprint(previous_groups["val"])
+              assert old_report["evaluation_sha256"]==report["evaluation_sha256"]
+              assert old_report["split_counts"]=={"train":20,"val":8,"test":6}
+          rows={}
+          for name,path in (("original",prior_path[0]),("utility_focused",previous[0]),("balanced",balanced[0]),("transfer_encoder",out/"candidate/tiefbau.keras")):
+              net=tf.keras.models.load_model(path,compile=False)
+              rows[name]={}
+              for split,pairs in (("original_val",old_groups["val"]),("utility_val",groups["val"][4:8]),("landmark_val",groups["val"][8:]),("previous_combined_val",groups["val"][:8]),("combined_val",groups["val"])):
+                  assert pairs
+                  metrics,policy=train.evaluate(net,train.dataset(pairs,2))
+                  present=[c["iou"] for c in metrics if c["iou"] is not None]
+                  rows[name][split]=dict(mean_iou=sum(present)/len(present),classes=metrics,reference_policy=policy)
+          summary=dict(scope="Experimental pretrained encoder with specialized decoder; same synthetic data and validation sets, different architecture; no field accuracy claim",
+              training_frames=28,validation_frames=12,test_frames_held_out=6,
+              baseline_model_sha256=prior["model_sha256"],candidate_model_sha256=report["model_sha256"],
+              encoder_provenance=provenance,epochs=report["epochs_completed"],original_focus=list(original_focus),balanced_focus=list(train.FOCUS_CLASSES),comparison=rows,production_approved=False)
+          (out/"comparison.json").write_text(json.dumps(summary,indent=2))
+          print(json.dumps(summary,indent=2),flush=True)
+          PY
+          python "$RUNNER_TEMP/utility_train.py"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-transfer-encoder-comparison
+          path: ${{ runner.temp }}/utility-training/
+          retention-days: 7
+          if-no-files-found: warn
