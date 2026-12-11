@@ -1,0 +1,131 @@
+name: Spatial AI phone viewpoint endcap screen
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-endcap-phone-view.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-endcap-phone-view
+  cancel-in-progress: false
+jobs:
+  screen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2f75611560d53103c4829a096f8735875a69900c
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy
+      - name: Compare original and nearby above-ground phone positions
+        run: |
+          cat > "$RUNNER_TEMP/phone.py" <<'PY'
+          import math,json,os,sys
+          from pathlib import Path
+          import bpy
+          from mathutils import Vector
+          from bpy_extras.object_utils import world_to_camera_view
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+
+          # Previously observed endcap geometry, no new random seed search.
+          sites={"train":[510001,510002,510013],"val":[550012],"test":[590001]}
+          nx,ny=96,54
+          min_hits=math.ceil(8*nx*ny/(64*64))
+          rows=[]
+          for split,seeds in sites.items():
+              for seed in seeds:
+                  s.SIZE=96
+                  scene=s.build(seed,view="inspection",weather="overcast")
+                  scene.render.resolution_x=1920
+                  scene.render.resolution_y=1080
+                  scene.render.resolution_percentage=100
+                  scene.render.pixel_aspect_x=scene.render.pixel_aspect_y=1
+                  cam=scene.camera
+                  origin=cam.location.copy()
+                  rotation=cam.rotation_euler.copy()
+                  # Phone main-camera horizontal FOV from AR calibration.
+                  # Ideal centered pinhole, not a lens-distortion model.
+                  cam.data.sensor_fit="HORIZONTAL"
+                  cam.data.lens=cam.data.sensor_width/(2*math.tan(math.radians(72.4/2)))
+                  cam.data.shift_x=cam.data.shift_y=0
+                  width=json.loads(scene["trench_metadata"])["width_m"]
+                  parts={}
+                  for ob in scene.objects:
+                      if ob.type=="MESH" and ob.get("fitting_instance_id") is not None:
+                          parts.setdefault(ob["fitting_instance_id"],[]).append(ob)
+                  def evaluate(key,points,position,angles,mode):
+                      cam.location=position;cam.rotation_euler=angles
+                      bpy.context.view_layer.update()
+                      deps=bpy.context.evaluated_depsgraph_get()
+                      projections=[world_to_camera_view(scene,cam,p) for p in points]
+                      framed=all(.02<=v.x<=.98 and .02<=v.y<=.98 and v.z>0 for v in projections)
+                      world=cam.matrix_world;eye=world.translation.copy()
+                      down,p,_,_,_,_=scene.ray_cast(deps,eye,Vector((0,0,-1)))
+                      ground_ok=bool(down and -.20<=p.z<=.30)
+                      corners=cam.data.view_frame(scene=scene)
+                      lx,hx=min(v.x for v in corners),max(v.x for v in corners)
+                      ly,hy=min(v.y for v in corners),max(v.y for v in corners)
+                      rot=world.to_3x3();hits=near=0;border=False
+                      for y in range(ny):
+                          for x in range(nx):
+                              direction=(rot@Vector((lx+(x+.5)*(hx-lx)/nx,
+                                  hy-(y+.5)*(hy-ly)/ny,corners[0].z))).normalized()
+                              hit,p,_,_,obj,_=scene.ray_cast(deps,eye,direction)
+                              if not hit:continue
+                              if (p-eye).length<.22:near+=1
+                              if obj.get("fitting_instance_id")==key:
+                                  hits+=1
+                                  border=border or x in (0,nx-1) or y in (0,ny-1)
+                      eligible=framed and ground_ok and hits>=min_hits and not near and not border
+                      return dict(mode=mode,location_m=list(position),rotation_rad=list(angles),
+                                  hits=hits,near=near,ground_check=ground_ok,framed=framed,
+                                  border=border,eligible=bool(eligible))
+                  found=0
+                  for key,objects in sorted(parts.items()):
+                      if not any(ob.get("fitting_kind")=="Endkappe" for ob in objects):continue
+                      found+=1
+                      points=[ob.matrix_world@Vector(v) for ob in objects for v in ob.bound_box]
+                      low=Vector([min(p[i] for p in points) for i in range(3)])
+                      high=Vector([max(p[i] for p in points) for i in range(3)])
+                      target=(low+high)*.5
+                      # Endcaps are placed at y=3 in the straight route portion.
+                      assert target.y>-3.5
+                      results=[evaluate(key,points,origin,rotation,"original")]
+                      results.append(evaluate(key,points,origin,(target-origin).to_track_quat("-Z","Y").to_euler(),"original_reaimed"))
+                      for side in (-1,1):
+                          for offset,height in ((.30,1.05),(.60,1.45)):
+                              for dy in (-.35,.35):
+                                  position=Vector((side*(width/2+offset),target.y+dy,height))
+                                  angles=(target-position).to_track_quat("-Z","Y").to_euler()
+                                  results.append(evaluate(key,points,position,angles,"relocated"))
+                      baseline=max((c["hits"] for c in results[:2] if c["eligible"]),default=0)
+                      valid=[c for c in results[2:] if c["eligible"]]
+                      best=max(valid,key=lambda c:c["hits"]) if valid else None
+                      rows.append(dict(split=split,seed=seed,instance=key,baseline_hits=baseline,
+                                       relocated_best=best,candidates=results))
+                      print("PHONE_VIEW",split,seed,key,"baseline",baseline,
+                            "relocated",best["hits"] if best else 0,flush=True)
+                  assert found>0,(split,seed,"missing known endcap")
+          report=dict(status="experimental_phone_view_screen",production_approved=False,
+                      training_promoted=False,rendered_rgb_frames=0,frame_aspect=[1920,1080],
+                      sample_grid=[nx,ny],horizontal_fov_deg=72.4,minimum_hits=min_hits,
+                      baseline_eligible=sum(r["baseline_hits"]>0 for r in rows),
+                      relocated_eligible=sum(r["relocated_best"] is not None for r in rows),
+                      newly_eligible=sum(r["baseline_hits"]==0 and r["relocated_best"] is not None for r in rows),
+                      limitations="Coarse rays only, not Full HD RGB or physical camera safety validation; selected synthetic endcap sites only.",
+                      instances=rows)
+          (Path(os.environ["RUNNER_TEMP"])/"phone-view.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps({k:v for k,v in report.items() if k!="instances"},indent=2),flush=True)
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/phone.py"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-endcap-phone-view
+          path: ${{ runner.temp }}/phone-view.json
+          retention-days: 7
+          if-no-files-found: error
