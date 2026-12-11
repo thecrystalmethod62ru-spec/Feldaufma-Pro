@@ -92,14 +92,30 @@ def network():
     return tf.keras.Model(base.input,L.Concatenate(name="fitting_predictions")([logits,offsets,kinds]),
                           name="SpatialAI_FittingInstances_experimental")
 
-def loss(target,prediction):
+def balanced_family_loss(ce,positive,valid):
+    """Average foreground/background separately; ignore unknown pixels.
+
+    Experimental: a tiny fitting must not lose nearly all gradient to the
+    surrounding background. Empty strata have zero weight, not NaN.
+    """
+    negative=valid&~positive
+    p=tf.cast(positive,ce.dtype);n=tf.cast(negative,ce.dtype)
+    pc=tf.reduce_sum(p);nc=tf.reduce_sum(n)
+    pm=tf.math.divide_no_nan(tf.reduce_sum(tf.where(positive,ce,0.)),pc)
+    nm=tf.math.divide_no_nan(tf.reduce_sum(tf.where(negative,ce,0.)),nc)
+    strata=tf.cast(pc>0,ce.dtype)+tf.cast(nc>0,ce.dtype)
+    return tf.math.divide_no_nan(pm+nm,strata)
+
+
+def loss(target,prediction,balanced=False):
     labels=tf.cast(target[...,0],tf.int32)
     valid=labels!=IGNORE
     positive=valid&(labels>0)
     safe=tf.where(valid,labels,0)
     ce=tf.nn.sparse_softmax_cross_entropy_with_logits(labels=safe,logits=prediction[...,:N])
     weights=tf.where(positive,8.,tf.where(valid,1.,0.))
-    family_loss=tf.math.divide_no_nan(tf.reduce_sum(ce*weights),tf.reduce_sum(weights))
+    family_loss=(balanced_family_loss(ce,positive,valid) if balanced else
+                 tf.math.divide_no_nan(tf.reduce_sum(ce*weights),tf.reduce_sum(weights)))
     delta=tf.abs(target[...,1:3]-prediction[...,N:N+2])
     huber=tf.where(delta<.05,.5*tf.square(delta)/.05,delta-.025)
     offset_loss=tf.math.divide_no_nan(tf.reduce_sum(huber*tf.cast(positive[...,None],tf.float32)),
@@ -114,6 +130,9 @@ def loss(target,prediction):
     kind_loss=tf.math.divide_no_nan(tf.reduce_sum(tf.where(known,kind_ce,0.)),
                                    tf.reduce_sum(tf.cast(known,tf.float32)))
     return family_loss+8*offset_loss+kind_loss
+
+def balanced_loss(target,prediction):
+    return loss(target,prediction,balanced=True)
 
 # Image-scale variation is not physical DN variation. Preserve family/kind
 # labels and recompute visible centroids after every crop or resize.
@@ -465,6 +484,21 @@ def evaluate(net,rows):
                 scope="centroid metric uses truth masks; instance detection uses predictions alone, scored on annotated pixels")
 
 def self_test():
+    # Foreground loss is independent of the number of background pixels.
+    # Ignore pixels contribute neither loss nor gradient; empty strata stay finite.
+    ce=tf.Variable([2.,4.,1000.]+[4.]*997)
+    positive=tf.constant([True]+[False]*999)
+    valid=tf.constant([True,True,False]+[True]*997)
+    with tf.GradientTape() as tape:
+        v=balanced_family_loss(ce,positive,valid)
+    grad=tape.gradient(v,ce).numpy()
+    assert np.isclose(v.numpy(),3.) and np.isclose(grad[0],.5)
+    assert grad[2]==0 and np.isclose(grad[1:].sum(),.5)
+    for p,v,expected in (([True,False],[True,False],2.),
+                         ([False,False],[True,True],3.),
+                         ([False,False],[False,False],0.)):
+        assert np.isclose(balanced_family_loss(tf.constant([2.,4.]),tf.constant(p),tf.constant(v)).numpy(),expected)
+    print("FITTING_BALANCED_FAMILY_LOSS_FIXTURES_OK",flush=True)
     sem=np.zeros((SIZE,SIZE),np.uint8);fam=np.full_like(sem,255);ids=fam.copy()
     for iid,x in ((3,40),(7,180)):
         sem[100:120,x:x+20]=16;fam[100:120,x:x+20]=2;ids[100:120,x:x+20]=iid
@@ -576,10 +610,12 @@ def self_test():
     assert report["same_family_pairs"]==1 and report["visible_instances"]==2
     print("FITTING_INSTANCE_LEARNER_SMOKE_OK",json.dumps(report))
 
-def run(manifest,output,epochs,batch):
+def run(manifest,output,epochs,batch,family_loss_mode="weighted"):
+    if family_loss_mode not in ("weighted","balanced"):
+        raise ValueError("Invalid family loss mode")
     groups=load(manifest)
     tf.keras.utils.set_random_seed(921)
-    net=network();net.compile(optimizer="adam",loss=loss)
+    net=network();net.compile(optimizer="adam",loss=balanced_loss if family_loss_mode=="balanced" else loss)
     net.fit(batches(groups["train"],batch,True),validation_data=batches(groups["val"],batch),
             epochs=epochs,callbacks=[tf.keras.callbacks.EarlyStopping(monitor="val_loss",patience=4,restore_best_weights=True)])
     root=Path(output);root.mkdir(parents=True,exist_ok=False)
@@ -588,6 +624,7 @@ def run(manifest,output,epochs,batch):
         "kind_order":KINDS,"kind_family":KIND_FAMILY,"output_channels":OUTPUT,
         "layout":["family_logits","xy_centroid_offsets","conditional_kind_logits"]},indent=2))
     report={"status":"experimental_not_release_approved","production_approved":False,
+            "family_loss_mode":family_loss_mode,
             "split_counts":{k:len(v) for k,v in groups.items()},
             "validation":evaluate(net,groups["val"]),"test":evaluate(net,groups["test"]),
             "image_scale_augmentation":[.65,.80,1.,1.20,1.35],
@@ -605,8 +642,9 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("manifest",nargs="?");p.add_argument("output",nargs="?")
     p.add_argument("--epochs",type=int,default=8);p.add_argument("--batch",type=int,default=2)
+    p.add_argument("--family-loss",choices=("weighted","balanced"),default="weighted")
     p.add_argument("--self-test",action="store_true");a=p.parse_args()
     if a.self_test:self_test()
     else:
         if not a.manifest or not a.output or not 1<=a.epochs<=40 or not 1<=a.batch<=8:p.error("Require manifest/output and bounded epochs/batch")
-        run(a.manifest,a.output,a.epochs,a.batch)
+        run(a.manifest,a.output,a.epochs,a.batch,a.family_loss)
