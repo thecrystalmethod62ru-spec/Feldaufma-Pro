@@ -173,6 +173,22 @@ jobs:
                   except (OSError,ValueError) as e:
                       return {"status":"range_unavailable","error_type":type(e).__name__,"redirect_hosts":hops}
               return {"status":"redirect_limit","redirect_hosts":hops}
+          def full_jpeg_decode(image,w,h):
+              # Decode pixels, rather than trusting SOF/EOI markers. No decoded pixels retained.
+              executable=shutil.which("ffmpeg")
+              if not executable: return {"full_decode_verified":False,"decode_status":"decoder_unavailable"}
+              try:
+                  proc=subprocess.run([executable,"-nostdin","-v","error","-xerror","-err_detect","explode",
+                      "-threads","1","-max_pixels","40000000","-f","image2","-c:v","mjpeg","-i",str(image),
+                      "-map","0:v:0","-frames:v","1","-an","-pix_fmt","rgb24","-c:v","rawvideo","-threads","1",
+                      "-f","hash","-hash","sha256","pipe:1"],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+                      stdin=subprocess.DEVNULL,timeout=12)
+                  match=re.fullmatch(rb"SHA256=([0-9a-f]{64})\s*",proc.stdout)
+                  if proc.returncode!=0 or not match: return {"full_decode_verified":False,"decode_status":"decoder_rejected"}
+                  return {"full_decode_verified":True,"decode_status":"decoded_rgb24","pixel_sha256":match.group(1).decode(),
+                          "full_hd_or_larger":w>=1920 and h>=1080}
+              except (OSError,subprocess.TimeoutExpired):
+                  return {"full_decode_verified":False,"decode_status":"decoder_failed_or_timeout"}
           def rar_listing(dataset,row,total):
               executable=shutil.which("7zz") or shutil.which("7z")
               if not executable: return {"status":"rar_reader_unavailable"}
@@ -206,9 +222,9 @@ jobs:
                           counts[key]=counts.get(key,0)+1
                           size=fields["Size"]
                           # Only exact uncomplicated member names; do not extract paths to disk.
-                          if len(candidates)<3 and ext in {".jpg",".jpeg"} and size.isdecimal() and 0<int(size)<=4_000_000 and fields.get("Encrypted","-")=="-" and not name.startswith(("/","-","@","\\")) and ".." not in name.replace("\\","/").split("/") and not any(ord(c)<32 for c in name):
+                          if len(candidates)<8 and ext in {".jpg",".jpeg"} and size.isdecimal() and 0<int(size)<=4_000_000 and fields.get("Encrypted","-")=="-" and not name.startswith(("/","-","@","\\")) and ".." not in name.replace("\\","/").split("/") and not any(ord(c)<32 for c in name):
                               candidates.append((name,int(size)))
-                      samples=[]
+                      samples=[]; seen_pixels=set()
                       for name,size in candidates:
                           image=Path(work)/"payload.bin"
                           try:
@@ -218,12 +234,18 @@ jobs:
                                   samples.append({"status":"rar_member_extraction_failed","returncode":proc.returncode});continue
                               raw=image.read_bytes()
                               w,h=jpeg_dimensions(raw)
-                              samples.append({"status":"jpeg_structure_verified","width":w,"height":h,"sha256":hashlib.sha256(raw).hexdigest(),"image_retained":False,"full_decode_verified":False})
+                              result={"status":"jpeg_structure_verified","width":w,"height":h,"sha256":hashlib.sha256(raw).hexdigest(),"image_retained":False}
+                              result.update(full_jpeg_decode(image,w,h))
+                              if result["full_decode_verified"]:
+                                  key=(w,h,result["pixel_sha256"])
+                                  result["duplicate_decoded_pixels"]=key in seen_pixels
+                                  seen_pixels.add(key)
+                              samples.append(result)
                           except (OSError,ValueError,subprocess.TimeoutExpired) as e:
-                              samples.append({"status":"rar_member_not_verified","error_type":type(e).__name__})
+                              samples.append({"status":"rar_member_not_verified","error_type":type(e).__name__,"reason":str(e)[:120] if isinstance(e,ValueError) else None})
                           finally:
                               image.unlink(missing_ok=True)
-                      return {"status":"rar_listing_verified" if rows else "rar_listing_empty","bytes_read":total,"entries":len(rows),"extension_counts":counts,"jpeg_samples":samples,"archive_retained":False}
+                      return {"status":"rar_listing_verified" if rows else "rar_listing_empty","bytes_read":total,"entries":len(rows),"extension_counts":counts,"jpeg_samples":samples,"sample_limit":8,"fully_decoded_samples":sum(x.get("full_decode_verified",False) for x in samples),"unique_decoded_samples":len(seen_pixels),"archive_retained":False}
                   except (OSError,subprocess.TimeoutExpired) as e:
                       return {"status":"rar_inventory_failed","error_type":type(e).__name__}
           def jpeg_dimensions(raw):
@@ -388,7 +410,7 @@ jobs:
                                   report[dataset]["jpeg_probe_limit"]=3
                               else:
                                   report[dataset]["central_directory_sample"]={"status":"physical_offset_not_verified"}
-              report[dataset].update(provenance=source_provenance(dataset,version),training_eligible=False,commercial_training_authorized=False,scope="Publisher license recorded; bounded ZIP probes and one fixed 64.8 MB RAR inventory with up to three JPEG samples per archive. Temporary files deleted; full decode, visual relevance and privacy review pending; no training.")
+              report[dataset].update(provenance=source_provenance(dataset,version),training_eligible=False,commercial_training_authorized=False,scope="Publisher license recorded; bounded ZIP probes and one fixed 64.8 MB RAR inventory with up to eight RAR JPEG samples with strict pixel decoding and duplicate checks. Temporary files deleted; visual relevance and privacy review pending; no training.")
           path=Path(os.environ["RUNNER_TEMP"])/"mendeley-file-inventory.json"
           path.write_text(json.dumps(report,indent=2))
           print("MENDELEY_INVENTORY",json.dumps(report))
