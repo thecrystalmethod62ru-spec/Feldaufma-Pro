@@ -16,8 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {seed: 661002, weather: clear, view: overview, lighting: original}
-          - {seed: 661005, weather: wet, view: oblique, lighting: diffuse_v52}
+          - {seed: 661004, weather: clear, view: overview, lighting: original}
+          - {seed: 661008, weather: wet, view: oblique, lighting: diffuse_v52}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
