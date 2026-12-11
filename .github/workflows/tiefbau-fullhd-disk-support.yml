@@ -1,0 +1,153 @@
+name: Full HD DISK reference support allocation
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-fullhd-disk-support.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-fullhd-disk-support
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 467ccf625dd1520f8a9dce3dc571836e0561951f
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48781807376
+          name: experimental-fullhd-ar-scenes-v55
+          path: ${{ runner.temp }}/fullhd
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48781807376
+          name: experimental-fullhd-ar-matching-report-v55
+          path: ${{ runner.temp }}/baseline
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          python -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install numpy==2.1.3 opencv-python==4.11.0.86 kornia==0.7.4 matplotlib==3.10.0
+          python -m pip install --no-deps "lightglue @ git+https://github.com/cvg/LightGlue.git@edb2b838efb2ecfe3f88097c5fad9887d95aedad"
+      - name: Allocate reference features to valid depth without query masks
+        run: |
+          python - <<'PY'
+          import json,os,sys,time
+          from pathlib import Path
+          import cv2,numpy as np,torch
+          from lightglue import DISK,LightGlue
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import reference_metric_eval as e
+          torch.manual_seed(42);torch.set_num_threads(2)
+          root=Path(os.environ["RUNNER_TEMP"]);out=root/"support";out.mkdir()
+          manifest=root/"fullhd/manifest.json"
+          reference=DISK(max_num_keypoints=8000).eval().cpu()
+          query=DISK(max_num_keypoints=1600).eval().cpu()
+          glue=LightGlue(features="disk").eval().cpu()
+          original_fit=e.fit
+          def supported_indices(points,xyz,valid):
+              h,w=valid.shape
+              pts=np.asarray(points)
+              finite=np.isfinite(pts).all(axis=1)
+              ids=np.flatnonzero(finite)
+              xy=np.floor(pts[ids]).astype(np.int64)
+              x,y=xy.T
+              inside=(x>=0)&(y>=0)&(x<w-1)&(y<h-1)
+              ids=ids[inside];x=x[inside];y=y[inside]
+              good=np.ones(len(ids),dtype=bool)
+              origin=xyz[y,x]
+              for dy,dx in ((0,0),(0,1),(1,0),(1,1)):
+                  v=xyz[y+dy,x+dx]
+                  good &= (valid[y+dy,x+dx]!=0)&np.isfinite(v).all(axis=1)
+                  good &= np.linalg.norm(v-origin,axis=1)<=.10
+              return ids[good]
+          xyz=np.zeros((4,4,3),np.float32)
+          valid=np.ones((4,4),np.uint8);valid[2,2]=0
+          xyz[0,3,2]=1.
+          assert supported_indices([[0,0],[1,1],[2,0],[3,3],[-1,0],[float("nan"),1]],xyz,valid).tolist()==[0]
+          def tensor(img):
+              return torch.from_numpy(cv2.cvtColor(img,cv2.COLOR_GRAY2RGB)).permute(2,0,1).float()/255.
+          # The mask is derived solely from available reference depth. No
+          # synthetic truth, query depth, pose, or identity enters matching.
+          def fit(a,b,xyz,valid,K,tolerance=.05,match_fn=None,audit=None):
+              assert a.shape==b.shape==(1080,1920)
+              stats={}
+              def match(ref,q):
+                  with torch.inference_mode():
+                      fa=reference.extract(tensor(ref),resize=None)
+                      fb=query.extract(tensor(q),resize=None)
+                      points=fa["keypoints"][0].cpu().numpy()
+                      ids=supported_indices(points,xyz,valid)
+                      scores=fa["keypoint_scores"][0].cpu().numpy()
+                      ids=ids[np.argsort(-scores[ids],kind="stable")[:1600]]
+                      stats.update(reference_extracted=len(points),reference_supported=len(ids),
+                                   query_extracted=int(fb["keypoints"].shape[1]))
+                      if len(ids)<2 or fb["keypoints"].shape[1]<2:return [],[],[]
+                      chosen=torch.from_numpy(ids.astype(np.int64))
+                      for key in ("keypoints","keypoint_scores","descriptors"):
+                          assert fa[key].shape[1]==len(points), (key,fa[key].shape)
+                          fa[key]=fa[key].index_select(1,chosen)
+                      assert fa["image_size"][0].tolist()==[1920.,1080.]
+                      output=glue({"image0":fa,"image1":fb})
+                      return (fa["keypoints"][0].cpu().numpy(),
+                              fb["keypoints"][0].cpu().numpy(),
+                              output["matches"][0].cpu().numpy().reshape(-1,2))
+              report,pose=original_fit(a,b,xyz,valid,K,tolerance,match,audit)
+              report.update(stats)
+              assert report["matches"]==report["depth_matches"]
+              return report,pose
+          e.fit=fit
+          rows=[]
+          for profile in ("ideal","moderate"):
+              paths=list((root/"baseline").rglob(f"disk_lightglue-{profile}.json"))
+              assert len(paths)==1
+              baseline=json.loads(paths[0].read_text())
+              assert baseline["production_approved"] is False and baseline["tolerance_m"]==.05
+              assert baseline["matcher"]=="disk_lightglue" and baseline["depth_profile"]==profile
+              expected={(p["case"],p["variant"]):p for p in baseline["pairs"]}
+              assert len(expected)==4
+              report=e.evaluate(manifest,tolerance=.05,depth_profile=profile,matcher="orb")
+              report["matcher"]="disk_lightglue_support"
+              report["training_promoted"]=False
+              report["resolution"]=[1920,1080]
+              assert {(p["case"],p["variant"]) for p in report["pairs"]}==expected.keys()
+              pairs=[]
+              for p in report["pairs"]:
+                  old=expected[(p["case"],p["variant"])]
+                  assert p["reference_valid_pixels"]==old["reference_valid_pixels"]
+                  fields=("matches","depth_matches","inliers","grid_cells","candidate","reason","within_tolerance","translation_error_m","probe_errors_m","matching_ms")
+                  pairs.append(dict(case=p["case"],variant=p["variant"],
+                      baseline={k:old.get(k) for k in fields},allocated={k:p.get(k) for k in fields},
+                      reference_extracted=p["reference_extracted"],reference_supported=p["reference_supported"],
+                      query_extracted=p["query_extracted"]))
+              rows.append(dict(profile=profile,pairs=pairs,
+                  correct_revisits=sum(p["candidate"] and p["within_tolerance"] is True and p["variant"]=="revisit" for p in report["pairs"]),
+                  accepted_decoys=sum(p["candidate"] and p["variant"]=="decoy" for p in report["pairs"]),
+                  outside_tolerance=report["candidate_outside_tolerance"]))
+              (out/f"support-{profile}.json").write_text(json.dumps(report,indent=2))
+          e.fit=original_fit
+          summary=dict(status="experimental_disk_support_allocation",production_approved=False,training_promoted=False,
+              tolerance_m=.05,resolution=[1920,1080],rendered_rgb_frames=0,results=rows,
+              limitations="Two existing synthetic scenes. Idealized reference validity and synthetic noise, not measured Android depth. Same metric gates. No production or performance approval.")
+          (out/"summary.json").write_text(json.dumps(summary,indent=2))
+          print(json.dumps(summary,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-fullhd-disk-support
+          path: ${{ runner.temp }}/support/
+          retention-days: 7
+          if-no-files-found: warn
