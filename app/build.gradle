@@ -48,3 +48,35 @@ if (project.hasProperty('semanticPrototype')) {
  android.sourceSets.androidTest.assets.srcDir 'src/semanticTest/assets'
  dependencies { androidTestImplementation 'com.google.ai.edge.litert:litert:1.4.1' }
 }
+
+
+// Commercial-release quarantine. Ordinary debug APKs remain available for
+// development; experimental ML weights may only be used by isolated tests.
+// This is a conservative file-name check, not a full supply-chain audit.
+def verifyNoExperimentalModelAssets = tasks.register('verifyNoExperimentalModelAssets') {
+ doLast {
+   def sourceRoot = file('src')
+   def modelFiles = fileTree(sourceRoot) {
+     exclude 'test/**', 'androidTest/**', 'semanticTest/**'
+     include '**/*.tflite', '**/*.lite', '**/*.onnx', '**/*.pt', '**/*.pth',
+             '**/*.keras', '**/*.h5', '**/*.safetensors', '**/*.task',
+             '**/*.pb', '**/*.gguf', '**/*.mlmodel', '**/*.ort'
+   }.files
+   if (!modelFiles.isEmpty()) {
+     throw new GradleException('UNREVIEWED_MODEL_ASSET: ' + modelFiles.collect { project.relativePath(it) }.sort().join(', '))
+   }
+ }
+}
+def verifyCommercialRelease = tasks.register('verifyCommercialRelease') {
+ dependsOn verifyNoExperimentalModelAssets
+ doLast {
+   // Deliberately fail closed. Replacing this block requires a documented
+   // review of exact versions, transitive dependencies, data and weight
+   // lineage, distribution terms, notices and production quality.
+   throw new GradleException('COMMERCIAL_RELEASE_BLOCKED: license and model-lineage review incomplete; see commercial-review.json')
+ }
+}
+tasks.configureEach { t ->
+ if (t.name == 'preBuild') t.dependsOn verifyNoExperimentalModelAssets
+ if (t.name == 'preReleaseBuild') t.dependsOn verifyCommercialRelease
+}

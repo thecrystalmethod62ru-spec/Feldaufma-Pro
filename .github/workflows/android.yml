@@ -36,6 +36,16 @@ jobs:
           else
             echo "::warning::Persistent debug keystore not configured; APK certificate may change"
           fi
+      - name: Verify experimental model and commercial release quarantine
+        run: |
+          set -euo pipefail
+          gradle :app:verifyNoExperimentalModelAssets --console=plain
+          if gradle :app:verifyCommercialRelease --console=plain > "$RUNNER_TEMP/commercial-gate.log" 2>&1; then
+            echo "::error::Commercial release gate unexpectedly allowed an unreviewed release"
+            exit 1
+          fi
+          grep -q 'COMMERCIAL_RELEASE_BLOCKED:' "$RUNNER_TEMP/commercial-gate.log"
+          echo "Expected commercial release quarantine confirmed"
       - name: Run JVM regression tests
         run: gradle :app:testDebugUnitTest --stacktrace
       - name: Upload JVM test reports

@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "commercial_release_approved": false,
+  "scope": "Initial review queue; not a legal opinion, approval or complete dependency inventory.",
+  "rules": [
+    "No unreviewed dataset, pretrained weight or derivative may enter a commercial training lineage.",
+    "Independent review must document exact source/version/digest, training and distribution rights, obligations, and reviewer.",
+    "No restricted or uncertain weights may be packaged in ordinary application source sets.",
+    "Existing diagnostic experiments remain quarantined. No claim that a debug APK is legally cleared for sale.",
+    "Commercial release remains blocked until complete rights and quality review."
+  ],
+  "items": [
+    {
+      "component": "OpenCV",
+      "identifier": "org.opencv:opencv:4.10.0",
+      "scope": "Android dependency",
+      "status": "unreviewed",
+      "commercial_release_approved": false
+    },
+    {
+      "component": "ARCore",
+      "identifier": "com.google.ar:core:1.48.0",
+      "scope": "Android dependency",
+      "status": "unreviewed",
+      "commercial_release_approved": false
+    },
+    {
+      "component": "Google Play services auth",
+      "identifier": "com.google.android.gms:play-services-auth:21.2.0",
+      "scope": "Android dependency",
+      "status": "unreviewed",
+      "commercial_release_approved": false
+    },
+    {
+      "component": "ML Kit Translate",
+      "identifier": "com.google.mlkit:translate:17.0.3",
+      "scope": "Android dependency",
+      "status": "unreviewed",
+      "commercial_release_approved": false
+    },
+    {
+      "component": "ML Kit Text Recognition",
+      "identifier": "com.google.mlkit:text-recognition:16.0.1",
+      "scope": "Android dependency",
+      "status": "unreviewed",
+      "commercial_release_approved": false
+    },
+    {
+      "component": "AndroidX Core",
+      "identifier": "androidx.core:core:1.13.1",
+      "scope": "Android dependency",
+      "status": "unreviewed",
+      "commercial_release_approved": false
+    },
+    {
+      "component": "Kotlin BOM",
+      "identifier": "org.jetbrains.kotlin:kotlin-bom:1.8.22",
+      "scope": "dependency constraints",
+      "status": "unreviewed",
+      "commercial_release_approved": false
+    },
+    {
+      "component": "LiteRT",
+      "identifier": "com.google.ai.edge.litert:litert:1.4.1",
+      "scope": "isolated instrumentation tests",
+      "status": "unreviewed",
+      "commercial_release_approved": false
+    },
+    {
+      "component": "DISK",
+      "identifier": "exact weight/version inventory pending",
+      "scope": "research candidate; Android inclusion not established",
+      "status": "unreviewed",
+      "commercial_release_approved": false
+    },
+    {
+      "component": "LightGlue",
+      "identifier": "exact weight/version inventory pending",
+      "scope": "research candidate; Android inclusion not established",
+      "status": "unreviewed",
+      "commercial_release_approved": false
+    },
+    {
+      "component": "MobileNetV2",
+      "identifier": "f3699d915f88c6dff31b8c85dce4428b4a2bfd538393d5ba91f0c48c5f2bf0e8",
+      "scope": "experimental model derived from external weights; no APK promotion",
+      "status": "unreviewed",
+      "commercial_release_approved": false
+    },
+    {
+      "component": "GOOSE-Ex",
+      "identifier": "https://goose-dataset.de/docs/setup/",
+      "scope": "diagnostic only; no training approval",
+      "status": "unreviewed",
+      "commercial_release_approved": false
+    },
+    {
+      "component": "Blender / material sources",
+      "identifier": "exact source and revision inventory pending",
+      "scope": "synthetic data generation",
+      "status": "unreviewed",
+      "commercial_release_approved": false
+    },
+    {
+      "component": "Open Images and real media",
+      "identifier": "per-file source evidence required",
+      "scope": "candidate discovery only; no training approval",
+      "status": "unreviewed",
+      "commercial_release_approved": false
+    },
+    {
+      "component": "Transitive runtime dependencies and generated assets",
+      "identifier": "inventory pending",
+      "scope": "release review",
+      "status": "unreviewed",
+      "commercial_release_approved": false
+    }
+  ]
+}
