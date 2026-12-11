@@ -1,0 +1,51 @@
+name: Spatial AI real media review shortlist
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'training/tiefbau/real_media_shortlist.py'
+      - '.github/workflows/tiefbau-real-media-shortlist.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-real-media-shortlist
+  cancel-in-progress: false
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48862478254
+          name: real-media-scale-metadata-not-training-data
+          path: ${{ runner.temp }}/inventory
+      - run: python3 training/tiefbau/real_media_shortlist.py --self-test
+      - name: Resolve original Commons sources and select diverse candidates
+        run: python3 training/tiefbau/real_media_shortlist.py --source "$RUNNER_TEMP/inventory/real-media-scale.json" --output "$RUNNER_TEMP/real-media-shortlist.json"
+      - name: Install bounded image review dependencies
+        run: python3 -m pip install Pillow==12.1.1 numpy==2.1.3
+      - name: Check integrity and review priority for at most 20 images
+        run: |
+          python3 training/tiefbau/real_world_quarantine.py --self-test
+          python3 training/tiefbau/real_world_priority.py --self-test
+          python3 training/tiefbau/real_world_quarantine.py --inventory "$RUNNER_TEMP/real-media-shortlist.json" --quarantine "$RUNNER_TEMP/real-media-quarantine" --report "$RUNNER_TEMP/real-media-review.json" --limit 20
+          python3 training/tiefbau/real_world_priority.py --report "$RUNNER_TEMP/real-media-review.json" --quarantine "$RUNNER_TEMP/real-media-quarantine" --output "$RUNNER_TEMP/real-media-priority.json"
+        timeout-minutes: 7
+      - name: Remove temporary media
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/real-media-quarantine"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-media-review-queue-not-training-data
+          path: |
+            ${{ runner.temp }}/real-media-shortlist.json
+            ${{ runner.temp }}/real-media-review.json
+            ${{ runner.temp }}/real-media-priority.json
+          retention-days: 7
+          if-no-files-found: warn
