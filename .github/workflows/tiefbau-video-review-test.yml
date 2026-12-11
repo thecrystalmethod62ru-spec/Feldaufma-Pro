@@ -1,0 +1,93 @@
+name: Spatial AI local video review integration
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-video-review-test.yml'
+      - 'training/tiefbau/video_review.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cfd614bf3faacd83dc22260bf75928c632124154
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-real-video-proposal-review
+          run-id: 48823400874
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/review-input
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install lightweight dependencies and test selection
+        timeout-minutes: 2
+        run: |
+          python -m pip install numpy==2.1.3 pillow==11.3.0 imageio-ffmpeg==0.6.0
+          python training/tiefbau/video_review.py --self-test
+      - name: Fetch reviewed CC BY source and verify exact file bytes
+        timeout-minutes: 2
+        run: |
+          mkdir -p "$RUNNER_TEMP/real-video"
+          python - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          from urllib.parse import urlencode,urlparse
+          from urllib.request import Request,urlopen
+          root=Path(os.environ["RUNNER_TEMP"])/"real-video"
+          title="File:Hyundai excavator undergoing excavation work (20240311) V2.webm"
+          agent="FeldaufmassProResearch/1.0 (https://github.com/thecrystalmethod62ru-spec/Feldaufma-Pro)"
+          params=dict(action="query",format="json",formatversion=2,titles=title,
+              prop="imageinfo",iiprop="url|mime|size|sha1|extmetadata")
+          with urlopen(Request("https://commons.wikimedia.org/w/api.php?"+urlencode(params),headers={"User-Agent":agent}),timeout=15) as response:
+              info=json.load(response)["query"]["pages"][0]["imageinfo"][0]
+          assert info["mime"]=="video/webm" and info["size"]==19104691
+          assert info["extmetadata"]["LicenseShortName"]["value"]=="CC BY 4.0"
+          assert info["extmetadata"]["LicenseUrl"]["value"].rstrip("/")=="https://creativecommons.org/licenses/by/4.0"
+          assert urlparse(info["url"]).scheme=="https" and urlparse(info["url"]).hostname=="upload.wikimedia.org"
+          with urlopen(Request(info["url"],headers={"User-Agent":agent}),timeout=25) as response:
+              assert urlparse(response.geturl()).hostname=="upload.wikimedia.org"
+              video=response.read(20*1024*1024)
+          assert len(video)==info["size"]
+          assert hashlib.sha1(video).hexdigest()=="52b000e5d6a110943d58d1e5cd4080e398038b20"
+          (root/"source.webm").write_bytes(video)
+          provenance=dict(title=title,source_page=info["descriptionurl"],author="驭龙飞车手",
+              original_source="https://www.bilibili.com/video/BV1bhsGeqEgb/",
+              license="CC-BY-4.0",license_url="https://creativecommons.org/licenses/by/4.0/",
+              review_evidence="https://commons.wikimedia.org/w/index.php?title=File:Hyundai_excavator_undergoing_excavation_work_(20240311)_V2.webm&oldid=1133693357",
+              sha256=hashlib.sha256(video).hexdigest(),changes="Silent frame extraction, resizing and inference for diagnostic only",
+              training_eligible=False,privacy_reviewed=False)
+          (root/"source.json").write_text(json.dumps(provenance,ensure_ascii=False,indent=2))
+          PY
+      - name: Verify real review sheet creation without publishing source images
+        timeout-minutes: 2
+        run: |
+          python training/tiefbau/video_review.py --video "$RUNNER_TEMP/real-video/source.webm" --report-dir "$RUNNER_TEMP/review-input" --output "$RUNNER_TEMP/local-review" --limit 3
+          python - <<'PY'
+          import json,os,hashlib
+          from pathlib import Path
+          from PIL import Image
+          root=Path(os.environ["RUNNER_TEMP"])/"local-review"
+          report=json.loads((root/"review.json").read_text())
+          assert len(report["selected"])==3 and report["training_eligible"] is False
+          for row in report["selected"]:
+              path=root/row["preview"]
+              assert hashlib.sha256(path.read_bytes()).hexdigest()==row["preview_sha256"]
+              with Image.open(path) as im: assert im.size==(1280,420) and im.mode=="RGB"
+          assert len(set(r["frame"] for r in report["selected"]))==3
+          assert all(r["label_status"]=="unreviewed" for r in report["selected"])
+          print(json.dumps(report,ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-video-review-integration-metadata
+          path: ${{ runner.temp }}/local-review/review.json
+          retention-days: 7
+          if-no-files-found: warn
