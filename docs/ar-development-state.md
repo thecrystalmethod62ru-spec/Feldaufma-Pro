@@ -1,9 +1,19 @@
-# AR development state — chat 1
+# Unified Feldaufmaß Pro development state
 
-Scope: Android Java ARCore/OpenCV recovery, ORB, experimental DISK/LightGlue,
-metric accuracy and camera guidance. Spatial AI training and Blender generator
-changes belong to the separate Spatial AI workstream. Keep main as the shared
-integration branch; AR work uses ar-dev. Do not overwrite another branch's work.
+All four workstreams use main under one coordinated development plan.
+The former ar-dev and spatial-ai-dev branches were merged through PRs #5 and #6.
+Do not resume work on those branches. Independent jobs may run concurrently;
+serialize edits to shared files, preserve existing gates, and check the latest
+main before committing. Do not launch redundant rendering or builds.
+
+- AR + Neural Vision: Java ARCore/OpenCV recovery, ORB, experimental DISK/LightGlue.
+- Spatial AI: offline recognition, training and validated model promotion.
+- Blender: original procedural scenes and exact semantic/family/instance masks.
+- Diagnostic AI: regression, replay and metric safety evidence.
+
+Dependencies: validate Blender data before training promotion; validate models
+and device resources before Android integration. Failed checks block dependent
+changes, not independent workstreams.
 
 ## Verified baseline
 
@@ -19,9 +29,21 @@ integration branch; AR work uses ar-dev. Do not overwrite another branch's work.
   1.52 cm max virtual probe error, rejected due to dominant surface.
 - Earlier neural comparison with robust dominant-plane rejection:
   run 48762411462, 0 accepted and 0 false accepts out of 64 evaluations.
-- Native Full HD comparison: run 48761254698 was still in progress at review.
+- Native Full HD comparison: run 48761254698 completed. Ordinary trench
+  depth-supported ORB matches at 320x180 / 640x360 / 1920x1080: 1 / 4 / 8.
+  No accepted poses at Full HD.
+- Merged Android regression and APK: 48768437072 success; replay 48768437117
+  and autonomous self-tests 48768437007 success.
+- Spatial AI training smoke 48767728000 success as a pipeline test only.
+  Fitting fixture detection: 0 true positives, 2 false negatives; no model promotion.
+- Corrected fitting mask review 48767728297 pending at review: distinguish
+  material semantics from fitting family and instance identity.
+- Independent controls: 48765158251 (shared map bias), 48765338653 (checkpoint
+  uncertainty), 48765622226 (long-route drift), 48765870617 (adaptive corrections).
+  Synthetic evidence, not calibrated field accuracy or an available independent
+  checkpoint sensor. Adaptive scheduling: 448/450 runs within 5 cm in the model.
 
-## Current AR branch changes
+## Integrated AR changes
 
 - 38b5ee4: oblique reference-view diagnostic.
 - a243bda: Java counterfactual neural scheduling policy, no model execution.
@@ -36,7 +58,7 @@ Synthetic probe errors are not field accuracy measurements.
 
 ## Next engineering tasks
 
-1. Confirm integration of AR changes with latest main through a pull request.
+1. Keep the merged main regression baseline green; resolve failing dependent checks before promotion.
 2. Investigate independently supported multi-view recovery: distinct reliable
    landmarks and physical baseline, frame/map freshness, route-probe agreement.
    Repeatedly agreeing estimates from the same biased map are not independent.
