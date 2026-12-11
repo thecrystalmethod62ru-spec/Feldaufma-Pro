@@ -1,0 +1,97 @@
+name: Spatial AI fitting family geometry inventory
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-fitting-inventory.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-fitting-inventory
+  cancel-in-progress: false
+jobs:
+  discover:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {split: train, base: 510000, minimum: 2}
+          - {split: val, base: 550000, minimum: 1}
+          - {split: test, base: 590000, minimum: 1}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SPLIT: ${{ matrix.split }}
+      BASE: ${{ matrix.base }}
+      MINIMUM: ${{ matrix.minimum }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2f75611560d53103c4829a096f8735875a69900c
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy
+      - name: Discover catalog-valid fitting geometry without rendering RGB
+        run: |
+          cat > "$RUNNER_TEMP/inventory.py" <<'PY'
+          import json,os,sys,math
+          from pathlib import Path
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          split=os.environ["SPLIT"];base=int(os.environ["BASE"]);minimum=int(os.environ["MINIMUM"])
+          root=Path(os.environ["RUNNER_TEMP"])/"inventory";root.mkdir()
+          by_family={f:[] for f in s.FITTING_FAMILIES}
+          rows=[]
+          # Different nonoverlapping seed ranges, never reuse a site across splits.
+          # Geometry presence only. Camera visibility will be verified separately.
+          for seed in range(base,base+16):
+              s.SIZE=96
+              scene=s.build(seed,closed=False,partial=False,view="inspection",weather="overcast",visit=0)
+              groups={}
+              for ob in scene.objects:
+                  key=ob.get("fitting_instance_id")
+                  if ob.type=="MESH" and key is not None:groups.setdefault(key,[]).append(ob)
+              inventory=[]
+              for key,parts in sorted(groups.items()):
+                  prim=[ob for ob in parts if ob.get("fitting_kind") and ob.name==key]
+                  assert len(prim)==1,(seed,key)
+                  kind=str(prim[0]["fitting_kind"])
+                  family=s.FITTING_FAMILY_BY_KIND[kind]
+                  assert all(int(ob["fitting_family_id"])==s.FITTING_FAMILIES[family] for ob in parts)
+                  points=[ob.matrix_world@s.Vector(v) for ob in parts for v in ob.bound_box]
+                  bounds=[[float(fn(v[i] for v in points)) for i in range(3)] for fn in (min,max)]
+                  assert all(math.isfinite(x) for bound in bounds for x in bound)
+                  inventory.append(dict(instance=key,kind=kind,family=family,bounds_m=bounds))
+              present=sorted({v["family"] for v in inventory})
+              for f in present:by_family[f].append(seed)
+              rows.append(dict(seed=seed,site_group=f"procedural_3d_{seed}",families=present,instances=inventory))
+              print("INVENTORY",split,seed,present,flush=True)
+              if all(len(v)>=minimum for v in by_family.values()):break
+          # Greedy set cover chooses a small set of independent candidate sites
+          # for later camera selection. It is not a training manifest.
+          needed={f:minimum for f in by_family};selected=[]
+          while True:
+              remaining=[r for r in rows if r["seed"] not in selected]
+              if not remaining:break
+              score=lambda r:sum(needed[f]>0 for f in r["families"])
+              best=max(remaining,key=lambda r:(score(r),-r["seed"]))
+              if not score(best):break
+              selected.append(best["seed"])
+              for f in best["families"]:needed[f]=max(0,needed[f]-1)
+          report=dict(status="geometry_inventory_only",split=split,production_approved=False,
+                      training_promoted=False,rendered_rgb_frames=0,scanned_sites=len(rows),
+                      requested_independent_sites_per_family=minimum,
+                      candidate_sites_by_family=by_family,selected_seeds=selected,
+                      unmet_site_counts=needed,geometry_coverage_complete=not any(needed.values()),
+                      source_sha="2f75611560d53103c4829a096f8735875a69900c",sites=rows)
+          (root/"inventory.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps({k:v for k,v in report.items() if k!="sites"},indent=2),flush=True)
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/inventory.py"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-fitting-geometry-${{ matrix.split }}
+          path: ${{ runner.temp }}/inventory/inventory.json
+          retention-days: 7
+          if-no-files-found: error
