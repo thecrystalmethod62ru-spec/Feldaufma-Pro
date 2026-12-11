@@ -762,6 +762,32 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         obj.data.polygons[ring*segments+k].material_index=1
                         utility_detail["profile_band_faces"]+=1
             return obj
+        def joint_profile(kind,l,r,rr,style):
+            # Unspecified body details are illustrative, never altered catalogue
+            # lengths or diameters. Dedicated RNG prevents changes to site layout.
+            if not 0<r<rr or l<=0:raise ValueError("Invalid joint envelope")
+            if kind=="MV_Schrumpfmuffe":
+                shoulder=style.uniform(.25,.33);transition=style.uniform(.37,.45)
+                normalized=[(-.5,r),(-transition,r),(-shoulder,rr),(shoulder,rr),(transition,r),(.5,r)]
+                variant="long_taper" if shoulder<.29 else "short_taper"
+            elif kind=="Giessharz-Verbindungsmuffe":
+                shoulder=style.uniform(.30,.43);neck=style.uniform(.44,.48)
+                normalized=[(-.5,r),(-neck,r),(-shoulder,rr),(shoulder,rr),(neck,r),(.5,r)]
+                variant="rounded_box" if style.random()<.5 else "oval_shell"
+            elif kind=="Elektroschweissmuffe":
+                # Raised end collars and moulded bands remain within known OD.
+                variant=style.choice(("plain_sleeve","collared_sleeve","banded_sleeve"))
+                q=rr-(rr-r)*.18
+                if variant=="plain_sleeve":normalized=[(-.5,rr),(-.44,rr),(.44,rr),(.5,rr)]
+                elif variant=="collared_sleeve":normalized=[(-.5,rr),(-.42,rr),(-.38,q),(.38,q),(.42,rr),(.5,rr)]
+                else:normalized=[(-.5,rr),(-.40,rr),(-.36,q),(-.20,q),(-.16,rr),(.16,rr),(.20,q),(.36,q),(.40,rr),(.5,rr)]
+            else:raise ValueError(kind)
+            profile=[(offset*l,radius) for offset,radius in normalized]
+            assert profile[0][0]==-l/2 and profile[-1][0]==l/2
+            assert max(rad for _,rad in profile)==rr
+            assert all(a[0]<b[0] for a,b in zip(profile,profile[1:]))
+            assert all(r<=rad<=rr for _,rad in profile)
+            return profile,variant
         def hollow_conduit(x,z,begin,end,outer,inner):
             # Two concentric cylindrical surfaces and annular end faces.
             # No disk closes the opening; camera rays can hit the actual contents.
@@ -866,11 +892,11 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         for phase,dx in enumerate((-pitch,0,pitch),1):
                             xx=x+dx;yy=-2+(phase-1)*(l+.25)
                             tube(12,(xx,-6,z),(xx,10,z),r)
-                            mark_fitting(profile_y(16,xx,yy,z,[(-l/2,r),(-l*.38,r),(-l*.28,jr),
-                                (l*.28,jr),(l*.38,r),(l/2,r)]),"MV_Schrumpfmuffe")
+                            profile,variant=joint_profile("MV_Schrumpfmuffe",l,r,jr,random.Random(f"mv_joint:{seed}:{j}:{phase}"))
+                            mark_fitting(profile_y(16,xx,yy,z,profile),"MV_Schrumpfmuffe")
                             phases.append({"phase":phase,"center_x_m":xx,"center_z_m":z,"outer_mm":d})
                             fittings.append({**joint,"phase":phase,"center_y_m":yy,
-                                "center_x_m":xx,"center_z_m":z})
+                                "center_x_m":xx,"center_z_m":z,"illustrative_shape_variant":variant})
                         utilities.append({**product,"diameter_m":d/1000,
                             "center_x_m":x,"center_z_m":z,"max_outer_mm":envelope*1000,
                             "assembly_top_m":z+jr,"formation":"flat_staggered_joints",
@@ -1112,17 +1138,21 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         meta["house_connection_branch"]=True
             if fitting:
                 y=trench.uniform(-2,0.5);l=fitting["length_mm"]/1000;rr=fitting["outer_mm"]/2000
+                profile,variant=joint_profile(fitting["kind"],l,r,rr,random.Random(f"joint:{seed}:{j}"))
+                obj=mark_fitting(profile_y(16,x,y,z,profile),fitting["kind"])
                 if label==12:
-                    obj=profile_y(16,x,y,z,[(-l/2,r),(-l*.40,rr),(-l*.20,rr),
-                        (l*.20,rr),(l*.40,rr),(l/2,r)])
-                    mark_fitting(obj,"Giessharz-Verbindungsmuffe")
-                    # Cast-resin housing has different width and height. Preserve
-                    # the cable entry diameter and scale only the body rings.
+                    # Body rings may have rounded rectangular or oval sections.
+                    # Preserve circular cable entry rings and the documented
+                    # maximum width and height, even for the boxier variant.
                     for vert in obj.data.vertices:
-                        if abs(vert.co.y-y)<l*.49:
-                            vert.co.z=z+(vert.co.z-z)*fitting["height_mm"]/fitting["outer_mm"]
-                else:
-                    mark_fitting(profile_y(16,x,y,z,[(-l/2,rr),(-l*.44,rr),(l*.44,rr),(l/2,rr)]),"Elektroschweissmuffe")
+                        radial=math.hypot(vert.co.x-x,vert.co.z-z)
+                        if abs(radial-rr)<1e-6:
+                            dx=(vert.co.x-x)/rr;dz=(vert.co.z-z)/rr
+                            exponent=.65 if variant=="rounded_box" else 1.
+                            vert.co.x=x+rr*math.copysign(abs(dx)**exponent,dx)
+                            vert.co.z=z+fitting["height_mm"]/2000*math.copysign(abs(dz)**exponent,dz)
+                    obj.data.update()
+                fitting["illustrative_shape_variant"]=variant
                 meta["fittings"].append(fitting)
             utilities.append(meta)
         if not partial:
