@@ -97,6 +97,31 @@ final class ArUtilityMetricEvidence {
         if(uncertainty>=radius*2000*.5)return null;
         return new Estimate(radius*2000,maxResidual,uncertainty,coverage);
     }
+    /**
+     * Compare local cross-sections of the same visually tracked straight pipe.
+     * Caller must establish object identity and metric provenance first.
+     * Require overlapping uncertainty intervals; retain the union of catalog
+     * candidates rather than falsely improving accuracy from correlated depth.
+     * A reducer, flange or ambiguous observation must not yield a diameter.
+     */
+    static List<Integer> candidateDiametersAcrossSections(List<Estimate> sections,String confirmedCatalogKey){
+        if(sections==null||sections.size()<2||sections.size()>32)return Collections.emptyList();
+        double lower=Double.NEGATIVE_INFINITY,upper=Double.POSITIVE_INFINITY;
+        TreeSet<Integer> candidates=new TreeSet<>();
+        TreeSet<Integer> common=null;
+        for(Estimate section:sections){
+            List<Integer> local=candidateDiameters(section,confirmedCatalogKey);
+            if(local.isEmpty())return Collections.emptyList();
+            lower=Math.max(lower,section.outerMm-section.uncertaintyMm);
+            upper=Math.min(upper,section.outerMm+section.uncertaintyMm);
+            if(lower>upper)return Collections.emptyList();
+            candidates.addAll(local);
+            if(common==null)common=new TreeSet<>(local);
+            else common.retainAll(local);
+            if(common.isEmpty())return Collections.emptyList();
+        }
+        return Collections.unmodifiableList(new ArrayList<>(candidates));
+    }
     static List<Integer> candidateDiameters(Estimate e,String confirmedCatalogKey){
         if(e==null||!Double.isFinite(e.outerMm)||!Double.isFinite(e.uncertaintyMm)
                 ||!Double.isFinite(e.residualMm)||!Double.isFinite(e.coverageDegrees)
