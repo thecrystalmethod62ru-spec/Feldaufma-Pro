@@ -93,7 +93,7 @@ def choose_views(scene,root,i):
             angle=azimuth+yaw
             direction=Vector((math.cos(angle),math.sin(angle),tilt))
             rotations.append(direction.to_track_quat("-Z","Y").to_euler())
-    best=None
+    best=None; best_low=None
     for attempt,rotation in enumerate(rotations):
         cam.location=origin;cam.rotation_euler=rotation
         a,xyz,mask=capture(scene,root,"preflight",stride=4,render=False)
@@ -106,14 +106,17 @@ def choose_views(scene,root,i):
         data=pairs(scene,a,b,xyz,mask)
         n=len(data["a_xy"])
         occupied=len({(int(x)//160,int(y)//90) for x,y in data["a_xy"]})
-        # Prefer spread over a single narrow edge, and do not render any
-        # low-support candidate. Selection is geometric, not model-based.
+        # Prefer spread over a single narrow edge. Preserve insufficient
+        # support separately; it is not a verified negative match label.
         score=(min(occupied,6),n)
         print("PAIR_PREFLIGHT",attempt,n,occupied,flush=True)
         candidate=(score,rotation.copy(),cam.location.copy(),cam.rotation_euler.copy(),attempt,n)
+        if best_low is None or score>best_low[0]:best_low=candidate
         if n>=64 and (best is None or score>best[0]):best=candidate
         if n>=128 and occupied>=3:break
-    if best is None:raise ValueError("No camera pair has >=64 exact static correspondences")
+    if best is None:
+        best=best_low
+        print("LOW_STATIC_SUPPORT_DIAGNOSTIC",best[-1],flush=True)
     _,rotation,b_location,b_rotation,attempt,n=best
     print("PAIR_VIEW_SELECTED",attempt,n,flush=True)
     cam.location=origin;cam.rotation_euler=rotation
@@ -144,7 +147,8 @@ def main(root):
             assert a["stable_geometry_sha256"]==b["stable_geometry_sha256"]
             data=pairs(scene,a,b,xyz,mask)
             n=len(data["a_xy"])
-            if n<64 or n!=expected:raise ValueError(f"Static correspondence preflight mismatch {site}: expected {expected}, got {n}")
+            if n!=expected:raise ValueError(f"Static correspondence preflight mismatch {site}: expected {expected}, got {n}")
+            support="positive_pair_candidate" if n>=64 else "insufficient_static_support"
             assert np.isfinite(data["b_xy"]).all()
             pp=root/(site+"_pairs.npz");np.savez_compressed(pp,**data)
             for view,row in enumerate((a,b)):
@@ -153,13 +157,17 @@ def main(root):
                            rights_record="Original procedural pilot; asset-lineage review pending")
                 rows.append(row)
             pair_rows.append(dict(split=split,site_group=site,a_image=a["image"],b_image=b["image"],
-                file=pp.name,sha256=sha(pp),positive_correspondences=n,view_attempt=attempt,preflight_correspondences=expected))
+                file=pp.name,sha256=sha(pp),positive_correspondences=n,view_attempt=attempt,preflight_correspondences=expected,
+                support_status=support,matcher_training_eligible=False))
             print("PAIR_SITE",split,site,n,flush=True)
     assert len({r["site_group"] for r in pair_rows})==6
-    report=dict(schema_version=1,status="quarantined_shared_pair_pilot",resolution=[640,360],
+    support_counts={s:{"positive_pair_candidates":sum(r["split"]==s and r["support_status"]=="positive_pair_candidate" for r in pair_rows),
+        "insufficient_static_support":sum(r["split"]==s and r["support_status"]=="insufficient_static_support" for r in pair_rows)} for s in ("train","val","test")}
+    report=dict(schema_version=1,support_counts=support_counts,positive_pair_support_each_split=all(v["positive_pair_candidates"]>=1 for v in support_counts.values()),status="quarantined_shared_pair_pilot",resolution=[640,360],
                 samples=rows,pairs=pair_rows,training_eligible=False,commercial_training_authorized=False,
                 production_approved=False,scope="Procedural RGB and exact static ray labels; visibility-selected viewpoints, not representative field sampling; no hard-negative labels or real-world accuracy claim.")
     (root/"manifest.json").write_text(json.dumps(report,indent=2))
+    print("SHARED_PAIR_SUPPORT",json.dumps(support_counts),flush=True)
     print("SHARED_PAIR_SUMMARY",json.dumps({s:sum(r["positive_correspondences"] for r in pair_rows if r["split"]==s) for s in ("train","val","test")}),flush=True)
 
 if __name__=="__main__":

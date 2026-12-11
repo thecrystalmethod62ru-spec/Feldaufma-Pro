@@ -49,7 +49,9 @@ jobs:
               assert a["visit"]!=b["visit"]
               f=root/p["file"];assert hashlib.sha256(f.read_bytes()).hexdigest()==p["sha256"]
               with np.load(f,allow_pickle=False) as n:
-                  count=p["positive_correspondences"];assert count>=64
+                  count=p["positive_correspondences"];assert count>=0 and count==p["preflight_correspondences"]
+                  assert p["support_status"]==("positive_pair_candidate" if count>=64 else "insufficient_static_support")
+                  assert p["matcher_training_eligible"] is False
                   assert n["a_xy"].shape==n["b_xy"].shape==(count,2)
                   assert n["world_xyz"].shape==(count,3)
                   assert set(np.unique(n["semantic_id"]))<={1,2,3,18}
@@ -57,9 +59,14 @@ jobs:
                       camera=(n["world_xyz"]-np.asarray(r["camera_location_m"]))@np.asarray(r["camera_to_world_cv"])
                       uv=camera@np.asarray(r["intrinsics"]).T
                       assert (camera[:,2]>0).all()
-                      assert np.max(np.abs(uv[:,:2]/uv[:,2:]-n[key]))<.01
+                      assert np.isfinite(n[key]).all()
+                      if count:assert np.max(np.abs(uv[:,:2]/uv[:,2:]-n[key]))<.01
           assert sorted(list(groups.values()))==["test","test","train","train","val","val"]
-          print("SHARED_PAIR_GEOMETRY_VALIDATED")
+          for split,counts in d["support_counts"].items():
+              assert counts["positive_pair_candidates"]==sum(p["split"]==split and p["positive_correspondences"]>=64 for p in d["pairs"])
+              assert counts["insufficient_static_support"]==sum(p["split"]==split and p["positive_correspondences"]<64 for p in d["pairs"])
+          assert d["positive_pair_support_each_split"]==all(v["positive_pair_candidates"]>=1 for v in d["support_counts"].values())
+          print("SHARED_PAIR_GEOMETRY_VALIDATED",json.dumps(d["support_counts"]))
           PY
       - uses: actions/upload-artifact@v4
         with:
