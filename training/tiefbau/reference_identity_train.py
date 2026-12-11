@@ -81,6 +81,58 @@ def select_threshold(scores,labels):
     options=[scores_at(scores,labels,t) for t in [1.01,*np.linspace(-1,1,201)]]
     return max((m for m in options if m["false_accepts"]==0),key=lambda m:(m["true_accepts"],m["threshold"]))
 
+NEUTRAL=127/255.
+def appearance_variant(image,mode,seed):
+    """Bounded image-space perturbations; no claim of calibrated camera optics."""
+    rng=np.random.default_rng(seed)
+    out=np.asarray(image,dtype=np.float32).copy()
+    if out.shape!=(SIZE,SIZE,3):raise ValueError("Invalid crop")
+    if mode=="lighting":
+        # Preserve neutral canvas; vary illumination within the visible crop.
+        support=np.max(np.abs(out-NEUTRAL),axis=-1)>.005
+        gain=float(rng.uniform(.65,1.35))
+        yy,xx=np.indices((SIZE,SIZE),dtype=np.float32)
+        gradient=.72+.28*((xx if seed%2 else yy)/(SIZE-1))
+        adjusted=np.clip(out*gain*gradient[...,None]+rng.uniform(-.03,.03),0.,1.)
+        out[support]=adjusted[support]
+    elif mode=="scale":
+        side=int(round(SIZE*rng.uniform(.70,.90)))
+        scaled=np.asarray(Image.fromarray(np.rint(out*255).astype(np.uint8)).resize(
+            (side,side),Image.Resampling.BILINEAR),dtype=np.float32)/255.
+        out.fill(NEUTRAL)
+        x=int(rng.integers(0,SIZE-side+1));y=int(rng.integers(0,SIZE-side+1))
+        out[y:y+side,x:x+side]=scaled
+    elif mode=="occlusion":
+        # Synthetic occlusion of one side of the apparent object. Reject
+        # variants that would remove more than half of non-neutral pixels.
+        # This is an appearance proxy, not an actual visibility mask.
+        support=np.max(np.abs(out-NEUTRAL),axis=-1)>.005
+        yy,xx=np.where(support)
+        if not len(xx):return out
+        axis=int(rng.integers(0,2));coord=xx if axis else yy
+        lo,hi=int(coord.min()),int(coord.max())+1
+        length=max(1,int((hi-lo)*rng.uniform(.20,.40)))
+        grid=np.indices((SIZE,SIZE))[1 if axis else 0]
+        block=(grid<lo+length) if seed%2 else (grid>=hi-length)
+        removed=int(np.count_nonzero(support&block))
+        if 0<removed<=len(xx)//2:out[block]=NEUTRAL
+    else:raise ValueError("Unknown appearance variant")
+    return out.astype(np.float32)
+
+AUGMENTATION_MODES=("lighting","scale","occlusion")
+def augmented_rows(rows):
+    # Independent transformations on both sides, identical policies for
+    # positive and negative pairs. Original samples are always retained.
+    extra=[]
+    for i,(a,b,y) in enumerate(rows):
+        extra.append((appearance_variant(a,AUGMENTATION_MODES[i%3],20000+2*i),
+                      appearance_variant(b,AUGMENTATION_MODES[(i+1)%3],20001+2*i),y))
+    return list(rows)+extra
+
+def stress_rows(rows,mode):
+    # Different seeds from training, perturb only the revisit image.
+    return [(a,appearance_variant(b,mode,90000+i),y) for i,(a,b,y) in enumerate(rows)]
+
 def arrays(rows):
     a,b,y=zip(*rows)
     return [np.stack(a),np.stack(b)],np.asarray(y,dtype=np.float32)
@@ -114,7 +166,7 @@ def run(manifest,output,epochs):
         import tensorflow as tf
         tf.keras.utils.set_random_seed(882)
         model,encoder=network()
-        x,y=arrays(groups["train"]);vx,vy=arrays(groups["val"])
+        x,y=arrays(augmented_rows(groups["train"]));vx,vy=arrays(groups["val"])
         model.fit(x,y,validation_data=(vx,vy),epochs=epochs,batch_size=8,verbose=2,
                   callbacks=[tf.keras.callbacks.EarlyStopping(monitor="val_loss",patience=3,restore_best_weights=True)])
         val_scores=model.predict(vx,verbose=0).reshape(-1)
@@ -123,6 +175,14 @@ def run(manifest,output,epochs):
         test_scores=model.predict(tx,verbose=0).reshape(-1)
         report.update(status="experimental_not_release_approved",validation=validation,
                       test=scores_at(test_scores,ty,validation["threshold"]))
+        report["augmentation"]={"modes":list(AUGMENTATION_MODES),"original_pairs_retained":True,
+                                "effective_train_pairs":len(y)}
+        report["test_stress"]={}
+        for mode in AUGMENTATION_MODES:
+            sx,sy=arrays(stress_rows(groups["test"],mode))
+            stress_scores=model.predict(sx,verbose=0).reshape(-1)
+            report["test_stress"][mode]=scores_at(stress_scores,sy,validation["threshold"])
+        report["stress_scope"]="same held-out pairs with one altered crop; not independent samples or 3D viewpoint simulation"
         encoder.save(root/"reference_encoder.keras")
     (root/"reference-learning-report.json").write_text(json.dumps(report,indent=2))
     print(json.dumps(report),flush=True)
@@ -135,6 +195,16 @@ def self_test():
     assert a.shape==(SIZE,SIZE,3) and not np.array_equal(a,b)
     changed=ids.copy();changed[ids==301]=909
     assert np.array_equal(a,crop(rgb,changed,[909]))
+    for mode in AUGMENTATION_MODES:
+        changed_a=appearance_variant(a,mode,22)
+        assert np.array_equal(changed_a,appearance_variant(a,mode,22))
+        assert changed_a.shape==a.shape and np.isfinite(changed_a).all()
+        assert changed_a.min()>=0 and changed_a.max()<=1
+        assert not np.array_equal(changed_a,a)
+    original=[(a,b,0),(a,a,1)]
+    augmented=augmented_rows(original)
+    assert len(augmented)==4 and [r[2] for r in augmented]==[0,1,0,1]
+    assert np.array_equal(original[0][0],a)
     m=select_threshold([.9,.85,.7,.1],[1,1,0,0])
     assert m["false_accepts"]==0 and m["true_accepts"]==2
     assert scores_at([.95,.99],[1,0],m["threshold"])["false_accepts"]==1
