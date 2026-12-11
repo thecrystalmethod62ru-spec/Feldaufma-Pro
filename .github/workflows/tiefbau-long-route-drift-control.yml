@@ -1,0 +1,102 @@
+name: Independent long route drift control
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-long-route-drift-control.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  control:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Simulate dynamic-cell transitions and independent checkpoints
+        run: |
+          python3 - <<'PY'
+          import json,math,os,random,statistics
+          from pathlib import Path
+          profiles={
+              "exact":(0.,0.,0.,0.),
+              "random":(.003,0.,.025,0.),
+              "translation_bias":(.003,.002,.025,0.),
+              "heading_bias":(.003,0.,.025,.015),
+          }
+          policies={
+              "none":(None,False),
+              "position_20m":(20.,False),
+              "pose_20m":(20.,True),
+              "pose_50m":(50.,True),
+              "pose_100m":(100.,True),
+          }
+          def simulate(length,seed,profile,policy):
+              rng=random.Random(seed)
+              checkpoint_rng=random.Random(seed+100000)
+              sigma,bias,yaw_sigma,yaw_bias=profiles[profile]
+              interval,reset_yaw=policies[policy]
+              distance=x=y=yaw=0.
+              next_checkpoint=interval
+              cells=checks=0
+              before=[];after=[];local=[]
+              while distance<length-1e-9:
+                  d=min(rng.uniform(2.,6.),length-distance)
+                  # Independent controls are sampled at the first cell boundary
+                  # after the target interval, not at every cell.
+                  yaw+=math.radians(rng.gauss(yaw_bias,yaw_sigma))
+                  measured=d+bias+rng.gauss(0.,sigma)
+                  dx=measured*math.cos(yaw);dy=measured*math.sin(yaw)
+                  x+=dx;y+=dy;distance+=d;cells+=1
+                  local.append(math.hypot(dx-d,dy))
+                  before.append(math.hypot(x-distance,y))
+                  if next_checkpoint is not None and distance>=next_checkpoint:
+                      # Idealized independent position bound of 1 cm, yaw
+                      # bound of 0.02 degrees. Not a phone sensor claim.
+                      radial=.01*math.sqrt(checkpoint_rng.random())
+                      angle=checkpoint_rng.uniform(0.,2*math.pi)
+                      x=distance+radial*math.cos(angle)
+                      y=radial*math.sin(angle)
+                      if reset_yaw:
+                          yaw=math.radians(checkpoint_rng.uniform(-.02,.02))
+                      checks+=1
+                      next_checkpoint+=interval
+                  after.append(math.hypot(x-distance,y))
+              return dict(length_m=length,seed=seed,profile=profile,policy=policy,
+                  cells=cells,checkpoints=checks,max_before_m=max(before),
+                  max_after_m=max(after),endpoint_m=after[-1],
+                  max_local_step_m=max(local),
+                  all_before_within_5cm=max(before)<=.05,
+                  all_before_within_3cm=max(before)<=.03)
+          rows=[simulate(length,seed,profile,policy)
+                for length in (20.,100.,300.,1000.)
+                for seed in range(20)
+                for profile in profiles for policy in policies]
+          assert len(rows)==1600
+          assert all(r["max_before_m"]<1e-8 for r in rows
+                     if r["profile"]=="exact" and r["policy"]=="none")
+          assert all(r["checkpoints"]==0 for r in rows if r["policy"]=="none")
+          summary=[]
+          for length in (20.,100.,300.,1000.):
+              for profile in profiles:
+                  for policy in policies:
+                      group=[r for r in rows if (r["length_m"],r["profile"],r["policy"])==(length,profile,policy)]
+                      summary.append(dict(length_m=length,profile=profile,policy=policy,
+                          runs=len(group),median_max_before_m=statistics.median(r["max_before_m"] for r in group),
+                          worst_before_m=max(r["max_before_m"] for r in group),
+                          median_endpoint_m=statistics.median(r["endpoint_m"] for r in group),
+                          runs_within_5cm=sum(r["all_before_within_5cm"] for r in group),
+                          runs_within_3cm=sum(r["all_before_within_3cm"] for r in group)))
+          result=dict(status="experimental_long_route_drift_control",production_approved=False,
+              assumptions="Straight synthetic route, dynamic 2-6 m cells, hypothetical independent checkpoint measurements and illustrative per-cell errors. No ARCore or Android execution. Error measured at boundaries before corrections; no retroactive route adjustment.",
+              profiles=profiles,policies=policies,summary=summary,rows=rows)
+          (Path(os.environ["RUNNER_TEMP"])/"long-route-drift.json").write_text(json.dumps(result,indent=2))
+          print(json.dumps([r for r in summary if r["length_m"] in (300.,1000.) and r["profile"]!="exact"],indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-long-route-drift
+          path: ${{ runner.temp }}/long-route-drift.json
+          retention-days: 7
+          if-no-files-found: warn
