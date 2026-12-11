@@ -1,0 +1,122 @@
+name: Full HD AR stable-reference ORB diagnostic
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-fullhd-stable-orb.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-fullhd-stable-orb
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 467ccf625dd1520f8a9dce3dc571836e0561951f
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48781807376
+          name: experimental-fullhd-ar-scenes-v55
+          path: ${{ runner.temp }}/fullhd
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48781807376
+          name: experimental-fullhd-ar-matching-report-v55
+          path: ${{ runner.temp }}/baseline
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==2.1.3 opencv-python==4.11.0.86
+      - name: Compare reference-mask feature allocation without changing metric gates
+        run: |
+          python - <<'PY'
+          import json,os,sys,math
+          from pathlib import Path
+          import cv2,numpy as np
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import reference_metric_eval as e
+          root=Path(os.environ["RUNNER_TEMP"]);out=root/"stable-orb";out.mkdir()
+          manifest=root/"fullhd/manifest.json"
+          original_fit=e.fit
+          modes=(("stable1600",1600),("stable4000",4000))
+          results=[]
+          for profile in ("ideal","moderate"):
+              baseline=json.loads((root/"baseline"/f"orb-{profile}.json").read_text())
+              assert baseline["matcher"]=="orb" and baseline["tolerance_m"]==.05
+              assert baseline["production_approved"] is False
+              expected={(p["case"],p["variant"]):p for p in baseline["pairs"]}
+              assert len(expected)==4
+              for mode,budget in modes:
+                  def fit(a,b,xyz,valid,K,tolerance=.05,match_fn=None,audit=None):
+                      assert match_fn is None
+                      # Reference depth support only. No query truth, query
+                      # mask, target pose or decoy identity is used for matching.
+                      support=np.ascontiguousarray(valid.astype(np.uint8)*255)
+                      mask=cv2.erode(support,np.ones((3,3),np.uint8),borderType=cv2.BORDER_CONSTANT,borderValue=0)
+                      stats={}
+                      def match(ref,query):
+                          cv2.setRNGSeed(42)
+                          orb=cv2.ORB_create(nfeatures=budget)
+                          ka,da=orb.detectAndCompute(ref,mask)
+                          kb,db=orb.detectAndCompute(query,None)
+                          stats.update(reference_keypoints=len(ka),query_keypoints=len(kb),
+                                       reference_mask_pixels=int(np.count_nonzero(mask)))
+                          if da is None or db is None or min(len(da),len(db))<2:return [],[],[]
+                          matcher=cv2.BFMatcher(cv2.NORM_HAMMING)
+                          def ratio(x,y):
+                              return {m.queryIdx:m.trainIdx for pair in matcher.knnMatch(x,y,k=2)
+                                      if len(pair)==2 for m,n in [pair] if m.distance<.75*n.distance}
+                          forward=ratio(da,db);backward=ratio(db,da)
+                          pairs=[(i,j) for i,j in forward.items() if backward.get(j)==i]
+                          return [k.pt for k in ka],[k.pt for k in kb],pairs
+                      report,pose=original_fit(a,b,xyz,valid,K,tolerance,match,audit)
+                      report.update(stats)
+                      return report,pose
+                  e.fit=fit
+                  report=e.evaluate(manifest,tolerance=.05,depth_profile=profile,matcher="orb")
+                  report["feature_mode"]=mode
+                  report["feature_budget"]=budget
+                  report["training_promoted"]=False
+                  rows=[]
+                  assert {(p["case"],p["variant"]) for p in report["pairs"]}==expected.keys()
+                  for p in report["pairs"]:
+                      old=expected[(p["case"],p["variant"])]
+                      assert p["reference_valid_pixels"]==old["reference_valid_pixels"]
+                      rows.append(dict(case=p["case"],variant=p["variant"],
+                          baseline_matches=old["matches"],matches=p["matches"],
+                          baseline_depth_matches=old["depth_matches"],depth_matches=p["depth_matches"],
+                          baseline_inliers=old["inliers"],inliers=p["inliers"],
+                          reference_keypoints=p["reference_keypoints"],
+                          query_keypoints=p["query_keypoints"],
+                          baseline_reason=old["reason"],reason=p["reason"],
+                          candidate=p["candidate"],within_tolerance=p["within_tolerance"],
+                          matching_ms=p["matching_ms"]))
+                  results.append(dict(mode=mode,profile=profile,pairs=rows,
+                      accepted_revisits=sum(p["candidate"] and p["within_tolerance"] is True and p["variant"]=="revisit" for p in report["pairs"]),
+                      accepted_decoys=sum(p["candidate"] and p["variant"]=="decoy" for p in report["pairs"]),
+                      outside_tolerance=report["candidate_outside_tolerance"]))
+                  (out/f"{mode}-{profile}.json").write_text(json.dumps(report,indent=2))
+              e.fit=original_fit
+          summary=dict(status="experimental_reference_mask_diagnostic",production_approved=False,
+              training_promoted=False,tolerance_m=.05,rendered_rgb_frames=0,resolution=[1920,1080],
+              limitations="Existing two synthetic sites; oracle reference depth validity is not a deployed semantic mask. No change to pose acceptance, no Android timing claim.",
+              results=results)
+          (out/"summary.json").write_text(json.dumps(summary,indent=2))
+          print(json.dumps(summary,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-fullhd-stable-orb
+          path: ${{ runner.temp }}/stable-orb/
+          retention-days: 7
+          if-no-files-found: error
