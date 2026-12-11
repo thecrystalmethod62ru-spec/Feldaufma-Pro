@@ -1,0 +1,142 @@
+name: Spatial AI first real video inference
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-real-video-inference.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-real-video-inference
+  cancel-in-progress: false
+jobs:
+  inference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      OMP_NUM_THREADS: '2'
+      TF_NUM_INTEROP_THREADS: '2'
+      TF_NUM_INTRAOP_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5ec898c51cc2f3bc15c893dfdb308eaa17f0ce35
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-pbr-normalization-diagnostic
+          run-id: 48811675648
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/video-model
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install inference dependencies only
+        timeout-minutes: 4
+        run: |
+          command -v ffmpeg
+          python -m pip install tensorflow-cpu==2.19.1
+      - name: Fetch reviewed CC BY source and verify exact file bytes
+        timeout-minutes: 2
+        run: |
+          mkdir -p "$RUNNER_TEMP/real-video"
+          python - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          from urllib.parse import urlencode,urlparse
+          from urllib.request import Request,urlopen
+          root=Path(os.environ["RUNNER_TEMP"])/"real-video"
+          title="File:Hyundai excavator undergoing excavation work (20240311) V2.webm"
+          agent="FeldaufmassProResearch/1.0 (https://github.com/thecrystalmethod62ru-spec/Feldaufma-Pro)"
+          params=dict(action="query",format="json",formatversion=2,titles=title,
+              prop="imageinfo",iiprop="url|mime|size|sha1|extmetadata")
+          with urlopen(Request("https://commons.wikimedia.org/w/api.php?"+urlencode(params),headers={"User-Agent":agent}),timeout=15) as response:
+              info=json.load(response)["query"]["pages"][0]["imageinfo"][0]
+          assert info["mime"]=="video/webm" and info["size"]==19104691
+          assert info["extmetadata"]["LicenseShortName"]["value"]=="CC BY 4.0"
+          assert info["extmetadata"]["LicenseUrl"]["value"].rstrip("/")=="https://creativecommons.org/licenses/by/4.0"
+          assert urlparse(info["url"]).scheme=="https" and urlparse(info["url"]).hostname=="upload.wikimedia.org"
+          with urlopen(Request(info["url"],headers={"User-Agent":agent}),timeout=25) as response:
+              assert urlparse(response.geturl()).hostname=="upload.wikimedia.org"
+              video=response.read(20*1024*1024)
+          assert len(video)==info["size"]
+          assert hashlib.sha1(video).hexdigest()=="52b000e5d6a110943d58d1e5cd4080e398038b20"
+          (root/"source.webm").write_bytes(video)
+          provenance=dict(title=title,source_page=info["descriptionurl"],author="驭龙飞车手",
+              original_source="https://www.bilibili.com/video/BV1bhsGeqEgb/",
+              license="CC-BY-4.0",license_url="https://creativecommons.org/licenses/by/4.0/",
+              review_evidence="https://commons.wikimedia.org/w/index.php?title=File:Hyundai_excavator_undergoing_excavation_work_(20240311)_V2.webm&oldid=1133693357",
+              sha256=hashlib.sha256(video).hexdigest(),changes="Silent frame extraction, resizing and inference for diagnostic only",
+              training_eligible=False,privacy_reviewed=False)
+          (root/"source.json").write_text(json.dumps(provenance,ensure_ascii=False,indent=2))
+          PY
+      - name: Run existing model on 12 real frames
+        timeout-minutes: 2
+        run: |
+          python - <<'PY'
+          import hashlib,json,os,subprocess
+          from pathlib import Path
+          import numpy as np
+          import tensorflow as tf
+          root=Path(os.environ["RUNNER_TEMP"])/"real-video"
+          modelroot=Path(os.environ["RUNNER_TEMP"])/"video-model"
+          matches=list(modelroot.rglob("tiefbau.tflite"))
+          assert len(matches)==1
+          model=matches[0]
+          prior=json.loads(model.with_name("report.json").read_text())
+          assert hashlib.sha256(model.read_bytes()).hexdigest()==prior["model_sha256"]
+          classes=json.loads(Path("training/tiefbau/classes.json").read_text())["classes"]
+          assert len(classes)==23
+          interpreter=tf.lite.Interpreter(model_path=str(model),num_threads=2)
+          interpreter.allocate_tensors()
+          inp=interpreter.get_input_details()[0];out=interpreter.get_output_details()[0]
+          assert list(inp["shape"])==[1,320,320,3] and inp["dtype"]==np.float32
+          # Decode only a short silent video; no audio or source frames retained.
+          raw=subprocess.check_output(["ffmpeg","-v","error","-threads","2","-i",str(root/"source.webm"),
+              "-an","-vf","fps=2,scale=640:360","-frames:v","12","-f","rawvideo","-pix_fmt","rgb24","pipe:1"],timeout=30)
+          frames=np.frombuffer(raw,dtype=np.uint8).reshape(-1,360,640,3)
+          assert len(frames)==12
+          results={}
+          for mode in ("full_frame_resize","center_square"):
+              per=[]
+              for i,frame in enumerate(frames):
+                  if mode=="center_square":frame=frame[:,140:500,:]
+                  x=tf.image.resize(frame.astype(np.float32)/255.,(320,320)).numpy()[None]
+                  interpreter.set_tensor(inp["index"],x)
+                  interpreter.invoke()
+                  probs=interpreter.get_tensor(out["index"])[0]
+                  assert probs.shape==(320,320,23) and np.isfinite(probs).all()
+                  labels=probs.argmax(axis=-1);confidence=probs.max(axis=-1)
+                  histogram=np.bincount(labels.ravel(),minlength=23)
+                  counts=[]
+                  for c in np.argsort(histogram)[::-1][:5]:
+                      counts.append(dict(id=int(c),name=classes[c]["name"],area_fraction=float(histogram[c]/labels.size)))
+                  accepted=(confidence>=.85)&(labels!=0)
+                  stable=accepted&np.isin(labels,[1,2,3,18])
+                  equipment=(labels==20)
+                  per.append(dict(frame=i,time_nominal_s=i/2,top_classes=counts,
+                      mean_confidence=float(confidence.mean()),accepted_fraction=float(accepted.mean()),
+                      equipment_fraction=float(equipment.mean()),
+                      confident_equipment_fraction=float((equipment&accepted).mean()),
+                      stable_candidate_pixels=int(stable.sum())))
+              results[mode]=dict(frames=per,mean_equipment_fraction=float(np.mean([r["equipment_fraction"] for r in per])),
+                  mean_confident_equipment_fraction=float(np.mean([r["confident_equipment_fraction"] for r in per])),
+                  mean_accepted_fraction=float(np.mean([r["accepted_fraction"] for r in per])),
+                  frames_with_stable_candidate_pixels=sum(r["stable_candidate_pixels"]>0 for r in per))
+          report=dict(scope="Unlabeled real video inference, not accuracy or verified physical landmarks",
+              source=json.loads((root/"source.json").read_text()),model_sha256=prior["model_sha256"],
+              model_source_run=48811675648,frame_count=len(frames),results=results,
+              training_performed=False,production_approved=False)
+          (root/"inference.json").write_text(json.dumps(report,ensure_ascii=False,indent=2))
+          print(json.dumps(report,ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-real-video-inference-report
+          path: |
+            ${{ runner.temp }}/real-video/source.json
+            ${{ runner.temp }}/real-video/inference.json
+          retention-days: 7
+          if-no-files-found: warn
