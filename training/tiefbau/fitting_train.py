@@ -140,12 +140,48 @@ def scale_view(rgb,target,ids,factor):
         out_target[...,2][p]=(y[p].mean()-y[p])/SIZE
     return out_rgb,out_target,out_ids
 
+def occlude_view(rgb,target,ids,fraction,side=0,color=(111,91,72)):
+    """Synthetic image obstruction; not a Blender soil render.
+    Hide a spatial strip of one visible fitting; ignore the covered labels.
+    The actual pixel fraction can differ from the requested bbox fraction.
+    """
+    if not 0<fraction<1 or side not in (0,1,2,3):raise ValueError("Invalid occlusion")
+    unique,counts=np.unique(ids[ids!=IGNORE],return_counts=True)
+    if not len(unique):return rgb,target,ids
+    iid=unique[int(counts.argmax())]
+    yy,xx=np.where(ids==iid)
+    x0,x1=int(xx.min()),int(xx.max())+1
+    y0,y1=int(yy.min()),int(yy.max())+1
+    if side in (0,1):
+        cut=max(1,int(round((x1-x0)*fraction)))
+        if side==0:x1=x0+cut
+        else:x0=x1-cut
+    else:
+        cut=max(1,int(round((y1-y0)*fraction)))
+        if side==2:y1=y0+cut
+        else:y0=y1-cut
+    area=np.s_[y0:y1,x0:x1]
+    out_rgb=rgb.copy();out_rgb[area]=color
+    out_target=target.copy();out_target[area]=0
+    out_target[area+(0,)]=IGNORE;out_target[area+(3,)]=IGNORE
+    out_ids=ids.copy();out_ids[area]=IGNORE
+    out_target[...,1:3]=0
+    y,x=np.indices(ids.shape,dtype=np.float32)
+    for remaining in np.unique(out_ids[out_ids!=IGNORE]):
+        p=out_ids==remaining
+        out_target[...,1][p]=(x[p].mean()-x[p])/SIZE
+        out_target[...,2][p]=(y[p].mean()-y[p])/SIZE
+    return out_rgb,out_target,out_ids
+
 def batches(rows,batch,shuffle=False):
     rng=np.random.default_rng(921)
     def records():
         for rgb,target,ids in rows:
             if shuffle:
-                rgb,target,_=scale_view(rgb,target,ids,float(rng.choice([.65,.80,1.,1.,1.20,1.35])))
+                rgb,target,ids=scale_view(rgb,target,ids,float(rng.choice([.65,.80,1.,1.,1.20,1.35])))
+                if rng.random()<.30:
+                    rgb,target,ids=occlude_view(rgb,target,ids,float(rng.choice([.25,.45,.65])),
+                        int(rng.integers(0,4)),tuple(int(v) for v in rng.integers(45,180,3)))
             yield rgb.astype(np.float32)/255.,target
     ds=tf.data.Dataset.from_generator(records,output_signature=(
         tf.TensorSpec((SIZE,SIZE,3),tf.float32),tf.TensorSpec((SIZE,SIZE,4),tf.float32)))
@@ -331,6 +367,21 @@ def self_test():
         if factor<1:
             assert tt[0,0,0]==IGNORE and ii[0,0]==IGNORE
             assert 0<np.sum(ii!=IGNORE)<np.sum(ids!=IGNORE)
+    # Synthetic obstruction: hidden pixels must not supervise any class or
+    # centroid, and the remaining visible centroid must be recomputed.
+    for side in range(4):
+        rr,tt,ii=occlude_view(rgb,t,ids,.45,side)
+        removed=(ids!=IGNORE)&(ii==IGNORE)
+        assert removed.sum()==180
+        assert np.all(tt[...,0][removed]==IGNORE) and np.all(tt[...,3][removed]==IGNORE)
+        assert np.all(tt[...,1:3][removed]==0)
+        y,x=np.indices(ii.shape)
+        for iid in np.unique(ii[ii!=IGNORE]):
+            p=ii==iid
+            assert np.all(tt[...,0][p]==t[...,0][p])
+            assert np.all(tt[...,3][p]==t[...,3][p])
+            assert np.allclose(x[p]+tt[...,1][p]*SIZE,x[p].mean(),atol=1e-4)
+            assert np.allclose(y[p]+tt[...,2][p]*SIZE,y[p].mean(),atol=1e-4)
     # Decoder fixture: two identical families, distinct visible centroids.
     pred=np.full((SIZE,SIZE,OUTPUT),-8.,np.float32)
     pred[...,0]=8.;pred[...,N:N+2]=t[...,1:3]
@@ -380,6 +431,10 @@ def run(manifest,output,epochs,batch):
             "image_scale_augmentation":[.65,.80,1.,1.20,1.35],
             "scale_stress_test":{str(factor):evaluate(net,[scale_view(*row,factor) for row in groups["test"]])
                                  for factor in (.65,1.35)},
+            "occlusion_augmentation":{"probability":.30,"bbox_fractions":[.25,.45,.65]},
+            "occlusion_stress_test":{str(fraction):evaluate(net,[occlude_view(*row,fraction,i%4)
+                for i,row in enumerate(groups["test"])]) for fraction in (.25,.45,.65)},
+            "occlusion_scope":"synthetic rectangular obstruction, not calibrated visible fraction or field accuracy",
             "scope":"synthetic fitting family and visible centroid training; no field accuracy"}
     (root/"fitting-report.json").write_text(json.dumps(report,indent=2))
     print(json.dumps(report))
