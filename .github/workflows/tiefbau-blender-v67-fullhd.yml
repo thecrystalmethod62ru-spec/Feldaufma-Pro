@@ -1,0 +1,180 @@
+name: Blender V67 native Full HD soil material comparison
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-blender-v67-fullhd.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-blender-v67-fullhd
+  cancel-in-progress: false
+jobs:
+  render:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {seed: 661004, weather: clear, view: inspection, lighting: original}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      SITE: ${{ matrix.seed }}
+      WEATHER: ${{ matrix.weather }}
+      VIEW: ${{ matrix.view }}
+      LIGHTING: ${{ matrix.lighting }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8017a0021a5b82fa23d3cde3c6f5fbd046f4a0d1
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy python3-pil
+      - name: Render matched baseline and V67 soil mineral shading
+        run: |
+          cat > "$RUNNER_TEMP/v67.py" <<'PY'
+          import hashlib,json,math,os,struct,sys
+          from pathlib import Path
+          import bpy
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          from reference_challenge_3d import calibration
+          root=Path(os.environ["RUNNER_TEMP"])/"v67";root.mkdir()
+          seed=int(os.environ["SITE"]);weather=os.environ["WEATHER"]
+          s.SIZE=320
+          scene=s.build(seed,view=os.environ["VIEW"],weather=weather,lighting_profile=os.environ["LIGHTING"])
+          scene.render.resolution_x=1920;scene.render.resolution_y=1080
+          scene.render.resolution_percentage=100
+          scene.render.pixel_aspect_x=scene.render.pixel_aspect_y=1.
+          cam=scene.camera
+          cam.data.sensor_fit="HORIZONTAL"
+          cam.data.lens=cam.data.sensor_width*1311/1920
+          cam.data.shift_x=cam.data.shift_y=0
+          # Identical samples, exposure and geometry in both arms. No upscale.
+          scene.cycles.samples=48;scene.cycles.adaptive_threshold=.035
+          bpy.context.view_layer.update()
+          K,R,_=calibration(scene)
+          assert abs(K[0][0]-1311)<1 and abs(K[1][1]-1311)<1
+          def signature():
+              bpy.context.view_layer.update()
+              return dict(geometry=s.geometry_fingerprint(scene,set(range(23))),
+                  camera_location=list(cam.location),camera_rotation=list(cam.rotation_euler),
+                  intrinsics=calibration(scene)[0],trench=json.loads(scene["trench_metadata"]))
+          before=signature()
+          def render(name):
+              path=root/(name+".png")
+              scene.render.filepath=str(path)
+              bpy.ops.render.render(write_still=True)
+              with path.open("rb") as f:header=f.read(24)
+              assert header[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",header[16:24])==(1920,1080)
+              return dict(image=path.name,sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+          def improve(material,kind):
+              # Graded mineral particles at physical scales, not screen noise.
+              # Keep macro layering and cut-wall geometry unchanged.
+              t=material.node_tree;n=t.nodes;l=t.links
+              bs=n.get("Principled BSDF")
+              g=n.new("ShaderNodeNewGeometry");p=g.outputs["Position"]
+              def noise(scale,detail=2.):
+                  node=n.new("ShaderNodeTexNoise")
+                  node.inputs["Scale"].default_value=scale
+                  node.inputs["Detail"].default_value=detail
+                  l.new(p,node.inputs["Vector"]);return node.outputs["Fac"]
+              def map_value(source,a,b,c,d):
+                  node=n.new("ShaderNodeMapRange");node.clamp=True
+                  for key,value in (("From Min",a),("From Max",b),("To Min",c),("To Max",d)):node.inputs[key].default_value=value
+                  l.new(source,node.inputs["Value"]);return node.outputs["Result"]
+              def mul(a,b):
+                  node=n.new("ShaderNodeMath");node.operation="MULTIPLY"
+                  l.new(a,node.inputs[0]);l.new(b,node.inputs[1]);return node.outputs[0]
+              def overlay(mask,color):
+                  node=n.new("ShaderNodeMixRGB");node.inputs[2].default_value=(*color,1.)
+                  l.new(bs.inputs["Base Color"].links[0].from_socket,node.inputs[1])
+                  l.new(mask,node.inputs[0]);l.new(node.outputs[0],bs.inputs["Base Color"])
+              # Mean cell spacing in metres: 20 mm gravel, 2 mm sand, and
+              # 7–12 mm mineral inclusions in cohesive soils.
+              scale={"gravel":50.,"sand":500.,"soil":115.}[kind]
+              grain=n.new("ShaderNodeTexVoronoi")
+              grain.inputs["Scale"].default_value=scale
+              l.new(p,grain.inputs["Vector"])
+              isolated=map_value(grain.outputs["Distance"],.12,.35,.9,0.)
+              patch=map_value(noise(13.,3.),.3,.75,.12,.85)
+              mask=mul(isolated,patch)
+              mineral=(.24,.23,.20) if kind=="gravel" else (.48,.38,.24) if kind=="sand" else (.32,.26,.18)
+              overlay(mask,mineral)
+              dark=map_value(noise(scale*.65,2.5),.20,.42,.30,0.)
+              overlay(dark,(.085,.067,.048) if kind!="gravel" else (.10,.10,.095))
+              bump=n.new("ShaderNodeBump")
+              bump.inputs["Strength"].default_value=.28
+              bump.inputs["Distance"].default_value={"gravel":.004,"sand":.0005,"soil":.0018}[kind]
+              l.new(mask,bump.inputs["Height"])
+              normal=bs.inputs["Normal"]
+              if normal.is_linked:l.new(normal.links[0].from_socket,bump.inputs["Normal"])
+              l.new(bump.outputs["Normal"],normal)
+          used={m.name:m for ob in scene.objects if ob.type=="MESH" for m in ob.data.materials if m}
+          targets=[];inventory={}
+          for name,m in sorted(used.items()):
+              key=name.split(".")[0]
+              kind="gravel" if key=="class_6" else "sand" if key=="class_7" else "soil" if key in ("class_8","class_9","class_10","class_11") else None
+              if kind:targets.append(m);inventory[name]=kind
+          assert "soil" in inventory.values() and len(targets)>=2,inventory
+          # Screen visible target surfaces before either expensive render.
+          from mathutils import Vector
+          corners=cam.data.view_frame(scene=scene)
+          lo_x,hi_x=min(v.x for v in corners),max(v.x for v in corners)
+          lo_y,hi_y=min(v.y for v in corners),max(v.y for v in corners)
+          origin=cam.matrix_world.translation.copy();rot=cam.matrix_world.to_3x3()
+          deps=bpy.context.evaluated_depsgraph_get();hits={}
+          for y in range(54):
+              for x in range(96):
+                  v=Vector((lo_x+(x+.5)*(hi_x-lo_x)/96,hi_y-(y+.5)*(hi_y-lo_y)/54,corners[0].z))
+                  hit,_,_,_,ob,_=scene.ray_cast(deps,origin,(rot@v).normalized())
+                  if not hit or len(ob.data.materials)!=1:continue
+                  m=ob.data.materials[0]
+                  if m and m.name in inventory:hits[m.name]=hits.get(m.name,0)+1
+          print("V67_VISIBLE_MATERIALS",hits,flush=True)
+          assert sum(hits.values())>=50,"Insufficient exposed mineral surfaces"
+          baseline=render("v59_baseline")
+          for m in targets:improve(m,inventory[m.name])
+          assert signature()==before,"Shader experiment changed geometry or calibration"
+          candidate=render("v67_candidate")
+          assert signature()==before
+          report=dict(status="experimental_visual_comparison",production_approved=False,training_promoted=False,
+              seed=seed,weather=weather,view=os.environ["VIEW"],resolution=[1920,1080],
+              source_sha="8017a0021a5b82fa23d3cde3c6f5fbd046f4a0d1",
+              baseline=baseline,candidate=candidate,materials=[m.name for m in targets],soil_materials=inventory,visible_coarse_rays=hits,
+              modification="graded mineral grain, varied albedo and micro-relief for gravel, sand and soil; shader only",
+              identical_geometry_and_camera=True,geometry_and_camera=before,
+              scope="One procedural scene, matched raw native RGB; no real-photo comparison or model validation.")
+          (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2),flush=True)
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/v67.py"
+      - name: Create review sheet from original native frames
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import os,json
+          from pathlib import Path
+          from PIL import Image,ImageDraw,ImageChops
+          root=Path(os.environ["RUNNER_TEMP"])/"v67"
+          a,b=[Image.open(root/f).convert("RGB") for f in ("v59_baseline.png","v67_candidate.png")]
+          assert a.size==b.size==(1920,1080)
+          canvas=Image.new("RGB",(1920,600),"white");d=ImageDraw.Draw(canvas)
+          for x,img,name in ((0,a,"V59 baseline"),(960,b,"V67 mineral surfaces")):
+              canvas.paste(img.resize((960,540),Image.Resampling.LANCZOS),(x,30))
+              d.text((x+10,8),name,fill="black")
+          d.text((10,580),"Native 1920 x 1080 originals included. Matched camera and geometry.",fill="black")
+          canvas.save(root/"comparison.jpg",quality=95)
+          diff=ImageChops.difference(a,b)
+          changed=sum(n for i,n in enumerate(diff.convert("L").histogram()) if i>0)
+          print("CHANGED_LUMA_PIXELS",changed,"OF",1920*1080)
+          (root/"pixel_audit.json").write_text(json.dumps(dict(changed_luma_pixels=changed,total_pixels=1920*1080,
+              visual_quality_proven=False),indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-blender-v67-${{ matrix.seed }}
+          path: ${{ runner.temp }}/v67/
+          retention-days: 7
+          if-no-files-found: warn
