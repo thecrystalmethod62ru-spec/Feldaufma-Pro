@@ -1,0 +1,98 @@
+name: Spatial AI rare fitting targeting smoke
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-rare-fitting-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-rare-fitting-smoke
+  cancel-in-progress: false
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {family: Reduktion, base: 610000}
+          - {family: T_Stueck, base: 620000}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      FAMILY: ${{ matrix.family }}
+      BASE: ${{ matrix.base }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 82abad42c38085d1821e9049459c2c7aa5df3073
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy
+      - name: Validate targeted families against catalog and default behavior
+        run: |
+          git show 2f75611560d53103c4829a096f8735875a69900c:training/tiefbau/synthetic_3d.py > "$RUNNER_TEMP/previous.py"
+          cat > "$RUNNER_TEMP/check.py" <<'PY'
+          import importlib.util,json,os,sys
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          import utility_catalog as uc
+          spec=importlib.util.spec_from_file_location("previous",root/"previous.py")
+          previous=importlib.util.module_from_spec(spec);spec.loader.exec_module(previous)
+          family=os.environ["FAMILY"];base=int(os.environ["BASE"])
+          s.SIZE=96;previous.SIZE=96
+          uc.self_test()
+          def fingerprint(module,scene):
+              return module.geometry_fingerprint(scene,set(range(1,23)))
+          # No-target API must reproduce the pre-change default scene.
+          old=previous.build(base,view="inspection",weather="overcast")
+          old_fp=fingerprint(previous,old)
+          old_meta=json.loads(old["trench_metadata"])
+          default=s.build(base,view="inspection",weather="overcast")
+          assert fingerprint(s,default)==old_fp
+          assert json.loads(default["trench_metadata"])==old_meta
+          assert "target_form_metadata" not in default
+          rows=[]
+          for seed in range(base,base+4):
+              scene=s.build(seed,view="inspection",weather="overcast",target_form=family)
+              status=json.loads(scene["target_form_metadata"])
+              assert status["requested"]==family
+              instances=[ob for ob in scene.objects if ob.get("fitting_kind") in s.FITTING_FAMILY_BY_KIND
+                         and s.FITTING_FAMILY_BY_KIND[ob["fitting_kind"]]==family]
+              assert bool(instances)==status["geometry_present"]
+              assert all(int(ob["fitting_family_id"])==s.FITTING_FAMILIES[family] for ob in instances)
+              trench=json.loads(scene["trench_metadata"])
+              fittings=[f for u in trench["utilities"] for f in u["fittings"]
+                        if s.FITTING_FAMILY_BY_KIND.get(f["kind"])==family]
+              assert len(fittings)==len(instances)
+              for f in fittings:
+                  if family=="Reduktion":
+                      assert f["length_mm"]==uc.REDUCER[(f["large_mm"],f["small_mm"])][0]
+                  else:
+                      length,reach=uc.TEE[f["outer_mm"]]
+                      assert (f["length_mm"],f["center_to_branch_end_mm"])==(length,reach)
+              rows.append(dict(seed=seed,instances=len(instances),**status))
+              print("RARE_TARGET",json.dumps(rows[-1]),flush=True)
+          cleared=s.build(base,view="inspection",weather="overcast")
+          assert "target_form_metadata" not in cleared
+          assert fingerprint(s,cleared)==old_fp
+          count=sum(r["forced_placement"] for r in rows)
+          report=dict(status="experimental_geometry_smoke",family=family,production_approved=False,
+                      training_promoted=False,default_geometry_regression_passed=True,
+                      rendered_rgb_frames=0,forced_independent_sites=count,
+                      smoke_passed=count>=2,sites=rows)
+          (root/"rare-fitting-report.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2),flush=True)
+          assert count>=2,"Insufficient compatible target sites in smoke sample"
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/check.py"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-rare-fitting-${{ matrix.family }}
+          path: ${{ runner.temp }}/rare-fitting-report.json
+          retention-days: 7
+          if-no-files-found: warn
