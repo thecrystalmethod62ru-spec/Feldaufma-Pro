@@ -256,6 +256,46 @@ def detect_instances(prediction,confidence=.70,min_pixels=12,radius=16.):
                 support_pixels=int(near.sum())))
     return result,objects
 
+def local_image_quality(rgb,support):
+    """Image-only diagnostic; no ground truth or catalogue dimensions.
+    Thresholds are experimental, not calibrated field confidence.
+    """
+    if rgb.shape!=(SIZE,SIZE,3) or support.shape!=(SIZE,SIZE):
+        raise ValueError("Invalid quality input")
+    yy,xx=np.where(support)
+    if not len(xx):raise ValueError("Empty detection support")
+    # Inspect the candidate plus a small surrounding context. A well-lit
+    # sky elsewhere must not make an unreadable fitting appear reliable.
+    pad=4
+    crop=rgb[max(0,yy.min()-pad):min(SIZE,yy.max()+pad+1),
+             max(0,xx.min()-pad):min(SIZE,xx.max()+pad+1)].astype(np.float32)
+    pixels=rgb[support]
+    dark=float(np.mean(pixels.max(axis=-1)<=12))
+    bright=float(np.mean(pixels.min(axis=-1)>=245))
+    luma=crop@np.array([.2126,.7152,.0722],dtype=np.float32)
+    contrast=float(np.percentile(luma,95)-np.percentile(luma,5))
+    # Texture strength is diagnostic only: a smooth PE surface is not
+    # necessarily out of focus, and sensor noise can mimic sharpness.
+    gradient=float((np.abs(np.diff(luma,axis=0)).mean()+np.abs(np.diff(luma,axis=1)).mean())/2)
+    reasons=[]
+    if dark>=.80:reasons.append("local_underexposure")
+    if bright>=.80:reasons.append("local_overexposure")
+    if contrast<12. and gradient<2.:reasons.append("insufficient_local_detail")
+    return dict(dark_fraction=dark,bright_fraction=bright,contrast_90=contrast,
+        mean_gradient=gradient,status="insufficient_evidence" if reasons else "candidate_only",
+        reasons=reasons)
+
+def quality_gate(rgb,decoded,objects):
+    accepted=[];rejected=[];output=decoded.copy()
+    for ob in objects:
+        support=decoded==ob["id"]
+        quality=local_image_quality(rgb,support)
+        result={**ob,"image_quality":quality}
+        if quality["reasons"]:
+            rejected.append(result);output[support]=0
+        else:accepted.append(result)
+    return output,accepted,rejected
+
 def match_instances(prediction,objects,truth,ids,min_iou=.5,kind_truth=None):
     """Score only annotated pixels; unknown utility surfaces are unscored."""
     valid=truth!=IGNORE
@@ -301,6 +341,7 @@ def match_instances(prediction,objects,truth,ids,min_iou=.5,kind_truth=None):
 def evaluate(net,rows):
     correct=total=fp=neg=0;errors=[];pair_hits=pair_total=0
     detection={c:np.zeros(7,dtype=np.int64) for c in (.70,.90)}
+    gated=np.zeros(7,dtype=np.int64);quality_rejected=0;quality_candidates=0;quality_reasons={}
     y,x=np.indices((SIZE,SIZE),dtype=np.float32)
     for rgb,t,ids in rows:
         pred=net(rgb[None].astype(np.float32)/255.,training=False).numpy()[0]
@@ -308,6 +349,13 @@ def evaluate(net,rows):
         for confidence,counts in detection.items():
             decoded,objects=detect_instances(pred,confidence)
             counts+=match_instances(decoded,objects,truth,ids,kind_truth=t[...,3])
+            if confidence==.70:
+                filtered,accepted,rejected=quality_gate(rgb,decoded,objects)
+                gated+=match_instances(filtered,accepted,truth,ids,kind_truth=t[...,3])
+                quality_candidates+=len(objects);quality_rejected+=len(rejected)
+                for ob in rejected:
+                    for reason in ob["image_quality"]["reasons"]:
+                        quality_reasons[reason]=quality_reasons.get(reason,0)+1
         fg=(truth>0)&(truth<N);bg=truth==0
         correct+=int(np.sum((cls==truth)&fg));total+=int(fg.sum())
         fp+=int(np.sum((cls!=0)&bg));neg+=int(bg.sum())
@@ -336,7 +384,13 @@ def evaluate(net,rows):
             matched_multikind_correct=int(kind_correct),matched_multikind_wrong=int(kind_wrong),
             matched_multikind_abstained=int(kind_abstained),
             conditional_kind_precision=float(kind_correct/(kind_correct+kind_wrong)) if kind_correct+kind_wrong else None))
-    return dict(instance_detection=metrics,visible_fitting_pixels=total,family_pixel_accuracy=correct/total if total else None,
+    return dict(instance_detection=metrics,experimental_quality_gate={
+        "confidence_threshold":.70,"candidates":quality_candidates,"rejected":quality_rejected,
+        "rejection_reasons":quality_reasons,"true_positives":int(gated[0]),"false_positives":int(gated[1]),
+        "false_negatives":int(gated[2]),"unscored_predictions":int(gated[3]),
+        "precision":float(gated[0]/(gated[0]+gated[1])) if gated[0]+gated[1] else None,
+        "recall":float(gated[0]/(gated[0]+gated[2])) if gated[0]+gated[2] else None,
+        "scope":"uncalibrated local image quality filter; not AR tracking confidence"},visible_fitting_pixels=total,family_pixel_accuracy=correct/total if total else None,
                 known_background_pixels=neg,background_false_positive_rate=fp/neg if neg else None,
                 visible_instances=len(errors),mean_centroid_error_px=float(np.mean(errors)) if errors else None,
                 same_family_pairs=pair_total,oracle_mask_pair_separation=pair_hits/pair_total if pair_total else None,
@@ -390,6 +444,19 @@ def self_test():
     decoded,objects=detect_instances(pred)
     assert len(objects)==2 and len(set(decoded[fg]))==2
     assert match_instances(decoded,objects,t[...,0],ids)==(2,0,0,0)
+    # Confident model logits alone cannot authorize an unreadable candidate.
+    for value,reason in ((0,"local_underexposure"),(255,"local_overexposure"),(120,"insufficient_local_detail")):
+        flat=np.full((SIZE,SIZE,3),value,np.uint8)
+        out,accepted,rejected=quality_gate(flat,decoded,objects)
+        assert not accepted and len(rejected)==2 and not out.any()
+        assert all(reason in ob["image_quality"]["reasons"] for ob in rejected)
+    # A distant dark object is rejected without suppressing a good neighbour.
+    mixed=np.full((SIZE,SIZE,3),0,np.uint8)
+    pattern=np.tile(np.array([70,160],np.uint8),SIZE//2)
+    mixed[:,160:,:]=pattern[160:][None,:,None]
+    out,accepted,rejected=quality_gate(mixed,decoded,objects)
+    assert len(accepted)==len(rejected)==1
+    assert match_instances(out,accepted,t[...,0],ids)==(1,0,1,0)
     assert {o["kind"] for o in objects}=={"Elektroschweissmuffe","MV_Schrumpfmuffe"}
     assert match_instances(decoded,objects,t[...,0],ids,kind_truth=t[...,3])==(2,0,0,0,2,0,0)
     ambiguous=pred.copy();ambiguous[...,N+2:]=0
