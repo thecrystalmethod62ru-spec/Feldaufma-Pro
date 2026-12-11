@@ -62,6 +62,25 @@ def rgb_png(path,rgb):
     path.write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))+
                      chunk(b"IDAT",zlib.compress(payload))+chunk(b"IEND",b""))
 
+def blur_capture(image,labels,axes,radius):
+    # Separable triangular PSF for motion or approximate optical defocus.
+    # Propagate ignore labels through every tap on both axes; never label a
+    # mixture of different fitting instances as a single sharp object.
+    if radius not in (1,2,3) or tuple(axes) not in ((0,),(1,),(0,1)):
+        raise ValueError("Invalid blur kernel")
+    mask=labels.copy()
+    weights=radius+1-np.abs(np.arange(-radius,radius+1))
+    for axis in axes:
+        coord=np.arange(mask.shape[axis])
+        frames=[];consistent=np.ones(mask.shape,dtype=bool)
+        for offset in range(-radius,radius+1):
+            idx=np.clip(coord+offset,0,len(coord)-1)
+            frames.append(np.take(image,idx,axis=axis))
+            consistent &= np.take(mask,idx,axis=axis)==mask
+        image=np.average(frames,axis=0,weights=weights)
+        mask[~consistent]=255
+    return image,mask
+
 def camera_effect(rgb,labels,mode,seed):
     """Approximate phone capture, with shared geometric warp for RGB and labels."""
     if mode not in CAMERA_MODES:raise ValueError("Unknown camera mode")
@@ -97,15 +116,10 @@ def camera_effect(rgb,labels,mode,seed):
         # Motion smear across adjacent samples; don't teach mixed labels.
         axis=int(rng.integers(0,2))
         radius=1 if rng.random()<.8 else int(rng.integers(2,4))
-        coord=np.arange(h if axis==0 else w)
-        frames=[];consistent=np.ones((h,w),dtype=bool)
-        for offset in range(-radius,radius+1):
-            idx=np.clip(coord+offset,0,len(coord)-1)
-            frames.append(np.take(image,idx,axis=axis))
-            consistent &= np.take(labels,idx,axis=axis)==labels
-        # Hand tremor rarely spends equal time at both extremes.
-        weights=radius+1-np.abs(np.arange(-radius,radius+1))
-        image=np.average(frames,axis=0,weights=weights);mask[~consistent]=255
+        # A separate two-axis defocus challenge represents failed phone
+        # autofocus. It is an image-space approximation, not calibrated optics.
+        axes=(0,1) if rng.random()<.30 else (axis,)
+        image,mask=blur_capture(image,labels,axes,radius)
     elif mode=="glare":
         # Veiling flare follows bright areas in the actual frame. Dark
         # interiors should not acquire a luminous disk at a random location.
@@ -209,6 +223,14 @@ def camera_self_test():
         elif mode=="glare":assert np.array_equal(b,labels)
         elif mode=="wide_angle":
             assert b[0,0]==labels[0,0] and b[-1,-1]==labels[-1,-1]
+    # A two-axis point spread must invalidate corners touching a different
+    # object, not just horizontal/vertical boundaries. Same replay for IDs.
+    patch=np.zeros((32,32),dtype=np.uint8);patch[8:24,8:24]=3
+    color=np.repeat((patch>0)[...,None],3,axis=-1).astype(np.float32)
+    blurred,mask=blur_capture(color,patch,(0,1),2)
+    assert mask[6,6]==255 and mask[9,9]==255 and mask[16,16]==3
+    assert mask[3,3]==0 and 0<blurred[7,7,0]<1
+    assert np.array_equal(mask,blur_capture(np.zeros_like(color),patch,(0,1),2)[1])
     gray=np.full((32,32,3),120,dtype=np.uint8)
     for mode in EXPOSURE_MODES:
         a,b=exposure_stress(gray,labels,mode,123)
