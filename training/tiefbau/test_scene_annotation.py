@@ -1,0 +1,107 @@
+"""Small offline regression tests for annotation suggestions and review."""
+
+import hashlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from PIL import Image, ImageOps
+
+from dataset import validate_real_world
+from scene_annotation import (
+    MODEL_SHA256, SCENE_ARCHIVE_ID, SCENE_SOURCE, decode_verified, generate_report,
+    load_review_report, scene_review_record, suggest,
+)
+
+
+def encode(image, fmt="PNG", **kwargs):
+    output = io.BytesIO()
+    image.save(output, format=fmt, **kwargs)
+    return output.getvalue()
+
+
+def digest(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+class SceneAnnotationTest(unittest.TestCase):
+    def setUp(self):
+        image = Image.new("RGB", (240, 160), "red")
+        exif = image.getexif()
+        exif[274] = 6
+        self.raw = encode(image, "JPEG", exif=exif)
+        with Image.open(io.BytesIO(self.raw)) as original:
+            self.image = ImageOps.exif_transpose(original)
+        self.row = {
+            "width": 160, "height": 240, "source_sha256": digest(self.raw),
+            "pixel_sha256": digest(self.image.tobytes()), "annotation_status": "unreviewed",
+            "near_duplicate_review_required": True, "training_eligible": False,
+            "commercial_training_authorized": False,
+        }
+        self.queue = {
+            "schema_version": 1, "status": "annotation_queue_not_training_data",
+            "source_url": SCENE_SOURCE, "archive_id": SCENE_ARCHIVE_ID,
+            "production_approved": False, "summary": {"training_eligible": 0}, "rows": [self.row],
+        }
+
+    def test_hash_addressed_review_and_exif_orientation(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            (root / "renamed.jpg").write_bytes(self.raw)
+            detector = lambda image, prompts: [("pipe", .91, [0, 0, *image.size])]
+            queue_bytes = json.dumps(self.queue).encode()
+            report = generate_report(queue_bytes, root, detector, 1)
+            path = root / "proposals.json"
+            path.write_text(json.dumps(report))
+            row = load_review_report(path)[self.row["source_sha256"]]
+            self.assertEqual(row["suggestions"][0]["box_xyxy"], [0, 0, 160, 240])
+            self.assertEqual(row["suggestions"][0]["possible_class_ids"], [13, 14, 15])
+            self.assertFalse(row["training_eligible"])
+            self.assertEqual(report["training_eligible_count"], 0)
+            report["rows"][0]["suggestions"][0]["box_xyxy"][2] = 161
+            path.write_text(json.dumps(report))
+            with self.assertRaisesRegex(ValueError, "geometry"):
+                load_review_report(path)
+            (root / "renamed.jpg").write_bytes(self.raw + b"extra")
+            with self.assertRaisesRegex(ValueError, "missing or modified"):
+                generate_report(queue_bytes, root, detector, 1)
+
+    def test_tiles_translate_clip_and_merge_only_matching_prompts(self):
+        def detector(image, _):
+            if image.width == 1600:
+                return [("pipe", .51, [720, 10, 800, 70]), ("unmapped", .96, [1, 1, 4, 4])]
+            return [("pipe", .88, [-5, 10, 80, 70]), ("cable conduit", .85, [0, 10, 80, 70]),
+                    ("pipe", .96, [0, 5, 1, 5]), ("pipe", .97, [0, float("nan"), 5, 6])]
+        boxes, unknown = suggest(Image.new("RGB", (1600, 1000)), detector, tiles=True)
+        self.assertEqual(unknown, 1)
+        matching = [b for b in boxes if b["box_xyxy"] == [720, 10, 800, 70]]
+        self.assertEqual({b["prompt"] for b in matching}, {"pipe", "cable conduit"})
+        self.assertFalse(any(b["view"] == "full" for b in boxes))
+
+    def test_review_requires_second_person_geometry_and_hash_bound_mask(self):
+        image = encode(decode_verified(self.raw, self.row))
+        mask = encode(Image.new("L", self.image.size, 13))
+        with self.assertRaisesRegex(ValueError, "second reviewer"):
+            scene_review_record(self.row, "a", " A ", "b", "2026-12-12", "record", image, mask)
+        with self.assertRaisesRegex(ValueError, "foreground"):
+            ignored = encode(Image.new("L", self.image.size, 255))
+            scene_review_record(self.row, "a", "b", "c", "2026-12-12", "record", image, ignored)
+        record = scene_review_record(self.row, "a", "b", "c", "2026-12-12", "record", image, mask)
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            image_path, mask_path = root / "image.png", root / "mask.png"
+            image_path.write_bytes(image)
+            mask_path.write_bytes(mask)
+            sample = {"split": "train", "reviewed_model_sha256": MODEL_SHA256, "real_world_review": record}
+            validate_real_world(sample, image_path, mask_path)
+            with self.assertRaisesRegex(ValueError, "training-only"):
+                validate_real_world({**sample, "split": "val"}, image_path, mask_path)
+            mask_path.write_bytes(encode(Image.new("L", self.image.size, 14)))
+            with self.assertRaisesRegex(ValueError, "bytes changed"):
+                validate_real_world(sample, image_path, mask_path)
+
+
+if __name__ == "__main__":
+    unittest.main()

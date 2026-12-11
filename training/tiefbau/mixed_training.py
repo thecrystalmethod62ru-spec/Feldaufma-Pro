@@ -39,7 +39,8 @@ def merge(base_manifest,reviewed_manifest,output,max_real=128,max_fraction=.6):
     cap=min(max_real,int(train_count*max_fraction/(1-max_fraction)))
     used_sites={r["site_group"] for r in originals}
     used_hashes={digest(local_path(base_manifest.parent,r["image"])) for r in originals}
-    real_sources=set();pending=[]
+    real_sources, real_pixels = set(), set()
+    pending=[]
     for row in reviewed["samples"]:
         if row.get("split")!="train" or row.get("source_type")!="real_world_reviewed" or row.get("commercial_training_authorized") is not True or row.get("training_eligible") is not True:
             raise ValueError("Unreviewed or held-out real photo")
@@ -50,10 +51,14 @@ def merge(base_manifest,reviewed_manifest,output,max_real=128,max_fraction=.6):
         validate_real_world(row,image,mask)
         pixels=check_annotation(image,mask)
         sha=digest(image)
-        source=row["real_world_review"]["source_page"]
-        if sha in used_hashes or source in real_sources:
+        review = row["real_world_review"]
+        source = review["source_page"], review.get("source_image_id")
+        pixel_sha = review.get("source_pixel_sha256")
+        if sha in used_hashes or source in real_sources or pixel_sha in real_pixels:
             raise ValueError("Duplicate real image or source")
         used_hashes.add(sha);real_sources.add(source)
+        if pixel_sha is not None:
+            real_pixels.add(pixel_sha)
         pending.append((row,image,mask,sha,pixels))
     chosen=pending[:cap]
     if not chosen:raise ValueError("No reviewed real photographs available")

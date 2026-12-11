@@ -3,6 +3,7 @@ No network access, image upload or automatic training approval.
 Run: python training/tiefbau/annotate.py /path/to/private/dataset
 """
 import argparse
+from datetime import datetime, timezone
 import json
 import hashlib
 import os
@@ -20,6 +21,7 @@ COLORS = ["#808080","#2980b9","#4169e1","#9932cc","#363636","#a1a1a1",
 
 from rasterize import rasterize
 from proposals import LocalProposer, component, expand_labels, SIZE
+from scene_annotation import MODEL_SHA256, decode_verified, find_sources, load_review_report, scene_review_record
 
 def atomic_write(path, data):
     tmp=path.with_name(path.name+".tmp")
@@ -27,11 +29,15 @@ def atomic_write(path, data):
     os.replace(tmp,path)
 
 class Annotator:
-    def __init__(self,window,root):
+    def __init__(self,window,root,scene_rows=None,scene_paths=None):
         self.window=window;self.root=root.resolve()
         self.root.mkdir(parents=True,exist_ok=True)
         self.image=None;self.mask=None;self.vertices=[];self.polygons=[];self.photo=None
         self.proposer=None;self.suggestions=None;self.accepted=[];self.review_mode=False;self.display_rgb=None;self.base_item=None
+        self.scene_rows = scene_rows or {}
+        self.scene_paths = scene_paths or {}
+        self.scene_row = None
+        self.show_scene_boxes = tk.BooleanVar(value=True)
         self.window.title("Spatial AI Tiefbau – lokale Bildannotation")
         bar=ttk.Frame(window);bar.pack(fill="x")
         ttk.Button(bar,text="Bild öffnen",command=self.open).pack(side="left")
@@ -46,23 +52,48 @@ class Annotator:
         ttk.Button(review,text="KI-Vorschläge anzeigen",command=self.suggest).pack(side="left")
         ttk.Button(review,text="Vorschlag prüfen / anklicken",command=self.review).pack(side="left")
         ttk.Button(review,text="Polygonmodus",command=self.polygon_mode).pack(side="left")
+        if self.scene_rows:
+            ttk.Checkbutton(review, text="KI-Rahmen anzeigen", variable=self.show_scene_boxes,
+                            command=self.redraw).pack(side="left")
+        if self.scene_paths:
+            ttk.Button(review, text="Nächstes ungeprüftes Bild", command=self.next_scene).pack(side="left")
         self.canvas=tk.Canvas(window,width=1000,height=700,background="#202020")
         self.canvas.pack()
         self.canvas.bind("<Button-1>",self.vertex)
         self.canvas.bind("<Button-3>",lambda e:self.finish())
         self.status=tk.StringVar(value="Bild öffnen. Punkte anklicken, Polygon abschließen. Unmarkiert = ignoriert.")
         ttk.Label(window,textvariable=self.status).pack(fill="x")
-    def open(self):
+    def next_scene(self):
+        manifest = self.root / "scene-reviewed.json"
+        reviewed = json.loads(manifest.read_text())["samples"] if manifest.exists() else []
+        saved = {sample["real_world_review"]["source_image_id"] for sample in reviewed}
+        keys = list(self.scene_rows)
+        start = keys.index(self.source_hash) + 1 if self.scene_row is not None else 0
+        candidates = keys[start:] + keys[:start]
+        pending = next((sha for sha in candidates if sha not in saved and
+                        (self.scene_row is None or sha != self.source_hash)), None)
+        if pending is None:
+            self.status.set("Keine weiteren ungeprüften Bilder.")
+            return
+        self.open(self.scene_paths[pending])
+
+    def open(self, path=None):
         if (self.polygons or self.accepted or self.vertices) and not messagebox.askyesno("Bild wechseln","Aktuelle Annotation verwerfen?"):return
-        file=filedialog.askopenfilename(filetypes=[("Bilder","*.png *.jpg *.jpeg")])
-        if not file:return
+        if path is None:
+            file=filedialog.askopenfilename(filetypes=[("Bilder","*.png *.jpg *.jpeg *.webp *.JPG *.JPEG")])
+            if not file:return
+            path = Path(file)
         try:
-            path=Path(file)
             raw=path.read_bytes()
-            data=tf.io.decode_image(raw,channels=3,expand_animations=False).numpy()
+            source_hash = hashlib.sha256(raw).hexdigest()
+            scene_row = self.scene_rows.get(source_hash)
+            if self.scene_rows and scene_row is None:
+                raise ValueError("Das Bild fehlt im Szenenbericht oder die Datei wurde geändert.")
+            data = self.decode(raw, scene_row)
             h,w=data.shape[:2]
-            if h*w>24_000_000:raise ValueError("Maximal 24 Megapixel")
-            self.image=path;self.source_hash=hashlib.sha256(raw).hexdigest();self.mask=np.full((h,w),IGNORE,np.uint8)
+            if not scene_row and h*w>24_000_000:raise ValueError("Maximal 24 Megapixel")
+            self.image=path;self.source_hash=source_hash;self.mask=np.full((h,w),IGNORE,np.uint8)
+            self.scene_row = scene_row
             self.scale=min(1000/w,700/h,1.0)
             dw,dh=max(1,int(w*self.scale)),max(1,int(h*self.scale))
             self.sx=w/dw;self.sy=h/dh
@@ -72,7 +103,16 @@ class Annotator:
             self.photo=tk.PhotoImage(data=ppm,format="PPM")
             self.canvas.delete("all");self.base_item=self.canvas.create_image(0,0,image=self.photo,anchor="nw")
             self.vertices=[];self.polygons=[];self.accepted=[];self.suggestions=None;self.review_mode=False;self.status.set(path.name)
+            if scene_row is not None:
+                self.redraw()
+                self.status.set(f"{len(scene_row['suggestions'])} ungeprüfte KI-Rahmen. "
+                                "Sichtbare Konturen manuell nachzeichnen.")
         except Exception as e:messagebox.showerror("Bildfehler",str(e))
+    @staticmethod
+    def decode(raw, scene_row):
+        if scene_row is not None:
+            return np.asarray(decode_verified(raw, scene_row))
+        return tf.io.decode_image(raw, channels=3, expand_animations=False).numpy()
     def vertex(self,e):
         if self.mask is None:return
         x,y=e.x*self.sx,e.y*self.sy
@@ -94,6 +134,15 @@ class Annotator:
     def redraw(self):
         self.canvas.delete("annotation")
         self.refresh_preview()
+        if self.scene_row is not None and self.show_scene_boxes.get():
+            for box in self.scene_row["suggestions"]:
+                x0, y0, x1, y1 = box["box_xyxy"]
+                color = "#ffe078"
+                self.canvas.create_rectangle(x0/self.sx, y0/self.sy, x1/self.sx, y1/self.sy,
+                                             outline=color, dash=(4, 3), tags="annotation")
+                names = " / ".join(self.labels[category] for category in box["possible_class_ids"])
+                self.canvas.create_text(x0/self.sx + 2, y0/self.sy + 2, anchor="nw", fill=color,
+                                        text=names, tags="annotation")
         for vertices,label in self.polygons:
             coords=[v for x,y in vertices for v in (x/self.sx,y/self.sy)]
             color="#ffffff" if label==IGNORE else COLORS[label]
@@ -114,6 +163,9 @@ class Annotator:
         except Exception as e:messagebox.showerror("Modellfehler",str(e))
     def suggest(self):
         if self.image is None or self.proposer is None:return
+        if self.scene_row is not None:
+            self.status.set("Bei Szenen mit KI-Rahmen sind nur manuelle Polygone verfügbar.")
+            return
         try:
             raw=self.image.read_bytes()
             if hashlib.sha256(raw).hexdigest()!=self.source_hash:raise ValueError("Quelldatei geändert")
@@ -166,7 +218,9 @@ class Annotator:
         if self.image is None or not (self.polygons or self.accepted) or self.vertices:return
         site=simpledialog.askstring("Baustelle","Anonyme Baustellen-ID (gleiche Baustelle = gleiche ID):")
         if not site or not site.strip():return
-        split=simpledialog.askstring("Datensatz","train, val oder test:")
+        scene_mode = self.scene_row is not None
+        site = ("real_site_" if scene_mode else "") + site.strip()
+        split = "train" if scene_mode else simpledialog.askstring("Datensatz","train, val oder test:")
         if split not in ("train","val","test"):return
         if self.accepted and split!="train":
             messagebox.showerror("Unabhängige Prüfung","KI-Vorschläge dürfen nur in Trainingsdaten übernommen werden.");return
@@ -174,10 +228,29 @@ class Annotator:
             return
         rights=simpledialog.askstring("Nachweis","Interne Referenz auf die Freigabe (keine personenbezogenen Daten):")
         if not rights or not rights.strip():return
+        if scene_mode:
+            if not messagebox.askyesno("Datenschutz", "Ist die Nutzung dieses Bildes einschließlich sichtbarer Personen, Kennzeichen und Orte geprüft?"):
+                return
+            if self.scene_row["near_duplicate_review_required"] and not messagebox.askyesno(
+                    "Ähnliche Aufnahme", "Sind ähnliche Aufnahmen geprüft und derselben Baustelle zugeordnet?"):
+                return
+            annotator = simpledialog.askstring("Annotation", "Kürzel der Person, die die Konturen gezeichnet hat:")
+            if not annotator:
+                return
+            label_reviewer = simpledialog.askstring(
+                "Unabhängige Prüfung", "Kürzel der zweiten Person nach Sichtprüfung aller Konturen und Klassen:")
+            if not label_reviewer:
+                return
+            rights_reviewer = simpledialog.askstring(
+                "Rechte und Datenschutz", "Kürzel der Person, die Rechte und Datenschutz geprüft hat:")
+            if not rights_reviewer:
+                return
         try:
-            manifest=self.root/"manifest.json"
-            data=json.loads(manifest.read_text()) if manifest.exists() else {"schema_version":1,"samples":[]}
-            if any(r["site_group"]==site.strip() and r["split"]!=split for r in data["samples"]):
+            manifest = self.root / ("scene-reviewed.json" if scene_mode else "manifest.json")
+            data = json.loads(manifest.read_text()) if manifest.exists() else {"schema_version": 1, "samples": []}
+            if scene_mode:
+                data["status"] = "reviewed_real_world_training_only"
+            if any(r["site_group"]==site and r["split"]!=split for r in data["samples"]):
                 raise ValueError("Baustelle bereits einem anderen Split zugeordnet")
             raw=self.image.read_bytes()
             key=hashlib.sha256(raw).hexdigest()
@@ -187,21 +260,44 @@ class Annotator:
             mask=expand_labels(self.accepted_mask(),*self.mask.shape)
             for polygon,label in self.polygons:rasterize(mask,polygon,label)
             if np.all(mask==IGNORE):raise ValueError("Keine beschrifteten Pixel")
-            (self.root/"images").mkdir(exist_ok=True);(self.root/"masks").mkdir(exist_ok=True)
             # Strip EXIF and other metadata. Pixel coordinates match original decoder.
-            pixels=tf.io.decode_image(raw,channels=3,expand_animations=False)
-            filename="images/"+key+".png"
-            atomic_write(self.root/filename,bytes(tf.io.encode_png(pixels).numpy()))
-            maskname="masks/"+key+".png"
-            atomic_write(self.root/maskname,bytes(tf.io.encode_png(mask[...,None]).numpy()))
-            data["samples"].append({"image":filename,"mask":maskname,"split":split,"site_group":site.strip(),
+            pixels=self.decode(raw, self.scene_row)
+            image_bytes = bytes(tf.io.encode_png(pixels).numpy())
+            mask_bytes = bytes(tf.io.encode_png(mask[..., None]).numpy())
+            data_dir = "scene/" if scene_mode else ""
+            filename = data_dir + "images/" + key + ".png"
+            maskname = data_dir + "masks/" + key + ".png"
+            sample = {"image":filename,"mask":maskname,"split":split,"site_group":site,
                 "commercial_training_authorized":True,"rights_record":rights.strip(),
-                "reviewed_model_sha256":self.proposer.sha if self.accepted else None})
+                "reviewed_model_sha256":self.proposer.sha if self.accepted else None}
+            if scene_mode:
+                review = scene_review_record(
+                    self.scene_row, annotator, label_reviewer, rights_reviewer,
+                    datetime.now(timezone.utc).isoformat(), rights, image_bytes, mask_bytes,
+                )
+                sample.update(source_type="real_world_reviewed", training_eligible=True,
+                              reviewed_model_sha256=MODEL_SHA256, real_world_review=review)
+            for name, content in ((filename, image_bytes), (maskname, mask_bytes)):
+                target = self.root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                atomic_write(target, content)
+            data["samples"].append(sample)
             atomic_write(manifest,json.dumps(data,ensure_ascii=False,indent=2).encode())
             self.polygons=[];self.accepted=[];self.suggestions=None;self.review_mode=False;self.image=None;self.mask=None;self.display_rgb=None;self.canvas.delete("all")
+            self.scene_row = None
             self.status.set("Lokal gespeichert. Kein Upload.")
         except Exception as e:messagebox.showerror("Speichern fehlgeschlagen",str(e))
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser();p.add_argument("dataset",type=Path);args=p.parse_args()
-    window=tk.Tk();Annotator(window,args.dataset);window.mainloop()
+    p = argparse.ArgumentParser()
+    p.add_argument("dataset", type=Path)
+    p.add_argument("--scene-proposals", type=Path)
+    p.add_argument("--scene-images", type=Path, help="Find report images by hash and enable queue navigation")
+    args = p.parse_args()
+    rows = load_review_report(args.scene_proposals) if args.scene_proposals else None
+    if args.scene_images and rows is None:
+        p.error("--scene-images requires --scene-proposals")
+    paths = find_sources(args.scene_images, rows.values()) if args.scene_images else None
+    window = tk.Tk()
+    Annotator(window, args.dataset, rows, paths)
+    window.mainloop()

@@ -42,6 +42,15 @@ def validate_real_world(row,image,mask):
             raise ValueError("Assisted real photo labels require training-only model provenance")
     elif row.get("reviewed_model_sha256") is not None:
         raise ValueError("Manual independent labels must not use model proposals")
+    if "source_image_id" in review:
+        for key in ("source_image_id", "source_pixel_sha256"):
+            sha = review.get(key)
+            if not isinstance(sha, str) or len(sha) != 64 or set(sha) - set("0123456789abcdef"):
+                raise ValueError("Invalid reviewed source image identity")
+        annotator = review.get("annotator")
+        if (not isinstance(annotator, str) or not annotator.strip()
+                or annotator.strip().casefold() == review["label_reviewer"].strip().casefold()):
+            raise ValueError("Source image requires a separate annotation reviewer")
 
 def validate(manifest):
     manifest = Path(manifest).resolve()
