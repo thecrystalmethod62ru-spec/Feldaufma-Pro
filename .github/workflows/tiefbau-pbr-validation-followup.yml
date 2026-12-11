@@ -1,0 +1,89 @@
+name: Spatial AI PBR validation-only follow-up
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-pbr-validation-followup.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-pbr-validation-followup
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TF_NUM_INTEROP_THREADS: '2'
+      TF_NUM_INTRAOP_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 109e53417aed4289ab7c9829532f90b8300481fe
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-bounded-pbr-pilot-not-for-release
+          run-id: 48805321704
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pbr-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU dependencies
+        timeout-minutes: 4
+        run: python -m pip install tensorflow-cpu==2.19.1
+      - name: Verify dataset and compare training lengths using validation only
+        timeout-minutes: 6
+        run: |
+          set -eu
+          root="$RUNNER_TEMP/pbr-source"
+          out="$RUNNER_TEMP/pbr-followup"
+          mkdir -p "$out"
+          python - "$root" <<'PY'
+          import hashlib,json,sys
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          manifest=root/"dataset/manifest.json"
+          report=json.loads((root/"model/report.json").read_text())
+          assert hashlib.sha256(manifest.read_bytes()).hexdigest()==report["manifest_sha256"]
+          assert report["split_counts"]=={"train":12,"val":4,"test":6}
+          assert report["evaluation_split"]=="test"
+          PY
+          python training/tiefbau/train.py "$root/dataset/manifest.json" "$out/four" --epochs 4 --batch 2 --validation-only
+          python training/tiefbau/train.py "$root/dataset/manifest.json" "$out/longer" --epochs 30 --batch 2 --validation-only
+          python - "$out" <<'PY'
+          import json,sys
+          from pathlib import Path
+          out=Path(sys.argv[1])
+          reports={k:json.loads((out/k/"report.json").read_text()) for k in ("four","longer")}
+          for r in reports.values():
+              assert r["evaluation_split"]=="val"
+              assert r["split_counts"]=={"train":12,"val":4,"test":6}
+          for field in ("validation_content_sha256","evaluation_sha256","manifest_sha256"):
+              assert reports["four"][field]==reports["longer"][field]
+          def summarize(r):
+              present=[c["iou"] for c in r["class_metrics"] if c["iou"] is not None]
+              return dict(epochs=r["epochs_completed"],mean_iou=sum(present)/len(present) if present else None,
+                          evaluated_classes=len(present),class_metrics=r["class_metrics"],
+                          reference_policy_metrics=r["reference_policy_metrics"],
+                          stress_mean_iou={k:v["mean_iou"] for k,v in r["stress_metrics"].items()})
+          result=dict(scope="Synthetic validation only; four validation frames; not independent field evidence",
+                      source_run=48805321704,rerendered=False,production_approved=False,
+                      test_used_for_selection=False,comparison={k:summarize(v) for k,v in reports.items()})
+          (out/"comparison.json").write_text(json.dumps(result,indent=2))
+          print(json.dumps(result,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-pbr-validation-followup
+          path: |
+            ${{ runner.temp }}/pbr-followup/comparison.json
+            ${{ runner.temp }}/pbr-followup/*/report.json
+            ${{ runner.temp }}/pbr-followup/*/tiefbau.keras
+            ${{ runner.temp }}/pbr-followup/*/tiefbau.tflite
+          retention-days: 7
+          if-no-files-found: warn
