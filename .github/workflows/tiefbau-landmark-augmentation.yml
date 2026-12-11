@@ -1,0 +1,236 @@
+name: Spatial AI landmark and movable-object augmentation
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-landmark-augmentation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-landmark-augmentation
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      TF_NUM_INTEROP_THREADS: '2'
+      TF_NUM_INTRAOP_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 212822cd8ca9d869579728604c94e2b3155f7569
+      - name: Install only required Ubuntu packages
+        timeout-minutes: 12
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- update -qq
+          sudo apt-get -o Acquire::Retries=3 -o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install -y --no-install-recommends blender python3-numpy python3-pil
+      - name: Acquire verified-source CC0 photogrammetry material maps
+        timeout-minutes: 6
+        run: |
+          mkdir -p "$RUNNER_TEMP/budget-pilot/assets"
+          /usr/bin/python3 - <<'PY'
+          import hashlib,json,os,zipfile,subprocess
+          from pathlib import Path
+          from PIL import Image
+          root=Path(os.environ["RUNNER_TEMP"])/"budget-pilot"/"assets"
+          specs={"asphalt":("Asphalt033",2.5),"soil":("Ground036",1.5),
+                 "gravel":("Gravel043",1.0),"sand":("Ground052",2.0)}
+          manifest={}
+          for role,(asset,meters) in specs.items():
+              url=f"https://ambientcg.com/get?file={asset}_2K-JPG.zip"
+              dest=root/(asset+".zip")
+              subprocess.run(["curl","--fail","--location","--retry","3","--connect-timeout","30",
+                              "--max-time","300","--output",str(dest),url],check=True)
+              maps={}
+              with zipfile.ZipFile(dest) as z:
+                  for suffix in ("Color","Roughness","Displacement"):
+                      matches=[n for n in z.namelist() if Path(n).name.lower().endswith("_"+suffix.lower()+".jpg")]
+                      assert len(matches)==1,(asset,suffix,matches)
+                      data=z.read(matches[0]);p=root/(asset+"_"+suffix+".jpg");p.write_bytes(data)
+                      with Image.open(p) as im:assert im.size==(2048,2048),(asset,suffix,im.size)
+                      maps[suffix]=dict(file=p.name,sha256=hashlib.sha256(data).hexdigest())
+              manifest[role]=dict(asset=asset,source=f"https://ambientcg.com/view?id={asset}",
+                  download=url,license="CC0-1.0",technique="Surface Photogrammetry",
+                  meters_per_tile=meters,scale_source="publisher" if role in ("asphalt","sand") else "provisional estimate",
+                  zip_sha256=hashlib.sha256(dest.read_bytes()).hexdigest(),maps=maps)
+              dest.unlink()
+          (root/"provenance.json").write_text(json.dumps(manifest,indent=2))
+          PY
+      - name: Select diverse landmark scenes and render at most 12 paired examples
+        timeout-minutes: 20
+        run: |
+          cat > "$RUNNER_TEMP/pilot.py" <<'PY'
+          import hashlib,json,os,sys,time
+          from pathlib import Path
+          import bpy
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          root=Path(os.environ["RUNNER_TEMP"])/"budget-pilot"
+          assets=root/"assets"
+          provenance=json.loads((assets/"provenance.json").read_text())
+          original_build=s.build
+          build_records=[]
+          def build(*args,**kwargs):
+              start=time.monotonic()
+              scene=original_build(*args,**kwargs)
+              scene.cycles.samples=16
+              scene.cycles.adaptive_threshold=.055
+              scene.render.resolution_x=scene.render.resolution_y=s.SIZE
+              scene.render.resolution_percentage=100
+              # V81 scanned surfaces, not yet-approved V89 geometry.
+              roles={4:"asphalt",6:"gravel",7:"sand",8:"soil",9:"soil",10:"soil",11:"soil"}
+              bump_distance={"asphalt":.0015,"gravel":.008,"sand":.0012,"soil":.004}
+              images={}
+              def image(role,channel):
+                  key=(role,channel)
+                  if key not in images:
+                      im=bpy.data.images.load(str(assets/provenance[role]["maps"][channel]["file"]),check_existing=True)
+                      im.colorspace_settings.name="sRGB" if channel=="Color" else "Non-Color"
+                      assert tuple(im.size)==(2048,2048)
+                      images[key]=im
+                  return images[key]
+              def material(role,old,label):
+                  mat=old.copy();mat.name=f"pilot_{role}_{label}_{old.name}"
+                  mat.use_nodes=True;n=mat.node_tree.nodes;l=mat.node_tree.links
+                  n.clear()
+                  out=n.new("ShaderNodeOutputMaterial");bs=n.new("ShaderNodeBsdfPrincipled")
+                  l.new(bs.outputs["BSDF"],out.inputs["Surface"])
+                  bs.inputs["Metallic"].default_value=0.
+                  geo=n.new("ShaderNodeNewGeometry")
+                  scale=n.new("ShaderNodeVectorMath");scale.operation="SCALE"
+                  scale.inputs["Scale"].default_value=1./provenance[role]["meters_per_tile"]
+                  l.new(geo.outputs["Position"],scale.inputs[0])
+                  tex={}
+                  for channel in ("Color","Roughness","Displacement"):
+                      node=n.new("ShaderNodeTexImage");node.image=image(role,channel)
+                      node.projection="BOX";node.projection_blend=.20;node.extension="REPEAT"
+                      l.new(scale.outputs["Vector"],node.inputs["Vector"]);tex[channel]=node
+                  # Keep low-amplitude geological color differences between actual
+                  # semantic soil layers without a synthetic high-contrast pattern.
+                  if role=="soil":
+                      tint=n.new("ShaderNodeMixRGB");tint.blend_type="MULTIPLY"
+                      tint.inputs[0].default_value=.22
+                      tint.inputs[2].default_value={8:(.72,.60,.48,1),9:(.88,.86,.78,1),10:(.93,.89,.82,1),11:(.81,.76,.66,1)}[label]
+                      l.new(tex["Color"].outputs["Color"],tint.inputs[1]);l.new(tint.outputs[0],bs.inputs["Base Color"])
+                  else:l.new(tex["Color"].outputs["Color"],bs.inputs["Base Color"])
+                  l.new(tex["Roughness"].outputs["Color"],bs.inputs["Roughness"])
+                  bump=n.new("ShaderNodeBump");bump.inputs["Strength"].default_value=.65
+                  bump.inputs["Distance"].default_value=bump_distance[role]
+                  l.new(tex["Displacement"].outputs["Color"],bump.inputs["Height"])
+                  l.new(bump.outputs["Normal"],bs.inputs["Normal"])
+                  return mat
+              changed={};cache={}
+              for ob in scene.objects:
+                  if ob.type!="MESH":continue
+                  label=int(ob.get("semantic_id",0))
+                  if label not in roles:continue
+                  # Respect mixed-layer meshes: replace only matching class slots.
+                  # Preserve pavers, warning markings, utility materials and foreign classes.
+                  for slot in ob.material_slots:
+                      old=slot.material
+                      if not old:continue
+                      base=old.name.split(".")[0]
+                      if base not in {f"class_{i}" for i in roles}:continue
+                      actual=int(base.split("_")[1]);role=roles[actual]
+                      key=(old.name,actual)
+                      if key not in cache:cache[key]=material(role,old,actual)
+                      slot.link="OBJECT";slot.material=cache[key]
+                      changed[role]=changed.get(role,0)+1
+              build_records.append(dict(seed=args[0],replaced_slots=changed,build_seconds=round(time.monotonic()-start,3)))
+              assert changed,"No PBR surface assigned"
+              return scene
+          import numpy as np
+          # Select independent sites by actual ray-cast visibility. No scaling
+          # of objects or changes to their real catalog dimensions.
+          targets=(1,2,3,18,19,20,21,22)
+          stable=(1,2,3,18)
+          out=root/"augmentation"
+          out.mkdir()
+          (out/"images").mkdir();(out/"masks").mkdir()
+          rows=[];samples=[];started=time.monotonic()
+          def make(row,with_pbr):
+              s.SIZE=320 if with_pbr else 160
+              fn=build if with_pbr else original_build
+              scene=fn(row["seed"],closed=row["stage"]=="closed",partial=row["stage"]=="partial",view=row["view"],
+                       weather=row["weather"],visit=0,lighting_profile=row["profile"])
+              scene.render.resolution_x=scene.render.resolution_y=s.SIZE
+              scene.render.resolution_percentage=100
+              bpy.context.view_layer.update()
+              return scene
+          for split,base,count in (("train",310000,16),("val",330000,8)):
+              for j in range(count):
+                  weather=s.WEATHER[j%len(s.WEATHER)]
+                  stage=("open","partial","closed")[j%3]
+                  view=("overview","oblique")[j//3%2]
+                  row=dict(split=split,seed=base+j,weather=weather,stage=stage,view=view,
+                      profile=s.capture_lighting_profile(j,0 if split=="train" else 1,weather))
+                  scene=make(row,False)
+                  labels=np.asarray(s.mask_rows(scene))
+                  assert labels.shape==(160,160)
+                  hist=np.bincount(labels.ravel(),minlength=23)
+                  row["pixels"]=hist.tolist()
+                  row["eligible"]=[i for i in targets if hist[i]>=12]
+                  rows.append(row)
+                  print("CANDIDATE",json.dumps(row),flush=True)
+          (out/"candidate-coverage.json").write_text(json.dumps(rows,indent=2))
+          selected=[]
+          for split,limit in (("train",8),("val",4)):
+              pool=[r for r in rows if r["split"]==split and any(i in stable for i in r["eligible"])]
+              covered={i:0 for i in targets}
+              while pool and sum(r["split"]==split for r in selected)<limit:
+                  def score(r):
+                      # Reward rare permanent features, moving distractors, and different construction stages.
+                      chosen=[x for x in selected if x["split"]==split]
+                      return sum((3 if i in stable else 1)/(1+covered[i]) for i in r["eligible"])+2/(1+sum(x["stage"]==r["stage"] for x in chosen))+1/(1+sum(x["view"]==r["view"] for x in chosen))
+                  row=max(pool,key=score);pool.remove(row);selected.append(row)
+                  for i in row["eligible"]:covered[i]+=1
+          assert len({r["seed"] for r in selected})==len(selected)
+          for row in selected:
+              scene=make(row,True)
+              labels=np.asarray(s.mask_rows(scene),dtype=np.uint8)
+              assert labels.shape==(320,320)
+              counts=np.bincount(labels.ravel(),minlength=23)
+              if not any(counts[i]>=48 for i in stable):continue
+              stem=f'{row["split"]}_{row["seed"]}'
+              image=f"images/{stem}.png";mask=f"masks/{stem}.png"
+              scene.render.filepath=str((out/image).resolve())
+              bpy.ops.render.render(write_still=True)
+              s.grayscale_png(out/mask,labels)
+              samples.append(dict(image=image,mask=mask,split=row["split"],
+                  site_group=f'procedural_3d_{row["seed"]}',seed=row["seed"],visit=0,
+                  source_type="synthetic_3d_pbr_landmark_augmentation",
+                  commercial_training_authorized=True,
+                  rights_record="Original procedural geometry and ambientCG CC0-1.0 surface maps; see texture-provenance.json",
+                  visible_classes=np.unique(labels).tolist(),class_pixels=counts.tolist(),
+                  camera_view=row["view"],closed_trench=row["stage"]=="closed",trench_stage=row["stage"],weather=row["weather"],
+                  render_samples=16,trench_metadata=json.loads(scene["trench_metadata"])))
+              print("RENDERED",stem,counts.tolist(),flush=True)
+          (out/"texture-provenance.json").write_text(json.dumps(provenance,indent=2))
+          # This fragment deliberately has no test split; it is not a standalone
+          # training dataset. Merge only with the frozen pilot in a later step.
+          doc=dict(schema_version=1,augmentation_only=True,samples=samples,
+              production_approved=False)
+          (out/"augmentation.json").write_text(json.dumps(doc,indent=2))
+          coverage={split:[dict(id=i,visible_sites=sum(r["class_pixels"][i]>=48 for r in samples if r["split"]==split),
+              pixels=sum(r["class_pixels"][i] for r in samples if r["split"]==split)) for i in targets]
+              for split in ("train","val")}
+          report=dict(scope="Targeted landmark and movable-object augmentation; no training and no test-set access",
+              selected=len(selected),rendered=len(samples),coverage=coverage,
+              source_commit="212822cd8ca9d869579728604c94e2b3155f7569",
+              geometry="V81 base with scanned PBR materials, no object enlargement",
+              elapsed_seconds=round(time.monotonic()-started,2),production_approved=False)
+          (out/"generation.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2),flush=True)
+          assert any(r["split"]=="train" for r in samples) and any(r["split"]=="val" for r in samples)
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/pilot.py"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-landmark-augmentation
+          path: ${{ runner.temp }}/budget-pilot/augmentation/
+          retention-days: 7
+          if-no-files-found: warn
