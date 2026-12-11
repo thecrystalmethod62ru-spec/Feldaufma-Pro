@@ -4,6 +4,7 @@ Experimental synthetic dataset only. Run using Blender's Python."""
 import argparse
 import json
 import math
+import itertools
 from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
@@ -103,8 +104,77 @@ def reference_group_self_test():
     assert second["A"]["semantic_ids"]==[1,2]
     print("REFERENCE_ASSEMBLY_SELF_TEST_OK",flush=True)
 
+MIN_REFERENCE_PIXELS=64
+MAX_PAIRS_PER_SITE=240
+
+def reference_pairs(samples):
+    """Object re-identification labels from known geometry only.
+    Same site, different visits. No class, coordinate or identity metadata
+    should be supplied as model features; they are ground truth for sampling.
+    """
+    sites={}
+    for row in samples:
+        sites.setdefault(row["site_group"],[]).append(row)
+    result=[]
+    for site,visits in sorted(sites.items()):
+        if len({r["split"] for r in visits})!=1:raise ValueError("Reference site split leakage")
+        if len({r["visit"] for r in visits})!=len(visits):raise ValueError("Duplicate visit")
+        positive=[];negative=[]
+        for a,b in itertools.combinations(sorted(visits,key=lambda r:r["visit"]),2):
+            def candidates(row):
+                return [(k,v) for k,v in sorted(row["visible_reference_objects"].items())
+                        if v["visible_pixels"]>=MIN_REFERENCE_PIXELS]
+            left,right=candidates(a),candidates(b)
+            for aid,av in left:
+                for bid,bv in right:
+                    same=aid==bid
+                    # Hard negatives: matching authored object category, or
+                    # matching semantic set for ungrouped components.
+                    ak=av["assembly_key"];bk=bv["assembly_key"]
+                    category_match=(ak is not None and bk is not None and ak.split(":")[0]==bk.split(":")[0]) or (
+                        ak is None and bk is None and av["semantic_ids"]==bv["semantic_ids"])
+                    if not same and not category_match:continue
+                    if same and (av["component_ids"]!=bv["component_ids"] or av["bounds_m"]!=bv["bounds_m"]):
+                        raise ValueError("Object identity inconsistent")
+                    row=dict(site_group=site,split=a["split"],same_object=same,
+                        a_image=a["image"],b_image=b["image"],
+                        a_mask=a["reference_object_mask"],b_mask=b["reference_object_mask"],
+                        a_component_ids=av["component_ids"],b_component_ids=bv["component_ids"],
+                        a_object_id=aid,b_object_id=bid,
+                        a_visible_pixels=av["visible_pixels"],b_visible_pixels=bv["visible_pixels"])
+                    (positive if same else negative).append(row)
+        # Reproducible bounded sampling across visits and identities. Preserve
+        # positives when negatives are scarce; never invent missing examples.
+        import random
+        rng=random.Random("reference-pairs:"+site)
+        rng.shuffle(positive);rng.shuffle(negative)
+        positives=positive[:MAX_PAIRS_PER_SITE//2]
+        negatives=negative[:min(len(positives),MAX_PAIRS_PER_SITE-len(positives))]
+        result.extend(positives+negatives)
+    return result
+
+def reference_pair_self_test():
+    def ob(key,group,visible):
+        return dict(assembly_key=group,visible_pixels=visible,component_ids=[key],
+                    bounds_m=[[key,0,0],[key+1,1,1]],semantic_ids=[18])
+    def row(visit,objects,split="train"):
+        return dict(site_group="fixture",split=split,visit=visit,image=f"{visit}.png",
+                    reference_object_mask=f"{visit}.npz",visible_reference_objects=objects)
+    a=row(0,{"a":ob(1,"cover:0",120),"b":ob(2,"cover:1",100),"c":ob(3,"cover:2",2)})
+    b=row(1,{"a":ob(1,"cover:0",90),"b":ob(2,"cover:1",75),"c":ob(3,"cover:2",100)})
+    pairs=reference_pairs([a,b])
+    assert len(pairs)==4 and sum(p["same_object"] for p in pairs)==2
+    assert all(p["a_object_id"]!="c" for p in pairs)
+    assert all(p["same_object"]==(p["a_object_id"]==p["b_object_id"]) for p in pairs)
+    assert pairs==reference_pairs([b,a])
+    try:reference_pairs([a,{**b,"split":"test"}])
+    except ValueError:pass
+    else:raise AssertionError("Site split leakage accepted")
+    print("REFERENCE_PAIR_SELF_TEST_OK",flush=True)
+
 def generate(root,counts):
     reference_group_self_test()
+    reference_pair_self_test()
     root=Path(root);root.mkdir(parents=True,exist_ok=False)
     (root/"images").mkdir();(root/"masks").mkdir();(root/"reference_objects").mkdir()
     samples=[]
@@ -174,6 +244,14 @@ def generate(root,counts):
                     "camera_effect":mode,"camera_view":view,"commercial_training_authorized":True,
                     "rights_record":"original procedural geometry and materials; no external assets"})
                 print("TEMPORAL_RENDERED",split,seed,stage,visible,flush=True)
+    pairs=reference_pairs(samples)
+    (root/"reference-pairs.json").write_text(json.dumps({"schema_version":1,
+        "scope":"synthetic oracle object proposals; not learned detection or field accuracy",
+        "min_visible_pixels":MIN_REFERENCE_PIXELS,"pairs":pairs,
+        "counts":{s:{"same":sum(p["split"]==s and p["same_object"] for p in pairs),
+                     "different":sum(p["split"]==s and not p["same_object"] for p in pairs)}
+                  for s in ("train","val","test")}},indent=2))
+    print("REFERENCE_PAIRS_EXPORTED",len(pairs),flush=True)
     (root/"manifest.json").write_text(json.dumps({"schema_version":1,"reference_object_schema":{"version":2,"non_reference":0,"ignore":255,"scope":"site-local mesh component IDs with authored assembly membership; not inferred stability"},"samples":samples},indent=2))
 
 if __name__=="__main__":
