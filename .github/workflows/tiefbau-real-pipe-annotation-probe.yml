@@ -1,0 +1,28 @@
+name: Spatial AI external annotated pipe source audit
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'training/tiefbau/real_pipe_annotation_probe.py'
+      - '.github/workflows/tiefbau-real-pipe-annotation-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install Pillow==12.1.1
+      - run: python3 training/tiefbau/real_pipe_annotation_probe.py --self-test
+      - name: Audit pinned archive in memory
+        timeout-minutes: 3
+        run: python3 training/tiefbau/real_pipe_annotation_probe.py --output "$RUNNER_TEMP/pipe-annotation-audit.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: external-pipe-annotation-audit-not-training-data
+          path: ${{ runner.temp }}/pipe-annotation-audit.json
+          retention-days: 30
+          if-no-files-found: warn

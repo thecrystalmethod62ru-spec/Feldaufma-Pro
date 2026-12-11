@@ -36,6 +36,21 @@
       "status": "per_item_and_jurisdiction_review_required",
       "scope": "Federal works may be public domain in US; third-party rights, identifiable individuals, endorsement and jurisdiction restrictions must be reviewed. No blanket permission or API access assumed.",
       "training_eligible": false
+    },
+    {
+      "name": "Cooperamos UJI pipes dataset v4",
+      "url": "https://zenodo.org/records/15792142",
+      "original_source": "https://universe.roboflow.com/tubos/yellow_pipes/dataset/4",
+      "status": "both_publishers_cc_by_4_metadata_lineage_and_privacy_review_pending",
+      "scope": "349 publisher-reported images, underwater pipe/T-junction/elbow/coupler polygon annotations; not trench imagery; possible duplicate project groups",
+      "training_eligible": false
+    },
+    {
+      "name": "Roberts / Golparvar-Fard earthmoving equipment",
+      "url": "https://data.mendeley.com/datasets/fyw6ps2d2j/1",
+      "status": "publisher_cc_by_4_metadata_file_and_privacy_review_pending",
+      "scope": "10 annotated videos of excavators and dump trucks; detection and tracking, not pixel masks",
+      "training_eligible": false
     }
   ],
   "production_approved": false
