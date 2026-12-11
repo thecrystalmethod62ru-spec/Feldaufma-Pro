@@ -1,0 +1,241 @@
+name: Blender V74 native Full HD partial reference occlusion comparison
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-blender-v74-fullhd.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-blender-v74-fullhd
+  cancel-in-progress: true
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a2422c9ad6d0d38faae2158b92e704165445c4ee
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy python3-pil python3-opencv
+      - name: Render matched reference and partially occluded scene
+        run: |
+          mkdir -p "$RUNNER_TEMP/v74"
+          cat > "$RUNNER_TEMP/v74_render.py" <<'PY'
+          import hashlib,json,os,struct,sys
+          from pathlib import Path
+          import bpy
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          from reference_challenge_3d import calibration
+          root=Path(os.environ["RUNNER_TEMP"])/"v74"
+          s.SIZE=320
+          import numpy as np
+          from mathutils import Vector
+          import math
+          scene=s.build(661004,view="overview",weather="clear",visit=0,lighting_profile="original")
+          scene.render.resolution_x=1920;scene.render.resolution_y=1080
+          scene.render.resolution_percentage=100
+          scene.render.pixel_aspect_x=scene.render.pixel_aspect_y=1.
+          cam=scene.camera;cam.data.sensor_fit="HORIZONTAL"
+          cam.data.lens=cam.data.sensor_width*1311/1920
+          cam.data.shift_x=cam.data.shift_y=0
+          scene.cycles.samples=48;scene.cycles.adaptive_threshold=.035
+          scene.render.image_settings.file_format="PNG"
+          scene.render.image_settings.color_mode="RGB"
+          scene.render.image_settings.color_depth="8"
+          bpy.context.view_layer.update()
+          K,R,frame=calibration(scene)
+          assert abs(K[0][0]-1311)<1 and abs(K[1][1]-1311)<1
+          def signature():
+              bpy.context.view_layer.update()
+              return dict(stable=s.geometry_fingerprint(scene,set(range(23))-{21}),
+                  intrinsics=calibration(scene)[0],rotation=calibration(scene)[1],
+                  origin=list(cam.matrix_world.translation),trench=json.loads(scene["trench_metadata"]))
+          before=signature()
+          def grid(gw,gh):
+              bpy.context.view_layer.update()
+              ids=np.zeros((gh,gw),dtype=np.uint8)
+              xyz=np.full((gh,gw,3),np.nan,dtype=np.float32)
+              occluder=np.zeros((gh,gw),dtype=bool)
+              lo_x,hi_x,lo_y,hi_y,z=frame
+              origin=cam.matrix_world.translation.copy();rot=cam.matrix_world.to_3x3()
+              deps=bpy.context.evaluated_depsgraph_get()
+              for iy in range(gh):
+                  for ix in range(gw):
+                      u=lo_x+(ix+.5)*(hi_x-lo_x)/gw;v=hi_y-(iy+.5)*(hi_y-lo_y)/gh
+                      hit,p,_,_,ob,_=scene.ray_cast(deps,origin,(rot@Vector((u,v,z))).normalized())
+                      if hit:
+                          ids[iy,ix]=int(ob.get("semantic_id",0));xyz[iy,ix]=tuple(p)
+                          occluder[iy,ix]=bool(ob.get("v74_occluder",False))
+              return ids,xyz,occluder
+          def fixed(ids):return np.isin(ids,[1,2,3,18])
+          def mat(name,color,rough):
+              m=bpy.data.materials.new(name);m.use_nodes=True
+              n=m.node_tree.nodes;l=m.node_tree.links
+              p=n.get("Principled BSDF")
+              p.inputs["Base Color"].default_value=(*color,1.)
+              p.inputs["Roughness"].default_value=rough
+              g=n.new("ShaderNodeNewGeometry")
+              noise=n.new("ShaderNodeTexNoise");noise.inputs["Scale"].default_value=75.
+              l.new(g.outputs["Position"],noise.inputs["Vector"])
+              bump=n.new("ShaderNodeBump");bump.inputs["Strength"].default_value=.18;bump.inputs["Distance"].default_value=.001
+              l.new(noise.outputs["Fac"],bump.inputs["Height"]);l.new(bump.outputs["Normal"],p.inputs["Normal"])
+              return m
+          wood=mat("v74_pallet_wood",(.28,.17,.08),.86)
+          stone=mat("v74_stacked_concrete",(.36,.34,.30),.8)
+          forward=cam.matrix_world.to_3x3()@Vector((0,0,-1))
+          forward.z=0;forward.normalize()
+          right=Vector((forward.y,-forward.x,0))
+          angle=math.atan2(right.y,right.x)
+          def place(center,zbase,height):
+              parts=[]
+              def box(name,dx,dy,z,dim,material):
+                  loc=center+right*dx+forward*dy;loc.z=zbase+z
+                  bpy.ops.mesh.primitive_cube_add(size=1,location=loc)
+                  ob=bpy.context.object;ob.name=name;ob.dimensions=dim
+                  ob.rotation_euler.z=angle
+                  ob["semantic_id"]=21;ob["v74_occluder"]=True
+                  ob.data.materials.append(material)
+                  parts.append(ob)
+              for dx in (-.43,0,.43):
+                  box("v74_pallet_runner",dx,0,.055,(.10,.80,.11),wood)
+              for j in range(5):
+                  box("v74_pallet_deck",0,-.32+j*.16,.135,(1.18,.13,.05),wood)
+              for level in range(height):
+                  for ix in range(3):
+                      for iy in range(2):
+                          box("v74_concrete_block",-.37+ix*.37,-.185+iy*.37,.16+.15+level*.302,(.365,.355,.30),stone)
+              return parts
+          def remove(parts):
+              for ob in parts:bpy.data.objects.remove(ob,do_unlink=True)
+              bpy.context.view_layer.update()
+          # Select a physically grounded pallet location from bounded candidates.
+          # Reject sites with unsupported corners, trench floor or occupied footprint.
+          coarse=grid(96,54);initial=fixed(coarse[0]);total=int(initial.sum())
+          assert total>0
+          attempts=[];best=None
+          origin=cam.matrix_world.translation.copy()
+          for depth in (2.,3.,4.5,6.):
+              for offset in (-1.6,-.8,0.,.8,1.6):
+                  center=origin+forward*depth+right*offset;center.z=0.
+                  deps=bpy.context.evaluated_depsgraph_get();levels=[]
+                  for dx,dy in ((0,0),(-.58,-.38),(.58,-.38),(-.58,.38),(.58,.38)):
+                      p=center+right*dx+forward*dy;p.z=1.8
+                      hit,point,_,_,ob,_=scene.ray_cast(deps,p,Vector((0,0,-1)),distance=2.0)
+                      if not hit or int(ob.get("semantic_id",0)) not in (4,5,6,8,9,10,11) or abs(point.z)>.10:break
+                      levels.append(float(point.z))
+                  if len(levels)!=5 or max(levels)-min(levels)>.04:continue
+                  zbase=max(levels)
+                  for height in (3,5):
+                      parts=place(center,zbase,height)
+                      ids,xyz,occ=grid(96,54)
+                      fraction=float((initial&occ).sum()/total)
+                      row=dict(center=list(center),base_z=zbase,block_layers=height,occluded_fraction=fraction)
+                      attempts.append(row)
+                      if .10<=fraction<=.55 and (best is None or abs(fraction-.32)<abs(best["occluded_fraction"]-.32)):
+                          best=row
+                      remove(parts)
+                  if best is not None and abs(best["occluded_fraction"]-.32)<.035:break
+              if best is not None and abs(best["occluded_fraction"]-.32)<.035:break
+          (root/"preflight.json").write_text(json.dumps(dict(attempts=attempts,selected=best),indent=2))
+          assert best is not None,"No grounded partial occlusion candidate"
+          gw,gh=320,180
+          records={}
+          for visit in (0,1):
+              if visit:
+                  place(Vector(best["center"]),best["base_z"],best["block_layers"])
+              ids,xyz,occ=grid(gw,gh)
+              if visit==0:initial_fixed=fixed(ids)
+              else:
+                  fraction=float((initial_fixed&occ).sum()/initial_fixed.sum())
+                  assert .08<=fraction<=.60,"Full-grid occlusion outside partial range"
+                  assert (initial_fixed&fixed(ids)).any()
+              assert signature()==before,"Existing scene geometry or camera changed"
+              np.savez_compressed(root/f"visit_{visit}_grid.npz",ids=ids,xyz=xyz,occluder=occ)
+              p=root/f"visit_{visit}.png";scene.render.filepath=str(p)
+              bpy.ops.render.render(write_still=True)
+              with p.open("rb") as f:header=f.read(24)
+              assert header[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",header[16:24])==(1920,1080)
+              records[str(visit)]=dict(image=p.name,sha256=hashlib.sha256(p.read_bytes()).hexdigest(),
+                  visible_pallet_rays=int(occ.sum()),visible_class_rays={int(k):int(v) for k,v in zip(*np.unique(ids,return_counts=True))})
+          report=dict(source_sha="a2422c9ad6d0d38faae2158b92e704165445c4ee",seed=661004,weather="clear",view="overview",
+              resolution=[1920,1080],geometry_and_camera=before,visits=records,
+              occluder="procedural stacked concrete blocks on timber pallet",placement=best,
+              occluded_reference_fraction=fraction,lighting_locked=True,reference_grid_size=[gw,gh],
+              production_approved=False,training_promoted=False)
+          (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/v74_render.py"
+      - name: Audit repeatable fixed references and movable-object matches
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import json,os,math
+          from pathlib import Path
+          import numpy as np
+          import cv2
+          from PIL import Image,ImageDraw
+          root=Path(os.environ["RUNNER_TEMP"])/"v74"
+          report=json.loads((root/"manifest.json").read_text())
+          cv2.setNumThreads(2)
+          images=[np.array(Image.open(root/f"visit_{i}.png").convert("RGB")) for i in (0,1)]
+          assert all(im.shape==(1080,1920,3) for im in images)
+          assert not np.array_equal(*images)
+          grids=[np.load(root/f"visit_{i}_grid.npz") for i in (0,1)]
+          a,b=[g["ids"] for g in grids]
+          assert a.shape==b.shape==(180,320)
+          fixed=[np.isin(x,[1,2,3,18]) for x in (a,b)]
+          mobile=[g["occluder"] for g in grids]
+          distances=np.linalg.norm(grids[0]["xyz"]-grids[1]["xyz"],axis=2)
+          stable=fixed[0]&fixed[1]&(a==b)&(distances<=.02)
+          assert stable.sum()>0,"No repeatable reference surface visible"
+          assert np.any(mobile[0]|mobile[1]),"No visible added occluder"
+          def mask(grid):
+              eroded=cv2.erode(grid.astype(np.uint8),np.ones((3,3),np.uint8),borderType=cv2.BORDER_CONSTANT,borderValue=0)
+              return cv2.resize(eroded,(1920,1080),interpolation=cv2.INTER_NEAREST)*255
+          stable_mask=mask(stable)
+          assert stable_mask.any()
+          mob_masks=[mask(m) for m in mobile]
+          orb=cv2.ORB_create(nfeatures=2500)
+          def inside(m,pt):
+              x,y=map(lambda z:int(round(z)),pt)
+              return 0<=x<1920 and 0<=y<1080 and m[y,x]>0
+          def measure(use_mask):
+              keys=[];descs=[]
+              for im in images:
+                  k,d=orb.detectAndCompute(cv2.cvtColor(im,cv2.COLOR_RGB2GRAY),use_mask)
+                  keys.append(k);descs.append(d)
+              matches=[] if any(d is None for d in descs) else cv2.BFMatcher(cv2.NORM_HAMMING,crossCheck=True).match(*descs)
+              counts=dict(mutual_matches=len(matches),within_3_px=0,stable_region_within_3_px=0,matches_touching_mobile=0)
+              for m in matches:
+                  p=keys[0][m.queryIdx].pt;q=keys[1][m.trainIdx].pt
+                  near=math.dist(p,q)<=3
+                  counts["within_3_px"]+=int(near)
+                  counts["stable_region_within_3_px"]+=int(near and inside(stable_mask,p) and inside(stable_mask,q))
+                  counts["matches_touching_mobile"]+=int(inside(mob_masks[0],p) or inside(mob_masks[1],q))
+              return dict(source_keypoints=len(keys[0]),revisit_keypoints=len(keys[1]),**counts)
+          stats=measure(None);filtered=measure(stable_mask)
+          canvas=Image.new("RGB",(1920,600),"white");draw=ImageDraw.Draw(canvas)
+          for i,im in enumerate(images):
+              canvas.paste(Image.fromarray(im).resize((960,540),Image.Resampling.LANCZOS),(960*i,30))
+              draw.text((960*i+10,8),f"Visit {i+1} / same camera, added pallet occlusion",fill="black")
+          draw.text((10,580),f"ORB matches touching added occluder regions: {stats['matches_touching_mobile']}; stable matches within 3 px: {stats['stable_region_within_3_px']}",fill="black")
+          canvas.save(root/"comparison.jpg",quality=95)
+          Image.fromarray(stable_mask).save(root/"coarse_common_reference_mask.png")
+          report.update(dict(status="experimental_partial_reference_occlusion",fixed_geometry_verified=True,
+              common_reference_grid_rays=int(stable.sum()),reference_occluded_by_mobile_rays=int((fixed[0]&mobile[1]).sum()),
+              all_frame_orb=stats,oracle_region_orb=filtered,
+              scope="One synthetic site, added grounded pallet of concrete blocks. Coarse first-hit masks are oracle diagnostics, not an implemented AI classifier. Pixel repeatability is not 3D accuracy. No real-world validation or training promotion."))
+          (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-blender-v74-partial-occlusion-fullhd
+          path: ${{ runner.temp }}/v74/
+          retention-days: 7
+          if-no-files-found: warn
