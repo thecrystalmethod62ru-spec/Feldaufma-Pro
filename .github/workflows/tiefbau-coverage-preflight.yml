@@ -1,0 +1,102 @@
+name: Blender semantic coverage preflight
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-coverage-preflight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-coverage-preflight
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5ec898c51cc2f3bc15c893dfdb308eaa17f0ce35
+      - name: Install Blender and NumPy only
+        timeout-minutes: 6
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- update -qq
+          sudo apt-get -o Acquire::Retries=3 -o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install -y --no-install-recommends blender python3-numpy
+      - name: Inspect class visibility without rendering
+        timeout-minutes: 10
+        run: |
+          mkdir -p "$RUNNER_TEMP/coverage-preflight"
+          cat > "$RUNNER_TEMP/coverage.py" <<'PY'
+          import json,os,sys
+          from pathlib import Path
+          import numpy as np
+          import bpy
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          from dataset import CLASSES
+          s.SIZE=160
+          targets=(1,2,3,9,11,12,13,14,15,16,17,18)
+          out=Path(os.environ["RUNNER_TEMP"])/"coverage-preflight"
+          rows=[]
+          # Disjoint sites from the pilot train, validation and test ranges.
+          # Fixed planning pool, no test-set images or predictions.
+          for split,base,count in (("train",230000,8),("val",250000,4)):
+              for j in range(count):
+                  seed=base+j
+                  stage=("open","open","partial","closed")[j%4]
+                  views=("overview","oblique") if stage=="closed" else ("inspection","oblique")
+                  for visit,view in enumerate(views):
+                      weather=s.WEATHER[(j+visit)%len(s.WEATHER)]
+                      profile=s.capture_lighting_profile(j+visit,0 if split=="train" else 1,weather)
+                      scene=s.build(seed,closed=stage=="closed",partial=stage=="partial",
+                          view=view,weather=weather,visit=visit,lighting_profile=profile)
+                      scene.render.resolution_x=scene.render.resolution_y=s.SIZE
+                      scene.render.resolution_percentage=100
+                      bpy.context.view_layer.update()
+                      labels=np.asarray(s.mask_rows(scene))
+                      assert labels.shape==(s.SIZE,s.SIZE)
+                      counts=np.bincount(labels.ravel(),minlength=len(CLASSES["classes"]))
+                      row=dict(split=split,seed=seed,site_group=f"procedural_3d_{seed}",
+                          visit=visit,view=view,weather=weather,lighting_profile=profile,
+                          closed=stage=="closed",partial=stage=="partial",
+                          pixels=counts.tolist(),eligible=[i for i in targets if counts[i]>=12])
+                      rows.append(row)
+                      print("COVERAGE",json.dumps(row),flush=True)
+                      (out/"candidates.json").write_text(json.dumps(rows,indent=2))
+          selected=[]
+          for split in ("train","val"):
+              pool=[r for r in rows if r["split"]==split]
+              covered={i:0 for i in targets}
+              # Select one view per distinct site, preferring classes with few
+              # prior visible sites. Retain all stages; no synthetic enlargement.
+              while pool:
+                  def score(r):
+                      return sum(1/(1+covered[i]) for i in r["eligible"])
+                  row=max(pool,key=score)
+                  selected.append(row)
+                  for i in row["eligible"]:covered[i]+=1
+                  pool=[r for r in pool if r["seed"]!=row["seed"]]
+          coverage={}
+          for split in ("train","val"):
+              subset=[r for r in selected if r["split"]==split]
+              coverage[split]=[dict(id=i,name=CLASSES["classes"][i]["name"],
+                  visible_sites=sum(i in r["eligible"] for r in subset),
+                  projected_pixels=sum(r["pixels"][i] for r in subset)) for i in targets]
+          assert len({r["seed"] for r in selected})==12
+          result=dict(scope="Geometry-only preflight at 160px; visibility before camera corruption; no RGB renders or training",
+              source_commit="5ec898c51cc2f3bc15c893dfdb308eaa17f0ce35",
+              min_visible_pixels=12,selected=selected,coverage=coverage,
+              insufficient_classes={k:[r["name"] for r in v if r["visible_sites"]<2] for k,v in coverage.items()},
+              production_approved=False)
+          (out/"plan.json").write_text(json.dumps(result,indent=2))
+          print(json.dumps({k:v for k,v in result.items() if k!="selected"},indent=2),flush=True)
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/coverage.py"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-blender-coverage-preflight
+          path: ${{ runner.temp }}/coverage-preflight/
+          retention-days: 7
+          if-no-files-found: warn
