@@ -1,0 +1,123 @@
+name: Spatial AI small-batch normalization diagnostic
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-pbr-normalization.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-pbr-normalization
+  cancel-in-progress: false
+jobs:
+  diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TF_NUM_INTEROP_THREADS: '2'
+      TF_NUM_INTRAOP_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 734b592e4bfc6be6b0783781028308e88a11e1c7
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-bounded-pbr-pilot-not-for-release
+          run-id: 48805321704
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pbr-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-pbr-validation-followup
+          run-id: 48810129637
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pbr-baseline
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU dependencies
+        timeout-minutes: 4
+        run: python -m pip install tensorflow-cpu==2.19.1
+      - name: Compare group normalization with prior batch normalization
+        timeout-minutes: 6
+        run: |
+          cat > "$RUNNER_TEMP/diagnostic.py" <<'PY'
+          import hashlib,json,os,sys
+          from pathlib import Path
+          import numpy as np
+          import tensorflow as tf
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import train
+          root=Path(os.environ["RUNNER_TEMP"])
+          manifest=root/"pbr-source/dataset/manifest.json"
+          baseline=root/"pbr-baseline/longer"
+          out=root/"pbr-normalization"
+          out.mkdir()
+          prior=json.loads((baseline/"report.json").read_text())
+          assert prior["evaluation_split"]=="val"
+          assert hashlib.sha256(manifest.read_bytes()).hexdigest()==prior["manifest_sha256"]
+          groups=train.validate(manifest)
+          assert train.test_content_fingerprint(groups["val"])==prior["validation_content_sha256"]
+          assert train.evaluation_fingerprint()==prior["evaluation_sha256"]
+          # Only replace normalization, preserving the original mobile topology.
+          # With two samples per batch, batch-statistics and inference-statistics
+          # may diverge; group normalization is an experimental control.
+          original_model=train.model
+          def group_model():
+              L=tf.keras.layers
+              original_bn=L.BatchNormalization
+              try:
+                  L.BatchNormalization=lambda *args,**kwargs:L.GroupNormalization(groups=8,axis=-1)
+                  return original_model()
+              finally:
+                  L.BatchNormalization=original_bn
+          train.model=group_model
+          sys.argv=["train.py",str(manifest),str(out/"group"),"--epochs","30","--batch","2","--validation-only"]
+          train.main()
+          candidate=json.loads((out/"group/report.json").read_text())
+          for field in ("evaluation_sha256","validation_content_sha256","manifest_sha256"):
+              assert candidate[field]==prior[field]
+          assert candidate["evaluation_split"]=="val"
+          def summarize(metrics,policy):
+              present=[c["iou"] for c in metrics if c["iou"] is not None]
+              return dict(mean_iou=sum(present)/len(present) if present else None,
+                          evaluated_classes=len(present),classes=metrics,reference_policy=policy)
+          rows={}
+          for name,folder,r in (("batch",baseline,prior),("group",out/"group",candidate)):
+              net=tf.keras.models.load_model(folder/"tiefbau.keras",compile=False)
+              m,p=train.evaluate(net,train.dataset(groups["train"],2))
+              rows[name]=dict(epochs=r["epochs_completed"],training=summarize(m,p),
+                  validation=summarize(r["class_metrics"],r["reference_policy_metrics"]),
+                  stress_mean_iou={k:v["mean_iou"] for k,v in r["stress_metrics"].items()})
+          coverage={}
+          for split in ("train","val"):
+              counts=np.zeros(train.NUM_CLASSES,dtype=np.int64)
+              frames=np.zeros(train.NUM_CLASSES,dtype=np.int64)
+              for _,mask in groups[split]:
+                  label=tf.io.decode_png(tf.io.read_file(mask),channels=1,dtype=tf.uint8).numpy()
+                  valid=label[label<train.NUM_CLASSES]
+                  n=np.bincount(valid,minlength=train.NUM_CLASSES)
+                  counts+=n;frames+=n>0
+              coverage[split]=[dict(id=i,name=train.CLASSES["classes"][i]["name"],
+                  pixels=int(counts[i]),frames=int(frames[i])) for i in range(train.NUM_CLASSES)]
+          report=dict(scope="Diagnostic only: 12 training and 4 validation frames, no independent field evidence",
+              test_used_for_selection=False,production_approved=False,rerendered=False,
+              class_coverage=coverage,comparison=rows)
+          (out/"diagnostic.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          PY
+          python "$RUNNER_TEMP/diagnostic.py"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-pbr-normalization-diagnostic
+          path: |
+            ${{ runner.temp }}/pbr-normalization/diagnostic.json
+            ${{ runner.temp }}/pbr-normalization/group/report.json
+            ${{ runner.temp }}/pbr-normalization/group/tiefbau.keras
+            ${{ runner.temp }}/pbr-normalization/group/tiefbau.tflite
+          retention-days: 7
+          if-no-files-found: warn
