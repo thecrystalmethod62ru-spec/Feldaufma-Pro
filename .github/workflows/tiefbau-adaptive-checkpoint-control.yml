@@ -1,0 +1,74 @@
+name: Independent adaptive checkpoint control
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-adaptive-checkpoint-control.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  control:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Compare fixed and predicted-uncertainty checkpoint scheduling
+        run: |
+          python3 - <<'PY'
+          import json,math,os,random,statistics
+          from pathlib import Path
+          # Identical per-cell disturbances for every policy. Only checkpoint
+          # scheduling differs. Synthetic parameters are not calibrated sensors.
+          def trial(length,seed,policy,bias):
+              rng=random.Random(seed)
+              obs=random.Random(seed+100000)
+              x=y=distance=yaw=0.
+              since=0.;n=0;checks=0;errors=[];denied=0
+              sigma=.003;turn_sigma=math.radians(.025)
+              assumed_bias=math.radians(.015)
+              while distance<length-1e-9:
+                  d=min(rng.uniform(2,6),length-distance)
+                  # Conservative heuristic predictor, not a certified bound.
+                  # Integrate the angular random-walk uncertainty over distance.
+                  next_n=n+1;next_span=since+d
+                  predicted=.01+2.5*math.sqrt(next_n*sigma*sigma+
+                      turn_sigma**2*next_span**2*next_n/3)+.5*assumed_bias*next_n*next_span
+                  request=(policy=="adaptive" and predicted>.04) or (policy=="fixed_20" and since+d>20.) or (policy=="fixed_10" and since+d>10.)
+                  if request and since>0:
+                      radial=.01*math.sqrt(obs.random())
+                      phi=obs.uniform(0,2*math.pi)
+                      x=distance+radial*math.cos(phi);y=radial*math.sin(phi)
+                      yaw=math.radians(obs.uniform(-.02,.02))
+                      since=0.;n=0;checks+=1
+                  yaw+=math.radians(rng.gauss(bias,.025))
+                  measured=d+rng.gauss(0,sigma)
+                  x+=measured*math.cos(yaw);y+=measured*math.sin(yaw)
+                  distance+=d;since+=d;n+=1
+                  errors.append(math.hypot(x-distance,y))
+              return dict(length_m=length,seed=seed,policy=policy,heading_bias_deg=bias,
+                  checkpoints=checks,max_error_m=max(errors),within_5cm=max(errors)<=.05,within_3cm=max(errors)<=.03)
+          rows=[trial(length,seed,p,bias) for length in (100.,300.,1000.)
+                for seed in range(50) for p in ("fixed_10","fixed_20","adaptive")
+                for bias in (0.,.015,.03)]
+          assert len(rows)==1350
+          summary=[]
+          for length,bias,policy in sorted({(r["length_m"],r["heading_bias_deg"],r["policy"]) for r in rows}):
+              g=[r for r in rows if (r["length_m"],r["heading_bias_deg"],r["policy"])==(length,bias,policy)]
+              summary.append(dict(length_m=length,heading_bias_deg=bias,policy=policy,runs=len(g),
+                  within_5cm=sum(r["within_5cm"] for r in g),within_3cm=sum(r["within_3cm"] for r in g),
+                  median_checkpoints=statistics.median(r["checkpoints"] for r in g),
+                  median_max_error_m=statistics.median(r["max_error_m"] for r in g),
+                  worst_error_m=max(r["max_error_m"] for r in g)))
+          result=dict(status="experimental_adaptive_checkpoint_control",production_approved=False,
+              note="Straight 2D synthetic trajectories. Assumes independent checkpoint pose available on demand; no field calibration or Android execution. Prediction is a heuristic, not a verified error bound.",
+              summary=summary,rows=rows)
+          (Path(os.environ["RUNNER_TEMP"])/"adaptive-checkpoint.json").write_text(json.dumps(result,indent=2))
+          print(json.dumps(summary,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-adaptive-checkpoint
+          path: ${{ runner.temp }}/adaptive-checkpoint.json
+          retention-days: 7
+          if-no-files-found: warn
