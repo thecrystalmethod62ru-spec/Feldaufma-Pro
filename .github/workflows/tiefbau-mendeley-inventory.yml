@@ -68,7 +68,7 @@ jobs:
               parsed=urllib.parse.urlparse(url)
               if parsed.scheme!="https" or parsed.netloc!="data.mendeley.com":
                   return {"status":"download_host_not_allowlisted"}
-              allowed={"data.mendeley.com","api.data.mendeley.com","downloads.mendeley.com","mendeley-files.s3.amazonaws.com"}
+              allowed={"data.mendeley.com","prod-dcd-datasets-public-files-eu-west-1.s3.eu-west-1.amazonaws.com"}
               hops=[]
               for attempt in range(4):
                   parsed=urllib.parse.urlparse(url)
