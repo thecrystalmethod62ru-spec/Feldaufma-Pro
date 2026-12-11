@@ -1,0 +1,433 @@
+name: Blender V89 native Full HD dense rounded soil morphology
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-blender-v89-fullhd.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-blender-v89-fullhd
+  cancel-in-progress: true
+jobs:
+  render:
+    strategy:
+      fail-fast: false
+      matrix:
+        view: [overview, inspection]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      VIEW: ${{ matrix.view }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f769995f45b2fc3c0c2c68eac305df55ff7029ce
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy python3-pil
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48798557621
+          name: experimental-blender-v81-${{ matrix.view }}-fullhd
+          path: ${{ runner.temp }}/v81-reference
+      - name: Acquire verified-source CC0 photogrammetry material maps
+        run: |
+          mkdir -p "$RUNNER_TEMP/v89/assets"
+          /usr/bin/python3 - <<'PY'
+          import hashlib,json,os,zipfile,subprocess
+          from pathlib import Path
+          from PIL import Image
+          root=Path(os.environ["RUNNER_TEMP"])/"v89"/"assets"
+          specs={"asphalt":("Asphalt033",2.5),"soil":("Ground036",1.5),
+                 "gravel":("Gravel043",1.0),"sand":("Ground052",2.0)}
+          manifest={}
+          for role,(asset,meters) in specs.items():
+              url=f"https://ambientcg.com/get?file={asset}_2K-JPG.zip"
+              dest=root/(asset+".zip")
+              subprocess.run(["curl","--fail","--location","--retry","3","--connect-timeout","30",
+                              "--max-time","300","--output",str(dest),url],check=True)
+              maps={}
+              with zipfile.ZipFile(dest) as z:
+                  for suffix in ("Color","Roughness","Displacement"):
+                      matches=[n for n in z.namelist() if Path(n).name.lower().endswith("_"+suffix.lower()+".jpg")]
+                      assert len(matches)==1,(asset,suffix,matches)
+                      data=z.read(matches[0]);p=root/(asset+"_"+suffix+".jpg");p.write_bytes(data)
+                      with Image.open(p) as im:assert im.size==(2048,2048),(asset,suffix,im.size)
+                      maps[suffix]=dict(file=p.name,sha256=hashlib.sha256(data).hexdigest())
+              manifest[role]=dict(asset=asset,source=f"https://ambientcg.com/view?id={asset}",
+                  download=url,license="CC0-1.0",technique="Surface Photogrammetry",
+                  meters_per_tile=meters,scale_source="publisher" if role in ("asphalt","sand") else "provisional estimate",
+                  zip_sha256=hashlib.sha256(dest.read_bytes()).hexdigest(),maps=maps)
+              dest.unlink()
+          (root/"provenance.json").write_text(json.dumps(manifest,indent=2))
+          PY
+      - name: Matched Full HD construction PBR comparison
+        run: |
+          mkdir -p "$RUNNER_TEMP/v89"
+          cat > "$RUNNER_TEMP/v89.py" <<'PY'
+          import hashlib,json,os,struct,sys,math
+          from pathlib import Path
+          import bpy
+          import numpy as np
+          from mathutils import Vector
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          from reference_challenge_3d import calibration
+          root=Path(os.environ["RUNNER_TEMP"])/"v89"
+          view=os.environ["VIEW"]
+          s.SIZE=320
+          scene=s.build(661004,view=view,weather="clear",visit=0,lighting_profile="original")
+          scene.render.resolution_x=1920;scene.render.resolution_y=1080
+          scene.render.resolution_percentage=100
+          scene.render.pixel_aspect_x=scene.render.pixel_aspect_y=1.
+          cam=scene.camera;cam.data.sensor_fit="HORIZONTAL"
+          cam.data.lens=cam.data.sensor_width*1311/1920
+          cam.data.shift_x=cam.data.shift_y=0
+          scene.cycles.samples=64;scene.cycles.adaptive_threshold=.025
+          scene.render.image_settings.file_format="PNG"
+          scene.render.image_settings.color_mode="RGB"
+          scene.render.image_settings.color_depth="8"
+          bpy.context.view_layer.update()
+          K,R,frame=calibration(scene)
+          assert abs(K[0][0]-1311)<1 and abs(K[1][1]-1311)<1
+          def signature():
+              bpy.context.view_layer.update()
+              return dict(geometry=s.geometry_fingerprint(scene,set(range(23))),
+                  camera_origin=list(cam.matrix_world.translation),
+                  rotation=calibration(scene)[1],intrinsics=calibration(scene)[0],
+                  trench=json.loads(scene["trench_metadata"]))
+          before=signature()
+          # Sample visible regions by actual surface hits, independent of RGB.
+          labels=np.zeros((180,320),np.uint8)
+          lo_x,hi_x,lo_y,hi_y,z=frame
+          origin=cam.matrix_world.translation.copy();rot=cam.matrix_world.to_3x3()
+          deps=bpy.context.evaluated_depsgraph_get()
+          for iy in range(180):
+              for ix in range(320):
+                  u=lo_x+(ix+.5)*(hi_x-lo_x)/320;v=hi_y-(iy+.5)*(hi_y-lo_y)/180
+                  hit,_,_,_,ob,_=scene.ray_cast(deps,origin,(rot@Vector((u,v,z))).normalized())
+                  if hit:labels[iy,ix]=int(ob.get("semantic_id",0))
+          np.save(root/"semantic_grid.npy",labels)
+          assert np.isin(labels,[4,5,6,7,8,9,10,11]).sum()>100
+          def render(name):
+              current=signature()
+              assert all(current[k]==before[k] for k in before if k!="geometry")
+              p=root/(name+".png");scene.render.filepath=str(p)
+              bpy.ops.render.render(write_still=True)
+              with p.open("rb") as f:header=f.read(24)
+              assert header[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",header[16:24])==(1920,1080)
+              return dict(image=p.name,sha256=hashlib.sha256(p.read_bytes()).hexdigest())
+          suns=[ob for ob in scene.objects if ob.type=="LIGHT" and ob.data.type=="SUN"]
+          assert len(suns)==1
+          sun=suns[0];bg=scene.world.node_tree.nodes.get("Background")
+          def lighting():
+              return dict(sun_energy=sun.data.energy,sun_angle_deg=math.degrees(sun.data.angle),
+                  sky_strength=bg.inputs["Strength"].default_value,exposure=scene.view_settings.exposure,
+                  look=scene.view_settings.look,samples=scene.cycles.samples,denoising=scene.cycles.use_denoising)
+          old_light=lighting()
+          # Replace exaggerated procedural micro-detail with actual scanned
+          # reflectance, roughness and height maps. No mesh displacement.
+          # World-metre box projection works on trench walls and floors alike;
+          # a scalar height map avoids incorrect tangent-space normal blending.
+          assets=root/"assets"
+          provenance=json.loads((assets/"provenance.json").read_text())
+          roles={4:"asphalt",6:"gravel",7:"sand",8:"soil",9:"soil",10:"soil",11:"soil"}
+          bump_distance={"asphalt":.0015,"gravel":.008,"sand":.0012,"soil":.004}
+          images={}
+          def image(role,channel):
+              key=(role,channel)
+              if key not in images:
+                  im=bpy.data.images.load(str(assets/provenance[role]["maps"][channel]["file"]),check_existing=True)
+                  im.colorspace_settings.name="sRGB" if channel=="Color" else "Non-Color"
+                  assert tuple(im.size)==(2048,2048)
+                  images[key]=im
+              return images[key]
+          def material(role,old,label):
+              mat=old.copy();mat.name=f"v89_{role}_{label}_{old.name}"
+              mat.use_nodes=True;n=mat.node_tree.nodes;l=mat.node_tree.links
+              n.clear()
+              out=n.new("ShaderNodeOutputMaterial");bs=n.new("ShaderNodeBsdfPrincipled")
+              l.new(bs.outputs["BSDF"],out.inputs["Surface"])
+              bs.inputs["Metallic"].default_value=0.
+              geo=n.new("ShaderNodeNewGeometry")
+              scale=n.new("ShaderNodeVectorMath");scale.operation="SCALE"
+              scale.inputs["Scale"].default_value=1./provenance[role]["meters_per_tile"]
+              l.new(geo.outputs["Position"],scale.inputs[0])
+              tex={}
+              for channel in ("Color","Roughness","Displacement"):
+                  node=n.new("ShaderNodeTexImage");node.image=image(role,channel)
+                  node.projection="BOX";node.projection_blend=.20;node.extension="REPEAT"
+                  l.new(scale.outputs["Vector"],node.inputs["Vector"]);tex[channel]=node
+              # Keep low-amplitude geological color differences between actual
+              # semantic soil layers without a synthetic high-contrast pattern.
+              if role=="soil":
+                  tint=n.new("ShaderNodeMixRGB");tint.blend_type="MULTIPLY"
+                  tint.inputs[0].default_value=.22
+                  tint.inputs[2].default_value={8:(.72,.60,.48,1),9:(.88,.86,.78,1),10:(.93,.89,.82,1),11:(.81,.76,.66,1)}[label]
+                  l.new(tex["Color"].outputs["Color"],tint.inputs[1]);l.new(tint.outputs[0],bs.inputs["Base Color"])
+              else:l.new(tex["Color"].outputs["Color"],bs.inputs["Base Color"])
+              l.new(tex["Roughness"].outputs["Color"],bs.inputs["Roughness"])
+              bump=n.new("ShaderNodeBump");bump.inputs["Strength"].default_value=.65
+              bump.inputs["Distance"].default_value=bump_distance[role]
+              l.new(tex["Displacement"].outputs["Color"],bump.inputs["Height"])
+              l.new(bump.outputs["Normal"],bs.inputs["Normal"])
+              return mat
+          changed={};cache={}
+          for ob in scene.objects:
+              if ob.type!="MESH":continue
+              label=int(ob.get("semantic_id",0))
+              if label not in roles:continue
+              # Respect mixed-layer meshes: replace only matching class slots.
+              # Preserve pavers, warning markings, utility materials and foreign classes.
+              for slot in ob.material_slots:
+                  old=slot.material
+                  if not old:continue
+                  base=old.name.split(".")[0]
+                  if base not in {f"class_{i}" for i in roles}:continue
+                  actual=int(base.split("_")[1]);role=roles[actual]
+                  key=(old.name,actual)
+                  if key not in cache:cache[key]=material(role,old,actual)
+                  slot.link="OBJECT";slot.material=cache[key]
+                  changed[role]=changed.get(role,0)+1
+          assert "soil" in changed and len(changed)>=2,changed
+          changes=dict(replaced_slots=changed,source_provenance=provenance,
+              projection="world position in metres, box blend",height_method="bump only",
+              approximate_bump_distance_m=bump_distance)
+          # Reuse V81 exact scanned-material baseline; compare ONLY wall shape.
+          reference=Path(os.environ["RUNNER_TEMP"])/"v81-reference"
+          prior=json.loads((reference/"manifest.json").read_text())
+          assert prior["seed"]==661004 and prior["view"]==view and prior["resolution"]==[1920,1080]
+          assert prior["geometry_and_camera"]==before and prior["candidate_light"]==lighting()
+          assert prior["production_approved"] is False
+          for role in ("asphalt","soil","gravel","sand"):
+              assert prior["pbr_changes"]["source_provenance"][role]["maps"]==provenance[role]["maps"],role
+          source=reference/prior["candidate"]["image"]
+          assert hashlib.sha256(source.read_bytes()).hexdigest()==prior["candidate"]["sha256"]
+          import shutil
+          shutil.copyfile(source,root/"baseline.png")
+          baseline=dict(image="baseline.png",sha256=prior["candidate"]["sha256"])
+          assert signature()==before
+          import bmesh
+          walls=[o for o in scene.objects if o.type=="MESH" and o.get("semantic_id")==10
+              and o.name.startswith(("upper_soil_rough","lower_soil_rough"))]
+          heaps=[o for o in scene.objects if o.type=="MESH" and o.get("semantic_id")==8
+              and o.name.startswith("excavated_soil_heap")]
+          assert walls and heaps
+          target_names={o.name for o in walls+heaps}
+          def protected_hash():
+              h=hashlib.sha256()
+              for o in sorted(scene.objects,key=lambda o:o.name):
+                  if o.type!="MESH" or o.name in target_names:continue
+                  h.update(o.name.encode())
+                  for v in o.data.vertices:h.update(struct.pack("<3d",*(o.matrix_world@v.co)))
+                  for p in o.data.polygons:h.update(str(tuple(p.vertices)).encode())
+              return h.hexdigest()
+          protected=protected_hash()
+          audit=[]
+          def install(ob,verts,faces):
+              mat=ob.material_slots[0].material
+              assert mat and len(ob.material_slots)==1
+              mesh=bpy.data.meshes.new("v89_rounded_"+ob.data.name)
+              mesh.from_pydata(verts,[],faces);mesh.update()
+              assert not mesh.validate(verbose=False)
+              mesh.materials.append(mat);ob.data=mesh
+              for p in mesh.polygons:p.use_smooth=True
+              ob.material_slots[0].link="OBJECT";ob.material_slots[0].material=mat
+          def refine_grid(old,sub=3):
+              # Exact piecewise-linear interpolation along each boundary;
+              # the adjoining unmodified layer shares the same line.
+              rows,cols,_=old.shape
+              yy=np.linspace(0,rows-1,(rows-1)*sub+1)
+              zz=np.linspace(0,cols-1,(cols-1)*sub+1)
+              a=np.empty((len(yy),cols,3))
+              for j in range(cols):
+                  for k in range(3):a[:,j,k]=np.interp(yy,np.arange(rows),old[:,j,k])
+              b=np.empty((len(yy),len(zz),3))
+              for i in range(len(yy)):
+                  for k in range(3):b[i,:,k]=np.interp(zz,np.arange(cols),a[i,:,k])
+              return b
+          def curvature_energy(x):
+              return float(np.mean(np.abs(np.diff(x,n=2,axis=0)))+
+                  np.mean(np.abs(np.diff(x,n=2,axis=1))))
+          for ob in walls:
+              assert len(ob.data.vertices)%9==0
+              old=np.array([tuple(v.co) for v in ob.data.vertices],dtype=np.float64).reshape(-1,9,3)
+              assert len(old)>=3 and np.all(np.diff(old[:,0,1])>0)
+              sign=1 if np.median(old[:,:,0])>0 else -1
+              assert np.all(sign*old[:,:,0]>0)
+              # Stronger smoothing at the original 5 cm-scale grid.
+              # Raise local valleys outward toward an envelope; no inward
+              # movement that would invade the existing pipe clearance.
+              initial=sign*old[:,:,0];field=initial.copy()
+              for step in range(18):
+                  avg=(field[:-2,1:-1]+field[2:,1:-1]+field[1:-1,:-2]+field[1:-1,2:])*.25
+                  center=field[1:-1,1:-1]
+                  field[1:-1,1:-1]=np.clip(center+.68*(avg-center),
+                      initial[1:-1,1:-1],initial[1:-1,1:-1]+.045)
+              coarse=old.copy();coarse[:,:,0]=sign*field
+              original=refine_grid(old,3);coords=refine_grid(coarse,3)
+              # Ninefold denser face grid, followed by restrained relaxation
+              # of the refined surface, including interpolated triangle ridges.
+              orig=sign*original[:,:,0];fine=sign*coords[:,:,0]
+              for step in range(24):
+                  avg=(fine[:-2,1:-1]+fine[2:,1:-1]+fine[1:-1,:-2]+fine[1:-1,2:])*.25
+                  center=fine[1:-1,1:-1]
+                  fine[1:-1,1:-1]=np.clip(center+.62*(avg-center),
+                      orig[1:-1,1:-1],orig[1:-1,1:-1]+.045)
+              coords[:,:,0]=sign*fine
+              delta=fine-orig
+              assert delta.min()>=-1e-9 and delta.max()<=.045+1e-9
+              assert np.array_equal(coords[[0,-1]],original[[0,-1]])
+              assert np.array_equal(coords[:,[0,-1]],original[:,[0,-1]])
+              assert np.array_equal(coords[:,:,1:],original[:,:,1:])
+              rows,cols,_=coords.shape;faces=[]
+              orientation=ob.data.polygons[0].normal.x
+              assert abs(orientation)>.05
+              for i in range(rows-1):
+                  for j in range(cols-1):
+                      q=i*cols+j;r=q+cols
+                      face=(q,r,r+1,q+1)
+                      if orientation<0:face=tuple(reversed(face))
+                      faces.append(face)
+              old_count=len(ob.data.vertices)
+              install(ob,coords.reshape(-1,3).tolist(),faces)
+              audit.append(dict(mesh=ob.name,role="wall",old_vertices=old_count,
+                  new_vertices=len(ob.data.vertices),faces=len(faces),
+                  max_outward_m=float(delta.max()),
+                  original_curvature=curvature_energy(orig),candidate_curvature=curvature_energy(fine),
+                  boundaries_unchanged=True))
+          def integral(bm,base):
+              area=volume=0.
+              for face in bm.faces:
+                  assert len(face.verts)==3
+                  a,b,c=[v.co for v in face.verts]
+                  xy=abs((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x))*.5
+                  area+=xy;volume+=xy*((a.z+b.z+c.z)/3.-base)
+              return area,volume
+          for ob in heaps:
+              bm=bmesh.new();bm.from_mesh(ob.data)
+              assert all(len(f.verts)==3 for f in bm.faces)
+              before_vertices=len(bm.verts)
+              base=min(v.co.z for v in bm.verts);top=max(v.co.z for v in bm.verts)
+              old_boundary=[v.co.copy() for v in bm.verts if v.is_boundary]
+              assert len(old_boundary)>=12
+              area0,volume0=integral(bm,base);assert volume0>0
+              bmesh.ops.subdivide_edges(bm,edges=list(bm.edges),cuts=3,use_grid_fill=True)
+              bmesh.ops.triangulate(bm,faces=list(bm.faces))
+              bm.verts.index_update();bm.verts.ensure_lookup_table()
+              coords=np.array([tuple(v.co) for v in bm.verts],dtype=np.float64)
+              fixed=np.array([v.is_boundary for v in bm.verts],dtype=bool)
+              assert fixed.sum()>=len(old_boundary)
+              for p in old_boundary:
+                  assert any((v.co-p).length<1e-6 for v in bm.verts if v.is_boundary)
+              neighbors=[[e.other_vert(v).index for e in v.link_edges] for v in bm.verts]
+              assert all(neighbors)
+              zz=coords[:,2].copy()
+              # Relax height only: preserve the entire footprint, peak bound
+              # and underlying pavement. Larger scale mound shape remains.
+              for step in range(12):
+                  means=np.array([float(np.mean(zz[ids])) for ids in neighbors])
+                  proposal=zz+.65*(means-zz)
+                  limit=.045*np.clip((coords[:,2]-base)/.065,0.,1.)
+                  zz=np.clip(proposal,coords[:,2]-limit,coords[:,2]+limit)
+                  zz=np.clip(zz,base,top)
+                  zz[fixed]=coords[fixed,2]
+              delta=zz-coords[:,2]
+              assert np.max(np.abs(delta))<=.045+1e-9
+              assert np.array_equal(zz[fixed],coords[fixed,2])
+              for v in bm.verts:v.co.z=float(zz[v.index])
+              area1,volume1=integral(bm,base)
+              assert abs(area1-area0)/area0<1e-4
+              # This is visual geometry, not a measured soil volume.
+              # Bound the approximate geometric volume drift.
+              if abs(volume1-volume0)/volume0>.06:
+                  alpha=min(1.,.05*volume0/max(1e-9,abs(volume1-volume0)))
+                  for v in bm.verts:v.co.z=float(coords[v.index,2]+alpha*delta[v.index])
+                  area1,volume1=integral(bm,base)
+              assert abs(volume1-volume0)/volume0<=.06
+              verts=[tuple(v.co) for v in bm.verts]
+              faces=[tuple(v.index for v in f.verts) for f in bm.faces]
+              bm.free()
+              install(ob,verts,faces)
+              audit.append(dict(mesh=ob.name,role="heap",old_vertices=before_vertices,
+                  new_vertices=len(verts),faces=len(faces),footprint_unchanged=True,
+                  approximate_volume_change_pct=100*(volume1-volume0)/volume0))
+          bpy.context.view_layer.update()
+          assert protected_hash()==protected
+          assert signature()["geometry"]!=before["geometry"]
+          assert all(a["new_vertices"]>a["old_vertices"]*4 for a in audit)
+          assert sum(a["candidate_curvature"] for a in audit if a["role"]=="wall")<sum(a["original_curvature"] for a in audit if a["role"]=="wall")
+          (root/"soil_morphology_audit.json").write_text(json.dumps(audit,indent=2))
+          changes["soil_morphology"]=audit
+          changes["protected_geometry_sha256"]=protected
+          changes["baseline_run"]=48798557621
+          changes["max_wall_outward_limit_m"]=.045
+          changes["layer_boundaries_and_non_target_geometry_unchanged"]=True
+          candidate=render("v89_candidate")
+          report=dict(source_sha="f769995f45b2fc3c0c2c68eac305df55ff7029ce",seed=661004,view=view,resolution=[1920,1080],
+              geometry_and_camera=before,baseline=baseline,candidate=candidate,
+              baseline_light=old_light,candidate_light=lighting(),pbr_changes=changes,
+              production_approved=False,training_promoted=False,
+              scope="V81 exact PBR baseline reused. Denser soil wall and spoil heap meshes with stronger smoothing. No change to nominal dimensions, original layer boundaries, heap footprint, bedding or utilities. Actual visual soil geometry changes locally up to 45 mm. Coarse baseline mask reused for diagnostic luminance only. V87 materials and V83 clods not integrated. Top asphalt edge deliberately preserved. Visual review required.")
+          (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/v89.py"
+      - name: Compare original frames and surface luminance
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import os,json
+          from pathlib import Path
+          import numpy as np
+          from PIL import Image,ImageDraw
+          root=Path(os.environ["RUNNER_TEMP"])/"v89"
+          report=json.loads((root/"manifest.json").read_text())
+          labels=np.load(root/"semantic_grid.npy")
+          images=[Image.open(root/(name+".png")).convert("RGB") for name in ("baseline","v89_candidate")]
+          assert all(im.size==(1920,1080) for im in images)
+          assert not np.array_equal(np.array(images[0]),np.array(images[1]))
+          metrics={}
+          for name,im in zip(("baseline","candidate"),images):
+              # 6x6 blocks match the coarse first-hit sampling cells.
+              a=np.asarray(im,dtype=np.float32).reshape(180,6,320,6,3).mean(axis=(1,3))
+              luma=a@np.array([.2126,.7152,.0722],np.float32)
+              groups={"trench_wall_floor":np.isin(labels,[9,10,11]),"road":labels==4,
+                      "utility":np.isin(labels,[12,13,14,15,16,17]),"fixed":np.isin(labels,[1,2,3,18])}
+              metrics[name]={key:dict(rays=int(mask.sum()),p10=float(np.percentile(luma[mask],10)),
+                   median=float(np.median(luma[mask])),p90=float(np.percentile(luma[mask],90)))
+                   for key,mask in groups.items() if mask.any()}
+              rgb=np.asarray(im)
+              metrics[name]["clipping"]={"near_black":float((rgb.max(axis=2)<=4).mean()),
+                  "near_white":float((rgb.min(axis=2)>=250).mean())}
+          canvas=Image.new("RGB",(1920,600),"white");draw=ImageDraw.Draw(canvas)
+          for i,(name,im) in enumerate(zip(("V81 PBR","V89 dense rounded soil"),images)):
+              canvas.paste(im.resize((960,540),Image.Resampling.LANCZOS),(960*i,30))
+              draw.text((960*i+10,8),name,fill="black")
+          draw.text((10,580),"Native Full HD originals included. Luminance metrics are diagnostic, not realism scores.",fill="black")
+          canvas.save(root/"comparison.jpg",quality=95)
+          # Archive source texture contact sheet, not the full map library.
+          assets=root/"assets"
+          provenance=json.loads((assets/"provenance.json").read_text())
+          sheet=Image.new("RGB",(1200,330),"white");sd=ImageDraw.Draw(sheet)
+          for i,(role,spec) in enumerate(provenance.items()):
+              im=Image.open(assets/spec["maps"]["Color"]["file"]).convert("RGB")
+              sheet.paste(im.resize((300,300),Image.Resampling.LANCZOS),(i*300,30))
+              sd.text((i*300+8,8),role+" / "+spec["asset"],fill="black")
+          sheet.save(root/"texture_sources.jpg",quality=95)
+          import shutil
+          shutil.copyfile(assets/"provenance.json",root/"texture_provenance.json")
+          shutil.rmtree(assets)
+          report.update(status="experimental_dense_soil_morphology",surface_luma=metrics,visual_review_required=True)
+          (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-blender-v89-${{ matrix.view }}-fullhd
+          path: ${{ runner.temp }}/v89/
+          retention-days: 7
+          if-no-files-found: warn
