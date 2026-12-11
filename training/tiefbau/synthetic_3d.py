@@ -2704,18 +2704,28 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     links.new(mix.outputs[0],sunmix.inputs[1])
     sunmix.inputs[2].default_value=(*light.data.color,1)
     links.new(sunmix.outputs[0],bg.inputs[0])
+    atmospheric_model="procedural_gradient"
     if weather=="clear":
-        # A daylight sky without a second solar disc. SUN supplies direct light.
+        # Blender 4.x names the physical sky NISHITA; newer versions split
+        # it into scattering modes. Keep the procedural sky as a safe fallback.
+        # Consume the same random draw on every version to preserve scene seeds.
+        dust_density=illumination.uniform(.45,1.15)
         daylight=nodes.new("ShaderNodeTexSky")
-        daylight.sky_type="NISHITA"
-        daylight.sun_disc=False
-        daylight.sun_elevation=elevation
-        daylight.sun_rotation=azimuth
-        daylight.dust_density=illumination.uniform(.45,1.15)
-        sky_gain=nodes.new("ShaderNodeVectorMath");sky_gain.operation="SCALE"
-        sky_gain.inputs["Scale"].default_value=.24
-        links.new(daylight.outputs["Color"],sky_gain.inputs[0])
-        links.new(sky_gain.outputs["Vector"],mix.inputs[1])
+        supported={item.identifier for item in daylight.bl_rna.properties["sky_type"].enum_items}
+        preferred=next((k for k in ("NISHITA","MULTIPLE_SCATTERING","SINGLE_SCATTERING") if k in supported),None)
+        required=("sun_disc","sun_elevation","sun_rotation","dust_density")
+        if preferred is not None and all(hasattr(daylight,k) for k in required):
+            daylight.sky_type=preferred
+            daylight.sun_disc=False
+            daylight.sun_elevation=elevation
+            daylight.sun_rotation=azimuth
+            daylight.dust_density=dust_density
+            sky_gain=nodes.new("ShaderNodeVectorMath");sky_gain.operation="SCALE"
+            sky_gain.inputs["Scale"].default_value=.24
+            links.new(daylight.outputs["Color"],sky_gain.inputs[0])
+            links.new(sky_gain.outputs["Vector"],mix.inputs[1])
+            atmospheric_model=preferred
+        else:nodes.remove(daylight)
     # Wet material variation: roughness and dielectric coat depend on broad
     # puddle-like moisture patches, not an unrealistic uniformly glossy road.
     wet_materials=0
@@ -2746,7 +2756,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         "direct_energy":light.data.energy,"sun_angle_deg":math.degrees(light.data.angle),
         "sky_strength":sky_strength,"exposure_ev":exposure,"view_transform":"AgX",
         "cycles_samples":48,"adaptive_threshold":.035,"directional_sky_glow":True,
-        "wet_materials":wet_materials,"phone_isp":"percentile_metering_highlight_shoulder_signal_noise"})
+        "wet_materials":wet_materials,"atmospheric_sky_model":atmospheric_model,"phone_isp":"percentile_metering_highlight_shoulder_signal_noise"})
     # Select among physically plausible phone viewpoints using actual scene
     # visibility rather than a fixed street perspective. No model predictions
     # are used to choose or label a frame.
