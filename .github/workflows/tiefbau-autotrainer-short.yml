@@ -36,6 +36,25 @@ jobs:
       - name: Execute two adaptive rounds with real training
         run: |
           python training/tiefbau/autotrainer_loop.py "$RUNNER_TEMP/short-base/manifest.json" "$RUNNER_TEMP/short-results" --minutes 25 --rounds 2 --epochs 3 --budget 4
+      - name: Train experimental fitting recognition on selected dataset
+        timeout-minutes: 10
+        run: |
+          MANIFEST=$(python - <<'PY'
+          import json,os
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])
+          report=json.loads((root/"short-results/autotrainer-report.json").read_text())
+          selected=report["selected_directory"]
+          assert report["production_approved"] is False
+          assert selected.startswith("model_") and selected[6:].isdigit()
+          index=int(selected[6:])
+          manifest=(root/"short-base" if index==0 else root/"short-results"/f"dataset_{index}")/"manifest.json"
+          data=json.loads(manifest.read_text())
+          assert all(all(k in row for k in ("fitting_family_mask","fitting_instance_mask","fitting_instances")) for row in data["samples"])
+          print(manifest)
+          PY
+          )
+          python training/tiefbau/fitting_train.py "$MANIFEST" "$RUNNER_TEMP/short-fitting-results" --epochs 3 --batch 2
       - name: Summarize
         if: always()
         run: |
@@ -59,5 +78,8 @@ jobs:
             ${{ runner.temp }}/short-results/autotrainer-report.json
             ${{ runner.temp }}/short-results/best/
             ${{ runner.temp }}/short-results/plan_*.json
+            ${{ runner.temp }}/short-fitting-results/fitting-report.json
+            ${{ runner.temp }}/short-fitting-results/output-schema.json
+            ${{ runner.temp }}/short-fitting-results/fitting_instances.keras
           retention-days: 7
           if-no-files-found: warn
