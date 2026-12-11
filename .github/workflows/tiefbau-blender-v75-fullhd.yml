@@ -1,0 +1,213 @@
+name: Blender V75 native Full HD viewpoint and pose comparison
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-blender-v75-fullhd.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-blender-v75-fullhd
+  cancel-in-progress: true
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 097ad6caa3e3be78222420526e599815a73f756c
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy python3-pil python3-opencv
+      - name: Render matched viewpoints with exact camera calibration
+        run: |
+          mkdir -p "$RUNNER_TEMP/v75"
+          cat > "$RUNNER_TEMP/v75_scene.py" <<'PY'
+          import hashlib,json,math,os,struct,sys
+          from pathlib import Path
+          import bpy
+          from mathutils import Vector
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          from reference_challenge_3d import calibration
+          root=Path(os.environ["RUNNER_TEMP"])/"v75"
+          s.SIZE=320
+          scene=s.build(661004,view="overview",weather="clear",visit=0,lighting_profile="original")
+          scene.render.resolution_x=1920;scene.render.resolution_y=1080
+          scene.render.resolution_percentage=100
+          scene.render.pixel_aspect_x=scene.render.pixel_aspect_y=1.
+          cam=scene.camera;cam.data.sensor_fit="HORIZONTAL"
+          cam.data.lens=cam.data.sensor_width*1311/1920
+          cam.data.shift_x=cam.data.shift_y=0
+          scene.cycles.samples=48;scene.cycles.adaptive_threshold=.035
+          scene.render.image_settings.file_format="PNG"
+          scene.render.image_settings.color_mode="RGB"
+          scene.render.image_settings.color_depth="8"
+          bpy.context.view_layer.update()
+          K,R,frame=calibration(scene)
+          assert abs(K[0][0]-1311)<1 and abs(K[1][1]-1311)<1
+          geometry=s.geometry_fingerprint(scene,set(range(23)))
+          base_pos=cam.location.copy();base_rot=cam.rotation_euler.copy()
+          forward=cam.matrix_world.to_3x3()@Vector((0,0,-1))
+          target=base_pos+forward*8.
+          horizontal=Vector((forward.x,forward.y,0)).normalized()
+          right=Vector((horizontal.y,-horizontal.x,0))
+          def set_pose(pose):
+              cam.location=pose["location"];cam.rotation_euler=pose["euler"]
+              bpy.context.view_layer.update()
+          def ray(x,y):
+              lo_x,hi_x,lo_y,hi_y,z=calibration(scene)[2]
+              u=lo_x+(x+.5)*(hi_x-lo_x)/1920;v=hi_y-(y+.5)*(hi_y-lo_y)/1080
+              origin=cam.matrix_world.translation.copy()
+              d=(cam.matrix_world.to_3x3()@Vector((u,v,z))).normalized()
+              hit,p,_,_,ob,_=scene.ray_cast(bpy.context.evaluated_depsgraph_get(),origin,d)
+              return (list(p),int(ob.get("semantic_id",0))) if hit else (None,0)
+          def pose_record():
+              k,r,_=calibration(scene)
+              return dict(location=list(cam.location),euler=list(cam.rotation_euler),
+                  intrinsics=k,camera_to_world_cv=r)
+          def safe_pose():
+              origin=cam.matrix_world.translation.copy()
+              deps=bpy.context.evaluated_depsgraph_get()
+              for direction in (Vector((1,0,0)),Vector((-1,0,0)),Vector((0,1,0)),Vector((0,-1,0)),Vector((0,0,1)),Vector((0,0,-1))):
+                  if scene.ray_cast(deps,origin,direction,distance=.30)[0]:return False
+              labels=[ray(x,y)[1] for y in range(45,1080,90) for x in range(48,1920,96)]
+              return sum(k in (1,2,3,18) for k in labels)>=12
+          if os.environ.get("V75_PHASE")=="raycast":
+              report=json.loads((root/"manifest.json").read_text())
+              assert geometry==report["geometry_sha256"],"Rebuilt geometry mismatch"
+              matches=json.loads((root/"matches.json").read_text())
+              set_pose(report["poses"]["reference"])
+              result={}
+              for name,rows in matches.items():
+                  set_pose(report["poses"]["reference"])
+                  source=[ray(*m["source"]) for m in rows]
+                  set_pose(report["poses"][name])
+                  dest=[ray(*m["destination"]) for m in rows]
+                  result[name]=[dict(**m,source_xyz=p,source_class=c,dest_xyz=q,dest_class=d)
+                                for m,(p,c),(q,d) in zip(rows,source,dest)]
+              (root/"ray_matches.json").write_text(json.dumps(result,allow_nan=False))
+          else:
+              poses={"reference":pose_record()}
+              assert safe_pose(),"Reference view lacks safe visible fixed candidates"
+              for name,along,side,dz in (("lateral",0.,.70,.20),("farther",-1.60,.25,.35)):
+                  found=False
+                  for sign in (1,-1):
+                      cam.location=base_pos+horizontal*along+right*(side*sign)+Vector((0,0,dz))
+                      cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler()
+                      bpy.context.view_layer.update()
+                      if safe_pose():
+                          poses[name]=pose_record();found=True;break
+                  assert found,"No safe candidate for "+name
+              for name,pose in poses.items():
+                  set_pose(pose)
+                  assert s.geometry_fingerprint(scene,set(range(23)))==geometry
+                  p=root/(name+".png");scene.render.filepath=str(p)
+                  bpy.ops.render.render(write_still=True)
+                  with p.open("rb") as f:header=f.read(24)
+                  assert header[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",header[16:24])==(1920,1080)
+                  pose["sha256"]=hashlib.sha256(p.read_bytes()).hexdigest()
+                  pose["baseline_distance_m"]=(cam.location-base_pos).length
+              report=dict(source_sha="097ad6caa3e3be78222420526e599815a73f756c",seed=661004,resolution=[1920,1080],geometry_sha256=geometry,
+                  poses=poses,lighting_locked=True,production_approved=False,training_promoted=False)
+              (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/v75_scene.py"
+      - name: Extract independent ORB correspondences
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          import cv2
+          root=Path(os.environ["RUNNER_TEMP"])/"v75"
+          cv2.setNumThreads(2)
+          orb=cv2.ORB_create(nfeatures=2500)
+          def feat(name):
+              im=cv2.imread(str(root/(name+".png")),cv2.IMREAD_GRAYSCALE)
+              assert im is not None and im.shape==(1080,1920)
+              return orb.detectAndCompute(im,None)
+          kp,desc=feat("reference")
+          assert desc is not None
+          matches={};counts={}
+          for name in ("lateral","farther"):
+              keys,des=feat(name)
+              pairs=[] if des is None else cv2.BFMatcher(cv2.NORM_HAMMING,crossCheck=True).match(desc,des)
+              matches[name]=[dict(source=list(kp[m.queryIdx].pt),destination=list(keys[m.trainIdx].pt),hamming=float(m.distance)) for m in pairs]
+              counts[name]=dict(source_keypoints=len(kp),candidate_keypoints=len(keys),mutual_matches=len(pairs))
+          (root/"matches.json").write_text(json.dumps(matches))
+          (root/"counts.json").write_text(json.dumps(counts))
+          PY
+      - name: Raycast exact matched pixels in rebuilt scene
+        run: |
+          V75_PHASE=raycast blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/v75_scene.py"
+      - name: Evaluate reprojection and metric pose error
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import json,math,os
+          from pathlib import Path
+          import cv2
+          import numpy as np
+          from PIL import Image,ImageDraw
+          root=Path(os.environ["RUNNER_TEMP"])/"v75"
+          report=json.loads((root/"manifest.json").read_text())
+          matches=json.loads((root/"ray_matches.json").read_text())
+          counts=json.loads((root/"counts.json").read_text())
+          fixed={1,2,3,18}
+          cv2.setNumThreads(2);cv2.setRNGSeed(7501)
+          for name,rows in matches.items():
+              pose=report["poses"][name]
+              K=np.asarray(pose["intrinsics"],np.float64)
+              true_R=np.asarray(pose["camera_to_world_cv"],np.float64).T
+              true_C=np.asarray(pose["location"],np.float64)
+              # Source 3D ground truth only; do not filter PnP by destination
+              # truth or known reprojection error. This is an oracle map test.
+              eligible=[m for m in rows if m["source_class"] in fixed and m["source_xyz"] is not None]
+              pts=np.asarray([m["source_xyz"] for m in eligible],np.float64).reshape(-1,3)
+              uv=np.asarray([m["destination"] for m in eligible],np.float64).reshape(-1,2)
+              c=(pts-true_C)@true_R.T
+              valid=c[:,2]>0
+              projected=c@K.T
+              errors=np.full(len(pts),np.inf)
+              errors[valid]=np.linalg.norm(projected[valid,:2]/projected[valid,2:]-uv[valid],axis=1)
+              metric=dict(**counts[name],oracle_source_map_matches=len(pts),
+                  positive_depth_matches=int(valid.sum()),true_reprojection_within_3_px=int((errors<=3).sum()),
+                  median_true_reprojection_px=float(np.median(errors[valid])) if valid.any() else None,
+                  pose_solved=False,within_5cm=False,within_3cm=False)
+              if len(pts)>=8:
+                  try:
+                      ok,r,t,inliers=cv2.solvePnPRansac(pts,uv,K,None,iterationsCount=1000,reprojectionError=3.,confidence=.999,flags=cv2.SOLVEPNP_EPNP)
+                      if ok and inliers is not None and len(inliers)>=6:
+                          ix=inliers.ravel()
+                          ok,r,t=cv2.solvePnP(pts[ix],uv[ix],K,None,r,t,True,flags=cv2.SOLVEPNP_ITERATIVE)
+                          if ok:
+                              est_R=cv2.Rodrigues(r)[0];est_C=(-est_R.T@t).ravel()
+                              cm=100*float(np.linalg.norm(est_C-true_C))
+                              rot=math.degrees(math.acos(float(np.clip((np.trace(est_R@true_R.T)-1)/2,-1,1))))
+                              metric.update(pose_solved=True,pnp_inliers=len(ix),translation_error_cm=cm,
+                                  rotation_error_deg=rot,within_5cm=cm<=5.,within_3cm=cm<=3.)
+                  except cv2.error as exc:
+                      metric["pnp_error"]=str(exc)
+              report["poses"][name]["orb_pose_audit"]=metric
+          canvas=Image.new("RGB",(1440,320),"white");draw=ImageDraw.Draw(canvas)
+          for i,name in enumerate(("reference","lateral","farther")):
+              im=Image.open(root/(name+".png")).convert("RGB")
+              canvas.paste(im.resize((480,270),Image.Resampling.LANCZOS),(i*480,30))
+              result=report["poses"][name].get("orb_pose_audit",{})
+              cm=result.get("translation_error_cm")
+              suffix="reference" if name=="reference" else (f"{cm:.2f} cm" if cm is not None else "pose not solved")
+              draw.text((i*480+8,8),f"{name}: {suffix}",fill="black")
+          canvas.save(root/"comparison.jpg",quality=95)
+          report.update(status="experimental_viewpoint_pose_comparison",
+              scope="One synthetic site; exact Blender source-map ray intersections are oracle inputs, not learned landmarks. ORB and PnP are offline diagnostics, not Android validation. No training promotion.")
+          (root/"manifest.json").write_text(json.dumps(report,indent=2,allow_nan=False))
+          print(json.dumps(report,indent=2),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-blender-v75-viewpoint-fullhd
+          path: ${{ runner.temp }}/v75/
+          retention-days: 7
+          if-no-files-found: warn
