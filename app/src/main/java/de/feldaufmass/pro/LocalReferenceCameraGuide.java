@@ -10,7 +10,11 @@ final class LocalReferenceCameraGuide {
     private final ArCameraDirectionLearning directionLearning=new ArCameraDirectionLearning();
     void reset(){heading=Double.NaN;matches=-1;timestamp=-1;direction="";clearAnchor();directionLearning.reset();}
     static double heading(float[] q){
+        if(q==null||q.length!=4)return Double.NaN;
         double x=q[0],y=q[1],z=q[2],w=q[3];
+        double norm=Math.sqrt(x*x+y*y+z*z+w*w);
+        if(!Double.isFinite(norm)||norm<1e-6)return Double.NaN;
+        x/=norm;y/=norm;z/=norm;w/=norm;
         double fx=-2*(x*z+w*y),fz=-(1-2*(x*x+y*y));
         // Horizontal heading is unreliable when looking almost straight down/up.
         return Math.hypot(fx,fz)<0.35?Double.NaN:Math.atan2(fx,-fz);
@@ -108,8 +112,10 @@ final class LocalReferenceCameraGuide {
     static Cue cue(String hint,boolean fastMotion){
         if(fastMotion)return Cue.SLOW;
         if(hint==null||hint.isEmpty())return Cue.NONE;
-        if(hint.startsWith("Vorsichtig weiter nach links"))return Cue.LEFT;
-        if(hint.startsWith("Vorsichtig weiter nach rechts"))return Cue.RIGHT;
+        if(hint.startsWith("Vorsichtig weiter nach links")
+                ||hint.equals("Vorsichtig nach links schwenken – weiterer Blickwinkel"))return Cue.LEFT;
+        if(hint.startsWith("Vorsichtig weiter nach rechts")
+                ||hint.equals("Vorsichtig nach rechts schwenken – weiterer Blickwinkel"))return Cue.RIGHT;
         if(hint.startsWith("Kamera ruhig halten")||hint.startsWith("Bekannten Blickwinkel halten"))return Cue.HOLD;
         return Cue.SEARCH;
     }
@@ -136,7 +142,8 @@ final class LocalReferenceCameraGuide {
     static boolean holdFresh(long analysedTime,long liveTime,double analysed,double current,
                              float[] analysedPosition,float[] livePosition){
         if(!directionalFresh(analysedTime,liveTime,analysed,current)
-                ||analysedPosition==null||livePosition==null)return false;
+                ||analysedPosition==null||livePosition==null
+                ||analysedPosition.length!=3||livePosition.length!=3)return false;
         double dx=livePosition[0]-analysedPosition[0],dy=livePosition[1]-analysedPosition[1],
                 dz=livePosition[2]-analysedPosition[2];
         return dx*dx+dy*dy+dz*dz<=0.35*0.35;
@@ -144,7 +151,7 @@ final class LocalReferenceCameraGuide {
     // Pick a nearby saved camera orientation, not a guessed object location.
     // Avoid large turns and views captured from a different physical position.
     static double savedHeading(java.util.List<float[]> views,double[] position,double current){
-        if(!Double.isFinite(current))return Double.NaN;
+        if(!Double.isFinite(current)||views==null||position==null||position.length!=3)return Double.NaN;
         double best=Double.POSITIVE_INFINITY,selected=Double.NaN;
         for(float[] view:views){
             if(view==null||view.length!=7)continue;
@@ -187,6 +194,7 @@ final class LocalReferenceCameraGuide {
         for(int i=0;i<points.size();i++){
             if(!reliable.test(i))continue;
             org.opencv.core.Point3 p=points.get(i);
+            if(p==null)continue;
             double dx=p.x-position[0],dy=p.y-position[1],dz=p.z-position[2];
             double d=dx*dx+dy*dy+dz*dz;
             if(!Double.isFinite(d)||d<.2*.2||d>8*8||Math.hypot(dx,dz)<.2)continue;
@@ -246,11 +254,15 @@ final class LocalReferenceCameraGuide {
     private boolean anchorHolding;
     void clearAnchor(){anchorTime=-1;anchorHeading=Double.NaN;anchorPosition=null;anchorHolding=false;}
     void rememberAnchor(long time,float[] position,double target){
-        if(!Double.isFinite(target)){clearAnchor();return;}
+        if(!Double.isFinite(target)||position==null||position.length!=3
+                ||!Float.isFinite(position[0])||!Float.isFinite(position[1])||!Float.isFinite(position[2])){
+            clearAnchor();return;
+        }
         anchorTime=time;anchorHeading=target;anchorPosition=position.clone();anchorHolding=false;
     }
     String anchorHint(long time,float[] position,double current){
         if(anchorPosition==null)return "";
+        if(position==null||position.length!=3){clearAnchor();return "";}
         if(time<anchorTime||time-anchorTime>4_000_000_000L||!Double.isFinite(current)){
             clearAnchor();return "";
         }
@@ -268,7 +280,8 @@ final class LocalReferenceCameraGuide {
     }
     static boolean movingTooFast(long previousTime,float[] previous,long time,float[] current){
         double seconds=(time-previousTime)/1e9;
-        if(previousTime<=0||seconds<0.015||seconds>0.5)return false;
+        if(previousTime<=0||seconds<0.015||seconds>0.5
+                ||previous==null||current==null||previous.length!=4||current.length!=4)return false;
         double dot=0,a=0,b=0;
         for(int i=0;i<4;i++){dot+=(double)previous[i]*current[i];a+=(double)previous[i]*previous[i];b+=(double)current[i]*current[i];}
         if(!Double.isFinite(a)||!Double.isFinite(b)||a<1e-12||b<1e-12)return false;
