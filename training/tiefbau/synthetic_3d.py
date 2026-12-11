@@ -818,10 +818,13 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 variant="rounded_box" if style.random()<.5 else "oval_shell"
             elif kind=="Elektroschweissmuffe":
                 # Raised end collars and moulded bands remain within known OD.
-                variant=style.choice(("plain_sleeve","collared_sleeve","banded_sleeve"))
+                variant=style.choice(("plain_sleeve","collared_sleeve","banded_sleeve","recessed_terminals"))
                 q=rr-(rr-r)*.18
                 if variant=="plain_sleeve":normalized=[(-.5,rr),(-.44,rr),(.44,rr),(.5,rr)]
                 elif variant=="collared_sleeve":normalized=[(-.5,rr),(-.42,rr),(-.38,q),(.38,q),(.42,rr),(.5,rr)]
+                elif variant=="recessed_terminals":
+                    recess=r+(rr-r)*.30
+                    normalized=[(-.5,rr),(-.40,rr),(-.34,recess),(.34,recess),(.40,rr),(.5,rr)]
                 else:normalized=[(-.5,rr),(-.40,rr),(-.36,q),(-.20,q),(-.16,rr),(.16,rr),(.20,q),(.36,q),(.40,rr),(.5,rr)]
             else:raise ValueError(kind)
             profile=[(offset*l,radius) for offset,radius in normalized]
@@ -1082,15 +1085,32 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         z=-depth+bedding+r+.015
                         tube(label,(x,-6,z),(x,10,z),r)
                         saddle=mark_fitting(tube(label,(x,y-l/2,z),(x,y+l/2,z),r+.012),"Anbohrbruecke")
+                        saddle_style=random.Random(f"saddle:{seed}:{j}")
+                        saddle_variant=saddle_style.choice(("continuous_clamp","split_clamp"))
+                        wing=w/2-r-.012
+                        assert wing>0
                         for sign in (-1,1):
-                            fitting_component(box(label,(x+sign*(r+.012+(w/2-r-.012)/2),y,z),
-                                (w/2-r-.012,l,.028)),saddle)
+                            xx=x+sign*(r+.012+wing/2)
+                            if saddle_variant=="split_clamp":
+                                for offset in (-.29,.29):
+                                    fitting_component(box(label,(xx,y+offset*l,z),
+                                        (wing,l*.42,.028)),saddle)
+                            else:
+                                fitting_component(box(label,(xx,y,z),(wing,l,.028)),saddle)
                         top=z+h1/1000
                         # Outlet housing diameter is an explicitly approximate
                         # envelope, not the catalogue bore used as outer diameter.
-                        fitting_component(tube(label,(x,y,z+r),(x,y,top),max(.026,bore/2000+.009)),saddle)
+                        outlet=max(.026,bore/2000+.009)
+                        outlet_variant=saddle_style.choice(("straight","stepped"))
+                        if outlet_variant=="stepped":
+                            mid=z+r+(top-z-r)*.65
+                            fitting_component(tube(label,(x,y,z+r),(x,y,mid),outlet),saddle)
+                            fitting_component(tube(label,(x,y,mid),(x,y,top),outlet*.77),saddle)
+                        else:
+                            fitting_component(tube(label,(x,y,z+r),(x,y,top),outlet),saddle)
                         fittings.append(dict(kind="Anbohrbruecke",article=article,bore_mm=bore,
                             length_mm=length,width_mm=wide,H1_mm=h1,source=uc.SADDLE_SOURCE,
+                            illustrative_shape_variant=saddle_variant,illustrative_outlet_variant=outlet_variant,
                             shape_kind="nominal_envelope_approximation"))
                     else:
                         article,od,pcd,bore,hole,thick,n=uc.FLANGES[d]
@@ -1213,6 +1233,18 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 y=trench.uniform(-2,0.5);l=fitting["length_mm"]/1000;rr=fitting["outer_mm"]/2000
                 profile,variant=joint_profile(fitting["kind"],l,r,rr,random.Random(f"joint:{seed}:{j}"))
                 obj=mark_fitting(profile_y(16,x,y,z,profile),fitting["kind"])
+                if fitting["kind"]=="Elektroschweissmuffe" and variant=="recessed_terminals":
+                    # Illustrative recessed connector posts. Keep all geometry
+                    # inside the known outer envelope; dimensions not product CAD.
+                    recess=r+(rr-r)*.30
+                    cap_z=rr-(rr-r)*.12
+                    post_radius=min(.004,(rr-r)*.25,math.sqrt(rr*rr-cap_z*cap_z)*.8,l*.04)
+                    for sign in (-1,1):
+                        yy=y+sign*l*.23
+                        post=tube(16,(x,yy,z+recess-.001),(x,yy,z+cap_z),post_radius)
+                        fitting_component(post,obj)
+                        assert math.hypot(post_radius,cap_z)<=rr
+                    fitting["illustrative_terminal_count"]=2
                 if label==12:
                     # Body rings may have rounded rectangular or oval sections.
                     # Preserve circular cable entry rings and the documented
