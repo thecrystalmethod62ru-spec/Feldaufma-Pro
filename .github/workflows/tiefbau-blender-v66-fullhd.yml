@@ -1,0 +1,231 @@
+name: Blender V66 native Full HD machine geometry
+on:
+  workflow_run:
+    workflows: ["Blender V61 native Full HD material comparison"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-blender-v66-fullhd
+  cancel-in-progress: false
+jobs:
+  render:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_sha == '90cc5067d16666eb1b9219c18718e86ce65c3bc3')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6932b6f62f65bbc2a383cb3d3fddefa998ab381c
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48792247423
+          pattern: experimental-blender-v61-*
+          path: ${{ runner.temp }}/v61
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy python3-pil
+      - name: Screen existing views and refine machine geometry
+        run: |
+          cat > "$RUNNER_TEMP/v66.py" <<'PY'
+          import hashlib,json,os,struct,sys,shutil
+          from pathlib import Path
+          import bpy
+          from mathutils import Vector
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          from reference_challenge_3d import calibration
+          root=Path(os.environ["RUNNER_TEMP"]);out=root/"v66";out.mkdir()
+          configurations={661004:("clear","overview","original"),661008:("wet","oblique","diffuse_v52")}
+          def rebuild(seed):
+              weather,view,lighting=configurations[seed]
+              s.SIZE=320
+              scene=s.build(seed,view=view,weather=weather,lighting_profile=lighting)
+              scene.render.resolution_x=1920;scene.render.resolution_y=1080
+              scene.render.resolution_percentage=100
+              scene.render.pixel_aspect_x=scene.render.pixel_aspect_y=1.
+              cam=scene.camera;cam.data.sensor_fit="HORIZONTAL"
+              cam.data.lens=cam.data.sensor_width*1311/1920
+              cam.data.shift_x=cam.data.shift_y=0
+              scene.cycles.samples=48;scene.cycles.adaptive_threshold=.035
+              bpy.context.view_layer.update()
+              return scene
+          def signature(scene):
+              cam=scene.camera
+              bpy.context.view_layer.update()
+              return dict(geometry=s.geometry_fingerprint(scene,set(range(23))),
+                  camera_location=list(cam.location),camera_rotation=list(cam.rotation_euler),
+                  intrinsics=calibration(scene)[0],trench=json.loads(scene["trench_metadata"]))
+          names={"excavator_paint","machine_steel","track_rubber","hydraulic_chrome","machine_dried_mud"}
+          def kind(material):
+              return material.name.split(".")[0] if material else ""
+          def screen(scene):
+              cam=scene.camera;corners=cam.data.view_frame(scene=scene)
+              lo_x,hi_x=min(v.x for v in corners),max(v.x for v in corners)
+              lo_y,hi_y=min(v.y for v in corners),max(v.y for v in corners)
+              origin=cam.matrix_world.translation.copy();rot=cam.matrix_world.to_3x3()
+              deps=bpy.context.evaluated_depsgraph_get();counts={}
+              for y in range(54):
+                  for x in range(96):
+                      v=Vector((lo_x+(x+.5)*(hi_x-lo_x)/96,hi_y-(y+.5)*(hi_y-lo_y)/54,corners[0].z))
+                      hit,_,_,_,ob,_=scene.ray_cast(deps,origin,(rot@v).normalized())
+                      if not hit or ob.get("semantic_id")!=20:continue
+                      # Count only rays hitting mobile machinery with a target
+                      # material; mixed-material meshes are excluded from this screen.
+                      if len(ob.data.materials)!=1:continue
+                      k=kind(ob.data.materials[0])
+                      if k in names:counts[k]=counts.get(k,0)+1
+              return counts
+          screens=[]
+          for manifest in sorted((root/"v61").rglob("manifest.json")):
+              doc=json.loads(manifest.read_text());seed=doc["seed"]
+              assert seed in configurations and doc["resolution"]==[1920,1080]
+              assert doc["production_approved"] is False
+              baseline=manifest.parent/doc["baseline"]["image"]
+              assert hashlib.sha256(baseline.read_bytes()).hexdigest()==doc["baseline"]["sha256"]
+              scene=rebuild(seed)
+              assert signature(scene)==doc["geometry_and_camera"]
+              counts=screen(scene)
+              screens.append(dict(seed=seed,counts=counts,score=sum(counts.values()),manifest=str(manifest)))
+          assert len(screens)==2 and len({r["seed"] for r in screens})==2
+          eligible=[r for r in screens if r["score"]>=20 and r["counts"].get("excavator_paint",0)>=5]
+          (out/"screen.json").write_text(json.dumps(screens,indent=2))
+          if not eligible:
+              print("NO_ELIGIBLE_MACHINE_VIEW: new framing needed, no render",flush=True)
+              sys.exit(0)
+          selected=max(eligible,key=lambda r:r["score"])
+          seed=selected["seed"];manifest=Path(selected["manifest"])
+          report=json.loads(manifest.read_text());scene=rebuild(seed)
+          before=signature(scene);assert before==report["geometry_and_camera"]
+          weather=configurations[seed][0]
+          def stable():
+              return s.geometry_fingerprint(scene,set(range(23))-{20})
+          fixed=stable()
+          existing=[ob for ob in scene.objects if ob.type=="MESH" and ob.get("semantic_id")==20]
+          original_shapes={ob.name:(len(ob.data.vertices),tuple(ob.matrix_world)) for ob in existing}
+          # Select original upper track shoes by exact construction dimensions
+          # and elevation; no inferred positions or unconnected free parts.
+          def close(a,b,t=.002):return abs(a-b)<t
+          shoes=[ob for ob in existing if kind(ob.data.materials[0] if ob.data.materials else None)=="machine_steel"
+                 and all(close(a,b) for a,b in zip(ob.dimensions,(.43,.11,.041)))
+                 and close(ob.location.z,.515)]
+          booms=[ob for ob in existing if ob.name.startswith("fabricated_boom")]
+          assert len(shoes)==30 and len(booms)==2,(len(shoes),len(booms))
+          steel=shoes[0].data.materials[0]
+          heads=steel.copy();heads.name="v66_bolt_steel"
+          bs=heads.node_tree.nodes.get("Principled BSDF")
+          bs.inputs["Metallic"].default_value=.82
+          weld=steel.copy();weld.name="v66_weld_steel"
+          weld.node_tree.nodes.get("Principled BSDF").inputs["Metallic"].default_value=.62
+          verts=[];faces=[];seam_v=[];seam_f=[]
+          import math
+          def cylinder(a,b,r,n,vertices,polygons):
+              axis=(b-a).normalized()
+              u=axis.cross(Vector((0,0,1)))
+              if u.length<1e-6:u=axis.cross(Vector((0,1,0)))
+              u.normalize();v=axis.cross(u).normalized()
+              offset=len(vertices)
+              for p in (a,b):
+                  vertices.extend(tuple(p+r*(math.cos(k*2*math.pi/n)*u+math.sin(k*2*math.pi/n)*v)) for k in range(n))
+              polygons.extend((offset+k,offset+(k+1)%n,offset+n+(k+1)%n,offset+n+k) for k in range(n))
+              polygons.extend((tuple(offset+k for k in reversed(range(n))),tuple(offset+n+k for k in range(n))))
+          for ob in shoes:
+              # Four hexagonal fastener heads seated into the upper steel face.
+              for dx in (-.12,.12):
+                  for dy in (-.033,.033):
+                      a=ob.location+Vector((dx,dy,.020))
+                      b=a+Vector((0,0,.009))
+                      cylinder(a,b,.012,6,verts,faces)
+          seams=0
+          for ob in booms:
+              world=[ob.matrix_world@v.co for v in ob.data.vertices]
+              assert len(world)%4==0
+              # Weld beads around intermediate box-section stations, not
+              # across pins or hydraulic lines. Fine-scale external relief.
+              for station in range(1,len(world)//4-1):
+                  ring=world[4*station:4*station+4]
+                  for j in range(4):
+                      cylinder(ring[j],ring[(j+1)%4],.0035,8,seam_v,seam_f);seams+=1
+          def batch(name,vertices,polygons,material):
+              mesh=bpy.data.meshes.new(name);mesh.from_pydata(vertices,[],polygons);mesh.update()
+              assert not mesh.validate(verbose=False)
+              mesh.materials.append(material)
+              ob=bpy.data.objects.new(name,mesh);scene.collection.objects.link(ob)
+              ob["semantic_id"]=20
+              return ob
+          added=[batch("v66_track_bolt_heads",verts,faces,heads),
+                 batch("v66_box_section_welds",seam_v,seam_f,weld)]
+          bpy.context.view_layer.update()
+          assert stable()==fixed
+          assert all(len(ob.data.vertices)==original_shapes[ob.name][0] and tuple(ob.matrix_world)==original_shapes[ob.name][1] for ob in existing)
+          after=signature(scene)
+          assert after["geometry"]!=before["geometry"]
+          assert all(after[k]==before[k] for k in before if k!="geometry")
+          # Estimate new detail visibility by first-hit rays; do not treat
+          # subpixel fasteners as a meaningful whole-scene improvement.
+          cam=scene.camera;corners=cam.data.view_frame(scene=scene)
+          lo_x,hi_x=min(v.x for v in corners),max(v.x for v in corners)
+          lo_y,hi_y=min(v.y for v in corners),max(v.y for v in corners)
+          origin=cam.matrix_world.translation.copy();rot=cam.matrix_world.to_3x3()
+          deps=bpy.context.evaluated_depsgraph_get();detail_hits={ob.name:0 for ob in added}
+          from bpy_extras.object_utils import world_to_camera_view
+          # Project the new mesh bounds to a conservative pixel ROI.
+          coords=[world_to_camera_view(scene,cam,ob.matrix_world@v.co) for ob in added for v in ob.data.vertices]
+          visible=[v for v in coords if v.z>0]
+          if visible:
+              xmin=max(0,int(min(v.x for v in visible)*1920)-2);xmax=min(1920,int(max(v.x for v in visible)*1920)+3)
+              ymin=max(0,int((1-max(v.y for v in visible))*1080)-2);ymax=min(1080,int((1-min(v.y for v in visible))*1080)+3)
+              for y in range(ymin,ymax,2):
+                  for x in range(xmin,xmax,2):
+                      v=Vector((lo_x+(x+.5)*(hi_x-lo_x)/1920,hi_y-(y+.5)*(hi_y-lo_y)/1080,corners[0].z))
+                      hit,_,_,_,ob,_=scene.ray_cast(deps,origin,(rot@v).normalized())
+                      if hit and ob.name in detail_hits:detail_hits[ob.name]+=1
+          detail=dict(track_bolt_heads=len(shoes)*4,weld_segments=seams,sampled_visible_hits=detail_hits,
+                      sampling_stride_px=2,nonmachine_geometry_unchanged=True)
+          (out/"detail_audit.json").write_text(json.dumps(detail,indent=2))
+          if sum(detail_hits.values())<8:
+              print("DETAILS_NOT_VISIBLE_ENOUGH: require targeted closeup",flush=True)
+              sys.exit(0)
+          target=out/"v66_candidate.png";scene.render.filepath=str(target)
+          bpy.ops.render.render(write_still=True)
+          with target.open("rb") as f:header=f.read(24)
+          assert header[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",header[16:24])==(1920,1080)
+          assert signature(scene)==after and stable()==fixed
+          shutil.copyfile(manifest.parent/report["baseline"]["image"],out/"v59_baseline.png")
+          result=dict(status="experimental_machine_geometry",production_approved=False,training_promoted=False,
+              seed=seed,resolution=[1920,1080],screens=screens,selected=selected,
+              machine_detail=json.loads(scene["machine_detail"]),added_geometry=detail,
+              nonmachine_geometry_and_camera_unchanged=True,baseline_sha256=report["baseline"]["sha256"],
+              candidate_sha256=hashlib.sha256(target.read_bytes()).hexdigest(),
+              limitations="One selected synthetic view; geometry details only; no real-photo validation or production promotion.")
+          (out/"manifest.json").write_text(json.dumps(result,indent=2))
+          print(json.dumps(result,indent=2),flush=True)
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/v66.py"
+      - name: Review native images if eligible view exists
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from PIL import Image,ImageDraw
+          root=Path(os.environ["RUNNER_TEMP"])/"v66"
+          if not (root/"manifest.json").exists():raise SystemExit(0)
+          a,b=[Image.open(root/f).convert("RGB") for f in ("v59_baseline.png","v66_candidate.png")]
+          assert a.size==b.size==(1920,1080)
+          canvas=Image.new("RGB",(1920,580),"white");d=ImageDraw.Draw(canvas)
+          for x,img,name in ((0,a,"V59 baseline"),(960,b,"V66 machine geometry")):
+              canvas.paste(img.resize((960,540),Image.Resampling.LANCZOS),(x,30))
+              d.text((x+10,8),name,fill="black")
+          canvas.save(root/"comparison.jpg",quality=95)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-blender-v66-machine
+          path: ${{ runner.temp }}/v66/
+          retention-days: 7
+          if-no-files-found: warn
