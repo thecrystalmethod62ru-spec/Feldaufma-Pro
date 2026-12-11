@@ -997,9 +997,25 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         bolts=style.choice((4,6,8))
                         flange_level=style.uniform(.39,.50)
                         neck_fraction=style.uniform(.09,.18)
-                        casting=[(-body/2,r),(-body*.45,r*1.12),(-body*shoulder,w*.45),
-                                 (-body*barrel,w/2),(body*barrel,w/2),(body*shoulder,w*.45),
-                                 (body*.45,r*1.12),(body/2,r)]
+                        # Illustrative silhouettes, not separate verified manufacturer CAD.
+                        variant=style.choice(("rounded","stepped_shoulders","broad_barrel"))
+                        if variant=="stepped_shoulders":
+                            casting=[(-body/2,r),(-body*.46,r*1.06),(-body*.40,r*1.06),
+                                     (-body*.34,w*.48),(-body*.30,w*.48),(-body*barrel,w/2),
+                                     (body*barrel,w/2),(body*.30,w*.48),(body*.34,w*.48),
+                                     (body*.40,r*1.06),(body*.46,r*1.06),(body/2,r)]
+                        elif variant=="broad_barrel":
+                            casting=[(-body/2,r),(-body*.45,r*1.03),(-body*.38,w*.48),
+                                     (-body*.30,w/2),(body*.30,w/2),(body*.38,w*.48),
+                                     (body*.45,r*1.03),(body/2,r)]
+                        else:
+                            casting=[(-body/2,r),(-body*.45,r*1.03),(-body*shoulder,w*.49),
+                                     (-body*barrel,w/2),(body*barrel,w/2),(body*shoulder,w*.49),
+                                     (body*.45,r*1.03),(body/2,r)]
+                        assert all(a[0]<b[0] for a,b in zip(casting,casting[1:]))
+                        assert casting[0]==(-body/2,r) and casting[-1]==(body/2,r)
+                        assert max(rad for _,rad in casting)==w/2
+                        assert all(r<=rad<=w/2 for _,rad in casting)
                         housing=mark_fitting(profile_y(label,x,y,z,casting),"Schieber")
                         enamel=cast_finish.copy();enamel.name="coated_valve_casting"
                         shader=enamel.node_tree.nodes.get("Principled BSDF")
@@ -1015,10 +1031,23 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         neck=top-stem
                         flange_z=z+w*flange_level
                         rings=[(z+w*.16,.37,.31),(flange_z,.45,.38),
-                               (flange_z+w*.04,.45,.38),(flange_z+w*.06,.39,.33),
-                               (flange_z+w*.09,.43,.36),(flange_z+w*.12,.43,.36),
-                               (flange_z+w*.13,.30,.23),(neck-.02,neck_fraction+.02,.12),
-                               (neck,neck_fraction,.10)]
+                                (flange_z+w*.04,.45,.38),(flange_z+w*.06,.39,.33),
+                                (flange_z+w*.09,.43,.36),(flange_z+w*.12,.43,.36),
+                                (flange_z+w*.13,.30,.23)]
+                        bonnet_start=rings[-1][0]
+                        bonnet_height=neck-bonnet_start
+                        assert bonnet_height>0
+                        bonnet_variant=style.choice(("tapered","stepped","domed"))
+                        if bonnet_variant=="stepped":
+                            levels=[(.25,.30,.23),(.31,.22,.17),(.67,.22,.17),(.74,neck_fraction+.02,.12)]
+                        elif bonnet_variant=="domed":
+                            levels=[(.20,.32,.25),(.40,.29,.22),(.64,.23,.17),(.85,neck_fraction+.02,.12)]
+                        else:
+                            levels=[(.75,neck_fraction+.02,.12)]
+                        rings.extend((bonnet_start+bonnet_height*t,rx,ry) for t,rx,ry in levels)
+                        rings.append((neck,neck_fraction,.10))
+                        assert all(a[0]<b[0] for a,b in zip(rings,rings[1:]))
+                        assert all(0<rx<=.5 and 0<ry<=.5 for _,rx,ry in rings)
                         verts=[];faces=[];sides=32
                         for elevation,rx,ry in rings:
                             for k in range(sides):
@@ -1044,7 +1073,9 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         fitting_component(spindle_obj,housing)
                         fittings.append(dict(kind="Schieber",illustrative_bolt_count=bolts,article=article,length_mm=length,weld_end_mm=end,
                             H_mm=height,spindle_mm=spindle,source=uc.VALVE_SOURCE[medium],
-                            modeled_width_mm=w*1000,shape_kind="nominal_envelope_approximation"))
+                            modeled_width_mm=w*1000,illustrative_shape_variant=variant,
+                            illustrative_bonnet_variant=bonnet_variant,
+                            shape_kind="nominal_envelope_approximation"))
                     elif kind=="saddle":
                         article,bore,length,wide,h1=uc.SADDLES[d]
                         w=wide/1000;l=length/1000
