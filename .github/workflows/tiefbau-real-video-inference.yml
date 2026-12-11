@@ -35,8 +35,8 @@ jobs:
       - name: Install inference dependencies only
         timeout-minutes: 4
         run: |
-          command -v ffmpeg
-          python -m pip install tensorflow-cpu==2.19.1
+          python -m pip install tensorflow-cpu==2.19.1 imageio-ffmpeg==0.6.0
+          python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_version())'
       - name: Fetch reviewed CC BY source and verify exact file bytes
         timeout-minutes: 2
         run: |
@@ -79,6 +79,7 @@ jobs:
           from pathlib import Path
           import numpy as np
           import tensorflow as tf
+          import imageio_ffmpeg
           root=Path(os.environ["RUNNER_TEMP"])/"real-video"
           modelroot=Path(os.environ["RUNNER_TEMP"])/"video-model"
           matches=list(modelroot.rglob("tiefbau.tflite"))
@@ -93,7 +94,7 @@ jobs:
           inp=interpreter.get_input_details()[0];out=interpreter.get_output_details()[0]
           assert list(inp["shape"])==[1,320,320,3] and inp["dtype"]==np.float32
           # Decode only a short silent video; no audio or source frames retained.
-          raw=subprocess.check_output(["ffmpeg","-v","error","-threads","2","-i",str(root/"source.webm"),
+          raw=subprocess.check_output([imageio_ffmpeg.get_ffmpeg_exe(),"-v","error","-threads","2","-i",str(root/"source.webm"),
               "-an","-vf","fps=2,scale=640:360","-frames:v","12","-f","rawvideo","-pix_fmt","rgb24","pipe:1"],timeout=30)
           frames=np.frombuffer(raw,dtype=np.uint8).reshape(-1,360,640,3)
           assert len(frames)==12
