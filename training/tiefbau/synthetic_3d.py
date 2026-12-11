@@ -630,7 +630,8 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                     "stripe_faces":0,"profile_band_faces":0,
                     "fitting_conditions":{},"weathered_materials":0,"corroded_materials":0,
                     "wet_fitting_materials":0,"wet_fitting_assemblies":0,
-                    "partial_burial_count":0,"partial_burial_targets":[]}
+                    "partial_burial_count":0,"partial_burial_targets":[],
+                    "valve_hex_heads":0,"saddle_hex_heads":0,"fitting_geometry_revision":54}
     def utility_finish(name,color,roughness,metal=0.):
         m=bpy.data.materials.new(name);m.use_nodes=True
         nd=m.node_tree.nodes;lk=m.node_tree.links
@@ -1124,6 +1125,18 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             obj["fitting_family_id"]=primary["fitting_family_id"]
             obj["fitting_instance_id"]=primary["fitting_instance_id"]
             return obj
+        def hex_head_z(label,x,y,z0,z1,radius,primary,phase=0.):
+            """Illustrative hex fastener inside the parent fitting envelope."""
+            assert radius>0 and z1>z0
+            verts=[(x+radius*math.cos(phase+k*math.tau/6),
+                    y+radius*math.sin(phase+k*math.tau/6),z)
+                   for z in (z0,z1) for k in range(6)]
+            faces=[tuple(reversed(range(6))),tuple(range(6,12))]
+            faces.extend((k,(k+1)%6,(k+1)%6+6,k+6) for k in range(6))
+            head=mesh(label,"fitting_hex_head",verts,faces)
+            head.data.materials[0]=seam_finish
+            for face in head.data.polygons:face.use_smooth=False
+            return fitting_component(head,primary)
         choices=uc.compatible_options(lane_width)
         for j in range(count):
             label=trench.choice(sorted({p["class_id"] for p in choices}))
@@ -1313,13 +1326,15 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         for k in range(bolts):
                             angle=(k+.5)*math.tau/bolts
                             bx=x+w*.37*math.cos(angle);by=y+body*.30*math.sin(angle)
-                            bolt=tube(label,(bx,by,flange_z+w*.116),(bx,by,flange_z+w*.151),w*.036)
-                            bolt.data.materials[0]=seam_finish
-                            fitting_component(bolt,housing)
+                            # Same original bolt envelope, faceted hex head
+                            # instead of a featureless round cylinder.
+                            hex_head_z(label,bx,by,flange_z+w*.116,
+                                       flange_z+w*.151,w*.036,housing,phase=angle)
+                            utility_detail["valve_hex_heads"]+=1
                         spindle_obj=box(label,(x,y,top-stem/2),(stem,stem,stem))
                         spindle_obj.data.materials[0]=cast_finish
                         fitting_component(spindle_obj,housing)
-                        fittings.append(dict(kind="Schieber",illustrative_bolt_count=bolts,article=article,length_mm=length,weld_end_mm=end,
+                        fittings.append(dict(kind="Schieber",illustrative_bolt_count=bolts,illustrative_hex_head_count=bolts,article=article,length_mm=length,weld_end_mm=end,
                             H_mm=height,spindle_mm=spindle,source=uc.VALVE_SOURCE[medium],
                             modeled_width_mm=w*1000,illustrative_shape_variant=variant,
                             illustrative_bonnet_variant=bonnet_variant,
@@ -1343,6 +1358,24 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                             else:
                                 fitting_component(box(label,(xx,y,z),(wing,l,.028)),saddle)
                         top=z+h1/1000
+                        # Four clamp fastener heads remain inside the listed
+                        # saddle length, width and outlet-height envelope.
+                        # If a compact clamp has no room, omit the detail.
+                        saddle_heads=0
+                        head_radius=min(wing*.28,l*.065,.009)
+                        head_base=z+.012
+                        head_top=min(z+.026,top-.001)
+                        if head_radius>=.002 and head_top>head_base:
+                            for side in (-1,1):
+                                bx=x+side*(r+.012+wing/2)
+                                for offset in (-.29,.29):
+                                    by=y+offset*l
+                                    assert abs(bx-x)+head_radius<=w/2+1e-9
+                                    assert abs(by-y)+head_radius<=l/2+1e-9
+                                    hex_head_z(label,bx,by,head_base,head_top,
+                                               head_radius,saddle,phase=side*.2)
+                                    saddle_heads+=1
+                            utility_detail["saddle_hex_heads"]+=saddle_heads
                         # Outlet housing diameter is an explicitly approximate
                         # envelope, not the catalogue bore used as outer diameter.
                         outlet=max(.026,bore/2000+.009)
@@ -1356,6 +1389,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         fittings.append(dict(kind="Anbohrbruecke",article=article,bore_mm=bore,
                             length_mm=length,width_mm=wide,H1_mm=h1,source=uc.SADDLE_SOURCE,
                             illustrative_shape_variant=saddle_variant,illustrative_outlet_variant=outlet_variant,
+                            illustrative_hex_head_count=saddle_heads,
                             shape_kind="nominal_envelope_approximation"))
                     else:
                         article,od,pcd,bore,hole,thick,n=uc.FLANGES[d]
