@@ -11,6 +11,17 @@ FAMILIES={"Schieber":1,"Muffe":2,"Bogen":3,"T_Stueck":4,"Reduktion":5,
           "Endkappe":6,"Anbohrbruecke":7,"Flanschverbindung":8}
 N=9
 IGNORE=255
+# Only kinds actually annotated by the generator. No manufacturer or DN
+# inference; Schieber has one documented label, not fictitious subtypes.
+KINDS=("Schieber","Elektroschweissmuffe","MV_Schrumpfmuffe",
+       "Giessharz-Verbindungsmuffe","Bogen_30","Bogen_45","Bogen_90",
+       "T_Stueck_90","Reduktion","Endkappe","Anbohrbruecke","Flanschverbindung")
+KIND_FAMILY=(1,2,2,2,3,3,3,4,5,6,7,8)
+K=len(KINDS)
+OUTPUT=N+2+K
+
+def kind_options(family):
+    return [i for i,f in enumerate(KIND_FAMILY) if f==family]
 
 def targets(semantic,family,instances,inventory):
     if semantic.shape!=family.shape or family.shape!=instances.shape:
@@ -25,7 +36,8 @@ def targets(semantic,family,instances,inventory):
     if set(np.unique(instances[known]))-set(inventory):
         raise ValueError("Unknown fitting instance")
     y,x=np.indices(family.shape,dtype=np.float32)
-    result=np.zeros((*family.shape,3),np.float32)
+    result=np.zeros((*family.shape,4),np.float32)
+    result[...,3]=IGNORE
     # Unknown fitting labels on utility surfaces are not reliable negatives.
     result[...,0]=np.where((semantic==IGNORE)|np.isin(semantic,[12,13,14,15,16,17]),IGNORE,0)
     result[...,0][known]=family[known]
@@ -35,7 +47,11 @@ def targets(semantic,family,instances,inventory):
             raise ValueError("Inconsistent family/instance")
         if int(pixels.sum())!=entry["visible_pixels"]:
             raise ValueError("Instance pixel count changed")
+        kind=entry.get("kind")
+        if kind not in KINDS or KIND_FAMILY[KINDS.index(kind)]!=entry["family_id"]:
+            raise ValueError("Invalid fitting kind/family")
         if pixels.any():
+            result[...,3][pixels]=KINDS.index(kind)
             # Predict a shared visible centroid, not the arbitrary instance ID.
             result[...,1][pixels]=(x[pixels].mean()-x[pixels])/family.shape[1]
             result[...,2][pixels]=(y[pixels].mean()-y[pixels])/family.shape[0]
@@ -72,7 +88,8 @@ def network():
     L=tf.keras.layers
     logits=L.Conv2D(N,1,name="fitting_family_logits")(features)
     offsets=L.Conv2D(2,1,activation="tanh",name="visible_centroid_offsets")(features)
-    return tf.keras.Model(base.input,L.Concatenate(name="fitting_predictions")([logits,offsets]),
+    kinds=L.Conv2D(K,1,name="fitting_kind_logits")(features)
+    return tf.keras.Model(base.input,L.Concatenate(name="fitting_predictions")([logits,offsets,kinds]),
                           name="SpatialAI_FittingInstances_experimental")
 
 def loss(target,prediction):
@@ -83,23 +100,46 @@ def loss(target,prediction):
     ce=tf.nn.sparse_softmax_cross_entropy_with_logits(labels=safe,logits=prediction[...,:N])
     weights=tf.where(positive,8.,tf.where(valid,1.,0.))
     family_loss=tf.math.divide_no_nan(tf.reduce_sum(ce*weights),tf.reduce_sum(weights))
-    delta=tf.abs(target[...,1:]-prediction[...,N:])
+    delta=tf.abs(target[...,1:3]-prediction[...,N:N+2])
     huber=tf.where(delta<.05,.5*tf.square(delta)/.05,delta-.025)
     offset_loss=tf.math.divide_no_nan(tf.reduce_sum(huber*tf.cast(positive[...,None],tf.float32)),
                                      2*tf.reduce_sum(tf.cast(positive,tf.float32)))
-    return family_loss+8*offset_loss
+    kind_labels=tf.cast(target[...,3],tf.int32)
+    known=positive&(kind_labels!=IGNORE)
+    safe_kind=tf.where(known,kind_labels,0)
+    # Compete within the annotated family, not against unrelated shapes.
+    allowed=tf.equal(labels[...,None],tf.constant(KIND_FAMILY,dtype=tf.int32))
+    kind_logits=tf.where(allowed,prediction[...,N+2:],tf.constant(-1e4,tf.float32))
+    kind_ce=tf.nn.sparse_softmax_cross_entropy_with_logits(labels=safe_kind,logits=kind_logits)
+    kind_loss=tf.math.divide_no_nan(tf.reduce_sum(tf.where(known,kind_ce,0.)),
+                                   tf.reduce_sum(tf.cast(known,tf.float32)))
+    return family_loss+8*offset_loss+kind_loss
 
 def batches(rows,batch,shuffle=False):
     def records():
         for rgb,target,_ in rows:yield rgb.astype(np.float32)/255.,target
     ds=tf.data.Dataset.from_generator(records,output_signature=(
-        tf.TensorSpec((SIZE,SIZE,3),tf.float32),tf.TensorSpec((SIZE,SIZE,3),tf.float32)))
+        tf.TensorSpec((SIZE,SIZE,3),tf.float32),tf.TensorSpec((SIZE,SIZE,4),tf.float32)))
     if shuffle:ds=ds.shuffle(min(len(rows),32),seed=921,reshuffle_each_iteration=True)
     return ds.apply(tf.data.experimental.assert_cardinality(len(rows))).batch(batch).prefetch(1)
 
+def classify_kind(logits,family,threshold=.80):
+    options=kind_options(family)
+    if not options:raise ValueError("Unknown family")
+    if len(options)==1:
+        return KINDS[options[0]],None,"family_label_only"
+    values=logits[:,options]
+    probs=np.exp(values-values.max(axis=1,keepdims=True))
+    probs/=probs.sum(axis=1,keepdims=True)
+    mean=probs.mean(axis=0);best=int(mean.argmax())
+    agreement=float(np.mean(probs.argmax(axis=1)==best))
+    confidence=float(mean[best])
+    if confidence<threshold or agreement<.75:return None,confidence,"ambiguous"
+    return KINDS[options[best]],confidence,"conditional_kind_candidate"
+
 def detect_instances(prediction,confidence=.70,min_pixels=12,radius=16.):
     """Decode model output only. Frame-local IDs, never persistent AR anchors."""
-    if prediction.shape!=(SIZE,SIZE,N+2) or not np.isfinite(prediction).all():
+    if prediction.shape!=(SIZE,SIZE,OUTPUT) or not np.isfinite(prediction).all():
         raise ValueError("Invalid prediction")
     if not .5<=confidence<=1 or not 1<=min_pixels<=SIZE*SIZE or not 4<=radius<=64:
         raise ValueError("Invalid decoder thresholds")
@@ -144,12 +184,14 @@ def detect_instances(prediction,confidence=.70,min_pixels=12,radius=16.):
             center=np.average(votes[near],axis=0,weights=score[yy[near],xx[near]])
             iid=len(objects)+1
             result[yy[near],xx[near]]=iid
+            kind,kind_confidence,kind_status=classify_kind(prediction[yy[near],xx[near],N+2:],k)
             objects.append(dict(id=iid,family_id=k,center_px=center.tolist(),
+                kind=kind,kind_confidence=kind_confidence,kind_status=kind_status,
                 mean_pixel_confidence=float(score[yy[near],xx[near]].mean()),
                 support_pixels=int(near.sum())))
     return result,objects
 
-def match_instances(prediction,objects,truth,ids,min_iou=.5):
+def match_instances(prediction,objects,truth,ids,min_iou=.5,kind_truth=None):
     """Score only annotated pixels; unknown utility surfaces are unscored."""
     valid=truth!=IGNORE
     actual=[]
@@ -171,18 +213,36 @@ def match_instances(prediction,objects,truth,ids,min_iou=.5):
     for iou,p,g in sorted(candidates,reverse=True):
         if p in used_p or g in used_g:continue
         used_p.add(p);used_g.add(g)
-    return len(used_p),scored-len(used_p),len(actual)-len(used_g),len(objects)-scored
+    counts=(len(used_p),scored-len(used_p),len(actual)-len(used_g),len(objects)-scored)
+    if kind_truth is None:return counts
+    # Subtype metrics only on matched objects with genuinely multiple kinds.
+    used_p.clear();used_g.clear()
+    by_id={o["id"]:o for o in objects}
+    correct=wrong=abstained=0
+    for _,p,g in sorted(candidates,reverse=True):
+        if p in used_p or g in used_g:continue
+        used_p.add(p);used_g.add(g)
+        ob=by_id[p]
+        if len(kind_options(ob["family_id"]))==1:continue
+        labels=kind_truth[(ids==g)&valid]
+        labels=labels[labels!=IGNORE]
+        if not len(labels):continue
+        expected=KINDS[int(labels[0])]
+        if ob["kind"] is None:abstained+=1
+        elif ob["kind"]==expected:correct+=1
+        else:wrong+=1
+    return counts+(correct,wrong,abstained)
 
 def evaluate(net,rows):
     correct=total=fp=neg=0;errors=[];pair_hits=pair_total=0
-    detection={c:np.zeros(4,dtype=np.int64) for c in (.70,.90)}
+    detection={c:np.zeros(7,dtype=np.int64) for c in (.70,.90)}
     y,x=np.indices((SIZE,SIZE),dtype=np.float32)
     for rgb,t,ids in rows:
         pred=net(rgb[None].astype(np.float32)/255.,training=False).numpy()[0]
         cls=pred[...,:N].argmax(axis=-1);truth=t[...,0]
         for confidence,counts in detection.items():
             decoded,objects=detect_instances(pred,confidence)
-            counts+=match_instances(decoded,objects,truth,ids)
+            counts+=match_instances(decoded,objects,truth,ids,kind_truth=t[...,3])
         fg=(truth>0)&(truth<N);bg=truth==0
         correct+=int(np.sum((cls==truth)&fg));total+=int(fg.sum())
         fp+=int(np.sum((cls!=0)&bg));neg+=int(bg.sum())
@@ -203,11 +263,14 @@ def evaluate(net,rows):
                 pair_hits+=int(np.linalg.norm(pa-a)<np.linalg.norm(pa-b) and
                                np.linalg.norm(pb-b)<np.linalg.norm(pb-a))
     metrics=[]
-    for threshold,(tp,fp_det,fn,unknown) in detection.items():
+    for threshold,(tp,fp_det,fn,unknown,kind_correct,kind_wrong,kind_abstained) in detection.items():
         metrics.append(dict(confidence_threshold=threshold,true_positives=int(tp),false_positives=int(fp_det),
             false_negatives=int(fn),unscored_predictions=int(unknown),
             precision=float(tp/(tp+fp_det)) if tp+fp_det else None,
-            recall=float(tp/(tp+fn)) if tp+fn else None,mask_iou_threshold=.5))
+            recall=float(tp/(tp+fn)) if tp+fn else None,mask_iou_threshold=.5,
+            matched_multikind_correct=int(kind_correct),matched_multikind_wrong=int(kind_wrong),
+            matched_multikind_abstained=int(kind_abstained),
+            conditional_kind_precision=float(kind_correct/(kind_correct+kind_wrong)) if kind_correct+kind_wrong else None))
     return dict(instance_detection=metrics,visible_fitting_pixels=total,family_pixel_accuracy=correct/total if total else None,
                 known_background_pixels=neg,background_false_positive_rate=fp/neg if neg else None,
                 visible_instances=len(errors),mean_centroid_error_px=float(np.mean(errors)) if errors else None,
@@ -218,18 +281,26 @@ def self_test():
     sem=np.zeros((SIZE,SIZE),np.uint8);fam=np.full_like(sem,255);ids=fam.copy()
     for iid,x in ((3,40),(7,180)):
         sem[100:120,x:x+20]=16;fam[100:120,x:x+20]=2;ids[100:120,x:x+20]=iid
-    inventory={i:{"family_id":2,"visible_pixels":400} for i in (3,7)}
+    inventory={3:{"family_id":2,"visible_pixels":400,"kind":"Elektroschweissmuffe"},
+               7:{"family_id":2,"visible_pixels":400,"kind":"MV_Schrumpfmuffe"}}
     t=targets(sem,fam,ids,inventory)
     perm=ids.copy();perm[ids==3]=7;perm[ids==7]=3
-    assert np.array_equal(t,targets(sem,fam,perm,inventory))
+    assert np.array_equal(t,targets(sem,fam,perm,{3:inventory[7],7:inventory[3]}))
     assert np.isclose(t[100,40,1],9.5/SIZE) and np.isclose(t[100,180,1],9.5/SIZE)
     # Decoder fixture: two identical families, distinct visible centroids.
-    pred=np.full((SIZE,SIZE,N+2),-8.,np.float32)
-    pred[...,0]=8.;pred[...,N:]=t[...,1:]
+    pred=np.full((SIZE,SIZE,OUTPUT),-8.,np.float32)
+    pred[...,0]=8.;pred[...,N:N+2]=t[...,1:3]
+    for i in (3,7):pred[...,N+2+KINDS.index(inventory[i]["kind"])][ids==i]=8.
     fg=ids!=255;pred[...,0][fg]=-8.;pred[...,2][fg]=8.
     decoded,objects=detect_instances(pred)
     assert len(objects)==2 and len(set(decoded[fg]))==2
     assert match_instances(decoded,objects,t[...,0],ids)==(2,0,0,0)
+    assert {o["kind"] for o in objects}=={"Elektroschweissmuffe","MV_Schrumpfmuffe"}
+    assert match_instances(decoded,objects,t[...,0],ids,kind_truth=t[...,3])==(2,0,0,0,2,0,0)
+    ambiguous=pred.copy();ambiguous[...,N+2:]=0
+    d,o=detect_instances(ambiguous)
+    assert len(o)==2 and all(v["kind"] is None for v in o)
+    assert match_instances(d,o,t[...,0],ids,kind_truth=t[...,3])==(2,0,0,0,0,0,2)
     uncertain=pred.copy();uncertain[fg,:N]=0
     assert not detect_instances(uncertain)[1]
     # An additional confident false positive on known background must count.
@@ -256,6 +327,9 @@ def run(manifest,output,epochs,batch):
             epochs=epochs,callbacks=[tf.keras.callbacks.EarlyStopping(monitor="val_loss",patience=4,restore_best_weights=True)])
     root=Path(output);root.mkdir(parents=True,exist_ok=False)
     net.save(root/"fitting_instances.keras")
+    (root/"output-schema.json").write_text(json.dumps({"schema_version":2,"families":FAMILIES,
+        "kind_order":KINDS,"kind_family":KIND_FAMILY,"output_channels":OUTPUT,
+        "layout":["family_logits","xy_centroid_offsets","conditional_kind_logits"]},indent=2))
     report={"status":"experimental_not_release_approved","production_approved":False,
             "split_counts":{k:len(v) for k,v in groups.items()},
             "validation":evaluate(net,groups["val"]),"test":evaluate(net,groups["test"]),
