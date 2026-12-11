@@ -1,0 +1,173 @@
+name: Blender V64 native Full HD canopy geometry
+on:
+  workflow_run:
+    workflows: ["Blender V63 native Full HD vegetation material comparison"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-blender-v64-fullhd
+  cancel-in-progress: false
+jobs:
+  render:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_sha == '96b15805541f4071d188ac36ffd98f9d6f140c2d')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 16c764d72944f63b3549f66ef58cef6defe7a1ba
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48791269786
+          name: experimental-blender-v63-661004
+          path: ${{ runner.temp }}/v63
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy python3-pil
+      - name: Rebuild identical baseline and refine canopy geometry only
+        run: |
+          cat > "$RUNNER_TEMP/v64.py" <<'PY'
+          import hashlib,json,math,os,struct,sys,random
+          from pathlib import Path
+          import bpy
+          from mathutils import Vector
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          from reference_challenge_3d import calibration
+          root=Path(os.environ["RUNNER_TEMP"]);out=root/"v64";out.mkdir()
+          baseline_dir=root/"v63"
+          report=json.loads((baseline_dir/"manifest.json").read_text())
+          assert report["production_approved"] is False and report["seed"]==661004
+          assert report["resolution"]==[1920,1080] and report["season"]=="leafy"
+          baseline=baseline_dir/report["baseline"]["image"]
+          assert hashlib.sha256(baseline.read_bytes()).hexdigest()==report["baseline"]["sha256"]
+          s.SIZE=320
+          scene=s.build(661004,view="overview",weather="clear",lighting_profile="original")
+          scene.render.resolution_x=1920;scene.render.resolution_y=1080
+          scene.render.resolution_percentage=100
+          scene.render.pixel_aspect_x=scene.render.pixel_aspect_y=1.
+          cam=scene.camera;cam.data.sensor_fit="HORIZONTAL"
+          cam.data.lens=cam.data.sensor_width*1311/1920
+          cam.data.shift_x=cam.data.shift_y=0
+          scene.cycles.samples=48;scene.cycles.adaptive_threshold=.035
+          bpy.context.view_layer.update()
+          def fixed():
+              bpy.context.view_layer.update()
+              return dict(geometry=s.geometry_fingerprint(scene,set(range(22))),
+                  camera_location=list(cam.location),camera_rotation=list(cam.rotation_euler),
+                  intrinsics=calibration(scene)[0],trench=json.loads(scene["trench_metadata"]))
+          before=fixed()
+          old_all=s.geometry_fingerprint(scene,set(range(23)))
+          expected=report["geometry_and_camera"]
+          assert old_all==expected["geometry"],"Baseline geometry differs"
+          assert all(before[k]==expected[k] for k in before if k!="geometry")
+          assert scene["vegetation_season"]=="leafy"
+          def is_leaf(data):
+              return len(data.materials)==1 and data.materials[0] is not None and data.materials[0].name.split(".")[0].startswith(("leaf_","summer_","autumn_"))
+          def leaf_geometry(data):
+              # Existing leaves are stored as five vertices: tip, side,
+              # opposite tip, opposite side, raised center. Replace diamond
+              # outlines by gently asymmetric eight-sided curved blades.
+              assert len(data.vertices)%5==0
+              assert len(data.polygons)==4*(len(data.vertices)//5)
+              rng=random.Random("v64:"+data.name)
+              verts=[];faces=[]
+              original_area=sum(p.area for p in data.polygons)
+              for i in range(0,len(data.vertices),5):
+                  a,b,c,d,raised=[data.vertices[i+k].co.copy() for k in range(5)]
+                  center=(a+c)*.5
+                  u=(c-a)*.5;v=(d-b)*.5
+                  assert u.length>0 and v.length>0
+                  # Preserve centers and exact tip-to-tip lengths. Mid-blade
+                  # widening increases projected coverage without new floating
+                  # foliage or expanding tree envelopes by a large amount.
+                  height=raised-center
+                  width=rng.uniform(.75,.92)
+                  skew=rng.uniform(-.13,.13)
+                  outline=[-u,-.55*u-width*v,skew*u-v,.53*u-width*v,
+                           u,.53*u+width*v,-skew*u+v,-.55*u+width*v]
+                  start=len(verts)
+                  verts.extend(tuple(center+p) for p in outline)
+                  verts.append(tuple(center+height))
+                  faces.extend((start+j,start+(j+1)%8,start+8) for j in range(8))
+              new=bpy.data.meshes.new(data.name+"_v64")
+              new.from_pydata(verts,[],faces);new.update()
+              for m in data.materials:new.materials.append(m)
+              assert not new.validate(verbose=False)
+              ratio=sum(p.area for p in new.polygons)/max(original_area,1e-12)
+              assert 1.05<ratio<2.0,ratio
+              return new,dict(old_vertices=len(data.vertices),new_vertices=len(new.vertices),
+                              old_faces=len(data.polygons),new_faces=len(new.polygons),
+                              blades=len(data.vertices)//5,surface_area_ratio=ratio)
+          # Modify each shared mesh once, including distant tree instances.
+          groups={}
+          for ob in scene.objects:
+              if ob.type=="MESH" and ob.get("semantic_id")==22 and is_leaf(ob.data):
+                  groups.setdefault(ob.data.name,[]).append(ob)
+          assert groups,"No leaf meshes"
+          inventory=[]
+          for name,objects in sorted(groups.items()):
+              data=objects[0].data
+              assert all(ob.data==data for ob in objects)
+              assert data.users==len(objects),"Unexpected nonvegetation mesh user"
+              new,stats=leaf_geometry(data)
+              for ob in objects:ob.data=new
+              inventory.append(dict(mesh=name,instances=len(objects),**stats))
+          # Smooth only the branch sides; retain hard end caps and topology.
+          bark_meshes={}
+          for ob in scene.objects:
+              if ob.type!="MESH" or ob.get("semantic_id")!=22:continue
+              data=ob.data
+              if len(data.materials)==1 and data.materials[0] and data.materials[0].name.split(".")[0]=="rough_tree_bark":
+                  bark_meshes[data.name]=data
+          for data in bark_meshes.values():
+              for p in data.polygons:p.use_smooth=len(p.vertices)==4
+          assert fixed()==before,"Nonvegetation geometry or calibration changed"
+          new_all=s.geometry_fingerprint(scene,set(range(23)))
+          assert new_all!=old_all
+          # Original materials are intentionally unchanged: isolate the
+          # geometry contribution from V63's experimental shader changes.
+          dest=out/"v64_candidate.png";scene.render.filepath=str(dest)
+          bpy.ops.render.render(write_still=True)
+          with dest.open("rb") as f:header=f.read(24)
+          assert header[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",header[16:24])==(1920,1080)
+          assert fixed()==before
+          import shutil
+          shutil.copyfile(baseline,out/"v59_baseline.png")
+          summary=dict(status="experimental_canopy_geometry",production_approved=False,training_promoted=False,
+              seed=661004,resolution=[1920,1080],baseline_run=48791269786,
+              baseline_sha256=report["baseline"]["sha256"],candidate_sha256=hashlib.sha256(dest.read_bytes()).hexdigest(),
+              nonvegetation_geometry_and_camera_unchanged=True,original_geometry=old_all,candidate_geometry=new_all,
+              leaf_meshes=inventory,bark_meshes_smoothed=len(bark_meshes),
+              limitations="One synthetic leafy site; leaf shape and projected coverage, not new botanical species or measured real-photo quality. No training labels are promoted.")
+          (out/"manifest.json").write_text(json.dumps(summary,indent=2))
+          print(json.dumps(summary,indent=2),flush=True)
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/v64.py"
+      - name: Produce matched review sheet
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from PIL import Image,ImageDraw
+          root=Path(os.environ["RUNNER_TEMP"])/"v64"
+          a,b=[Image.open(root/f).convert("RGB") for f in ("v59_baseline.png","v64_candidate.png")]
+          assert a.size==b.size==(1920,1080)
+          canvas=Image.new("RGB",(1920,580),"white");d=ImageDraw.Draw(canvas)
+          for x,img,name in ((0,a,"V59 baseline"),(960,b,"V64 canopy geometry")):
+              canvas.paste(img.resize((960,540),Image.Resampling.LANCZOS),(x,30))
+              d.text((x+10,8),name,fill="black")
+          canvas.save(root/"comparison.jpg",quality=95)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-blender-v64-canopy
+          path: ${{ runner.temp }}/v64/
+          retention-days: 7
+          if-no-files-found: warn
