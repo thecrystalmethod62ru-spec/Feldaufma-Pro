@@ -1,0 +1,190 @@
+name: Blender V63 native Full HD vegetation material comparison
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-blender-v63-fullhd.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-blender-v63-fullhd
+  cancel-in-progress: false
+jobs:
+  render:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {seed: 661004, weather: clear, view: overview, lighting: original}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      SITE: ${{ matrix.seed }}
+      WEATHER: ${{ matrix.weather }}
+      VIEW: ${{ matrix.view }}
+      LIGHTING: ${{ matrix.lighting }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 16c764d72944f63b3549f66ef58cef6defe7a1ba
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy python3-pil
+      - name: Render matched baseline and V63 vegetation shading
+        run: |
+          cat > "$RUNNER_TEMP/v63.py" <<'PY'
+          import hashlib,json,math,os,struct,sys
+          from pathlib import Path
+          import bpy
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          from reference_challenge_3d import calibration
+          root=Path(os.environ["RUNNER_TEMP"])/"v63";root.mkdir()
+          seed=int(os.environ["SITE"]);weather=os.environ["WEATHER"]
+          s.SIZE=320
+          scene=s.build(seed,view=os.environ["VIEW"],weather=weather,lighting_profile=os.environ["LIGHTING"])
+          scene.render.resolution_x=1920;scene.render.resolution_y=1080
+          scene.render.resolution_percentage=100
+          scene.render.pixel_aspect_x=scene.render.pixel_aspect_y=1.
+          cam=scene.camera
+          cam.data.sensor_fit="HORIZONTAL"
+          cam.data.lens=cam.data.sensor_width*1311/1920
+          cam.data.shift_x=cam.data.shift_y=0
+          # Identical samples, exposure and geometry in both arms. No upscale.
+          scene.cycles.samples=48;scene.cycles.adaptive_threshold=.035
+          bpy.context.view_layer.update()
+          K,R,_=calibration(scene)
+          assert abs(K[0][0]-1311)<1 and abs(K[1][1]-1311)<1
+          def signature():
+              bpy.context.view_layer.update()
+              return dict(geometry=s.geometry_fingerprint(scene,set(range(23))),
+                  camera_location=list(cam.location),camera_rotation=list(cam.rotation_euler),
+                  intrinsics=calibration(scene)[0],trench=json.loads(scene["trench_metadata"]))
+          before=signature()
+          def render(name):
+              path=root/(name+".png")
+              scene.render.filepath=str(path)
+              bpy.ops.render.render(write_still=True)
+              with path.open("rb") as f:header=f.read(24)
+              assert header[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",header[16:24])==(1920,1080)
+              return dict(image=path.name,sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+          baseline=render("v59_baseline")
+          def improve(material,kind):
+              # Procedural world-space color and micro-relief: no imported
+              # textures, random scene geometry changes, or fake leaf silhouettes.
+              t=material.node_tree;n=t.nodes;l=t.links
+              bs=n.get("Principled BSDF")
+              assert bs
+              g=n.new("ShaderNodeNewGeometry");position=g.outputs["Position"]
+              def noise(scale,stretch=None,detail=2.5):
+                  vector=position
+                  if stretch is not None:
+                      node=n.new("ShaderNodeVectorMath");node.operation="MULTIPLY"
+                      node.inputs[1].default_value=stretch
+                      l.new(position,node.inputs[0]);vector=node.outputs[0]
+                  node=n.new("ShaderNodeTexNoise")
+                  node.inputs["Scale"].default_value=scale
+                  node.inputs["Detail"].default_value=detail
+                  l.new(vector,node.inputs["Vector"])
+                  return node.outputs["Fac"]
+              def ramp(source,lo,hi):
+                  node=n.new("ShaderNodeValToRGB")
+                  node.color_ramp.elements[0].color=(*lo,1.)
+                  node.color_ramp.elements[1].color=(*hi,1.)
+                  l.new(source,node.inputs[0]);return node.outputs[0]
+              def tint(source,lo,hi,factor):
+                  mix=n.new("ShaderNodeMixRGB");mix.blend_type="MULTIPLY"
+                  mix.inputs[0].default_value=factor
+                  previous=bs.inputs["Base Color"]
+                  if previous.is_linked:l.new(previous.links[0].from_socket,mix.inputs[1])
+                  else:mix.inputs[1].default_value=previous.default_value
+                  l.new(ramp(source,lo,hi),mix.inputs[2])
+                  l.new(mix.outputs[0],previous);return mix.outputs[0]
+              def bump(source,strength,distance):
+                  node=n.new("ShaderNodeBump")
+                  node.inputs["Strength"].default_value=strength
+                  node.inputs["Distance"].default_value=distance
+                  l.new(source,node.inputs["Height"])
+                  normal=bs.inputs["Normal"]
+                  if normal.is_linked:l.new(normal.links[0].from_socket,node.inputs["Normal"])
+                  l.new(node.outputs["Normal"],normal)
+              def rough(source,lo,hi):
+                  node=n.new("ShaderNodeMapRange");node.clamp=True
+                  node.inputs["From Min"].default_value=.2
+                  node.inputs["From Max"].default_value=.8
+                  node.inputs["To Min"].default_value=lo
+                  node.inputs["To Max"].default_value=hi
+                  l.new(source,node.inputs["Value"])
+                  l.new(node.outputs["Result"],bs.inputs["Roughness"])
+              if kind=="leaf":
+                  # Crown-scale patch variation with fine mottling on individual
+                  # leaves. Transmitted light shares the leaf pigment field.
+                  tint(noise(3.2),(.55,.65,.42),(1.,1.,.92),.58)
+                  color=tint(noise(95.),(.60,.66,.48),(1.,1.,1.),.24)
+                  rough(noise(38.),.42,.78)
+                  bump(noise(210.),.14,.00022)
+                  for node in n:
+                      if node.type=="BSDF_TRANSLUCENT":l.new(color,node.inputs["Color"])
+              elif kind=="bark":
+                  grain=noise(12.,(3.4,3.4,.28),4.)
+                  tint(grain,(.38,.32,.26),(1.,.96,.86),.65)
+                  bump(grain,.35,.004)
+                  rough(grain,.67,.95)
+              elif kind=="turf":
+                  tint(noise(1.7),(.50,.57,.33),(1.,1.,.87),.65)
+                  tint(noise(32.),(.55,.62,.40),(1.,.98,.86),.42)
+                  bump(noise(110.),.24,.0018)
+                  rough(noise(8.),.72,.96)
+          used={m.name:m for ob in scene.objects if ob.type=="MESH" for m in ob.data.materials if m}
+          targets=[];inventory={}
+          for name,m in sorted(used.items()):
+              key=name.split(".")[0]
+              kind=("leaf" if key.startswith(("leaf_","summer_","autumn_"))
+                    else "bark" if key=="rough_tree_bark" else "turf" if key=="uneven_turf" else None)
+              if kind:
+                  improve(m,kind);targets.append(m);inventory[name]=kind
+          assert set(inventory.values())=={"leaf","bark","turf"},inventory
+          assert scene["vegetation_season"]=="leafy"
+          assert signature()==before,"Shader experiment changed geometry or calibration"
+          candidate=render("v63_candidate")
+          assert signature()==before
+          report=dict(status="experimental_visual_comparison",production_approved=False,training_promoted=False,
+              seed=seed,weather=weather,view=os.environ["VIEW"],resolution=[1920,1080],
+              source_sha="16c764d72944f63b3549f66ef58cef6defe7a1ba",
+              baseline=baseline,candidate=candidate,materials=[m.name for m in targets],vegetation_materials=inventory,season=scene["vegetation_season"],
+              modification="seasonal leaf pigment and translucency, directional bark grain, patchy turf; shader only",
+              identical_geometry_and_camera=True,geometry_and_camera=before,
+              scope="One procedural scene, matched raw native RGB; no real-photo comparison or model validation.")
+          (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2),flush=True)
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/v63.py"
+      - name: Create review sheet from original native frames
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import os,json
+          from pathlib import Path
+          from PIL import Image,ImageDraw,ImageChops
+          root=Path(os.environ["RUNNER_TEMP"])/"v63"
+          a,b=[Image.open(root/f).convert("RGB") for f in ("v59_baseline.png","v63_candidate.png")]
+          assert a.size==b.size==(1920,1080)
+          canvas=Image.new("RGB",(1920,600),"white");d=ImageDraw.Draw(canvas)
+          for x,img,name in ((0,a,"V59 baseline"),(960,b,"V63 facade weathering")):
+              canvas.paste(img.resize((960,540),Image.Resampling.LANCZOS),(x,30))
+              d.text((x+10,8),name,fill="black")
+          d.text((10,580),"Native 1920 x 1080 originals included. Matched camera and geometry.",fill="black")
+          canvas.save(root/"comparison.jpg",quality=95)
+          diff=ImageChops.difference(a,b)
+          changed=sum(n for i,n in enumerate(diff.convert("L").histogram()) if i>0)
+          print("CHANGED_LUMA_PIXELS",changed,"OF",1920*1080)
+          (root/"pixel_audit.json").write_text(json.dumps(dict(changed_luma_pixels=changed,total_pixels=1920*1080,
+              visual_quality_proven=False),indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-blender-v63-${{ matrix.seed }}
+          path: ${{ runner.temp }}/v63/
+          retention-days: 7
+          if-no-files-found: warn
