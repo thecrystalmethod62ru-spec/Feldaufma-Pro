@@ -183,4 +183,29 @@ public class LocalReferenceCameraGuideTest {
         assertEquals(0,LocalReferenceCameraGuide.supportedHeading(
             java.util.Arrays.asList(view(0,0),view(.1f,-35)),new double[3],0,points,n->true),1e-6);
     }
+
+    @Test public void invalidPoseDoesNotProduceSavedHeadingOrMotionCue(){
+        assertTrue(Double.isNaN(LocalReferenceCameraGuide.heading(null)));
+        assertTrue(Double.isNaN(LocalReferenceCameraGuide.heading(new float[]{0,0,0,0})));
+        assertTrue(Double.isNaN(LocalReferenceCameraGuide.heading(new float[]{0,Float.NaN,0,1})));
+        assertTrue(Double.isNaN(LocalReferenceCameraGuide.heading(new float[]{0,1})));
+        float[] scaled=yaw(25);
+        for(int i=0;i<scaled.length;i++)scaled[i]*=2;
+        assertEquals(LocalReferenceCameraGuide.heading(yaw(25)),LocalReferenceCameraGuide.heading(scaled),1e-8);
+        assertTrue(Double.isNaN(LocalReferenceCameraGuide.savedHeading(null,new double[3],0)));
+        assertFalse(LocalReferenceCameraGuide.holdFresh(1,2,0,0,new float[]{0},ORIGIN));
+        assertFalse(LocalReferenceCameraGuide.movingTooFast(1_000_000_000L,null,1_100_000_000L,yaw(90)));
+        LocalReferenceCameraGuide guide=new LocalReferenceCameraGuide();
+        guide.rememberAnchor(1,ORIGIN,0);
+        assertEquals("",guide.anchorHint(2,null,0));
+        assertEquals("",guide.anchorHint(3,ORIGIN,0));
+    }
+    @Test public void captureViewHintsUseDirectionalArrows(){
+        assertEquals(LocalReferenceCameraGuide.Cue.LEFT,LocalReferenceCameraGuide.cue(
+            "Vorsichtig nach links schwenken – weiterer Blickwinkel",false));
+        assertEquals(LocalReferenceCameraGuide.Cue.RIGHT,LocalReferenceCameraGuide.cue(
+            "Vorsichtig nach rechts schwenken – weiterer Blickwinkel",false));
+        assertEquals(LocalReferenceCameraGuide.Cue.SLOW,LocalReferenceCameraGuide.cue(
+            "Vorsichtig nach rechts schwenken – weiterer Blickwinkel",true));
+    }
 }
