@@ -18,7 +18,10 @@ TOPICS=("Tiefbau Kabelgraben","Kabelverlegung Baustelle","Rohrleitungsbau Graben
         "Straßenbau Bordstein Schachtdeckel","PE Rohr Muffe Baustelle",
         "utility trench","water main construction","pipe laying excavation",
         "underground power cable trench","street construction excavation",
-        "roadworks pavement curb","manhole cover","construction excavator trench")
+        "roadworks pavement curb","manhole cover","construction excavator trench",
+        "Kabelgraben Hausanschluss","Rohrgraben Wasserleitung","Schieber Rohrleitung Baustelle",
+        "tranchée pose canalisation","tranchée câbles électriques","aanleg waterleiding sleuf",
+        "utility trench pipe fittings","water main valve installation")
 LICENSES={"https://creativecommons.org/publicdomain/zero/1.0/":"CC0-1.0",
           "https://creativecommons.org/licenses/by/4.0/":"CC-BY-4.0",
           "https://creativecommons.org/licenses/by/3.0/":"CC-BY-3.0",
@@ -74,7 +77,7 @@ def candidate(page,topic):
         "status":"pending_rights_privacy_and_content_review",
         "commercial_training_authorized":False,"training_eligible":False},None
 
-CATEGORY_TOPICS=("Trenches","Pipe laying","Underground cables","Water pipes","Road construction","Manhole covers")
+CATEGORY_TOPICS=("Trenches (infrastructure)","Pipe laying","Underground cables","Water pipes","Road construction","Manhole covers","Trenches")
 def request_pages(args):
     args={**args,"action":"query","format":"json","formatversion":2,
         "prop":"imageinfo","iiprop":"url|size|sha1|mime|mediatype|timestamp|extmetadata",
