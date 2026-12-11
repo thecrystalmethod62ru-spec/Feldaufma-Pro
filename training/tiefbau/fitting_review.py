@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 import sys
 import math
+import subprocess
+import tempfile
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from synthetic_3d import bpy,Vector,build,SIZE
 
@@ -59,6 +61,21 @@ def position_camera(scene,obj):
         if coverage>=.012:return coverage,center,extent
     return 0.,center,extent
 
+def render_isolated(scene,destination):
+    # Blender 4.0.2/Cycles has crashed rebuilding its BVH on a second
+    # camera render in the same process (exit 139). Keep the review process
+    # responsible only for scene construction, visibility and metadata.
+    destination=Path(destination).resolve()
+    scene.render.filepath=str(destination)
+    with tempfile.TemporaryDirectory(prefix="fitting-render-") as directory:
+        snapshot=Path(directory)/"scene.blend"
+        bpy.ops.wm.save_as_mainfile(filepath=str(snapshot),copy=True)
+        expr="import bpy; bpy.ops.render.render(write_still=True)"
+        subprocess.run([bpy.app.binary_path,"-b",str(snapshot),"-t","2",
+            "--python-exit-code","1","--python-expr",expr],check=True,timeout=240)
+    if not destination.is_file() or destination.stat().st_size==0:
+        raise RuntimeError(f"Missing review image: {destination}")
+
 def review(root,max_scenes,max_images):
     root=Path(root);root.mkdir(parents=True,exist_ok=False)
     found=set();rows=[]
@@ -74,8 +91,7 @@ def review(root,max_scenes,max_images):
             scene.render.resolution_x=640;scene.render.resolution_y=640
             scene.cycles.samples=48
             filename=kind.replace("-","_")+"_"+str(seed)+".png"
-            scene.render.filepath=str((root/filename).resolve())
-            bpy.ops.render.render(write_still=True)
+            render_isolated(scene,root/filename)
             # Keep the object, lighting and viewpoint fixed. At a different
             # focal length its outline spans fewer pixels with the same label.
             scene.camera.data.lens=24
@@ -84,8 +100,7 @@ def review(root,max_scenes,max_images):
             if not 0 < wide_coverage < coverage:
                 raise RuntimeError(f"Invalid scale pair for {kind}: {coverage}, {wide_coverage}")
             wide_filename=Path(filename).stem+"_wide.png"
-            scene.render.filepath=str((root/wide_filename).resolve())
-            bpy.ops.render.render(write_still=True)
+            render_isolated(scene,root/wide_filename)
             rows.append(dict(kind=kind,seed=seed,image=filename,
                 wide_image=wide_filename,wide_visible_fraction=wide_coverage,
                 lens_mm=40,wide_lens_mm=24,
