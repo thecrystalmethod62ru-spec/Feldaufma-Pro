@@ -10,13 +10,13 @@ permissions:
 jobs:
   inventory:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
       - name: Inspect public metadata and bounded in-memory JPEG integrity
         shell: bash
         run: |
           python3 - <<'PY'
-          import json, os, re, struct, zlib, hashlib, urllib.request, urllib.error, urllib.parse
+          import json, os, re, struct, zlib, hashlib, tempfile, shutil, subprocess, resource, urllib.request, urllib.error, urllib.parse
           from pathlib import Path
           sources = {"rz8723t6d7": 2, "xjm2czccx9": 1, "fyw6ps2d2j": 1}
           # Publisher landing pages checked on 2026-12-12, pinned to exact versions.
@@ -116,7 +116,7 @@ jobs:
               return {"parsed_entries":entries,"image_filename_entries":image_entries,"extension_counts":counts,
                       "disk_field_counts":disks,"parsed_bytes":offset,"sample_only":True,
                       "status":"central_headers_verified" if entries else "no_complete_central_headers"}
-          def probe_range(dataset, row, total, central=None, byte_range=None, candidates=None):
+          def probe_range(dataset, row, total, central=None, byte_range=None, candidates=None, rar_inventory=False):
               # Follow only explicitly approved HTTPS hosts; never fetch complete archives.
               cap=min(total,65633) if dataset=="rz8723t6d7" else 64
               start=total-cap if dataset=="rz8723t6d7" else 0
@@ -128,6 +128,10 @@ jobs:
                   start,cap=byte_range
                   if not (0<=start<total and 1<=cap<=2_000_000 and start+cap<=total):
                       return {"status":"invalid_payload_bounds"}
+              if rar_inventory:
+                  if dataset!="xjm2czccx9" or row.get("id")!="e86ff262-d958-4abd-a1b4-1353bccf729f" or total!=64831115:
+                      return {"status":"rar_source_or_size_mismatch"}
+                  start,cap=0,total
               end=start+cap-1
               details=row.get("content_details") or {}
               url=details.get("download_url") if isinstance(details,dict) else None
@@ -145,15 +149,15 @@ jobs:
                   request=urllib.request.Request(url,headers={"Range":f"bytes={start}-{end}","Accept-Encoding":"identity","User-Agent":"FeldaufmassProResearch/1.0"})
                   try:
                       with opener.open(request,timeout=12) as response:
-                          if response.status!=206:
+                          if response.status!=206 and not (rar_inventory and response.status==200 and response.headers.get('Content-Length')==str(total)):
                               return {"status":"range_not_supported","http_status":response.status,"redirect_hosts":hops}
                           expected=f"bytes {start}-{end}/{total}"
-                          if response.headers.get("Content-Range")!=expected or response.headers.get("Content-Encoding","identity")!="identity":
+                          if (response.status==206 and response.headers.get("Content-Range")!=expected) or response.headers.get("Content-Encoding","identity")!="identity":
                               return {"status":"invalid_content_range","redirect_hosts":hops}
                           raw=response.read(cap+1)
                       if len(raw)!=cap: return {"status":"range_length_mismatch"}
                       result={"status":"partial_download_verified","bytes_read":len(raw),"redirect_hosts":hops}
-                      if byte_range is not None: return raw
+                      if byte_range is not None or rar_inventory: return raw
                       if central is not None: result.update(central_sample(raw,candidates))
                       elif dataset=="rz8723t6d7":result.update(zip_footer(raw,total))
                       else:result["rar_signature"]=raw.startswith((b"Rar!\x1a\x07\x00",b"Rar!\x1a\x07\x01\x00"))
@@ -169,6 +173,59 @@ jobs:
                   except (OSError,ValueError) as e:
                       return {"status":"range_unavailable","error_type":type(e).__name__,"redirect_hosts":hops}
               return {"status":"redirect_limit","redirect_hosts":hops}
+          def rar_listing(dataset,row,total):
+              executable=shutil.which("7zz") or shutil.which("7z")
+              if not executable: return {"status":"rar_reader_unavailable"}
+              data=probe_range(dataset,row,total,rar_inventory=True)
+              if not isinstance(data,bytes): return data
+              if not data.startswith((b"Rar!\x1a\x07\x00",b"Rar!\x1a\x07\x01\x00")):
+                  return {"status":"invalid_rar_signature"}
+              def limit_output():
+                  resource.setrlimit(resource.RLIMIT_FSIZE,(8_000_000,8_000_000))
+              with tempfile.TemporaryDirectory() as work:
+                  archive=Path(work)/"sample.rar"; archive.write_bytes(data)
+                  del data
+                  log=Path(work)/"listing.txt"
+                  try:
+                      with log.open("wb") as out:
+                          proc=subprocess.run([executable,"l","-slt","-ba","--",str(archive)],stdout=out,stderr=subprocess.DEVNULL,stdin=subprocess.DEVNULL,timeout=40,preexec_fn=limit_output)
+                      if proc.returncode!=0: return {"status":"rar_listing_failed","returncode":proc.returncode,"bytes_read":total}
+                      rows=[]
+                      for block in re.split(r"\r?\n\r?\n",log.read_text(errors="replace")):
+                          fields={}
+                          for line in block.splitlines():
+                              if " = " in line:
+                                  key,value=line.split(" = ",1); fields[key]=value
+                          if "Path" in fields and "Size" in fields: rows.append(fields)
+                      counts={}; candidates=[]
+                      for fields in rows:
+                          name=fields["Path"]
+                          if fields.get("Folder")=="+": ext="(directory)"
+                          else: ext=Path(name).suffix.lower()
+                          key=ext if ext in {".jpg",".jpeg",".png",".bmp",".xml",".json",".txt",".mp4",".avi","(directory)"} else "(other)"
+                          counts[key]=counts.get(key,0)+1
+                          size=fields["Size"]
+                          # Only exact uncomplicated member names; do not extract paths to disk.
+                          if len(candidates)<3 and ext in {".jpg",".jpeg"} and size.isdecimal() and 0<int(size)<=4_000_000 and fields.get("Encrypted","-")=="-" and not name.startswith(("/","-","@","\\")) and ".." not in name.replace("\\","/").split("/") and not any(ord(c)<32 for c in name):
+                              candidates.append((name,int(size)))
+                      samples=[]
+                      for name,size in candidates:
+                          image=Path(work)/"payload.bin"
+                          try:
+                              with image.open("wb") as out:
+                                  proc=subprocess.run([executable,"x","-so","-spd","--",str(archive),name],stdout=out,stderr=subprocess.DEVNULL,stdin=subprocess.DEVNULL,timeout=25,preexec_fn=limit_output)
+                              if proc.returncode!=0 or image.stat().st_size!=size:
+                                  samples.append({"status":"rar_member_extraction_failed","returncode":proc.returncode});continue
+                              raw=image.read_bytes()
+                              w,h=jpeg_dimensions(raw)
+                              samples.append({"status":"jpeg_structure_verified","width":w,"height":h,"sha256":hashlib.sha256(raw).hexdigest(),"image_retained":False,"full_decode_verified":False})
+                          except (OSError,ValueError,subprocess.TimeoutExpired) as e:
+                              samples.append({"status":"rar_member_not_verified","error_type":type(e).__name__})
+                          finally:
+                              image.unlink(missing_ok=True)
+                      return {"status":"rar_listing_verified" if rows else "rar_listing_empty","bytes_read":total,"entries":len(rows),"extension_counts":counts,"jpeg_samples":samples,"archive_retained":False}
+                  except (OSError,subprocess.TimeoutExpired) as e:
+                      return {"status":"rar_inventory_failed","error_type":type(e).__name__}
           def jpeg_dimensions(raw):
               if not raw.startswith(b"\xff\xd8") or not raw.endswith(b"\xff\xd9"):
                   raise ValueError("JPEG boundary markers missing")
@@ -308,6 +365,8 @@ jobs:
                       if type(total) is int and total>=65557:
                           report[dataset]["partial_download_probe"]=probe_range(dataset,matches[0],total)
                           footer=report[dataset]["partial_download_probe"]
+                          if dataset=="xjm2czccx9" and footer.get("rar_signature"):
+                              report[dataset]["rar_inventory"]=rar_listing(dataset,matches[0],total)
                           if dataset=="rz8723t6d7" and footer.get("zip64_record_verified") and footer.get("central_directory_in_bounds"):
                               start=footer["central_directory_offset"]
                               size=footer["central_directory_bytes"]
@@ -329,7 +388,7 @@ jobs:
                                   report[dataset]["jpeg_probe_limit"]=3
                               else:
                                   report[dataset]["central_directory_sample"]={"status":"physical_offset_not_verified"}
-              report[dataset].update(provenance=source_provenance(dataset,version),training_eligible=False,commercial_training_authorized=False,scope="Publisher license recorded; metadata and up to three in-memory JPEG integrity probes only. No images retained; full decode, visual relevance and privacy review remain pending; no training.")
+              report[dataset].update(provenance=source_provenance(dataset,version),training_eligible=False,commercial_training_authorized=False,scope="Publisher license recorded; bounded ZIP probes and one fixed 64.8 MB RAR inventory with up to three JPEG samples per archive. Temporary files deleted; full decode, visual relevance and privacy review pending; no training.")
           path=Path(os.environ["RUNNER_TEMP"])/"mendeley-file-inventory.json"
           path.write_text(json.dumps(report,indent=2))
           print("MENDELEY_INVENTORY",json.dumps(report))
