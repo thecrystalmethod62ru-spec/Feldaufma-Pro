@@ -11,7 +11,7 @@ from PIL import Image, ImageOps
 
 from dataset import validate_real_world
 from scene_annotation import (
-    MODEL_SHA256, SCENE_ARCHIVE_ID, SCENE_SOURCE, decode_verified, generate_report,
+    MODEL_SHA256, SCENE_ARCHIVE_ID, SCENE_RENDER_PIXELS, SCENE_SOURCE, decode_verified, generate_report,
     load_review_report, scene_review_record, suggest,
 )
 
@@ -79,6 +79,18 @@ class SceneAnnotationTest(unittest.TestCase):
         matching = [b for b in boxes if b["box_xyxy"] == [720, 10, 800, 70]]
         self.assertEqual({b["prompt"] for b in matching}, {"pipe", "cable conduit"})
         self.assertFalse(any(b["view"] == "full" for b in boxes))
+
+    def test_known_illustration_excluded_before_model_sees_it(self):
+        rendered = {**self.row, "source_sha256": "1" * 64, "pixel_sha256": min(SCENE_RENDER_PIXELS)}
+        queue = {**self.queue, "rows": [rendered, self.row]}
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            (root / "photo.jpg").write_bytes(self.raw)
+            report = generate_report(json.dumps(queue).encode(), root, lambda *_: [], 1)
+            self.assertEqual(report["excluded_illustrations"], [rendered["source_sha256"]])
+            self.assertEqual(report["rows"][0]["source_sha256"], self.row["source_sha256"])
+            with self.assertRaisesRegex(ValueError, "Rendered"):
+                scene_review_record(rendered, "a", "b", "c", "2026-12-12", "record", b"", b"")
 
     def test_review_requires_second_person_geometry_and_hash_bound_mask(self):
         image = encode(decode_verified(self.raw, self.row))

@@ -17,6 +17,11 @@ MODEL_REVISION = "a2bb814dd30d776dcf7e30523b00659f4f141c71"
 MODEL_SHA256 = "1a2412ef99bd74bcd3c2a246fa1e48581f8889a1300c9051974741314fc042f3"
 SCENE_SOURCE = "https://data.mendeley.com/datasets/xjm2czccx9/1"
 SCENE_ARCHIVE_ID = "4c3c63ca-6d46-4130-979f-25d5db6b8ba7"
+# Archive positions 44 and 73 are 3D illustrations identified on visual review.
+SCENE_RENDER_PIXELS = {
+    "e1ed8953992c00cb6ff42e12d5fca43ba7775d33e0fa53724f7bdb86de76b3b5",
+    "e064620f93db0054e376345486fa924a53b9e74174c9cd1e82ab6beec2ea82c5",
+}
 PROMPTS = {
     "building facade": (1,),
     "concrete retaining wall": (2,),
@@ -196,7 +201,8 @@ class GroundingDino:
 
 
 def generate_report(queue_raw, images, detector, limit, offset=0, tiles=False):
-    selected = read_queue(queue_raw)[offset:offset + limit]
+    queue = read_queue(queue_raw)
+    selected = [row for row in queue if row["pixel_sha256"] not in SCENE_RENDER_PIXELS][offset:offset + limit]
     if not selected:
         raise ValueError("No photos selected")
     paths = find_sources(images, selected)
@@ -217,6 +223,8 @@ def generate_report(queue_raw, images, detector, limit, offset=0, tiles=False):
         "model_id": MODEL_ID, "model_revision": MODEL_REVISION, "model_sha256": MODEL_SHA256,
         "box_coordinates": "xyxy_pixels_on_exif_oriented_rgb",
         "tiles_enabled": tiles, "offset": offset, "rows": results,
+        "excluded_illustrations": [row["source_sha256"] for row in queue
+                                   if row["pixel_sha256"] in SCENE_RENDER_PIXELS],
         "training_eligible_count": 0, "production_approved": False,
     }
 
@@ -234,6 +242,7 @@ def load_review_report(path):
     for row in report["rows"]:
         sha = row["source_sha256"]
         if (not is_sha(sha) or not is_sha(row["pixel_sha256"]) or sha in rows
+                or row["pixel_sha256"] in SCENE_RENDER_PIXELS
                 or row["annotation_status"] != "unreviewed" or row["training_eligible"] is not False
                 or len(row["suggestions"]) > 30):
             raise ValueError("Invalid proposal row")
@@ -250,6 +259,8 @@ def load_review_report(path):
 
 def scene_review_record(row, annotator, label_reviewer, rights_reviewer, reviewed_at,
                         rights_evidence, image_bytes, mask_bytes):
+    if row["pixel_sha256"] in SCENE_RENDER_PIXELS:
+        raise ValueError("Rendered scenes are excluded from real photo review")
     reviewers = [identity.strip() for identity in (annotator, label_reviewer, rights_reviewer)]
     if not all(reviewers) or reviewers[0].casefold() == reviewers[1].casefold():
         raise ValueError("A second reviewer must verify the image contours and classes")

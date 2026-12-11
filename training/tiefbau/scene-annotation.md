@@ -15,7 +15,9 @@ HF_HUB_OFFLINE=1 python training/tiefbau/scene_annotation.py \
   --model /work/dino --output /work/scene-proposals.json --limit 73
 ```
 
-The default batch is eight photos. Use `--offset` to resume at a queue position and `--tiles` to search overlapping tiles for utilities on larger images. A score orders suggestions for review. Generic pipes and trenches can have several possible classes. A photo without suggestions still needs manual review. Facades, retaining walls, curbs and manhole covers can be proposed as reference candidates only. Their stability requires the existing AR geometry checks.
+The inventory contains 73 unique images. A visual sweep identified 3D illustrations at zero-based archive positions 44 and 73. The generator excludes their pixel hashes from the real review queue. The rest of the archive shows mostly large foundation pits. The four-image pilot produced false pipe and cable suggestions on structural supports.
+
+The default batch is eight photos. Use `--offset` to resume at a queue position after exclusions and `--tiles` to search overlapping tiles for utilities on larger images. A score orders suggestions for review. Generic pipes and trenches can have several possible classes. A photo without suggestions still needs manual review. Facades, retaining walls, curbs and manhole covers can be proposed as reference candidates only. Their stability requires the existing AR geometry checks.
 
 Open the report in the existing desktop editor with its TensorFlow and Tkinter dependencies.
 
@@ -29,3 +31,11 @@ Trace the visible contours as polygons. Unmarked pixels are ignored. Record the 
 ## Model provenance
 
 The [exact Grounding DINO Tiny snapshot](https://huggingface.co/IDEA-Research/grounding-dino-tiny/tree/a2bb814dd30d776dcf7e30523b00659f4f141c71) declares Apache-2.0. The optional SafeTensors file is checked against SHA-256 `1a2412ef99bd74bcd3c2a246fa1e48581f8889a1300c9051974741314fc042f3`. Preserve the model card, [Apache-2.0 license](https://github.com/IDEA-Research/GroundingDINO/blob/main/LICENSE) and attribution if redistributing the checkpoint. The CPU tooling uses Transformers under Apache-2.0, PyTorch and TorchVision under BSD-3-Clause, and Pillow under HPND. The checkpoint and these review dependencies are outside the Android build. [SAM 2](https://github.com/facebookresearch/sam2) publishes its checkpoints under Apache-2.0 and could assist with contours after separately validating an exact checkpoint on thin utilities.
+
+## Additional sources under review
+
+| Candidate | Published license | Intended review |
+| --- | --- | --- |
+| [Urban Community Issues Object Detection Dataset v1](https://zenodo.org/records/18871460) | CC BY 4.0 | The publisher lists 152 open-manhole images with YOLO boxes. Check original image provenance and duplicates. Open manholes need a separate label from installed covers. |
+| [Trench for drainage infrastructure](https://commons.wikimedia.org/wiki/File:Trench_for_drainage_infrastructure.jpg) | CC0 1.0 | Author-published photo for checking trench geometry and manual annotation. |
+| [Pipe in a Trench, B](https://digitalcommons.usf.edu/gandy_environmental/514/) | CC BY 3.0 | University archive photo for visual review. Confirm the visible object before assigning a utility class. |
