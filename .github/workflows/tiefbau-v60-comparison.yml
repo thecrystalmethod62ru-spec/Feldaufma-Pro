@@ -1,0 +1,125 @@
+name: Blender V60 matched visual comparison
+on:
+  workflow_run:
+    workflows: ["Spatial AI Tiefbau 3D generator smoke"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-v60-comparison
+  cancel-in-progress: false
+jobs:
+  compare:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_sha == '2f75611560d53103c4829a096f8735875a69900c')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      BASE_RUN: '48781033237'
+      TARGET_RUN: '48783291473'
+      BASE_SHA: '467ccf625dd1520f8a9dce3dc571836e0561951f'
+      TARGET_SHA: '2f75611560d53103c4829a096f8735875a69900c'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2f75611560d53103c4829a096f8735875a69900c
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48781033237
+          name: experimental-3d-scenes
+          path: ${{ runner.temp }}/v54
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48783291473
+          name: experimental-3d-scenes
+          path: ${{ runner.temp }}/v59
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==2.1.3 pillow==11.3.0
+      - name: Validate matched captures and produce side-by-side evidence
+        run: |
+          PYTHONPATH=training/tiefbau python - <<'PY'
+          import json, os
+          from pathlib import Path
+          import numpy as np
+          from PIL import Image,ImageDraw
+          from render_photo_review import review
+          root=Path(os.environ["RUNNER_TEMP"])
+          out=root/"comparison";out.mkdir()
+          roots=[root/"v54",root/"v59"]
+          manifests=[json.loads((p/"manifest.json").read_text()) for p in roots]
+          def key(r):return (r["split"],r["seed"],r["visit"])
+          by=[{key(r):r for r in m["samples"]} for m in manifests]
+          assert len(by[0])==len(by[1])==12 and by[0].keys()==by[1].keys()
+          reviews=[{r["image"]:r for r in review(p)["samples"]} for p in roots]
+          report=[]
+          for index,k in enumerate(sorted(by[0])):
+              a,b=[m[k] for m in by]
+              # Camera position may differ when richer geometry changes the
+              # view selector. Record that rather than claiming exact pairing.
+              for field in ("site_group","route_geometry","weather","camera_effect","exposure_mode","lens_mode","camera_view","trench_stage"):
+                  assert a[field]==b[field], (k,field)
+              lens_a=a["lens_mode"];lens_b=b["lens_mode"]
+              assert a["trench_metadata"]==b["trench_metadata"], (k,"trench dimensions or utility metadata changed")
+              profile=b["lighting"]["lighting_profile"]
+              assert profile in ("original","diffuse_v52")
+              assert b["surface_detail"]["mineral_grain_shader"]=="millimetre_exposed_aggregate_v59"
+              assert b["surface_detail"]["mineral_grain_geometry_changed"] is False
+              ra,rb=[v[r["image"]] for v,r in zip(reviews,(a,b))]
+              imgs=[Image.open(p/r["image"]).convert("RGB") for p,r in zip(roots,(a,b))]
+              assert all(im.size==(320,320) for im in imgs)
+              counts=[]
+              for p,r in zip(roots,(a,b)):
+                  with Image.open(p/r["fitting_instance_mask"]) as im:
+                      ids=np.asarray(im)
+                      assert ids.shape==(320,320)
+                      counts.append(dict(fitting_pixels=int((ids!=255).sum()),
+                          visible_instances=len(set(np.unique(ids))-{255})))
+              canvas=Image.new("RGB",(640,360),"white")
+              draw=ImageDraw.Draw(canvas)
+              draw.text((8,5),"V54 original",fill="black")
+              draw.text((328,5),"V59 original",fill="black")
+              canvas.paste(imgs[0],(0,20));canvas.paste(imgs[1],(320,20))
+              draw.text((8,344),f"{k[0]} {k[1]} visit {k[2]} | {a['weather']} / {a['exposure_mode']}",fill="black")
+              filename=f"pair_{index:02}.png";canvas.save(out/filename)
+              report.append(dict(key=k,pair=filename,weather=a["weather"],exposure=a["exposure_mode"],
+                  camera_mode=a["camera_effect"],lens_mode_v54=lens_a,lens_mode_v59=lens_b,
+                  same_lens_mode=lens_a==lens_b,
+                  same_view_metadata=a["view_metadata"]==b["view_metadata"],
+                  lighting_profile_v59=profile,
+                  context_v54=a["context_detail"],context_v59=b["context_detail"],
+                  earth_v54=a["earth_detail"],earth_v59=b["earth_detail"],
+                  utility_v54=a["utility_detail"],utility_v59=b["utility_detail"],
+                  same_stable_geometry=a["stable_geometry_sha256"]==b["stable_geometry_sha256"],
+                  v54=ra,v59=rb,fitting_visibility_v54=counts[0],fitting_visibility_v59=counts[1]))
+          def summarize(rows,version):
+              return {metric:sum(metric in r[version]["flags"] for r in rows)
+                      for metric in ("median_luma","tonal_span","mean_chroma","edge_energy")}
+          matched_lens=[r for r in report if r["same_lens_mode"]]
+          matched_view=[r for r in matched_lens if r["same_view_metadata"]]
+          normal=[r for r in matched_lens if r["exposure"]=="normal" and r["lens_mode_v59"]=="clean"]
+          by_light={p:[r for r in matched_view if r["lighting_profile_v59"]==p] for p in ("original","diffuse_v52")}
+          result=dict(production_approved=False,training_promoted=False,
+              baseline_run=os.environ["BASE_RUN"],target_run=os.environ["TARGET_RUN"],
+              baseline_sha=os.environ["BASE_SHA"],target_sha=os.environ["TARGET_SHA"],
+              scope="Matched V54/V59 synthetic sites and capture schedules at 320px. Lighting and boundary architecture vary in V59; report lighting and matched-view subsets. Native 640 and Full HD are separate experiments; these results do not validate native Full HD V59 material realism or field accuracy.",
+              all_frames={v:summarize(report,v) for v in ("v54","v59")},
+              matched_lens_frames=dict(count=len(matched_lens),**{v:summarize(matched_lens,v) for v in ("v54","v59")}),
+              matched_view_frames=dict(count=len(matched_view),**{v:summarize(matched_view,v) for v in ("v54","v59")}),
+              lighting_subsets={p:dict(count=len(rows),**{v:summarize(rows,v) for v in ("v54","v59")}) for p,rows in by_light.items()},
+              normal_clean_lens_frames=dict(count=len(normal),**{v:summarize(normal,v) for v in ("v54","v59")}),
+              frames=report)
+          (out/"comparison.json").write_text(json.dumps(result,indent=2))
+          print(json.dumps({k:v for k,v in result.items() if k!="frames"},indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blender-v60-matched-visual-evidence
+          path: ${{ runner.temp }}/comparison/
+          retention-days: 7
+          if-no-files-found: error
