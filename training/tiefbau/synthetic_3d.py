@@ -515,6 +515,72 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             links.new(p.inputs["Normal"].links[0].from_socket,creases.inputs["Normal"])
             links.new(relief.outputs[0],creases.inputs["Height"])
             links.new(creases.outputs[0],p.inputs["Normal"])
+        if i in (8,10):
+            # V46: irregular sediment lenses and mineral inclusions on exposed
+            # soil. World-space shading only: no displaced wall, changed volume,
+            # or label-dependent geometry. Use independent site-local variation.
+            soil_appearance=random.Random(seed+835091+i*719)
+            stretch=nodes.new("ShaderNodeVectorMath");stretch.operation="MULTIPLY"
+            stretch.inputs[1].default_value=(2.0,soil_appearance.uniform(1.5,2.8),
+                                               soil_appearance.uniform(12.,19.))
+            links.new(position,stretch.inputs[0])
+            sediment=nodes.new("ShaderNodeTexNoise")
+            sediment.inputs["Scale"].default_value=1.
+            sediment.inputs["Detail"].default_value=3.
+            sediment.inputs["Roughness"].default_value=.67
+            sediment.inputs["Distortion"].default_value=.45
+            links.new(stretch.outputs["Vector"],sediment.inputs["Vector"])
+            strata=nodes.new("ShaderNodeValToRGB")
+            strata.color_ramp.interpolation="EASE"
+            strata.color_ramp.elements[0].position=.25
+            strata.color_ramp.elements[0].color=(.58,.48,.37,1)
+            strata.color_ramp.elements[1].position=.77
+            strata.color_ramp.elements[1].color=(1.,.98,.93,1)
+            strata.color_ramp.elements.new(.53).color=(.83,.77,.66,1)
+            links.new(sediment.outputs["Fac"],strata.inputs[0])
+            # Stronger horizontal sediment variation on steep cut surfaces,
+            # subtle on level soil. No exact painted stripes at class borders.
+            axis=nodes.new("ShaderNodeSeparateXYZ")
+            links.new(geometry.outputs["True Normal"],axis.inputs[0])
+            vertical=nodes.new("ShaderNodeMath");vertical.operation="ABSOLUTE"
+            links.new(axis.outputs["Z"],vertical.inputs[0])
+            slope=nodes.new("ShaderNodeMapRange");slope.clamp=True
+            slope.inputs["From Min"].default_value=0.
+            slope.inputs["From Max"].default_value=1.
+            slope.inputs["To Min"].default_value=.65
+            slope.inputs["To Max"].default_value=.15
+            links.new(vertical.outputs[0],slope.inputs["Value"])
+            layers=nodes.new("ShaderNodeMixRGB");layers.blend_type="MULTIPLY"
+            links.new(slope.outputs["Result"],layers.inputs[0])
+            links.new(p.inputs["Base Color"].links[0].from_socket,layers.inputs[1])
+            links.new(strata.outputs[0],layers.inputs[2])
+            links.new(layers.outputs[0],p.inputs["Base Color"])
+            # Small contrasting mineral inclusions with a shared albedo and
+            # normal field. Mask the isolated cell cores with coarse noise
+            # so the surface does not resemble evenly spaced dots.
+            mineral_cells=nodes.new("ShaderNodeTexVoronoi")
+            mineral_cells.inputs["Scale"].default_value=soil_appearance.uniform(45.,72.)
+            links.new(position,mineral_cells.inputs["Vector"])
+            mineral_mask=nodes.new("ShaderNodeMapRange");mineral_mask.clamp=True
+            mineral_mask.inputs["From Min"].default_value=.10
+            mineral_mask.inputs["From Max"].default_value=.27
+            mineral_mask.inputs["To Min"].default_value=1.
+            mineral_mask.inputs["To Max"].default_value=0.
+            links.new(mineral_cells.outputs["Distance"],mineral_mask.inputs["Value"])
+            scatter=nodes.new("ShaderNodeMath");scatter.operation="MULTIPLY"
+            links.new(mineral_mask.outputs["Result"],scatter.inputs[0])
+            links.new(mottling.outputs["Fac"],scatter.inputs[1])
+            mineral_tint=nodes.new("ShaderNodeMixRGB")
+            mineral_tint.inputs[2].default_value=(.24,.20,.15,1) if weather=="wet" else (.38,.33,.26,1)
+            links.new(scatter.outputs[0],mineral_tint.inputs[0])
+            links.new(p.inputs["Base Color"].links[0].from_socket,mineral_tint.inputs[1])
+            links.new(mineral_tint.outputs[0],p.inputs["Base Color"])
+            mineral_relief=nodes.new("ShaderNodeBump")
+            mineral_relief.inputs["Strength"].default_value=.24
+            mineral_relief.inputs["Distance"].default_value=.002
+            links.new(scatter.outputs[0],mineral_relief.inputs["Height"])
+            links.new(p.inputs["Normal"].links[0].from_socket,mineral_relief.inputs["Normal"])
+            links.new(mineral_relief.outputs["Normal"],p.inputs["Normal"])
         mats.append(m)
     # Finish variations are site-stable and independent of pipe diameters.
     # No imported textures, logos or fabricated manufacturer markings.
@@ -1705,7 +1771,8 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     dirt_rng=random.Random(seed+912073+visit*530039)
     surface_detail={"soil_heaps":0,"mud_patches":0,"track_imprints":0,
                     "asphalt_weathering_shader":"intermittent_warped_cracks_v1" if road_label==4 else "not_applicable",
-                    "asphalt_crack_cell_scale":crack_scale if road_label==4 else None}
+                    "asphalt_crack_cell_scale":crack_scale if road_label==4 else None,
+                    "soil_appearance_shader":"sediment_lenses_and_mineral_inclusions_v1"}
     def on_work_road(x,y,margin=.0):
         if abs(x)-margin<width/2+.24 or abs(x)+margin>min(4.35,road_half-.15) or abs(y)+margin>11.8:return False
         if branch_sign*x>0 and abs(y-4.95)<.65+margin and abs(x)-margin<3.85:return False
