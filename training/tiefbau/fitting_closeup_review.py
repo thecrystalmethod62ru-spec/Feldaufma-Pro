@@ -29,6 +29,7 @@ def run(root):
         if len(lookup)>=255:raise ValueError("Too many fitting instances")
         allowed_labels={}
         expected_families={}
+        inventory={}
         for key,parts in groups.items():
             iid=lookup[key]
             allowed_labels[iid]={int(ob["semantic_id"]) for ob in parts}
@@ -36,6 +37,13 @@ def run(root):
             if len(families)!=1 or not families<=set(s.FITTING_FAMILIES.values()):
                 raise ValueError(f"Inconsistent fitting family for {key}: {families}")
             expected_families[iid]=next(iter(families))
+            kinds={str(ob["fitting_kind"]) for ob in parts if ob.get("fitting_kind")}
+            if len(kinds)!=1:
+                raise ValueError(f"Missing or ambiguous fitting kind for {key}: {kinds}")
+            kind=next(iter(kinds))
+            if s.FITTING_FAMILIES[s.FITTING_FAMILY_BY_KIND[kind]]!=expected_families[iid]:
+                raise ValueError(f"Fitting kind/family mismatch for {key}")
+            inventory[iid]={"kind":kind,"family_id":expected_families[iid]}
         if not lookup:
             reports.append(dict(seed=seed,status="no_fittings_in_scene"))
             continue
@@ -101,7 +109,8 @@ def run(root):
                     n=int((inst==lookup[key]).sum())
                     if n>best[0]:best=(n,candidate,lookup[key])
         row=dict(seed=seed,candidates_tested=tested,coarse_baseline_pixels=base_count,
-                 coarse_selected_pixels=best[0],target_instance=best[2],renders=[])
+                 coarse_selected_pixels=best[0],target_instance=best[2],
+                 site_group=f"procedural_3d_{seed}",fitting_inventory=inventory,renders=[])
         # Retain general views; target close-ups are additional examples.
         for name,candidate in (("baseline",baseline),("targeted",best[1])):
             labels,fam,inst=masks(candidate,640)
@@ -115,12 +124,14 @@ def run(root):
             iid,pixels=count(inst)
             row["renders"].append(dict(mode=name,image=stem+".png",fitting_pixels=int((inst!=255).sum()),
                 semantic_joint_pixels=int((labels==16).sum()),
+                fitting_instances={iid:{**entry,"visible_pixels":int((inst==iid).sum())}
+                                   for iid,entry in inventory.items()},
                 largest_instance_pixels=pixels,target_instance_pixels=int((inst==best[2]).sum()) if best[2] else 0,
                 camera_position_m=list(cam.location),lens_mm=float(cam.data.lens),
                 sha256=hashlib.sha256((root/(stem+".png")).read_bytes()).hexdigest()))
         reports.append(row)
     result=dict(status="experimental_closeup_review",production_approved=False,training_promoted=False,
-                native_resolution=640,rights="original procedural assets only",sites=reports)
+                native_resolution=640,annotation_schema_version=2,rights="original procedural assets only",sites=reports)
     (root/"closeup-report.json").write_text(json.dumps(result,indent=2))
     print(json.dumps(result,indent=2),flush=True)
 
