@@ -5,6 +5,7 @@ on:
     paths:
       - 'training/tiefbau/synthetic_3d.py'
       - 'training/tiefbau/temporal_3d.py'
+      - 'training/tiefbau/reference_identity_train.py'
       - '.github/workflows/tiefbau-temporal-smoke.yml'
   workflow_dispatch:
 permissions:
@@ -15,7 +16,7 @@ concurrency:
 jobs:
   render:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Install original scene renderer
@@ -48,9 +49,23 @@ jobs:
           assert any(set(r["visible_classes"])&set(range(12,18)) for r in rows if r["trench_stage"]=="open")
           print("TEMPORAL_RESTORATION_INVARIANTS_OK")
           PY
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install tensorflow-cpu==2.19.1 Pillow==12.1.1
+      - name: Train and verify synthetic reference identity encoder
+        timeout-minutes: 8
+        env:
+          TF_NUM_INTEROP_THREADS: '2'
+          TF_NUM_INTRAOP_THREADS: '2'
+        run: |
+          python training/tiefbau/reference_identity_train.py --self-test
+          python training/tiefbau/reference_identity_train.py "$RUNNER_TEMP/temporal/manifest.json" "$RUNNER_TEMP/reference-identity" --epochs 3
       - uses: actions/upload-artifact@v4
         with:
           name: experimental-temporal-restoration-scenes
-          path: ${{ runner.temp }}/temporal/
+          path: |
+            ${{ runner.temp }}/temporal/
+            ${{ runner.temp }}/reference-identity/
           retention-days: 7
           if-no-files-found: error
