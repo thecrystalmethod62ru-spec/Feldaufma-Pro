@@ -1,0 +1,219 @@
+name: Spatial AI bounded PBR training pilot
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-budget-pbr-pilot.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-budget-pbr-pilot
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      TF_NUM_INTEROP_THREADS: '2'
+      TF_NUM_INTRAOP_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 212822cd8ca9d869579728604c94e2b3155f7569
+      - name: Install only required Ubuntu packages
+        timeout-minutes: 8
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- update -qq
+          sudo apt-get -o Acquire::Retries=3 -o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install -y --no-install-recommends blender python3-numpy python3-pil
+      - name: Acquire verified-source CC0 photogrammetry material maps
+        timeout-minutes: 6
+        run: |
+          mkdir -p "$RUNNER_TEMP/budget-pilot/assets"
+          /usr/bin/python3 - <<'PY'
+          import hashlib,json,os,zipfile,subprocess
+          from pathlib import Path
+          from PIL import Image
+          root=Path(os.environ["RUNNER_TEMP"])/"budget-pilot"/"assets"
+          specs={"asphalt":("Asphalt033",2.5),"soil":("Ground036",1.5),
+                 "gravel":("Gravel043",1.0),"sand":("Ground052",2.0)}
+          manifest={}
+          for role,(asset,meters) in specs.items():
+              url=f"https://ambientcg.com/get?file={asset}_2K-JPG.zip"
+              dest=root/(asset+".zip")
+              subprocess.run(["curl","--fail","--location","--retry","3","--connect-timeout","30",
+                              "--max-time","300","--output",str(dest),url],check=True)
+              maps={}
+              with zipfile.ZipFile(dest) as z:
+                  for suffix in ("Color","Roughness","Displacement"):
+                      matches=[n for n in z.namelist() if Path(n).name.lower().endswith("_"+suffix.lower()+".jpg")]
+                      assert len(matches)==1,(asset,suffix,matches)
+                      data=z.read(matches[0]);p=root/(asset+"_"+suffix+".jpg");p.write_bytes(data)
+                      with Image.open(p) as im:assert im.size==(2048,2048),(asset,suffix,im.size)
+                      maps[suffix]=dict(file=p.name,sha256=hashlib.sha256(data).hexdigest())
+              manifest[role]=dict(asset=asset,source=f"https://ambientcg.com/view?id={asset}",
+                  download=url,license="CC0-1.0",technique="Surface Photogrammetry",
+                  meters_per_tile=meters,scale_source="publisher" if role in ("asphalt","sand") else "provisional estimate",
+                  zip_sha256=hashlib.sha256(dest.read_bytes()).hexdigest(),maps=maps)
+              dest.unlink()
+          (root/"provenance.json").write_text(json.dumps(manifest,indent=2))
+          PY
+      - name: Generate 22 paired images and masks with fixed split
+        timeout-minutes: 25
+        run: |
+          cat > "$RUNNER_TEMP/pilot.py" <<'PY'
+          import hashlib,json,os,sys,time
+          from pathlib import Path
+          import bpy
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          root=Path(os.environ["RUNNER_TEMP"])/"budget-pilot"
+          assets=root/"assets"
+          provenance=json.loads((assets/"provenance.json").read_text())
+          original_build=s.build
+          build_records=[]
+          def build(*args,**kwargs):
+              start=time.monotonic()
+              scene=original_build(*args,**kwargs)
+              scene.cycles.samples=16
+              scene.cycles.adaptive_threshold=.055
+              scene.render.resolution_x=scene.render.resolution_y=s.SIZE
+              scene.render.resolution_percentage=100
+              # V81 scanned surfaces, not yet-approved V89 geometry.
+              roles={4:"asphalt",6:"gravel",7:"sand",8:"soil",9:"soil",10:"soil",11:"soil"}
+              bump_distance={"asphalt":.0015,"gravel":.008,"sand":.0012,"soil":.004}
+              images={}
+              def image(role,channel):
+                  key=(role,channel)
+                  if key not in images:
+                      im=bpy.data.images.load(str(assets/provenance[role]["maps"][channel]["file"]),check_existing=True)
+                      im.colorspace_settings.name="sRGB" if channel=="Color" else "Non-Color"
+                      assert tuple(im.size)==(2048,2048)
+                      images[key]=im
+                  return images[key]
+              def material(role,old,label):
+                  mat=old.copy();mat.name=f"pilot_{role}_{label}_{old.name}"
+                  mat.use_nodes=True;n=mat.node_tree.nodes;l=mat.node_tree.links
+                  n.clear()
+                  out=n.new("ShaderNodeOutputMaterial");bs=n.new("ShaderNodeBsdfPrincipled")
+                  l.new(bs.outputs["BSDF"],out.inputs["Surface"])
+                  bs.inputs["Metallic"].default_value=0.
+                  geo=n.new("ShaderNodeNewGeometry")
+                  scale=n.new("ShaderNodeVectorMath");scale.operation="SCALE"
+                  scale.inputs["Scale"].default_value=1./provenance[role]["meters_per_tile"]
+                  l.new(geo.outputs["Position"],scale.inputs[0])
+                  tex={}
+                  for channel in ("Color","Roughness","Displacement"):
+                      node=n.new("ShaderNodeTexImage");node.image=image(role,channel)
+                      node.projection="BOX";node.projection_blend=.20;node.extension="REPEAT"
+                      l.new(scale.outputs["Vector"],node.inputs["Vector"]);tex[channel]=node
+                  # Keep low-amplitude geological color differences between actual
+                  # semantic soil layers without a synthetic high-contrast pattern.
+                  if role=="soil":
+                      tint=n.new("ShaderNodeMixRGB");tint.blend_type="MULTIPLY"
+                      tint.inputs[0].default_value=.22
+                      tint.inputs[2].default_value={8:(.72,.60,.48,1),9:(.88,.86,.78,1),10:(.93,.89,.82,1),11:(.81,.76,.66,1)}[label]
+                      l.new(tex["Color"].outputs["Color"],tint.inputs[1]);l.new(tint.outputs[0],bs.inputs["Base Color"])
+                  else:l.new(tex["Color"].outputs["Color"],bs.inputs["Base Color"])
+                  l.new(tex["Roughness"].outputs["Color"],bs.inputs["Roughness"])
+                  bump=n.new("ShaderNodeBump");bump.inputs["Strength"].default_value=.65
+                  bump.inputs["Distance"].default_value=bump_distance[role]
+                  l.new(tex["Displacement"].outputs["Color"],bump.inputs["Height"])
+                  l.new(bump.outputs["Normal"],bs.inputs["Normal"])
+                  return mat
+              changed={};cache={}
+              for ob in scene.objects:
+                  if ob.type!="MESH":continue
+                  label=int(ob.get("semantic_id",0))
+                  if label not in roles:continue
+                  # Respect mixed-layer meshes: replace only matching class slots.
+                  # Preserve pavers, warning markings, utility materials and foreign classes.
+                  for slot in ob.material_slots:
+                      old=slot.material
+                      if not old:continue
+                      base=old.name.split(".")[0]
+                      if base not in {f"class_{i}" for i in roles}:continue
+                      actual=int(base.split("_")[1]);role=roles[actual]
+                      key=(old.name,actual)
+                      if key not in cache:cache[key]=material(role,old,actual)
+                      slot.link="OBJECT";slot.material=cache[key]
+                      changed[role]=changed.get(role,0)+1
+              build_records.append(dict(seed=args[0],replaced_slots=changed,build_seconds=round(time.monotonic()-start,3)))
+              assert changed,"No PBR surface assigned"
+              return scene
+          s.build=build
+          s.SIZE=320
+          started=time.monotonic()
+          s.generate(root/"dataset",(12,4,6))
+          manifest=root/"dataset"/"manifest.json"
+          doc=json.loads(manifest.read_text())
+          assert len(doc["samples"])==len(build_records)==22
+          for row,record in zip(doc["samples"],build_records):
+              assert row["seed"]==record["seed"]
+              row["source_type"]="synthetic_3d_pbr_pilot_v81"
+              row["rights_record"]="Original procedural geometry plus ambientCG CC0-1.0 surface maps; see texture-provenance.json"
+              row["pbr_asset_roles"]=record["replaced_slots"]
+              row["render_samples"]=16
+          manifest.write_text(json.dumps(doc,indent=2))
+          (root/"dataset"/"texture-provenance.json").write_text(json.dumps(provenance,indent=2))
+          (root/"generation.json").write_text(json.dumps(dict(count=22,train=12,val=4,test=6,
+              resolution=[320,320],samples=16,generation_seconds=round(time.monotonic()-started,2),
+              build_records=build_records,source_commit="212822cd8ca9d869579728604c94e2b3155f7569",production_approved=False),indent=2))
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/pilot.py"
+          python3 training/tiefbau/dataset.py "$RUNNER_TEMP/budget-pilot/dataset/manifest.json"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU-only training dependencies
+        timeout-minutes: 5
+        run: python -m pip install tensorflow-cpu==2.19.1
+      - name: Train and test small experimental segmentation model
+        timeout-minutes: 10
+        run: |
+          start=$SECONDS
+          python training/tiefbau/train.py "$RUNNER_TEMP/budget-pilot/dataset/manifest.json" "$RUNNER_TEMP/budget-pilot/model" --epochs 4 --batch 2
+          echo "$((SECONDS-start))" > "$RUNNER_TEMP/budget-pilot/training_seconds.txt"
+      - name: Record actual resource use and held-out synthetic evaluation
+        if: always()
+        run: |
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])/"budget-pilot"
+          root.mkdir(exist_ok=True)
+          gen=root/"generation.json";rep=root/"model/report.json";duration=root/"training_seconds.txt"
+          report=dict(max_job_minutes=50,max_generation_minutes=25,max_training_minutes=10,
+              scheduled=False,runner="ubuntu-24.04 standard",production_approved=False,
+              field_accuracy_verified=False,generation_complete=gen.exists(),training_complete=rep.exists())
+          if gen.exists():report["generation"]=json.loads(gen.read_text())
+          if rep.exists():
+              r=json.loads(rep.read_text())
+              assert r["split_counts"]=={"train":12,"val":4,"test":6} and r["evaluation_split"]=="test"
+              report["metrics"]=r
+          if duration.exists():report["training_seconds"]=int(duration.read_text())
+          dataset=root/"dataset"
+          if dataset.exists():
+              report["dataset_bytes"]=sum(p.stat().st_size for p in dataset.rglob("*") if p.is_file())
+              # Keep only complete datasets under the explicit 40 MiB cap.
+              report["retain_dataset"]=gen.exists() and report["dataset_bytes"]<=40*1024*1024
+              if not report["retain_dataset"]:
+                  import shutil
+                  shutil.rmtree(dataset)
+          (root/"budget-report.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps({k:v for k,v in report.items() if k not in ("metrics","generation")},indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-bounded-pbr-pilot-not-for-release
+          path: |
+            ${{ runner.temp }}/budget-pilot/budget-report.json
+            ${{ runner.temp }}/budget-pilot/generation.json
+            ${{ runner.temp }}/budget-pilot/model/report.json
+            ${{ runner.temp }}/budget-pilot/model/tiefbau.tflite
+            ${{ runner.temp }}/budget-pilot/model/tiefbau.keras
+            ${{ runner.temp }}/budget-pilot/dataset/
+          retention-days: 7
+          if-no-files-found: warn
