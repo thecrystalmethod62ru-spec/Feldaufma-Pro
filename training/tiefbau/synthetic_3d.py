@@ -815,7 +815,8 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     width=rng.uniform(.65,1.4);depth=rng.uniform(.75,1.45)
     context=("residential","rural_road","open_field","industrial","narrow_street")[(seed//10000+seed%5)%5]
     context_detail={"kind":context,"curbs":0,"sidewalks":0,"industrial_halls":0,
-                    "field_rows":0,"roadside_posts":0,"fixed_fence_posts":0}
+                    "field_rows":0,"roadside_posts":0,"fixed_fence_posts":0,
+                    "fence_styles":[],"fence_infill_panels":0,"fence_infill_parts":0}
     rural=context in ("rural_road","open_field")
     road_half=4.25 if context=="narrow_street" else 4.7 if context=="rural_road" else 7.
     utilities=[]
@@ -2818,6 +2819,9 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                     for k in range(12):
                         finish(box(2,(front-side*.23,y+off,.19+k*.29),(.045,3.05,.08)),gutter)
                 context_detail["industrial_halls"]+=1
+    # V57: independently seeded site-specific boundary architecture.
+    # No new draws from the environment, utility or visit-dependent RNGs.
+    boundary_rng=random.Random(seed+901473)
     for sign in (-1,1):
         terrain(road_half,19,-12,12) if sign>0 else terrain(-19,-road_half,-12,12)
         for j in range(0 if rural or context=="industrial" else 3):
@@ -2838,8 +2842,39 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 y=-12+j*2
                 finish(box(2,(sign*fence_x,y,.56),(.13,.13,1.12)),plinth)
                 context_detail["fixed_fence_posts"]+=1
-            for z in (.32,.78):
-                finish(box(2,(sign*fence_x,0,z),(.075,24,.095)),frames)
+            style=boundary_rng.choice(("open_rail","vertical_picket","masonry_plinth")) if context!="industrial" else "steel_panel"
+            context_detail["fence_styles"].append(style)
+            # One batched mesh per bay, preserving stable component identities
+            # while avoiding hundreds of individual Blender objects.
+            for bay in range(12):
+                center=-11+bay*2
+                reference_group=f"fence:{sign}:{bay}"
+                for z in (.32,.78):
+                    finish(box(2,(sign*fence_x,center,z),(.075,1.87,.095)),frames)
+                if style=="open_rail":continue
+                verts=[];faces=[]
+                def infill_block(y,z,dx,dy,dz):
+                    start=len(verts)
+                    verts.extend((sign*fence_x+sx*dx/2,y+sy*dy/2,z+sz*dz/2)
+                                 for sz in (-1,1) for sy in (-1,1) for sx in (-1,1))
+                    faces.extend(tuple(start+k for k in face) for face in
+                                 ((0,2,3,1),(4,5,7,6),(0,1,5,4),(2,6,7,3),(0,4,6,2),(1,3,7,5)))
+                    context_detail["fence_infill_parts"]+=1
+                if style=="masonry_plinth":
+                    infill_block(center,.15,.22,1.84,.30)
+                    mat=plinth
+                else:
+                    count=boundary_rng.randint(9,12) if style=="vertical_picket" else 14
+                    pitch=1.76/count
+                    for k in range(count):
+                        h=boundary_rng.uniform(.77,.94) if style=="vertical_picket" else .91
+                        infill_block(center-.88+(k+.5)*pitch,h/2,.045,.045 if style=="steel_panel" else .075,h)
+                    mat=gutter if style=="steel_panel" else frames
+                finish(mesh(2,"fence_infill_"+style,verts,faces),mat)
+                context_detail["fence_infill_panels"]+=1
+            reference_group=None
+    assert context_detail["fence_infill_panels"]<=24
+    assert context_detail["fence_infill_parts"]>=context_detail["fence_infill_panels"]
     # Seasonal, porous tree crowns with real branch and leaf geometry.
     # No imported assets and no opaque spherical foliage proxies.
     botany=random.Random(seed+810571)
