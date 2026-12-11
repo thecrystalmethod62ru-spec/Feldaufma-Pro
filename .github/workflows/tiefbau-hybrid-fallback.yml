@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'training/tiefbau/reference_hybrid_eval.py'
+      - 'training/tiefbau/reference_metric_eval.py'
       - '.github/workflows/tiefbau-hybrid-fallback.yml'
   workflow_dispatch:
 permissions:
@@ -59,10 +60,30 @@ jobs:
           false=sum(x["false_accepts"] for x in r["profiles"].values())
           print("PRODUCTION_NOT_APPROVED; false accepted candidates:",false)
           PY
+      - name: Evaluate strict cross-backend agreement on identical scenes
+        run: |
+          root="$RUNNER_TEMP/reference-challenge"
+          python training/tiefbau/reference_hybrid_eval.py "$root/manifest.json" "$root/consensus-report.json" --require-consensus
+          python - "$root/consensus-report.json" <<'PY'
+          import json,sys
+          r=json.load(open(sys.argv[1]))
+          assert len(r["pairs"])==32 and r["production_approved"] is False
+          assert r["tolerance_m"]==.05
+          for p in r["pairs"]:
+              assert set(p["attempts"])=={"orb","disk_lightglue"}
+              assert p["backend_agreement"]["passed"]==(p["selected_backend"]!="abstain")
+              if p["backend_agreement"]["passed"]:
+                  assert p["backend_agreement"]["max_probe_disagreement_m"]<=.05
+              else:
+                  assert p["translation_error_m"] is None
+          print("PRODUCTION_NOT_APPROVED; consensus false accepts:",sum(x["false_accepts"] for x in r["profiles"].values()))
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: experimental-orb-first-fallback
-          path: ${{ runner.temp }}/reference-challenge/hybrid-report.json
+          path: |
+            ${{ runner.temp }}/reference-challenge/hybrid-report.json
+            ${{ runner.temp }}/reference-challenge/consensus-report.json
           retention-days: 7
           if-no-files-found: warn
