@@ -1,0 +1,162 @@
+name: Blender V71 native Full HD phone capture comparison
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-blender-v71-fullhd.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-blender-v71-fullhd
+  cancel-in-progress: false
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3d2b78855addef27bb588824b0ff0cc7e425e462
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy python3-pil python3-opencv
+      - name: Render one calibrated native Full HD source
+        run: |
+          mkdir -p "$RUNNER_TEMP/v71"
+          cat > "$RUNNER_TEMP/v71_render.py" <<'PY'
+          import hashlib,json,os,struct,sys
+          from pathlib import Path
+          import bpy
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          from reference_challenge_3d import calibration
+          root=Path(os.environ["RUNNER_TEMP"])/"v71"
+          s.SIZE=320
+          scene=s.build(661004,view="overview",weather="clear",lighting_profile="original")
+          scene.render.resolution_x=1920;scene.render.resolution_y=1080
+          scene.render.resolution_percentage=100
+          scene.render.pixel_aspect_x=scene.render.pixel_aspect_y=1.
+          cam=scene.camera;cam.data.sensor_fit="HORIZONTAL"
+          cam.data.lens=cam.data.sensor_width*1311/1920
+          cam.data.shift_x=cam.data.shift_y=0
+          scene.cycles.samples=48;scene.cycles.adaptive_threshold=.035
+          scene.render.image_settings.file_format="PNG"
+          scene.render.image_settings.color_mode="RGB"
+          scene.render.image_settings.color_depth="8"
+          bpy.context.view_layer.update()
+          K,R,T=calibration(scene)
+          assert abs(K[0][0]-1311)<1 and abs(K[1][1]-1311)<1
+          p=root/"source.png";scene.render.filepath=str(p)
+          bpy.ops.render.render(write_still=True)
+          with p.open("rb") as f:header=f.read(24)
+          assert header[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",header[16:24])==(1920,1080)
+          report=dict(source_sha="3d2b78855addef27bb588824b0ff0cc7e425e462",seed=661004,weather="clear",view="overview",
+              resolution=[1920,1080],intrinsics=K,rotation=R,translation=T,
+              geometry=s.geometry_fingerprint(scene,set(range(23))),
+              source_sha256=hashlib.sha256(p.read_bytes()).hexdigest(),
+              production_approved=False,training_promoted=False)
+          (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/v71_render.py"
+      - name: Compare exposure, sensor noise, centered motion and defocus
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import hashlib,json,os,math
+          from pathlib import Path
+          import numpy as np
+          import cv2
+          from PIL import Image,ImageDraw
+          root=Path(os.environ["RUNNER_TEMP"])/"v71"
+          original=np.array(Image.open(root/"source.png").convert("RGB"))
+          assert original.shape==(1080,1920,3) and original.dtype==np.uint8
+          cv2.setNumThreads(2)
+          def to_linear(a):
+              x=a.astype(np.float32)/255
+              return np.where(x<=.04045,x/12.92,((x+.055)/1.055)**2.4)
+          def to_rgb(a):
+              x=np.clip(a,0,1)
+              return np.rint(np.where(x<=.0031308,12.92*x,1.055*x**(1/2.4)-.055)*255).astype(np.uint8)
+          def kernel(mode):
+              if mode=="motion":
+                  # Symmetric exposure integration, 5-pixel diagonal trace.
+                  k=np.eye(5,dtype=np.float32);k/=k.sum();return k
+              if mode=="defocus":
+                  y,x=np.mgrid[-3:4,-3:4]
+                  k=(x*x+y*y<=9).astype(np.float32);k/=k.sum();return k
+              return np.ones((1,1),dtype=np.float32)
+          def simulate(rgb,mode,seed=7101):
+              rng=np.random.default_rng(seed)
+              x=to_linear(rgb)
+              k=kernel(mode)
+              if k.size>1:x=cv2.filter2D(x,-1,k,borderType=cv2.BORDER_REFLECT_101)
+              ev={"normal":0.0,"low_light":-1.6,"bright":.8,"motion":0.,"defocus":0.}[mode]
+              x*=2**ev
+              # This is an approximate display-linear exposure, not raw sensor data.
+              # Compress only the high end after positive exposure.
+              if ev>0:x=np.minimum(x,.78)+np.maximum(x-.78,0)/(1+4*np.maximum(x-.78,0))
+              warmth=.015 if mode!="low_light" else .035
+              x*=np.array([1+warmth,1,1-warmth],np.float32)
+              # Shot noise scales with signal; read noise remains at low signal.
+              electrons=600. if mode=="low_light" else 3500.
+              signal=np.maximum(x,0.)
+              sigma=np.sqrt(signal/electrons+(.003 if mode=="low_light" else .0007)**2)
+              x+=rng.standard_normal(x.shape,dtype=np.float32)*sigma
+              return to_rgb(x),dict(ev=ev,approx_electrons_at_unit_signal=electrons,kernel=k.tolist())
+          # Check a centered impulse does not move with either blur kernel.
+          # Actual semantic masks are not generated or exported by this experiment.
+          for mode in ("motion","defocus"):
+              k=kernel(mode);assert np.allclose(k,k[::-1,::-1]) and abs(float(k.sum())-1)<1e-6
+              impulse=np.zeros((31,31),np.float32);impulse[15,15]=1
+              out=cv2.filter2D(impulse,-1,k)
+              yy,xx=np.indices(out.shape)
+              assert abs(float((out*xx).sum()/out.sum())-15)<1e-5
+              assert abs(float((out*yy).sum()/out.sum())-15)<1e-5
+          sample=original[200:264,300:364]
+          assert np.array_equal(simulate(sample,"low_light")[0],simulate(sample,"low_light")[0])
+          orb=cv2.ORB_create(nfeatures=2500)
+          def features(im):
+              return orb.detectAndCompute(cv2.cvtColor(im,cv2.COLOR_RGB2GRAY),None)
+          kp,desc=features(original)
+          assert desc is not None and len(kp)>20
+          def compare(im):
+              keys,des=features(im)
+              matches=[] if des is None else cv2.BFMatcher(cv2.NORM_HAMMING,crossCheck=True).match(desc,des)
+              errors=[math.dist(kp[m.queryIdx].pt,keys[m.trainIdx].pt) for m in matches]
+              consistent=[m for m,e in zip(matches,errors) if e<=3.]
+              cells={(min(7,int(kp[m.queryIdx].pt[0]*8/1920)),min(5,int(kp[m.queryIdx].pt[1]*6/1080))) for m in consistent}
+              return dict(keypoints=len(keys),mutual_matches=len(matches),within_3_px=len(consistent),
+                  source_repeatability_proxy=len(consistent)/len(kp),
+                  covered_cells_8x6=len(cells),median_match_displacement_px=float(np.median(errors)) if errors else None)
+          modes=("normal","low_light","bright","motion","defocus")
+          records={}
+          canvas=Image.new("RGB",(1440,604),"white");draw=ImageDraw.Draw(canvas)
+          for i,mode in enumerate(("source",)+modes):
+              if mode=="source":im=original;params={}
+              else:im,params=simulate(original,mode)
+              assert im.shape==original.shape and im.dtype==np.uint8
+              path=root/(mode+".png")
+              if mode!="source":Image.fromarray(im).save(path)
+              stats=compare(im)
+              records[mode]=dict(image=path.name,sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+                  parameters=params,orb=stats,mean_absolute_rgb_difference=float(np.abs(im.astype(np.int16)-original).mean()))
+              if mode!="source":assert not np.array_equal(im,original)
+              col=i%3;row=i//3
+              canvas.paste(Image.fromarray(im).resize((480,270),Image.Resampling.LANCZOS),(col*480,row*302+25))
+              draw.text((col*480+8,row*302+5),f"{mode} / ORB within 3 px: {stats['within_3_px']}",fill="black")
+          canvas.save(root/"comparison.jpg",quality=95)
+          report=json.loads((root/"manifest.json").read_text())
+          report.update(dict(status="experimental_camera_comparison",variants=records,
+              geometric_warp=False,centered_kernel_test_passed=True,
+              semantic_masks_exported=False,real_camera_calibrated=False,
+              scope="One synthetic source; approximate image-space phone effects, not measured sensor or autofocus. ORB pixel repeatability is not 3D localization accuracy. No training promotion."))
+          (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-blender-v71-phone-fullhd
+          path: ${{ runner.temp }}/v71/
+          retention-days: 7
+          if-no-files-found: warn
