@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {seed: 661002, weather: clear, view: overview, lighting: original}
+          - {seed: 661004, weather: clear, view: overview, lighting: original}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -69,7 +69,6 @@ jobs:
               with path.open("rb") as f:header=f.read(24)
               assert header[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",header[16:24])==(1920,1080)
               return dict(image=path.name,sha256=hashlib.sha256(path.read_bytes()).hexdigest())
-          baseline=render("v59_baseline")
           def glaze(material):
               # Existing panes are opaque solid proxies; don't use transmission
               # through a solid wall. Model a dielectric front reflection over
@@ -113,6 +112,8 @@ jobs:
           targets=[m for name,m in sorted(used.items()) if name.split(".")[0] in
                    ("window_panel","window_cool_reflection","window_neutral_reflection","window_dark_reflection")]
           assert targets,"Window materials not found"
+          print("V62_TARGETS",[m.name for m in targets],flush=True)
+          baseline=render("v59_baseline")
           # Report actual used facade materials so subsequent material
           # experiments cover custom plaster, not just semantic defaults.
           facade_names=[name for name in sorted(used) if name.split(".")[0] in
@@ -142,7 +143,7 @@ jobs:
           a,b=[Image.open(root/f).convert("RGB") for f in ("v59_baseline.png","v62_candidate.png")]
           assert a.size==b.size==(1920,1080)
           canvas=Image.new("RGB",(1920,600),"white");d=ImageDraw.Draw(canvas)
-          for x,img,name in ((0,a,"V59 baseline"),(960,b,"V62 facade weathering")):
+          for x,img,name in ((0,a,"V59 baseline"),(960,b,"V62 window glazing")):
               canvas.paste(img.resize((960,540),Image.Resampling.LANCZOS),(x,30))
               d.text((x+10,8),name,fill="black")
           d.text((10,580),"Native 1920 x 1080 originals included. Matched camera and geometry.",fill="black")
