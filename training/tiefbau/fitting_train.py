@@ -97,12 +97,92 @@ def batches(rows,batch,shuffle=False):
     if shuffle:ds=ds.shuffle(min(len(rows),32),seed=921,reshuffle_each_iteration=True)
     return ds.apply(tf.data.experimental.assert_cardinality(len(rows))).batch(batch).prefetch(1)
 
+def detect_instances(prediction,confidence=.70,min_pixels=12,radius=16.):
+    """Decode model output only. Frame-local IDs, never persistent AR anchors."""
+    if prediction.shape!=(SIZE,SIZE,N+2) or not np.isfinite(prediction).all():
+        raise ValueError("Invalid prediction")
+    if not .5<=confidence<=1 or not 1<=min_pixels<=SIZE*SIZE or not 4<=radius<=64:
+        raise ValueError("Invalid decoder thresholds")
+    logits=prediction[...,:N]
+    exp=np.exp(logits-logits.max(axis=-1,keepdims=True))
+    probs=exp/exp.sum(axis=-1,keepdims=True)
+    family=probs.argmax(axis=-1);score=probs.max(axis=-1)
+    result=np.zeros((SIZE,SIZE),np.int32)
+    objects=[]
+    # Confidence and spatial coherence must both be sufficient. Different
+    # families never share vote clusters. No diameter prior is applied.
+    for k in range(1,N):
+        yy,xx=np.where((family==k)&(score>=confidence))
+        if len(xx)<min_pixels:continue
+        votes=np.stack((xx+prediction[yy,xx,N]*SIZE,yy+prediction[yy,xx,N+1]*SIZE),axis=-1)
+        valid=np.all((votes>=0)&(votes<SIZE),axis=1)
+        yy,xx,votes=yy[valid],xx[valid],votes[valid]
+        if len(xx)<min_pixels:continue
+        remaining=np.ones(len(xx),bool)
+        # Sparse vote histogram bounds the number of candidate peaks.
+        cell=8
+        bins=np.floor(votes/cell).astype(int)
+        width=(SIZE+cell-1)//cell
+        flat=bins[:,1]*width+bins[:,0]
+        for _ in range(64):
+            hist=np.bincount(flat[remaining],minlength=width*width).reshape(width,width)
+            padded=np.pad(hist,1)
+            smooth=sum(padded[dy:dy+width,dx:dx+width] for dy in range(3) for dx in range(3))
+            peak=int(smooth.argmax())
+            if smooth.flat[peak]<min_pixels:break
+            center=np.array([(peak%width+.5)*cell,(peak//width+.5)*cell])
+            near=remaining&(np.linalg.norm(votes-center,axis=1)<=radius)
+            if near.sum()<min_pixels:
+                remaining &= flat!=peak
+                if not np.any(flat==peak):remaining &= np.linalg.norm(votes-center,axis=1)>radius/2
+                continue
+            center=np.average(votes[near],axis=0,weights=score[yy[near],xx[near]])
+            near=remaining&(np.linalg.norm(votes-center,axis=1)<=radius)
+            remaining[near]=False
+            if near.sum()<min_pixels:continue
+            # IDs are allocated only to accepted groups; other pixels abstain.
+            center=np.average(votes[near],axis=0,weights=score[yy[near],xx[near]])
+            iid=len(objects)+1
+            result[yy[near],xx[near]]=iid
+            objects.append(dict(id=iid,family_id=k,center_px=center.tolist(),
+                mean_pixel_confidence=float(score[yy[near],xx[near]].mean()),
+                support_pixels=int(near.sum())))
+    return result,objects
+
+def match_instances(prediction,objects,truth,ids,min_iou=.5):
+    """Score only annotated pixels; unknown utility surfaces are unscored."""
+    valid=truth!=IGNORE
+    actual=[]
+    for iid in np.unique(ids[valid & (ids!=IGNORE)]):
+        p=(ids==iid)&valid
+        actual.append((int(iid),int(truth[p][0]),p))
+    candidates=[];scored=0
+    for ob in objects:
+        p=(prediction==ob["id"])&valid
+        if not p.any():continue
+        scored+=1
+        for iid,k,g in actual:
+            if k!=ob["family_id"]:continue
+            intersection=np.count_nonzero(p&g)
+            union=np.count_nonzero(p|g)
+            iou=intersection/union if union else 0.
+            if iou>=min_iou:candidates.append((iou,ob["id"],iid))
+    used_p=set();used_g=set()
+    for iou,p,g in sorted(candidates,reverse=True):
+        if p in used_p or g in used_g:continue
+        used_p.add(p);used_g.add(g)
+    return len(used_p),scored-len(used_p),len(actual)-len(used_g),len(objects)-scored
+
 def evaluate(net,rows):
     correct=total=fp=neg=0;errors=[];pair_hits=pair_total=0
+    detection={c:np.zeros(4,dtype=np.int64) for c in (.70,.90)}
     y,x=np.indices((SIZE,SIZE),dtype=np.float32)
     for rgb,t,ids in rows:
         pred=net(rgb[None].astype(np.float32)/255.,training=False).numpy()[0]
         cls=pred[...,:N].argmax(axis=-1);truth=t[...,0]
+        for confidence,counts in detection.items():
+            decoded,objects=detect_instances(pred,confidence)
+            counts+=match_instances(decoded,objects,truth,ids)
         fg=(truth>0)&(truth<N);bg=truth==0
         correct+=int(np.sum((cls==truth)&fg));total+=int(fg.sum())
         fp+=int(np.sum((cls!=0)&bg));neg+=int(bg.sum())
@@ -122,11 +202,17 @@ def evaluate(net,rows):
                 pair_total+=1
                 pair_hits+=int(np.linalg.norm(pa-a)<np.linalg.norm(pa-b) and
                                np.linalg.norm(pb-b)<np.linalg.norm(pb-a))
-    return dict(visible_fitting_pixels=total,family_pixel_accuracy=correct/total if total else None,
+    metrics=[]
+    for threshold,(tp,fp_det,fn,unknown) in detection.items():
+        metrics.append(dict(confidence_threshold=threshold,true_positives=int(tp),false_positives=int(fp_det),
+            false_negatives=int(fn),unscored_predictions=int(unknown),
+            precision=float(tp/(tp+fp_det)) if tp+fp_det else None,
+            recall=float(tp/(tp+fn)) if tp+fn else None,mask_iou_threshold=.5))
+    return dict(instance_detection=metrics,visible_fitting_pixels=total,family_pixel_accuracy=correct/total if total else None,
                 known_background_pixels=neg,background_false_positive_rate=fp/neg if neg else None,
                 visible_instances=len(errors),mean_centroid_error_px=float(np.mean(errors)) if errors else None,
                 same_family_pairs=pair_total,oracle_mask_pair_separation=pair_hits/pair_total if pair_total else None,
-                scope="centroid metric uses truth masks; not end-to-end instance detection")
+                scope="centroid metric uses truth masks; instance detection uses predictions alone, scored on annotated pixels")
 
 def self_test():
     sem=np.zeros((SIZE,SIZE),np.uint8);fam=np.full_like(sem,255);ids=fam.copy()
@@ -137,6 +223,22 @@ def self_test():
     perm=ids.copy();perm[ids==3]=7;perm[ids==7]=3
     assert np.array_equal(t,targets(sem,fam,perm,inventory))
     assert np.isclose(t[100,40,1],9.5/SIZE) and np.isclose(t[100,180,1],9.5/SIZE)
+    # Decoder fixture: two identical families, distinct visible centroids.
+    pred=np.full((SIZE,SIZE,N+2),-8.,np.float32)
+    pred[...,0]=8.;pred[...,N:]=t[...,1:]
+    fg=ids!=255;pred[...,0][fg]=-8.;pred[...,2][fg]=8.
+    decoded,objects=detect_instances(pred)
+    assert len(objects)==2 and len(set(decoded[fg]))==2
+    assert match_instances(decoded,objects,t[...,0],ids)==(2,0,0,0)
+    uncertain=pred.copy();uncertain[fg,:N]=0
+    assert not detect_instances(uncertain)[1]
+    # An additional confident false positive on known background must count.
+    false=pred.copy();false[10:30,10:30,0]=-8.;false[10:30,10:30,2]=8.
+    yy,xx=np.indices((20,20))
+    false[10:30,10:30,N]=(9.5-xx)/SIZE
+    false[10:30,10:30,N+1]=(9.5-yy)/SIZE
+    d,o=detect_instances(false)
+    assert match_instances(d,o,t[...,0],ids)==(2,1,0,0)
     rgb=np.zeros((SIZE,SIZE,3),np.uint8);rgb[ids!=255]=150
     tf.keras.utils.set_random_seed(921)
     net=network();net.compile(optimizer="adam",loss=loss)
