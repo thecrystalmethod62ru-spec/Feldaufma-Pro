@@ -10,6 +10,48 @@ import cv2
 import numpy as np
 from reference_challenge_eval import load
 
+def robust_surface_support(points, pixels, shape, tolerance):
+    """Reject single-surface consensus even when noisy depth inflates SVD.
+    The band is an experimental engineering allowance for reference depth
+    uncertainty, not a measured accuracy guarantee. No query truth is used.
+    """
+    P=np.asarray(points,np.float64);src=np.asarray(pixels,np.float64)
+    if len(P)<20 or P.shape!=(len(P),3) or src.shape!=(len(P),2):
+        return dict(passed=False,reason="insufficient_surface_support")
+    if not np.isfinite(P).all() or not np.isfinite(src).all():
+        return dict(passed=False,reason="nonfinite_surface_support")
+    band=max(.08,2*tolerance)
+    rng=np.random.default_rng(42)
+    best=None;count=0
+    def consider(origin,normal):
+        nonlocal best,count
+        norm=np.linalg.norm(normal)
+        if norm<1e-8:return
+        mask=np.abs((P-origin)@(normal/norm))<=band
+        n=int(mask.sum())
+        if n>count:best,count=mask,n
+    center=P.mean(axis=0)
+    _,_,vectors=np.linalg.svd(P-center,full_matrices=False)
+    consider(center,vectors[-1])
+    for _ in range(128):
+        a,b,c=P[rng.choice(len(P),3,replace=False)]
+        consider(a,np.cross(b-a,c-a))
+    if best is None:return dict(passed=False,reason="degenerate_surface_support")
+    if count>=3:
+        center=P[best].mean(axis=0)
+        _,_,vectors=np.linalg.svd(P[best]-center,full_matrices=False)
+        consider(center,vectors[-1])
+    outside=~best
+    h,w=shape
+    grid=np.clip(np.floor(src[outside]*np.array([4/w,4/h])).astype(int),0,3)
+    cells=len({tuple(v) for v in grid})
+    fraction=count/len(P)
+    passed=fraction<.80 and int(outside.sum())>=12 and cells>=3
+    return dict(passed=passed,reason="surface_support" if passed else "dominant_surface",
+                plane_fraction=fraction,plane_band_m=band,
+                off_plane_points=int(outside.sum()),off_plane_grid_cells=cells)
+
+
 def spatial_agreement(P,q,src,K,shape,full_pose,tolerance):
     """Two disjoint groups of matches, split by reference image grid.
     Independent fitting and cross-validation; never use query ground truth.
@@ -155,6 +197,10 @@ def fit(a,b,xyz,valid,K,tolerance=.05,match_fn=None,audit=None):
     if report["nonplanarity"]<.035:
         report["reason"]="nearly_planar_support";return report,(C,R.T)
     report["baseline_candidate"]=True
+    surface=robust_surface_support(p,np.asarray(reference_pixels)[ids],a.shape,tolerance)
+    report["surface_support"]=surface
+    if not surface["passed"]:
+        report["reason"]=surface["reason"];return report,(C,R.T)
     agreement=spatial_agreement(P,q,np.asarray(reference_pixels),K,a.shape,(C,R.T),tolerance)
     report["independent_agreement"]=agreement
     report["candidate"]=agreement["passed"]

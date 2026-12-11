@@ -1,7 +1,7 @@
 """Deterministic geometry fixtures for the V34 independent support guard."""
 import cv2
 import numpy as np
-from reference_metric_eval import spatial_agreement
+from reference_metric_eval import spatial_agreement, robust_surface_support
 
 def self_test():
     rng=np.random.default_rng(42)
@@ -32,6 +32,15 @@ def self_test():
     flat=P.copy();flat[:,2]=4.
     result=spatial_agreement(flat,q,src,K,(320,320),(C,R),.05)
     assert not result["passed"],result
+    # Depth noise and sparse gross outliers must not turn a flat wall into
+    # apparently independent spatial geometry.
+    noisy=flat.copy()
+    noisy[:,2]+=rng.normal(0,.018,size=len(noisy))
+    noisy[[1,12,23,34,45],2]+=.35
+    wall=robust_surface_support(noisy,src,(320,320),.05)
+    assert not wall["passed"] and wall["plane_fraction"]>=.80,wall
+    assert robust_surface_support(P,src,(320,320),.05)["passed"]
+    assert not robust_surface_support(P[:10],src[:10],(320,320),.05)["passed"]
     print("INDEPENDENT_REFERENCE_GROUPS_SELF_TEST_OK")
 
 if __name__=="__main__":self_test()
