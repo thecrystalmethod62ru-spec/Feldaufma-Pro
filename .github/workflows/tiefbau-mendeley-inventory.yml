@@ -57,7 +57,7 @@ jobs:
                           "multidisk_indicator":disk!=0 or cd_disk!=0,"entry_count_16bit":n_total}
               return {"eocd_found":False}
           def probe_range(dataset, row, total):
-              # Do not follow redirects or fetch complete archives.
+              # Follow only explicitly approved HTTPS hosts; never fetch complete archives.
               cap=65557 if dataset=="rz8723t6d7" else 64
               start=total-cap if dataset=="rz8723t6d7" else 0
               end=start+cap-1
@@ -68,22 +68,37 @@ jobs:
               parsed=urllib.parse.urlparse(url)
               if parsed.scheme!="https" or parsed.netloc!="data.mendeley.com":
                   return {"status":"download_host_not_allowlisted"}
-              request=urllib.request.Request(url,headers={"Range":f"bytes={start}-{end}","Accept-Encoding":"identity","User-Agent":"FeldaufmassProResearch/1.0"})
-              try:
-                  with opener.open(request,timeout=12) as response:
-                      if response.status!=206:
-                          return {"status":"range_not_supported","http_status":response.status}
-                      expected=f"bytes {start}-{end}/{total}"
-                      if response.headers.get("Content-Range")!=expected or response.headers.get("Content-Encoding","identity")!="identity":
-                          return {"status":"invalid_content_range"}
-                      raw=response.read(cap+1)
-                  if len(raw)!=cap: return {"status":"range_length_mismatch"}
-                  result={"status":"partial_download_verified","bytes_read":len(raw)}
-                  if dataset=="rz8723t6d7":result.update(zip_footer(raw))
-                  else:result["rar_signature"]=raw.startswith((b"Rar!\x1a\x07\x00",b"Rar!\x1a\x07\x01\x00"))
-                  return result
-              except (OSError,ValueError) as e:
-                  return {"status":"range_unavailable","error_type":type(e).__name__,"http_status":getattr(e,"code",None)}
+              allowed={"data.mendeley.com","api.data.mendeley.com","downloads.mendeley.com","mendeley-files.s3.amazonaws.com"}
+              hops=[]
+              for attempt in range(4):
+                  parsed=urllib.parse.urlparse(url)
+                  if parsed.scheme!="https" or parsed.netloc not in allowed:
+                      return {"status":"redirect_host_review_required","host":parsed.hostname,"redirect_hosts":hops}
+                  request=urllib.request.Request(url,headers={"Range":f"bytes={start}-{end}","Accept-Encoding":"identity","User-Agent":"FeldaufmassProResearch/1.0"})
+                  try:
+                      with opener.open(request,timeout=12) as response:
+                          if response.status!=206:
+                              return {"status":"range_not_supported","http_status":response.status,"redirect_hosts":hops}
+                          expected=f"bytes {start}-{end}/{total}"
+                          if response.headers.get("Content-Range")!=expected or response.headers.get("Content-Encoding","identity")!="identity":
+                              return {"status":"invalid_content_range","redirect_hosts":hops}
+                          raw=response.read(cap+1)
+                      if len(raw)!=cap: return {"status":"range_length_mismatch"}
+                      result={"status":"partial_download_verified","bytes_read":len(raw),"redirect_hosts":hops}
+                      if dataset=="rz8723t6d7":result.update(zip_footer(raw))
+                      else:result["rar_signature"]=raw.startswith((b"Rar!\x1a\x07\x00",b"Rar!\x1a\x07\x01\x00"))
+                      return result
+                  except urllib.error.HTTPError as e:
+                      location=e.headers.get("Location")
+                      code=e.code
+                      e.close()
+                      if code not in (301,302,303,307,308) or not location:
+                          return {"status":"range_unavailable","http_status":code,"redirect_hosts":hops}
+                      url=urllib.parse.urljoin(url,location)
+                      hops.append(urllib.parse.urlparse(url).hostname)
+                  except (OSError,ValueError) as e:
+                      return {"status":"range_unavailable","error_type":type(e).__name__,"redirect_hosts":hops}
+              return {"status":"redirect_limit","redirect_hosts":hops}
           assert zip_footer(b"PK\x05\x06"+bytes(18))["eocd_found"]
           assert not zip_footer(bytes(100))["eocd_found"]
           report={}
