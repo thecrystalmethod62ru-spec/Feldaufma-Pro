@@ -1,0 +1,181 @@
+name: Blender V79 native Full HD daylight and pavement realism
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-blender-v79-fullhd.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-blender-v79-fullhd
+  cancel-in-progress: true
+jobs:
+  render:
+    strategy:
+      fail-fast: false
+      matrix:
+        view: [overview, inspection]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      VIEW: ${{ matrix.view }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 935425a1d2fe0132c26a723b72ad71e928de723b
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy python3-pil
+      - name: Matched Full HD realism comparison
+        run: |
+          mkdir -p "$RUNNER_TEMP/v79"
+          cat > "$RUNNER_TEMP/v79.py" <<'PY'
+          import hashlib,json,os,struct,sys,math
+          from pathlib import Path
+          import bpy
+          import numpy as np
+          from mathutils import Vector
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          from reference_challenge_3d import calibration
+          root=Path(os.environ["RUNNER_TEMP"])/"v79"
+          view=os.environ["VIEW"]
+          s.SIZE=320
+          scene=s.build(661004,view=view,weather="clear",visit=0,lighting_profile="original")
+          scene.render.resolution_x=1920;scene.render.resolution_y=1080
+          scene.render.resolution_percentage=100
+          scene.render.pixel_aspect_x=scene.render.pixel_aspect_y=1.
+          cam=scene.camera;cam.data.sensor_fit="HORIZONTAL"
+          cam.data.lens=cam.data.sensor_width*1311/1920
+          cam.data.shift_x=cam.data.shift_y=0
+          scene.cycles.samples=64;scene.cycles.adaptive_threshold=.025
+          scene.render.image_settings.file_format="PNG"
+          scene.render.image_settings.color_mode="RGB"
+          scene.render.image_settings.color_depth="8"
+          bpy.context.view_layer.update()
+          K,R,frame=calibration(scene)
+          assert abs(K[0][0]-1311)<1 and abs(K[1][1]-1311)<1
+          def signature():
+              bpy.context.view_layer.update()
+              return dict(geometry=s.geometry_fingerprint(scene,set(range(23))),
+                  camera_origin=list(cam.matrix_world.translation),
+                  rotation=calibration(scene)[1],intrinsics=calibration(scene)[0],
+                  trench=json.loads(scene["trench_metadata"]))
+          before=signature()
+          # Sample visible regions by actual surface hits, independent of RGB.
+          labels=np.zeros((180,320),np.uint8)
+          lo_x,hi_x,lo_y,hi_y,z=frame
+          origin=cam.matrix_world.translation.copy();rot=cam.matrix_world.to_3x3()
+          deps=bpy.context.evaluated_depsgraph_get()
+          for iy in range(180):
+              for ix in range(320):
+                  u=lo_x+(ix+.5)*(hi_x-lo_x)/320;v=hi_y-(iy+.5)*(hi_y-lo_y)/180
+                  hit,_,_,_,ob,_=scene.ray_cast(deps,origin,(rot@Vector((u,v,z))).normalized())
+                  if hit:labels[iy,ix]=int(ob.get("semantic_id",0))
+          np.save(root/"semantic_grid.npy",labels)
+          assert np.isin(labels,[4,5,6,7,8,9,10,11]).sum()>100
+          def render(name):
+              assert signature()==before
+              p=root/(name+".png");scene.render.filepath=str(p)
+              bpy.ops.render.render(write_still=True)
+              with p.open("rb") as f:header=f.read(24)
+              assert header[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",header[16:24])==(1920,1080)
+              return dict(image=p.name,sha256=hashlib.sha256(p.read_bytes()).hexdigest())
+          suns=[ob for ob in scene.objects if ob.type=="LIGHT" and ob.data.type=="SUN"]
+          assert len(suns)==1
+          sun=suns[0];bg=scene.world.node_tree.nodes.get("Background")
+          def lighting():
+              return dict(sun_energy=sun.data.energy,sun_angle_deg=math.degrees(sun.data.angle),
+                  sky_strength=bg.inputs["Strength"].default_value,exposure=scene.view_settings.exposure,
+                  look=scene.view_settings.look,samples=scene.cycles.samples,denoising=scene.cycles.use_denoising)
+          old_light=lighting()
+          baseline=render("baseline")
+          # Reduce overly dark excavation shadows without a fake fill lamp.
+          # Keep the physical sun direction and the same camera pose.
+          bg.inputs["Strength"].default_value*=1.6
+          sun.data.energy*=.86
+          sun.data.angle=max(sun.data.angle,math.radians(1.8))
+          scene.view_settings.exposure+=.28
+          scene.view_settings.look="AgX - Medium Low Contrast"
+          # Existing materials have stacked bump nodes; reduce only excessive
+          # micro-relief, leaving paver joints, cracks and mesh geometry intact.
+          materials={m.name:m for ob in scene.objects if ob.type=="MESH" for m in ob.data.materials if m}
+          changes=[]
+          for name,mat in materials.items():
+              key=name.split(".")[0]
+              if key not in ("class_3","class_4","class_7") or not mat.use_nodes:continue
+              n=mat.node_tree.nodes;l=mat.node_tree.links
+              bs=n.get("Principled BSDF")
+              cap={"class_3":.0015,"class_4":.0012,"class_7":.0010}[key]
+              for node in n:
+                  if node.type!="BUMP":continue
+                  distance=node.inputs["Distance"]
+                  old=float(distance.default_value)
+                  if not distance.is_linked and old>cap:
+                      distance.default_value=cap
+                      changes.append(dict(material=name,node=node.name,old_m=old,new_m=cap))
+              # Keep underlying aggregate detail but reduce excessive blue or
+              # purple cast in road binder and concrete curbs.
+              if key in ("class_3","class_4"):
+                  color=bs.inputs["Base Color"]
+                  assert color.is_linked
+                  source=color.links[0].from_socket
+                  hue=n.new("ShaderNodeHueSaturation")
+                  hue.inputs["Saturation"].default_value=.30 if key=="class_3" else .45
+                  l.new(source,hue.inputs["Color"])
+                  l.new(hue.outputs["Color"],color)
+          assert changes,"No eligible excessive bump distances"
+          candidate=render("v79_candidate")
+          assert signature()==before
+          report=dict(source_sha="935425a1d2fe0132c26a723b72ad71e928de723b",seed=661004,view=view,resolution=[1920,1080],
+              geometry_and_camera=before,baseline=baseline,candidate=candidate,
+              baseline_light=old_light,candidate_light=lighting(),bump_changes=changes,
+              production_approved=False,training_promoted=False,
+              scope="Combined exploratory lighting/material change; matched geometry and render samples. No visual realism claim, no real-photo validation.")
+          (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/v79.py"
+      - name: Compare original frames and surface luminance
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import os,json
+          from pathlib import Path
+          import numpy as np
+          from PIL import Image,ImageDraw
+          root=Path(os.environ["RUNNER_TEMP"])/"v79"
+          report=json.loads((root/"manifest.json").read_text())
+          labels=np.load(root/"semantic_grid.npy")
+          images=[Image.open(root/(name+".png")).convert("RGB") for name in ("baseline","v79_candidate")]
+          assert all(im.size==(1920,1080) for im in images)
+          assert not np.array_equal(np.array(images[0]),np.array(images[1]))
+          metrics={}
+          for name,im in zip(("baseline","candidate"),images):
+              # 6x6 blocks match the coarse first-hit sampling cells.
+              a=np.asarray(im,dtype=np.float32).reshape(180,6,320,6,3).mean(axis=(1,3))
+              luma=a@np.array([.2126,.7152,.0722],np.float32)
+              groups={"trench_wall_floor":np.isin(labels,[9,10,11]),"road":labels==4,
+                      "utility":np.isin(labels,[12,13,14,15,16,17]),"fixed":np.isin(labels,[1,2,3,18])}
+              metrics[name]={key:dict(rays=int(mask.sum()),p10=float(np.percentile(luma[mask],10)),
+                   median=float(np.median(luma[mask])),p90=float(np.percentile(luma[mask],90)))
+                   for key,mask in groups.items() if mask.any()}
+              rgb=np.asarray(im)
+              metrics[name]["clipping"]={"near_black":float((rgb.max(axis=2)<=4).mean()),
+                  "near_white":float((rgb.min(axis=2)>=250).mean())}
+          canvas=Image.new("RGB",(1920,600),"white");draw=ImageDraw.Draw(canvas)
+          for i,(name,im) in enumerate(zip(("Baseline","V79 candidate"),images)):
+              canvas.paste(im.resize((960,540),Image.Resampling.LANCZOS),(960*i,30))
+              draw.text((960*i+10,8),name,fill="black")
+          draw.text((10,580),"Native Full HD originals included. Luminance metrics are diagnostic, not realism scores.",fill="black")
+          canvas.save(root/"comparison.jpg",quality=95)
+          report.update(status="experimental_realism_comparison",surface_luma=metrics,visual_review_required=True)
+          (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-blender-v79-${{ matrix.view }}-fullhd
+          path: ${{ runner.temp }}/v79/
+          retention-days: 7
+          if-no-files-found: warn
