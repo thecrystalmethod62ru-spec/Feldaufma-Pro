@@ -30,6 +30,14 @@ jobs:
       - run: python -m pip install tensorflow-cpu==2.19.1
       - name: Train isolated experimental model
         run: python training/tiefbau/train.py "$RUNNER_TEMP/tiefbau-3d-pilot/manifest.json" "$RUNNER_TEMP/tiefbau-3d-output" --epochs 12 --batch 4
+      - name: Train independent fitting family and instance-centre model
+        run: python training/tiefbau/fitting_train.py "$RUNNER_TEMP/tiefbau-3d-pilot/manifest.json" "$RUNNER_TEMP/tiefbau-fitting-output" --epochs 8 --batch 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-fitting-instance-model-not-for-release
+          path: ${{ runner.temp }}/tiefbau-fitting-output/
+          retention-days: 7
+          if-no-files-found: error
       - name: Plan next training round from validation only
         run: |
           python training/tiefbau/reevaluate.py "$RUNNER_TEMP/tiefbau-3d-output/tiefbau.tflite" "$RUNNER_TEMP/tiefbau-3d-pilot/manifest.json" "$RUNNER_TEMP/tiefbau-3d-output/validation-evaluation.json" --split val
