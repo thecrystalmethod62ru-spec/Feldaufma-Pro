@@ -565,8 +565,12 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         w=max(0.,min(1.,(4.5-abs(x))/(4.5-inner)))
         w=w*w*(3-2*w)
         return Vector((x,y,z)).lerp(q,w)
+    reference_group=None
     def tag(obj,label):
-        obj["semantic_id"]=label;obj.data.materials.append(mats[label]);return obj
+        obj["semantic_id"]=label;obj.data.materials.append(mats[label])
+        if reference_group is not None and label in (1,2,3,18):
+            obj["reference_group"]=reference_group
+        return obj
     def box(label,loc,size):
         if curvature and label in (7,8) and size[1]>1.5 and loc[1]-size[1]/2<curve_start:
             # Segmented bedding/backfill volume follows the curved route.
@@ -1576,7 +1580,9 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             box(5,(sign*sidewalk_x,0,.045),(1.72,24,.12))
             context_detail["sidewalks"]+=1
             for k in range(24):
+                reference_group=f"curb:{sign}:{k}"
                 box(3,(sign*curb_x,-11.5+k,.065),(.20,.985,.18))
+                reference_group=None
                 context_detail["curbs"]+=1
     elif context=="rural_road":
         for sign in (-1,1):
@@ -1821,6 +1827,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     architecture_detail={"district":district,"houses":0,"flat_roofs":0,"pitched_roofs":0,
                          "balconies":0,"garage_doors":0,"street_lamps":0,"address_plaques":0}
     for house in range(0 if rural or context=="industrial" else 3):
+        reference_group=f"building:{house}"
         y=-8+house*8
         height=urban.choice({"detached_houses":[4.2,4.8,5.5],"historic_rowhouses":[6.2,7.2,8.0],
                              "apartment_street":[7.5,8.5,9.3],"mixed_commercial":[4.8,6.2,7.4]}[district])
@@ -1929,9 +1936,11 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             yy=y+span*.43
             finish(box(2,(front+.12,yy,.85),(.20,.36,.48)),gutter)
             for k in range(4):finish(box(2,(front+.235,yy,.75+k*.065),(.018,.28,.014)),plinth)
+    reference_group=None
     lampmetal=plain("streetlamp_galvanized",(.29,.32,.34),.48)
     lampmetal.node_tree.nodes.get("Principled BSDF").inputs["Metallic"].default_value=.55
     for j in range(0 if rural else 3):
+        reference_group=f"streetlamp:{j}"
         sx=(-1 if j%2==0 else 1)*(road_half+.45 if context=="narrow_street" else 5.35)
         sy=-9+9*j
         h=4.2 if district=="detached_houses" else 5.2
@@ -1941,7 +1950,9 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         finish(tube(2,(sx,sy,h),end,.035),lampmetal)
         finish(box(2,end,(.42,.19,.09)),gutter)
         architecture_detail["street_lamps"]+=1
+    reference_group=None
     for j,y in enumerate(() if rural else (-2,4,8)):
+        reference_group=f"cover:{j}"
         x=urban.choice([-1,1])*urban.uniform(1.7,3.8)
         r=urban.uniform(.24,.35)
         if j==2:
@@ -1952,6 +1963,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             tube(18,(x,y,.045),(x,y,.054),r*.84)
             for k in range(5):
                 finish(box(18,(x,y+(k-2)*r*.25,.058),(r*1.25,.025,.008)),plinth)
+    reference_group=None
     # Detailed mobile objects use independent visit RNG; all subparts share
     # their parent's semantic label, including glass, metal and clothing.
     rubber=textured_finish("track_rubber",(.035,.035,.038),110,.88)
@@ -2870,18 +2882,28 @@ def reference_inventory(scene,site_id):
         verts=sorted(tuple(round(float(c),5) for c in obj.matrix_world@v.co) for v in obj.data.vertices)
         if not verts:continue
         key=hashlib.sha256(json.dumps([site_id,label,verts],separators=(",",":")).encode()).hexdigest()
-        by_hash.setdefault(key,[]).append((obj.name,int(label),verts))
+        by_hash.setdefault(key,[]).append((obj.name,int(label),verts,obj.get("reference_group")))
     lookup={};inventory={}
     for index,key in enumerate(sorted(by_hash),1):
         # 0 = non-reference; 255 = unknown (shared camera mask convention).
         iid=index if index<255 else index+1
         entries=by_hash[key]
         if len(entries)!=1:continue
-        name,label,verts=entries[0]
+        name,label,verts,group=entries[0]
         bounds=[[min(v[i] for v in verts) for i in range(3)],
                 [max(v[i] for v in verts) for i in range(3)]]
         lookup[name]=iid
-        inventory[iid]={"geometry_id":key,"semantic_id":label,"bounds_m":bounds}
+        inventory[iid]={"geometry_id":key,"semantic_id":label,"bounds_m":bounds,
+                        "assembly_key":group}
+    # Only explicitly authored assemblies are grouped. Avoid distance-based
+    # merging of adjacent buildings or identical neighbouring covers.
+    assemblies={}
+    for entry in inventory.values():
+        group=entry["assembly_key"]
+        if group is not None:assemblies.setdefault(group,[]).append(entry["geometry_id"])
+    for entry in inventory.values():
+        group=entry["assembly_key"]
+        entry["object_id"]=hashlib.sha256(json.dumps([site_id,group,sorted(assemblies[group])],separators=(",",":")).encode()).hexdigest() if group is not None else entry["geometry_id"]
     return lookup,inventory
 
 def mask_rows(scene,family_ids=None,instance_ids=None,instance_lookup=None,
