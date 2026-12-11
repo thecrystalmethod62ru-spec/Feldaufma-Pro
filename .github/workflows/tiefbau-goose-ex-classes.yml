@@ -1,0 +1,112 @@
+name: Spatial AI GOOSE-Ex class inventory
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-goose-ex-classes.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-goose-ex-classes
+  cancel-in-progress: false
+jobs:
+  index:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read class mapping and mask naming convention through bounded ranges
+        timeout-minutes: 3
+        run: |
+          mkdir -p "$RUNNER_TEMP/goose-index"
+          python3 - <<'PY'
+          import io,json,os,re,zipfile
+          from collections import Counter
+          from pathlib import Path,PurePosixPath
+          from urllib.request import Request,urlopen
+          from urllib.parse import urlparse
+          URL="https://goose-dataset.de/storage/gooseEx_2d_val.zip"
+          SIZE=1461287553
+          CAP=8*1024*1024
+          out=Path(os.environ["RUNNER_TEMP"])/"goose-index"
+          class Remote(io.RawIOBase):
+              def __init__(self):
+                  self.pos=0;self.received=0;self.requests=0;self.etag=None;self.modified=None
+              def readable(self):return True
+              def seekable(self):return True
+              def tell(self):return self.pos
+              def seek(self,offset,whence=0):
+                  new=offset if whence==0 else self.pos+offset if whence==1 else SIZE+offset if whence==2 else -1
+                  if new<0:raise ValueError("Invalid seek")
+                  self.pos=new;return new
+              def read(self,n=-1):
+                  n=min(SIZE-self.pos,n if n>=0 else SIZE-self.pos)
+                  if n<=0:return b""
+                  if self.received+n>CAP or self.requests>=32:raise ValueError("Range budget exceeded")
+                  start=self.pos;end=start+n-1
+                  headers={"User-Agent":"FeldaufmassProResearch/1.0","Range":f"bytes={start}-{end}","Accept-Encoding":"identity"}
+                  if self.etag and not self.etag.startswith("W/"):headers["If-Range"]=self.etag
+                  elif self.modified:headers["If-Range"]=self.modified
+                  self.requests+=1
+                  with urlopen(Request(URL,headers=headers),timeout=20) as f:
+                      assert f.geturl()==URL and f.status==206
+                      assert f.headers.get("Content-Range")==f"bytes {start}-{end}/{SIZE}"
+                      assert f.headers.get("Content-Encoding","identity")=="identity"
+                      tag=f.headers.get("ETag");modified=f.headers.get("Last-Modified")
+                      if self.requests==1:self.etag=tag;self.modified=modified
+                      else:assert tag==self.etag and modified==self.modified,"Archive changed"
+                      data=f.read(n)
+                  self.received+=len(data)
+                  assert len(data)==n
+                  self.pos+=n
+                  return data
+          remote=Remote()
+          with zipfile.ZipFile(remote) as archive:
+              assert remote.etag==\'"671b83ad-57197a81"\' and remote.modified=="Fri, 25 Oct 2024 11:40:29 GMT","Archive revision differs from index probe"
+              entries=archive.infolist()
+              assert len(entries)<=100000
+              suffix=Counter();folders=Counter();examples={};metadata=[]
+              for e in entries:
+                  if e.is_dir():continue
+                  p=PurePosixPath(e.filename)
+                  assert not p.is_absolute() and ".." not in p.parts
+                  ext=p.suffix.lower()
+                  suffix[ext]+=1
+                  folder="/".join(p.parts[:-1])
+                  folders[folder]+=1
+                  key=(ext,folder)
+                  if key not in examples and len(examples)<60:
+                      examples[key]=dict(path=e.filename,bytes=e.file_size,compressed_bytes=e.compress_size)
+                  if ext in (".csv",".json",".yaml",".yml",".txt") and len(metadata)<40:
+                      metadata.append(dict(path=e.filename,bytes=e.file_size,compressed_bytes=e.compress_size))
+              # Retrieve only the published class table, never image bytes.
+              member="gooseEx_2d_val/goose_label_mapping.csv"
+              info=archive.getinfo(member)
+              assert 0<info.file_size<=16384 and info.compress_size<=16384
+              raw=archive.read(info)
+              import csv,hashlib
+              table=list(csv.reader(io.StringIO(raw.decode("utf-8-sig"))))
+              assert 1<len(table)<=256
+              # Discover actual label file suffixes rather than assuming
+              # all masks share the same encoding.
+              label_suffix=Counter()
+              for e in entries:
+                  if "/labels/val/" in e.filename and e.filename.endswith(".png"):
+                      label_suffix[PurePosixPath(e.filename).stem.rsplit("_",1)[-1]]+=1
+              report=dict(scope="Class table and member names only; no photographs or label PNGs retrieved",
+                  source=URL,archive_bytes=SIZE,archive_etag=remote.etag,archive_last_modified=remote.modified,
+                  bytes_received=remote.received,range_requests=remote.requests,byte_cap=CAP,
+                  class_table_member=member,class_table_sha256=hashlib.sha256(raw).hexdigest(),
+                  class_table=table,label_suffix_counts=dict(label_suffix),
+                  photo_count=sum("/images/val/" in e.filename and e.filename.endswith(".png") for e in entries),
+                  license="CC-BY-SA-4.0",commercial_training_authorized=False,
+                  training_eligible=False,privacy_status="unreviewed",label_status="unreviewed",
+                  archive_saved=False,production_approved=False)
+          (out/"report.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-goose-ex-class-inventory
+          path: ${{ runner.temp }}/goose-index/report.json
+          retention-days: 7
