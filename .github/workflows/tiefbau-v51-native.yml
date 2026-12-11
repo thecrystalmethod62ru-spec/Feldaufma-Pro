@@ -1,0 +1,112 @@
+name: Blender V51 native 640 dataset pilot
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-v51-native.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-v51-native
+  cancel-in-progress: false
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 588f85bae8f927433b7bdc65f6563af502fbd83f
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48778358900
+          name: experimental-3d-scenes
+          path: ${{ runner.temp }}/baseline
+      - name: Install Blender
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy python3-pil
+      - name: Render native RGB and ray-cast masks at 640 pixels
+        run: |
+          cat > "$RUNNER_TEMP/native.py" <<'PY'
+          import sys,os
+          from pathlib import Path
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          s.SIZE=640
+          s.generate(Path(os.environ["RUNNER_TEMP"])/"native",(4,2,2))
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/native.py"
+      - name: Validate dataset manifest
+        run: python3 training/tiefbau/dataset.py "$RUNNER_TEMP/native/manifest.json"
+      - name: Verify native annotations and compare with existing 320px captures
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          import numpy as np
+          from PIL import Image,ImageDraw
+          root=Path(os.environ["RUNNER_TEMP"])
+          a,b=root/"baseline",root/"native"
+          out=root/"comparison";out.mkdir()
+          def key(r):return (r["split"],r["seed"],r["visit"])
+          base={key(r):r for r in json.loads((a/"manifest.json").read_text())["samples"]}
+          rows=json.loads((b/"manifest.json").read_text())["samples"]
+          assert len(rows)==8 and len({key(r) for r in rows})==8
+          sites={}
+          report=[]
+          for index,r in enumerate(rows):
+              prev=base[key(r)]
+              sites.setdefault(r["site_group"],set()).add(r["split"])
+              for field in ("trench_metadata","route_geometry","stable_geometry_sha256","movable_geometry_sha256","view_metadata","weather","camera_effect","exposure_mode","lens_mode","camera_view","trench_stage"):
+                  assert prev[field]==r[field],(key(r),field)
+              metrics=[]
+              images=[]
+              for p,row,size in ((a,prev,320),(b,r,640)):
+                  with Image.open(p/row["image"]) as im:
+                      assert im.size==(size,size)
+                      images.append(im.convert("RGB"))
+                  masks=[]
+                  for field in ("mask","fitting_family_mask","fitting_instance_mask"):
+                      with Image.open(p/row[field]) as im:
+                          assert im.size==(size,size) and im.mode=="L"
+                          masks.append(np.asarray(im))
+                  sem,fam,ids=masks
+                  assert np.array_equal(fam!=255,ids!=255)
+                  assert np.all(sem[ids!=255]!=255)
+                  inventory=row["fitting_instances"]
+                  assert set(np.unique(ids))<={int(k) for k in inventory}|{255}
+                  for iid,entry in inventory.items():
+                      visible=ids==int(iid)
+                      assert int(visible.sum())==entry["visible_pixels"]
+                      assert np.all(fam[visible]==entry["family_id"])
+                  pixels=int((ids!=255).sum())
+                  metrics.append(dict(resolution=size,pixels=pixels,visible_fraction=pixels/(size*size),
+                    instances=len(set(np.unique(ids))-{255})))
+              canvas=Image.new("RGB",(960,680),"white")
+              draw=ImageDraw.Draw(canvas)
+              draw.text((8,5),"320 native",fill="black")
+              draw.text((328,5),"640 native",fill="black")
+              canvas.paste(images[0],(0,20));canvas.paste(images[1],(320,20))
+              draw.text((8,664),str(key(r)),fill="black")
+              filename=f"pair_{index:02}.png";canvas.save(out/filename)
+              report.append(dict(key=key(r),pair=filename,baseline=metrics[0],native=metrics[1]))
+          assert all(len(splits)==1 for splits in sites.values())
+          assert any(r["native"]["instances"]>0 for r in report)
+          result=dict(production_approved=False,training_promoted=False,baseline_run=48778358900,
+              scope="Native rendering and ray-cast annotations, same geometry and camera metadata. Capture stress noise and blur can be resolution-dependent. No recognition or real-world accuracy claim.",
+              frames=report)
+          (out/"native-review.json").write_text(json.dumps(result,indent=2))
+          print(json.dumps(result,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-v51-native-640
+          path: |
+            ${{ runner.temp }}/native/
+            ${{ runner.temp }}/comparison/
+          retention-days: 7
+          if-no-files-found: error
