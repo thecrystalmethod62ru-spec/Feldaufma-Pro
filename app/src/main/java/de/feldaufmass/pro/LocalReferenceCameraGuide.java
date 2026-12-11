@@ -181,9 +181,9 @@ final class LocalReferenceCameraGuide {
             double score=d+angle*angle;
             if(score<cost[bin]){cost[bin]=score;targets[bin]=target;}
         }
-        java.util.List<java.util.Set<String>> cells=new java.util.ArrayList<>();
-        for(int i=0;i<targets.length;i++)cells.add(new java.util.HashSet<>());
-        java.util.Set<String> fallbackCells=new java.util.HashSet<>();
+        java.util.List<java.util.Map<String,org.opencv.core.Point3>> cells=new java.util.ArrayList<>();
+        for(int i=0;i<targets.length;i++)cells.add(new java.util.HashMap<>());
+        java.util.Map<String,org.opencv.core.Point3> fallbackCells=new java.util.HashMap<>();
         for(int i=0;i<points.size();i++){
             if(!reliable.test(i))continue;
             org.opencv.core.Point3 p=points.get(i);
@@ -192,18 +192,53 @@ final class LocalReferenceCameraGuide {
             if(!Double.isFinite(d)||d<.2*.2||d>8*8||Math.hypot(dx,dz)<.2)continue;
             double bearing=Math.atan2(dx,-dz);
             String key=LocalReferenceSelection.cell(p,.25);
-            if(Math.abs(turn(fallback,bearing))<=Math.toRadians(30))fallbackCells.add(key);
+            if(Math.abs(turn(fallback,bearing))<=Math.toRadians(30))fallbackCells.putIfAbsent(key,p);
             for(int j=0;j<targets.length;j++)if(Double.isFinite(targets[j])
-                    &&Math.abs(turn(targets[j],bearing))<=Math.toRadians(30))cells.get(j).add(key);
+                    &&Math.abs(turn(targets[j],bearing))<=Math.toRadians(30))cells.get(j).putIfAbsent(key,p);
         }
         int base=fallbackCells.size(),best=base;double selected=fallback;
+        double baseDiversity=volumeProxy(fallbackCells.values());
+        double bestDiversity=baseDiversity,selectedVolume=Double.NaN;
         for(int j=0;j<targets.length;j++){
             int n=cells.get(j).size();
-            // Require a material gain over the nearest saved view, rather
-            // than steer on a few duplicated features or a negligible gain.
-            if(n>=8&&n>=base+4&&4L*n>=5L*base&&n>best){best=n;selected=targets[j];}
+            double diversity=volumeProxy(cells.get(j).values());
+            // A well-populated three-dimensional view can be preferable to
+            // a denser wall. This ranks advisory camera directions only.
+            if(n>=12&&4L*n>=3L*base&&diversity>=.02
+                    &&diversity>=baseDiversity+.015&&diversity>=2*baseDiversity
+                    &&diversity>bestDiversity){
+                bestDiversity=diversity;selectedVolume=targets[j];
+            }
+            // Retain the former density fallback unless it discards most
+            // of the volumetric support already present in the nearest view.
+            if(n>=8&&n>=base+4&&4L*n>=5L*base&&n>best
+                    &&diversity>=.5*baseDiversity){best=n;selected=targets[j];}
         }
-        return selected;
+        return Double.isFinite(selectedVolume)?selectedVolume:selected;
+    }
+
+    /** Scale-independent covariance volume, one point per occupied cell.
+     * Zero for planar/collinear support; positive for volumetric spread.
+     * Not a robust plane fit, an occlusion predictor or an accuracy gate.
+     */
+    static double volumeProxy(java.util.Collection<org.opencv.core.Point3> points){
+        if(points==null||points.size()<12)return 0;
+        double x=0,y=0,z=0;
+        for(org.opencv.core.Point3 p:points){
+            if(!Double.isFinite(p.x)||!Double.isFinite(p.y)||!Double.isFinite(p.z))return 0;
+            x+=p.x;y+=p.y;z+=p.z;
+        }
+        int n=points.size();x/=n;y/=n;z/=n;
+        double xx=0,yy=0,zz=0,xy=0,xz=0,yz=0;
+        for(org.opencv.core.Point3 p:points){
+            double a=p.x-x,b=p.y-y,c=p.z-z;
+            xx+=a*a;yy+=b*b;zz+=c*c;xy+=a*b;xz+=a*c;yz+=b*c;
+        }
+        double mean=(xx+yy+zz)/3;
+        if(!Double.isFinite(mean)||mean<=1e-12)return 0;
+        xx/=mean;yy/=mean;zz/=mean;xy/=mean;xz/=mean;yz/=mean;
+        double determinant=xx*(yy*zz-yz*yz)-xy*(xy*zz-yz*xz)+xz*(xy*yz-yy*xz);
+        return Double.isFinite(determinant)?Math.max(0,Math.min(1,determinant)):0;
     }
     private long anchorTime=-1;
     private double anchorHeading=Double.NaN;
