@@ -1646,10 +1646,66 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         stain.inputs[2].default_value=(.51,.54,.58,1)
         asphalt.links.new(base,stain.inputs[1]);asphalt.links.new(edge.outputs[0],stain.inputs[0])
         asphalt.links.new(stain.outputs[0],bs.inputs["Base Color"])
+        # Fine, interrupted weathering cracks, limited to upward-facing asphalt.
+        # World-space coordinates and a site-local RNG keep the same marks on
+        # revisits. This is shading only, not a change to the metric geometry.
+        crack_rng=random.Random(seed+774163)
+        nd=asphalt.nodes;lk=asphalt.links
+        distortion=nd.new("ShaderNodeTexNoise")
+        distortion.inputs["Scale"].default_value=3.8
+        distortion.inputs["Detail"].default_value=3.
+        lk.new(coordinates,distortion.inputs["Vector"])
+        offset=nd.new("ShaderNodeVectorMath");offset.operation="SCALE"
+        offset.inputs["Scale"].default_value=.085
+        lk.new(distortion.outputs["Color"],offset.inputs[0])
+        warped=nd.new("ShaderNodeVectorMath");warped.operation="ADD"
+        lk.new(coordinates,warped.inputs[0]);lk.new(offset.outputs["Vector"],warped.inputs[1])
+        cells=nd.new("ShaderNodeTexVoronoi");cells.feature="DISTANCE_TO_EDGE"
+        crack_scale=crack_rng.uniform(2.2,3.8)
+        cells.inputs["Scale"].default_value=crack_scale
+        lk.new(warped.outputs["Vector"],cells.inputs["Vector"])
+        crack=nd.new("ShaderNodeMapRange");crack.clamp=True
+        crack.inputs["From Min"].default_value=.003
+        crack.inputs["From Max"].default_value=.018
+        crack.inputs["To Min"].default_value=1.
+        crack.inputs["To Max"].default_value=0.
+        lk.new(cells.outputs["Distance"],crack.inputs["Value"])
+        # Break the cellular network into irregular, intermittent segments.
+        gate_noise=nd.new("ShaderNodeTexNoise")
+        gate_noise.inputs["Scale"].default_value=1.6
+        gate_noise.inputs["Detail"].default_value=2.5
+        lk.new(coordinates,gate_noise.inputs["Vector"])
+        gate=nd.new("ShaderNodeMapRange");gate.clamp=True
+        gate.inputs["From Min"].default_value=.48
+        gate.inputs["From Max"].default_value=.64
+        lk.new(gate_noise.outputs["Fac"],gate.inputs["Value"])
+        multiply=nd.new("ShaderNodeMath");multiply.operation="MULTIPLY"
+        lk.new(crack.outputs["Result"],multiply.inputs[0])
+        lk.new(gate.outputs["Result"],multiply.inputs[1])
+        normal=nd.new("ShaderNodeNewGeometry")
+        up=nd.new("ShaderNodeSeparateXYZ");lk.new(normal.outputs["True Normal"],up.inputs[0])
+        top=nd.new("ShaderNodeMapRange");top.clamp=True
+        top.inputs["From Min"].default_value=.65;top.inputs["From Max"].default_value=.95
+        lk.new(up.outputs["Z"],top.inputs["Value"])
+        visible=nd.new("ShaderNodeMath");visible.operation="MULTIPLY"
+        lk.new(multiply.outputs[0],visible.inputs[0]);lk.new(top.outputs["Result"],visible.inputs[1])
+        worn=nd.new("ShaderNodeMixRGB");worn.blend_type="MULTIPLY"
+        worn.inputs[2].default_value=(.42,.43,.44,1)
+        lk.new(visible.outputs[0],worn.inputs[0])
+        lk.new(bs.inputs["Base Color"].links[0].from_socket,worn.inputs[1])
+        lk.new(worn.outputs[0],bs.inputs["Base Color"])
+        fissure=nd.new("ShaderNodeBump");fissure.invert=True
+        fissure.inputs["Strength"].default_value=.28
+        fissure.inputs["Distance"].default_value=.0015
+        lk.new(visible.outputs[0],fissure.inputs["Height"])
+        lk.new(bs.inputs["Normal"].links[0].from_socket,fissure.inputs["Normal"])
+        lk.new(fissure.outputs["Normal"],bs.inputs["Normal"])
     # Transient construction surface clutter. Independent visit RNG keeps
     # stable reference geometry and catalogued utilities unchanged.
     dirt_rng=random.Random(seed+912073+visit*530039)
-    surface_detail={"soil_heaps":0,"mud_patches":0,"track_imprints":0}
+    surface_detail={"soil_heaps":0,"mud_patches":0,"track_imprints":0,
+                    "asphalt_weathering_shader":"intermittent_warped_cracks_v1" if road_label==4 else "not_applicable",
+                    "asphalt_crack_cell_scale":crack_scale if road_label==4 else None}
     def on_work_road(x,y,margin=.0):
         if abs(x)-margin<width/2+.24 or abs(x)+margin>min(4.35,road_half-.15) or abs(y)+margin>11.8:return False
         if branch_sign*x>0 and abs(y-4.95)<.65+margin and abs(x)-margin<3.85:return False
