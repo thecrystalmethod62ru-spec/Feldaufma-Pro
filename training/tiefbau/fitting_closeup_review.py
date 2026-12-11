@@ -78,6 +78,8 @@ def run(root):
         base_id,base_count=count(base_inst)
         best=(base_count,baseline,base_id)
         tested=0
+        profile_counts={"standing":0,"crouched":0,"optical_closeup":0}
+        selected_profile="baseline"
         meta=json.loads(scene["trench_metadata"])
         width=float(meta["width_m"])
         route=json.loads(scene["route_geometry"])["centreline_m"]
@@ -90,26 +92,52 @@ def run(root):
             local=min(route,key=lambda q:math.hypot(q[0]-target.x,q[1]-target.y))
             for side in (-1,1):
                 for offset in (-.35,.35):
-                    location=s.Vector((local[0]+side*(width/2+.70),target.y+offset,1.20))
-                    if min(math.hypot(location.x-q[0],location.y-q[1]) for q in route)<width/2+.30:continue
-                    rotation=(target-location).to_track_quat("-Z","Y").to_euler()
-                    candidate=(location,rotation,34.)
-                    set_camera(candidate,96)
-                    # Reject camera positions embedded in objects or with
-                    # nearly obstructed foreground across sampled rays.
-                    deps=s.bpy.context.evaluated_depsgraph_get()
-                    near=False
-                    for direction in (s.Vector((0,0,-1)),s.Vector((1,0,0)),s.Vector((-1,0,0)),s.Vector((0,1,0)),s.Vector((0,-1,0)),s.Vector((0,0,1))):
-                        hit,point,*_=scene.ray_cast(deps,location,direction)
-                        if hit and (point-location).length<.22:
-                            near=True;break
-                    if near:continue
-                    tested+=1
-                    _,_,inst=masks(candidate,96)
-                    n=int((inst==lookup[key]).sum())
-                    if n>best[0]:best=(n,candidate,lookup[key])
+                    # Realistic phone positions: standing, crouched outside
+                    # the excavation, and a moderate optical close-up. Never
+                    # move the utility or change its dimensions for a larger mask.
+                    for profile,clearance,height,lens in (
+                            ("standing",.70,1.20,34.),
+                            ("crouched",.45,.75,34.),
+                            ("optical_closeup",.70,1.20,50.)):
+                        location=s.Vector((local[0]+side*(width/2+clearance),target.y+offset,height))
+                        if min(math.hypot(location.x-q[0],location.y-q[1]) for q in route)<width/2+.30:continue
+                        rotation=(target-location).to_track_quat("-Z","Y").to_euler()
+                        candidate=(location,rotation,lens)
+                        set_camera(candidate,96)
+                        # Reject positions close to scene objects. Check axis
+                        # rays and the central viewing ray, not just camera height.
+                        deps=s.bpy.context.evaluated_depsgraph_get()
+                        near=False
+                        directions=(s.Vector((0,0,-1)),s.Vector((1,0,0)),s.Vector((-1,0,0)),
+                            s.Vector((0,1,0)),s.Vector((0,-1,0)),s.Vector((0,0,1)),
+                            (target-location).normalized())
+                        for direction in directions:
+                            hit,point,*_=scene.ray_cast(deps,location,direction)
+                            if hit and (point-location).length<.22:
+                                near=True;break
+                        if near:continue
+                        tested+=1
+                        profile_counts[profile]+=1
+                        _,_,inst=masks(candidate,96)
+                        n=int((inst==lookup[key]).sum())
+                        # Avoid accepting crops which cut through the chosen
+                        # fitting at the image boundary.
+                        p=inst==lookup[key]
+                        if p[:2,:].any() or p[-2:,:].any() or p[:,:2].any() or p[:,-2:].any():continue
+                        if n>best[0]:
+                            best=(n,candidate,lookup[key])
+                            selected_profile=profile
+        # Coarse ray sampling can mis-rank small objects. Compare the exact
+        # native masks before accepting an alternative camera.
+        _,_,native_base=masks(baseline,640)
+        native_id,native_count=count(native_base)
+        _,_,native_target=masks(best[1],640)
+        if best[2] is None or int((native_target==best[2]).sum())<=native_count:
+            best=(best[0],baseline,native_id)
+            selected_profile="baseline"
         row=dict(seed=seed,candidates_tested=tested,coarse_baseline_pixels=base_count,
                  coarse_selected_pixels=best[0],target_instance=best[2],
+                 candidate_profiles=profile_counts,selected_profile=selected_profile,
                  site_group=f"procedural_3d_{seed}",fitting_inventory=inventory,renders=[])
         # Retain general views; target close-ups are additional examples.
         for name,candidate in (("baseline",baseline),("targeted",best[1])):
@@ -129,9 +157,13 @@ def run(root):
                 largest_instance_pixels=pixels,target_instance_pixels=int((inst==best[2]).sum()) if best[2] else 0,
                 camera_position_m=list(cam.location),lens_mm=float(cam.data.lens),
                 sha256=hashlib.sha256((root/(stem+".png")).read_bytes()).hexdigest()))
+        a,b=row["renders"]
+        assert b["target_instance_pixels"]>=a["largest_instance_pixels"]
+        row["native_gain_pixels"]=b["target_instance_pixels"]-a["largest_instance_pixels"]
+        row["native_improved"]=row["native_gain_pixels"]>0
         reports.append(row)
     result=dict(status="experimental_closeup_review",production_approved=False,training_promoted=False,
-                native_resolution=640,annotation_schema_version=2,rights="original procedural assets only",sites=reports)
+                native_resolution=640,annotation_schema_version=2,camera_search_version=2,rights="original procedural assets only",sites=reports)
     (root/"closeup-report.json").write_text(json.dumps(result,indent=2))
     print(json.dumps(result,indent=2),flush=True)
 
