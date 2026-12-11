@@ -33,11 +33,20 @@ jobs:
           import json,os,subprocess
           from pathlib import Path
           pinned={81:48798557621,82:48799162918,83:48799396986,
-                  84:48799686192,85:48800034397,86:48800280153}
+                  84:48799686192,85:48800034397,86:None}
           expected={81:"028a13e",82:"356e261",83:"581d6c3",
-                    84:"1a0f72d",85:"1d15e4b",86:"beff828"}
+                    84:"1a0f72d",85:"1d15e4b",86:"516eef9ad75130e24dccf579da22364ef3af4613"}
           results={}
           for version,run in pinned.items():
+              if run is None:
+                  workflow="tiefbau-blender-v86-fullhd.yml"
+                  listing=json.loads(subprocess.check_output(["gh","api",
+                      f"repos/{os.environ['GH_REPO']}/actions/workflows/{workflow}/runs?head_sha={expected[version]}"]))
+                  matches=[r for r in listing["workflow_runs"] if r["head_sha"]==expected[version] and r["head_branch"]=="main"]
+                  if not matches:
+                      results[version]=dict(run_id=None,sha=expected[version],status="awaiting_run",conclusion=None,url=None)
+                      continue
+                  run=max(matches,key=lambda r:r["id"])["id"]
               raw=subprocess.check_output(["gh","api",f"repos/{os.environ['GH_REPO']}/actions/runs/{run}"])
               doc=json.loads(raw)
               assert doc["head_sha"].startswith(expected[version]),(version,doc["head_sha"])
