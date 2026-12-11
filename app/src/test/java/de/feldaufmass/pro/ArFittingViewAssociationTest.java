@@ -43,6 +43,34 @@ public class ArFittingViewAssociationTest {
             assertTrue(ArFittingViewAssociation.associate(rows(a("a",0)),rows(bad)).isEmpty());
         }
     }
+    @Test public void chainedDriftIsRejectedEvenWhenAdjacentFramesAgree(){
+        ArFittingViewAssociation.Observation first=a("a",0),second=b("b",.04);
+        ArFittingViewAssociation.Observation third=ob("workspace:1","c",3_000_000_000L,.08,.025,true);
+        assertEquals(1,ArFittingViewAssociation.associate(rows(second),rows(third)).size());
+        assertTrue(ArFittingViewAssociation.canExtendTrack(rows(first),second));
+        assertFalse(ArFittingViewAssociation.canExtendTrack(rows(first,second),third));
+        assertTrue(ArFittingViewAssociation.associateTracks(rows(rows(first,second)),rows(third)).isEmpty());
+        ArFittingViewAssociation.Observation stable=ob("workspace:1","d",3_000_000_000L,.01,.025,true);
+        assertEquals(1,ArFittingViewAssociation.associateTracks(rows(rows(first,second)),rows(stable)).size());
+    }
+    @Test public void invalidHistoryDoesNotDisambiguateNearbyTracks(){
+        ArFittingViewAssociation.Observation next=ob("workspace:1","c",3_000_000_000L,.045,.025,true);
+        List<ArFittingViewAssociation.Observation> drift=rows(a("a",-.05),b("b",0));
+        List<ArFittingViewAssociation.Observation> neighbour=rows(a("d",.08),b("e",.08));
+        assertFalse(ArFittingViewAssociation.canExtendTrack(drift,next));
+        assertTrue(ArFittingViewAssociation.canExtendTrack(neighbour,next));
+        assertTrue(ArFittingViewAssociation.associateTracks(rows(drift,neighbour),rows(next)).isEmpty());
+    }
+    @Test public void boundedHistoryAndRegistrationRevision(){
+        java.util.ArrayList<ArFittingViewAssociation.Observation> history=new java.util.ArrayList<>();
+        for(int i=1;i<=32;i++)history.add(ob("workspace:1","a",i*100_000_000L,0,.025,true));
+        assertFalse(ArFittingViewAssociation.canExtendTrack(history,ob("workspace:1","b",3_300_000_000L,0,.025,true)));
+        history.clear();
+        for(int i=1;i<=4;i++)history.add(ob("workspace:1","a",i*9_000_000_000L,0,.025,true));
+        assertFalse(ArFittingViewAssociation.canExtendTrack(history,ob("workspace:1","b",40_000_000_000L,0,.025,true)));
+        assertFalse(ArFittingViewAssociation.canExtendTrack(rows(a("a",0),b("b",0)),ob("workspace:2","c",3_000_000_000L,0,.025,true)));
+        assertFalse(ArFittingViewAssociation.canExtendTrack(rows(b("b",0),a("a",0)),ob("workspace:1","c",3_000_000_000L,0,.025,true)));
+    }
     @Test public void rejectsDuplicateIdsAndMixedFrames(){
         assertTrue(ArFittingViewAssociation.associate(rows(a("a",0),a("a",1)),rows(b("b",0))).isEmpty());
         assertTrue(ArFittingViewAssociation.associate(rows(a("a",0),b("b",1)),rows(b("c",0))).isEmpty());
