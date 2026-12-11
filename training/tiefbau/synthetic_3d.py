@@ -581,6 +581,47 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             links.new(scatter.outputs[0],mineral_relief.inputs["Height"])
             links.new(p.inputs["Normal"].links[0].from_socket,mineral_relief.inputs["Normal"])
             links.new(mineral_relief.outputs["Normal"],p.inputs["Normal"])
+        if i in (3,5,18):
+            # V47: material-specific weathering, using site-stable coordinates.
+            # Mineral deposits on masonry and non-metallic oxide on iron are
+            # separate physical appearances; no new geometry or semantic labels.
+            age_rng=random.Random(seed+925719+i*321)
+            age_noise=nodes.new("ShaderNodeTexNoise")
+            age_noise.inputs["Scale"].default_value=age_rng.uniform(5.,12.) if i==18 else age_rng.uniform(2.,5.)
+            age_noise.inputs["Detail"].default_value=4.
+            age_noise.inputs["Roughness"].default_value=.72
+            links.new(position,age_noise.inputs["Vector"])
+            age_mask=nodes.new("ShaderNodeMapRange");age_mask.clamp=True
+            age_mask.inputs["From Min"].default_value=age_rng.uniform(.48,.58)
+            age_mask.inputs["From Max"].default_value=.79
+            age_mask.inputs["To Max"].default_value=.85 if i==18 else .55
+            links.new(age_noise.outputs["Fac"],age_mask.inputs["Value"])
+            age_color=nodes.new("ShaderNodeMixRGB")
+            # Rust on iron, pale mineral deposits on concrete/stone.
+            age_color.inputs[2].default_value=(.19,.073,.028,1) if i==18 else (.43,.40,.34,1)
+            links.new(age_mask.outputs["Result"],age_color.inputs[0])
+            links.new(p.inputs["Base Color"].links[0].from_socket,age_color.inputs[1])
+            links.new(age_color.outputs[0],p.inputs["Base Color"])
+            if i==18:
+                # Oxide is dielectric: reduce metal response where it forms.
+                oxide=nodes.new("ShaderNodeMapRange");oxide.clamp=True
+                oxide.inputs["To Min"].default_value=.55
+                oxide.inputs["To Max"].default_value=.06
+                links.new(age_mask.outputs["Result"],oxide.inputs["Value"])
+                links.new(oxide.outputs["Result"],p.inputs["Metallic"])
+            pores=nodes.new("ShaderNodeTexNoise")
+            pores.inputs["Scale"].default_value=160. if i==18 else 110.
+            pores.inputs["Detail"].default_value=2.
+            links.new(position,pores.inputs["Vector"])
+            age_height=nodes.new("ShaderNodeMath");age_height.operation="MULTIPLY"
+            links.new(age_mask.outputs["Result"],age_height.inputs[0])
+            links.new(pores.outputs["Fac"],age_height.inputs[1])
+            age_relief=nodes.new("ShaderNodeBump")
+            age_relief.inputs["Strength"].default_value=.18
+            age_relief.inputs["Distance"].default_value=.0007 if i==18 else .0012
+            links.new(age_height.outputs[0],age_relief.inputs["Height"])
+            links.new(p.inputs["Normal"].links[0].from_socket,age_relief.inputs["Normal"])
+            links.new(age_relief.outputs["Normal"],p.inputs["Normal"])
         mats.append(m)
     # Finish variations are site-stable and independent of pipe diameters.
     # No imported textures, logos or fabricated manufacturer markings.
@@ -1772,7 +1813,8 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     surface_detail={"soil_heaps":0,"mud_patches":0,"track_imprints":0,
                     "asphalt_weathering_shader":"intermittent_warped_cracks_v1" if road_label==4 else "not_applicable",
                     "asphalt_crack_cell_scale":crack_scale if road_label==4 else None,
-                    "soil_appearance_shader":"sediment_lenses_and_mineral_inclusions_v1"}
+                    "soil_appearance_shader":"sediment_lenses_and_mineral_inclusions_v1",
+                    "material_aging_shader":"masonry_mineral_deposits_and_iron_oxide_v1"}
     def on_work_road(x,y,margin=.0):
         if abs(x)-margin<width/2+.24 or abs(x)+margin>min(4.35,road_half-.15) or abs(y)+margin>11.8:return False
         if branch_sign*x>0 and abs(y-4.95)<.65+margin and abs(x)-margin<3.85:return False
