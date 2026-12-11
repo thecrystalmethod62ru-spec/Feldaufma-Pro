@@ -1,0 +1,172 @@
+name: Blender V73 native Full HD site revisit comparison
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-blender-v73-fullhd.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-blender-v73-fullhd
+  cancel-in-progress: true
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e0fafdd30d705590b1e3dbc1b4fa0fc3fde8dc48
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy python3-pil python3-opencv
+      - name: Render two site visits at identical camera pose
+        run: |
+          mkdir -p "$RUNNER_TEMP/v73"
+          cat > "$RUNNER_TEMP/v73_render.py" <<'PY'
+          import hashlib,json,os,struct,sys
+          from pathlib import Path
+          import bpy
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          from reference_challenge_3d import calibration
+          root=Path(os.environ["RUNNER_TEMP"])/"v73"
+          s.SIZE=320
+          import numpy as np
+          from mathutils import Vector
+          records={};baseline=None;pose=None;lighting=None;saved_world=None
+          gw,gh=320,180
+          for visit in (0,1):
+              scene=s.build(661004,view="overview",weather="clear",visit=visit,lighting_profile="original")
+              scene.render.resolution_x=1920;scene.render.resolution_y=1080
+              scene.render.resolution_percentage=100
+              scene.render.pixel_aspect_x=scene.render.pixel_aspect_y=1.
+              cam=scene.camera;cam.data.sensor_fit="HORIZONTAL"
+              cam.data.lens=cam.data.sensor_width*1311/1920
+              cam.data.shift_x=cam.data.shift_y=0
+              scene.cycles.samples=48;scene.cycles.adaptive_threshold=.035
+              scene.render.image_settings.file_format="PNG"
+              scene.render.image_settings.color_mode="RGB"
+              scene.render.image_settings.color_depth="8"
+              suns=[ob for ob in scene.objects if ob.type=="LIGHT" and ob.data.type=="SUN"]
+              assert len(suns)==1
+              sun=suns[0]
+              if visit==0:
+                  pose=(cam.location.copy(),cam.rotation_euler.copy())
+                  lighting=(sun.rotation_euler.copy(),sun.data.energy,sun.data.angle,tuple(sun.data.color),scene.view_settings.exposure,scene.view_settings.look)
+                  saved_world=scene.world.copy()
+              else:
+                  # Same view and illumination; change the construction site only.
+                  cam.location,cam.rotation_euler=pose
+                  sun.rotation_euler,sun.data.energy,sun.data.angle,sun.data.color,scene.view_settings.exposure,scene.view_settings.look=lighting
+                  scene.world=saved_world
+              bpy.context.view_layer.update()
+              K,R,frame=calibration(scene)
+              assert abs(K[0][0]-1311)<1 and abs(K[1][1]-1311)<1
+              sig=dict(stable=s.geometry_fingerprint(scene,{1,2,3,18}),
+                  installed_utilities=s.geometry_fingerprint(scene,set(range(12,18))),
+                  trench=json.loads(scene["trench_metadata"]),
+                  intrinsics=K,rotation=R,origin=list(cam.matrix_world.translation))
+              movable=s.geometry_fingerprint(scene,{19,20,21})
+              if visit==0:baseline=(sig,movable)
+              else:
+                  assert sig==baseline[0],"Fixed geometry, utility geometry or camera changed"
+                  assert movable!=baseline[1],"Movable geometry did not change"
+              # First-hit world points, class IDs and conservative masks.
+              ids=np.zeros((gh,gw),dtype=np.uint8)
+              xyz=np.full((gh,gw,3),np.nan,dtype=np.float32)
+              lo_x,hi_x,lo_y,hi_y,z=frame
+              origin=cam.matrix_world.translation.copy();rot=cam.matrix_world.to_3x3()
+              deps=bpy.context.evaluated_depsgraph_get()
+              for iy in range(gh):
+                  for ix in range(gw):
+                      u=lo_x+(ix+.5)*(hi_x-lo_x)/gw;v=hi_y-(iy+.5)*(hi_y-lo_y)/gh
+                      hit,p,_,_,ob,_=scene.ray_cast(deps,origin,(rot@Vector((u,v,z))).normalized())
+                      if hit:
+                          ids[iy,ix]=int(ob.get("semantic_id",0))
+                          xyz[iy,ix]=tuple(p)
+              np.savez_compressed(root/f"visit_{visit}_grid.npz",ids=ids,xyz=xyz)
+              p=root/f"visit_{visit}.png";scene.render.filepath=str(p)
+              bpy.ops.render.render(write_still=True)
+              with p.open("rb") as f:header=f.read(24)
+              assert header[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",header[16:24])==(1920,1080)
+              records[str(visit)]=dict(image=p.name,sha256=hashlib.sha256(p.read_bytes()).hexdigest(),
+                  movable_geometry=movable,traffic=json.loads(scene["traffic_detail"]),
+                  machines=json.loads(scene["machine_detail"]),workers=json.loads(scene["worker_detail"]),
+                  surface=json.loads(scene["surface_detail"]),visible_class_rays={int(k):int(v) for k,v in zip(*np.unique(ids,return_counts=True))})
+          report=dict(source_sha="e0fafdd30d705590b1e3dbc1b4fa0fc3fde8dc48",seed=661004,weather="clear",view="overview",
+              resolution=[1920,1080],geometry_and_camera=baseline[0],visits=records,
+              lighting_locked=True,reference_grid_size=[gw,gh],production_approved=False,training_promoted=False)
+          (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/v73_render.py"
+      - name: Audit repeatable fixed references and movable-object matches
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import json,os,math
+          from pathlib import Path
+          import numpy as np
+          import cv2
+          from PIL import Image,ImageDraw
+          root=Path(os.environ["RUNNER_TEMP"])/"v73"
+          report=json.loads((root/"manifest.json").read_text())
+          cv2.setNumThreads(2)
+          images=[np.array(Image.open(root/f"visit_{i}.png").convert("RGB")) for i in (0,1)]
+          assert all(im.shape==(1080,1920,3) for im in images)
+          assert not np.array_equal(*images)
+          grids=[np.load(root/f"visit_{i}_grid.npz") for i in (0,1)]
+          a,b=[g["ids"] for g in grids]
+          assert a.shape==b.shape==(180,320)
+          fixed=[np.isin(x,[1,2,3,18]) for x in (a,b)]
+          mobile=[np.isin(x,[19,20,21]) for x in (a,b)]
+          distances=np.linalg.norm(grids[0]["xyz"]-grids[1]["xyz"],axis=2)
+          stable=fixed[0]&fixed[1]&(a==b)&(distances<=.02)
+          assert stable.sum()>0,"No repeatable reference surface visible"
+          assert np.any(mobile[0]|mobile[1]),"No visible mobile object"
+          def mask(grid):
+              eroded=cv2.erode(grid.astype(np.uint8),np.ones((3,3),np.uint8),borderType=cv2.BORDER_CONSTANT,borderValue=0)
+              return cv2.resize(eroded,(1920,1080),interpolation=cv2.INTER_NEAREST)*255
+          stable_mask=mask(stable)
+          assert stable_mask.any()
+          mob_masks=[mask(m) for m in mobile]
+          orb=cv2.ORB_create(nfeatures=2500)
+          def inside(m,pt):
+              x,y=map(lambda z:int(round(z)),pt)
+              return 0<=x<1920 and 0<=y<1080 and m[y,x]>0
+          def measure(use_mask):
+              keys=[];descs=[]
+              for im in images:
+                  k,d=orb.detectAndCompute(cv2.cvtColor(im,cv2.COLOR_RGB2GRAY),use_mask)
+                  keys.append(k);descs.append(d)
+              matches=[] if any(d is None for d in descs) else cv2.BFMatcher(cv2.NORM_HAMMING,crossCheck=True).match(*descs)
+              counts=dict(mutual_matches=len(matches),within_3_px=0,stable_region_within_3_px=0,matches_touching_mobile=0)
+              for m in matches:
+                  p=keys[0][m.queryIdx].pt;q=keys[1][m.trainIdx].pt
+                  near=math.dist(p,q)<=3
+                  counts["within_3_px"]+=int(near)
+                  counts["stable_region_within_3_px"]+=int(near and inside(stable_mask,p) and inside(stable_mask,q))
+                  counts["matches_touching_mobile"]+=int(inside(mob_masks[0],p) or inside(mob_masks[1],q))
+              return dict(source_keypoints=len(keys[0]),revisit_keypoints=len(keys[1]),**counts)
+          stats=measure(None);filtered=measure(stable_mask)
+          canvas=Image.new("RGB",(1920,600),"white");draw=ImageDraw.Draw(canvas)
+          for i,im in enumerate(images):
+              canvas.paste(Image.fromarray(im).resize((960,540),Image.Resampling.LANCZOS),(960*i,30))
+              draw.text((960*i+10,8),f"Visit {i+1} / same camera, different work site objects",fill="black")
+          draw.text((10,580),f"ORB matches touching visible mobile regions: {stats['matches_touching_mobile']}; stable matches within 3 px: {stats['stable_region_within_3_px']}",fill="black")
+          canvas.save(root/"comparison.jpg",quality=95)
+          Image.fromarray(stable_mask).save(root/"coarse_common_reference_mask.png")
+          report.update(dict(status="experimental_site_revisit_comparison",fixed_geometry_verified=True,
+              common_reference_grid_rays=int(stable.sum()),reference_occluded_by_mobile_rays=int((fixed[0]&mobile[1]).sum()),
+              all_frame_orb=stats,oracle_region_orb=filtered,
+              scope="Two procedural visits at one site; coarse first-hit masks and known geometry are oracle diagnostic inputs, not an implemented AI classifier. Mobile-region matches are not automatically false matches. No real-world accuracy claim or training promotion."))
+          (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-blender-v73-site-revisit-fullhd
+          path: ${{ runner.temp }}/v73/
+          retention-days: 7
+          if-no-files-found: warn
