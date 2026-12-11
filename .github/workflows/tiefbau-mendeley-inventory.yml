@@ -7,16 +7,33 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   inventory:
     runs-on: ubuntu-latest
-    timeout-minutes: 7
+    timeout-minutes: 10
+    env:
+      OMP_NUM_THREADS: '2'
+      TF_NUM_INTEROP_THREADS: '2'
+      TF_NUM_INTRAOP_THREADS: '2'
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5ec898c51cc2f3bc15c893dfdb308eaa17f0ce35
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-pbr-normalization-diagnostic
+          run-id: 48811675648
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/scene-model
       - name: Prepare bounded Python image decoder
         shell: bash
         run: |
           python3 -m venv "$RUNNER_TEMP/spatial-image-env"
-          "$RUNNER_TEMP/spatial-image-env/bin/python" -m pip install --disable-pip-version-check --timeout 15 --retries 1 'Pillow==12.1.1'
+          "$RUNNER_TEMP/spatial-image-env/bin/python" -m pip install --disable-pip-version-check --timeout 15 --retries 1 'Pillow==12.1.1' 'tensorflow-cpu==2.19.1'
           "$RUNNER_TEMP/spatial-image-env/bin/python" -c 'from PIL import Image, features; assert features.check("jpg"); print("JPEG decoder ready", Image.__version__)'
       - name: Inspect public metadata and bounded in-memory JPEG integrity
         shell: bash
@@ -25,6 +42,8 @@ jobs:
           import json, os, re, struct, zlib, hashlib, tempfile, shutil, subprocess, resource, time, urllib.request, urllib.error, urllib.parse
           from pathlib import Path
           from PIL import Image, ImageFile, ImageOps, ImageStat
+          import numpy as np
+          import tensorflow as tf
           Image.MAX_IMAGE_PIXELS=40_000_000
           ImageFile.LOAD_TRUNCATED_IMAGES=False
           sources = {"rz8723t6d7": 2, "xjm2czccx9": 1, "fyw6ps2d2j": 1}
@@ -257,6 +276,40 @@ jobs:
               track_scene_duplicates(again,seen_test,hashes_test)
               assert again["duplicate_decoded_pixels"] and again["near_duplicate_candidate"] and len(seen_test)==1
               track_scene_duplicates({"full_decode_verified":False},seen_test,hashes_test)
+          class SceneDiagnostic:
+              def __init__(self):
+                  models=list((Path(os.environ["RUNNER_TEMP"])/"scene-model").rglob("tiefbau.tflite"))
+                  if len(models)!=1: raise ValueError("expected exactly one pinned model")
+                  model=models[0]
+                  prior=json.loads(model.with_name("report.json").read_text())
+                  self.sha=hashlib.sha256(model.read_bytes()).hexdigest()
+                  if self.sha!=prior["model_sha256"]: raise ValueError("model digest mismatch")
+                  self.classes=json.loads(Path("training/tiefbau/classes.json").read_text())["classes"]
+                  if [c["id"] for c in self.classes]!=list(range(23)): raise ValueError("class schema mismatch")
+                  self.interpreter=tf.lite.Interpreter(model_path=str(model),num_threads=2)
+                  self.interpreter.allocate_tensors()
+                  self.inp=self.interpreter.get_input_details()[0]
+                  self.out=self.interpreter.get_output_details()[0]
+                  if list(self.inp["shape"])!=[1,320,320,3] or self.inp["dtype"]!=np.float32: raise ValueError("model input mismatch")
+              def infer(self,path):
+                  with Image.open(path,formats=["JPEG","PNG","WEBP"]) as im:
+                      rgb=ImageOps.exif_transpose(im).convert("RGB")
+                      x=np.asarray(rgb.resize((320,320),Image.Resampling.BILINEAR),dtype=np.float32)[None]/255.
+                  self.interpreter.set_tensor(self.inp["index"],x)
+                  self.interpreter.invoke()
+                  probs=self.interpreter.get_tensor(self.out["index"])[0]
+                  if probs.shape!=(320,320,23) or not np.isfinite(probs).all() or np.min(probs)<-1e-5 or np.max(probs)>1.00001 or not np.allclose(probs.sum(axis=-1),1,atol=.02):
+                      raise ValueError("unexpected probability tensor")
+                  labels=probs.argmax(axis=-1); confidence=probs.max(axis=-1)
+                  accepted=(confidence>=.85)&(labels!=0)
+                  hist=np.bincount(labels[accepted],minlength=23)
+                  names=[{"id":int(i),"name":self.classes[i]["name"],"confident_fraction":round(float(hist[i]/labels.size),6)}
+                         for i in np.argsort(hist)[::-1] if hist[i]>0][:8]
+                  def fraction(ids):return round(float((accepted&np.isin(labels,ids)).mean()),6)
+                  return {"status":"unlabeled_model_prediction","confident_nonbackground_fraction":round(float(accepted.mean()),6),
+                          "trench_fraction":fraction([9,10,11]),"utility_fraction":fraction([12,13,14,15,16,17]),
+                          "potential_stable_fraction":fraction([1,2,3,18]),"movable_fraction":fraction([19,20,21]),
+                          "top_classes":names,"training_eligible":False}
           def rar_listing(dataset,row,total):
               executable=shutil.which("7zz") or shutil.which("7z")
               if not executable: return {"status":"rar_reader_unavailable"}
@@ -295,8 +348,10 @@ jobs:
                       eligible_count=len(candidates)
                       if eligible_count>sample_limit:
                           candidates=[candidates[i*(eligible_count-1)//(sample_limit-1)] for i in range(sample_limit)]
+                      diagnostic=SceneDiagnostic()
+                      diagnostic_indices={i*(len(candidates)-1)//15 for i in range(16)} if len(candidates)>=16 else set(range(len(candidates)))
                       samples=[]; seen_pixels=set(); perceptual=[]; deadline=time.monotonic()+120; budget_stopped=False
-                      for name,size in candidates:
+                      for sample_index,(name,size) in enumerate(candidates):
                           if time.monotonic()>=deadline:
                               budget_stopped=True;break
                           image=Path(work)/"payload.bin"
@@ -309,12 +364,16 @@ jobs:
                               result=inspect_scene_image(image,raw)
                               result["image_retained"]=False
                               track_scene_duplicates(result,seen_pixels,perceptual)
+                              if sample_index in diagnostic_indices and not result.get("duplicate_decoded_pixels"):
+                                  try: result["scene_prediction"]=diagnostic.infer(image)
+                                  except (ValueError,OSError,RuntimeError) as e:
+                                      result["scene_prediction"]={"status":"inference_failed","reason":str(e)[:160]}
                               samples.append(result)
                           except (OSError,ValueError,Image.DecompressionBombError,subprocess.TimeoutExpired) as e:
                               samples.append({"status":"rar_member_not_verified","error_type":type(e).__name__,"reason":str(e)[:120] if isinstance(e,ValueError) else None})
                           finally:
                               image.unlink(missing_ok=True)
-                      return {"status":"rar_listing_verified" if rows else "rar_listing_empty","bytes_read":total,"entries":len(rows),"extension_counts":counts,"jpeg_samples":samples,"sample_limit":sample_limit,"eligible_jpeg_entries":eligible_count,"sample_strategy":"all_eligible_up_to_limit","time_budget_stopped":budget_stopped,"attempted_samples":len(samples),"full_hd_samples":sum(x.get("full_hd_or_larger",False) for x in samples),"fully_decoded_samples":sum(x.get("full_decode_verified",False) for x in samples),"unique_decoded_samples":len(seen_pixels),"near_duplicate_candidates":sum(x.get("near_duplicate_candidate",False) and not x.get("duplicate_decoded_pixels",False) for x in samples),"extension_mismatches":sum(x.get("extension_mismatch",False) for x in samples),"archive_retained":False}
+                      return {"status":"rar_listing_verified" if rows else "rar_listing_empty","bytes_read":total,"entries":len(rows),"extension_counts":counts,"jpeg_samples":samples,"sample_limit":sample_limit,"eligible_jpeg_entries":eligible_count,"sample_strategy":"all_eligible_up_to_limit","time_budget_stopped":budget_stopped,"attempted_samples":len(samples),"full_hd_samples":sum(x.get("full_hd_or_larger",False) for x in samples),"fully_decoded_samples":sum(x.get("full_decode_verified",False) for x in samples),"unique_decoded_samples":len(seen_pixels),"near_duplicate_candidates":sum(x.get("near_duplicate_candidate",False) and not x.get("duplicate_decoded_pixels",False) for x in samples),"extension_mismatches":sum(x.get("extension_mismatch",False) for x in samples),"archive_retained":False,"model_diagnostic":{"model_sha256":diagnostic.sha,"model_source_run":48811675648,"sample_limit":16,"scope":"Unlabeled predictions only, not verified accuracy or training labels","predicted_samples":sum(x.get("scene_prediction",{}).get("status")=="unlabeled_model_prediction" for x in samples)}}
                   except (OSError,subprocess.TimeoutExpired) as e:
                       return {"status":"rar_inventory_failed","error_type":type(e).__name__}
           def jpeg_dimensions(raw):
@@ -479,7 +538,7 @@ jobs:
                                   report[dataset]["jpeg_probe_limit"]=3
                               else:
                                   report[dataset]["central_directory_sample"]={"status":"physical_offset_not_verified"}
-              report[dataset].update(provenance=source_provenance(dataset,version),training_eligible=False,commercial_training_authorized=False,scope="Publisher license recorded; bounded ZIP probes and one pinned 35.35 MB scene RAR inventory with up to 74 image entries, detected formats, pixel decoding and exact/near-duplicate checks. Temporary files deleted; visual relevance and privacy review pending; no training.")
+              report[dataset].update(provenance=source_provenance(dataset,version),training_eligible=False,commercial_training_authorized=False,scope="Publisher license recorded; bounded ZIP probes and one pinned 35.35 MB scene RAR inventory with up to 74 image entries, detected formats, pixel decoding and exact/near-duplicate checks. Temporary files deleted; unlabeled scene model inference for diagnostics only; human relevance, annotation and privacy review pending; no training.")
           path=Path(os.environ["RUNNER_TEMP"])/"mendeley-file-inventory.json"
           path.write_text(json.dumps(report,indent=2))
           print("MENDELEY_INVENTORY",json.dumps(report))
