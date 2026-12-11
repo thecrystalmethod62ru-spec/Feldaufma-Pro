@@ -40,6 +40,7 @@ def grayscale_png(path, rows):
 WEATHER=("clear","overcast","wet","dusk")
 CAMERA_MODES=("clean","handheld","glare","wide_angle")
 EXPOSURE_MODES=("normal","underexposed","overexposed","shadow_contrast")
+LENS_MODES=("clean","dust","mud","water_smear")
 
 def capture_conditions(index,split_index):
     # Four consecutive groups of four span every weather/camera combination.
@@ -192,8 +193,42 @@ def exposure_stress(rgb,labels,mode,seed):
     mask=labels.copy();mask[lost]=255
     return out,mask
 
-def apply_camera(path,rows,mode,seed,exposure_mode="normal"):
-    if mode=="clean" and exposure_mode=="normal":return rows
+def lens_stress(rgb,labels,mode,seed):
+    """Approximate near-lens contamination in image space, not calibrated optics."""
+    if mode not in LENS_MODES:raise ValueError("Unknown lens mode")
+    if mode=="clean":return rgb.copy(),labels.copy()
+    rng=np.random.default_rng(seed+713021)
+    h,w=labels.shape
+    yy,xx=np.indices((h,w),dtype=np.float32)
+    image=rgb.astype(np.float32)/255.
+    opacity=np.zeros((h,w),dtype=np.float32)
+    count={"dust":7,"mud":3,"water_smear":2}[mode]
+    for _ in range(count):
+        x=rng.uniform(.08,.92)*w;y=rng.uniform(.08,.92)*h
+        rx=rng.uniform(.025,.065)*w if mode=="dust" else rng.uniform(.07,.17)*w
+        ry=rx*rng.uniform(.55,1.35) if mode!="water_smear" else rx*rng.uniform(1.6,2.7)
+        a=rng.uniform(0,math.tau)
+        u=(xx-x)*math.cos(a)+(yy-y)*math.sin(a)
+        v=-(xx-x)*math.sin(a)+(yy-y)*math.cos(a)
+        q=(u/rx)**2+(v/ry)**2
+        peak={"dust":.40,"mud":.93,"water_smear":.65}[mode]
+        patch=np.exp(-q*1.7)*rng.uniform(peak*.75,peak)
+        opacity=1-(1-opacity)*(1-patch)
+    if mode=="water_smear":
+        blurred,_=blur_capture(image,labels,(0,1),3)
+        overlay=.82*blurred+.18
+    else:
+        color=(.22,.19,.15) if mode=="dust" else (.24,.14,.08)
+        overlay=np.array(color,dtype=np.float32)
+    result=image*(1-opacity[...,None])+overlay*opacity[...,None]
+    mask=labels.copy()
+    # Strong contamination is unknown, not a new foreground class or an
+    # apparently reliable feature for spatial tracking.
+    mask[opacity>=.30]=255
+    return np.clip(np.rint(result*255),0,255).astype(np.uint8),mask
+
+def apply_camera(path,rows,mode,seed,exposure_mode="normal",lens_mode="clean"):
+    if mode=="clean" and exposure_mode=="normal" and lens_mode=="clean":return rows
     im=bpy.data.images.load(str(path.resolve()),check_existing=False)
     try:
         # Keep display-encoded RGB values for the approximate camera simulation.
@@ -206,6 +241,7 @@ def apply_camera(path,rows,mode,seed,exposure_mode="normal"):
         bpy.data.images.remove(im)
     rgb,mask=camera_effect(rgb,np.asarray(rows,dtype=np.uint8),mode,seed)
     rgb,mask=exposure_stress(rgb,mask,exposure_mode,seed)
+    rgb,mask=lens_stress(rgb,mask,lens_mode,seed)
     rgb_png(path,rgb)
     return mask.tolist()
 
@@ -241,6 +277,15 @@ def camera_self_test():
         elif mode=="underexposed":assert a.mean()<gray.mean()
         elif mode=="overexposed":assert a.mean()>gray.mean()
         else:assert a.std()>0 and a.mean()<gray.mean()
+    for mode in LENS_MODES:
+        a,b=lens_stress(gray,labels,mode,123)
+        c,d=lens_stress(gray,labels,mode,123)
+        assert np.array_equal(a,c) and np.array_equal(b,d)
+        assert np.all((b==labels)|(b==255))
+        if mode=="clean":assert np.array_equal(a,gray) and np.array_equal(b,labels)
+        else:
+            assert not np.array_equal(a,gray)
+            assert np.any(b==255) and np.any(b!=255)
     print("CAMERA_EFFECTS_SELF_TEST_OK",flush=True)
 
 def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=False):
@@ -2871,7 +2916,11 @@ def generate(root,counts):
             rows=mask_rows(scene,family_ids,instance_ids,lookup)
             capture_seed=seed+visit*100043
             exposure_mode=EXPOSURE_MODES[(i//4+i%4+2*split_index)%4]
-            rows=apply_camera(root/img,rows,mode,capture_seed,exposure_mode)
+            # Keep clean captures common; contamination varies independently
+            # of class, weather, optical warp and the exposure schedule.
+            lens_rng=random.Random(f"lens:{capture_seed}:{split_index}")
+            lens_mode=lens_rng.choice(("clean","clean","clean","dust","mud","water_smear"))
+            rows=apply_camera(root/img,rows,mode,capture_seed,exposure_mode,lens_mode)
             if mode in ("handheld","wide_angle"):
                 # Replay the identical geometric transform and boundary exclusions.
                 _,family_ids=camera_effect(np.zeros((SIZE,SIZE,3),dtype=np.uint8),family_ids,mode,capture_seed)
@@ -2894,7 +2943,7 @@ def generate(root,counts):
                 "site_group":f"procedural_3d_{seed}","seed":seed,"source_type":"synthetic_3d_v44","context_detail":json.loads(scene["context_detail"]),"traffic_detail":json.loads(scene["traffic_detail"]),"worker_detail":json.loads(scene["worker_detail"]),"utility_detail":json.loads(scene["utility_detail"]),"architecture_detail":json.loads(scene["architecture_detail"]),"earth_detail":json.loads(scene["earth_detail"]),"machine_detail":json.loads(scene["machine_detail"]),"view_metadata":json.loads(scene["view_metadata"]),"surface_detail":json.loads(scene["surface_detail"]),"route_geometry":json.loads(scene["route_geometry"]),"lighting":json.loads(scene["lighting_metadata"]),"vegetation_season":scene["vegetation_season"],"camera_effect":mode,"street_layout":scene["street_layout"],
                 "trench_stage":scene["trench_stage"],"trench_metadata":json.loads(scene["trench_metadata"]),
                 "visit":visit,"stable_geometry_sha256":stable_hash,"movable_geometry_sha256":movable_hash,
-                "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,"exposure_mode":exposure_mode,
+                "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,"exposure_mode":exposure_mode,"lens_mode":lens_mode,
                 "commercial_training_authorized":True,
                 "rights_record":"original procedural geometry and materials; no external assets"})
             print("RENDERED",split,seed,classes,flush=True)
