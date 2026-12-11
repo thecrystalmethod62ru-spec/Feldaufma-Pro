@@ -338,7 +338,14 @@ def camera_self_test():
             assert np.any(b==255) and np.any(b!=255)
     print("CAMERA_EFFECTS_SELF_TEST_OK",flush=True)
 
-def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=False,lighting_profile="original"):
+def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=False,lighting_profile="original",target_form=None):
+    # Opt-in rare-fitting experiment. Default scene generation is unchanged.
+    # A target is a preference, not permission to violate catalogue or clearance rules.
+    if target_form not in (None,"Reduktion","T_Stueck"):
+        raise ValueError("Unsupported targeted form")
+    if target_form is not None and (closed or partial):
+        raise ValueError("Targeted forms require an open trench")
+    target_placed=False
     if weather not in WEATHER:raise ValueError("Unknown weather")
     if lighting_profile not in ("original","diffuse_v52"):raise ValueError("Unknown lighting profile")
     if weather=="dusk" and lighting_profile!="original":raise ValueError("Diffuse dusk profile not validated")
@@ -1215,6 +1222,21 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             product=trench.choice([p for p in choices if p["class_id"]==label])
             d=product["outer_mm"];r=d/2000
             x=-width/2+(j+.5)*lane_width
+            forced_form=None
+            if target_form is not None and not target_placed and (count==1 or j in (0,count-1)):
+                # Choose a compatible catalogue pipe, never resize a fitting.
+                available=[]
+                for candidate in choices:
+                    if candidate["class_id"] not in (14,15):continue
+                    cd=candidate["outer_mm"]
+                    if target_form=="Reduktion" and any(a==cd for a,b in uc.REDUCER):
+                        available.append(candidate)
+                    elif target_form=="T_Stueck" and width/2-abs(x)>uc.TEE[cd][1]/1000+.02:
+                        available.append(candidate)
+                if available:
+                    product=trench.choice(available);label=product["class_id"]
+                    d=product["outer_mm"];r=d/2000
+                    forced_form="reducer" if target_form=="Reduktion" else "tee"
             if label==13:
                 inner_mm=d-2*product["wall_mm"]
                 inner=inner_mm/2000
@@ -1305,7 +1327,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                     continue
             # Additional fittings only in open trenches. Their catalog dimensions
             # are explicit; unspecified casting surfaces are approximate.
-            if label in (14,15) and not partial:
+            if label in (14,15) and not partial and forced_form is None:
                 medium=product["medium"]
                 options=[]
                 if d in uc.VALVES[medium] and d*2.15<=lane_width*900 and depth>bedding+d*2.15/2000+uc.VALVES[medium][d][3]/1000+.03:options.append("valve")
@@ -1520,8 +1542,8 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             direction=1 if x>=0 else -1
             side_room=width/2-abs(x)
             pipe_start=-6.;pipe_end=10.
-            form=None
-            if label in (14,15) and not partial and (count==1 or j in (0,count-1)) and trench.random()<.62:
+            form=forced_form
+            if form is None and label in (14,15) and not partial and (count==1 or j in (0,count-1)) and trench.random()<.62:
                 modes=["tee"] if side_room>uc.TEE[d][1]/1000+.02 else []
                 for angle,rows in uc.BENDS.items():
                     reach=rows[d][1]/1000
@@ -1530,6 +1552,8 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 modes.append("endcap")
                 if any(a==d for a,b in uc.REDUCER):modes.append("reducer")
                 if modes:form=trench.choice(modes)
+            if forced_form is not None:
+                target_placed=True
             if form=="reducer":
                 a,b=trench.choice([pair for pair in uc.REDUCER if pair[0]==d])
                 length,end1,end2=uc.REDUCER[(a,b)]
@@ -3321,6 +3345,16 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     scene["vegetation_season"]=season
     scene["street_layout"]=street_layout
     scene["trench_stage"]="closed" if closed else ("partial" if partial else "open")
+    if "target_form_metadata" in scene:
+        del scene["target_form_metadata"]
+    if target_form is not None:
+        actual=any(ob.get("fitting_kind") in FITTING_FAMILY_BY_KIND
+                   and FITTING_FAMILY_BY_KIND[ob["fitting_kind"]]==target_form
+                   for ob in scene.objects)
+        assert not target_placed or actual
+        scene["target_form_metadata"]=json.dumps({"requested":target_form,
+            "forced_placement":target_placed,"geometry_present":actual,
+            "scope":"experimental; visibility and model accuracy unverified"})
     scene["trench_metadata"]=json.dumps({"width_m":round(width,4),"depth_m":round(depth,4),
                                         "utilities":utilities,"fill_top_m":fill_top,
                                         "junction":junction,"crossings":crossings})
