@@ -2858,7 +2858,34 @@ def geometry_fingerprint(scene,labels):
     payload=json.dumps(sorted(objects),separators=(",",":")).encode()
     return hashlib.sha256(payload).hexdigest()
 
-def mask_rows(scene,family_ids=None,instance_ids=None,instance_lookup=None):
+def reference_inventory(scene,site_id):
+    """Synthetic ground truth for fixed mesh components, not inferred objects.
+    Geometry identities are scoped to one site and exclude exact duplicates.
+    A semantic class is only a potential reference, not proof of stability.
+    """
+    by_hash={}
+    for obj in scene.objects:
+        label=obj.get("semantic_id")
+        if obj.type!="MESH" or label not in (1,2,3,18):continue
+        verts=sorted(tuple(round(float(c),5) for c in obj.matrix_world@v.co) for v in obj.data.vertices)
+        if not verts:continue
+        key=hashlib.sha256(json.dumps([site_id,label,verts],separators=(",",":")).encode()).hexdigest()
+        by_hash.setdefault(key,[]).append((obj.name,int(label),verts))
+    lookup={};inventory={}
+    for index,key in enumerate(sorted(by_hash),1):
+        # 0 = non-reference; 255 = unknown (shared camera mask convention).
+        iid=index if index<255 else index+1
+        entries=by_hash[key]
+        if len(entries)!=1:continue
+        name,label,verts=entries[0]
+        bounds=[[min(v[i] for v in verts) for i in range(3)],
+                [max(v[i] for v in verts) for i in range(3)]]
+        lookup[name]=iid
+        inventory[iid]={"geometry_id":key,"semantic_id":label,"bounds_m":bounds}
+    return lookup,inventory
+
+def mask_rows(scene,family_ids=None,instance_ids=None,instance_lookup=None,
+              reference_ids=None,reference_lookup=None):
     cam=scene.camera
     corners=cam.data.view_frame(scene=scene)
     lo_x=min(v.x for v in corners);hi_x=max(v.x for v in corners)
@@ -2880,6 +2907,8 @@ def mask_rows(scene,family_ids=None,instance_ids=None,instance_lookup=None):
                 family_ids[y,x]=obj.get("fitting_family_id",255)
             if instance_ids is not None and hit:
                 instance_ids[y,x]=instance_lookup.get(obj.get("fitting_instance_id"),255)
+            if reference_ids is not None and hit:
+                reference_ids[y,x]=reference_lookup.get(obj.name,255 if label in (1,2,3,18) else 0)
             row.append(label)
         rows.append(row)
     return rows
