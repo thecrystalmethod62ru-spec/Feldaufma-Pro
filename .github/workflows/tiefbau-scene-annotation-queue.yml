@@ -1,0 +1,86 @@
+name: Spatial AI construction scene annotation queue
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-scene-annotation-queue.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48897171652
+          name: mendeley-root-inventory-not-training-data
+          path: ${{ runner.temp }}/scene-inventory
+      - name: Build hash-addressed annotation review queue without downloading images
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, re, hashlib
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])
+          source=root/"scene-inventory/mendeley-file-inventory.json"
+          raw=source.read_bytes()
+          record=json.loads(raw)["xjm2czccx9"]
+          inventory=record["rar_inventory"]
+          assert record["version"]==1 and record["training_eligible"] is False
+          assert inventory["fully_decoded_samples"]==74 and inventory["unique_decoded_samples"]==73
+          assert not inventory["time_budget_stopped"]
+          assert inventory["model_diagnostic"]["model_sha256"]=="27e756fa0c894804384e6203eeecd6a5ee54032973b6b86b4875751670cfeb84"
+          def make_queue(samples):
+              queue=[]; seen=set()
+              for index,r in enumerate(samples):
+                  if r.get("full_decode_verified") is not True: continue
+                  for key in ("sha256","pixel_sha256"):
+                      if not re.fullmatch("[0-9a-f]{64}",r[key]): raise ValueError("Invalid source hash")
+                  identity=(r["width"],r["height"],r["pixel_sha256"])
+                  if identity in seen: continue
+                  seen.add(identity)
+                  p=r.get("scene_prediction",{})
+                  modes=p.get("modes",{})
+                  if p.get("status")=="unlabeled_model_prediction" and modes:
+                      row=modes["quadrant_tiles"]["0.50"]
+                      hints={k:row[k] for k in ("utility_fraction","trench_fraction","potential_stable_fraction","movable_fraction")}
+                      if any(not 0<=v<=1 for v in hints.values()):raise ValueError("Invalid diagnostic fraction")
+                      priority=0 if hints["utility_fraction"]>0 else 1 if hints["trench_fraction"]>0 else 2
+                  else:
+                      hints=None;priority=3
+                  queue.append(dict(source_sha256=r["sha256"],pixel_sha256=r["pixel_sha256"],archive_order_index=index,
+                      width=r["width"],height=r["height"],format=r["format"],full_hd_or_larger=r["full_hd_or_larger"],
+                      near_duplicate_review_required=r.get("near_duplicate_candidate",False),
+                      priority=priority,model_hints_unverified=hints,annotation_status="unreviewed",
+                      manual_class_presence=None,mask_sha256=None,site_group=None,split=None,
+                      privacy_reviewed=False,source_rights_reviewed=False,training_eligible=False,
+                      commercial_training_authorized=False))
+              return sorted(queue,key=lambda r:(r["near_duplicate_review_required"],r["priority"],not r["full_hd_or_larger"],r["source_sha256"]))
+          fixture=dict(sha256="0"*64,pixel_sha256="1"*64,width=10,height=10,format="JPEG",full_hd_or_larger=False,full_decode_verified=True)
+          test=make_queue([fixture,dict(fixture,sha256="2"*64),dict(fixture,pixel_sha256="3"*64,full_decode_verified=False)])
+          assert len(test)==1 and test[0]["manual_class_presence"] is None and not test[0]["training_eligible"]
+          rows=make_queue(inventory["jpeg_samples"])
+          assert len(rows)==73 and all(r["annotation_status"]=="unreviewed" for r in rows)
+          result=dict(schema_version=1,status="annotation_queue_not_training_data",source_inventory_run=48897171652,
+              source_inventory_sha256=hashlib.sha256(raw).hexdigest(),
+              source_url="https://data.mendeley.com/datasets/xjm2czccx9/1",archive="scene.rar",
+              archive_id="4c3c63ca-6d46-4130-979f-25d5db6b8ba7",
+              attribution="Weiwei Ye, A Comprehensive Image Dataset for Computer Vision-Based Safety Monitoring in Foundation Pit Construction",
+              publisher_license="CC BY 4.0",license_url="https://creativecommons.org/licenses/by/4.0/",
+              review_policy="Model hints only prioritize manual review. Unmarked pixels are ignored (255). Verify image rights and privacy; confirm site grouping before splits. No model predictions accepted as ground truth.",
+              summary=dict(unique_images=len(rows),with_model_hints=sum(r["model_hints_unverified"] is not None for r in rows),
+                full_hd=sum(r["full_hd_or_larger"] for r in rows),annotated=0,training_eligible=0),
+              rows=rows,production_approved=False)
+          (root/"scene-annotation-queue.json").write_text(json.dumps(result,indent=2))
+          print("SCENE_ANNOTATION_QUEUE",json.dumps(result["summary"]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scene-annotation-queue-not-training-data
+          path: ${{ runner.temp }}/scene-annotation-queue.json
+          retention-days: 30
+          if-no-files-found: error
