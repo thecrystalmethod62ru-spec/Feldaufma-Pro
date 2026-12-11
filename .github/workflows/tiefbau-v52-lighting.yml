@@ -1,0 +1,113 @@
+name: Blender V52 controlled lighting review
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-v52-lighting.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-v52-lighting
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 588f85bae8f927433b7bdc65f6563af502fbd83f
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy python3-pil
+      - name: Compare original lighting and diffuse sky with softer tonal mapping
+        run: |
+          cat > "$RUNNER_TEMP/lighting.py" <<'PY'
+          import json,os,sys
+          from pathlib import Path
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          root=Path(os.environ["RUNNER_TEMP"])/"lighting";root.mkdir()
+          rows=[]
+          # Different daylight regimes; no simulated exposure stress here.
+          for seed,weather in ((110003,"overcast"),(150000,"clear"),(190000,"wet")):
+              s.SIZE=320
+              scene=s.build(seed,closed=False,partial=False,view="inspection",weather=weather,visit=1)
+              camera=scene.camera
+              geometry=s.geometry_fingerprint(scene,set(range(1,23)))
+              camera_matrix=tuple(tuple(row) for row in camera.matrix_world)
+              bg=scene.world.node_tree.nodes.get("Background")
+              sun=next(ob for ob in scene.objects if ob.type=="LIGHT" and ob.data.type=="SUN")
+              family=s.np.full((s.SIZE,s.SIZE),255,dtype=s.np.uint8)
+              labels=s.np.asarray(s.mask_rows(scene,family_ids=family),dtype=s.np.uint8)
+              s.grayscale_png(root/f"{seed}-labels.png",labels)
+              s.grayscale_png(root/f"{seed}-families.png",family)
+              captures=[]
+              for mode in ("original","diffuse"):
+                  if mode=="diffuse":
+                      # More diffuse illumination on cloudy days; retain sun
+                      # direction and angular size, no extra artificial lights.
+                      bg.inputs["Strength"].default_value*=1.15 if weather=="clear" else 1.35
+                      scene.view_settings.look="AgX - Medium Low Contrast"
+                  settings=dict(sky_strength=float(bg.inputs["Strength"].default_value),
+                      look=scene.view_settings.look,exposure=float(scene.view_settings.exposure),
+                      sun_energy=float(sun.data.energy),sun_angle=float(sun.data.angle))
+                  stem=f"{seed}-{mode}"
+                  scene.render.filepath=str(root/(stem+".png"))
+                  s.bpy.ops.render.render(write_still=True)
+                  assert s.geometry_fingerprint(scene,set(range(1,23)))==geometry
+                  assert tuple(tuple(row) for row in camera.matrix_world)==camera_matrix
+                  captures.append(dict(mode=mode,image=stem+".png",settings=settings))
+              assert captures[0]["settings"]["sun_energy"]==captures[1]["settings"]["sun_energy"]
+              assert captures[0]["settings"]["sun_angle"]==captures[1]["settings"]["sun_angle"]
+              rows.append(dict(seed=seed,weather=weather,captures=captures,labels=f"{seed}-labels.png",families=f"{seed}-families.png"))
+          (root/"captures.json").write_text(json.dumps(rows,indent=2))
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/lighting.py"
+      - name: Measure tonal range and fitting readability on unchanged masks
+        run: |
+          PYTHONPATH=training/tiefbau /usr/bin/python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          import numpy as np
+          from PIL import Image,ImageDraw
+          from render_photo_review import profile
+          root=Path(os.environ["RUNNER_TEMP"])/"lighting"
+          rows=json.loads((root/"captures.json").read_text())
+          assert len(rows)==3
+          for row in rows:
+              with Image.open(root/row["families"]) as im:
+                  fitting=np.asarray(im)!=255
+              with Image.open(root/row["labels"]) as im:
+                  semantic=np.asarray(im)
+              canvas=Image.new("RGB",(640,360),"white")
+              draw=ImageDraw.Draw(canvas)
+              for i,capture in enumerate(row["captures"]):
+                  with Image.open(root/capture["image"]) as im:
+                      rgb=np.asarray(im.convert("RGB"),dtype=np.float32)/255
+                      assert rgb.shape==(320,320,3)
+                      luma=rgb@np.array([.2126,.7152,.0722])
+                      capture["profile"]=profile(im)
+                      capture["dark_fraction"]=float((luma<.05).mean())
+                      capture["highlight_fraction"]=float((luma>.98).mean())
+                      capture["fitting_median_luma"]=float(np.median(luma[fitting])) if fitting.any() else None
+                      ground=np.isin(semantic,[7,8,9,10,11])
+                      capture["ground_median_luma"]=float(np.median(luma[ground])) if ground.any() else None
+                      canvas.paste(im.convert("RGB"),(320*i,20))
+                  draw.text((320*i+8,4),capture["mode"],fill="black")
+              draw.text((8,344),f"{row['seed']} | {row['weather']}",fill="black")
+              canvas.save(root/f"{row['seed']}-comparison.png")
+              row["visible_fitting_pixels"]=int(fitting.sum())
+          report=dict(production_approved=False,training_promoted=False,
+              scope="Three matched clean synthetic scenes; combined change of sky strength and tonal look, not an isolated causal comparison or field accuracy test.",
+              rows=rows)
+          (root/"lighting-report.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-v52-lighting-review
+          path: ${{ runner.temp }}/lighting/
+          retention-days: 7
+          if-no-files-found: error
