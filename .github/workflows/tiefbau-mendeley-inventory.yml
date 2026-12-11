@@ -222,7 +222,7 @@ jobs:
                   for y in range(0,h,64):
                       digest.update(rgb.crop((0,y,w,min(y+64,h))).tobytes())
                   gray=rgb.convert("L").resize((9,8),Image.Resampling.LANCZOS)
-                  values=list(gray.getdata())
+                  values=list(gray.get_flattened_data())
                   dh=0
                   for y in range(8):
                       for x in range(8):
@@ -235,12 +235,28 @@ jobs:
                           "full_decode_verified":True,"pixel_sha256":digest.hexdigest(),
                           "difference_hash":f"{dh:016x}","full_hd_or_larger":w>=1920 and h>=1080,
                           "mean_luminance":round(stats.mean[0],2),"luminance_stddev":round(stats.stddev[0],2)}
+          def track_scene_duplicates(result,seen_pixels,perceptual):
+              if not result.get("full_decode_verified"): return
+              key=(result["width"],result["height"],result["pixel_sha256"])
+              result["duplicate_decoded_pixels"]=key in seen_pixels
+              seen_pixels.add(key)
+              dh=int(result["difference_hash"],16)
+              result["near_duplicate_candidate"]=any((dh^prior).bit_count()<=5 for prior in perceptual)
+              perceptual.append(dh)
           with tempfile.TemporaryDirectory() as test_dir:
               test_path=Path(test_dir)/"incorrect-extension.jpg"
               Image.new("RGB",(32,24),(110,130,150)).save(test_path,format="PNG")
               checked=inspect_scene_image(test_path,test_path.read_bytes())
               assert checked["full_decode_verified"] and checked["extension_mismatch"] and checked["format"]=="PNG"
               assert len(checked["difference_hash"])==16
+              seen_test=set(); hashes_test=[]
+              track_scene_duplicates(checked,seen_test,hashes_test)
+              assert not checked["duplicate_decoded_pixels"] and not checked["near_duplicate_candidate"]
+              track_scene_duplicates(dict(checked),seen_test,hashes_test)
+              again=dict(checked)
+              track_scene_duplicates(again,seen_test,hashes_test)
+              assert again["duplicate_decoded_pixels"] and again["near_duplicate_candidate"] and len(seen_test)==1
+              track_scene_duplicates({"full_decode_verified":False},seen_test,hashes_test)
           def rar_listing(dataset,row,total):
               executable=shutil.which("7zz") or shutil.which("7z")
               if not executable: return {"status":"rar_reader_unavailable"}
@@ -292,19 +308,13 @@ jobs:
                               raw=image.read_bytes()
                               result=inspect_scene_image(image,raw)
                               result["image_retained"]=False
-                              if result["full_decode_verified"]:
-                                  key=(w,h,result["pixel_sha256"])
-                                  result["duplicate_decoded_pixels"]=key in seen_pixels
-                                  seen_pixels.add(key)
-                                  dh=int(result["difference_hash"],16)
-                                  result["near_duplicate_candidate"]=any((dh^prior).bit_count()<=5 for prior in perceptual)
-                                  perceptual.append(dh)
+                              track_scene_duplicates(result,seen_pixels,perceptual)
                               samples.append(result)
                           except (OSError,ValueError,Image.DecompressionBombError,subprocess.TimeoutExpired) as e:
                               samples.append({"status":"rar_member_not_verified","error_type":type(e).__name__,"reason":str(e)[:120] if isinstance(e,ValueError) else None})
                           finally:
                               image.unlink(missing_ok=True)
-                      return {"status":"rar_listing_verified" if rows else "rar_listing_empty","bytes_read":total,"entries":len(rows),"extension_counts":counts,"jpeg_samples":samples,"sample_limit":sample_limit,"eligible_jpeg_entries":eligible_count,"sample_strategy":"all_eligible_up_to_limit","time_budget_stopped":budget_stopped,"attempted_samples":len(samples),"full_hd_samples":sum(x.get("full_hd_or_larger",False) for x in samples),"fully_decoded_samples":sum(x.get("full_decode_verified",False) for x in samples),"unique_decoded_samples":len(seen_pixels),"archive_retained":False}
+                      return {"status":"rar_listing_verified" if rows else "rar_listing_empty","bytes_read":total,"entries":len(rows),"extension_counts":counts,"jpeg_samples":samples,"sample_limit":sample_limit,"eligible_jpeg_entries":eligible_count,"sample_strategy":"all_eligible_up_to_limit","time_budget_stopped":budget_stopped,"attempted_samples":len(samples),"full_hd_samples":sum(x.get("full_hd_or_larger",False) for x in samples),"fully_decoded_samples":sum(x.get("full_decode_verified",False) for x in samples),"unique_decoded_samples":len(seen_pixels),"near_duplicate_candidates":sum(x.get("near_duplicate_candidate",False) and not x.get("duplicate_decoded_pixels",False) for x in samples),"extension_mismatches":sum(x.get("extension_mismatch",False) for x in samples),"archive_retained":False}
                   except (OSError,subprocess.TimeoutExpired) as e:
                       return {"status":"rar_inventory_failed","error_type":type(e).__name__}
           def jpeg_dimensions(raw):
