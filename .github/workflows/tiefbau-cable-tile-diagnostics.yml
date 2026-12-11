@@ -1,0 +1,221 @@
+name: Spatial AI cable detail tile diagnostics
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-cable-tile-diagnostics.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-cable-tile-diagnostics
+  cancel-in-progress: false
+jobs:
+  inference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        source: [cables]
+    env:
+      OMP_NUM_THREADS: '2'
+      TF_NUM_INTEROP_THREADS: '2'
+      TF_NUM_INTRAOP_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5ec898c51cc2f3bc15c893dfdb308eaa17f0ce35
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-pbr-normalization-diagnostic
+          run-id: 48811675648
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/video-model
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install inference dependencies only
+        timeout-minutes: 4
+        run: |
+          python -m pip install tensorflow-cpu==2.19.1 imageio-ffmpeg==0.6.0
+          python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_version())'
+      - name: Resolve reviewed diagnostic source
+        timeout-minutes: 2
+        env:
+          VIDEO_KEY: ${{ matrix.source }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/real-video"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          from urllib.parse import urlencode,urlparse
+          from urllib.request import Request,urlopen
+          root=Path(os.environ["RUNNER_TEMP"])/"real-video"
+          sources={
+            "excavation":("File:Excavator digging land and loading truck.webm","KEmel49",28408467,"a5a8dc02156edd76f98e8737840e25411a17a9a4",1,1236929888),
+            "cables":("File:Stromkabel überkleben.webm","GolhaMedia",105441733,"0586417dcc3a1c69ac1a88e922fe84bab971a4bf",0.2,1266606765)
+          }
+          title,author,size,sha1,fps,revision=sources[os.environ["VIDEO_KEY"]]
+          agent="FeldaufmassProResearch/1.0 (https://github.com/thecrystalmethod62ru-spec/Feldaufma-Pro)"
+          params=dict(action="query",format="json",formatversion=2,titles=title,
+              prop="imageinfo",iiprop="url|mime|size|sha1|extmetadata")
+          with urlopen(Request("https://commons.wikimedia.org/w/api.php?"+urlencode(params),headers={"User-Agent":agent}),timeout=15) as response:
+              info=json.load(response)["query"]["pages"][0]["imageinfo"][0]
+          assert info["mime"]=="video/webm" and info["size"]==size
+          assert info["extmetadata"]["LicenseShortName"]["value"]=="CC BY-SA 4.0"
+          assert info["extmetadata"]["LicenseUrl"]["value"].rstrip("/")=="https://creativecommons.org/licenses/by-sa/4.0"
+          assert urlparse(info["url"]).scheme=="https" and urlparse(info["url"]).hostname=="upload.wikimedia.org"
+          (root/"stream-url.txt").write_text(info["url"])
+          provenance=dict(title=title,source_page=info["descriptionurl"],author=author,
+              license="CC-BY-SA-4.0",license_url="https://creativecommons.org/licenses/by-sa/4.0/",
+              review_evidence="https://commons.wikimedia.org/w/index.php?"+urlencode(dict(title=title,oldid=revision)),
+              size_bytes=size,sha1=sha1,fps=fps,sha256=None,
+              changes="Silent streamed diagnostic inference only; no source frames published",
+              training_eligible=False,commercial_training_authorized=False,privacy_reviewed=False)
+          (root/"source.json").write_text(json.dumps(provenance,ensure_ascii=False,indent=2))
+          PY
+      - name: Compare full-frame and overlapping square tile inference
+        timeout-minutes: 5
+        run: |
+          python - <<'PY'
+          import hashlib,json,os,subprocess
+          from pathlib import Path
+          import numpy as np
+          import tensorflow as tf
+          import imageio_ffmpeg
+          root=Path(os.environ["RUNNER_TEMP"])/"real-video"
+          modelroot=Path(os.environ["RUNNER_TEMP"])/"video-model"
+          matches=list(modelroot.rglob("tiefbau.tflite"))
+          assert len(matches)==1
+          model=matches[0]
+          prior=json.loads(model.with_name("report.json").read_text())
+          assert hashlib.sha256(model.read_bytes()).hexdigest()==prior["model_sha256"]
+          classes=json.loads(Path("training/tiefbau/classes.json").read_text())["classes"]
+          assert len(classes)==23
+          interpreter=tf.lite.Interpreter(model_path=str(model),num_threads=2)
+          interpreter.allocate_tensors()
+          inp=interpreter.get_input_details()[0];out=interpreter.get_output_details()[0]
+          assert list(inp["shape"])==[1,320,320,3] and inp["dtype"]==np.float32
+          import threading
+          from urllib.request import Request,urlopen
+          from urllib.parse import urlparse
+          agent="FeldaufmassProResearch/1.0 (https://github.com/thecrystalmethod62ru-spec/Feldaufma-Pro)"
+          url=(root/"stream-url.txt").read_text()
+          assert urlparse(url).scheme=="https" and urlparse(url).hostname=="upload.wikimedia.org"
+          source_config=json.loads((root/"source.json").read_text())
+          proc=subprocess.Popen([imageio_ffmpeg.get_ffmpeg_exe(),"-v","error","-threads","2",
+              "-i","pipe:0","-an","-vf",f"fps={source_config['fps']},scale=1280:720","-frames:v","12",
+              "-f","rawvideo","-pix_fmt","rgb24","pipe:1"],
+              stdin=subprocess.PIPE,stdout=subprocess.PIPE)
+          stats={};errors=[]
+          def feed():
+              sha1=hashlib.sha1();sha256=hashlib.sha256();size=0;connected=True
+              try:
+                  with urlopen(Request(url,headers={"User-Agent":agent}),timeout=25) as response:
+                      assert urlparse(response.geturl()).hostname=="upload.wikimedia.org"
+                      while True:
+                          chunk=response.read(65536)
+                          if not chunk:break
+                          size+=len(chunk)
+                          if size>source_config["size_bytes"]:raise ValueError("Source exceeded pinned byte limit")
+                          sha1.update(chunk);sha256.update(chunk)
+                          if connected:
+                              try:proc.stdin.write(chunk)
+                              except BrokenPipeError:connected=False
+                  assert size==source_config["size_bytes"]
+                  assert sha1.hexdigest()==source_config["sha1"]
+                  stats.update(bytes_received=size,sha256=sha256.hexdigest())
+              except Exception as exc:errors.append(str(exc))
+              finally:
+                  try:proc.stdin.close()
+                  except BrokenPipeError:pass
+          thread=threading.Thread(target=feed,daemon=True);thread.start()
+          # Compare the same 12 frames with the same model, no retraining.
+          # 480px square crops retain local detail and avoid aspect distortion.
+          W,H,T=1280,720,480
+          origins=[(x,y) for y in (0,H-T) for x in (0,400,W-T)]
+          yy,xx=np.mgrid[:T,:T]
+          weight=(.15+.85*np.minimum(1,np.minimum.reduce([xx,yy,T-1-xx,T-1-yy])/60.)).astype(np.float32)
+          coverage=np.zeros((H,W),np.float32)
+          for x,y in origins:coverage[y:y+T,x:x+T]+=weight
+          assert coverage.min()>0 and len(origins)==6
+          def predict(rgb):
+              arr=tf.image.resize(rgb.astype(np.float32)/255.,(320,320)).numpy()[None]
+              interpreter.set_tensor(inp["index"],arr)
+              interpreter.invoke()
+              p=interpreter.get_tensor(out["index"])[0]
+              assert p.shape==(320,320,23) and np.isfinite(p).all()
+              return p
+          def summarize(labels,confidence,i):
+              accepted=(confidence>=.85)&(labels!=0)
+              hist=np.bincount(labels.ravel(),minlength=23)
+              confident=np.bincount(labels[accepted],minlength=23)
+              return dict(frame=i,time_nominal_s=i/source_config["fps"],
+                  accepted_fraction=float(accepted.mean()),mean_confidence=float(confidence.mean()),
+                  classes=[dict(id=k,name=classes[k]["name"],area_fraction=float(hist[k]/labels.size),
+                    confident_fraction=float(confident[k]/labels.size)) for k in range(23)])
+          per={"full_frame_resize":[],"overlapping_tiles":[]}
+          try:
+              for i in range(12):
+                  raw=proc.stdout.read(W*H*3)
+                  if not raw:break
+                  assert len(raw)==W*H*3
+                  frame=np.frombuffer(raw,dtype=np.uint8).reshape(H,W,3)
+                  # Use nearest expansion for the original 320px predictions so
+                  # both methods report fractions over identical frame support.
+                  p=predict(frame)
+                  labels=tf.image.resize(p.argmax(-1)[...,None],(H,W),method="nearest").numpy()[...,0].astype(np.int32)
+                  conf=tf.image.resize(p.max(-1)[...,None],(H,W),method="nearest").numpy()[...,0]
+                  per["full_frame_resize"].append(summarize(labels,conf,i))
+                  acc=np.zeros((H,W,23),np.float32)
+                  for x,y in origins:
+                      p=predict(frame[y:y+T,x:x+T])
+                      up=tf.image.resize(p,(T,T)).numpy()
+                      acc[y:y+T,x:x+T]+=up*weight[...,None]
+                  acc/=coverage[...,None]
+                  assert np.isfinite(acc).all()
+                  assert np.max(np.abs(acc.sum(-1)-1))<.01
+                  per["overlapping_tiles"].append(summarize(acc.argmax(-1),acc.max(-1),i))
+                  del acc
+              assert not proc.stdout.read(1)
+              assert proc.wait(timeout=20)==0
+              thread.join(timeout=35)
+              assert not thread.is_alive() and not errors,errors
+              assert all(len(rows)==12 for rows in per.values())
+          finally:
+              if proc.poll() is None:proc.kill()
+              proc.wait()
+          results={}
+          for mode,rows in per.items():
+              assert len(rows)==12
+              results[mode]=dict(frames=rows,
+                  mean_accepted_fraction=float(np.mean([r["accepted_fraction"] for r in rows])),
+                  class_summary=[dict(id=k,name=classes[k]["name"],
+                      mean_area_fraction=float(np.mean([r["classes"][k]["area_fraction"] for r in rows])),
+                      mean_confident_fraction=float(np.mean([r["classes"][k]["confident_fraction"] for r in rows])),
+                      frames_with_confident_pixels=sum(r["classes"][k]["confident_fraction"]>0 for r in rows)) for k in range(23)])
+          assert not list(root.glob("*.webm"))
+          source=json.loads((root/"source.json").read_text())
+          source["sha256"]=stats["sha256"]
+          (root/"source.json").write_text(json.dumps(source,ensure_ascii=False,indent=2))
+          report=dict(scope="Unlabeled real video inference, not accuracy or verified physical landmarks",
+              source=json.loads((root/"source.json").read_text()),model_sha256=prior["model_sha256"],
+              model_source_run=48811675648,frame_count=12,results=results,decoded_size=[1280,720],tiles_per_frame=6,tile_size=480,
+              stream_bytes_received=stats['bytes_received'],whole_video_file_saved=False,
+              diagnostic_only=True,
+              training_performed=False,production_approved=False)
+          (root/"inference.json").write_text(json.dumps(report,ensure_ascii=False,indent=2))
+          print(json.dumps({**report,'results':{k:{a:b for a,b in v.items() if a!='frames'} for k,v in results.items()}},ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-cable-tile-${{ matrix.source }}
+          path: |
+            ${{ runner.temp }}/real-video/source.json
+            ${{ runner.temp }}/real-video/inference.json
+          retention-days: 7
+          if-no-files-found: warn
