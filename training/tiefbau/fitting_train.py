@@ -296,6 +296,74 @@ def quality_gate(rgb,decoded,objects):
         else:accepted.append(result)
     return output,accepted,rejected
 
+def fuse_associated_views(observations,track_id,min_angle_deg=15.):
+    """Conservative fusion of externally associated observations.
+    A track ID must come from verified geometric association, never the
+    frame-local decoder ID. Direction is camera-to-object in a shared frame.
+    No calibrated probability or production tracking claim is made.
+    """
+    if not track_id or not 5.<=min_angle_deg<=90.:
+        raise ValueError("Invalid fusion request")
+    frames={};rejected=0;duplicate_frames=set()
+    for row in observations:
+        if row.get("track_id")!=track_id:
+            raise ValueError("Cannot fuse different spatial tracks")
+        frame=row.get("frame_id")
+        if not isinstance(frame,str) or not frame:
+            raise ValueError("Missing frame identity")
+        if frame in frames:
+            duplicate_frames.add(frame)
+            continue
+        ob=row["candidate"]
+        direction=np.asarray(row["view_direction"],dtype=np.float64)
+        if direction.shape!=(3,) or not np.isfinite(direction).all():
+            raise ValueError("Invalid view direction")
+        length=float(np.linalg.norm(direction))
+        if length<1e-8:raise ValueError("Zero view direction")
+        k=ob["family_id"];score=float(ob["mean_pixel_confidence"])
+        kind=ob.get("kind")
+        if k not in FAMILIES.values() or not np.isfinite(score) or not 0<=score<=1:
+            raise ValueError("Invalid candidate")
+        if kind is not None and (kind not in KINDS or KIND_FAMILY[KINDS.index(kind)]!=k):
+            raise ValueError("Inconsistent family and kind")
+        quality=ob.get("image_quality",{})
+        usable=(quality.get("status")=="candidate_only" and not quality.get("reasons")
+                and score>=.70)
+        frames[frame]=(ob,direction/length) if usable else None
+    # More than one detection associated to one track in a frame is
+    # ambiguous; discard that frame entirely, even if the labels match.
+    good=[value for frame,value in frames.items()
+          if value is not None and frame not in duplicate_frames]
+    rejected=len(frames)-len(good)
+    result=dict(track_id=track_id,status="need_more_views",family_id=None,kind=None,
+        usable_views=len(good),rejected_frames=rejected,independent_pair=False,
+        kind_status="unresolved",scope="associated synthetic candidates; not field verified")
+    if not good:return result
+    families={ob["family_id"] for ob,_ in good}
+    if len(families)!=1:
+        result["status"]="family_conflict"
+        return result
+    def independent(a,b):
+        return float(np.clip(np.dot(a,b),-1.,1.))<=np.cos(np.deg2rad(min_angle_deg))+1e-9
+    pair=any(independent(a,b) for i,(_,a) in enumerate(good) for _,b in good[i+1:])
+    result["independent_pair"]=pair
+    if not pair:return result
+    family=next(iter(families))
+    result.update(status="corroborated_family_candidate",family_id=family)
+    if len(kind_options(family))==1:
+        result.update(kind=KINDS[kind_options(family)[0]],kind_status="family_label_only")
+        return result
+    specific=[(ob["kind"],direction) for ob,direction in good
+              if ob.get("kind") is not None and ob.get("kind_status")=="conditional_kind_candidate"
+              and ob.get("kind_confidence") is not None and .80<=float(ob["kind_confidence"])<=1.]
+    kinds={kind for kind,_ in specific}
+    if len(kinds)>1:
+        result["kind_status"]="kind_conflict"
+    elif kinds and any(independent(a,b) for i,(_,a) in enumerate(specific) for _,b in specific[i+1:]):
+        result.update(kind=next(iter(kinds)),kind_status="corroborated_kind_candidate")
+    else:result["kind_status"]="need_more_views"
+    return result
+
 def match_instances(prediction,objects,truth,ids,min_iou=.5,kind_truth=None):
     """Score only annotated pixels; unknown utility surfaces are unscored."""
     valid=truth!=IGNORE
@@ -457,6 +525,33 @@ def self_test():
     out,accepted,rejected=quality_gate(mixed,decoded,objects)
     assert len(accepted)==len(rejected)==1
     assert match_instances(out,accepted,t[...,0],ids)==(1,0,1,0)
+    # Fusion consumes real decoder candidates with quality diagnostics.
+    # Known associations and directions are fixtures, not a tracker.
+    base=accepted[0];other=rejected[0]
+    def observation(frame,direction,candidate,track="fixture_track"):
+        return dict(track_id=track,frame_id=frame,view_direction=direction,candidate=candidate)
+    a=observation("a",[1,0,0],base)
+    b=observation("b",[0,1,0],base)
+    same=observation("same",[1,.01,0],base)
+    bad=observation("bad",[0,0,1],other)
+    def fusion(*rows):return fuse_associated_views(rows,"fixture_track")
+    assert fusion(a)["status"]=="need_more_views"
+    assert fusion(a,same)["status"]=="need_more_views"
+    assert fusion(a,a,b)["status"]=="need_more_views"
+    assert fusion(a,b,bad)["kind"]==base["kind"]
+    assert fusion(a,b,bad)["rejected_frames"]==1
+    assert fusion(a,b)["kind_status"]=="corroborated_kind_candidate"
+    conflict={**base,"kind":"Elektroschweissmuffe" if base["kind"]!="Elektroschweissmuffe" else "MV_Schrumpfmuffe"}
+    assert fusion(a,observation("b",[0,1,0],conflict))["kind_status"]=="kind_conflict"
+    family_conflict={**base,"family_id":1,"kind":"Schieber","kind_status":"family_label_only"}
+    assert fusion(a,observation("b",[0,1,0],family_conflict))["status"]=="family_conflict"
+    ambiguous_kind={**base,"kind":None,"kind_confidence":.5,"kind_status":"ambiguous"}
+    assert fusion(a,observation("b",[0,1,0],ambiguous_kind))["kind"] is None
+    try:
+        fusion(a,observation("b",[0,1,0],base,"another_track"))
+    except ValueError:pass
+    else:raise AssertionError("Cross-track evidence accepted")
+    print("FITTING_MULTIVIEW_FUSION_FIXTURES_OK",flush=True)
     assert {o["kind"] for o in objects}=={"Elektroschweissmuffe","MV_Schrumpfmuffe"}
     assert match_instances(decoded,objects,t[...,0],ids,kind_truth=t[...,3])==(2,0,0,0,2,0,0)
     ambiguous=pred.copy();ambiguous[...,N+2:]=0
