@@ -1,0 +1,81 @@
+name: Independent common bias stress test
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-reference-common-bias.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  control:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==2.1.3 opencv-python==4.11.0.86
+      - name: Test coherent map errors that matching and reprojection may miss
+        run: |
+          PYTHONPATH=training/tiefbau python - <<'PY'
+          import json,os
+          from pathlib import Path
+          import cv2,numpy as np
+          from reference_metric_eval import fit
+          from reference_hybrid_eval import score
+          H,W=360,640
+          K=np.array([[450.,0.,319.5],[0.,450.,179.5],[0.,0.,1.]])
+          image=np.zeros((H,W),np.uint8)
+          truth=np.array([.15,-.04,.02])
+          row=dict(camera_location_m=truth.tolist(),camera_to_world_cv=np.eye(3).tolist())
+          rows=[]
+          for seed in range(5):
+              rng=np.random.default_rng(seed)
+              uv=np.array([(x*160+u,y*90+v) for y in range(4) for x in range(4)
+                  for u,v in ((35,25),(115,25),(35,65),(115,65))])
+              z=rng.uniform(2,7,len(uv))
+              P=np.column_stack(((uv[:,0]-319.5)*z/450,(uv[:,1]-179.5)*z/450,z))
+              q,_=cv2.projectPoints(P,np.zeros(3),-truth,K,None)
+              q=q.reshape(-1,2)
+              pairs=np.column_stack([np.arange(len(uv)),np.arange(len(uv))])
+              # Shared reference-frame translation or rotation is not independent
+              # measurement noise: reprojection alone cannot observe this gauge error.
+              for mode,amount in [("translation_m",x) for x in (0.,.01,.03,.05,.08,.15)]+[("rotation_deg",x) for x in (.05,.15,.3,.6)]:
+                  T=np.array([amount,0.,0.]) if mode=="translation_m" else np.zeros(3)
+                  A,_=cv2.Rodrigues(np.array([0.,np.deg2rad(amount),0.]) if mode=="rotation_deg" else np.zeros(3))
+                  corrupt=P@A.T+T
+                  xyz=np.zeros((H,W,3),np.float32);valid=np.zeros((H,W),np.uint8)
+                  for (u,v),p in zip(uv,corrupt):
+                      xyz[v:v+2,u:u+2]=p
+                      valid[v:v+2,u:u+2]=1
+                  for tol in (.05,.03):
+                      report,pose=fit(image,image,xyz,valid,K,tol,lambda a,b:(uv,q,pairs))
+                      rows.append(dict(seed=seed,mode=mode,amount=amount,tolerance_m=tol,
+                          **report,**score(pose,row,tol)))
+          summary=[]
+          for mode,amount,tol in sorted({(r["mode"],r["amount"],r["tolerance_m"]) for r in rows}):
+              subset=[r for r in rows if (r["mode"],r["amount"],r["tolerance_m"])==(mode,amount,tol)]
+              summary.append(dict(mode=mode,amount=amount,tolerance_m=tol,cases=len(subset),
+                  accepted=sum(r["candidate"] for r in subset),
+                  accepted_outside_tolerance=sum(r["candidate"] and r["within_tolerance"] is not True for r in subset),
+                  accurate=sum(r["within_tolerance"] is True for r in subset),
+                  max_probe_error_m=max((r["max_probe_error_m"] for r in subset if r["max_probe_error_m"] is not None),default=None)))
+          assert len(rows)==100 and len(summary)==20
+          assert all(r["candidate"] and r["within_tolerance"] is True for r in rows if r["amount"]==0)
+          result=dict(status="experimental_shared_reference_bias",production_approved=False,
+              known_correspondences=True,synthetic_reference_frame_error=True,summary=summary,rows=rows)
+          (Path(os.environ["RUNNER_TEMP"])/"common-bias-report.json").write_text(json.dumps(result,indent=2))
+          print(json.dumps(summary,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-common-reference-bias
+          path: ${{ runner.temp }}/common-bias-report.json
+          retention-days: 7
+          if-no-files-found: warn
