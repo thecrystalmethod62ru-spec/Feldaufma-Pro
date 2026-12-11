@@ -27,6 +27,15 @@ def run(root):
                 groups.setdefault(key,[]).append(ob)
         lookup={key:i for i,key in enumerate(sorted(groups),1)}
         if len(lookup)>=255:raise ValueError("Too many fitting instances")
+        allowed_labels={}
+        expected_families={}
+        for key,parts in groups.items():
+            iid=lookup[key]
+            allowed_labels[iid]={int(ob["semantic_id"]) for ob in parts}
+            families={int(ob["fitting_family_id"]) for ob in parts}
+            if len(families)!=1 or not families<=set(s.FITTING_FAMILIES.values()):
+                raise ValueError(f"Inconsistent fitting family for {key}: {families}")
+            expected_families[iid]=next(iter(families))
         if not lookup:
             reports.append(dict(seed=seed,status="no_fittings_in_scene"))
             continue
@@ -42,7 +51,16 @@ def run(root):
             fam=s.np.full((size,size),255,dtype=s.np.uint8)
             inst=fam.copy()
             labels=s.np.asarray(s.mask_rows(scene,fam,inst,lookup),dtype=s.np.uint8)
-            assert s.np.all(labels[inst!=255]==16)
+            # The semantic mask retains utility material classes, while
+            # family and instance masks identify fittings independently.
+            # Validate each visible instance against its actual mesh labels.
+            visible=inst!=255
+            assert set(s.np.unique(inst))<=set(expected_families)|{255}
+            assert s.np.array_equal(visible,fam!=255)
+            for iid in s.np.unique(inst[visible]):
+                pixels=inst==iid
+                assert s.np.all(fam[pixels]==expected_families[int(iid)])
+                assert set(s.np.unique(labels[pixels]))<=allowed_labels[int(iid)]
             return labels,fam,inst
         def count(inst):
             vals=s.np.bincount(inst.ravel(),minlength=256)
@@ -95,7 +113,8 @@ def run(root):
             assert s.geometry_fingerprint(scene,{1,2,3,18})==stable
             assert s.geometry_fingerprint(scene,{12,13,14,15,16,17})==utility
             iid,pixels=count(inst)
-            row["renders"].append(dict(mode=name,image=stem+".png",fitting_pixels=int((labels==16).sum()),
+            row["renders"].append(dict(mode=name,image=stem+".png",fitting_pixels=int((inst!=255).sum()),
+                semantic_joint_pixels=int((labels==16).sum()),
                 largest_instance_pixels=pixels,target_instance_pixels=int((inst==best[2]).sum()) if best[2] else 0,
                 camera_position_m=list(cam.location),lens_mm=float(cam.data.lens),
                 sha256=hashlib.sha256((root/(stem+".png")).read_bytes()).hexdigest()))
