@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   render:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_sha == '4667d29eff9bba217ca92b0eae889f71d771dfe5')
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_sha == '90cc5067d16666eb1b9219c18718e86ce65c3bc3')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -23,7 +23,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 48790796427
+          run-id: 48792247423
           pattern: experimental-blender-v61-*
           path: ${{ runner.temp }}/v61
       - run: |
@@ -40,7 +40,7 @@ jobs:
           import synthetic_3d as s
           from reference_challenge_3d import calibration
           root=Path(os.environ["RUNNER_TEMP"]);out=root/"v65";out.mkdir()
-          configurations={661002:("clear","overview","original"),661005:("wet","oblique","diffuse_v52")}
+          configurations={661004:("clear","overview","original"),661008:("wet","oblique","diffuse_v52")}
           def rebuild(seed):
               weather,view,lighting=configurations[seed]
               s.SIZE=320
