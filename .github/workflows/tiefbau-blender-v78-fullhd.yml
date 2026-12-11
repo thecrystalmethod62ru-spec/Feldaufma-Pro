@@ -1,0 +1,197 @@
+name: Blender V78 native Full HD atmospheric visibility comparison
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-blender-v78-fullhd.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-blender-v78-fullhd
+  cancel-in-progress: true
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 63200fc58fac412ef58f672f4b7366a7adbdfd77
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy python3-pil python3-opencv
+      - name: Render matched clear, haze and construction dust variants
+        run: |
+          mkdir -p "$RUNNER_TEMP/v78"
+          cat > "$RUNNER_TEMP/v78_render.py" <<'PY'
+          import hashlib,json,os,struct,sys
+          from pathlib import Path
+          import bpy
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          from reference_challenge_3d import calibration
+          root=Path(os.environ["RUNNER_TEMP"])/"v78"
+          s.SIZE=320
+          scene=s.build(661004,view="overview",weather="clear",lighting_profile="original")
+          scene.render.resolution_x=1920;scene.render.resolution_y=1080
+          scene.render.resolution_percentage=100
+          scene.render.pixel_aspect_x=scene.render.pixel_aspect_y=1.
+          cam=scene.camera;cam.data.sensor_fit="HORIZONTAL"
+          cam.data.lens=cam.data.sensor_width*1311/1920
+          cam.data.shift_x=cam.data.shift_y=0
+          scene.cycles.samples=32;scene.cycles.adaptive_threshold=.035
+          scene.render.image_settings.file_format="PNG"
+          scene.render.image_settings.color_mode="RGB"
+          scene.render.image_settings.color_depth="8"
+          bpy.context.view_layer.update()
+          K,R,frame=calibration(scene)
+          assert abs(K[0][0]-1311)<1 and abs(K[1][1]-1311)<1
+          import math
+          import numpy as np
+          from mathutils import Vector
+          def signature():
+              bpy.context.view_layer.update()
+              return dict(geometry=s.geometry_fingerprint(scene,set(range(23))),
+                  camera_origin_world_m=list(cam.matrix_world.translation),
+                  camera_to_world_rotation=calibration(scene)[1],intrinsics=calibration(scene)[0],
+                  trench=json.loads(scene["trench_metadata"]))
+          before=signature()
+          # Establish surface truth before adding non-solid optical media.
+          gw,gh=320,180
+          lo_x,hi_x,lo_y,hi_y,z=frame
+          origin=cam.matrix_world.translation.copy();rot=cam.matrix_world.to_3x3()
+          deps=bpy.context.evaluated_depsgraph_get()
+          grid=np.zeros((gh,gw),dtype=np.uint8)
+          distance=np.full((gh,gw),np.nan,dtype=np.float32)
+          for iy in range(gh):
+              for ix in range(gw):
+                  u=lo_x+(ix+.5)*(hi_x-lo_x)/gw;v=hi_y-(iy+.5)*(hi_y-lo_y)/gh
+                  hit,p,_,_,ob,_=scene.ray_cast(deps,origin,(rot@Vector((u,v,z))).normalized())
+                  if hit:
+                      distance[iy,ix]=(p-origin).length
+                      if int(ob.get("semantic_id",0)) in (1,2,3,18):grid[iy,ix]=1
+          assert grid.sum()>0
+          np.save(root/"reference_grid.npy",grid)
+          np.save(root/"surface_distance_m.npy",distance)
+          # Closed volume meshes have no surface shader and no semantic ID.
+          # Cycles integrates scattering and absorption along the actual ray.
+          def medium(name,center,dimensions,density,color,anisotropy,patchy):
+              bpy.ops.mesh.primitive_cube_add(size=1,location=center)
+              ob=bpy.context.object;ob.name=name;ob.dimensions=dimensions
+              bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+              ob["v78_optical_medium"]=True
+              m=bpy.data.materials.new(name);m.use_nodes=True
+              n=m.node_tree.nodes;l=m.node_tree.links;n.clear()
+              out=n.new("ShaderNodeOutputMaterial")
+              vol=n.new("ShaderNodeVolumePrincipled")
+              vol.inputs["Color"].default_value=(*color,1.)
+              vol.inputs["Density"].default_value=density
+              vol.inputs["Anisotropy"].default_value=anisotropy
+              l.new(vol.outputs["Volume"],out.inputs["Volume"])
+              if patchy:
+                  coord=n.new("ShaderNodeTexCoord")
+                  noise=n.new("ShaderNodeTexNoise")
+                  noise.inputs["Scale"].default_value=3.5
+                  noise.inputs["Detail"].default_value=3.
+                  l.new(coord.outputs["Generated"],noise.inputs["Vector"])
+                  # Soft density envelope at all six faces avoids a visible box.
+                  sub=n.new("ShaderNodeVectorMath");sub.operation="SUBTRACT"
+                  sub.inputs[1].default_value=(.5,.5,.5)
+                  l.new(coord.outputs["Generated"],sub.inputs[0])
+                  length=n.new("ShaderNodeVectorMath");length.operation="LENGTH"
+                  l.new(sub.outputs["Vector"],length.inputs[0])
+                  envelope=n.new("ShaderNodeMapRange");envelope.clamp=True
+                  envelope.inputs["From Min"].default_value=.12
+                  envelope.inputs["From Max"].default_value=.49
+                  envelope.inputs["To Min"].default_value=1.
+                  envelope.inputs["To Max"].default_value=0.
+                  l.new(length.outputs["Value"],envelope.inputs["Value"])
+                  mul=n.new("ShaderNodeMath");mul.operation="MULTIPLY"
+                  l.new(noise.outputs["Fac"],mul.inputs[0]);l.new(envelope.outputs["Result"],mul.inputs[1])
+                  scale=n.new("ShaderNodeMath");scale.operation="MULTIPLY"
+                  scale.inputs[1].default_value=density
+                  l.new(mul.outputs[0],scale.inputs[0]);l.new(scale.outputs[0],vol.inputs["Density"])
+              ob.data.materials.append(m)
+              return ob
+          records={}
+          forward=rot@Vector((0,0,-1));forward.z=0;forward.normalize()
+          dust_center=origin+forward*5.;dust_center.z=1.1
+          for name in ("clear","haze","dust"):
+              ob=None;params={}
+              if name=="haze":
+                  center=(float(origin.x),float(origin.y),12.)
+                  dim=(160.,160.,28.)
+                  ob=medium("v78_haze",center,dim,.018,(.83,.87,.91),.55,False)
+                  params=dict(density=.018,dimensions_m=dim,center_m=center,anisotropy=.55,
+                      nominal_uniform_transmission={str(d):math.exp(-.018*d) for d in (5,20,50)})
+              elif name=="dust":
+                  dim=(9.,10.,3.0)
+                  ob=medium("v78_dust",dust_center,dim,.30,(.72,.60,.43),.48,True)
+                  params=dict(max_density=.30,dimensions_m=dim,center_m=list(dust_center),anisotropy=.48)
+              assert signature()==before
+              p=root/(name+".png");scene.render.filepath=str(p)
+              bpy.ops.render.render(write_still=True)
+              with p.open("rb") as f:header=f.read(24)
+              assert header[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",header[16:24])==(1920,1080)
+              records[name]=dict(image=p.name,sha256=hashlib.sha256(p.read_bytes()).hexdigest(),medium=params)
+              if ob is not None:bpy.data.objects.remove(ob,do_unlink=True)
+          assert signature()==before
+          report=dict(source_sha="63200fc58fac412ef58f672f4b7366a7adbdfd77",seed=661004,weather="clear",view="overview",
+              resolution=[1920,1080],geometry_and_camera=before,variants=records,
+              samples=32,reference_grid_size=[gw,gh],production_approved=False,training_promoted=False)
+          (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/v78_render.py"
+      - name: Audit ORB under reduced atmospheric visibility
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import json,os,math
+          from pathlib import Path
+          import numpy as np
+          import cv2
+          from PIL import Image,ImageDraw
+          root=Path(os.environ["RUNNER_TEMP"])/"v78"
+          report=json.loads((root/"manifest.json").read_text())
+          cv2.setNumThreads(2)
+          images={name:np.array(Image.open(root/(name+".png")).convert("RGB"))
+                  for name in ("clear","haze","dust")}
+          assert all(im.shape==(1080,1920,3) for im in images.values())
+          grid=np.load(root/"reference_grid.npy")
+          assert grid.shape==(180,320)
+          # Conservative coarse candidate region; erode around sampled boundaries.
+          valid=cv2.erode(grid,np.ones((3,3),np.uint8),borderType=cv2.BORDER_CONSTANT,borderValue=0)
+          mask=cv2.resize(valid,(1920,1080),interpolation=cv2.INTER_NEAREST)*255
+          orb=cv2.ORB_create(nfeatures=2500)
+          def features(im,mask):
+              return orb.detectAndCompute(cv2.cvtColor(im,cv2.COLOR_RGB2GRAY),mask)
+          def measure(reference,candidate,mask):
+              kp,desc=features(reference,mask);keys,des=features(candidate,mask)
+              matches=[] if desc is None or des is None else cv2.BFMatcher(cv2.NORM_HAMMING,crossCheck=True).match(desc,des)
+              errors=[math.dist(kp[m.queryIdx].pt,keys[m.trainIdx].pt) for m in matches]
+              consistent=[m for m,e in zip(matches,errors) if e<=3.]
+              cells={(int(kp[m.queryIdx].pt[0]*8/1920),int(kp[m.queryIdx].pt[1]*6/1080)) for m in consistent}
+              return dict(source_keypoints=len(kp),candidate_keypoints=len(keys),mutual_matches=len(matches),
+                  within_3_px=len(consistent),source_repeatability_proxy=len(consistent)/len(kp) if kp else None,
+                  covered_cells_8x6=len(cells),median_match_displacement_px=float(np.median(errors)) if errors else None)
+          canvas=Image.new("RGB",(1440,300),"white");draw=ImageDraw.Draw(canvas)
+          for i,(name,im) in enumerate(images.items()):
+              stats=measure(images["clear"],im,None)
+              fixed=measure(images["clear"],im,mask)
+              if name!="clear":assert not np.array_equal(im,images["clear"])
+              report["variants"][name].update(dict(all_frame_orb=stats,coarse_fixed_candidate_orb=fixed))
+              canvas.paste(Image.fromarray(im).resize((480,270),Image.Resampling.LANCZOS),(i*480,25))
+              draw.text((i*480+8,5),f"{name} / candidate matches within 3 px: {fixed['within_3_px']}",fill="black")
+          canvas.save(root/"comparison.jpg",quality=95)
+          report.update(dict(status="experimental_atmosphere_comparison",fixed_candidate_fraction=float(mask.mean()/255),
+              geometry_unchanged=True,scope="One synthetic site with procedural volumetric media; density values are illustrative, not measured weather or dust concentrations. Coarse fixed-class regions are not validated landmarks. Pixel repeatability is not 3D accuracy. No training promotion."))
+          (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-blender-v78-atmosphere-fullhd
+          path: ${{ runner.temp }}/v78/
+          retention-days: 7
+          if-no-files-found: warn
