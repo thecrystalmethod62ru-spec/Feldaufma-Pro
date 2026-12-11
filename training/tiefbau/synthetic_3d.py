@@ -376,7 +376,8 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     # No imported textures, logos or fabricated manufacturer markings.
     utility_rng=random.Random(seed+689041)
     utility_detail={"striped_tubes":0,"surface_variants":0,"fitting_surface_variants":0,
-                    "stripe_faces":0,"profile_band_faces":0}
+                    "stripe_faces":0,"profile_band_faces":0,
+                    "fitting_conditions":{},"weathered_materials":0,"corroded_materials":0}
     def utility_finish(name,color,roughness,metal=0.):
         m=bpy.data.materials.new(name);m.use_nodes=True
         nd=m.node_tree.nodes;lk=m.node_tree.links
@@ -1181,6 +1182,67 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 raise RuntimeError("Backfill below utility crown")
             box(7,(0,7.5,(-depth+fill_top)/2),(width+.20,9,fill_top+depth))
             box(8,(0,8.5,fill_top+.055),(width+.20,7,.11))
+    # Assign surface wear after all assembly-specific coatings are set. No
+    # geometry, catalogue dimensions, or semantic labels are changed here.
+    assemblies={}
+    for ob in bpy.context.scene.objects:
+        if ob.type=="MESH" and ob.get("fitting_instance_id"):
+            assemblies.setdefault(ob["fitting_instance_id"],[]).append(ob)
+    wear_profiles={"light":(.66,.88,.12),"scuffed":(.48,.75,.32),
+                   "muddy":(.31,.61,.22),"aged":(.42,.70,.48)}
+    for index,(instance,parts) in enumerate(sorted(assemblies.items())):
+        wr=random.Random(f"fitting_wear:{seed}:{index}")
+        condition=wr.choice(tuple(wear_profiles))
+        lo,hi,scratch=wear_profiles[condition]
+        utility_detail["fitting_conditions"][condition]=utility_detail["fitting_conditions"].get(condition,0)+1
+        kind=next(p["fitting_kind"] for p in parts if p.get("fitting_kind"))
+        cache={}
+        for ob in parts:
+            ob["fitting_condition"]=condition
+            for slot,base in enumerate(list(ob.data.materials)):
+                if base is None or not base.use_nodes:continue
+                # Rust belongs to explicitly metallic castings only, never PE,
+                # resin or heat-shrink. Undocumented saddle material is excluded.
+                metal=kind in ("Schieber","Flanschverbindung") and base.name.startswith(("cast_housing","coated_valve_casting"))
+                key=(base.name,metal)
+                if key not in cache:
+                    mat=base.copy();mat.name=f"{base.name}_wear_{index}_{condition}"
+                    nd=mat.node_tree.nodes;lk=mat.node_tree.links
+                    p=nd.get("Principled BSDF")
+                    pos=nd.new("ShaderNodeNewGeometry").outputs["Position"]
+                    noise=nd.new("ShaderNodeTexNoise")
+                    noise.inputs["Scale"].default_value=wr.uniform(18.,42.)
+                    noise.inputs["Detail"].default_value=3.
+                    lk.new(pos,noise.inputs["Vector"])
+                    ramp=nd.new("ShaderNodeMapRange");ramp.clamp=True
+                    ramp.inputs["From Min"].default_value=lo
+                    ramp.inputs["From Max"].default_value=hi
+                    ramp.inputs["To Min"].default_value=0.
+                    ramp.inputs["To Max"].default_value=.82
+                    lk.new(noise.outputs["Fac"],ramp.inputs["Value"])
+                    mix=nd.new("ShaderNodeMixRGB");mix.blend_type="MIX"
+                    target=p.inputs["Base Color"]
+                    if target.is_linked:lk.new(target.links[0].from_socket,mix.inputs[1])
+                    else:mix.inputs[1].default_value=target.default_value
+                    rust=metal and condition=="aged"
+                    mix.inputs[2].default_value=(.24,.075,.025,1) if rust else wr.choice(((.15,.095,.051,1),(.24,.18,.11,1),(.12,.10,.08,1)))
+                    lk.new(ramp.outputs["Result"],mix.inputs[0]);lk.new(mix.outputs[0],target)
+                    rough=p.inputs["Roughness"];blend=nd.new("ShaderNodeMixRGB")
+                    if rough.is_linked:lk.new(rough.links[0].from_socket,blend.inputs[1])
+                    else:blend.inputs[1].default_value=(rough.default_value,)*3+(1.,)
+                    blend.inputs[2].default_value=(.91,.91,.91,1.)
+                    lk.new(ramp.outputs["Result"],blend.inputs[0]);lk.new(blend.outputs[0],rough)
+                    bump=nd.new("ShaderNodeBump")
+                    bump.inputs["Strength"].default_value=scratch
+                    bump.inputs["Distance"].default_value=.0012
+                    normal=p.inputs["Normal"]
+                    if normal.is_linked:lk.new(normal.links[0].from_socket,bump.inputs["Normal"])
+                    lk.new(noise.outputs["Fac"],bump.inputs["Height"]);lk.new(bump.outputs["Normal"],normal)
+                    cache[key]=mat
+                    utility_detail["weathered_materials"]+=1
+                    utility_detail["corroded_materials"]+=int(rust)
+                ob.data.materials[slot]=cache[key]
+    assert sum(utility_detail["fitting_conditions"].values())==len(assemblies)
     if curvature:
         # Apply the same centreline mapping to terrain, bedding and utilities.
         # All fitting geometry lies in the straight portion (y >= -3.5).
