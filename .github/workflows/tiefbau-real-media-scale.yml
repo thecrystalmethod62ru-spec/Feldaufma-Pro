@@ -1,0 +1,31 @@
+name: Spatial AI multi-source real media scale
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'training/tiefbau/real_media_scale.py'
+      - '.github/workflows/tiefbau-real-media-scale.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-real-media-scale
+  cancel-in-progress: false
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test pagination, deduplication, rate limits and isolation
+        run: python3 training/tiefbau/real_media_scale.py --self-test
+      - name: Scan bounded multi-source metadata
+        timeout-minutes: 11
+        run: python3 training/tiefbau/real_media_scale.py --output "$RUNNER_TEMP/real-media-scale.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-media-scale-metadata-not-training-data
+          path: ${{ runner.temp }}/real-media-scale.json
+          retention-days: 7
+          if-no-files-found: warn
