@@ -115,9 +115,38 @@ def loss(target,prediction):
                                    tf.reduce_sum(tf.cast(known,tf.float32)))
     return family_loss+8*offset_loss+kind_loss
 
+# Image-scale variation is not physical DN variation. Preserve family/kind
+# labels and recompute visible centroids after every crop or resize.
+def scale_view(rgb,target,ids,factor):
+    if not .5<=factor<=1.5:raise ValueError("Invalid image scale")
+    if factor==1:return rgb,target,ids
+    side=max(1,int(round(SIZE*factor)))
+    resized_rgb=tf.image.resize(rgb,(side,side),method="bilinear").numpy()
+    resized_target=tf.image.resize(target,(side,side),method="nearest").numpy()
+    resized_ids=tf.image.resize(ids[...,None],(side,side),method="nearest").numpy()[...,0]
+    # Central crop for zoom-in; unobserved padding is ignored, not a negative.
+    src=max(0,(side-SIZE)//2);dst=max(0,(SIZE-side)//2);n=min(side,SIZE)
+    s=np.s_[src:src+n,src:src+n];d=np.s_[dst:dst+n,dst:dst+n]
+    out_rgb=np.full(rgb.shape,127,dtype=rgb.dtype)
+    out_rgb[d]=np.clip(np.rint(resized_rgb[s]),0,255).astype(rgb.dtype)
+    out_target=np.zeros_like(target);out_target[...,0]=IGNORE;out_target[...,3]=IGNORE
+    out_target[d]=resized_target[s]
+    out_ids=np.full_like(ids,IGNORE);out_ids[d]=resized_ids[s]
+    out_target[...,1:3]=0
+    y,x=np.indices((SIZE,SIZE),dtype=np.float32)
+    for iid in np.unique(out_ids[out_ids!=IGNORE]):
+        p=out_ids==iid
+        out_target[...,1][p]=(x[p].mean()-x[p])/SIZE
+        out_target[...,2][p]=(y[p].mean()-y[p])/SIZE
+    return out_rgb,out_target,out_ids
+
 def batches(rows,batch,shuffle=False):
+    rng=np.random.default_rng(921)
     def records():
-        for rgb,target,_ in rows:yield rgb.astype(np.float32)/255.,target
+        for rgb,target,ids in rows:
+            if shuffle:
+                rgb,target,_=scale_view(rgb,target,ids,float(rng.choice([.65,.80,1.,1.,1.20,1.35])))
+            yield rgb.astype(np.float32)/255.,target
     ds=tf.data.Dataset.from_generator(records,output_signature=(
         tf.TensorSpec((SIZE,SIZE,3),tf.float32),tf.TensorSpec((SIZE,SIZE,4),tf.float32)))
     if shuffle:ds=ds.shuffle(min(len(rows),32),seed=921,reshuffle_each_iteration=True)
@@ -287,6 +316,21 @@ def self_test():
     perm=ids.copy();perm[ids==3]=7;perm[ids==7]=3
     assert np.array_equal(t,targets(sem,fam,perm,{3:inventory[7],7:inventory[3]}))
     assert np.isclose(t[100,40,1],9.5/SIZE) and np.isclose(t[100,180,1],9.5/SIZE)
+    # Zoom stress: same labels, different apparent size; centroids stay valid.
+    rgb=np.zeros((SIZE,SIZE,3),np.uint8)
+    for factor in (.65,1.35):
+        rr,tt,ii=scale_view(rgb,t,ids,factor)
+        assert rr.shape==rgb.shape and tt.shape==t.shape
+        y,x=np.indices(ii.shape)
+        for iid in np.unique(ii[ii!=IGNORE]):
+            p=ii==iid
+            assert np.all(tt[...,0][p]==inventory[int(iid)]["family_id"])
+            assert np.all(tt[...,3][p]==KINDS.index(inventory[int(iid)]["kind"]))
+            assert np.allclose(x[p]+tt[...,1][p]*SIZE,x[p].mean(),atol=1e-4)
+            assert np.allclose(y[p]+tt[...,2][p]*SIZE,y[p].mean(),atol=1e-4)
+        if factor<1:
+            assert tt[0,0,0]==IGNORE and ii[0,0]==IGNORE
+            assert 0<np.sum(ii!=IGNORE)<np.sum(ids!=IGNORE)
     # Decoder fixture: two identical families, distinct visible centroids.
     pred=np.full((SIZE,SIZE,OUTPUT),-8.,np.float32)
     pred[...,0]=8.;pred[...,N:N+2]=t[...,1:3]
@@ -333,6 +377,9 @@ def run(manifest,output,epochs,batch):
     report={"status":"experimental_not_release_approved","production_approved":False,
             "split_counts":{k:len(v) for k,v in groups.items()},
             "validation":evaluate(net,groups["val"]),"test":evaluate(net,groups["test"]),
+            "image_scale_augmentation":[.65,.80,1.,1.20,1.35],
+            "scale_stress_test":{str(factor):evaluate(net,[scale_view(*row,factor) for row in groups["test"]])
+                                 for factor in (.65,1.35)},
             "scope":"synthetic fitting family and visible centroid training; no field accuracy"}
     (root/"fitting-report.json").write_text(json.dumps(report,indent=2))
     print(json.dumps(report))
