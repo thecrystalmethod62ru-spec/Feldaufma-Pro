@@ -1,0 +1,254 @@
+name: Spatial AI camera domain randomization experiment
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-camera-domain-training.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-landmark-training
+  cancel-in-progress: false
+jobs:
+  diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      TF_NUM_INTEROP_THREADS: '2'
+      TF_NUM_INTRAOP_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 734b592e4bfc6be6b0783781028308e88a11e1c7
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-bounded-pbr-pilot-not-for-release
+          run-id: 48805321704
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pbr-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-pbr-normalization-diagnostic
+          run-id: 48811675648
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pbr-baseline
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-utility-augmentation
+          run-id: 48825675465
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/utility-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-utility-training-comparison
+          run-id: 48827671369
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/utility-baseline
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-balanced-crop-comparison
+          run-id: 48828737066
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/balanced-baseline
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-landmark-augmentation
+          run-id: 48830486848
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/landmark-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-landmark-training-comparison
+          run-id: 48832614427
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/landmark-baseline
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU dependencies
+        timeout-minutes: 4
+        run: python -m pip install tensorflow-cpu==2.19.1
+      - name: Train with expanded dataset and compare on identical validation scenes
+        timeout-minutes: 15
+        run: |
+          cat > "$RUNNER_TEMP/utility_train.py" <<'PY'
+          import hashlib,json,os,sys,shutil
+          from pathlib import Path
+          import numpy as np
+          import tensorflow as tf
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import train
+          root=Path(os.environ["RUNNER_TEMP"])
+          original=root/"pbr-source/dataset/manifest.json"
+          extra=root/"utility-source"
+          aug=json.loads((extra/"augmentation.json").read_text())
+          gen=json.loads((extra/"generation.json").read_text())
+          assert aug["augmentation_only"] is True and gen["rendered"]==12
+          out=root/"utility-training"
+          out.mkdir()
+          target=root/"merged-dataset"
+          shutil.copytree(original.parent,target)
+          doc=json.loads(original.read_text())
+          old_groups=train.validate(original)
+          assert {k:len(v) for k,v in old_groups.items()}=={"train":12,"val":4,"test":6}
+          before_sites={r["site_group"] for r in doc["samples"]}
+          for row in aug["samples"]:
+              assert row["split"] in ("train","val") and row["site_group"] not in before_sites
+              assert row["source_type"]=="synthetic_3d_pbr_utility_augmentation"
+              assert row["commercial_training_authorized"] is True
+              row=dict(row)
+              for key in ("image","mask"):
+                  p=(extra/row[key]).resolve()
+                  assert p.is_relative_to(extra.resolve()) and p.is_file()
+                  dest=target/"utility"/row[key]
+                  dest.parent.mkdir(parents=True,exist_ok=True)
+                  shutil.copyfile(p,dest)
+                  row[key]=str(dest.relative_to(target))
+              doc["samples"].append(row)
+          shutil.copyfile(extra/"texture-provenance.json",target/"utility"/"texture-provenance.json")
+          manifest=target/"manifest.json"
+          manifest.write_text(json.dumps(doc,indent=2))
+          groups=train.validate(manifest)
+          assert {k:len(v) for k,v in groups.items()}=={"train":20,"val":8,"test":6}
+          previous_groups=groups
+          previous_manifest_sha=hashlib.sha256(manifest.read_bytes()).hexdigest()
+          # Extend the exact earlier manifest, preserving both previous splits.
+          extra=root/"landmark-source"
+          aug=json.loads((extra/"augmentation.json").read_text())
+          gen=json.loads((extra/"generation.json").read_text())
+          assert aug["augmentation_only"] is True and gen["rendered"]==12
+          sites={r["site_group"] for r in doc["samples"]}
+          for row in aug["samples"]:
+              assert row["split"] in ("train","val") and row["site_group"] not in sites
+              assert row["source_type"]=="synthetic_3d_pbr_landmark_augmentation"
+              assert row["commercial_training_authorized"] is True
+              sites.add(row["site_group"])
+              row=dict(row)
+              for key in ("image","mask"):
+                  p=(extra/row[key]).resolve()
+                  assert p.is_relative_to(extra.resolve()) and p.is_file()
+                  dest=target/"landmark"/row[key]
+                  dest.parent.mkdir(parents=True,exist_ok=True)
+                  shutil.copyfile(p,dest)
+                  row[key]=str(dest.relative_to(target))
+              doc["samples"].append(row)
+          shutil.copyfile(extra/"texture-provenance.json",target/"landmark"/"texture-provenance.json")
+          manifest.write_text(json.dumps(doc,indent=2))
+          groups=train.validate(manifest)
+          assert {k:len(v) for k,v in groups.items()}=={"train":28,"val":12,"test":6}
+          assert groups["val"][:8]==previous_groups["val"]
+          assert groups["test"]==previous_groups["test"]
+          # Preserve the frozen original validation set and separate new sites.
+          prior_path=list((root/"pbr-baseline").rglob("tiefbau.keras"))
+          assert len(prior_path)==1
+          prior=json.loads(prior_path[0].with_name("report.json").read_text())
+          assert prior["evaluation_split"]=="val"
+          assert prior["manifest_sha256"]==hashlib.sha256(original.read_bytes()).hexdigest()
+          assert prior["validation_content_sha256"]==train.test_content_fingerprint(old_groups["val"])
+          assert prior["evaluation_sha256"]==train.evaluation_fingerprint()
+          assert hashlib.sha256(prior_path[0].with_name("tiefbau.tflite").read_bytes()).hexdigest()==prior["model_sha256"]
+          original_model=train.model
+          def group_model():
+              L=tf.keras.layers
+              bn=L.BatchNormalization
+              try:
+                  L.BatchNormalization=lambda *args,**kwargs:L.GroupNormalization(groups=8,axis=-1)
+                  return original_model()
+              finally:
+                  L.BatchNormalization=bn
+          train.model=group_model
+          original_focus=train.FOCUS_CLASSES
+          train.FOCUS_CLASSES=tuple(sorted(set(original_focus)|{1,2,3}))
+          assert set(train.FOCUS_CLASSES)-set(original_focus)=={1,2,3}
+          # Geometry-preserving appearance randomization. No external images,
+          # learned weights or validation statistics are used to set parameters.
+          old_augment=train.augment_training
+          def camera_domain(rgb,labels,seed):
+              seeds=tf.random.experimental.stateless_split(seed,12)
+              rgb,labels=old_augment(rgb,labels,seeds[0])
+              def u(i,shape,lo,hi):
+                  return tf.random.stateless_uniform(shape,seeds[i],minval=lo,maxval=hi)
+              # Keep semantic labels aligned on horizontal mirroring.
+              flip=u(1,(),0.,1.)<.5
+              rgb=tf.cond(flip,lambda:tf.reverse(rgb,[1]),lambda:rgb)
+              labels=tf.cond(flip,lambda:tf.reverse(labels,[1]),lambda:labels)
+              original=rgb
+              gamma=u(2,(),.65,1.55)
+              rgb=tf.pow(tf.clip_by_value(rgb,0.,1.),gamma)
+              rgb=rgb*u(3,(1,1,3),.82,1.18)
+              rgb=tf.image.adjust_contrast(rgb,u(4,(),.65,1.35))
+              rgb=tf.image.adjust_saturation(rgb,u(5,(),.45,1.35))
+              rgb=rgb+u(6,(),-.08,.08)
+              # Approximate sensor noise and low-quality JPEG transmission.
+              noise=tf.random.stateless_normal(tf.shape(rgb),seeds[7],stddev=u(8,(),.002,.035))
+              rgb=tf.clip_by_value(rgb+noise,0.,1.)
+              def jpeg():
+                  quality=tf.random.stateless_uniform((),seeds[9],minval=40,maxval=96,dtype=tf.int32)
+                  image=tf.image.convert_image_dtype(rgb,tf.uint8,saturate=True)
+                  return tf.image.convert_image_dtype(tf.image.adjust_jpeg_quality(image,quality),tf.float32)
+              rgb=tf.cond(u(10,(),0.,1.)<.4,jpeg,lambda:rgb)
+              rgb=tf.cond(u(11,(),0.,1.)<.2,lambda:original,lambda:rgb)
+              return tf.ensure_shape(tf.clip_by_value(rgb,0.,1.),(320,320,3)),labels
+          # Validate deterministic augmentation and shape/mask invariants before fitting.
+          x,y=train.decode(*groups["train"][0])
+          seed=tf.constant([28,91],tf.int32)
+          a,b=camera_domain(x,y,seed);c,d=camera_domain(x,y,seed)
+          tf.debugging.assert_equal(a,c);tf.debugging.assert_equal(b,d)
+          tf.debugging.assert_all_finite(a,"camera augmentation")
+          tf.debugging.assert_equal(tf.shape(b),tf.shape(y))
+          train.augment_training=camera_domain
+          sys.argv=["train.py",str(manifest),str(out/"candidate"),"--epochs","30","--batch","2","--validation-only"]
+          train.main()
+          report=json.loads((out/"candidate/report.json").read_text())
+          assert report["evaluation_split"]=="val"
+          assert report["evaluation_sha256"]==prior["evaluation_sha256"]
+          assert report["validation_content_sha256"]==train.test_content_fingerprint(groups["val"])
+          previous=list((root/"utility-baseline").rglob("tiefbau.keras"))
+          assert len(previous)==1
+          previous_report=json.loads(previous[0].with_name("report.json").read_text())
+          assert previous_report["model_sha256"]=="6fa96e0354bbb5858d0ae197a92276c9dfeeb69c7c49aefa65562064c82f4f18"
+          assert hashlib.sha256(previous[0].with_name("tiefbau.tflite").read_bytes()).hexdigest()==previous_report["model_sha256"]
+          balanced=list((root/"balanced-baseline").rglob("tiefbau.keras"))
+          assert len(balanced)==1
+          balanced_report=json.loads(balanced[0].with_name("report.json").read_text())
+          assert balanced_report["model_sha256"]=="8d4068f5cf9438b17d0e701c7ae139d71afc3895ac1ea0dfd674fd6727e327b1"
+          assert hashlib.sha256(balanced[0].with_name("tiefbau.tflite").read_bytes()).hexdigest()==balanced_report["model_sha256"]
+          for old_report in (previous_report,balanced_report):
+              assert old_report["manifest_sha256"]==previous_manifest_sha
+              assert old_report["validation_content_sha256"]==train.test_content_fingerprint(previous_groups["val"])
+              assert old_report["evaluation_sha256"]==report["evaluation_sha256"]
+              assert old_report["split_counts"]=={"train":20,"val":8,"test":6}
+          landmark=list((root/"landmark-baseline").rglob("tiefbau.keras"))
+          assert len(landmark)==1
+          old=json.loads(landmark[0].with_name("report.json").read_text())
+          assert old["model_sha256"]=="8f092711d6a580e07b808a650f43c35948ae3c6df9890c68ecf5f0d70fc2443a"
+          assert hashlib.sha256(landmark[0].with_name("tiefbau.tflite").read_bytes()).hexdigest()==old["model_sha256"]
+          assert old["manifest_sha256"]==report["manifest_sha256"]
+          assert old["validation_content_sha256"]==report["validation_content_sha256"]
+          rows={}
+          for name,path in (("landmark_expanded",landmark[0]),("camera_randomized",out/"candidate/tiefbau.keras")):
+              net=tf.keras.models.load_model(path,compile=False)
+              rows[name]={}
+              for split,pairs in (("original_val",old_groups["val"]),("utility_val",groups["val"][4:8]),("landmark_val",groups["val"][8:]),("previous_combined_val",groups["val"][:8]),("combined_val",groups["val"])):
+                  assert pairs
+                  metrics,policy=train.evaluate(net,train.dataset(pairs,2))
+                  present=[c["iou"] for c in metrics if c["iou"] is not None]
+                  rows[name][split]=dict(mean_iou=sum(present)/len(present),classes=metrics,reference_policy=policy)
+          summary=dict(scope="Camera domain randomization, identical synthetic data and model architecture, no real-image training or field accuracy claim",
+              training_frames=28,validation_frames=12,test_frames_held_out=6,
+              baseline_model_sha256=prior["model_sha256"],candidate_model_sha256=report["model_sha256"],
+              epochs=report["epochs_completed"],original_focus=list(original_focus),balanced_focus=list(train.FOCUS_CLASSES),comparison=rows,production_approved=False)
+          (out/"comparison.json").write_text(json.dumps(summary,indent=2))
+          print(json.dumps(summary,indent=2),flush=True)
+          PY
+          python "$RUNNER_TEMP/utility_train.py"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-camera-domain-comparison
+          path: ${{ runner.temp }}/utility-training/
+          retention-days: 7
+          if-no-files-found: warn
