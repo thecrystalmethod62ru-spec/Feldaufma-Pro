@@ -793,6 +793,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             return utility_skin(obj,13)
         def mark_fitting(obj,kind):
             obj["fitting_kind"]=kind
+            obj["fitting_instance_id"]=obj.name
             obj["fitting_family_id"]=FITTING_FAMILIES[FITTING_FAMILY_BY_KIND[kind]]
             if kind in ("Schieber","Anbohrbruecke","Flanschverbindung"):
                 obj.data.materials.clear();obj.data.materials.append(cast_finish)
@@ -800,6 +801,12 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 obj.data.materials.clear();obj.data.materials.append(joint_finish)
             # Keep joint transition-band material on cable/electrofusion profiles.
             utility_detail["fitting_surface_variants"]+=1
+            return obj
+        def fitting_component(obj,primary):
+            # Preserve the component material; label the visible assembly, not
+            # just its principal mesh. Keep independent fittings distinct.
+            obj["fitting_family_id"]=primary["fitting_family_id"]
+            obj["fitting_instance_id"]=primary["fitting_instance_id"]
             return obj
         choices=uc.compatible_options(lane_width)
         for j in range(count):
@@ -956,17 +963,17 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         faces.append(tuple(range(len(verts)-sides,len(verts))))
                         bonnet=mesh(label,"valve_bonnet",verts,faces)
                         bonnet.data.materials[0]=enamel
-                        bonnet["fitting_family_id"]=housing["fitting_family_id"]
+                        fitting_component(bonnet,housing)
                         for face in bonnet.data.polygons:face.use_smooth=len(face.vertices)==4
                         for k in range(bolts):
                             angle=(k+.5)*math.tau/bolts
                             bx=x+w*.37*math.cos(angle);by=y+body*.30*math.sin(angle)
                             bolt=tube(label,(bx,by,flange_z+w*.116),(bx,by,flange_z+w*.151),w*.036)
                             bolt.data.materials[0]=seam_finish
-                            bolt["fitting_family_id"]=housing["fitting_family_id"]
+                            fitting_component(bolt,housing)
                         spindle_obj=box(label,(x,y,top-stem/2),(stem,stem,stem))
                         spindle_obj.data.materials[0]=cast_finish
-                        spindle_obj["fitting_family_id"]=housing["fitting_family_id"]
+                        fitting_component(spindle_obj,housing)
                         fittings.append(dict(kind="Schieber",illustrative_bolt_count=bolts,article=article,length_mm=length,weld_end_mm=end,
                             H_mm=height,spindle_mm=spindle,source=uc.VALVE_SOURCE[medium],
                             modeled_width_mm=w*1000,shape_kind="nominal_envelope_approximation"))
@@ -975,14 +982,14 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         w=wide/1000;l=length/1000
                         z=-depth+bedding+r+.015
                         tube(label,(x,-6,z),(x,10,z),r)
-                        mark_fitting(tube(label,(x,y-l/2,z),(x,y+l/2,z),r+.012),"Anbohrbruecke")
+                        saddle=mark_fitting(tube(label,(x,y-l/2,z),(x,y+l/2,z),r+.012),"Anbohrbruecke")
                         for sign in (-1,1):
-                            box(label,(x+sign*(r+.012+(w/2-r-.012)/2),y,z),
-                                (w/2-r-.012,l,.028))
+                            fitting_component(box(label,(x+sign*(r+.012+(w/2-r-.012)/2),y,z),
+                                (w/2-r-.012,l,.028)),saddle)
                         top=z+h1/1000
                         # Outlet housing diameter is an explicitly approximate
                         # envelope, not the catalogue bore used as outer diameter.
-                        tube(label,(x,y,z+r),(x,y,top),max(.026,bore/2000+.009))
+                        fitting_component(tube(label,(x,y,z+r),(x,y,top),max(.026,bore/2000+.009)),saddle)
                         fittings.append(dict(kind="Anbohrbruecke",article=article,bore_mm=bore,
                             length_mm=length,width_mm=wide,H1_mm=h1,source=uc.SADDLE_SOURCE,
                             shape_kind="nominal_envelope_approximation"))
@@ -993,13 +1000,16 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         tube(label,(x,-6,z),(x,10,z),r)
                         # Assembled flange: bolt positions and outside envelope
                         # are catalogue based. Ring/adapter interior not resolved.
+                        flange=None
                         for sign in (-1,1):
                             yy=y+sign*(t/2+.003)
-                            mark_fitting(tube(label,(x,yy-t/2,z),(x,yy+t/2,z),w/2),"Flanschverbindung")
+                            ring=mark_fitting(tube(label,(x,yy-t/2,z),(x,yy+t/2,z),w/2),"Flanschverbindung")
+                            if flange is None:flange=ring
+                            else:fitting_component(ring,flange)
                         for k in range(n):
                             a=2*math.pi*(k+.5)/n
                             xx=x+pcd/2000*math.cos(a);zz=z+pcd/2000*math.sin(a)
-                            tube(label,(xx,y-t-.012,zz),(xx,y+t+.012,zz),hole/2000*.88)
+                            fitting_component(tube(label,(xx,y-t-.012,zz),(xx,y+t+.012,zz),hole/2000*.88),flange)
                         top=z+w/2
                         fittings.append(dict(kind="Flanschverbindung",article=article,outer_mm=od,
                             bolt_circle_mm=pcd,bore_mm=bore,bolt_hole_mm=hole,thickness_mm=thick,
