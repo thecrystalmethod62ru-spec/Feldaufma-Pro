@@ -36,7 +36,7 @@ jobs:
           out=Path(os.environ["RUNNER_TEMP"])/"goose-index"
           class Remote(io.RawIOBase):
               def __init__(self):
-                  self.pos=0;self.received=0;self.requests=0;self.etag=None;self.modified=None
+                  self.pos=0;self.received=0;self.requests=0;self.etag=None;self.modified=None;self.cache=b"";self.cache_start=0
               def readable(self):return True
               def seekable(self):return True
               def tell(self):return self.pos
@@ -47,7 +47,10 @@ jobs:
               def read(self,n=-1):
                   n=min(SIZE-self.pos,n if n>=0 else SIZE-self.pos)
                   if n<=0:return b""
-                  if self.received+n>CAP or self.requests>=100:raise ValueError("Range budget exceeded")
+                  if self.cache_start<=self.pos and self.pos+n<=self.cache_start+len(self.cache):
+                      start=self.pos-self.cache_start;self.pos+=n
+                      return self.cache[start:start+n]
+                  if self.received+n>CAP or self.requests>=40:raise ValueError(f"Range budget exceeded: bytes={self.received}, next={n}, requests={self.requests}")
                   start=self.pos;end=start+n-1
                   headers={"User-Agent":"FeldaufmassProResearch/1.0","Range":f"bytes={start}-{end}","Accept-Encoding":"identity"}
                   if self.etag and not self.etag.startswith("W/"):headers["If-Range"]=self.etag
@@ -87,14 +90,25 @@ jobs:
                       assert 0<e.file_size<=16*1024*1024
                       groups[p.parent.name].append(e)
               assert len(groups)==6 and sum(map(len,groups.values()))==407
-              rows=[]
+              rows=[];skipped=[]
+              offsets=sorted({e.header_offset for e in entries}|{archive.start_dir})
+              end_by_offset=dict(zip(offsets,offsets[1:]))
               # Sample four evenly spaced masks from each scenario.
               # Do not retrieve RGB photographs or train on the validation split.
               for group,items in sorted(groups.items()):
                   items=sorted(items,key=lambda e:e.filename)
                   for i in np.linspace(0,len(items)-1,4,dtype=int):
                       e=items[int(i)]
+                      # Fetch the complete compressed member in one request, including its local header.
+                      # Stop exactly at the following member, never fetch a neighboring photograph.
+                      start=e.header_offset;end=end_by_offset[start];span=end-start
+                      assert e.compress_size<=span<=e.compress_size+131072
+                      if remote.received+span>CAP:
+                          skipped.append(dict(path=e.filename,reason="byte budget"));continue
+                      remote.cache=b"";remote.seek(start)
+                      remote.cache=remote.read(span);remote.cache_start=start
                       raw=archive.read(e)
+                      remote.cache=b""
                       with Image.open(io.BytesIO(raw)) as im:
                           assert im.format=="PNG" and im.width*im.height<=16000000
                           arr=np.asarray(im)
@@ -112,7 +126,8 @@ jobs:
               report=dict(scope="Sampled source validation masks only; no RGB access, training or accuracy claims",
                   source=URL,archive_etag=remote.etag,bytes_received=remote.received,
                   range_requests=remote.requests,byte_cap=CAP,mask_count=len(rows),
-                  scenarios=len(groups),coverage=coverage,
+                  scenarios=len({r["scenario"] for r in rows}),coverage=coverage,
+                  requested_masks=24,skipped=skipped,
                   license="CC-BY-SA-4.0",commercial_training_authorized=False,
                   training_eligible=False,privacy_status="unreviewed",label_status="unreviewed",
                   archive_saved=False,production_approved=False)
@@ -121,6 +136,7 @@ jobs:
           print(json.dumps(report,indent=2))
           PY
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: experimental-goose-ex-mask-coverage
           path: ${{ runner.temp }}/goose-index/
