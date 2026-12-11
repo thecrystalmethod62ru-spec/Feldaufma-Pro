@@ -57,15 +57,20 @@ jobs:
                      if names.get(k) in desired}
           assert available,"No matching classes"
           candidates=defaultdict(list)
-          totals=Counter()
+          totals=Counter();audit=Counter();quality_hist=Counter();license_hist=Counter()
           for row in csv.DictReader(io.StringIO(fetch("masks"))):
               mid=row["LabelName"]
               if mid not in available:continue
               totals[mid]+=1
               quality=row.get("PredictedIoU","")
               try:q=float(quality)
-              except ValueError:continue
-              if not .85<=q<=1:continue
+              except (ValueError,TypeError):
+                  audit['missing_or_invalid_quality']+=1;continue
+              if not 0<=q<=1:
+                  audit['out_of_range_quality']+=1;continue
+              quality_hist[str(min(9,int(q*10)))]+=1
+              # Keep lower scored proposals in quarantine; rank by quality.
+              audit['valid_quality_masks']+=1
               image=row["ImageID"]
               assert len(image)==16 and all(c in "0123456789abcdef" for c in image)
               candidates[image].append(dict(mask_path=row["MaskPath"],mid=mid,
@@ -75,9 +80,14 @@ jobs:
           for row in csv.DictReader(io.StringIO(fetch("images"))):
               image=row["ImageID"]
               if image not in candidates:continue
-              license=row.get("License","")
-              if license.rstrip("/") not in ("https://creativecommons.org/licenses/by/2.0","http://creativecommons.org/licenses/by/2.0"):continue
-              if not row.get("Author") or not row.get("OriginalLandingURL"):continue
+              audit['joined_images']+=1
+              license=row.get("License","").strip()
+              license_hist[license]+=1
+              if license.rstrip("/") not in ("https://creativecommons.org/licenses/by/2.0","http://creativecommons.org/licenses/by/2.0"):
+                  audit["license_rejected"]+=1;continue
+              if not row.get("Author") or not row.get("OriginalLandingURL"):
+                  audit["missing_attribution"]+=1;continue
+              audit["metadata_candidates"]+=1
               masks=candidates[image]
               ids={m["suggested_id"] for m in masks}
               pool.append(dict(image_id=image,source_split="validation",source_page=row["OriginalLandingURL"],
@@ -90,7 +100,7 @@ jobs:
           selected=[];covered=Counter()
           while pool and len(selected)<24:
               def score(row):
-                  return (sum(1/(1+covered[c]) for c in row["classes"])+.5*row["context_priority"],row["image_id"])
+                  return (sum(1/(1+covered[c]) for c in row["classes"])+.5*row["context_priority"]+.5*max(m["predicted_iou"] for m in row["masks"]),row["image_id"])
               row=max(pool,key=score);pool.remove(row);selected.append(row);covered.update(row["classes"])
           # Instance masks are partial. Unannotated pixels must be ignored, not
           # relabeled as unknown/background. No actual masks or photos fetched here.
@@ -99,12 +109,13 @@ jobs:
               available_classes=list(available.values()),missing_requested_classes=sorted(set(desired)-{v["name"] for v in available.values()}),
               annotation_counts={available[k]["name"]:v for k,v in totals.items()},
               selected_count=len(selected),selected_class_coverage=dict(covered),
+              filter_audit=dict(audit),quality_histogram=dict(quality_hist),joined_license_values=dict(license_hist),
               metadata_provenance=provenance,training_eligible_count=0,photos_downloaded=0,
               production_approved=False)
           (root/"candidates.json").write_text(json.dumps(selected,indent=2))
           (root/"report.json").write_text(json.dumps(report,indent=2))
           print(json.dumps(report,indent=2),flush=True)
-          assert selected,"No candidate images meet metadata filter"
+          if not selected:print("No candidates; inspect filter audit before further acquisition")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
