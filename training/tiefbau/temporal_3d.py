@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from synthetic_3d import (bpy,Vector,build,geometry_fingerprint,mask_rows,apply_camera,
-                          grayscale_png,capture_conditions)
+                          grayscale_png,capture_conditions,reference_inventory,camera_effect,SIZE,np)
 
 STAGES=("open","partial","closed")
 
@@ -66,12 +66,12 @@ def cover(scene,stage):
 
 def generate(root,counts):
     root=Path(root);root.mkdir(parents=True,exist_ok=False)
-    (root/"images").mkdir();(root/"masks").mkdir()
+    (root/"images").mkdir();(root/"masks").mkdir();(root/"reference_objects").mkdir()
     samples=[]
     for split_idx,(split,count,base) in enumerate(zip(("train","val","test"),counts,(310000,350000,390000))):
         for i in range(count):
             seed=base+i
-            stable=None;original=None;movable=set()
+            stable=None;original=None;movable=set();reference_baseline=None;site_id=f"procedural_temporal_{seed}"
             for visit,stage in enumerate(STAGES):
                 weather,mode=capture_conditions(i*3+visit,split_idx)
                 view=("overview","oblique","inspection")[visit]
@@ -92,7 +92,32 @@ def generate(root,counts):
                 img=f"images/{split}_{seed}_{stage}.png";mask=f"masks/{split}_{seed}_{stage}.png"
                 scene.render.filepath=str((root/img).resolve())
                 bpy.ops.render.render(write_still=True)
-                rows=apply_camera(root/img,mask_rows(scene),mode,seed+visit*100043)
+                lookup,inventory=reference_inventory(scene,site_id)
+                if reference_baseline is None:reference_baseline=inventory
+                if inventory!=reference_baseline:raise RuntimeError("Reference mesh identities changed")
+                refs=np.zeros((SIZE,SIZE),dtype=np.int32)
+                raw=mask_rows(scene,reference_ids=refs,reference_lookup=lookup)
+                capture_seed=seed+visit*100043
+                rows=apply_camera(root/img,raw,mode,capture_seed)
+                if mode in ("handheld","wide_angle"):
+                    # Replay warp on integer IDs with the same ignore sentinel.
+                    # IDs exceed 254; never cast to an 8-bit semantic mask.
+                    _,refs=camera_effect(np.zeros((SIZE,SIZE,3),dtype=np.uint8),refs,mode,capture_seed)
+                sem=np.asarray(rows)
+                refs[sem==255]=255
+                if not set(np.unique(refs))<=set(inventory)|{0,255}:
+                    raise RuntimeError("Unknown reference identity")
+                visible_refs={}
+                for iid in np.unique(refs):
+                    iid=int(iid)
+                    if iid in (0,255):continue
+                    p=refs==iid
+                    if not np.all(sem[p]==inventory[iid]["semantic_id"]):
+                        raise RuntimeError("Reference label mismatch")
+                    visible_refs[iid]={**inventory[iid],"visible_pixels":int(p.sum())}
+                ref_path=f"reference_objects/{split}_{seed}_{stage}.npz"
+                np.savez_compressed(root/ref_path,ids=refs.astype(np.int32))
+
                 grayscale_png(root/mask,rows)
                 visible=sorted({v for row in rows for v in row if v!=255})
                 if stage=="closed" and set(visible)&set(range(9,18)):
@@ -103,10 +128,12 @@ def generate(root,counts):
                     "installed_utility_geometry_sha256":utilities,"movable_geometry_sha256":motion,
                     "trench_metadata":meta,"route_geometry":route,"restoration_volumes":volumes,
                     "context":json.loads(scene["context_detail"]),"visible_classes":visible,"weather":weather,
+                    "reference_object_mask":ref_path,"visible_reference_components":visible_refs,
+                    "reference_component_count":len(inventory),
                     "camera_effect":mode,"camera_view":view,"commercial_training_authorized":True,
                     "rights_record":"original procedural geometry and materials; no external assets"})
                 print("TEMPORAL_RENDERED",split,seed,stage,visible,flush=True)
-    (root/"manifest.json").write_text(json.dumps({"schema_version":1,"samples":samples},indent=2))
+    (root/"manifest.json").write_text(json.dumps({"schema_version":1,"reference_object_schema":{"version":1,"non_reference":0,"ignore":255,"scope":"site-local fixed mesh component identities; not grouped physical objects or learned stability"},"samples":samples},indent=2))
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
