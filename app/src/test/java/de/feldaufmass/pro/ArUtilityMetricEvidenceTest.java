@@ -29,6 +29,20 @@ public class ArUtilityMetricEvidenceTest {
         double[][] mixed=arc(.16,180);mixed[0][2]+=.2;
         assertNull(ArUtilityMetricEvidence.fit(mixed,new double[]{0,0,1},2));
     }
+    @Test public void rejectsRepeatedPatchesAndLargeInternalGaps(){
+        double[][] repeated=new double[12][3];
+        for(int i=0;i<repeated.length;i++){
+            double angle=Math.toRadians(90*(i/4));
+            repeated[i]=new double[]{.08*Math.cos(angle),.08*Math.sin(angle),0};
+        }
+        assertNull(ArUtilityMetricEvidence.fit(repeated,new double[]{0,0,1},2));
+        double[][] sparse=new double[12][3];
+        for(int i=0;i<sparse.length;i++){
+            double angle=Math.toRadians(i<6?i*8:140+(i-6)*8);
+            sparse[i]=new double[]{.08*Math.cos(angle),.08*Math.sin(angle),0};
+        }
+        assertNull(ArUtilityMetricEvidence.fit(sparse,new double[]{0,0,1},2));
+    }
     @Test public void fitsRotatedAxisAndRejectsOutlier(){
         double[][] points=arc(.14,200);
         for(double[] p:points){double y=p[1];p[1]=p[2];p[2]=y;}

@@ -71,8 +71,24 @@ final class ArUtilityMetricEvidence {
         }
         java.util.Arrays.sort(angles);
         double gap=angles[0]+2*Math.PI-angles[angles.length-1];
-        for(int i=1;i<angles.length;i++)gap=Math.max(gap,angles[i]-angles[i-1]);
+        int start=0;
+        for(int i=1;i<angles.length;i++){
+            double g=angles[i]-angles[i-1];
+            if(g>gap){gap=g;start=i;}
+        }
         double coverage=Math.toDegrees(2*Math.PI-gap);
+        // Repeated samples from a few patches must not masquerade as dense
+        // cross-section evidence. Traverse the observed arc without its largest gap.
+        int support=1;
+        double previous=angles[start],lastSupport=previous;
+        for(int i=1;i<angles.length;i++){
+            int index=(start+i)%angles.length;
+            double angle=angles[index]+(index<start?2*Math.PI:0);
+            if(angle-previous>Math.toRadians(60))return null;
+            if(angle-lastSupport>=Math.toRadians(8)){support++;lastSupport=angle;}
+            previous=angle;
+        }
+        if(support<6)return null;
         if(coverage<150||maxResidual>Math.max(3,pointUncertaintyMm))return null;
         // Conservative heuristic interval, not a calibrated confidence interval.
         // Partial arcs amplify centre/radius sensitivity. No sqrt(n) reduction
