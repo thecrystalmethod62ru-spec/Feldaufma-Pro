@@ -70,7 +70,7 @@
       "component": "DISK",
       "identifier": "kornia==0.7.4 DISK depth; upstream 8dc6d4d65b47210f629e21ad1fbfb56944b11696",
       "scope": "research candidate; Android inclusion not established",
-      "status": "publisher_license_confirmed_exact_weight_hash_pending",
+      "status": "publisher_license_and_exact_weight_hash_verified_lineage_review_pending",
       "commercial_release_approved": false,
       "publisher_license": "Apache-2.0",
       "evidence": [
@@ -86,13 +86,15 @@
         "Identify modifications in distributed modified files",
         "Review dependency and training-data lineage and exact weight identity before release"
       ],
-      "notes": "Publisher license permits commercial use subject to its terms; no final legal or Android release approval."
+      "notes": "Publisher license permits commercial use subject to its terms; no final legal or Android release approval.",
+      "weight_sha256": "9c2ee4ded238892dfa51569941372601e35e4a74aa6f84ea80053d2ab1c07abe",
+      "hash_verification_run": "https://github.com/thecrystalmethod62ru-spec/Feldaufma-Pro/actions/runs/48856197731"
     },
     {
       "component": "LightGlue",
       "identifier": "cvg/LightGlue edb2b838efb2ecfe3f88097c5fad9887d95aedad; disk_lightglue v0.1_arxiv",
       "scope": "research candidate; Android inclusion not established",
-      "status": "publisher_license_confirmed_exact_weight_hash_pending",
+      "status": "publisher_license_and_exact_weight_hash_verified_lineage_review_pending",
       "commercial_release_approved": false,
       "publisher_license": "Apache-2.0",
       "evidence": [
@@ -107,7 +109,9 @@
         "Identify modifications in distributed modified files",
         "Review dependency and training-data lineage and exact weight identity before release"
       ],
-      "notes": "Publisher license permits commercial use subject to its terms; no final legal or Android release approval."
+      "notes": "Publisher license permits commercial use subject to its terms; no final legal or Android release approval.",
+      "weight_sha256": "b5b21d47ea24f2c5e501aec9c91b9716e4c8c3429a4dc1e615c133c4c9378335",
+      "hash_verification_run": "https://github.com/thecrystalmethod62ru-spec/Feldaufma-Pro/actions/runs/48856197731"
     },
     {
       "component": "MobileNetV2",

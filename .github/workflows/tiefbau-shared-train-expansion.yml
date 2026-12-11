@@ -1,0 +1,83 @@
+name: Shared Tiefbau train-only expansion
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'training/tiefbau/shared_train_expansion.py'
+      - '.github/workflows/tiefbau-shared-train-expansion.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-shared-train-expansion
+  cancel-in-progress: false
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get -o Acquire::Retries=2 update -qq
+          sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends blender python3-numpy python3-pil
+      - name: Render at most three independent training sites
+        timeout-minutes: 15
+        run: blender -b --factory-startup -t 2 --python-exit-code 1 --python training/tiefbau/shared_train_expansion.py -- "$RUNNER_TEMP/train-expansion"
+      - name: Validate geometry, train isolation and quarantine
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          import numpy as np
+          from PIL import Image
+          root=Path(os.environ["RUNNER_TEMP"])/"train-expansion"
+          d=json.loads((root/"manifest.json").read_text())
+          assert d["training_eligible"] is False and d["commercial_training_authorized"] is False and d["production_approved"] is False
+          assert d["base_pilot_run"]==48858503776
+          assert len(d["samples"])==2*len(d["pairs"]) and len(d["pairs"])<=3
+          assert d["target_met"]==(len(d["pairs"])==3)
+          attempts=d["attempts"]
+          assert 1<=len(attempts)<=10 and len({a["site_group"] for a in attempts})==len(attempts)
+          assert all(a["selected"]==(a["preflight_correspondences"]>=512) for a in attempts)
+          assert all(810000<=int(a["site_group"])<810010 for a in attempts)
+          assert {a["site_group"] for a in attempts if a["selected"]}=={p["site_group"] for p in d["pairs"]}
+          rows={r["image"]:r for r in d["samples"]}
+          assert len(rows)==len(d["samples"])
+          assert len({r["image_sha256"] for r in rows.values()})==len(rows)
+          for r in rows.values():
+              assert r["split"]=="train" and 810000<=int(r["site_group"])<810010
+              assert r["training_eligible"] is False and r["commercial_training_authorized"] is False
+              for k in ("image","mask"):
+                  p=root/r[k];assert hashlib.sha256(p.read_bytes()).hexdigest()==r[k+"_sha256"]
+                  with Image.open(p) as im:
+                      assert im.size==(640,360)
+                      if k=="mask":assert im.mode=="L" and set(np.unique(np.asarray(im)))<=set(range(23))|{255}
+          for p in d["pairs"]:
+              a,b=(rows[p[k+"_image"]] for k in ("a","b"))
+              assert a["site_group"]==b["site_group"]==p["site_group"] and a["split"]==b["split"]==p["split"]=="train"
+              assert a["visit"]!=b["visit"] and a["stable_geometry_sha256"]==b["stable_geometry_sha256"]
+              assert p["matcher_training_eligible"] is False
+              f=root/p["file"];assert hashlib.sha256(f.read_bytes()).hexdigest()==p["sha256"]
+              with np.load(f,allow_pickle=False) as n:
+                  count=p["positive_correspondences"];assert count>=512 and count==p["preflight_correspondences"]
+                  assert n["a_xy"].shape==n["b_xy"].shape==(count,2)
+                  assert n["world_xyz"].shape==(count,3)
+                  assert n["semantic_id"].shape==(count,)
+                  assert set(np.unique(n["semantic_id"]))<={1,2,3,18}
+                  for r,key in ((a,"a_xy"),(b,"b_xy")):
+                      camera=(n["world_xyz"]-np.asarray(r["camera_location_m"]))@np.asarray(r["camera_to_world_cv"])
+                      uv=camera@np.asarray(r["intrinsics"]).T
+                      assert (camera[:,2]>0).all()
+                      assert np.isfinite(n[key]).all()
+                      assert np.max(np.abs(uv[:,:2]/uv[:,2:]-n[key]))<.01
+                  with Image.open(root/a["mask"]) as im:
+                      xy=n["a_xy"].astype(int)
+                      assert (np.asarray(im)[xy[:,1],xy[:,0]]==n["semantic_id"]).all()
+          print("TRAIN_EXPANSION_VALIDATED",len(d["pairs"]),d["target_met"])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-shared-train-only-expansion
+          path: ${{ runner.temp }}/train-expansion/
+          retention-days: 7
+          if-no-files-found: error
