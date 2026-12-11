@@ -48,12 +48,25 @@ def capture_conditions(index,split_index):
     # one-to-one mapping between rain, darkness and optical defects.
     return WEATHER[index%4],CAMERA_MODES[(index%4+index//4+split_index)%4]
 
+def capture_lighting_profile(index,split_index,weather):
+    # Rotate lighting independently of the geometry RNG. Each daylight
+    # weather sees both profiles within eight samples in every split.
+    # Keep dusk untouched: V52 did not test a brighter dusk profile.
+    if weather=="dusk":return "original"
+    return "diffuse_v52" if (index//4+index%4+split_index)%2==0 else "original"
+
 def capture_schedule_self_test():
     for split_index in range(3):
         pairs=[capture_conditions(i,split_index) for i in range(16)]
         assert len(set(pairs))==16
         assert all(pairs.count(pair)==1 for pair in set(pairs))
+        for weather in WEATHER:
+            modes=[capture_lighting_profile(i,split_index,weather)
+                   for i in range(32) if capture_conditions(i,split_index)[0]==weather]
+            assert set(modes)==({"original"} if weather=="dusk" else {"original","diffuse_v52"})
+            if weather!="dusk":assert modes.count("original")==modes.count("diffuse_v52")
     print("CAPTURE_CONDITIONS_FACTORIAL_OK",flush=True)
+    print("CAPTURE_LIGHTING_PROFILES_OK",flush=True)
 
 def rgb_png(path,rgb):
     h,w,_=rgb.shape
@@ -325,8 +338,10 @@ def camera_self_test():
             assert np.any(b==255) and np.any(b!=255)
     print("CAMERA_EFFECTS_SELF_TEST_OK",flush=True)
 
-def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=False):
+def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=False,lighting_profile="original"):
     if weather not in WEATHER:raise ValueError("Unknown weather")
+    if lighting_profile not in ("original","diffuse_v52"):raise ValueError("Unknown lighting profile")
+    if weather=="dusk" and lighting_profile!="original":raise ValueError("Diffuse dusk profile not validated")
     if closed and partial:raise ValueError("Conflicting trench states")
     rng=random.Random(seed)
     wr=random.Random(seed+703179+visit*100003)
@@ -3011,6 +3026,12 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         light.data.color=(.86,.92,1.)
         exposure=illumination.uniform(-.15,.35)
         sky_strength=illumination.uniform(.70,1.05)
+    # V56: apply the exact tested V52 daylight variant before rendering.
+    # The directional sun, exposure and geometry remain unchanged.
+    original_sky_strength=sky_strength
+    if lighting_profile=="diffuse_v52":
+        sky_strength*=1.15 if weather=="clear" else 1.35
+        scene.view_settings.look="AgX - Medium Low Contrast"
     scene.view_settings.exposure=exposure
     scene.world.use_nodes=True
     nodes=scene.world.node_tree.nodes;links=scene.world.node_tree.links
@@ -3117,7 +3138,9 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     scene["lighting_metadata"]=json.dumps({"sun_elevation_deg":math.degrees(elevation),
         "sun_azimuth_deg":math.degrees(azimuth),"sun_direction":list(sun_direction),
         "direct_energy":light.data.energy,"sun_angle_deg":math.degrees(light.data.angle),
-        "sky_strength":sky_strength,"exposure_ev":exposure,"view_transform":"AgX",
+        "sky_strength":sky_strength,"original_sky_strength":original_sky_strength,
+        "lighting_profile":lighting_profile,"tonal_look":scene.view_settings.look,
+        "exposure_ev":exposure,"view_transform":"AgX",
         "cycles_samples":48,"adaptive_threshold":.035,"directional_sky_glow":True,
         "wet_materials":wet_materials,"atmospheric_sky_model":atmospheric_model,"phone_isp":"percentile_metering_highlight_shoulder_signal_noise","normal_clean_meter":"central_p55_bounded_monotonic_gain"})
     # Select among physically plausible phone viewpoints using actual scene
@@ -3304,7 +3327,14 @@ def generate(root,counts):
             view=("overview","inspection","oblique")[i%3]
             if closed and view=="inspection":view="overview"
             weather,mode=capture_conditions(i,split_index)
-            scene=build(seed,closed=closed,view=view,weather=weather,visit=visit,partial=partial)
+            lighting_profile=capture_lighting_profile(i,split_index,weather)
+            scene=build(seed,closed=closed,view=view,weather=weather,visit=visit,partial=partial,
+                        lighting_profile=lighting_profile)
+            applied=json.loads(scene["lighting_metadata"])
+            assert applied["lighting_profile"]==lighting_profile
+            factor=(1.15 if weather=="clear" else 1.35) if lighting_profile=="diffuse_v52" else 1.
+            assert math.isclose(applied["sky_strength"],applied["original_sky_strength"]*factor)
+            if lighting_profile=="diffuse_v52":assert applied["tonal_look"]=="AgX - Medium Low Contrast"
             stable_hash=geometry_fingerprint(scene,{1,2,3,18})
             movable_hash=geometry_fingerprint(scene,{19,20,21})
             img=f"images/{split}_{seed}_{visit}.png";mask=f"masks/{split}_{seed}_{visit}.png"
