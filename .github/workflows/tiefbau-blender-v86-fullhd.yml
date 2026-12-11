@@ -73,53 +73,61 @@ jobs:
           root=Path(os.environ["RUNNER_TEMP"])/"v86"
           view=os.environ["VIEW"]
           s.SIZE=320
-          scene=s.build(661004,view=view,weather="clear",visit=0,lighting_profile="original")
-          scene.render.resolution_x=1920;scene.render.resolution_y=1080
-          scene.render.resolution_percentage=100
-          scene.render.pixel_aspect_x=scene.render.pixel_aspect_y=1.
-          cam=scene.camera;cam.data.sensor_fit="HORIZONTAL"
-          cam.data.lens=cam.data.sensor_width*1311/1920
-          cam.data.shift_x=cam.data.shift_y=0
-          scene.cycles.samples=32;scene.cycles.adaptive_threshold=.035
-          scene.render.image_settings.file_format="PNG"
-          scene.render.image_settings.color_mode="RGB"
-          scene.render.image_settings.color_depth="8"
-          bpy.context.view_layer.update()
-          # Select a physically reachable view of the existing asphalt
-          # cut face; do not generate or move the target to fit the camera.
           def is_cut(ob):
               return ob.type=="MESH" and ob.get("semantic_id")==10 and ob.name.startswith("pavement_cut_rough") and any(m and m.name.split(".")[0]=="class_4" for m in ob.data.materials)
-          deps=bpy.context.evaluated_depsgraph_get()
-          original=(cam.location.copy(),cam.rotation_euler.copy())
-          width=json.loads(scene["trench_metadata"])["width_m"]
-          poses=[original]
-          for side in (-1,1):
-              for yy in (-2.,0.,2.):
-                  loc=Vector((side*(width/2+.65),yy,1.35))
-                  target=Vector((-side*width/2,yy+.65,-.22))
-                  poses.append((loc,(target-loc).to_track_quat("-Z","Y").to_euler()))
-          checks=[];eligible=[]
-          for index,(loc,rotation) in enumerate(poses):
-              cam.location=loc;cam.rotation_euler=rotation
+          checks=[]
+          for seed in (661008,661000,661004):
+              scene=s.build(seed,view=view,weather="clear",visit=0,lighting_profile="original")
+              scene.render.resolution_x=1920;scene.render.resolution_y=1080
+              scene.render.resolution_percentage=100
+              scene.render.pixel_aspect_x=scene.render.pixel_aspect_y=1.
+              cam=scene.camera;cam.data.sensor_fit="HORIZONTAL"
+              cam.data.lens=cam.data.sensor_width*1311/1920
+              cam.data.shift_x=cam.data.shift_y=0
+              scene.cycles.samples=32;scene.cycles.adaptive_threshold=.035
+              scene.render.image_settings.file_format="PNG"
+              scene.render.image_settings.color_mode="RGB"
+              scene.render.image_settings.color_depth="8"
               bpy.context.view_layer.update()
-              deps=bpy.context.evaluated_depsgraph_get()
-              hit,p,_,_,ob,_=scene.ray_cast(deps,loc,Vector((0,0,-1)),distance=2.2)
-              if not hit or not(-.10<=p.z<=.12) or int(ob.get("semantic_id",0)) not in (4,5,6,7,8,11):continue
-              if any(scene.ray_cast(deps,loc,Vector(d),distance=.25)[0] for d in ((1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1))):continue
-              lo,hi,bot,top,zz=calibration(scene)[2]
-              rot=cam.matrix_world.to_3x3();count=0
-              for iy in range(54):
-                  for ix in range(96):
-                      d=(rot@Vector((lo+(ix+.5)*(hi-lo)/96,top-(iy+.5)*(top-bot)/54,zz))).normalized()
-                      hit,p,norm,_,ob,_=scene.ray_cast(deps,loc,d)
-                      if hit and is_cut(ob):count+=1
-              checks.append(dict(index=index,asphalt_cut_rays=count,location=list(loc)))
-              if count>=35:eligible.append((count,index))
-          (root/"camera_preflight.json").write_text(json.dumps(checks,indent=2))
-          assert eligible,"No safely visible asphalt cut"
-          _,chosen=max(eligible)
-          cam.location,cam.rotation_euler=poses[chosen]
-          bpy.context.view_layer.update()
+              target_count=sum(is_cut(o) for o in scene.objects)
+              if not target_count:
+                  checks.append(dict(seed=seed,reason="no asphalt band"));continue
+              width=json.loads(scene["trench_metadata"])["width_m"]
+              poses=[(cam.location.copy(),cam.rotation_euler.copy())]
+              for side in (-1,1):
+                  for yy in (-2.,0.,2.):
+                      for offset,height in ((.35,1.10),(.60,1.45),(.28,.80)):
+                          loc=Vector((side*(width/2+offset),yy,height))
+                          target=Vector((-side*width/2,yy+.15,-.065))
+                          poses.append((loc,(target-loc).to_track_quat("-Z","Y").to_euler()))
+              eligible=[]
+              for index,(loc,rotation) in enumerate(poses):
+                  cam.location=loc;cam.rotation_euler=rotation
+                  bpy.context.view_layer.update()
+                  deps=bpy.context.evaluated_depsgraph_get()
+                  hit,p,_,_,ob,_=scene.ray_cast(deps,loc,Vector((0,0,-1)),distance=2.2)
+                  if not hit or not(-.10<=p.z<=.12) or int(ob.get("semantic_id",0)) not in (4,5,6,7,8,11):
+                      checks.append(dict(seed=seed,index=index,reason="ground clearance"));continue
+                  if any(scene.ray_cast(deps,loc,Vector(d),distance=.25)[0] for d in ((1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1))):
+                      checks.append(dict(seed=seed,index=index,reason="near obstacle"));continue
+                  lo,hi,bot,top,zz=calibration(scene)[2]
+                  rot=cam.matrix_world.to_3x3();count=0
+                  for iy in range(54):
+                      for ix in range(96):
+                          d=(rot@Vector((lo+(ix+.5)*(hi-lo)/96,top-(iy+.5)*(top-bot)/54,zz))).normalized()
+                          hit,p,norm,_,ob,_=scene.ray_cast(deps,loc,d)
+                          if hit and is_cut(ob):count+=1
+                  checks.append(dict(seed=seed,index=index,asphalt_cut_rays=count,location=list(loc)))
+                  if count>=35:eligible.append((count,index))
+              (root/"camera_preflight.json").write_text(json.dumps(checks,indent=2))
+              if eligible:
+                  _,chosen=max(eligible)
+                  cam.location,cam.rotation_euler=poses[chosen]
+                  bpy.context.view_layer.update()
+                  break
+          else:
+              (root/"camera_preflight.json").write_text(json.dumps(checks,indent=2))
+              raise RuntimeError("No safely visible asphalt cut across three sites")
           K,R,frame=calibration(scene)
           assert abs(K[0][0]-1311)<1 and abs(K[1][1]-1311)<1
           def signature():
@@ -310,7 +318,7 @@ jobs:
               surface_road_material_unchanged=True,geometry_unchanged=True)
           candidate=render("v86_candidate")
           assert signature()==before
-          report=dict(source_sha="1d15e4b70e9f8b9714fa2171257f3f9c42f57bce",seed=661004,view=view,resolution=[1920,1080],
+          report=dict(source_sha="1d15e4b70e9f8b9714fa2171257f3f9c42f57bce",seed=seed,view=view,resolution=[1920,1080],
               geometry_and_camera=before,baseline=baseline,candidate=candidate,
               baseline_light=old_light,candidate_light=lighting(),pbr_changes=changes,
               production_approved=False,training_promoted=False,
