@@ -51,6 +51,28 @@
       "status": "publisher_cc_by_4_metadata_file_and_privacy_review_pending",
       "scope": "10 annotated videos of excavators and dump trucks; detection and tracking, not pixel masks",
       "training_eligible": false
+    },
+    {
+      "name": "4TU / University of Twente trial trench ground truth",
+      "url": "https://data.4tu.nl/datasets/96303227-5886-41c9-8607-70fdd2cfe7c1",
+      "original_source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10973596/",
+      "status": "dataset_access_and_license_unverified",
+      "scope": "125 Dutch utility surveying activities; ground truth includes photographs of exposed utilities or cross sections or both; actual RGB count unknown; paper CC BY is not proof of dataset rights.",
+      "training_eligible": false
+    },
+    {
+      "name": "EDK construction infrastructure change",
+      "url": "https://huggingface.co/datasets/EDK-Earth/construction-infrastructure-change",
+      "status": "publisher_cc_by_4_claim_upstream_image_rights_and_access_pending",
+      "scope": "55801 metadata rows, not verified image count; representative street-level images, weak image-level labels only, no boxes or masks; upstream Mapillary and other sources require review.",
+      "training_eligible": false
+    },
+    {
+      "name": "OpenTrench3D",
+      "url": "https://github.com/SimonBuusJensen/OpenTrench3D",
+      "status": "noncommercial_license_excluded",
+      "scope": "Relevant RGB point clouds of open utility trenches; CC BY-NC 4.0, excluded under commercial-first policy.",
+      "training_eligible": false
     }
   ],
   "production_approved": false
