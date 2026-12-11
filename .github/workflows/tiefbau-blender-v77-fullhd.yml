@@ -1,0 +1,214 @@
+name: Blender V77 native Full HD winter surface comparison
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-blender-v77-fullhd.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-blender-v77-fullhd
+  cancel-in-progress: false
+jobs:
+  render:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {seed: 661007, weather: clear, view: overview, lighting: original}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      SITE: ${{ matrix.seed }}
+      WEATHER: ${{ matrix.weather }}
+      VIEW: ${{ matrix.view }}
+      LIGHTING: ${{ matrix.lighting }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 161a2d5793aa38a2cef18aea0c110cf1418598b7
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy python3-pil
+      - name: Render matched baseline and V77 patchy snow and frost shading
+        run: |
+          cat > "$RUNNER_TEMP/v77.py" <<'PY'
+          import hashlib,json,math,os,struct,sys
+          from pathlib import Path
+          import bpy
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          from reference_challenge_3d import calibration
+          root=Path(os.environ["RUNNER_TEMP"])/"v77";root.mkdir()
+          seed=int(os.environ["SITE"]);weather=os.environ["WEATHER"]
+          s.SIZE=320
+          from mathutils import Vector
+          def group(ob):
+              if ob.type!="MESH":return None
+              label=int(ob.get("semantic_id",0))
+              if str(ob.get("reference_group","")).startswith("curb:"):return "curb"
+              if label in (4,5):return "road"
+              if label in (6,7,8,9,10,11):return "soil"
+              if ob.name.startswith(("garden_terrain","distant_verge","patchy_grass_blades")):return "verge"
+              return None
+          def visible(scene):
+              cam=scene.camera
+              corners=cam.data.view_frame(scene=scene)
+              lo_x,hi_x=min(v.x for v in corners),max(v.x for v in corners)
+              lo_y,hi_y=min(v.y for v in corners),max(v.y for v in corners)
+              origin=cam.matrix_world.translation.copy();rot=cam.matrix_world.to_3x3()
+              deps=bpy.context.evaluated_depsgraph_get();hits={}
+              for y in range(90):
+                  for x in range(160):
+                      v=Vector((lo_x+(x+.5)*(hi_x-lo_x)/160,hi_y-(y+.5)*(hi_y-lo_y)/90,corners[0].z))
+                      hit,_,_,_,ob,_=scene.ray_cast(deps,origin,(rot@v).normalized())
+                      kind=group(ob) if hit else None
+                      if kind:hits[kind]=hits.get(kind,0)+1
+              return hits
+          attempts=[]
+          for trial_seed,trial_view in ((seed,"overview"),(seed+4,"oblique"),(seed+8,"overview")):
+              scene=s.build(trial_seed,view=trial_view,weather=weather,lighting_profile=os.environ["LIGHTING"])
+              assert scene["vegetation_season"]=="bare"
+              scene.render.resolution_x=1920;scene.render.resolution_y=1080
+              scene.render.resolution_percentage=100
+              scene.render.pixel_aspect_x=scene.render.pixel_aspect_y=1.
+              cam=scene.camera;cam.data.sensor_fit="HORIZONTAL"
+              cam.data.lens=cam.data.sensor_width*1311/1920
+              cam.data.shift_x=cam.data.shift_y=0
+              scene.cycles.samples=48;scene.cycles.adaptive_threshold=.035
+              bpy.context.view_layer.update()
+              K,R,_=calibration(scene)
+              assert abs(K[0][0]-1311)<1 and abs(K[1][1]-1311)<1
+              hits=visible(scene)
+              attempts.append(dict(seed=trial_seed,view=trial_view,hits=hits))
+              print("V77_VISIBILITY",attempts[-1],flush=True)
+              if hits.get("curb",0)>=12 and hits.get("road",0)+hits.get("soil",0)+hits.get("verge",0)>=100:break
+          else:
+              (root/"preflight.json").write_text(json.dumps(attempts,indent=2))
+              raise RuntimeError("No visible curb and ground in bounded winter preflight")
+          seed=trial_seed
+          def signature():
+              bpy.context.view_layer.update()
+              return dict(geometry=s.geometry_fingerprint(scene,set(range(23))),
+                  camera_location=list(cam.location),camera_rotation=list(cam.rotation_euler),
+                  intrinsics=calibration(scene)[0],trench=json.loads(scene["trench_metadata"]))
+          before=signature()
+          def render(name):
+              path=root/(name+".png")
+              scene.render.filepath=str(path)
+              bpy.ops.render.render(write_still=True)
+              with path.open("rb") as f:header=f.read(24)
+              assert header[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",header[16:24])==(1920,1080)
+              return dict(image=path.name,sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+          def improve(material,kind):
+              t=material.node_tree;n=t.nodes;l=t.links
+              bs=n.get("Principled BSDF")
+              pos=n.new("ShaderNodeNewGeometry").outputs["Position"]
+              def noise(scale,detail):
+                  node=n.new("ShaderNodeTexNoise")
+                  node.inputs["Scale"].default_value=scale
+                  node.inputs["Detail"].default_value=detail
+                  l.new(pos,node.inputs["Vector"])
+                  return node.outputs["Fac"]
+              def remap(source,a,b,c,d):
+                  node=n.new("ShaderNodeMapRange");node.clamp=True
+                  for key,value in (("From Min",a),("From Max",b),("To Min",c),("To Max",d)):node.inputs[key].default_value=value
+                  l.new(source,node.inputs["Value"]);return node.outputs["Result"]
+              def mult(a,b):
+                  node=n.new("ShaderNodeMath");node.operation="MULTIPLY"
+                  l.new(a,node.inputs[0]);l.new(b,node.inputs[1]);return node.outputs[0]
+              def tint(factor,color,mode):
+                  socket=bs.inputs["Base Color"];node=n.new("ShaderNodeMixRGB");node.blend_type=mode
+                  if socket.is_linked:l.new(socket.links[0].from_socket,node.inputs[1])
+                  else:node.inputs[1].default_value=socket.default_value[:]
+                  node.inputs[2].default_value=(*color,1.)
+                  l.new(factor,node.inputs[0]);l.new(node.outputs[0],socket)
+              # Patchy thin winter deposits, with gravity-facing surface mask.
+              # No displacement: this models dusting/frost, not deep snow.
+              g=n.new("ShaderNodeNewGeometry")
+              xyz=n.new("ShaderNodeSeparateXYZ");l.new(g.outputs["True Normal"],xyz.inputs[0])
+              up=remap(xyz.outputs["Z"],.42,.90,0.,1.)
+              coords=n.new("ShaderNodeSeparateXYZ");l.new(pos,coords.inputs[0])
+              # Prevent snow from appearing throughout the buried trench floor.
+              above=remap(coords.outputs["Z"],-.10,.025,0.,1.)
+              threshold={"road":.58,"curb":.43,"soil":.51,"verge":.32}[kind]
+              patches=remap(noise(2.4,4.),threshold,threshold+.22,0.,.92)
+              snow=mult(mult(up,above),patches)
+              tint(snow,(.76,.81,.85),"MIX")
+              # Small granules and compacted frost use shared surface coverage.
+              ice=mult(mult(up,above),remap(noise(85.,2.),.58,.78,0.,.32))
+              tint(ice,(.54,.60,.65),"MIX")
+              rough=bs.inputs["Roughness"]
+              mix=n.new("ShaderNodeMixRGB")
+              if rough.is_linked:l.new(rough.links[0].from_socket,mix.inputs[1])
+              else:mix.inputs[1].default_value=(rough.default_value,)*3+(1.,)
+              mix.inputs[2].default_value=(.82,.82,.82,1.)
+              l.new(snow,mix.inputs[0]);l.new(mix.outputs[0],rough)
+              relief=n.new("ShaderNodeBump")
+              relief.inputs["Strength"].default_value=.22
+              relief.inputs["Distance"].default_value=.0008
+              l.new(ice,relief.inputs["Height"])
+              normal=bs.inputs["Normal"]
+              if normal.is_linked:l.new(normal.links[0].from_socket,relief.inputs["Normal"])
+              l.new(relief.outputs["Normal"],normal)
+          baseline=render("v59_baseline")
+          # Copy per role instead of modifying shared concrete/asphalt materials,
+          # which also cover unrelated facades and the road surface.
+          copies={};inventory={}
+          for ob in scene.objects:
+              kind=group(ob)
+              if not kind:continue
+              for slot in ob.material_slots:
+                  original=slot.material
+                  if not original or not original.use_nodes:continue
+                  key=(kind,original.name)
+                  if key not in copies:
+                      copy=original.copy();copy.name="v77_"+kind+"_"+original.name
+                      improve(copy,kind);copies[key]=copy
+                  slot.link="OBJECT";slot.material=copies[key]
+                  inventory.setdefault(kind,[]).append(ob.name)
+          assert "curb" in inventory and any(k in inventory for k in ("road","soil","verge"))
+          targets=list(copies.values())
+          assert signature()==before,"Shader experiment changed geometry or calibration"
+          candidate=render("v77_candidate")
+          assert signature()==before
+          report=dict(status="experimental_visual_comparison",production_approved=False,training_promoted=False,
+              seed=seed,weather=weather,view=trial_view,resolution=[1920,1080],
+              source_sha="161a2d5793aa38a2cef18aea0c110cf1418598b7",
+              baseline=baseline,candidate=candidate,materials=[m.name for m in targets],surface_objects=inventory,visible_coarse_rays=hits,preflight=attempts,
+              modification="patchy thin snow and frost on upward-facing near-grade ground and curbs; original geometry unchanged, no deep snow simulation",
+              identical_geometry_and_camera=True,geometry_and_camera=before,
+              scope="One procedural bare-season site; thin surface deposits are shader-only approximations. No snow depth, frozen-soil mechanics, real-photo comparison or training promotion.")
+          (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2),flush=True)
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/v77.py"
+      - name: Create review sheet from original native frames
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import os,json
+          from pathlib import Path
+          from PIL import Image,ImageDraw,ImageChops
+          root=Path(os.environ["RUNNER_TEMP"])/"v77"
+          a,b=[Image.open(root/f).convert("RGB") for f in ("v59_baseline.png","v77_candidate.png")]
+          assert a.size==b.size==(1920,1080)
+          canvas=Image.new("RGB",(1920,600),"white");d=ImageDraw.Draw(canvas)
+          for x,img,name in ((0,a,"V59 baseline"),(960,b,"V77 winter surface")):
+              canvas.paste(img.resize((960,540),Image.Resampling.LANCZOS),(x,30))
+              d.text((x+10,8),name,fill="black")
+          d.text((10,580),"Native 1920 x 1080 originals included. Matched camera and geometry.",fill="black")
+          canvas.save(root/"comparison.jpg",quality=95)
+          diff=ImageChops.difference(a,b)
+          changed=sum(n for i,n in enumerate(diff.convert("L").histogram()) if i>0)
+          print("CHANGED_LUMA_PIXELS",changed,"OF",1920*1080)
+          (root/"pixel_audit.json").write_text(json.dumps(dict(changed_luma_pixels=changed,total_pixels=1920*1080,
+              visual_quality_proven=False),indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-blender-v77-${{ matrix.seed }}
+          path: ${{ runner.temp }}/v77/
+          retention-days: 7
+          if-no-files-found: warn
