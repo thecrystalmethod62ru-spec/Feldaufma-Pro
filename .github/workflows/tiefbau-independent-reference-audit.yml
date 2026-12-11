@@ -1,0 +1,81 @@
+name: Independent reference diagnostic audit
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-independent-reference-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-independent-reference-audit
+  cancel-in-progress: true
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-oracle-geometry
+          run-id: 48763652693
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/oracle
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-orb-first-fallback
+          run-id: 48763414693
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/hybrid
+      - name: Separate geometry errors and rejected accurate oracle fits
+        run: |
+          python3 - <<'PY'
+          import collections,json,os
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])
+          def read(folder,name,status):
+              r=json.loads((root/folder/name).read_text())
+              assert r["status"]==status and r["production_approved"] is False
+              assert r["tolerance_m"]==.05
+              return r["pairs"]
+          oracle=read("oracle","oracle-report.json","experimental_oracle_geometry_control")
+          hybrid=read("hybrid","hybrid-report.json","experimental_orb_first_fallback")
+          consensus=read("hybrid","consensus-report.json","experimental_cross_backend_consensus")
+          def key(r):return r["case"],r["variant"],r["depth_profile"]
+          ideal={key(r):r for r in oracle if r["query_noise_px"]==0}
+          h={key(r):r for r in hybrid};c={key(r):r for r in consensus}
+          assert len(oracle)==96 and len(ideal)==len(h)==len(c)==32
+          assert set(ideal)==set(h)==set(c)
+          def counts(rows):
+              return dict(total=len(rows),accurate_pose=sum(x["within_tolerance"] is True for x in rows),
+                  accepted=sum(x["candidate"] for x in rows),
+                  accurate_rejected=sum(x["within_tolerance"] is True and not x["candidate"] for x in rows),
+                  inaccurate_accepted=sum(x["candidate"] and x["within_tolerance"] is not True for x in rows),
+                  reasons=dict(collections.Counter(x["reason"] for x in rows)))
+          report={"status":"experimental_independent_audit","production_approved":False,
+              "source_runs":{"oracle":48763652693,"hybrid":48763414693},
+              "note":"Oracle bypasses occlusions and real feature matching. Real rejected poses are not scored in hybrid reports; no causal attribution is implied.",
+              "cases":{},"rows":[]}
+          for case in sorted({k[0] for k in h}):
+              rows=[r for r in oracle if r["case"]==case]
+              report["cases"][case]={"oracle_all":counts(rows),
+                  "oracle_perfect_pixels":counts([r for r in rows if r["query_noise_px"]==0]),
+                  "hybrid_selected":dict(collections.Counter(r["selected_backend"] for r in hybrid if r["case"]==case)),
+                  "consensus_selected":dict(collections.Counter(r["selected_backend"] for r in consensus if r["case"]==case))}
+          for k in sorted(h):
+              o=ideal[k];real=h[k];dual=c[k]
+              report["rows"].append(dict(case=k[0],variant=k[1],depth_profile=k[2],
+                  oracle_correct=o["within_tolerance"],oracle_candidate=o["candidate"],
+                  oracle_reason=o["reason"],oracle_max_error_m=o["max_probe_error_m"],
+                  hybrid_selected=real["selected_backend"],consensus_selected=dual["selected_backend"],
+                  backend_reports={n:{f:a.get(f) for f in ("matches","depth_matches","inliers","reason","candidate")} for n,a in dual["attempts"].items()}))
+          (root/"independent-audit.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-independent-reference-audit
+          path: ${{ runner.temp }}/independent-audit.json
+          retention-days: 7
+          if-no-files-found: error
