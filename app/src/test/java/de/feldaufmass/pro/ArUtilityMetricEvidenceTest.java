@@ -57,6 +57,24 @@ public class ArUtilityMetricEvidenceTest {
                     new ArUtilityMetricEvidence.Estimate(v[0],v[1],v[2],v[3]),null).isEmpty());
         }
     }
+    @Test public void crossSectionsKeepAmbiguousSizesAndRejectContradictions(){
+        ArUtilityMetricEvidence.Estimate narrow=ArUtilityMetricEvidence.fit(arc(.16,180),new double[]{0,0,1},2);
+        ArUtilityMetricEvidence.Estimate broad=ArUtilityMetricEvidence.fit(arc(.16,180),new double[]{0,0,1},12);
+        ArUtilityMetricEvidence.Estimate different=ArUtilityMetricEvidence.fit(arc(.14,180),new double[]{0,0,1},2);
+        assertNotNull(narrow);assertNotNull(broad);assertNotNull(different);
+        assertEquals(Arrays.asList(160),ArUtilityMetricEvidence.candidateDiametersAcrossSections(
+                Arrays.asList(narrow,narrow),null));
+        assertTrue(ArUtilityMetricEvidence.candidateDiametersAcrossSections(
+                Arrays.asList(narrow,broad),null).containsAll(Arrays.asList(140,160,180)));
+        assertTrue(ArUtilityMetricEvidence.candidateDiametersAcrossSections(
+                Arrays.asList(narrow,different),null).isEmpty());
+        assertTrue(ArUtilityMetricEvidence.candidateDiametersAcrossSections(
+                Arrays.asList(narrow,null),null).isEmpty());
+        assertTrue(ArUtilityMetricEvidence.candidateDiametersAcrossSections(
+                Arrays.asList(narrow),null).isEmpty());
+        assertTrue(ArUtilityMetricEvidence.candidateDiametersAcrossSections(
+                Arrays.asList(narrow,broad),"Gas|unknown|SDR 11|140").isEmpty());
+    }
     @Test public void fitsRotatedAxisAndRejectsOutlier(){
         double[][] points=arc(.14,200);
         for(double[] p:points){double y=p[1];p[1]=p[2];p[2]=y;}
