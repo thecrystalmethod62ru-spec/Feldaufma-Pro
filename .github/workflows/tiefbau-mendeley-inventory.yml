@@ -1,0 +1,78 @@
+name: Spatial AI Mendeley file inventory
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-mendeley-inventory.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Inspect public file metadata only
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error, urllib.parse
+          from pathlib import Path
+          sources = {"rz8723t6d7": 2, "xjm2czccx9": 1, "fyw6ps2d2j": 1}
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect())
+          def query(dataset, version, start):
+              params = urllib.parse.urlencode({"folder_id":"root","version":version,"$start":start,"$limit":100})
+              url = f"https://data.mendeley.com/public-api/datasets/{dataset}/files?{params}"
+              request = urllib.request.Request(url,headers={"Accept":"application/json","User-Agent":"FeldaufmassProResearch/1.0"})
+              with opener.open(request,timeout=12) as response:
+                  raw=response.read(2_000_001)
+              if len(raw)>2_000_000: raise ValueError("metadata response exceeds cap")
+              rows=json.loads(raw)
+              if not isinstance(rows,list) or not all(isinstance(row,dict) for row in rows):
+                  raise ValueError("unexpected file-list schema")
+              return rows
+          def summarize(rows):
+              sizes=[]
+              for row in rows:
+                  detail=row.get("content_details")
+                  if not isinstance(detail,dict): detail={}
+                  size=detail.get("size")
+                  sizes.append(size if type(size) is int and size>=0 else None)
+              return {"root_entries":len(rows),"known_bytes":sum(s for s in sizes if s is not None),
+                      "unknown_size_entries":sum(s is None for s in sizes),
+                      "entries":[{"filename":r.get("filename") or r.get("name"),"id":r.get("id"),"size_bytes":s,"type":r.get("type")} for r,s in zip(rows,sizes)]}
+          assert summarize([{"content_details":{"size":20}},{}])["known_bytes"]==20
+          assert summarize([{"content_details":{"size":20}},{}])["unknown_size_entries"]==1
+          report={}
+          for dataset,version in sources.items():
+              rows=[]; ids=set(); truncated=True
+              try:
+                  for start in range(0,300,100):
+                      page=query(dataset,version,start)
+                      if not page:
+                          truncated=False;break
+                      page_ids=[r.get("id") for r in page]
+                      if any(not isinstance(i,str) or not i for i in page_ids) or len(set(page_ids))!=len(page_ids) or ids.intersection(page_ids):
+                          raise ValueError("missing or repeated file IDs; pagination not verified")
+                      ids.update(page_ids);rows.extend(page)
+                      if len(page)<100: truncated=False;break
+                  report[dataset]={"version":version,"status":"root_listing_received","pagination_capped":truncated,**summarize(rows)}
+              except (OSError,ValueError,TypeError) as e:
+                  report[dataset]={"version":version,"status":"metadata_unavailable_or_incomplete","error":str(e)[:250],**summarize(rows)}
+              report[dataset].update(training_eligible=False,commercial_training_authorized=False,scope="Root file metadata only; nested folders and archive contents not inspected.")
+          path=Path(os.environ["RUNNER_TEMP"])/"mendeley-file-inventory.json"
+          path.write_text(json.dumps(report,indent=2))
+          print("MENDELEY_INVENTORY",json.dumps(report))
+          if not any(r["status"]=="root_listing_received" and r["root_entries"] for r in report.values()):
+              raise SystemExit("No nonempty root listing verified")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mendeley-root-inventory-not-training-data
+          path: ${{ runner.temp }}/mendeley-file-inventory.json
+          retention-days: 7
+          if-no-files-found: warn
