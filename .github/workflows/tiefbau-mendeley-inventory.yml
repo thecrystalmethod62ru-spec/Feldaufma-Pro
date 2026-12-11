@@ -46,19 +46,39 @@ jobs:
                       "entries":[{"filename":r.get("filename") or r.get("name"),"id":r.get("id"),"size_bytes":s,"type":r.get("type")} for r,s in zip(rows,sizes)]}
           assert summarize([{"content_details":{"size":20}},{}])["known_bytes"]==20
           assert summarize([{"content_details":{"size":20}},{}])["unknown_size_entries"]==1
-          def zip_footer(raw):
-              # EOCD can have a comment of up to 65535 bytes.
+          def zip_footer(raw, total=None):
+              total=len(raw) if total is None else total
+              base=total-len(raw)
               for offset in range(len(raw)-22,max(-1,len(raw)-65558),-1):
                   if raw[offset:offset+4]!=b"PK\x05\x06": continue
                   disk,cd_disk,n_disk,n_total,cd_size,cd_offset,comment=struct.unpack_from("<4H2IH",raw,offset+4)
                   if offset+22+comment!=len(raw): continue
-                  return {"eocd_found":True,"zip64_indicator":n_total==65535 or cd_size==4294967295 or cd_offset==4294967295,
-                          "zip64_locator_present":raw[max(0,offset-20):max(0,offset-16)]==b"PK\x06\x07",
-                          "multidisk_indicator":disk!=0 or cd_disk!=0,"entry_count_16bit":n_total}
+                  zip64=65535 in (disk,cd_disk,n_disk,n_total) or 4294967295 in (cd_size,cd_offset)
+                  locator=offset-20
+                  present=locator>=0 and raw[locator:locator+4]==b"PK\x06\x07"
+                  result={"eocd_found":True,"zip64_indicator":zip64,"zip64_locator_present":present,
+                          "multidisk_indicator":None if zip64 else disk!=0 or cd_disk!=0,
+                          "entry_count_16bit":n_total}
+                  if not zip64:
+                      result.update(entry_count=n_total,central_directory_bytes=cd_size,central_directory_offset=cd_offset)
+                  elif present:
+                      record_disk,record_pos,disks=struct.unpack_from("<IQI",raw,locator+4)
+                      result.update(zip64_record_offset=record_pos,zip64_total_disks=disks)
+                      pos=record_pos-base
+                      if 0<=pos and pos+56<=locator and raw[pos:pos+4]==b"PK\x06\x06":
+                          size,_,_,disk64,cd_disk64,n_disk64,n_total64,cd_size64,cd_offset64=struct.unpack_from("<Q2H2I4Q",raw,pos+4)
+                          if size>=44 and pos+12+size==locator:
+                              result.update(zip64_record_verified=True,entry_count=n_total64,
+                                            central_directory_bytes=cd_size64,central_directory_offset=cd_offset64,
+                                            multidisk_indicator=disks!=1 or record_disk!=0 or disk64!=0 or cd_disk64!=0 or n_disk64!=n_total64)
+                      result.setdefault("zip64_record_verified",False)
+                  if "central_directory_offset" in result:
+                      result["central_directory_in_bounds"]=result["central_directory_offset"]+result["central_directory_bytes"]<=base+(pos if zip64 and result.get("zip64_record_verified") else offset)
+                  return result
               return {"eocd_found":False}
           def probe_range(dataset, row, total):
               # Follow only explicitly approved HTTPS hosts; never fetch complete archives.
-              cap=65557 if dataset=="rz8723t6d7" else 64
+              cap=min(total,65633) if dataset=="rz8723t6d7" else 64
               start=total-cap if dataset=="rz8723t6d7" else 0
               end=start+cap-1
               details=row.get("content_details") or {}
@@ -85,7 +105,7 @@ jobs:
                           raw=response.read(cap+1)
                       if len(raw)!=cap: return {"status":"range_length_mismatch"}
                       result={"status":"partial_download_verified","bytes_read":len(raw),"redirect_hosts":hops}
-                      if dataset=="rz8723t6d7":result.update(zip_footer(raw))
+                      if dataset=="rz8723t6d7":result.update(zip_footer(raw,total))
                       else:result["rar_signature"]=raw.startswith((b"Rar!\x1a\x07\x00",b"Rar!\x1a\x07\x01\x00"))
                       return result
                   except urllib.error.HTTPError as e:
@@ -101,6 +121,13 @@ jobs:
               return {"status":"redirect_limit","redirect_hosts":hops}
           assert zip_footer(b"PK\x05\x06"+bytes(18))["eocd_found"]
           assert not zip_footer(bytes(100))["eocd_found"]
+          # Synthetic single-volume ZIP64 with saturated legacy disk fields.
+          record=struct.pack("<4sQ2H2I4Q",b"PK\x06\x06",44,45,45,0,0,70000,70000,100,1000)
+          locator=struct.pack("<4sIQI",b"PK\x06\x07",0,1100,1)
+          legacy=struct.pack("<4s4H2IH",b"PK\x05\x06",65535,65535,65535,65535,4294967295,4294967295,0)
+          test=zip_footer(record+locator+legacy,1100+len(record+locator+legacy))
+          assert test["zip64_record_verified"] and test["entry_count"]==70000 and test["multidisk_indicator"] is False
+          assert test["central_directory_in_bounds"]
           report={}
           for dataset,version in sources.items():
               rows=[]; ids=set(); truncated=True
