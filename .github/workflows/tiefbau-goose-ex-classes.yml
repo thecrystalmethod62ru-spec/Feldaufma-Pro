@@ -62,7 +62,7 @@ jobs:
                   return data
           remote=Remote()
           with zipfile.ZipFile(remote) as archive:
-              assert remote.etag==\'"671b83ad-57197a81"\' and remote.modified=="Fri, 25 Oct 2024 11:40:29 GMT","Archive revision differs from index probe"
+              assert remote.etag=='"671b83ad-57197a81"' and remote.modified=="Fri, 25 Oct 2024 11:40:29 GMT","Archive revision differs from index probe"
               entries=archive.infolist()
               assert len(entries)<=100000
               suffix=Counter();folders=Counter();examples={};metadata=[]
