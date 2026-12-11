@@ -1,0 +1,84 @@
+name: Spatial AI GOOSE-Ex bounded access probe
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-goose-ex-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-goose-ex-probe
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check official source and bounded range access without downloading archives
+        timeout-minutes: 3
+        run: |
+          mkdir -p "$RUNNER_TEMP/goose-probe"
+          python3 - <<'PY'
+          import json,os,re
+          from pathlib import Path
+          from html.parser import HTMLParser
+          from urllib.request import Request,urlopen
+          from urllib.parse import urljoin,urlparse
+          from urllib.error import HTTPError,URLError
+          out=Path(os.environ["RUNNER_TEMP"])/"goose-probe"
+          url="https://goose-dataset.de/docs/setup/"
+          agent="FeldaufmassProResearch/1.0"
+          class Links(HTMLParser):
+              def __init__(self):
+                  super().__init__();self.section=None;self.heading=None;self.anchor=None;self.links=[]
+              def handle_starttag(self,tag,attrs):
+                  attrs=dict(attrs)
+                  if tag in ("h2","h3","h4"):self.heading=[]
+                  if tag=="a" and self.section=="GOOSE-Ex":self.anchor=[attrs.get("href",""),""]
+              def handle_data(self,data):
+                  if self.heading is not None:self.heading.append(data)
+                  if self.anchor is not None:self.anchor[1]+=data
+              def handle_endtag(self,tag):
+                  if tag in ("h2","h3","h4") and self.heading is not None:
+                      h="".join(self.heading).strip().replace("¶","").strip()
+                      if tag in ("h2","h3"):self.section=h
+                      self.heading=None
+                  if tag=="a" and self.anchor is not None:
+                      self.links.append(self.anchor);self.anchor=None
+          with urlopen(Request(url,headers={"User-Agent":agent}),timeout=20) as f:
+              body=f.read(1024*1024+1)
+              assert len(body)<=1024*1024
+          p=Links();p.feed(body.decode("utf-8"))
+          links=[urljoin(url,h) for h,t in p.links if t.strip()=="validation split"]
+          report=dict(source=url,license="CC-BY-SA-4.0",license_evidence=url,
+              scope="Metadata and one-byte range probe only; no training approval",
+              archive_size_advertised="1.4 GB (2D validation)",
+              commercial_training_authorized=False,training_eligible=False,
+              privacy_status="unreviewed",label_status="unreviewed",
+              bytes_media_read=0,probes=[],discovered_validation_links=links)
+          # Only the first GOOSE-Ex validation link is the published 2D archive.
+          # Never fall back to a full GET when a server ignores Range.
+          if links:
+              link=links[0]
+              if urlparse(link).scheme=="https":
+                  row=dict(url=link)
+                  try:
+                      with urlopen(Request(link,headers={"User-Agent":agent,"Range":"bytes=0-0","Accept-Encoding":"identity"}),timeout=20) as f:
+                          row.update(status=f.status,final_url=f.geturl(),content_range=f.headers.get("Content-Range"),
+                              content_length=f.headers.get("Content-Length"),accept_ranges=f.headers.get("Accept-Ranges"))
+                          if f.status==206 and re.fullmatch(r"bytes 0-0/[0-9]+",row["content_range"] or ""):
+                              data=f.read(1);report["bytes_media_read"]=len(data)
+                              row["range_supported"]=len(data)==1
+                          else:row["range_supported"]=False
+                  except (HTTPError,URLError,TimeoutError) as exc:row.update(error=str(exc),range_supported=False)
+                  report["probes"].append(row)
+          report["archive_saved"]=False
+          (out/"report.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-goose-ex-access-probe
+          path: ${{ runner.temp }}/goose-probe/report.json
+          retention-days: 7
