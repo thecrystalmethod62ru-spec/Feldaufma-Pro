@@ -73,6 +73,29 @@
       "status": "noncommercial_license_excluded",
       "scope": "Relevant RGB point clouds of open utility trenches; CC BY-NC 4.0, excluded under commercial-first policy.",
       "training_eligible": false
+    },
+    {
+      "name": "Na / Shin / Yun / Lee earthwork construction CCTV v2",
+      "url": "https://data.mendeley.com/datasets/rz8723t6d7/2",
+      "original_source": "https://www.mdpi.com/2076-3417/15/16/9000",
+      "status": "publisher_cc_by_4_claim_file_manifest_and_privacy_review_pending",
+      "scope": "Repository reports 87766 images and 856485 boxes, 1920x1080, 12 machinery classes; paper reports 89766 detection and 7600 segmentation images, 15 classes. Counts and scope differ; no overlap assumptions. Single site CCTV, useful for dynamic-object rejection, not verified utility trench segmentation.",
+      "training_eligible": false
+    },
+    {
+      "name": "Weiwei Ye foundation pit construction safety",
+      "url": "https://data.mendeley.com/datasets/xjm2czccx9/1",
+      "status": "publisher_cc_by_4_claim_file_manifest_and_privacy_review_pending",
+      "scope": "Excavation environment detection/tracking; image counts and capture lineage unverified.",
+      "training_eligible": false
+    },
+    {
+      "name": "Del Savio et al Universidad de Lima construction cameras",
+      "url": "https://doi.org/10.26439/ulima.datasets.13359",
+      "original_source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8933580/",
+      "status": "archive_access_and_dataset_license_unverified",
+      "scope": "1046 author-reported real images, 8 machinery/person classes, four fixed cameras on a single site; paper CC BY does not establish archive license.",
+      "training_eligible": false
     }
   ],
   "production_approved": false
