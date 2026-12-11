@@ -1,6 +1,6 @@
 """Audit an external polygon-annotated pipe archive, no model fitting.
 Underwater domain, CC BY metadata, original lineage and field relevance pending."""
-import argparse,collections,hashlib,io,json,math,stat,zipfile
+import argparse,collections,hashlib,io,json,math,re,stat,zipfile
 from pathlib import Path,PurePosixPath
 from urllib.request import Request,build_opener,HTTPRedirectHandler
 from PIL import Image
@@ -48,6 +48,32 @@ def cross_split_candidates(items, threshold=5):
     return dict(threshold=threshold,pair_counts=dict(counts),examples=examples,
                 review_required=bool(counts),method="64-bit grayscale dHash; heuristic only, not project-level independence")
 
+def temporal_split_review(items, gap_seconds=60):
+    # Filename timestamps are inferred capture times, not verified recording IDs.
+    # Group globally across camera/name prefixes to avoid separating simultaneous views.
+    stamps=[];unknown=[]
+    for split,name,_ in items:
+        m=re.search(r"_(\d{19})(?:_|\.)", PurePosixPath(name).name)
+        if not m:
+            unknown.append(name);continue
+        stamps.append((int(m.group(1)),split,name))
+    stamps.sort()
+    groups=[]
+    for stamp,split,name in stamps:
+        if not groups or stamp-groups[-1][-1][0]>gap_seconds*1_000_000_000:
+            groups.append([])
+        groups[-1].append((stamp,split,name))
+    summaries=[]
+    for group in groups:
+        counts=collections.Counter(s for _,s,_ in group)
+        summaries.append(dict(first_timestamp_ns=group[0][0],last_timestamp_ns=group[-1][0],
+                              images=len(group),split_counts=dict(counts),cross_split=len(counts)>1))
+    return dict(gap_seconds=gap_seconds,groups=summaries,parsed_images=len(stamps),
+                unknown_timestamp_images=len(unknown),unknown_examples=unknown[:10],
+                cross_split_groups=sum(g["cross_split"] for g in summaries),
+                review_required=bool(unknown or any(g["cross_split"] for g in summaries)),
+                method="Inferred timestamp clusters only; require verified recording and project IDs before approval.")
+
 def inspect(raw):
     splits={};seen=set();duplicates=0;visual_items=[]
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
@@ -79,7 +105,7 @@ def inspect(raw):
                 c=polygons(z.read(l));counts.update(c)
                 if not c:empty+=1
             splits[split]=dict(images=len(images),unique_paired_images=unique,missing_labels=missing,orphan_labels=len(labels),empty_labels=empty,polygon_instances=dict(counts))
-        return dict(splits=splits,exact_duplicate_images=duplicates,visual_cross_split_review=cross_split_candidates(visual_items),images=sum(x["images"] for x in splits.values()),
+        return dict(splits=splits,exact_duplicate_images=duplicates,visual_cross_split_review=cross_split_candidates(visual_items),temporal_cross_split_review=temporal_split_review(visual_items),images=sum(x["images"] for x in splits.values()),
                     archive_sha256=hashlib.sha256(raw).hexdigest(),archive_bytes=len(raw),
                     source_url=URL,source_md5=MD5,training_eligible=False,commercial_training_authorized=False,
                     production_approved=False,scope="Archive structure and polygon validation only. Underwater images, unknown project grouping, no verified field generalization or training permission. No images written to disk.")
@@ -95,6 +121,14 @@ def self_test():
     assert cross_split_candidates([("train","a",0),("valid","b",3),("test","c",2**64-1)])["pair_counts"]=={"train/valid":1}
     assert not cross_split_candidates([("train","a",0),("train","b",0)])["review_required"]
     assert not cross_split_candidates([("train","a",0),("test","b",63)])["review_required"]
+    t=1750773751026818275
+    rows=[("train",f"frame_{t}_jpg.jpg",0),("valid",f"gripper_{t+2_000_000_000}_jpg.jpg",0),
+          ("test",f"frame_{t+100_000_000_000}_jpg.jpg",0),("test","unknown.jpg",0)]
+    temporal=temporal_split_review(rows)
+    assert temporal["parsed_images"]==3 and temporal["unknown_timestamp_images"]==1
+    assert len(temporal["groups"])==2 and temporal["cross_split_groups"]==1
+    assert temporal["review_required"]
+    assert not temporal_split_review([rows[0],rows[2]])["review_required"]
     print("PIPE_ANNOTATION_PROBE_SELF_TEST_OK")
 
 if __name__=="__main__":
