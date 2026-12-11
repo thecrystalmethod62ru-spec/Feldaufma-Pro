@@ -1,0 +1,65 @@
+name: Spatial AI resumable real media batches
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'training/tiefbau/real_media_batch_review.py'
+      - '.github/workflows/tiefbau-real-media-batch-review.yml'
+  workflow_dispatch:
+    inputs:
+      previous_run:
+        description: "Previous batch checkpoint run ID (empty starts from initial inventory)"
+        required: false
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-real-media-batches
+  cancel-in-progress: false
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        if: inputs.previous_run == ''
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48862478254
+          name: real-media-scale-metadata-not-training-data
+          path: ${{ runner.temp }}/inventory
+      - uses: actions/download-artifact@v4
+        if: inputs.previous_run == ''
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48863874909
+          name: real-media-review-queue-not-training-data
+          path: ${{ runner.temp }}/prior
+      - uses: actions/download-artifact@v4
+        if: inputs.previous_run != ''
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.previous_run }}
+          name: real-media-batch-checkpoint-not-training-data
+          path: ${{ runner.temp }}/previous
+      - run: python3 -m pip install Pillow==12.1.1 numpy==2.1.3
+      - run: python3 training/tiefbau/real_media_batch_review.py --self-test
+      - name: Review up to three batches with checkpoint after each
+        timeout-minutes: 16
+        env:
+          PREVIOUS_RUN: ${{ inputs.previous_run }}
+        run: |
+          if [ -n "$PREVIOUS_RUN" ]; then
+            python3 training/tiefbau/real_media_batch_review.py --source "$RUNNER_TEMP/previous/source-inventory.json" --previous "$RUNNER_TEMP/previous/checkpoint.json" --output "$RUNNER_TEMP/checkpoint"
+          else
+            python3 training/tiefbau/real_media_batch_review.py --source "$RUNNER_TEMP/inventory/real-media-scale.json" --prior "$RUNNER_TEMP/prior/real-media-review.json" --output "$RUNNER_TEMP/checkpoint"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-media-batch-checkpoint-not-training-data
+          path: ${{ runner.temp }}/checkpoint/
+          retention-days: 30
+          if-no-files-found: warn
