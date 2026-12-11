@@ -29,6 +29,13 @@
       "status": "publisher_cc_by_4_claim_per_image_and_annotation_lineage_pending",
       "scope": "Bounding boxes for worker safety; mixed generated and real imagery, not utility segmentation; no model or code dependency approved",
       "training_eligible": false
+    },
+    {
+      "name": "DVIDS government imagery",
+      "url": "https://www.dvidshub.net/about/copyright",
+      "status": "per_item_and_jurisdiction_review_required",
+      "scope": "Federal works may be public domain in US; third-party rights, identifiable individuals, endorsement and jurisdiction restrictions must be reviewed. No blanket permission or API access assumed.",
+      "training_eligible": false
     }
   ],
   "production_approved": false

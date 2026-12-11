@@ -1,0 +1,30 @@
+name: Spatial AI construction albums and video discovery
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'training/tiefbau/real_collection_discovery.py'
+      - '.github/workflows/tiefbau-real-collection-discovery.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-real-collection-discovery
+  cancel-in-progress: false
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 training/tiefbau/real_collection_discovery.py --self-test
+      - name: Discover albums and videos with bounded requests
+        timeout-minutes: 11
+        run: python3 training/tiefbau/real_collection_discovery.py --output "$RUNNER_TEMP/real-collections.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-construction-collections-metadata-not-training-data
+          path: ${{ runner.temp }}/real-collections.json
+          retention-days: 30
+          if-no-files-found: warn
