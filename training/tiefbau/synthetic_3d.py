@@ -780,9 +780,9 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         box(7,(0,2.0,-depth+bedding/2),(width+.08,16,bedding))
         count=trench.randint(1,3)
         lane_width=width/count
-        def profile_y(label,x,y,z,profile):
+        def profile_y(label,x,y,z,profile,segments=32):
             # profile: (axial offset metres, radius metres).
-            verts=[];faces=[];segments=32
+            verts=[];faces=[]
             for offset,rr in profile:
                 for k in range(segments):
                     ang=2*math.pi*k/segments
@@ -1129,10 +1129,21 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                             a=2*math.pi*(k+.5)/n
                             xx=x+pcd/2000*math.cos(a);zz=z+pcd/2000*math.sin(a)
                             fitting_component(tube(label,(xx,y-t-.012,zz),(xx,y+t+.012,zz),hole/2000*.88),flange)
+                            # Distinct hexagonal heads/nuts, inside ring OD.
+                            # Bolt-head dimensions are illustrative, not catalogue values.
+                            hr=min(hole/2000*1.35,(od-pcd)/2000-.002)
+                            assert hr>hole/2000*.88
+                            for sign in (-1,1):
+                                hy=y+sign*(t+.009)
+                                head=profile_y(label,xx,hy,zz,[(-.004,hr),(.004,hr)],segments=6)
+                                for face in head.data.polygons:face.use_smooth=False
+                                head.data.materials[0]=seam_finish
+                                fitting_component(head,flange)
                         top=z+w/2
                         fittings.append(dict(kind="Flanschverbindung",article=article,outer_mm=od,
                             bolt_circle_mm=pcd,bore_mm=bore,bolt_hole_mm=hole,thickness_mm=thick,
-                            bolt_count=n,source=uc.FLANGE_SOURCE,shape_kind="nominal_envelope_approximation"))
+                            bolt_count=n,illustrative_hex_component_count=2*n,source=uc.FLANGE_SOURCE,
+                            shape_kind="nominal_envelope_approximation"))
                     # If the fitting would rise above the ground, reject this
                     # geometry rather than silently scale it or accept invalid fill.
                     if top>=-.02:raise RuntimeError("Fitting exceeds trench clearance")
@@ -1173,11 +1184,21 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 length,end1,end2=uc.REDUCER[(a,b)]
                 l=length/1000;small=b/2000;y=3.
                 tube(label,(x,pipe_start,z),(x,y-l/2,z),r)
-                mark_fitting(profile_y(label,x,y,z,[(-l/2,r),(-l/2+end1/1000,r),
-                    (l/2-end2/1000,small),(l/2,small)]),"Reduktion")
+                begin=-l/2+end1/1000;finish=l/2-end2/1000
+                assert begin<finish
+                reducer_variant=random.Random(f"reducer:{seed}:{j}").choice(("linear","rounded_transition"))
+                profile=[(-l/2,r),(begin,r)]
+                if reducer_variant=="rounded_transition":
+                    for t in (.20,.40,.60,.80):
+                        blend=t*t*(3-2*t)
+                        profile.append((begin+t*(finish-begin),r+(small-r)*blend))
+                profile.extend([(finish,small),(l/2,small)])
+                assert all(a[0]<b[0] and a[1]>=b[1] for a,b in zip(profile,profile[1:]))
+                mark_fitting(profile_y(label,x,y,z,profile),"Reduktion")
                 tube(label,(x,y+l/2,z),(x,pipe_end,z),small)
                 meta["fittings"].append({"kind":"Reduktion","large_mm":a,"small_mm":b,
-                    "length_mm":length,"source":uc.REDUCER_SOURCE})
+                    "length_mm":length,"source":uc.REDUCER_SOURCE,
+                    "illustrative_shape_variant":reducer_variant})
             elif form and form.startswith("elbow_"):
                 angle=int(form.split("_")[1]);theta_max=math.radians(angle)
                 weld_end,overall=uc.BENDS[angle][d]
@@ -1187,7 +1208,6 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 # Detailed transition shape is an approximation, not CAD.
                 start=(x,y-tangent,z)
                 tube(label,(x,pipe_start,z),(x,y-reach,z),r)
-                tube(label,(x,y-reach,z),start,r)
                 verts=[];faces=[];steps=24;segments=32
                 for i in range(steps+1):
                     theta=theta_max*i/steps
@@ -1206,7 +1226,12 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 last=(x+direction*radius*(1-math.cos(theta_max)),
                       y-tangent+radius*math.sin(theta_max),z)
                 end=(x+direction*reach*math.sin(theta_max),y+reach*math.cos(theta_max),z)
-                tube(label,last,end,r)
+                # Include both fitting stubs in the same instance, not the
+                # surrounding straight pipe. Skip zero-length stubs.
+                if math.dist((x,y-reach,z),start)>1e-6:
+                    fitting_component(tube(label,(x,y-reach,z),start,r),obj)
+                if math.dist(last,end)>1e-6:
+                    fitting_component(tube(label,last,end,r),obj)
                 meta["fittings"].append({"kind":"Bogen_"+str(angle),"angle_deg":angle,
                     "outer_mm":d,"center_to_end_mm":overall,"weld_end_mm":weld_end,
                     "bend_radius_mm":1.5*d,"source":uc.BEND_SOURCES[angle],
@@ -1218,12 +1243,16 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 meta["fittings"].append({"kind":"Endkappe","outer_mm":d,"length_mm":length,
                     "source":uc.CAP_SOURCE,"shape_kind":"nominal_envelope_approximation"})
             else:
-                tube(label,(x,pipe_start,z),(x,pipe_end,z),r)
+                if form!="tee":
+                    tube(label,(x,pipe_start,z),(x,pipe_end,z),r)
                 if form=="tee":
                     length,reach=uc.TEE[d];y=3.
-                    # Equal tee: exact catalogue run and branch envelope.
-                    tube(label,(x,y-length/2000,z),(x,y+length/2000,z),r)
-                    mark_fitting(tube(label,(x,y,z),(x+direction*reach/1000,y,z),r),"T_Stueck_90")
+                    # Split adjacent pipe at the tee ends: no coincident
+                    # cylinders and no missing run from the instance mask.
+                    tube(label,(x,pipe_start,z),(x,y-length/2000,z),r)
+                    tube(label,(x,y+length/2000,z),(x,pipe_end,z),r)
+                    tee=mark_fitting(tube(label,(x,y-length/2000,z),(x,y+length/2000,z),r),"T_Stueck_90")
+                    fitting_component(tube(label,(x,y,z),(x+direction*reach/1000,y,z),r),tee)
                     meta["fittings"].append({"kind":"T_Stueck_90","outer_mm":d,"length_mm":length,
                         "center_to_branch_end_mm":reach,"source":uc.TEE_SOURCE})
                     if side_room>reach/1000+.025:
