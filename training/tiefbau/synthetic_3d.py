@@ -165,6 +165,30 @@ def camera_effect(rgb,labels,mode,seed):
     image=np.clip(np.rint(image*255),0,255).astype(np.uint8)
     return image,mask
 
+def normal_capture_meter(rgb):
+    """Bounded simulated phone metering on clean, normally exposed renders.
+
+    Use a central image region only, not semantic masks or object identities.
+    Keep dark materials dark relative to neighbours and preserve the original
+    geometry. Intentional exposure stress bypasses this correction.
+    """
+    if rgb.ndim!=3 or rgb.shape[2]!=3 or rgb.dtype!=np.uint8:
+        raise ValueError("Invalid RGB frame")
+    image=rgb.astype(np.float32)/255.
+    h,w=rgb.shape[:2]
+    region=image[h//4:h-h//4,w//4:w-w//4]
+    luma=region@np.array([.2126,.7152,.0722],dtype=np.float32)
+    median=float(np.percentile(luma,55))
+    # Do not brighten black/no-signal images into fabricated evidence.
+    if median<.055 or median>=.32:return rgb.copy()
+    gain=min(1.65,.32/median)
+    # A monotonic shoulder preserves highlight ordering, without per-channel
+    # clipping or contrast reversal. White remains white.
+    brightness=image.max(axis=-1,keepdims=True)
+    adjusted=image*(gain/(1+(gain-1)*brightness))
+    return np.clip(np.rint(adjusted*255),0,255).astype(np.uint8)
+
+
 def exposure_stress(rgb,labels,mode,seed):
     """Photometric challenge independent of utility class and optical warp."""
     if mode not in EXPOSURE_MODES:raise ValueError("Unknown exposure mode")
@@ -228,7 +252,6 @@ def lens_stress(rgb,labels,mode,seed):
     return np.clip(np.rint(result*255),0,255).astype(np.uint8),mask
 
 def apply_camera(path,rows,mode,seed,exposure_mode="normal",lens_mode="clean"):
-    if mode=="clean" and exposure_mode=="normal" and lens_mode=="clean":return rows
     im=bpy.data.images.load(str(path.resolve()),check_existing=False)
     try:
         # Keep display-encoded RGB values for the approximate camera simulation.
@@ -240,6 +263,8 @@ def apply_camera(path,rows,mode,seed,exposure_mode="normal",lens_mode="clean"):
     finally:
         bpy.data.images.remove(im)
     rgb,mask=camera_effect(rgb,np.asarray(rows,dtype=np.uint8),mode,seed)
+    if mode=="clean" and exposure_mode=="normal":
+        rgb=normal_capture_meter(rgb)
     rgb,mask=exposure_stress(rgb,mask,exposure_mode,seed)
     rgb,mask=lens_stress(rgb,mask,lens_mode,seed)
     rgb_png(path,rgb)
@@ -267,6 +292,18 @@ def camera_self_test():
     assert mask[6,6]==255 and mask[9,9]==255 and mask[16,16]==3
     assert mask[3,3]==0 and 0<blurred[7,7,0]<1
     assert np.array_equal(mask,blur_capture(np.zeros_like(color),patch,(0,1),2)[1])
+    # Normal capture metering is bounded, deterministic and photometric only.
+    dark=np.full((32,32,3),36,dtype=np.uint8)
+    lit=normal_capture_meter(dark)
+    assert 36<lit.mean()<=36*1.65+1
+    assert np.array_equal(lit,normal_capture_meter(dark))
+    for value in (0,8,120,255):
+        flat=np.full_like(dark,value)
+        assert np.array_equal(flat,normal_capture_meter(flat))
+    ramp=np.tile(np.arange(32,dtype=np.uint8)*4,(32,1))
+    ramp=np.repeat(ramp[...,None],3,axis=-1)
+    assert np.all(np.diff(normal_capture_meter(ramp)[0,:,0].astype(int))>=0)
+    print("NORMAL_CAPTURE_METER_FIXTURES_OK",flush=True)
     gray=np.full((32,32,3),120,dtype=np.uint8)
     for mode in EXPOSURE_MODES:
         a,b=exposure_stress(gray,labels,mode,123)
@@ -2768,7 +2805,7 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
         "direct_energy":light.data.energy,"sun_angle_deg":math.degrees(light.data.angle),
         "sky_strength":sky_strength,"exposure_ev":exposure,"view_transform":"AgX",
         "cycles_samples":48,"adaptive_threshold":.035,"directional_sky_glow":True,
-        "wet_materials":wet_materials,"atmospheric_sky_model":atmospheric_model,"phone_isp":"percentile_metering_highlight_shoulder_signal_noise"})
+        "wet_materials":wet_materials,"atmospheric_sky_model":atmospheric_model,"phone_isp":"percentile_metering_highlight_shoulder_signal_noise","normal_clean_meter":"central_p55_bounded_monotonic_gain"})
     # Select among physically plausible phone viewpoints using actual scene
     # visibility rather than a fixed street perspective. No model predictions
     # are used to choose or label a frame.
