@@ -1,0 +1,167 @@
+name: Blender V72 native Full HD lighting revisit comparison
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-blender-v72-fullhd.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-blender-v72-fullhd
+  cancel-in-progress: true
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6dbdc29695e96805eb0d229a95cfb79941347383
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy python3-pil python3-opencv
+      - name: Render matched lighting variants at native Full HD
+        run: |
+          mkdir -p "$RUNNER_TEMP/v72"
+          cat > "$RUNNER_TEMP/v72_render.py" <<'PY'
+          import hashlib,json,os,struct,sys
+          from pathlib import Path
+          import bpy
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          from reference_challenge_3d import calibration
+          root=Path(os.environ["RUNNER_TEMP"])/"v72"
+          s.SIZE=320
+          scene=s.build(661004,view="overview",weather="clear",lighting_profile="original")
+          scene.render.resolution_x=1920;scene.render.resolution_y=1080
+          scene.render.resolution_percentage=100
+          scene.render.pixel_aspect_x=scene.render.pixel_aspect_y=1.
+          cam=scene.camera;cam.data.sensor_fit="HORIZONTAL"
+          cam.data.lens=cam.data.sensor_width*1311/1920
+          cam.data.shift_x=cam.data.shift_y=0
+          scene.cycles.samples=48;scene.cycles.adaptive_threshold=.035
+          scene.render.image_settings.file_format="PNG"
+          scene.render.image_settings.color_mode="RGB"
+          scene.render.image_settings.color_depth="8"
+          bpy.context.view_layer.update()
+          K,R,frame=calibration(scene)
+          assert abs(K[0][0]-1311)<1 and abs(K[1][1]-1311)<1
+          import math
+          import numpy as np
+          from mathutils import Vector
+          def signature():
+              bpy.context.view_layer.update()
+              return dict(geometry=s.geometry_fingerprint(scene,set(range(23))),
+                  camera_origin_world_m=list(cam.matrix_world.translation),
+                  camera_to_world_rotation=calibration(scene)[1],intrinsics=calibration(scene)[0],
+                  trench=json.loads(scene["trench_metadata"]))
+          before=signature()
+          suns=[ob for ob in scene.objects if ob.type=="LIGHT" and ob.data.type=="SUN"]
+          assert len(suns)==1
+          sun=suns[0]
+          nodes=scene.world.node_tree.nodes
+          bg=nodes.get("Background")
+          skies=[n for n in nodes if n.type=="TEX_SKY"]
+          dots=[n for n in nodes if n.type=="VECT_MATH" and n.operation=="DOT_PRODUCT"]
+          assert bg is not None and len(dots)==1
+          # Actual ray-traced light and sky changes; not post-render darkening.
+          # Angles are illustrative scene coordinates, not real ephemerides.
+          presets=[
+              ("midday",190.,55.,3.0,.8,(1.,.96,.89),.65),
+              ("morning",110.,20.,2.2,1.2,(1.,.82,.62),.65),
+              ("afternoon",260.,25.,2.4,1.0,(1.,.88,.72),.65)]
+          records={}
+          for name,az,el,energy,angle,color,sky_strength in presets:
+              azr,elr=map(math.radians,(az,el))
+              direction=Vector((math.cos(elr)*math.cos(azr),math.cos(elr)*math.sin(azr),math.sin(elr)))
+              sun.rotation_euler=(-direction).to_track_quat("-Z","Y").to_euler()
+              sun.data.energy=energy;sun.data.angle=math.radians(angle);sun.data.color=color
+              bg.inputs["Strength"].default_value=sky_strength
+              dots[0].inputs[1].default_value=tuple(direction)
+              for sky in skies:
+                  sky.sun_elevation=elr;sky.sun_rotation=azr;sky.sun_disc=False
+              # Keep exposure constant; this isolates physical illumination.
+              assert signature()==before
+              p=root/(name+".png");scene.render.filepath=str(p)
+              bpy.ops.render.render(write_still=True)
+              with p.open("rb") as f:header=f.read(24)
+              assert header[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",header[16:24])==(1920,1080)
+              records[name]=dict(image=p.name,sha256=hashlib.sha256(p.read_bytes()).hexdigest(),
+                  sun_azimuth_deg=az,sun_elevation_deg=el,sun_direction=list(direction),
+                  energy=energy,angle_deg=angle,color=list(color),sky_strength=sky_strength)
+          assert signature()==before
+          # Coarse ray-cast reference candidates only; not training masks.
+          # Fixed labels alone do not prove physical permanence.
+          gw,gh=320,180
+          lo_x,hi_x,lo_y,hi_y,z=frame
+          origin=cam.matrix_world.translation.copy();rot=cam.matrix_world.to_3x3()
+          deps=bpy.context.evaluated_depsgraph_get()
+          grid=np.zeros((gh,gw),dtype=np.uint8)
+          for iy in range(gh):
+              for ix in range(gw):
+                  u=lo_x+(ix+.5)*(hi_x-lo_x)/gw;v=hi_y-(iy+.5)*(hi_y-lo_y)/gh
+                  hit,_,_,_,ob,_=scene.ray_cast(deps,origin,(rot@Vector((u,v,z))).normalized())
+                  if hit and int(ob.get("semantic_id",0)) in (1,2,3,18):
+                      grid[iy,ix]=1
+          assert grid.sum()>0,"No fixed reference candidates visible"
+          np.save(root/"reference_grid.npy",grid)
+          report=dict(source_sha="6dbdc29695e96805eb0d229a95cfb79941347383",seed=661004,weather="clear",view="overview",
+              resolution=[1920,1080],geometry_and_camera=before,variants=records,
+              exposure_ev=scene.view_settings.exposure,reference_grid_size=[gw,gh],
+              sky_models=[n.sky_type for n in skies],production_approved=False,training_promoted=False)
+          (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/v72_render.py"
+      - name: Audit ORB under changed shadows on fixed reference candidates
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import json,os,math
+          from pathlib import Path
+          import numpy as np
+          import cv2
+          from PIL import Image,ImageDraw
+          root=Path(os.environ["RUNNER_TEMP"])/"v72"
+          report=json.loads((root/"manifest.json").read_text())
+          cv2.setNumThreads(2)
+          images={name:np.array(Image.open(root/(name+".png")).convert("RGB"))
+                  for name in ("midday","morning","afternoon")}
+          assert all(im.shape==(1080,1920,3) for im in images.values())
+          grid=np.load(root/"reference_grid.npy")
+          assert grid.shape==(180,320)
+          # Conservative coarse candidate region; erode around sampled boundaries.
+          valid=cv2.erode(grid,np.ones((3,3),np.uint8),borderType=cv2.BORDER_CONSTANT,borderValue=0)
+          mask=cv2.resize(valid,(1920,1080),interpolation=cv2.INTER_NEAREST)*255
+          orb=cv2.ORB_create(nfeatures=2500)
+          def features(im,mask):
+              return orb.detectAndCompute(cv2.cvtColor(im,cv2.COLOR_RGB2GRAY),mask)
+          def measure(reference,candidate,mask):
+              kp,desc=features(reference,mask);keys,des=features(candidate,mask)
+              matches=[] if desc is None or des is None else cv2.BFMatcher(cv2.NORM_HAMMING,crossCheck=True).match(desc,des)
+              errors=[math.dist(kp[m.queryIdx].pt,keys[m.trainIdx].pt) for m in matches]
+              consistent=[m for m,e in zip(matches,errors) if e<=3.]
+              cells={(int(kp[m.queryIdx].pt[0]*8/1920),int(kp[m.queryIdx].pt[1]*6/1080)) for m in consistent}
+              return dict(source_keypoints=len(kp),candidate_keypoints=len(keys),mutual_matches=len(matches),
+                  within_3_px=len(consistent),source_repeatability_proxy=len(consistent)/len(kp) if kp else None,
+                  covered_cells_8x6=len(cells),median_match_displacement_px=float(np.median(errors)) if errors else None)
+          canvas=Image.new("RGB",(1440,300),"white");draw=ImageDraw.Draw(canvas)
+          for i,(name,im) in enumerate(images.items()):
+              stats=measure(images["midday"],im,None)
+              fixed=measure(images["midday"],im,mask)
+              if name!="midday":assert not np.array_equal(im,images["midday"])
+              report["variants"][name].update(dict(all_frame_orb=stats,coarse_fixed_candidate_orb=fixed))
+              canvas.paste(Image.fromarray(im).resize((480,270),Image.Resampling.LANCZOS),(i*480,25))
+              draw.text((i*480+8,5),f"{name} / candidate matches within 3 px: {fixed['within_3_px']}",fill="black")
+          canvas.save(root/"comparison.jpg",quality=95)
+          report.update(dict(status="experimental_lighting_comparison",fixed_candidate_fraction=float(mask.mean()/255),
+              geometry_unchanged=True,scope="One synthetic site, illustrative sun angles, fixed pose and exposure. Coarse fixed-class reference regions are not validated landmarks. Pixel repeatability is not 3D accuracy. No training promotion."))
+          (root/"manifest.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-blender-v72-lighting-fullhd
+          path: ${{ runner.temp }}/v72/
+          retention-days: 7
+          if-no-files-found: warn
