@@ -64,7 +64,47 @@ def cover(scene,stage):
     bpy.context.view_layer.update()
     return volumes
 
+def visible_objects(inventory,visible_components):
+    groups={}
+    for iid,entry in inventory.items():
+        key=entry["object_id"]
+        obj=groups.setdefault(key,dict(object_id=key,assembly_key=entry["assembly_key"],
+            component_ids=[],semantic_ids=set(),bounds_m=[list(v) for v in entry["bounds_m"]],
+            visible_pixels=0,visible_components=0))
+        obj["component_ids"].append(iid)
+        obj["semantic_ids"].add(entry["semantic_id"])
+        for axis in range(3):
+            obj["bounds_m"][0][axis]=min(obj["bounds_m"][0][axis],entry["bounds_m"][0][axis])
+            obj["bounds_m"][1][axis]=max(obj["bounds_m"][1][axis],entry["bounds_m"][1][axis])
+        if iid in visible_components:
+            obj["visible_pixels"]+=visible_components[iid]["visible_pixels"]
+            obj["visible_components"]+=1
+    for obj in groups.values():
+        obj["semantic_ids"]=sorted(obj["semantic_ids"])
+        obj["component_ids"].sort()
+    # Entire identity includes hidden components; visibility counts only
+    # actual valid pixels. Invisible objects are not positive detections.
+    visible={key:obj for key,obj in groups.items() if obj["visible_pixels"]>0}
+    assert sum(o["visible_pixels"] for o in visible.values())==sum(c["visible_pixels"] for c in visible_components.values())
+    return visible
+
+def reference_group_self_test():
+    def entry(key,group,lo,hi,label):
+        return dict(object_id=key,assembly_key=group,bounds_m=[lo,hi],semantic_id=label)
+    inventory={1:entry("A","building:0",[0,0,0],[1,1,1],1),
+               2:entry("A","building:0",[1,0,0],[2,1,1],2),
+               3:entry("B","building:1",[2,0,0],[3,1,1],1)}
+    first=visible_objects(inventory,{1:dict(visible_pixels=20)})
+    second=visible_objects(inventory,{2:dict(visible_pixels=13),3:dict(visible_pixels=8)})
+    assert set(first)=={"A"} and set(second)=={"A","B"}
+    assert first["A"]["component_ids"]==second["A"]["component_ids"]==[1,2]
+    assert first["A"]["bounds_m"]==second["A"]["bounds_m"]==[[0,0,0],[2,1,1]]
+    assert first["A"]["visible_pixels"]==20 and second["A"]["visible_pixels"]==13
+    assert second["A"]["semantic_ids"]==[1,2]
+    print("REFERENCE_ASSEMBLY_SELF_TEST_OK",flush=True)
+
 def generate(root,counts):
+    reference_group_self_test()
     root=Path(root);root.mkdir(parents=True,exist_ok=False)
     (root/"images").mkdir();(root/"masks").mkdir();(root/"reference_objects").mkdir()
     samples=[]
@@ -115,6 +155,7 @@ def generate(root,counts):
                     if not np.all(sem[p]==inventory[iid]["semantic_id"]):
                         raise RuntimeError("Reference label mismatch")
                     visible_refs[iid]={**inventory[iid],"visible_pixels":int(p.sum())}
+                objects=visible_objects(inventory,visible_refs)
                 ref_path=f"reference_objects/{split}_{seed}_{stage}.npz"
                 np.savez_compressed(root/ref_path,ids=refs.astype(np.int32))
 
@@ -129,11 +170,11 @@ def generate(root,counts):
                     "trench_metadata":meta,"route_geometry":route,"restoration_volumes":volumes,
                     "context":json.loads(scene["context_detail"]),"visible_classes":visible,"weather":weather,
                     "reference_object_mask":ref_path,"visible_reference_components":visible_refs,
-                    "reference_component_count":len(inventory),
+                    "reference_component_count":len(inventory),"visible_reference_objects":objects,
                     "camera_effect":mode,"camera_view":view,"commercial_training_authorized":True,
                     "rights_record":"original procedural geometry and materials; no external assets"})
                 print("TEMPORAL_RENDERED",split,seed,stage,visible,flush=True)
-    (root/"manifest.json").write_text(json.dumps({"schema_version":1,"reference_object_schema":{"version":1,"non_reference":0,"ignore":255,"scope":"site-local fixed mesh component identities; not grouped physical objects or learned stability"},"samples":samples},indent=2))
+    (root/"manifest.json").write_text(json.dumps({"schema_version":1,"reference_object_schema":{"version":2,"non_reference":0,"ignore":255,"scope":"site-local mesh component IDs with authored assembly membership; not inferred stability"},"samples":samples},indent=2))
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
