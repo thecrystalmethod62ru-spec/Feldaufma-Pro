@@ -4,6 +4,10 @@ on:
     workflows: ["Spatial AI Tiefbau 3D generator smoke"]
     types: [completed]
     branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-v50-comparison.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   compare:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_sha == '588f85bae8f927433b7bdc65f6563af502fbd83f')
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_sha == '588f85bae8f927433b7bdc65f6563af502fbd83f')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -62,8 +66,10 @@ jobs:
               a,b=[m[k] for m in by]
               # Camera position may differ when richer geometry changes the
               # view selector. Record that rather than claiming exact pairing.
-              for field in ("site_group","trench_metadata","route_geometry","weather","camera_effect","exposure_mode","lens_mode","camera_view","trench_stage"):
+              for field in ("site_group","trench_metadata","route_geometry","weather","camera_effect","exposure_mode","camera_view","trench_stage"):
                   assert a[field]==b[field], (k,field)
+              # Pinned V44 source predates lens contamination; verified in its generator.
+              lens_a=a.get("lens_mode","clean");lens_b=b["lens_mode"]
               ra,rb=[v[r["image"]] for v,r in zip(reviews,(a,b))]
               imgs=[Image.open(p/r["image"]).convert("RGB") for p,r in zip(roots,(a,b))]
               assert all(im.size==(320,320) for im in imgs)
@@ -82,19 +88,22 @@ jobs:
               draw.text((8,344),f"{k[0]} {k[1]} visit {k[2]} | {a['weather']} / {a['exposure_mode']}",fill="black")
               filename=f"pair_{index:02}.png";canvas.save(out/filename)
               report.append(dict(key=k,pair=filename,weather=a["weather"],exposure=a["exposure_mode"],
-                  camera_mode=a["camera_effect"],lens_mode=a["lens_mode"],
+                  camera_mode=a["camera_effect"],lens_mode_v44=lens_a,lens_mode_v49=lens_b,
+                  same_lens_mode=lens_a==lens_b,
                   same_view_metadata=a["view_metadata"]==b["view_metadata"],
                   same_stable_geometry=a["stable_geometry_sha256"]==b["stable_geometry_sha256"],
                   v44=ra,v49=rb,fitting_visibility_v44=counts[0],fitting_visibility_v49=counts[1]))
           def summarize(rows,version):
               return {metric:sum(metric in r[version]["flags"] for r in rows)
                       for metric in ("median_luma","tonal_span","mean_chroma","edge_energy")}
-          normal=[r for r in report if r["exposure"]=="normal" and r["lens_mode"]=="clean"]
+          matched_lens=[r for r in report if r["same_lens_mode"]]
+          normal=[r for r in matched_lens if r["exposure"]=="normal" and r["lens_mode_v49"]=="clean"]
           result=dict(production_approved=False,training_promoted=False,
               baseline_run=os.environ["BASE_RUN"],target_run=os.environ["TARGET_RUN"],
               baseline_sha=os.environ["BASE_SHA"],target_sha=os.environ["TARGET_SHA"],
-              scope="Matched synthetic sites and capture conditions, not necessarily identical camera poses. Reference profile differences are descriptive, not proof of photorealism or field accuracy.",
+              scope="Matched synthetic sites and exposure schedules; lens contamination and camera poses may differ. V44 has no lens contamination simulation, confirmed in pinned source. Reference profile differences are descriptive, not proof of photorealism or field accuracy.",
               all_frames={v:summarize(report,v) for v in ("v44","v49")},
+              matched_lens_frames=dict(count=len(matched_lens),**{v:summarize(matched_lens,v) for v in ("v44","v49")}),
               normal_clean_lens_frames=dict(count=len(normal),**{v:summarize(normal,v) for v in ("v44","v49")}),
               frames=report)
           (out/"comparison.json").write_text(json.dumps(result,indent=2))
