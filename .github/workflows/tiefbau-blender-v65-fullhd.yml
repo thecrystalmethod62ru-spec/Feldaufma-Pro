@@ -1,0 +1,226 @@
+name: Blender V65 native Full HD machine weathering
+on:
+  workflow_run:
+    workflows: ["Blender V61 native Full HD material comparison"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-blender-v65-fullhd
+  cancel-in-progress: false
+jobs:
+  render:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_sha == '4667d29eff9bba217ca92b0eae889f71d771dfe5')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6932b6f62f65bbc2a383cb3d3fddefa998ab381c
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48790796427
+          pattern: experimental-blender-v61-*
+          path: ${{ runner.temp }}/v61
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy python3-pil
+      - name: Screen existing views and weather machine surfaces
+        run: |
+          cat > "$RUNNER_TEMP/v65.py" <<'PY'
+          import hashlib,json,os,struct,sys,shutil
+          from pathlib import Path
+          import bpy
+          from mathutils import Vector
+          sys.path.insert(0,str(Path.cwd()/"training/tiefbau"))
+          import synthetic_3d as s
+          from reference_challenge_3d import calibration
+          root=Path(os.environ["RUNNER_TEMP"]);out=root/"v65";out.mkdir()
+          configurations={661002:("clear","overview","original"),661005:("wet","oblique","diffuse_v52")}
+          def rebuild(seed):
+              weather,view,lighting=configurations[seed]
+              s.SIZE=320
+              scene=s.build(seed,view=view,weather=weather,lighting_profile=lighting)
+              scene.render.resolution_x=1920;scene.render.resolution_y=1080
+              scene.render.resolution_percentage=100
+              scene.render.pixel_aspect_x=scene.render.pixel_aspect_y=1.
+              cam=scene.camera;cam.data.sensor_fit="HORIZONTAL"
+              cam.data.lens=cam.data.sensor_width*1311/1920
+              cam.data.shift_x=cam.data.shift_y=0
+              scene.cycles.samples=48;scene.cycles.adaptive_threshold=.035
+              bpy.context.view_layer.update()
+              return scene
+          def signature(scene):
+              cam=scene.camera
+              bpy.context.view_layer.update()
+              return dict(geometry=s.geometry_fingerprint(scene,set(range(23))),
+                  camera_location=list(cam.location),camera_rotation=list(cam.rotation_euler),
+                  intrinsics=calibration(scene)[0],trench=json.loads(scene["trench_metadata"]))
+          names={"excavator_paint","machine_steel","track_rubber","hydraulic_chrome","machine_dried_mud"}
+          def kind(material):
+              return material.name.split(".")[0] if material else ""
+          def screen(scene):
+              cam=scene.camera;corners=cam.data.view_frame(scene=scene)
+              lo_x,hi_x=min(v.x for v in corners),max(v.x for v in corners)
+              lo_y,hi_y=min(v.y for v in corners),max(v.y for v in corners)
+              origin=cam.matrix_world.translation.copy();rot=cam.matrix_world.to_3x3()
+              deps=bpy.context.evaluated_depsgraph_get();counts={}
+              for y in range(54):
+                  for x in range(96):
+                      v=Vector((lo_x+(x+.5)*(hi_x-lo_x)/96,hi_y-(y+.5)*(hi_y-lo_y)/54,corners[0].z))
+                      hit,_,_,_,ob,_=scene.ray_cast(deps,origin,(rot@v).normalized())
+                      if not hit or ob.get("semantic_id")!=20:continue
+                      # Count only rays hitting mobile machinery with a target
+                      # material; mixed-material meshes are excluded from this screen.
+                      if len(ob.data.materials)!=1:continue
+                      k=kind(ob.data.materials[0])
+                      if k in names:counts[k]=counts.get(k,0)+1
+              return counts
+          screens=[]
+          for manifest in sorted((root/"v61").rglob("manifest.json")):
+              doc=json.loads(manifest.read_text());seed=doc["seed"]
+              assert seed in configurations and doc["resolution"]==[1920,1080]
+              assert doc["production_approved"] is False
+              baseline=manifest.parent/doc["baseline"]["image"]
+              assert hashlib.sha256(baseline.read_bytes()).hexdigest()==doc["baseline"]["sha256"]
+              scene=rebuild(seed)
+              assert signature(scene)==doc["geometry_and_camera"]
+              counts=screen(scene)
+              screens.append(dict(seed=seed,counts=counts,score=sum(counts.values()),manifest=str(manifest)))
+          assert len(screens)==2 and len({r["seed"] for r in screens})==2
+          eligible=[r for r in screens if r["score"]>=20 and r["counts"].get("excavator_paint",0)>=5]
+          (out/"screen.json").write_text(json.dumps(screens,indent=2))
+          if not eligible:
+              print("NO_ELIGIBLE_MACHINE_VIEW: new framing needed, no render",flush=True)
+              sys.exit(0)
+          selected=max(eligible,key=lambda r:r["score"])
+          seed=selected["seed"];manifest=Path(selected["manifest"])
+          report=json.loads(manifest.read_text());scene=rebuild(seed)
+          before=signature(scene);assert before==report["geometry_and_camera"]
+          weather=configurations[seed][0]
+          def weather_material(mat,key):
+              t=mat.node_tree;n=t.nodes;l=t.links
+              bs=n.get("Principled BSDF")
+              g=n.new("ShaderNodeNewGeometry");p=g.outputs["Position"]
+              def noise(scale,detail=2.):
+                  node=n.new("ShaderNodeTexNoise")
+                  node.inputs["Scale"].default_value=scale
+                  node.inputs["Detail"].default_value=detail
+                  l.new(p,node.inputs["Vector"]);return node.outputs["Fac"]
+              def ramp(source,a,b,c,d):
+                  node=n.new("ShaderNodeMapRange");node.clamp=True
+                  for k,v in (("From Min",a),("From Max",b),("To Min",c),("To Max",d)):node.inputs[k].default_value=v
+                  l.new(source,node.inputs["Value"]);return node.outputs["Result"]
+              def mul(a,b):
+                  node=n.new("ShaderNodeMath");node.operation="MULTIPLY"
+                  l.new(a,node.inputs[0]);l.new(b,node.inputs[1]);return node.outputs[0]
+              def overlay(mask,color):
+                  node=n.new("ShaderNodeMixRGB");node.inputs[2].default_value=(*color,1.)
+                  sock=bs.inputs["Base Color"]
+                  if sock.is_linked:l.new(sock.links[0].from_socket,node.inputs[1])
+                  else:node.inputs[1].default_value=sock.default_value
+                  l.new(mask,node.inputs[0]);l.new(node.outputs[0],sock)
+              def property_mix(name,mask,value):
+                  sock=bs.inputs[name];node=n.new("ShaderNodeMixRGB")
+                  if sock.is_linked:l.new(sock.links[0].from_socket,node.inputs[1])
+                  else:
+                      old=float(sock.default_value);node.inputs[1].default_value=(old,old,old,1.)
+                  node.inputs[2].default_value=(value,value,value,1.)
+                  l.new(mask,node.inputs[0]);l.new(node.outputs[0],sock)
+              def relief(mask,strength,distance):
+                  node=n.new("ShaderNodeBump")
+                  node.inputs["Strength"].default_value=strength
+                  node.inputs["Distance"].default_value=distance
+                  l.new(mask,node.inputs["Height"])
+                  normal=bs.inputs["Normal"]
+                  if normal.is_linked:l.new(normal.links[0].from_socket,node.inputs["Normal"])
+                  l.new(node.outputs["Normal"],normal)
+              z=n.new("ShaderNodeSeparateXYZ");l.new(p,z.inputs[0])
+              low=ramp(z.outputs["Z"],.1,1.30,1.,.04)
+              dirt=mul(low,ramp(noise(18.,3.),.40,.73,0.,.72))
+              if key=="excavator_paint":
+                  # Sparse chips, mostly lower panels, with exposed steel
+                  # instead of a uniform metallic body.
+                  chips=mul(ramp(noise(160.,2.),.65,.82,0.,.90),ramp(noise(7.),.35,.76,.10,1.))
+                  overlay(chips,(.16,.17,.18));property_mix("Metallic",chips,.78)
+                  property_mix("Roughness",chips,.56)
+                  relief(chips,.22,.0007)
+                  overlay(dirt,(.115,.078,.044));property_mix("Metallic",dirt,0.)
+                  property_mix("Roughness",dirt,.52 if weather=="wet" else .91)
+              elif key=="machine_steel":
+                  rust=mul(ramp(noise(8.,3.),.48,.76,0.,.65),ramp(noise(95.),.25,.78,.2,1.))
+                  overlay(rust,(.20,.073,.028));property_mix("Metallic",rust,.05)
+                  property_mix("Roughness",rust,.83)
+                  overlay(dirt,(.12,.083,.045));property_mix("Metallic",dirt,0.)
+                  property_mix("Roughness",dirt,.50 if weather=="wet" else .92)
+                  relief(rust,.24,.0013)
+              elif key=="track_rubber":
+                  overlay(dirt,(.13,.089,.049));property_mix("Roughness",dirt,.90)
+                  relief(noise(200.),.21,.00065)
+              elif key=="hydraulic_chrome":
+                  # Keep polished rods mostly clean; subtle handling marks.
+                  marks=ramp(noise(75.),.48,.78,0.,.25)
+                  property_mix("Roughness",marks,.42)
+              elif key=="machine_dried_mud":
+                  overlay(ramp(noise(42.),.32,.78,0.,.42),(.23,.16,.09))
+                  relief(noise(125.),.32,.002)
+          # Some source materials are shared with workers and barriers.
+          # Copy per original material, and assign copies only to label 20.
+          cache={};objects=0
+          for ob in scene.objects:
+              if ob.type!="MESH" or ob.get("semantic_id")!=20:continue
+              for slot in ob.material_slots:
+                  original=slot.material;k=kind(original)
+                  if k not in names:continue
+                  if original.name not in cache:
+                      copy=original.copy();copy.name="v65_"+original.name
+                      weather_material(copy,k);cache[original.name]=copy
+                  slot.link="OBJECT";slot.material=cache[original.name];objects+=1
+          assert objects>0 and any("excavator_paint" in k for k in cache)
+          assert all(not slot.material or not slot.material.name.startswith("v65_")
+                     for ob in scene.objects if ob.type=="MESH" and ob.get("semantic_id")!=20
+                     for slot in ob.material_slots)
+          assert signature(scene)==before
+          target=out/"v65_candidate.png";scene.render.filepath=str(target)
+          bpy.ops.render.render(write_still=True)
+          with target.open("rb") as f:header=f.read(24)
+          assert header[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",header[16:24])==(1920,1080)
+          assert signature(scene)==before
+          shutil.copyfile(manifest.parent/report["baseline"]["image"],out/"v59_baseline.png")
+          result=dict(status="experimental_machine_weathering",production_approved=False,training_promoted=False,
+              seed=seed,resolution=[1920,1080],screens=screens,selected=selected,
+              machine_detail=json.loads(scene["machine_detail"]),modified_slots=objects,materials=list(cache),
+              identical_geometry_and_camera=True,baseline_sha256=report["baseline"]["sha256"],
+              candidate_sha256=hashlib.sha256(target.read_bytes()).hexdigest(),
+              limitations="One selected existing synthetic view, shader changes only; not a new mechanical model or real-photo validation.")
+          (out/"manifest.json").write_text(json.dumps(result,indent=2))
+          print(json.dumps(result,indent=2),flush=True)
+          PY
+          blender -b --factory-startup -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/v65.py"
+      - name: Review native images if eligible view exists
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from PIL import Image,ImageDraw
+          root=Path(os.environ["RUNNER_TEMP"])/"v65"
+          if not (root/"manifest.json").exists():raise SystemExit(0)
+          a,b=[Image.open(root/f).convert("RGB") for f in ("v59_baseline.png","v65_candidate.png")]
+          assert a.size==b.size==(1920,1080)
+          canvas=Image.new("RGB",(1920,580),"white");d=ImageDraw.Draw(canvas)
+          for x,img,name in ((0,a,"V59 baseline"),(960,b,"V65 machine weathering")):
+              canvas.paste(img.resize((960,540),Image.Resampling.LANCZOS),(x,30))
+              d.text((x+10,8),name,fill="black")
+          canvas.save(root/"comparison.jpg",quality=95)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-blender-v65-machine
+          path: ${{ runner.temp }}/v65/
+          retention-days: 7
+          if-no-files-found: warn
