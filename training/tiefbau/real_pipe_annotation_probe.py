@@ -32,8 +32,24 @@ def polygons(raw):
         counts[CLASSES[c]]+=1
     return counts
 
+def visual_hash(im):
+    pixels=list(im.convert("L").resize((9,8), Image.Resampling.LANCZOS).getdata())
+    return sum((pixels[y*9+x]>pixels[y*9+x+1])<<(y*8+x) for y in range(8) for x in range(8))
+
+def cross_split_candidates(items, threshold=5):
+    counts=collections.Counter(); examples=[]
+    for i,(split,name,h) in enumerate(items):
+        for other_split,other_name,other_h in items[:i]:
+            if split==other_split:continue
+            distance=(h^other_h).bit_count()
+            if distance<=threshold:
+                counts["/".join(sorted((split,other_split)))]+=1
+                if len(examples)<30:examples.append(dict(first=other_name,second=name,hamming=distance))
+    return dict(threshold=threshold,pair_counts=dict(counts),examples=examples,
+                review_required=bool(counts),method="64-bit grayscale dHash; heuristic only, not project-level independence")
+
 def inspect(raw):
-    splits={};seen=set();duplicates=0
+    splits={};seen=set();duplicates=0;visual_items=[]
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
         infos=z.infolist()
         if len(infos)>2500 or sum(f.file_size for f in infos)>EXPANDED_CAP:raise ValueError("Archive budget")
@@ -58,10 +74,12 @@ def inspect(raw):
                 with Image.open(io.BytesIO(image)) as im:
                     if im.width*im.height>12_000_000:raise ValueError("Pixel budget")
                     im.verify()
+                with Image.open(io.BytesIO(image)) as im:
+                    visual_items.append((split,n,visual_hash(im)))
                 c=polygons(z.read(l));counts.update(c)
                 if not c:empty+=1
             splits[split]=dict(images=len(images),unique_paired_images=unique,missing_labels=missing,orphan_labels=len(labels),empty_labels=empty,polygon_instances=dict(counts))
-        return dict(splits=splits,exact_duplicate_images=duplicates,images=sum(x["images"] for x in splits.values()),
+        return dict(splits=splits,exact_duplicate_images=duplicates,visual_cross_split_review=cross_split_candidates(visual_items),images=sum(x["images"] for x in splits.values()),
                     archive_sha256=hashlib.sha256(raw).hexdigest(),archive_bytes=len(raw),
                     source_url=URL,source_md5=MD5,training_eligible=False,commercial_training_authorized=False,
                     production_approved=False,scope="Archive structure and polygon validation only. Underwater images, unknown project grouping, no verified field generalization or training permission. No images written to disk.")
@@ -72,6 +90,11 @@ def self_test():
         try:polygons(x)
         except ValueError:pass
         else:raise AssertionError("Invalid polygon accepted")
+    a=Image.new("L",(90,80),128)
+    assert visual_hash(a)==0
+    assert cross_split_candidates([("train","a",0),("valid","b",3),("test","c",2**64-1)])["pair_counts"]=={"train/valid":1}
+    assert not cross_split_candidates([("train","a",0),("train","b",0)])["review_required"]
+    assert not cross_split_candidates([("train","a",0),("test","b",63)])["review_required"]
     print("PIPE_ANNOTATION_PROBE_SELF_TEST_OK")
 
 if __name__=="__main__":
