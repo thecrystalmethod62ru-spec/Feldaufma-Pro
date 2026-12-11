@@ -808,7 +808,8 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
     crossings=[]
     junction_rng=random.Random(seed+625019)
     soil_rng=random.Random(seed+773093)
-    earth_detail={"wall_style":"closed","wall_relief_max_m":0.,"wall_faces":0,"slump_meshes":0,"slump_volume_m3":0.}
+    earth_detail={"wall_style":"closed","wall_relief_max_m":0.,"wall_faces":0,"slump_meshes":0,"slump_volume_m3":0.,
+                  "wall_geometry_version":2,"fine_soil_faces":0,"max_soil_grid_step_m":0.}
     branch_sign=(1 if seed%2 else -1) if not closed and not partial and seed%3!=1 else 0
     branch_i0,branch_i1=110,116
     branch_end=3.65
@@ -880,23 +881,49 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
             def band(name,low,high,material):
                 segments=[(0,len(ys)-1)] if not has_branch else [(0,branch_i0),(branch_i1,len(ys)-1)]
                 for first,last in segments:
-                    vs=[];fs=[];levels=4
-                    for j in range(first,last+1):
-                        a,b=low[j],high[j]
+                    vs=[];fs=[]
+                    # Subdivide only the two soil bands. Keep the pavement
+                    # and subbase boundaries on their original straight
+                    # segments, including the endpoints at side excavations.
+                    fine_soil=material in (8,10) and name in ("upper_soil","lower_soil")
+                    subdivisions=3 if fine_soil else 1
+                    levels=8 if fine_soil else 4
+                    columns=(last-first)*subdivisions+1
+                    for column in range(columns):
+                        j=min(last-1,first+column//subdivisions)
+                        fraction=column/subdivisions-(j-first)
+                        a=tuple(u+(v-u)*fraction for u,v in zip(low[j],low[j+1]))
+                        b=tuple(u+(v-u)*fraction for u,v in zip(high[j],high[j+1]))
                         for k in range(levels+1):
                             t=k/levels
                             x,y,z=((1-t)*u+t*v for u,v in zip(a,b))
-                            edgefade=min(1.,(j-first)/2,(last-j)/2)
-                            extra=relief*.46*math.sin(math.pi*t)*edgefade*(.52+.24*math.sin(y*19+z*28)+.23*math.cos(y*11-z*19))
+                            edgefade=min(1.,column/(2*subdivisions),(columns-1-column)/(2*subdivisions))
+                            if fine_soil:
+                                # Multiple non-commensurate spatial scales
+                                # make irregular clods and vertical gouges,
+                                # instead of a repeating sawtooth surface.
+                                phase=seed*.017+sign*.71
+                                shape=.46+.20*math.sin(y*17.3+z*13.7+phase)
+                                shape+=.17*math.sin(y*41.9-z*26.1+phase*.7)
+                                shape+=.15*math.cos(y*7.1+z*54.3-phase)
+                            else:
+                                shape=.52+.24*math.sin(y*19+z*28)+.23*math.cos(y*11-z*19)
+                            extra=relief*.46*math.sin(math.pi*t)*edgefade*max(0.,min(1.,shape))
+                            if k in (0,levels) or column in (0,columns-1):extra=0.
+                            assert 0.<=extra<=relief*.46+1e-9
                             earth_detail["wall_relief_max_m"]=max(earth_detail["wall_relief_max_m"],extra)
                             vs.append((x+sign*extra,y,z))
                     stride=levels+1
-                    for j in range(last-first):
+                    for j in range(columns-1):
                         for k in range(levels):
                             a=j*stride+k;b=a+stride
                             faces=[(a,b,b+1),(a,b+1,a+1)] if (j+k)%2 else [(a,b,a+1),(b,b+1,a+1)]
                             if sign<0:faces=[tuple(reversed(f)) for f in faces]
                             fs.extend(faces)
+                    assert len(fs)==2*(columns-1)*levels
+                    if fine_soil:
+                        earth_detail["fine_soil_faces"]+=len(fs)
+                        earth_detail["max_soil_grid_step_m"]=max(earth_detail["max_soil_grid_step_m"],.15/subdivisions)
                     obj=mesh(10,name+"_rough",vs,fs)
                     obj.data.materials.clear();obj.data.materials.append(mats[material])
                     earth_detail["wall_faces"]+=len(fs)
@@ -950,6 +977,8 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                 chips.append((x+sign*detail.uniform(.012,.065),y,z,r,r*1.2,r*.45))
             aggregate(11,"cut_edge_fragments",chips)
             sides[sign]=bottom
+        assert earth_detail["fine_soil_faces"]>0
+        assert earth_detail["max_soil_grid_step_m"]<=.05+1e-9
         strip(9,"trench_floor",sides[-1],sides[1])
         # Small wall-side slumps limited to the naturally exposed floor before
         # installed utilities begin at y=-6. No fabricated pipe intersections.
