@@ -8,6 +8,7 @@ import json
 import hashlib
 import os
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 import numpy as np
@@ -21,12 +22,20 @@ COLORS = ["#808080","#2980b9","#4169e1","#9932cc","#363636","#a1a1a1",
 
 from rasterize import rasterize
 from proposals import LocalProposer, component, expand_labels, SIZE
-from scene_annotation import MODEL_SHA256, decode_verified, find_sources, load_review_report, scene_review_record
+from scene_annotation import (
+    MODEL_SHA256, decode_verified, find_sources, load_review_report,
+    load_scene_draft, scene_draft, scene_review_record,
+)
 
 def atomic_write(path, data):
-    tmp=path.with_name(path.name+".tmp")
-    tmp.write_bytes(data)
-    os.replace(tmp,path)
+    with NamedTemporaryFile(dir=path.parent, delete=False) as output:
+        tmp = Path(output.name)
+        try:
+            output.write(data)
+            output.close()
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
 
 class Annotator:
     def __init__(self,window,root,scene_rows=None,scene_paths=None):
@@ -37,6 +46,7 @@ class Annotator:
         self.scene_rows = scene_rows or {}
         self.scene_paths = scene_paths or {}
         self.scene_row = None
+        self.saved_draft = None
         self.show_scene_boxes = tk.BooleanVar(value=True)
         self.window.title("Spatial AI Tiefbau – lokale Bildannotation")
         bar=ttk.Frame(window);bar.pack(fill="x")
@@ -46,7 +56,11 @@ class Annotator:
         self.category.current(1);self.category.pack(side="left")
         ttk.Button(bar,text="Polygon abschließen",command=self.finish).pack(side="left")
         ttk.Button(bar,text="Rückgängig",command=self.undo).pack(side="left")
-        ttk.Button(bar,text="Speichern / freigeben",command=self.save).pack(side="left")
+        if self.scene_rows:
+            ttk.Button(bar, text="Entwurf speichern", command=self.save_draft).pack(side="left")
+            window.protocol("WM_DELETE_WINDOW", self.close)
+        ttk.Button(bar,text="Freigeben" if self.scene_rows else "Speichern / freigeben",
+                   command=self.save).pack(side="left")
         review=ttk.Frame(window);review.pack(fill="x")
         ttk.Button(review,text="Lokales Modell wählen",command=self.load_model).pack(side="left")
         ttk.Button(review,text="KI-Vorschläge anzeigen",command=self.suggest).pack(side="left")
@@ -77,8 +91,54 @@ class Annotator:
             return
         self.open(self.scene_paths[pending])
 
+    @property
+    def active_class(self):
+        index = self.category.current()
+        return IGNORE if index == len(self.labels) - 1 else index
+
+    def draft_path(self, sha):
+        return self.root / "scene" / "drafts" / f"{sha}.json"
+
+    def draft_matches_editor(self):
+        if self.saved_draft is None:
+            return False
+        snapshot = scene_draft(self.scene_row, self.saved_draft["annotator"],
+                               self.polygons, self.vertices, self.saved_draft["active_class"])
+        return snapshot == self.saved_draft and (not self.vertices or self.active_class == snapshot["active_class"])
+
+    def can_leave(self):
+        dirty = (not self.draft_matches_editor() if self.saved_draft is not None
+                 else bool(self.polygons or self.accepted or self.vertices))
+        return not dirty or messagebox.askyesno("Annotation", "Ungespeicherte Änderungen verwerfen?")
+
+    def close(self):
+        if self.can_leave():
+            self.window.destroy()
+
+    def save_draft(self):
+        if self.scene_row is None or not (self.polygons or self.vertices or self.saved_draft):
+            return
+        annotator = simpledialog.askstring(
+            "Annotation", "Eigenes Kürzel für diesen Entwurf:",
+            initialvalue=self.saved_draft["annotator"] if self.saved_draft else "",
+        )
+        if not annotator:
+            return
+        try:
+            path = self.draft_path(self.source_hash)
+            if load_scene_draft(path, self.scene_row) != self.saved_draft:
+                raise ValueError("Entwurf wurde geändert. Bild erneut öffnen.")
+            draft = scene_draft(self.scene_row, annotator, self.polygons, self.vertices, self.active_class)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write(path, json.dumps(draft, ensure_ascii=False, indent=2).encode())
+            self.saved_draft = draft
+            self.status.set("Entwurf gespeichert. Unabhängige Prüfung steht aus.")
+        except Exception as e:
+            messagebox.showerror("Entwurf konnte nicht gespeichert werden", str(e))
+
     def open(self, path=None):
-        if (self.polygons or self.accepted or self.vertices) and not messagebox.askyesno("Bild wechseln","Aktuelle Annotation verwerfen?"):return
+        if not self.can_leave():
+            return
         if path is None:
             file=filedialog.askopenfilename(filetypes=[("Bilder","*.png *.jpg *.jpeg *.webp *.JPG *.JPEG")])
             if not file:return
@@ -90,6 +150,7 @@ class Annotator:
             if self.scene_rows and scene_row is None:
                 raise ValueError("Das Bild fehlt im Szenenbericht oder die Datei wurde geändert.")
             data = self.decode(raw, scene_row)
+            draft = load_scene_draft(self.draft_path(source_hash), scene_row) if scene_row is not None else None
             h,w=data.shape[:2]
             if not scene_row and h*w>24_000_000:raise ValueError("Maximal 24 Megapixel")
             self.image=path;self.source_hash=source_hash;self.mask=np.full((h,w),IGNORE,np.uint8)
@@ -103,9 +164,16 @@ class Annotator:
             self.photo=tk.PhotoImage(data=ppm,format="PPM")
             self.canvas.delete("all");self.base_item=self.canvas.create_image(0,0,image=self.photo,anchor="nw")
             self.vertices=[];self.polygons=[];self.accepted=[];self.suggestions=None;self.review_mode=False;self.status.set(path.name)
+            self.saved_draft = draft
             if scene_row is not None:
+                if draft is not None:
+                    self.vertices = draft["vertices"].copy()
+                    self.polygons = draft["polygons"].copy()
+                    category = draft["active_class"]
+                    self.category.current(len(self.labels) - 1 if category == IGNORE else category)
                 self.redraw()
-                self.status.set(f"{len(scene_row['suggestions'])} ungeprüfte KI-Rahmen. "
+                self.status.set("Entwurf geladen. Bitte Konturen und Klassen prüfen." if draft is not None else
+                                f"{len(scene_row['suggestions'])} ungeprüfte KI-Rahmen. "
                                 "Sichtbare Konturen manuell nachzeichnen.")
         except Exception as e:messagebox.showerror("Bildfehler",str(e))
     @staticmethod
@@ -123,8 +191,7 @@ class Annotator:
         self.vertices.append((x,y));self.redraw()
     def finish(self):
         if len(self.vertices)<3:return
-        index=self.category.current();label=IGNORE if index==len(self.labels)-1 else index
-        self.polygons.append((self.vertices[:],label))
+        self.polygons.append((self.vertices[:],self.active_class))
         self.vertices=[];self.redraw()
     def undo(self):
         if self.vertices:self.vertices.pop()
@@ -216,9 +283,12 @@ class Annotator:
         self.canvas.itemconfigure(self.base_item,image=self.photo)
     def save(self):
         if self.image is None or not (self.polygons or self.accepted) or self.vertices:return
+        scene_mode = self.scene_row is not None
+        if scene_mode and not self.draft_matches_editor():
+            messagebox.showerror("Unabhängige Prüfung", "Aktuellen Entwurf zuerst speichern.")
+            return
         site=simpledialog.askstring("Baustelle","Anonyme Baustellen-ID (gleiche Baustelle = gleiche ID):")
         if not site or not site.strip():return
-        scene_mode = self.scene_row is not None
         site = ("real_site_" if scene_mode else "") + site.strip()
         split = "train" if scene_mode else simpledialog.askstring("Datensatz","train, val oder test:")
         if split not in ("train","val","test"):return
@@ -233,9 +303,6 @@ class Annotator:
                 return
             if self.scene_row["near_duplicate_review_required"] and not messagebox.askyesno(
                     "Ähnliche Aufnahme", "Sind ähnliche Aufnahmen geprüft und derselben Baustelle zugeordnet?"):
-                return
-            annotator = simpledialog.askstring("Annotation", "Kürzel der Person, die die Konturen gezeichnet hat:")
-            if not annotator:
                 return
             label_reviewer = simpledialog.askstring(
                 "Unabhängige Prüfung", "Kürzel der zweiten Person nach Sichtprüfung aller Konturen und Klassen:")
@@ -271,10 +338,17 @@ class Annotator:
                 "commercial_training_authorized":True,"rights_record":rights.strip(),
                 "reviewed_model_sha256":self.proposer.sha if self.accepted else None}
             if scene_mode:
+                draft_path = self.draft_path(key)
+                draft = load_scene_draft(draft_path, self.scene_row)
+                if draft != self.saved_draft:
+                    raise ValueError("Entwurf wurde geändert. Bild erneut öffnen und prüfen.")
                 review = scene_review_record(
-                    self.scene_row, annotator, label_reviewer, rights_reviewer,
+                    self.scene_row, draft["annotator"], label_reviewer, rights_reviewer,
                     datetime.now(timezone.utc).isoformat(), rights, image_bytes, mask_bytes,
                 )
+                review["draft_sha256"] = hashlib.sha256(
+                    json.dumps(draft, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+                ).hexdigest()
                 sample.update(source_type="real_world_reviewed", training_eligible=True,
                               reviewed_model_sha256=MODEL_SHA256, real_world_review=review)
             for name, content in ((filename, image_bytes), (maskname, mask_bytes)):
@@ -285,6 +359,7 @@ class Annotator:
             atomic_write(manifest,json.dumps(data,ensure_ascii=False,indent=2).encode())
             self.polygons=[];self.accepted=[];self.suggestions=None;self.review_mode=False;self.image=None;self.mask=None;self.display_rgb=None;self.canvas.delete("all")
             self.scene_row = None
+            self.saved_draft = None
             self.status.set("Lokal gespeichert. Kein Upload.")
         except Exception as e:messagebox.showerror("Speichern fehlgeschlagen",str(e))
 

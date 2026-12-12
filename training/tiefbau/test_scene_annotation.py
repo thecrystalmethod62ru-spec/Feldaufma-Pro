@@ -12,7 +12,7 @@ from PIL import Image, ImageOps
 from dataset import validate_real_world
 from scene_annotation import (
     MODEL_SHA256, SCENE_ARCHIVE_ID, SCENE_RENDER_PIXELS, SCENE_SOURCE, decode_verified, generate_report,
-    load_review_report, scene_review_record, suggest,
+    load_review_report, load_scene_draft, scene_draft, scene_review_record, suggest,
 )
 
 
@@ -91,6 +91,32 @@ class SceneAnnotationTest(unittest.TestCase):
             self.assertEqual(report["rows"][0]["source_sha256"], self.row["source_sha256"])
             with self.assertRaisesRegex(ValueError, "Rendered"):
                 scene_review_record(rendered, "a", "b", "c", "2026-12-12", "record", b"", b"")
+
+    def test_draft_round_trip_restores_finished_and_pending_geometry(self):
+        polygon = ([(1.5, 3), (15, 3), (9, 20)], 13)
+        vertices = [(34, 55.25), (38, 51)]
+        draft = scene_draft(self.row, " annotator ", [polygon], vertices, 255)
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "draft.json"
+            self.assertIsNone(load_scene_draft(path, self.row))
+            path.write_text(json.dumps(draft))
+            self.assertEqual(load_scene_draft(path, self.row), draft)
+            self.assertEqual(draft["active_class"], 255)
+            self.assertEqual(draft["annotator"], "annotator")
+            self.assertIs(draft["training_eligible"], False)
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                load_scene_draft(path, {**self.row, "source_sha256": "1" * 64})
+            path.write_text(json.dumps({**draft, "training_eligible": True}))
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                load_scene_draft(path, self.row)
+
+    def test_draft_rejects_bad_geometry_or_class(self):
+        with self.assertRaisesRegex(ValueError, "outside"):
+            scene_draft(self.row, "a", [], [(160, 1)], 13)
+        with self.assertRaisesRegex(ValueError, "outside"):
+            scene_draft(self.row, "a", [], [(float("nan"), 1)], 13)
+        with self.assertRaisesRegex(ValueError, "draft class"):
+            scene_draft(self.row, "a", [([(1, 1), (2, 1), (1, 2)], 300)], [], 13)
 
     def test_review_requires_second_person_geometry_and_hash_bound_mask(self):
         image = encode(decode_verified(self.raw, self.row))

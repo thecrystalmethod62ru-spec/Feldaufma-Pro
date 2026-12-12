@@ -26,7 +26,9 @@ python training/tiefbau/annotate.py /work/protected-review \
   --scene-proposals /work/scene-proposals.json --scene-images /work/extracted-scene
 ```
 
-Trace the visible contours as polygons. Unmarked pixels are ignored. Record the construction site, documented commercial training rights, privacy review and the second person's independent review of contours and classes. The editor records image and mask hashes in `scene-reviewed.json`, which is compatible with `mixed_training.py --reviewed`. Keep photos from the same site under one site ID. Reserve independent real evaluation images from other sites and annotate them without model assistance.
+Trace the visible contours as polygons. Unmarked pixels are ignored. Use **Entwurf speichern** to save completed and in-progress contours in `scene/drafts/`. Reopening the same source image restores the draft. The reviewer can reopen the image with the same proposal report and draft in their protected workspace. Draft files contain pixel coordinates and the annotator's initials.
+
+After confirming the contours and classes, the independent reviewer uses **Freigeben**. The editor requires the current saved draft, a reviewer different from the annotator, a construction site ID, documented commercial training rights and privacy review. It records the draft, image and mask hashes in `scene-reviewed.json`, which is compatible with `mixed_training.py --reviewed`. Keep photos from the same site under one site ID. Reserve independent real evaluation images from other sites and annotate them without model assistance.
 
 ## Model provenance
 

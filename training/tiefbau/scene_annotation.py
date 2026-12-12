@@ -257,6 +257,51 @@ def load_review_report(path):
     return rows
 
 
+def scene_draft(row, annotator, polygons, vertices, active_class):
+    """Validate local draft geometry in source-image pixel coordinates."""
+    if not isinstance(annotator, str) or not annotator.strip():
+        raise ValueError("Missing annotator")
+    if row["pixel_sha256"] in SCENE_RENDER_PIXELS:
+        raise ValueError("Rendered scenes are excluded from real photo review")
+    width, height = row["width"], row["height"]
+    allowed = {entry["id"] for entry in CLASSES["classes"]} | {CLASSES["ignore_id"]}
+    if type(active_class) is not int or active_class not in allowed:
+        raise ValueError("Invalid active draft class")
+
+    def checked_points(points, minimum):
+        if not isinstance(points, (list, tuple)) or len(points) < minimum:
+            raise ValueError("Invalid draft polygon")
+        for point in points:
+            if (not isinstance(point, (list, tuple)) or len(point) != 2
+                    or not all(type(value) in (int, float) for value in point)
+                    or not (0 <= point[0] < width and 0 <= point[1] < height)):
+                raise ValueError("Draft point outside the source image")
+        return [list(point) for point in points]
+
+    checked_polygons = []
+    for points, label in polygons:
+        if type(label) is not int or label not in allowed:
+            raise ValueError("Invalid draft class")
+        checked_polygons.append([checked_points(points, 3), label])
+    return {
+        "schema_version": 1, "status": "scene_draft", "training_eligible": False,
+        "source_sha256": row["source_sha256"], "pixel_sha256": row["pixel_sha256"],
+        "width": width, "height": height, "annotator": annotator.strip(),
+        "polygons": checked_polygons, "vertices": checked_points(vertices, 0), "active_class": active_class,
+    }
+
+
+def load_scene_draft(path, row):
+    try:
+        data = json.loads(path.read_bytes())
+    except FileNotFoundError:
+        return None
+    expected = scene_draft(row, data["annotator"], data["polygons"], data["vertices"], data["active_class"])
+    if data != expected or data.get("training_eligible") is not False:
+        raise ValueError("Draft does not match the source or draft format")
+    return expected
+
+
 def scene_review_record(row, annotator, label_reviewer, rights_reviewer, reviewed_at,
                         rights_evidence, image_bytes, mask_bytes):
     if row["pixel_sha256"] in SCENE_RENDER_PIXELS:
