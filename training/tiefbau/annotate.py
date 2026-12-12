@@ -26,6 +26,14 @@ from scene_annotation import (
     MODEL_SHA256, decode_verified, find_sources, load_review_report,
     load_scene_draft, scene_draft, scene_review_record,
 )
+from scene_viewport import SceneViewport
+
+CANVAS_SIZE = (1000, 700)
+
+
+def rgb_photo(width, height, pixels):
+    ppm = f"P6\n{width} {height}\n255\n".encode() + pixels
+    return tk.PhotoImage(data=ppm, format="PPM")
 
 def atomic_write(path, data):
     with NamedTemporaryFile(dir=path.parent, delete=False) as output:
@@ -47,6 +55,8 @@ class Annotator:
         self.scene_paths = scene_paths or {}
         self.scene_row = None
         self.saved_draft = None
+        self.viewport = None
+        self.pan_start = None
         self.show_scene_boxes = tk.BooleanVar(value=True)
         self.window.title("Spatial AI Tiefbau – lokale Bildannotation")
         bar=ttk.Frame(window);bar.pack(fill="x")
@@ -69,12 +79,20 @@ class Annotator:
         if self.scene_rows:
             ttk.Checkbutton(review, text="KI-Rahmen anzeigen", variable=self.show_scene_boxes,
                             command=self.redraw).pack(side="left")
+            ttk.Button(review, text="Ganzes Bild", command=self.reset_view).pack(side="left")
         if self.scene_paths:
             ttk.Button(review, text="Nächstes ungeprüftes Bild", command=self.next_scene).pack(side="left")
-        self.canvas=tk.Canvas(window,width=1000,height=700,background="#202020")
+        self.canvas=tk.Canvas(window,width=CANVAS_SIZE[0],height=CANVAS_SIZE[1],background="#202020")
         self.canvas.pack()
         self.canvas.bind("<Button-1>",self.vertex)
         self.canvas.bind("<Button-3>",lambda e:self.finish())
+        if self.scene_rows:
+            for event in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+                self.canvas.bind(event, self.zoom_view)
+            for event in ("<ButtonPress-2>", "<Shift-ButtonPress-1>"):
+                self.canvas.bind(event, self.start_pan)
+            for event in ("<B2-Motion>", "<Shift-B1-Motion>"):
+                self.canvas.bind(event, self.pan_view)
         self.status=tk.StringVar(value="Bild öffnen. Punkte anklicken, Polygon abschließen. Unmarkiert = ignoriert.")
         ttk.Label(window,textvariable=self.status).pack(fill="x")
     def next_scene(self):
@@ -149,19 +167,28 @@ class Annotator:
             scene_row = self.scene_rows.get(source_hash)
             if self.scene_rows and scene_row is None:
                 raise ValueError("Das Bild fehlt im Szenenbericht oder die Datei wurde geändert.")
-            data = self.decode(raw, scene_row)
             draft = load_scene_draft(self.draft_path(source_hash), scene_row) if scene_row is not None else None
-            h,w=data.shape[:2]
-            if not scene_row and h*w>24_000_000:raise ValueError("Maximal 24 Megapixel")
+            if scene_row is not None:
+                scene = decode_verified(raw, scene_row)
+                w, h = scene.size
+                self.viewport = SceneViewport(scene, CANVAS_SIZE)
+                self.pan_start = None
+                self.display_rgb = None
+                preview = self.viewport.render()
+                self.photo = rgb_photo(*preview.size, preview.tobytes())
+            else:
+                data = self.decode(raw, None)
+                h, w = data.shape[:2]
+                if h * w > 24_000_000:
+                    raise ValueError("Maximal 24 Megapixel")
+                scale = min(CANVAS_SIZE[0] / w, CANVAS_SIZE[1] / h, 1.0)
+                dw, dh = max(1, int(w * scale)), max(1, int(h * scale))
+                self.sx, self.sy = w / dw, h / dh
+                self.viewport = None
+                self.display_rgb = tf.cast(tf.image.resize(data, (dh, dw)), tf.uint8).numpy()
+                self.photo = rgb_photo(dw, dh, self.display_rgb.tobytes())
             self.image=path;self.source_hash=source_hash;self.mask=np.full((h,w),IGNORE,np.uint8)
             self.scene_row = scene_row
-            self.scale=min(1000/w,700/h,1.0)
-            dw,dh=max(1,int(w*self.scale)),max(1,int(h*self.scale))
-            self.sx=w/dw;self.sy=h/dh
-            scaled=tf.cast(tf.image.resize(data,(dh,dw)),tf.uint8).numpy()
-            self.display_rgb=scaled.copy()
-            ppm=f"P6\n{dw} {dh}\n255\n".encode()+scaled.tobytes()
-            self.photo=tk.PhotoImage(data=ppm,format="PPM")
             self.canvas.delete("all");self.base_item=self.canvas.create_image(0,0,image=self.photo,anchor="nw")
             self.vertices=[];self.polygons=[];self.accepted=[];self.suggestions=None;self.review_mode=False;self.status.set(path.name)
             self.saved_draft = draft
@@ -183,7 +210,13 @@ class Annotator:
         return tf.io.decode_image(raw, channels=3, expand_animations=False).numpy()
     def vertex(self,e):
         if self.mask is None:return
-        x,y=e.x*self.sx,e.y*self.sy
+        if self.viewport is None:
+            x, y = e.x * self.sx, e.y * self.sy
+        else:
+            width, height = self.viewport.display_size
+            if not (0 <= e.x < width and 0 <= e.y < height):
+                return
+            x, y = self.viewport.to_image(e.x, e.y)
         h,w=self.mask.shape
         if not(0<=x<w and 0<=y<h):return
         if self.review_mode:
@@ -205,20 +238,55 @@ class Annotator:
             for box in self.scene_row["suggestions"]:
                 x0, y0, x1, y1 = box["box_xyxy"]
                 color = "#ffe078"
-                self.canvas.create_rectangle(x0/self.sx, y0/self.sy, x1/self.sx, y1/self.sy,
+                left, top = self.viewport.to_canvas(x0, y0)
+                right, bottom = self.viewport.to_canvas(x1, y1)
+                self.canvas.create_rectangle(left, top, right, bottom,
                                              outline=color, dash=(4, 3), tags="annotation")
                 names = " / ".join(self.labels[category] for category in box["possible_class_ids"])
-                self.canvas.create_text(x0/self.sx + 2, y0/self.sy + 2, anchor="nw", fill=color,
+                self.canvas.create_text(left + 2, top + 2, anchor="nw", fill=color,
                                         text=names, tags="annotation")
         for vertices,label in self.polygons:
-            coords=[v for x,y in vertices for v in (x/self.sx,y/self.sy)]
+            coords = [value for point in vertices for value in self.to_canvas(*point)]
             color="#ffffff" if label==IGNORE else COLORS[label]
             self.canvas.create_polygon(*coords,fill=color,stipple="gray25",outline=color,width=2,tags="annotation")
-        coords=[v for x,y in self.vertices for v in (x/self.sx,y/self.sy)]
+        coords = [value for point in self.vertices for value in self.to_canvas(*point)]
         if len(coords)>=4:self.canvas.create_line(*coords,fill="white",width=2,tags="annotation")
-        for x,y in self.vertices:
-            x/=self.sx;y/=self.sy
+        for point in self.vertices:
+            x, y = self.to_canvas(*point)
             self.canvas.create_oval(x-3,y-3,x+3,y+3,fill="white",tags="annotation")
+    def to_canvas(self, x, y):
+        if self.viewport is not None:
+            return self.viewport.to_canvas(x, y)
+        return x / self.sx, y / self.sy
+
+    def update_scene_view(self):
+        preview = self.viewport.render()
+        self.photo = rgb_photo(*preview.size, preview.tobytes())
+        self.canvas.itemconfigure(self.base_item, image=self.photo)
+        self.redraw()
+
+    def reset_view(self):
+        if self.viewport is not None:
+            self.viewport.reset()
+            self.update_scene_view()
+
+    def zoom_view(self, event):
+        if self.viewport is None:
+            return
+        zoom_in = event.num == 4 or event.delta > 0
+        self.viewport.zoom(event.x, event.y, 1.25 if zoom_in else 1 / 1.25)
+        self.update_scene_view()
+
+    def start_pan(self, event):
+        if self.viewport is not None:
+            self.pan_start = event.x, event.y
+
+    def pan_view(self, event):
+        if self.viewport is not None and self.pan_start is not None:
+            x, y = self.pan_start
+            self.viewport.pan(event.x - x, event.y - y)
+            self.pan_start = event.x, event.y
+            self.update_scene_view()
     def load_model(self):
         if self.accepted:
             messagebox.showerror("Modellwechsel","Bild zuerst speichern oder verwerfen.");return
@@ -278,8 +346,7 @@ class Annotator:
             rgb[valid]=(.78*rgb[valid]+.22*palette[labels[valid]]).astype(np.uint8)
         accepted=expand_labels(self.accepted_mask(),h,w);valid=accepted!=IGNORE
         rgb[valid]=(.45*rgb[valid]+.55*palette[accepted[valid]]).astype(np.uint8)
-        ppm=f"P6\n{w} {h}\n255\n".encode()+rgb.tobytes()
-        self.photo=tk.PhotoImage(data=ppm,format="PPM")
+        self.photo = rgb_photo(w, h, rgb.tobytes())
         self.canvas.itemconfigure(self.base_item,image=self.photo)
     def save(self):
         if self.image is None or not (self.polygons or self.accepted) or self.vertices:return
@@ -360,6 +427,8 @@ class Annotator:
             self.polygons=[];self.accepted=[];self.suggestions=None;self.review_mode=False;self.image=None;self.mask=None;self.display_rgb=None;self.canvas.delete("all")
             self.scene_row = None
             self.saved_draft = None
+            self.viewport = None
+            self.pan_start = None
             self.status.set("Lokal gespeichert. Kein Upload.")
         except Exception as e:messagebox.showerror("Speichern fehlgeschlagen",str(e))
 

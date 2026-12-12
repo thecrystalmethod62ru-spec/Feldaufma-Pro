@@ -14,6 +14,7 @@ from scene_annotation import (
     MODEL_SHA256, SCENE_ARCHIVE_ID, SCENE_RENDER_PIXELS, SCENE_SOURCE, decode_verified, generate_report,
     load_review_report, load_scene_draft, scene_draft, scene_review_record, suggest,
 )
+from scene_viewport import SceneViewport
 
 
 def encode(image, fmt="PNG", **kwargs):
@@ -45,6 +46,37 @@ class SceneAnnotationTest(unittest.TestCase):
             "source_url": SCENE_SOURCE, "archive_id": SCENE_ARCHIVE_ID,
             "production_approved": False, "summary": {"training_eligible": 0}, "rows": [self.row],
         }
+
+    def test_zoom_preserves_cursor_anchor_and_full_resolution_vertex(self):
+        image = Image.new("RGB", (1920, 1080), "blue")
+        viewport = SceneViewport(image, (1000, 700))
+        target = 430, 280
+        source_x, source_y = viewport.to_image(*target)
+        viewport.zoom(*target, factor=3)
+        self.assertAlmostEqual(viewport.to_image(*target)[0], source_x)
+        self.assertAlmostEqual(viewport.to_image(*target)[1], source_y)
+        viewport.pan(-55, -34)
+        mapped = viewport.to_canvas(source_x, source_y)
+        self.assertAlmostEqual(mapped[0], target[0] - 55)
+        self.assertAlmostEqual(mapped[1], target[1] - 34)
+        self.assertAlmostEqual(viewport.to_image(*mapped)[0], source_x)
+        self.assertAlmostEqual(viewport.to_image(*mapped)[1], source_y)
+        self.assertEqual(viewport.render().size, (1000, 700))
+        self.assertEqual(viewport.render().getpixel((0, 0)), (0, 0, 255))
+
+    def test_viewport_clamps_pan_and_restores_portrait_image(self):
+        image = Image.new("RGB", (721, 1500))
+        viewport = SceneViewport(image, (1000, 700))
+        fit_size = viewport.display_size
+        viewport.zoom(120, 310, factor=100)
+        self.assertEqual(viewport.scale, 4)
+        viewport.pan(-10000, -10000)
+        self.assertEqual(viewport.to_image(*viewport.display_size), image.size)
+        viewport.pan(10000, 10000)
+        self.assertEqual(viewport.to_image(0, 0), (0, 0))
+        viewport.reset()
+        self.assertEqual(viewport.display_size, fit_size)
+        self.assertEqual(viewport.to_image(*fit_size), image.size)
 
     def test_hash_addressed_review_and_exif_orientation(self):
         with tempfile.TemporaryDirectory() as work:

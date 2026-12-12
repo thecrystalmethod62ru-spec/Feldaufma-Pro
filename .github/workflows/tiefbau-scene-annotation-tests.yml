@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'training/tiefbau/scene_annotation.py'
+      - 'training/tiefbau/scene_viewport.py'
       - 'training/tiefbau/test_scene_annotation.py'
       - 'training/tiefbau/annotate.py'
       - 'training/tiefbau/dataset.py'
