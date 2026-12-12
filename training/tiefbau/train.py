@@ -239,6 +239,10 @@ def test_content_fingerprint(rows):
                       hashlib.sha256(Path(mask).read_bytes()).hexdigest()))
     return hashlib.sha256(json.dumps(sorted(pairs),separators=(",",":")).encode()).hexdigest()
 
+def dataset_content_fingerprint(groups):
+    splits = {split: test_content_fingerprint(rows) for split, rows in groups.items()}
+    return hashlib.sha256(json.dumps(splits, sort_keys=True).encode()).hexdigest()
+
 def evaluation_fingerprint():
     import inspect
     # Training changes alone must not alter this evaluation fingerprint.
@@ -259,6 +263,8 @@ def main():
     args=p.parse_args()
     if args.epochs<1 or args.batch<1: p.error("positive epochs and batch required")
     groups=validate(args.manifest)
+    manifest_hash = hashlib.sha256(Path(args.manifest).read_bytes()).hexdigest()
+    content_hash = dataset_content_fingerprint(groups)
     out=Path(args.output)
     out.mkdir(parents=True,exist_ok=False)
     tf.keras.utils.set_random_seed(42)
@@ -299,9 +305,13 @@ def main():
     expected=net(sample,training=False).numpy()
     if not np.all(np.isfinite(actual)) or not np.allclose(actual,expected,rtol=1e-3,atol=1e-4):
         raise RuntimeError("Export parity failed")
+    if (hashlib.sha256(Path(args.manifest).read_bytes()).hexdigest() != manifest_hash
+            or dataset_content_fingerprint(groups) != content_hash):
+        raise RuntimeError("Dataset changed during training")
     (out/"tiefbau.tflite").write_bytes(binary)
     (out/"report.json").write_text(json.dumps({"status":"experimental_not_release_approved",
-        "model_sha256":hashlib.sha256(binary).hexdigest(),"manifest_sha256":hashlib.sha256(Path(args.manifest).read_bytes()).hexdigest(),
+        "model_sha256":hashlib.sha256(binary).hexdigest(),"manifest_sha256":manifest_hash,
+        "dataset_content_sha256":content_hash,
         "evaluation_split":evaluation_split,
         **({"validation_content_sha256":test_content_fingerprint(groups["val"])} if args.validation_only else
            {"test_content_sha256":test_content_fingerprint(groups["test"])}),

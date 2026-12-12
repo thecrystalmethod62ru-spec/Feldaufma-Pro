@@ -247,6 +247,46 @@ def main():
         except ValueError:pass
         else:raise AssertionError("Mixed runtime comparison accepted")
         print("EXPORTED_MODEL_REEVALUATION_OK")
+        from dataset import digest
+        holdout = root / "holdout"
+        holdout.mkdir()
+        holdout_image, holdout_mask = holdout / "image.png", holdout / "mask.png"
+        tf.io.write_file(str(holdout_image), tf.io.encode_png(tf.reverse(rgb, axis=[1])))
+        tf.io.write_file(str(holdout_mask), tf.io.encode_png(tf.reverse(mask, axis=[1])))
+        holdout_manifest = holdout / "manifest.json"
+        holdout_manifest.write_text(json.dumps({"schema_version": 1,
+            "status": "reviewed_real_world_evaluation_only", "samples": [{
+                "image": holdout_image.name, "mask": holdout_mask.name, "split": "test",
+                "site_group": "real_site_test_fixture", "source_type": "real_world_reviewed",
+                "training_eligible": False, "commercial_evaluation_authorized": True,
+                "real_world_review": {
+                    "rights_status": "reviewed_approved", "privacy_status": "reviewed_approved",
+                    "label_status": "independently_reviewed", "rights_reviewer": "fixture",
+                    "label_reviewer": "fixture", "reviewed_at": "2026-01-01", "license": "CC0-1.0",
+                    "source_page": "fixture", "author": "fixture", "rights_evidence": "fixture only",
+                    "image_sha256": digest(holdout_image), "mask_sha256": digest(holdout_mask),
+                    "label_method": "manual_independent",
+                },
+            }]}))
+        model_path, model_report = root/"out/tiefbau.tflite", root/"out/report.json"
+        independent = reevaluate(model_path, holdout_manifest, 1, training_manifest=manifest,
+                                 training_report=model_report)
+        assert independent["evaluation_dataset_scope"] == "independent_reviewed_real_photos"
+        assert independent["split_counts"] == {"test": 1}
+        assert independent["training_manifest_sha256"] == digest(manifest)
+        training_image = Path(groups["train"][0][0])
+        original_training_image = training_image.read_bytes()
+        try:
+            training_image.write_bytes(original_training_image + b"changed")
+            try:
+                reevaluate(model_path, holdout_manifest, 1, training_manifest=manifest, training_report=model_report)
+            except ValueError as error:
+                assert "dataset content" in str(error)
+            else:
+                raise AssertionError("Changed training content accepted for independent evaluation")
+        finally:
+            training_image.write_bytes(original_training_image)
+        print("INDEPENDENT_REAL_EVALUATION_PATH_FIXTURE_OK")
         from quality_gate import screen
         assert screen(exported)["decision"]=="blocked"
         simulated=copy.deepcopy(exported)

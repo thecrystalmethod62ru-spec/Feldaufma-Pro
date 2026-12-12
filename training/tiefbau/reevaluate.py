@@ -5,9 +5,12 @@ import json
 from pathlib import Path
 import numpy as np
 import tensorflow as tf
-from dataset import validate, CLASSES, NUM_CLASSES
+from dataset import validate, digest, CLASSES, NUM_CLASSES
 from proposals import LocalProposer
-from train import SIZE, evaluate, STRESS_CASES, dataset, test_content_fingerprint, evaluation_fingerprint
+from train import (
+    SIZE, evaluate, STRESS_CASES, dataset, test_content_fingerprint,
+    evaluation_fingerprint, dataset_content_fingerprint,
+)
 
 class ExportedModel:
     def __init__(self,path):
@@ -28,10 +31,25 @@ class ExportedModel:
             outputs.append(probs)
         return tf.convert_to_tensor(np.concatenate(outputs,axis=0))
 
-def reevaluate(path,manifest,batch=4,split="test"):
+def reevaluate(path,manifest,batch=4,split="test",training_manifest=None,training_report=None):
     if batch<1:raise ValueError("Positive batch required")
     if split not in ("val","test"):raise ValueError("Require validation or test split")
-    groups=validate(manifest)
+    training = {}
+    if training_manifest is None and training_report is None:
+        groups = validate(manifest)
+    else:
+        if training_manifest is None or training_report is None or split != "test":
+            raise ValueError("Independent real evaluation requires the training manifest and report and the test split")
+        report = json.loads(Path(training_report).read_text())
+        training_hash = digest(training_manifest)
+        used = validate(training_manifest)
+        if (report.get("model_sha256") != digest(path) or report.get("manifest_sha256") != training_hash
+                or report.get("dataset_content_sha256") != dataset_content_fingerprint(used)):
+            raise ValueError("Training report does not match the model and dataset content")
+        from mixed_training import independent_holdout
+        groups = {"test": independent_holdout(manifest, (training_manifest,))}
+        training = {"evaluation_dataset_scope": "independent_reviewed_real_photos",
+                    "training_manifest_sha256": training_hash}
     model=ExportedModel(path)
     data=dataset(groups[split],batch)
     metrics,policy=evaluate(model,data)
@@ -42,6 +60,7 @@ def reevaluate(path,manifest,batch=4,split="test"):
         stress[case]={"mean_iou":sum(vals)/len(vals) if vals else None,
                       "class_metrics":cm,"reference_policy_metrics":rp}
     return {"status":"experimental_not_release_approved",
+            **training,
             "model_sha256":model.model.sha,
             "manifest_sha256":hashlib.sha256(Path(manifest).read_bytes()).hexdigest(),
             "evaluation_split":split,
@@ -62,6 +81,8 @@ if __name__=="__main__":
     p.add_argument("output",type=Path)
     p.add_argument("--batch",type=int,default=4)
     p.add_argument("--split",choices=("val","test"),default="test")
+    p.add_argument("--training-manifest", type=Path)
+    p.add_argument("--training-report", type=Path)
     a=p.parse_args()
-    result=reevaluate(a.model,a.manifest,a.batch,a.split)
+    result=reevaluate(a.model,a.manifest,a.batch,a.split,a.training_manifest,a.training_report)
     with a.output.open("x",encoding="utf-8") as f:json.dump(result,f,indent=2)

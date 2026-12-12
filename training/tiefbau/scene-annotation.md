@@ -34,6 +34,26 @@ For straight sections with visible parallel edges, select the class and click **
 
 After confirming the contours and classes, the independent reviewer uses **Freigeben**. The editor requires the current saved draft, a reviewer different from the annotator, a construction site ID, documented commercial training rights and privacy review. It records the draft, image and mask hashes in `scene-reviewed.json`, which is compatible with `mixed_training.py --reviewed`. Keep photos from the same site under one site ID. Reserve independent real evaluation images from other sites and annotate them without model assistance.
 
+## Independent real evaluation
+
+Keep the evaluation inventory in a separate directory. Its manifest has `schema_version: 1`, `status: "reviewed_real_world_evaluation_only"` and a nonempty `samples` array. Use the same reviewed-photo records as in the training inventory, with these fields for evaluation:
+
+- `split: "test"`, `source_type: "real_world_reviewed"` and an anonymous `site_group` starting with `real_site_`.
+- `training_eligible: false`, `commercial_evaluation_authorized: true`, and `real_world_review.label_method: "manual_independent"`.
+- Normalized JPEG or PNG photographs and same-size grayscale PNG masks with recorded image and mask SHA-256 values. Record rights, privacy and label reviews as for training photos.
+
+```bash
+python training/tiefbau/mixed_training.py --base /work/blender/manifest.json \
+  --reviewed /work/review/scene-reviewed.json --holdout /work/holdout/manifest.json \
+  --output /work/mixed
+python training/tiefbau/train.py /work/mixed/manifest.json /work/model --validation-only
+python training/tiefbau/reevaluate.py /work/model/tiefbau.tflite \
+  /work/holdout/manifest.json /work/real-evaluation.json \
+  --training-manifest /work/mixed/manifest.json --training-report /work/model/report.json
+```
+
+The merge keeps the evaluation files outside the training directory. The evaluator binds the exported model to the manifest and image/mask contents recorded during training. Both commands check for overlapping site IDs and exact decoded images, including photos stored with different lossless encoding. Assign related views and near-duplicates to the same site before splitting. Real evaluation reports cover the reviewed mask pixels and carry no production approval.
+
 ## Model provenance
 
 The [exact Grounding DINO Tiny snapshot](https://huggingface.co/IDEA-Research/grounding-dino-tiny/tree/a2bb814dd30d776dcf7e30523b00659f4f141c71) declares Apache-2.0. The optional SafeTensors file is checked against SHA-256 `1a2412ef99bd74bcd3c2a246fa1e48581f8889a1300c9051974741314fc042f3`. Preserve the model card, [Apache-2.0 license](https://github.com/IDEA-Research/GroundingDINO/blob/main/LICENSE) and attribution if redistributing the checkpoint. The CPU tooling uses Transformers under Apache-2.0, PyTorch and TorchVision under BSD-3-Clause, and Pillow under HPND. The checkpoint and these review dependencies are outside the Android build. [SAM 2](https://github.com/facebookresearch/sam2) publishes its checkpoints under Apache-2.0 and could assist with contours after separately validating an exact checkpoint on thin utilities.
