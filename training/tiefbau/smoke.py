@@ -119,6 +119,31 @@ def main():
     assert np.count_nonzero(zoom_labels.numpy()==12)>np.count_nonzero(crop_truth==12)
     assert set(np.unique(zoom_labels.numpy())).issubset({1,12,IGNORE})
     print("FOCUSED_CROP_OK")
+    from train import class_weights, dataset, training_examples
+    with tempfile.TemporaryDirectory() as work:
+        image, mask = (str(Path(work) / name) for name in ("photo.png", "mask.png"))
+        labels = np.full((SIZE * 2, SIZE * 3, 1), IGNORE, np.uint8)
+        labels[:80, 0, 0] = 15
+        rgb = np.zeros((*labels.shape[:2], 3), np.uint8)
+        rgb[labels[..., 0] == 15] = (255, 0, 0)
+        tf.io.write_file(image, tf.io.encode_png(rgb))
+        tf.io.write_file(mask, tf.io.encode_png(labels))
+        rows = [(image, mask)]
+        assert len(training_examples(rows, True)) == 1
+        assert len(training_examples(rows, False, [mask])) == 1
+        examples = training_examples(rows, True, [mask])
+        assert len(examples) == 2
+        weights, counts = class_weights(rows, examples[1:])
+        assert counts[15] == 80 and weights[15] > 0
+        batches = list(dataset(rows, 1, training=True, weights=weights,
+                               camera_augmentation=False, examples=examples))
+        frame, target, weighted = next(batch for batch in batches if np.any(batch[1].numpy() == 15))
+        pipe = target.numpy() == 15
+        assert np.count_nonzero(pipe) == 80
+        assert np.all(frame.numpy()[pipe] == (1, 0, 0))
+        assert np.all(weighted.numpy()[pipe] > 0)
+        assert np.all(weighted.numpy()[target.numpy() == IGNORE] == 0)
+    print("NATIVE_REAL_PHOTO_CROP_OK")
     from synthetic import scene, generate
     from dataset import validate
     # Exercise the actual generator, including rasterization and PNG roundtrip.
@@ -170,7 +195,6 @@ def main():
         manifest=root/"manifest.json"
         manifest.write_text(json.dumps({"schema_version":1,"samples":rows}))
         script=Path(__file__).with_name("train.py")
-        from train import training_examples, dataset
         from dataset import validate
         groups=validate(manifest)
         assert len(training_examples(groups["train"],True))==4

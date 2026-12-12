@@ -38,16 +38,23 @@ def decode(image, mask):
     label = tf.cast(tf.image.resize(label, (SIZE,SIZE), method="nearest"),tf.int32)
     return rgb, tf.squeeze(label, -1)
 
-def class_weights(rows):
+def class_weights(rows, native_examples=()):
     # Derive weights exclusively from training masks; rare thin objects must
     # not be drowned out by large regions such as facades and soil.
     import numpy as np
     counts = np.zeros(NUM_CLASSES, dtype=np.int64)
+    def add_counts(mask):
+        valid = mask[(mask >= 0) & (mask < NUM_CLASSES)]
+        counts[:] += np.bincount(valid, minlength=NUM_CLASSES)
+
     for _, path in rows:
         mask = tf.io.decode_png(tf.io.read_file(path), channels=1, dtype=tf.uint8)
         mask = tf.cast(tf.image.resize(mask, (SIZE, SIZE), method="nearest"), tf.int32).numpy()
-        valid = mask[(mask >= 0) & (mask < NUM_CLASSES)]
-        counts += np.bincount(valid, minlength=NUM_CLASSES)
+        add_counts(mask)
+    for _, path, _, top, left, height, width in native_examples:
+        mask = tf.io.decode_png(tf.io.read_file(path), channels=1, dtype=tf.uint8)
+        crop = tf.image.crop_to_bounding_box(mask, top, left, height, width)
+        add_counts(tf.image.resize(crop, (SIZE, SIZE), method="nearest").numpy())
     if not counts.sum():
         raise ValueError("No labeled training pixels")
     present = counts > 0
@@ -82,16 +89,47 @@ def focused_crop(index, sample):
     mask=tf.cast(tf.image.resize(mask,(SIZE,SIZE),method="nearest"),tf.int32)[...,0]
     return tf.ensure_shape(image,(SIZE,SIZE,3)),tf.ensure_shape(mask,(SIZE,SIZE))
 
-def training_examples(rows, focus_crops):
-    # Precompute eligibility from resized training masks, before building the
-    # dataset. Exact cardinality avoids an exhausted iterator across epochs.
-    examples=[(image,mask,False) for image,mask in rows]
+def native_focus_boxes(labels):
+    import numpy as np
+    height, width = labels.shape
+    crop_height, crop_width = min(height, SIZE), min(width, SIZE)
+    boxes = {}
+    for category in FOCUS_CLASSES:
+        points = np.flatnonzero(labels == category)
+        if not len(points):
+            continue
+        y, x = divmod(int(points[len(points) // 2]), width)
+        top = min(max(0, y - crop_height // 2), height - crop_height)
+        left = min(max(0, x - crop_width // 2), width - crop_width)
+        boxes[(top, left, crop_height, crop_width)] = None
+    return list(boxes)
+
+def decode_native_crop(image, mask, box):
+    rgb = tf.io.decode_image(tf.io.read_file(image), channels=3, expand_animations=False)
+    labels = tf.io.decode_png(tf.io.read_file(mask), channels=1, dtype=tf.uint8)
+    tf.debugging.assert_equal(tf.shape(rgb)[:2], tf.shape(labels)[:2])
+    rgb = tf.image.crop_to_bounding_box(rgb, *box)
+    labels = tf.image.crop_to_bounding_box(labels, *box)
+    rgb = tf.image.resize(tf.cast(rgb, tf.float32) / 255, (SIZE, SIZE))
+    labels = tf.image.resize(labels, (SIZE, SIZE), method="nearest")
+    return rgb, tf.cast(labels[..., 0], tf.int32)
+
+def training_examples(rows, focus_crops, real_training_masks=()):
+    # Fix cardinality before building the dataset. Large reviewed photos use
+    # original pixels to locate thin utilities that resizing may remove.
+    no_box = (0, 0, 0, 0)
+    examples = [(image, mask, False, *no_box) for image, mask in rows]
     if focus_crops:
+        real_training_masks = set(real_training_masks)
         for image,mask in rows:
             labels=tf.io.decode_png(tf.io.read_file(mask),channels=1,dtype=tf.uint8)
-            labels=tf.cast(tf.image.resize(labels,(SIZE,SIZE),method="nearest"),tf.int32)[...,0]
-            if bool(tf.reduce_any(focus_mask(labels))):
-                examples.append((image,mask,True))
+            if mask in real_training_masks and max(labels.shape[:2]) > SIZE:
+                boxes = native_focus_boxes(labels.numpy()[..., 0])
+                examples.extend((image, mask, False, *box) for box in boxes)
+            else:
+                resized = tf.image.resize(labels, (SIZE, SIZE), method="nearest")[..., 0]
+                if bool(tf.reduce_any(focus_mask(resized))):
+                    examples.append((image, mask, True, *no_box))
     return examples
 
 def augment_training(rgb, labels, seed):
@@ -122,20 +160,27 @@ def augment_training(rgb, labels, seed):
                 tf.where(covered&(labels!=IGNORE),tf.zeros_like(labels),labels))
     return tf.cond(choices[2]<.25,occlude,lambda:(image,labels))
 
-def dataset(rows, batch, training=False, weights=None, focus_crops=True, camera_augmentation=True):
-    examples=training_examples(rows,training and focus_crops)
-    a,b,c=zip(*examples)
-    ds=tf.data.Dataset.from_tensor_slices((list(a),list(b),list(c))).enumerate()
+def dataset(rows, batch, training=False, weights=None, focus_crops=True, camera_augmentation=True,
+            examples=None):
+    if examples is None:
+        examples = training_examples(rows, training and focus_crops)
+    images, masks, crops, *boxes = zip(*examples)
+    ds = tf.data.Dataset.from_tensor_slices((list(images), list(masks), list(crops),
+                                             tf.transpose(tf.constant(boxes, tf.int32)))).enumerate()
     # Shuffle lightweight paths before image decode, mixing full and crop
     # frames throughout each epoch instead of two sequential phases.
     if training:
         ds=ds.shuffle(len(examples),seed=42,reshuffle_each_iteration=True)
     def load(index, row):
-        image,mask,crop=row
-        rgb,labels=decode(image,mask)
+        image, mask, crop, box = row
+        def standard():
+            rgb, labels = decode(image, mask)
+            if training and focus_crops:
+                return tf.cond(crop, lambda: focused_crop(index, (rgb, labels)), lambda: (rgb, labels))
+            return rgb, labels
         if training and focus_crops:
-            return tf.cond(crop,lambda:focused_crop(index,(rgb,labels)),lambda:(rgb,labels))
-        return rgb,labels
+            return tf.cond(box[2] > 0, lambda: decode_native_crop(image, mask, tf.unstack(box)), standard)
+        return standard()
     ds=ds.map(load,num_parallel_calls=2)
     if training and camera_augmentation:
         # A fresh deterministic seed stream per epoch; parallel mapping does
@@ -265,11 +310,18 @@ def main():
     groups=validate(args.manifest)
     manifest_hash = hashlib.sha256(Path(args.manifest).read_bytes()).hexdigest()
     content_hash = dataset_content_fingerprint(groups)
+    manifest_path = Path(args.manifest).resolve()
+    real_masks = [str((manifest_path.parent / row["mask"]).resolve())
+                  for row in json.loads(manifest_path.read_text(encoding="utf-8"))["samples"]
+                  if row["split"] == "train" and row.get("source_type") == "real_world_reviewed"]
+    examples = training_examples(groups["train"], not args.no_focus_crops, real_masks)
+    native_examples = [example for example in examples if example[5] > 0]
     out=Path(args.output)
     out.mkdir(parents=True,exist_ok=False)
     tf.keras.utils.set_random_seed(42)
-    weights, training_pixels = class_weights(groups["train"])
-    train = dataset(groups["train"], args.batch, True, weights,not args.no_focus_crops,not args.no_camera_augmentation)
+    weights, training_pixels = class_weights(groups["train"], native_examples)
+    train = dataset(groups["train"], args.batch, True, weights, not args.no_focus_crops,
+                    not args.no_camera_augmentation, examples=examples)
     val = dataset(groups["val"], args.batch, weights=weights)
     evaluation_split="val" if args.validation_only else "test"
     evaluation_data=dataset(groups[evaluation_split], args.batch)
@@ -327,7 +379,8 @@ def main():
         "training_batches_per_epoch":train_batches,
         "epochs_completed":len(history.epoch),
         "training_focus_crops":{"enabled":not args.no_focus_crops,"classes":list(FOCUS_CLASSES),
-                                "source":"training only; original frames retained"},
+                                "source":"training only; original frames retained",
+                                "native_real_photo_crops":len(native_examples)},
         "training_class_pixels":training_pixels,
         "training_class_weights":weights.numpy().tolist(),
         "split_counts":{k:len(v) for k,v in groups.items()}},indent=2),encoding="utf-8")

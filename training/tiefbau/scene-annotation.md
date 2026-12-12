@@ -34,6 +34,8 @@ For straight sections with visible parallel edges, select the class and click **
 
 After confirming the contours and classes, the independent reviewer uses **Freigeben**. The editor requires the current saved draft, a reviewer different from the annotator, a construction site ID, documented commercial training rights and privacy review. It records the draft, image and mask hashes in `scene-reviewed.json`, which is compatible with `mixed_training.py --reviewed`. Keep photos from the same site under one site ID. Reserve independent real evaluation images from other sites and annotate them without model assistance.
 
+For approved high-resolution training photos, `train.py` keeps the full frame and adds up to one distinct 320-pixel crop per present focus class, including pipes, cables and fittings. It locates these crops on the original mask before resizing and includes their labeled pixels in the training class weights. `--no-focus-crops` disables the additional views.
+
 ## Independent real evaluation
 
 Keep the evaluation inventory in a separate directory. Its manifest has `schema_version: 1`, `status: "reviewed_real_world_evaluation_only"` and a nonempty `samples` array. Use the same reviewed-photo records as in the training inventory, with these fields for evaluation:
