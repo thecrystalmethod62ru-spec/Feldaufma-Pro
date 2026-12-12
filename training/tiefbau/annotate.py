@@ -24,7 +24,7 @@ from rasterize import rasterize
 from proposals import LocalProposer, component, expand_labels, SIZE
 from scene_annotation import (
     MODEL_SHA256, decode_verified, find_sources, load_review_report,
-    load_scene_draft, scene_draft, scene_review_record,
+    load_scene_draft, scene_draft, scene_review_record, straight_trace,
 )
 from scene_viewport import SceneViewport
 
@@ -55,6 +55,7 @@ class Annotator:
         self.scene_paths = scene_paths or {}
         self.scene_row = None
         self.saved_draft = None
+        self.trace_tool = "polygon"
         self.viewport = None
         self.pan_start = None
         self.show_scene_boxes = tk.BooleanVar(value=True)
@@ -72,11 +73,13 @@ class Annotator:
         ttk.Button(bar,text="Freigeben" if self.scene_rows else "Speichern / freigeben",
                    command=self.save).pack(side="left")
         review=ttk.Frame(window);review.pack(fill="x")
-        ttk.Button(review,text="Lokales Modell wählen",command=self.load_model).pack(side="left")
-        ttk.Button(review,text="KI-Vorschläge anzeigen",command=self.suggest).pack(side="left")
-        ttk.Button(review,text="Vorschlag prüfen / anklicken",command=self.review).pack(side="left")
+        if not self.scene_rows:
+            ttk.Button(review,text="Lokales Modell wählen",command=self.load_model).pack(side="left")
+            ttk.Button(review,text="KI-Vorschläge anzeigen",command=self.suggest).pack(side="left")
+            ttk.Button(review,text="Vorschlag prüfen / anklicken",command=self.review).pack(side="left")
         ttk.Button(review,text="Polygonmodus",command=self.polygon_mode).pack(side="left")
         if self.scene_rows:
+            ttk.Button(review, text="Gerader Abschnitt", command=self.strip_mode).pack(side="left")
             ttk.Checkbutton(review, text="KI-Rahmen anzeigen", variable=self.show_scene_boxes,
                             command=self.redraw).pack(side="left")
             ttk.Button(review, text="Ganzes Bild", command=self.reset_view).pack(side="left")
@@ -121,7 +124,7 @@ class Annotator:
         if self.saved_draft is None:
             return False
         snapshot = scene_draft(self.scene_row, self.saved_draft["annotator"],
-                               self.polygons, self.vertices, self.saved_draft["active_class"])
+                               self.polygons, self.vertices, self.saved_draft["active_class"], self.trace_tool)
         return snapshot == self.saved_draft and (not self.vertices or self.active_class == snapshot["active_class"])
 
     def can_leave(self):
@@ -146,7 +149,8 @@ class Annotator:
             path = self.draft_path(self.source_hash)
             if load_scene_draft(path, self.scene_row) != self.saved_draft:
                 raise ValueError("Entwurf wurde geändert. Bild erneut öffnen.")
-            draft = scene_draft(self.scene_row, annotator, self.polygons, self.vertices, self.active_class)
+            draft = scene_draft(self.scene_row, annotator, self.polygons, self.vertices,
+                                self.active_class, self.trace_tool)
             path.parent.mkdir(parents=True, exist_ok=True)
             atomic_write(path, json.dumps(draft, ensure_ascii=False, indent=2).encode())
             self.saved_draft = draft
@@ -192,16 +196,20 @@ class Annotator:
             self.canvas.delete("all");self.base_item=self.canvas.create_image(0,0,image=self.photo,anchor="nw")
             self.vertices=[];self.polygons=[];self.accepted=[];self.suggestions=None;self.review_mode=False;self.status.set(path.name)
             self.saved_draft = draft
+            self.trace_tool = "polygon"
             if scene_row is not None:
                 if draft is not None:
                     self.vertices = draft["vertices"].copy()
                     self.polygons = draft["polygons"].copy()
+                    self.trace_tool = draft.get("trace_tool", "polygon")
                     category = draft["active_class"]
                     self.category.current(len(self.labels) - 1 if category == IGNORE else category)
                 self.redraw()
                 self.status.set("Entwurf geladen. Bitte Konturen und Klassen prüfen." if draft is not None else
                                 f"{len(scene_row['suggestions'])} ungeprüfte KI-Rahmen. "
                                 "Sichtbare Konturen manuell nachzeichnen.")
+                if self.trace_tool == "strip":
+                    self.show_strip_instruction()
         except Exception as e:messagebox.showerror("Bildfehler",str(e))
     @staticmethod
     def decode(raw, scene_row):
@@ -221,7 +229,33 @@ class Annotator:
         if not(0<=x<w and 0<=y<h):return
         if self.review_mode:
             self.accept_region(x,y);return
-        self.vertices.append((x,y));self.redraw()
+        if self.trace_tool == "strip":
+            self.add_strip_point((x, y))
+        else:
+            self.vertices.append((x, y))
+        self.redraw()
+
+    def show_strip_instruction(self):
+        steps = ("Ersten Punkt auf eine sichtbare Längskante setzen.",
+                 "Endpunkt auf dieselbe Längskante setzen.",
+                 "Dritten Punkt auf die gegenüberliegende Kante setzen.")
+        self.status.set(steps[len(self.vertices)])
+
+    def add_strip_point(self, point):
+        if len(self.vertices) < 2:
+            self.vertices.append(point)
+            self.show_strip_instruction()
+            return
+        h, w = self.mask.shape
+        try:
+            polygon = straight_trace(*self.vertices, point, (w, h))
+        except ValueError as error:
+            self.status.set(str(error))
+            return
+        self.polygons.append((polygon, self.active_class))
+        self.vertices = []
+        self.status.set("Kontur ergänzt. Für einen weiteren Abschnitt die erste Längskante markieren.")
+
     def finish(self):
         if len(self.vertices)<3:return
         self.polygons.append((self.vertices[:],self.active_class))
@@ -230,6 +264,8 @@ class Annotator:
         if self.vertices:self.vertices.pop()
         elif self.polygons:self.polygons.pop()
         elif self.accepted:self.accepted.pop()
+        if self.trace_tool == "strip":
+            self.show_strip_instruction()
         self.redraw()
     def redraw(self):
         self.canvas.delete("annotation")
@@ -311,8 +347,22 @@ class Annotator:
             self.status.set("KI-Vorschläge: nur Vorschau, noch keine Trainingslabels.")
         except Exception as e:messagebox.showerror("KI-Vorschlag fehlgeschlagen",str(e))
     def polygon_mode(self):
-        self.review_mode=False
-        self.redraw();self.status.set("Polygonmodus – manuelle Korrekturen haben Vorrang.")
+        if self.trace_tool == "strip" and self.vertices:
+            self.status.set("Geraden Abschnitt abschließen oder seine Punkte rückgängig machen.")
+            return
+        self.trace_tool = "polygon"
+        self.review_mode = False
+        self.redraw()
+        self.status.set("Polygonmodus – manuelle Korrekturen haben Vorrang.")
+
+    def strip_mode(self):
+        if self.scene_row is None:
+            return
+        if self.trace_tool == "polygon" and self.vertices:
+            self.status.set("Offenes Polygon abschließen oder seine Punkte rückgängig machen.")
+            return
+        self.trace_tool = "strip"
+        self.show_strip_instruction()
     def review(self):
         if self.suggestions is None or self.vertices:return
         self.review_mode=True
@@ -427,6 +477,7 @@ class Annotator:
             self.polygons=[];self.accepted=[];self.suggestions=None;self.review_mode=False;self.image=None;self.mask=None;self.display_rgb=None;self.canvas.delete("all")
             self.scene_row = None
             self.saved_draft = None
+            self.trace_tool = "polygon"
             self.viewport = None
             self.pan_start = None
             self.status.set("Lokal gespeichert. Kein Upload.")

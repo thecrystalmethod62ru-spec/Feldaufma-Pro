@@ -257,7 +257,30 @@ def load_review_report(path):
     return rows
 
 
-def scene_draft(row, annotator, polygons, vertices, active_class):
+def straight_trace(start, end, opposite, image_size):
+    """Build a straight, constant-width contour from two points on one edge and one on the other."""
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    length = math.hypot(dx, dy)
+    if length < 1:
+        raise ValueError("Die ersten beiden Punkte müssen weiter auseinander liegen.")
+    ux, uy = dx / length, dy / length
+    nx, ny = -uy, ux
+    ox, oy = opposite[0] - start[0], opposite[1] - start[1]
+    if not 0 <= ox * ux + oy * uy <= length:
+        raise ValueError("Dritten Punkt zwischen Anfang und Ende des Abschnitts setzen.")
+    thickness = ox * nx + oy * ny
+    if abs(thickness) < 1:
+        raise ValueError("Dritten Punkt auf die gegenüberliegende Kante setzen (mindestens 1 Pixel Abstand).")
+    offset_x, offset_y = thickness * nx, thickness * ny
+    corners = [start, end, (end[0] + offset_x, end[1] + offset_y),
+               (start[0] + offset_x, start[1] + offset_y)]
+    width, height = image_size
+    if not all(0 <= x < width and 0 <= y < height for x, y in corners):
+        raise ValueError("Kontur würde über den Bildrand reichen. Endpunkte korrigieren oder Polygonmodus verwenden.")
+    return corners
+
+
+def scene_draft(row, annotator, polygons, vertices, active_class, trace_tool="polygon"):
     """Validate local draft geometry in source-image pixel coordinates."""
     if not isinstance(annotator, str) or not annotator.strip():
         raise ValueError("Missing annotator")
@@ -267,6 +290,8 @@ def scene_draft(row, annotator, polygons, vertices, active_class):
     allowed = {entry["id"] for entry in CLASSES["classes"]} | {CLASSES["ignore_id"]}
     if type(active_class) is not int or active_class not in allowed:
         raise ValueError("Invalid active draft class")
+    if trace_tool not in ("polygon", "strip") or (trace_tool == "strip" and len(vertices) > 2):
+        raise ValueError("Invalid draft trace tool or pending points")
 
     def checked_points(points, minimum):
         if not isinstance(points, (list, tuple)) or len(points) < minimum:
@@ -283,12 +308,15 @@ def scene_draft(row, annotator, polygons, vertices, active_class):
         if type(label) is not int or label not in allowed:
             raise ValueError("Invalid draft class")
         checked_polygons.append([checked_points(points, 3), label])
-    return {
+    draft = {
         "schema_version": 1, "status": "scene_draft", "training_eligible": False,
         "source_sha256": row["source_sha256"], "pixel_sha256": row["pixel_sha256"],
         "width": width, "height": height, "annotator": annotator.strip(),
         "polygons": checked_polygons, "vertices": checked_points(vertices, 0), "active_class": active_class,
     }
+    if trace_tool == "strip" and vertices:
+        draft["trace_tool"] = trace_tool
+    return draft
 
 
 def load_scene_draft(path, row):
@@ -296,7 +324,8 @@ def load_scene_draft(path, row):
         data = json.loads(path.read_bytes())
     except FileNotFoundError:
         return None
-    expected = scene_draft(row, data["annotator"], data["polygons"], data["vertices"], data["active_class"])
+    expected = scene_draft(row, data["annotator"], data["polygons"], data["vertices"],
+                           data["active_class"], data.get("trace_tool", "polygon"))
     if data != expected or data.get("training_eligible") is not False:
         raise ValueError("Draft does not match the source or draft format")
     return expected

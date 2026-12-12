@@ -7,12 +7,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageOps
 
 from dataset import validate_real_world
+from rasterize import rasterize
 from scene_annotation import (
     MODEL_SHA256, SCENE_ARCHIVE_ID, SCENE_RENDER_PIXELS, SCENE_SOURCE, decode_verified, generate_report,
-    load_review_report, load_scene_draft, scene_draft, scene_review_record, suggest,
+    load_review_report, load_scene_draft, scene_draft, scene_review_record, straight_trace, suggest,
 )
 from scene_viewport import SceneViewport
 
@@ -149,6 +151,41 @@ class SceneAnnotationTest(unittest.TestCase):
             scene_draft(self.row, "a", [], [(float("nan"), 1)], 13)
         with self.assertRaisesRegex(ValueError, "draft class"):
             scene_draft(self.row, "a", [([(1, 1), (2, 1), (1, 2)], 300)], [], 13)
+
+    def test_straight_trace_marks_only_the_selected_strip(self):
+        bounds = (32, 24)
+        contour = straight_trace((4, 8), (20, 8), (12, 11), bounds)
+        self.assertEqual(contour, [(4, 8), (20, 8), (20, 11), (4, 11)])
+        self.assertEqual(straight_trace((20, 8), (4, 8), (12, 11), bounds),
+                         [(20, 8), (4, 8), (4, 11), (20, 11)])
+        mask = np.full((24, 32), 255, dtype=np.uint8)
+        rasterize(mask, contour, 13)
+        self.assertEqual(np.count_nonzero(mask == 13), 16 * 3)
+        self.assertTrue(np.all(mask[8:11, 4:20] == 13))
+        angled = straight_trace((4, 4), (14, 14), (6, 12), bounds)
+        np.testing.assert_allclose(angled, [(4, 4), (14, 14), (11, 17), (1, 7)])
+
+    def test_straight_trace_rejects_invalid_edge_points(self):
+        bounds = (32, 24)
+        for points, message in (
+            (((4, 8), (4, 8), (4, 12)), "weiter auseinander"),
+            (((4, 8), (20, 8), (12, 8.5)), "mindestens 1 Pixel"),
+            (((4, 8), (20, 8), (24, 11)), "zwischen Anfang und Ende"),
+            (((1, 1), (12, 12), (2, 15)), "über den Bildrand"),
+        ):
+            with self.subTest(points=points), self.assertRaisesRegex(ValueError, message):
+                straight_trace(*points, bounds)
+
+    def test_draft_restores_an_unfinished_straight_trace(self):
+        draft = scene_draft(self.row, "a", [], [(4, 8), (20, 8)], 13, "strip")
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "draft.json"
+            path.write_text(json.dumps(draft))
+            self.assertEqual(load_scene_draft(path, self.row)["trace_tool"], "strip")
+            self.assertIs(draft["training_eligible"], False)
+            path.write_text(json.dumps({**draft, "vertices": draft["vertices"] + [[12, 11]]}))
+            with self.assertRaisesRegex(ValueError, "pending points"):
+                load_scene_draft(path, self.row)
 
     def test_review_requires_second_person_geometry_and_hash_bound_mask(self):
         image = encode(decode_verified(self.raw, self.row))
