@@ -31,6 +31,34 @@ class ExportedModel:
             outputs.append(probs)
         return tf.convert_to_tensor(np.concatenate(outputs,axis=0))
 
+def label_coverage(rows):
+    """Track where a native class loses all ground truth in the model input."""
+    native_images = np.zeros(NUM_CLASSES, dtype=np.int64)
+    input_images = np.zeros(NUM_CLASSES, dtype=np.int64)
+    native_pixels = np.zeros(NUM_CLASSES, dtype=np.int64)
+    empty_input_images = 0
+    for _, mask in rows:
+        labels = tf.io.decode_png(tf.io.read_file(mask), channels=1, dtype=tf.uint8)
+        input_labels = tf.image.resize(labels, (SIZE, SIZE), method="nearest")
+        original = np.bincount(labels.numpy().ravel(), minlength=NUM_CLASSES)[:NUM_CLASSES]
+        resized = np.bincount(input_labels.numpy().ravel(), minlength=NUM_CLASSES)[:NUM_CLASSES]
+        native_pixels += original
+        native_images += original > 0
+        input_images += resized > 0
+        empty_input_images += not resized.any()
+    return {
+        "input_size": [SIZE, SIZE],
+        "images_without_labels_at_input": int(empty_input_images),
+        "classes": [
+            {"id": category["id"], "class": category["name"],
+             "native_pixels": int(native_pixels[index]),
+             "native_images": int(native_images[index]),
+             "input_images": int(input_images[index]),
+             "images_lost_at_input": int(native_images[index] - input_images[index])}
+            for index, category in enumerate(CLASSES["classes"]) if native_images[index]
+        ],
+    }
+
 def reevaluate(path,manifest,batch=4,split="test",training_manifest=None,training_report=None):
     if batch<1:raise ValueError("Positive batch required")
     if split not in ("val","test"):raise ValueError("Require validation or test split")
@@ -49,7 +77,8 @@ def reevaluate(path,manifest,batch=4,split="test",training_manifest=None,trainin
         from mixed_training import independent_holdout
         groups = {"test": independent_holdout(manifest, (training_manifest,))}
         training = {"evaluation_dataset_scope": "independent_reviewed_real_photos",
-                    "training_manifest_sha256": training_hash}
+                    "training_manifest_sha256": training_hash,
+                    "label_coverage": label_coverage(groups["test"])}
     model=ExportedModel(path)
     data=dataset(groups[split],batch)
     metrics,policy=evaluate(model,data)

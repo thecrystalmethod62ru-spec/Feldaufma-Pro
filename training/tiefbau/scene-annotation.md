@@ -54,7 +54,7 @@ python training/tiefbau/reevaluate.py /work/model/tiefbau.tflite \
   --training-manifest /work/mixed/manifest.json --training-report /work/model/report.json
 ```
 
-The merge keeps the evaluation files outside the training directory. The evaluator binds the exported model to the manifest and image/mask contents recorded during training. Both commands check for overlapping site IDs and exact decoded images, including photos stored with different lossless encoding. Assign related views and near-duplicates to the same site before splitting. Real evaluation reports cover the reviewed mask pixels and carry no production approval.
+The merge keeps the evaluation files outside the training directory. The evaluator binds the exported model to the manifest and image/mask contents recorded during training. Both commands check for overlapping site IDs and exact decoded images, including photos stored with different lossless encoding. Assign related views and near-duplicates to the same site before splitting. Real evaluation reports cover the reviewed mask pixels at model input resolution and carry no production approval. Check `label_coverage` for photos where a class disappears completely at 320 × 320. The class metrics have fewer contributing photos in those cases. An image counted in `images_without_labels_at_input` contributes zero labeled pixels.
 
 ## Model provenance
 

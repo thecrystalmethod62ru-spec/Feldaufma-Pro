@@ -259,7 +259,7 @@ def main():
         except ValueError:pass
         else:raise AssertionError("Mismatched test size accepted")
         print("REPORT_COMPARISON_OK")
-        from reevaluate import reevaluate
+        from reevaluate import label_coverage, reevaluate
         exported=reevaluate(root/"out/tiefbau.tflite",manifest,1)
         assert exported["model_sha256"]==report["model_sha256"]
         assert exported["test_content_sha256"]==report["test_content_sha256"]
@@ -298,6 +298,16 @@ def main():
         assert independent["evaluation_dataset_scope"] == "independent_reviewed_real_photos"
         assert independent["split_counts"] == {"test": 1}
         assert independent["training_manifest_sha256"] == digest(manifest)
+        coverage = independent["label_coverage"]
+        assert coverage["images_without_labels_at_input"] == 0
+        assert coverage["classes"]
+        thin_mask = holdout / "thin_fixture.png"
+        thin_labels = tf.concat([tf.fill((640, 1, 1), 15), tf.fill((640, 639, 1), 255)], axis=1)
+        tf.io.write_file(str(thin_mask), tf.io.encode_png(tf.cast(thin_labels, tf.uint8)))
+        thin_coverage = label_coverage([(None, str(thin_mask))])
+        assert thin_coverage["images_without_labels_at_input"] == 1
+        assert thin_coverage["classes"][0]["id"] == 15
+        assert thin_coverage["classes"][0]["images_lost_at_input"] == 1
         training_image = Path(groups["train"][0][0])
         original_training_image = training_image.read_bytes()
         try:
