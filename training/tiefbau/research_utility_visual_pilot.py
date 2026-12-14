@@ -31,36 +31,38 @@ def inspect_panels(image, detector, remaining):
     return regions, used
 
 
-def choose(report, per_site=2, ground_truth_only=False):
+def choose(report, per_site=2, ground_truth_only=False, batch_index=0):
     if (report["source_doi"]!="10.4121/"+DATASET+".v1"
         or report["license"]!="CC0-1.0" or report["status"]!="technical_review_only"
         or report["production_approved"] is not False
         or report["commercial_training_authorized"] is not False):
         raise ValueError("Unexpected review report")
-    if not 1<=per_site<=2:
-        raise ValueError("Pilot budget")
+    if not 1<=per_site<=2 or type(batch_index) is not int or batch_index<0:
+        raise ValueError("Pilot budget or batch index")
     selected=[]
     seen=set()
+    grouped=collections.defaultdict(list)
     for archive in report["archives"]:
         rows=[r for r in archive["images"] if r["status"]=="decoded_unreviewed"
               and not r["duplicate_pixels"] and r["training_eligible"] is False]
         if ground_truth_only:
             rows=[r for r in rows if re.sub(r"[^a-z0-9]+"," ",Path(r["member"]).stem.lower()).strip()=="ground truth"]
         rows.sort(key=lambda r:(not r["full_hd"],r["member"]))
-        count=0
         for r in rows:
             if r["pixel_sha256"] in seen:continue
             seen.add(r["pixel_sha256"])
-            selected.append((archive["archive"],archive["site_group"],r))
-            count+=1
-            if count==per_site:break
+            grouped[archive["site_group"]].append((archive["archive"],archive["site_group"],r))
+    start=batch_index*per_site
+    for rows in grouped.values():
+        rows.sort(key=lambda item:(not item[2]["full_hd"],item[0],item[2]["member"]))
+        selected.extend(rows[start:start+per_site])
     if not selected or len(selected)>26:
         raise ValueError("Empty or excessive pilot")
     return selected
 
-def run(report_path, model, output, ground_truth_only=False):
+def run(report_path, model, output, ground_truth_only=False, batch_index=0):
     report=json.loads(report_path.read_text())
-    selected=choose(report,ground_truth_only=ground_truth_only)
+    selected=choose(report,ground_truth_only=ground_truth_only,batch_index=batch_index)
     files={f["name"]:f for f in metadata()["files"] if f["name"].lower().endswith(".zip")}
     detector=GroundingDino(model)
     results, errors=[], []
@@ -89,7 +91,7 @@ def run(report_path, model, output, ground_truth_only=False):
                   utility_proposals=utilities,trench_proposals=trenches)),flush=True)
         except (OSError,ValueError,TypeError,KeyError,RuntimeError,zipfile.BadZipFile) as exc:
             errors.append(dict(site_group=site,member=row["member"],error=str(exc)[:180]))
-    summary=dict(selected=len(selected),processed=len(results),errors=len(errors),
+    summary=dict(batch_index=batch_index,selected=len(selected),processed=len(results),errors=len(errors),
         site_groups=len({r["site_group"] for r in results}),
         utility_proposals=sum(r["utility_proposals"] for r in results),
         trench_proposals=sum(r["trench_proposals"] for r in results),
@@ -113,6 +115,20 @@ def self_test():
             dict(archive="1.zip",site_group="one",images=[row("a","a",False),row("b","b"),row("c","c")]),
             dict(archive="2.zip",site_group="two",images=[row("b","b"),row("d","d")])])
     assert [r["pixel_sha256"] for _,_,r in choose(report)]==["b","c","d"]
+    assert [r["pixel_sha256"] for _,_,r in choose(report,batch_index=1)]==["a"]
+    for invalid in (-1,2):
+        try:
+            choose(report,batch_index=invalid)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Invalid or exhausted batch accepted")
+    shared_site=dict(report,archives=report["archives"]+[dict(archive="3.zip",site_group="one",images=[row("e","e")])])
+    first=choose(shared_site)
+    second=choose(shared_site,batch_index=1)
+    assert len([r for _,site,r in first if site=="one"])==2
+    assert {r["pixel_sha256"] for _,_,r in first}.isdisjoint(r["pixel_sha256"] for _,_,r in second)
+    assert {r["pixel_sha256"] for _,_,r in first+second}=={"a","b","c","d","e"}
     assert not any("survey_map" in r["member"] for _,_,r in choose(dict(report,archives=[dict(archive="1.zip",site_group="one",images=[row("site/ground-truth.png","gt"),row("site/survey_map.png","map")])]),ground_truth_only=True))
     from PIL import Image
     assert inspect_panels(Image.new("RGB",(640,360),"white"), None, 6)==([],0)
@@ -152,7 +168,8 @@ if __name__=="__main__":
     p.add_argument("--self-test",action="store_true")
     for arg in ("report","model","output"):p.add_argument("--"+arg,type=Path)
     p.add_argument("--ground-truth-only",action="store_true")
+    p.add_argument("--batch-index",type=int,default=0,help="Zero-based, non-overlapping site-balanced pilot batch")
     a=p.parse_args()
     if a.self_test:self_test()
-    elif a.report and a.model and a.output:run(a.report,a.model,a.output,a.ground_truth_only)
+    elif a.report and a.model and a.output:run(a.report,a.model,a.output,a.ground_truth_only,a.batch_index)
     else:p.error("report, model and output required")
