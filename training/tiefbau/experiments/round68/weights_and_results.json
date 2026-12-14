@@ -1,0 +1,52 @@
+{
+  "files": [
+    {
+      "name": "candidate_16.npz",
+      "size": 1386,
+      "sha256": "bc048a7f9f97ca194597acb016e0eb7f12e21040c84ff48355b905ab3497652c"
+    },
+    {
+      "name": "candidate_17.npz",
+      "size": 1386,
+      "sha256": "57fefdb6518d21ecec6ceb53b9dfd3831e1ecfa140fd9e3c1f3abb62323ca054"
+    }
+  ],
+  "codec": "zlib+base64 concatenated npz",
+  "sha256": "eee5b84ea8529d8e323f9c869ac4a990fe1eea0163cb85d8b26bd6de2d91e758",
+  "payload": "eNoL8GZm0WWAAEWGjo9iM/5DAQeDCENuamKeXl5BJSODAAMDI1QZlJ7sF+obEMnIUMZQrZ6SWpxcpG6loG6TZqGuo6Cell9UUpSYF59flJIKEndLzClOBYoXZyQWpAL5GoZmOpo6CrUK5AMuZa3JCx4I37FfoONdc67rqz2jh7yef9A7e5/P3q0GG7bbCz/Itp844419vdnnmd2bn9gnfTbxemz2xF43Pjbhdd8++6cfzk/t0H9s33stxXrHvqP23nIr5VWNHtj/ZMwvX5ry1t74QtekfWGP7Hs/aB+fb3/PPk23UsOq4oF9aPDhD7/yP9oHoIRcyeHDn2AhxwkMueLkxJzUwRp0bq0352+788z+ZNzl6B37Xtl/mNt0jyn1lX0tQ2gYW9IF+xufRDYeqntnX/X58gHO8tf2TZ+D1Lm/vrXnS7PpU4y+Zr+I6+n9b/Nf2DsqBDU0nr1hb8LRttb00Bv7T+9s3h9b8No+Vbdl2tKWp/YTn+TuaP743P7mpYRT5Ywv7dcp+gkamL1CCzpZnoWCyIkuOT81jTYhp6NgaEZR2HFt+rvu8JbDh+x5rpfMZ2x8sn/DlHKFkAWF+7MOPg3ezVC2f4/ap8hFucvsN3hsVvXYemh/Pc/ysmtOe/YvZMxR9b20e3/Vhv0xS+X22r+U8g5eWbXS/u7nhHvfoy/tfxJqKGqiOX1/+bYu1eSAC/sTYmrSfLUe2N86s2bzrob99gfVuU8+27IJLeSOdySUwUKOFxhymXklqUXJqQUlsODrgCqF0RQGH4XpToHr+d0HHiaxZ/cHeDMy6TKjljvgKAZiDgYEaABHO6wUQtcFynMwXZwouqyAIvAciK4NlN6wW1bKxABPfei6QGHdAQ1KXhRd65kZUEM+wJuVDSTFAoT3gHQZC4gXMFrSjpa0A1vSpmd0HB8qJW08p/O52JqH+12kpxRxbLhkr+G0qavy8TV72dvl2cs4Hu9nV1iyJ+zEdfsL5zYX3Ln1yH76+2N/mJNu7J+lOOPsCp3t9svX35JSdjm5f1HmoZXbFObs//C7OO96z839JT4pO/cE37LPUmpZN0nshf29T5q8tpfa96vUl9xTvnndXsb92GMvmQ/7UUNuToGb/pAqae8f89JXZ381sCUtKL2RXtKCwpqikhYApsYzKg==",
+  "experiment": {
+    "baseline_train": 85,
+    "candidate_train": 93,
+    "additional_historical_generated": 5,
+    "real_training_images": 0,
+    "weights_unchanged": true,
+    "real_fitting_balanced_accuracy": [
+      0.7300525587889042,
+      0.7197218785309513
+    ],
+    "real_fitting_recall": [
+      0.7359600620064204,
+      0.8290063104959293
+    ],
+    "real_fitting_fpr": [
+      0.27585494442861214,
+      0.3895625534340268
+    ],
+    "synthetic_test_fitting_balanced_accuracy": [
+      0.35901881036274896,
+      0.3130675931005059
+    ],
+    "synthetic_test_fitting_recall": [
+      0.16936936936936936,
+      0
+    ],
+    "synthetic_test_house_balanced_accuracy": [
+      0.4239866964128221,
+      0.47695700237327826
+    ],
+    "real_diagnostic_source": "previously inspected indoor partial masks 16734999907 and 16736193125",
+    "reviewed_pairs_zip_sha256": "d7eea2fa1fa494d6770fddff94b88f254747edd40ae847e91819a42057df9e74",
+    "production_approved": false,
+    "decision": "Reject fitting candidate; preserve prior baseline. House head research only. Repeated diagnostic not independent. Original images and masks in local archive, not committed."
+  }
+}
