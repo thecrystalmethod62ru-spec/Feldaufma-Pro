@@ -57,7 +57,7 @@
       "url": "https://data.4tu.nl/datasets/96303227-5886-41c9-8607-70fdd2cfe7c1",
       "original_source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10973596/",
       "status": "public_cc0_v1_metadata_and_all_zip_directories_verified",
-      "scope": "13 ZIP archives, 247 PNG members, all directory inventories verified in Actions run 49232465950; CC0 confirmed by DataCite and repository metadata in run 49231981911. Image decoding, visual relevance, project grouping, privacy and labels pending.",
+      "scope": "13 ZIP archives, 247 PNG members, all directory inventories verified in Actions run 49232465950; CC0 confirmed by DataCite and repository metadata in run 49231981911. Associated paper PMC10973596 documents orientation maps, utility cross-sections, exposed-utility photographs and composite images; separate real photo regions from schematic panels before any training. Image decoding, visual relevance, project grouping, privacy and labels pending.",
       "training_eligible": false
     },
     {
@@ -116,6 +116,13 @@
       "url": "https://www.dvidshub.net/image/7693478/repairing-pipes-maintaining-water-flow",
       "status": "public_domain_notice_per_item_rights_privacy_and_access_review_pending",
       "scope": "10-photo series of exposed water main repair; same site grouping, no confirmed photo content or training permission.",
+      "training_eligible": false
+    },
+    {
+      "name": "VIP Visual Insulated Pipeline Dataset v2",
+      "url": "https://zenodo.org/records/21990467",
+      "status": "separate_signed_license_required_commercial_training_not_verified",
+      "scope": "3400 publisher-reported images from seven European domains, insulation damage bounding boxes. Zenodo CC BY 4.0 record contains license agreement only; images are request-access for research, not verified utility-trench photos. No download, no automatic approval.",
       "training_eligible": false
     }
   ],
