@@ -77,8 +77,10 @@ def candidate(page,topic):
         "status":"pending_rights_privacy_and_content_review",
         "commercial_training_authorized":False,"training_eligible":False},None
 
-CATEGORY_TOPICS=("Trenches (infrastructure)","Pipe laying","Underground cables","Water pipes","Road construction","Manhole covers","Trenches")
-def request_pages(args):
+CATEGORY_TOPICS=("Trenches (infrastructure)","Sewer construction","Pipelines under construction",
+                 "Pipe construction","Underground cables","Cable lining",
+                 "Underground construction","Wormington-Sapperton gas pipeline")
+def request_page_batch(args):
     args={**args,"action":"query","format":"json","formatversion":2,
         "prop":"imageinfo","iiprop":"url|size|sha1|mime|mediatype|timestamp|extmetadata",
         "iiextmetadatafilter":"LicenseUrl|LicenseShortName|Artist|Credit|Attribution|Restrictions|ImageDescription",
@@ -90,28 +92,44 @@ def request_pages(args):
     if len(raw)>4_000_000:raise RuntimeError("API response too large")
     result=json.loads(raw)
     if result.get("error"):raise RuntimeError("Commons API error: "+str(result["error"].get("code")))
-    return result.get("query",{}).get("pages",[])
+    return result.get("query",{}).get("pages",[]),result.get("continue",{})
+
+def request_pages(args):
+    return request_page_batch(args)[0]
 
 def search(topic,limit):
     return request_pages(dict(generator="search",gsrsearch=topic,gsrnamespace=6,gsrlimit=limit))
 
-def category_search(topic,limit):
+def category_search(topic,limit,fetch_batch=request_page_batch):
     if topic not in CATEGORY_TOPICS:raise ValueError("Unknown category")
-    return request_pages(dict(generator="categorymembers",gcmtitle="Category:"+topic,
-        gcmnamespace=6,gcmtype="file",gcmlimit=limit))
+    if type(limit) is not int or not 1<=limit<=60:raise ValueError("Category limit 1..60")
+    pages=[];continuation={};seen=set()
+    for _ in range(4):
+        if len(pages)>=limit:break
+        if continuation and fetch_batch is request_page_batch:time.sleep(2)
+        batch,following=fetch_batch(dict(generator="categorymembers",gcmtitle="Category:"+topic,
+            gcmnamespace=6,gcmtype="file",gcmlimit=min(20,limit-len(pages)),**continuation))
+        for page in batch:
+            if page.get("pageid") not in seen:
+                pages.append(page);seen.add(page.get("pageid"))
+        if not following or following==continuation:break
+        continuation=following
+    return pages[:limit]
 
-def discover(limit=10,fetch=search,category_fetch=category_search):
+def discover(limit=10,fetch=search,category_fetch=category_search,category_limit=60):
     if type(limit) is not int or not 1<=limit<=20:raise ValueError("limit per topic must be 1..20")
+    if type(category_limit) is not int or not 1<=category_limit<=60:raise ValueError("category limit 1..60")
     accepted=[];seen=set();rejections={};errors=[];license_histogram={}
     tasks=[(topic,fetch,"text") for topic in TOPICS]
     if category_fetch is not None:tasks.extend((topic,category_fetch,"category") for topic in CATEGORY_TOPICS)
     source_counts={"text":0,"category":0}
     for i,(topic,provider,kind) in enumerate(tasks):
         if i and provider in (search,category_search):time.sleep(2)
-        try:pages=provider(topic,limit)
+        budget=category_limit if kind=="category" else limit
+        try:pages=provider(topic,budget)
         except (OSError,ValueError,RuntimeError) as exc:
             errors.append({"query":topic,"error":str(exc)[:300]});continue
-        for page in pages[:limit]:
+        for page in pages[:budget]:
             infos=page.get("imageinfo",[])
             meta=infos[0].get("extmetadata",{}) if infos else {}
             license_name=getmeta(meta,"LicenseShortName") or "unknown"
@@ -152,17 +170,25 @@ def self_test():
     assert result["accepted_by_method"]=={"text":1,"category":0}
     result=discover(2,lambda topic,limit:[],category_fetch=lambda topic,limit:[page])
     assert result["accepted_by_method"]=={"text":0,"category":1}
+    calls=[]
+    def fake_batch(args):
+        calls.append(args)
+        if len(calls)==1:return [dict(pageid=i) for i in range(20)],{"continue":"gcmcontinue||","gcmcontinue":"next"}
+        return [dict(pageid=i) for i in range(20,30)],{}
+    assert len(category_search(CATEGORY_TOPICS[0],30,fetch_batch=fake_batch))==30
+    assert calls[1]["gcmcontinue"]=="next" and calls[1]["gcmlimit"]==10
     print("COMMONS_DISCOVERY_SELF_TEST_OK")
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--output",type=Path);p.add_argument("--limit",type=int,default=10)
+    p.add_argument("--category-limit",type=int,default=60)
     p.add_argument("--self-test",action="store_true")
     a=p.parse_args()
     if a.self_test:self_test()
     else:
         if a.output is None:p.error("output required")
-        report=discover(a.limit)
+        report=discover(a.limit,category_limit=a.category_limit)
         with a.output.open("x",encoding="utf-8") as f:json.dump(report,f,indent=2,ensure_ascii=False)
         print("Candidates",len(report["candidates"]),"query errors",len(report["query_errors"]))
         if len(report["query_errors"])==len(TOPICS)+len(CATEGORY_TOPICS):raise RuntimeError("All discovery queries failed")
