@@ -16,6 +16,10 @@
     {
       "id": "local-004-v12-live",
       "kind": "check"
+    },
+    {
+      "id": "local-005-reviewed-yellow-archive",
+      "kind": "train_reviewed_yellow_archive"
     }
   ]
 }
