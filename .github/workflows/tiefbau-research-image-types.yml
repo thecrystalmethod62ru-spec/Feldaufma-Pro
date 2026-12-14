@@ -1,0 +1,69 @@
+name: Spatial AI CC0 research image type inventory
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-research-image-types.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  classify-metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49232669655
+          name: research-utility-image-review-not-training-data
+          path: ${{ runner.temp }}/review
+      - name: Separate map and ground-truth filename candidates
+        run: |
+          python3 - <<'PY'
+          import collections, json, os, re
+          from pathlib import Path, PurePosixPath
+          root=Path(os.environ["RUNNER_TEMP"])
+          source=json.loads((root/"review/research-image-review.json").read_text())
+          assert source["source_doi"]=="10.4121/96303227-5886-41c9-8607-70fdd2cfe7c1.v1"
+          assert source["summary"]["decoded"]==247 and source["production_approved"] is False
+          def classify(member):
+              words=re.sub(r"[^a-z0-9]+"," ",member.lower())
+              ground=bool(re.search(r"ground *truth|groundtruth|cross *section|trial *trench|proefsleuf|dwarsprofiel|dwarsdoorsnede",words))
+              maps=bool(re.search(r"\bmap\b|survey *line|plattegrond|situatiekaart|\borientation\b",words))
+              if ground and maps:return "ambiguous"
+              if ground:return "ground_truth_candidate"
+              if maps:return "map_candidate"
+              if re.search(r"\bphoto\b|\bfoto\b|photograph",words):return "photo_name_candidate"
+              return "unknown"
+          assert classify("site/ground_truth.png")=="ground_truth_candidate"
+          assert classify("site/survey-line-map.png")=="map_candidate"
+          assert classify("site/ground_truth-map.png")=="ambiguous"
+          rows=[];names=collections.Counter();counts=collections.Counter()
+          for archive in source["archives"]:
+              for row in archive["images"]:
+                  if row["status"]!="decoded_unreviewed":continue
+                  kind=classify(row["member"])
+                  counts[kind]+=1
+                  leaf=PurePosixPath(row["member"].replace(chr(92),"/")).name
+                  pattern=re.sub(r"\d+","#",leaf.lower())
+                  names[pattern]+=1
+                  rows.append(dict(site_group=archive["site_group"],member=row["member"],
+                      source_sha256=row["source_sha256"],pixel_sha256=row["pixel_sha256"],
+                      width=row["width"],height=row["height"],metadata_type=kind,
+                      visual_type="unreviewed",training_eligible=False))
+          assert len(rows)==247
+          summary=dict(images=len(rows),by_metadata_type=dict(counts),
+              distinct_filename_patterns=len(names),visual_confirmed=0,training_eligible=0)
+          (root/"research-image-types.json").write_text(json.dumps(dict(status="metadata_only",
+              summary=summary,rows=rows,filename_patterns=dict(names),
+              production_approved=False,commercial_training_authorized=False),indent=2))
+          print("RESEARCH_IMAGE_TYPES",json.dumps(summary),flush=True)
+          print("RESEARCH_IMAGE_FILENAME_PATTERNS",json.dumps(names.most_common(20)),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: research-image-type-inventory-not-training-data
+          path: ${{ runner.temp }}/research-image-types.json
+          retention-days: 7
