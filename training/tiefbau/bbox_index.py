@@ -95,7 +95,6 @@ def records(data, expected):
 
 def summarize(data, expected):
     counts, disks, images, labels = (collections.Counter() for _ in range(4))
-    probes = []
     xml, js = collections.Counter(), collections.Counter()
     for row in records(data, expected):
         name, disk, local, flags, method, _, packed, size = row
@@ -108,11 +107,6 @@ def summarize(data, expected):
             continue
         if ext in IMAGES:
             images[stem] += 1
-            if (len(probes) < 3 and ext in (b'jpg', b'jpeg') and disk == 0
-                    and not flags & 0x2041 and method in (0, 8)
-                    and 0 < packed <= 2_000_000 and 0 < size <= 8_000_000
-                    and local + 30 + len(name) + packed <= START):
-                probes.append(row)
         elif ext in LABELS:
             labels[stem] += 1
             if ext in (b'xml', b'json'):
@@ -122,7 +116,7 @@ def summarize(data, expected):
                 possible_label_files=sum(labels.values()), distinct_image_stems=len(images),
                 unique_stem_triplets=sum(n == xml[k] == js[k] == 1 for k, n in images.items()),
                 images_missing_either_label=sum(n for k,n in images.items() if not xml[k] or not js[k]),
-                training_eligible=False), probes
+                training_eligible=False)
 
 
 def probe(row, reader=read_range, validate=None):
@@ -156,31 +150,42 @@ def probe(row, reader=read_range, validate=None):
     return 'jpeg_markers_and_crc_ok' if buf.startswith(b'\xff\xd8') and buf.endswith(b'\xff\xd9') else 'bad_markers'
 
 
-def scan_prefix(data, raw):
-    """Match physical headers to the directory by exact name and verify their bytes."""
-    lookup = {row[0]: row for row in records(data, COUNT)}
-    pos, deltas, checks = 0, collections.Counter(), collections.Counter()
-    while True:
-        pos = raw.find(b'PK\x03\x04', pos)
-        if pos < 0 or pos + 30 > len(raw):
-            break
-        n, extra = struct.unpack_from('<HH', raw, pos+26)
-        row = lookup.get(raw[pos+30:pos+30+n])
-        if not row or pos+30+n+extra+row[6] > len(raw) or row[7] > 8_000_000 or row[4] not in (0, 8):
-            pos += 4
+def scan_prefix(data, raw, expected=COUNT):
+    """Decode complete images from one contiguous range, without retaining photos."""
+    from PIL import Image
+    import io
+    lookup = {row[2]: row for row in records(data, expected) if row[1] == 2 and row[2] < len(raw)}
+    stats, dimensions = collections.Counter(), collections.Counter()
+    unique = set()
+    for pos, row in sorted(lookup.items()):
+        name, _, _, flags, method, _, packed, size = row
+        if not name.lower().endswith((b'.jpg', b'.jpeg')):
             continue
-        name, disk, offset, *rest = row
-        deltas[f'{disk}:{pos-offset}'] += 1
-        ext = name.rsplit(b'.', 1)[-1].lower()
-        if ext in (b'jpg', b'json', b'xml'):
-            result = probe((name, disk, pos, *rest), lambda i,n: raw[i:i+n])
-            if ext != b'jpg' and result == 'verified':
-                result = 'crc_ok'
-            checks[ext.decode()+':'+result] += 1
-        pos += 4
-    return dict(physical_matches=sum(deltas.values()), common_deltas=deltas.most_common(5),
-                checks=dict(checks), starts_with_header=raw.startswith(b'PK\x03\x04'),
-                headers_found=raw.count(b'PK\x03\x04'))
+        if pos + 30 > len(raw):
+            continue
+        n, extra = struct.unpack_from('<HH', raw, pos + 26)
+        if pos + 30 + n + extra + packed > len(raw):
+            stats['partial_record'] += 1
+            continue
+        if flags & 0x2041 or method not in (0, 8) or not 0 < size <= 8000000 or packed > 4000000:
+            stats['skipped'] += 1
+            continue
+
+        def decode(buf):
+            with Image.open(io.BytesIO(buf), formats=['JPEG']) as im:
+                if im.width * im.height > 40000000:
+                    raise ValueError('oversized')
+                rgb = im.convert('RGB')
+                unique.add((im.size, hashlib.sha256(rgb.tobytes()).digest()))
+                dimensions[f'{im.width}x{im.height}'] += 1
+
+        try:
+            result = probe(row, lambda i,n: raw[i:i+n], decode)
+            stats[result] += 1
+        except (ValueError, OSError, SyntaxError):
+            stats['decode_failed'] += 1
+    return dict(range_bytes=len(raw), checks=dict(stats), distinct_rgb=len(unique),
+                common_dimensions=dimensions.most_common(5))
 
 
 def volume_report(data, reader=read_range):
@@ -233,9 +238,9 @@ def volume_report(data, reader=read_range):
 
 if __name__ == '__main__':
     data = directory(read_range(START, TOTAL-START))
-    report, candidates = summarize(data, COUNT)
+    report = summarize(data, COUNT)
     print('BBOX_DIRECTORY', json.dumps(report), flush=True)
-    report['prefix'] = scan_prefix(data, read_range(0, 8*1024**2))
+    report['prefix'] = scan_prefix(data, read_range(0, 48*1024**2))
     print('BBOX_PHYSICAL', json.dumps(report['prefix']))
     report.update(volume_report(data))
     Path('bbox-summary.json').write_text(json.dumps(report, indent=2))
