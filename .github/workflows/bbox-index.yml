@@ -1,0 +1,28 @@
+name: Spatial AI construction archive inventory
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - training/tiefbau/bbox_index.py
+      - training/tiefbau/test_bbox_index.py
+      - .github/workflows/bbox-index.yml
+permissions:
+  contents: read
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: training/tiefbau
+      - run: python3 -m unittest test_bbox_index
+        working-directory: training/tiefbau
+      - run: python3 training/tiefbau/bbox_index.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bbox-directory-summary
+          path: bbox-summary.json
+          retention-days: 7
