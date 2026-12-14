@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "date": "2026-12-15",
+  "purpose": "Outdoor RGB dataset intake, no Blender, no repeated Yellow pipes experiment",
+  "training_eligible_count": 0,
+  "downloaded_count": 0,
+  "rows": [
+    {
+      "key": "roboflow-pipe1764",
+      "url": "https://universe.roboflow.com/university-rwckl/pipe1764",
+      "reported_images": 1764,
+      "annotation": "instance segmentation, pipe",
+      "license_reported": "CC BY 4.0",
+      "status": "candidate",
+      "limitations": "Actual scene domain, authorship, source rights, versions, augmentation and overlap unknown; not fitting labels."
+    },
+    {
+      "key": "roboflow-trench-splpt",
+      "url": "https://universe.roboflow.com/perception06/trench-splpt",
+      "reported_images": 117,
+      "annotation": "instance segmentation, includes trench, sand, dirt, stone, rubble",
+      "license_reported": "CC BY 4.0",
+      "status": "candidate",
+      "limitations": "Actual scenes and original provenance not reviewed; trench labels not equivalent to fitting labels."
+    },
+    {
+      "key": "roboflow-sclassification",
+      "url": "https://universe.roboflow.com/agtek/sclassification",
+      "reported_images": 68,
+      "annotation": "semantic segmentation, includes underground utilities and terrain",
+      "license_reported": "CC BY 4.0",
+      "status": "candidate",
+      "limitations": "May be aerial or otherwise inappropriate; class taxonomy and source rights require review."
+    },
+    {
+      "key": "zenodo-vip",
+      "url": "https://zenodo.org/records/21990467",
+      "reported_images": 3400,
+      "annotation": "pipeline region and damage segmentation/detection according to dataset paper",
+      "license_reported": null,
+      "status": "license_unverified",
+      "limitations": "Insulated pipes; not confirmed excavation photos. Record could not be opened; do not download for training until license and file format confirmed."
+    },
+    {
+      "key": "opentrench3d",
+      "url": "https://github.com/SimonBuusJensen/OpenTrench3D",
+      "reported_point_clouds": 310,
+      "license_reported": "CC BY-NC 4.0",
+      "status": "excluded",
+      "limitations": "Noncommercial 3D PLY point clouds, not RGB photo dataset; do not add to commercial training."
+    },
+    {
+      "key": "acid",
+      "url": "https://www.acidb.net/",
+      "reported_images": 10000,
+      "annotation": "construction machines",
+      "license_reported": null,
+      "status": "deprioritized",
+      "limitations": "Machine classes, not underground utilities; rights require review; do not count as target photos."
+    }
+  ],
+  "requirements": [
+    "Verify license and original rights before commercial-use training",
+    "Inspect RGB previews and annotation mapping",
+    "Separate grouped sites/originals, remove exact and near duplicates, exclude previous diagnostic images",
+    "Preserve old checkpoint and prior classifier; never promote automatically based on repeated diagnostic"
+  ]
+}
