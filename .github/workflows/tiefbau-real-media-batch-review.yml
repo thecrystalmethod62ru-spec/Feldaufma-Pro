@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 22
     env:
-      PREVIOUS_RUN: ${{ github.event_name == 'push' && '49231066045' || inputs.previous_run || '' }}
+      PREVIOUS_RUN: ${{ github.event_name == 'push' && '49233206015' || inputs.previous_run || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
