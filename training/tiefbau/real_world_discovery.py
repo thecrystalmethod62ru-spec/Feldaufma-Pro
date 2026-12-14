@@ -82,7 +82,13 @@ CATEGORY_TOPICS=("Trenches (infrastructure)","Sewer construction","Pipelines und
                  "Underground construction","Wormington-Sapperton gas pipeline",
                  "Water main constructions","Cable ducts beside rail tracks",
                  "Utility infrastructure","Underground pipelines",
-                 "High-voltage underground power lines in the United Kingdom")
+                 "High-voltage underground power lines in the United Kingdom",
+                 "Construction excavations","Water pipelines",
+                 "District heating pipelines in Germany","District heating pipelines",
+                 "Concrete pipes","Trenchless technology",
+                 "Cable ducts beside rail tracks in Sweden",
+                 "Cable ducts beside rail tracks in Norway",
+                 "Cable ducts beside rail tracks in Denmark")
 def request_page_batch(args):
     args={**args,"action":"query","format":"json","formatversion":2,
         "prop":"imageinfo","iiprop":"url|size|sha1|mime|mediatype|timestamp|extmetadata",
