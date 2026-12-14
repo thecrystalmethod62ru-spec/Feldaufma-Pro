@@ -56,8 +56,8 @@
       "name": "4TU / University of Twente trial trench ground truth",
       "url": "https://data.4tu.nl/datasets/96303227-5886-41c9-8607-70fdd2cfe7c1",
       "original_source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10973596/",
-      "status": "dataset_access_and_license_unverified",
-      "scope": "125 Dutch utility surveying activities; ground truth includes photographs of exposed utilities or cross sections or both; actual RGB count unknown; paper CC BY is not proof of dataset rights.",
+      "status": "public_cc0_v1_metadata_and_all_zip_directories_verified",
+      "scope": "13 ZIP archives, 247 PNG members, all directory inventories verified in Actions run 49232465950; CC0 confirmed by DataCite and repository metadata in run 49231981911. Image decoding, visual relevance, project grouping, privacy and labels pending.",
       "training_eligible": false
     },
     {
@@ -95,6 +95,27 @@
       "original_source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8933580/",
       "status": "archive_access_and_dataset_license_unverified",
       "scope": "1046 author-reported real images, 8 machinery/person classes, four fixed cameras on a single site; paper CC BY does not establish archive license.",
+      "training_eligible": false
+    },
+    {
+      "name": "DVIDS USDA waterline installation B-roll",
+      "url": "https://www.dvidshub.net/video/1027856/digging-trench-waterline",
+      "status": "public_domain_notice_per_item_rights_privacy_and_access_review_pending",
+      "scope": "54-second ground-level video, USDA author attribution, waterline trench installation; separate aerial footage from same project is not an independent site.",
+      "training_eligible": false
+    },
+    {
+      "name": "DVIDS groundwater drainage construction",
+      "url": "https://www.dvidshub.net/video/868784/groundwater-interceptor-trench",
+      "status": "public_domain_notice_per_item_rights_privacy_and_access_review_pending",
+      "scope": "160-second video, pipe and gravel installation; potential diverse frame source, no download or verified labels.",
+      "training_eligible": false
+    },
+    {
+      "name": "DVIDS water main repair photo series",
+      "url": "https://www.dvidshub.net/image/7693478/repairing-pipes-maintaining-water-flow",
+      "status": "public_domain_notice_per_item_rights_privacy_and_access_review_pending",
+      "scope": "10-photo series of exposed water main repair; same site grouping, no confirmed photo content or training permission.",
       "training_eligible": false
     }
   ],
