@@ -1,0 +1,93 @@
+"""Site-balanced diagnostic proposals from the verified CC0 image inventory."""
+import argparse
+import collections
+import json
+import zipfile
+from pathlib import Path
+from research_utility_zip import DATASET, RangeFile
+from research_utility_images import metadata, MAX_PNG
+from scene_annotation import GroundingDino, decode_verified, suggest, UTILITY_PROMPTS, TRENCH_PROMPTS
+
+def choose(report, per_site=2):
+    if (report["source_doi"]!="10.4121/"+DATASET+".v1"
+        or report["license"]!="CC0-1.0" or report["status"]!="technical_review_only"
+        or report["production_approved"] is not False
+        or report["commercial_training_authorized"] is not False):
+        raise ValueError("Unexpected review report")
+    if not 1<=per_site<=2:
+        raise ValueError("Pilot budget")
+    selected=[]
+    seen=set()
+    for archive in report["archives"]:
+        rows=[r for r in archive["images"] if r["status"]=="decoded_unreviewed"
+              and not r["duplicate_pixels"] and r["training_eligible"] is False]
+        rows.sort(key=lambda r:(not r["full_hd"],r["member"]))
+        count=0
+        for r in rows:
+            if r["pixel_sha256"] in seen:continue
+            seen.add(r["pixel_sha256"])
+            selected.append((archive["archive"],archive["site_group"],r))
+            count+=1
+            if count==per_site:break
+    if not selected or len(selected)>26:
+        raise ValueError("Empty or excessive pilot")
+    return selected
+
+def run(report_path, model, output):
+    report=json.loads(report_path.read_text())
+    selected=choose(report)
+    files={f["name"]:f for f in metadata()["files"] if f["name"].lower().endswith(".zip")}
+    detector=GroundingDino(model)
+    results, errors=[], []
+    for archive,site,row in selected:
+        try:
+            f=files[archive]
+            link=f.get("downloadUrl") or f.get("download_url")
+            with zipfile.ZipFile(RangeFile(link,int(f["size"]))) as z:
+                info=z.getinfo(row["member"])
+                if info.CRC!=row["crc32"] or not 0<info.file_size<=MAX_PNG:
+                    raise ValueError("Member changed or too large")
+                image=decode_verified(z.read(info),row)
+            boxes,unknown=suggest(image,detector,tiles=False)
+            counts=collections.Counter(b["prompt"] for b in boxes)
+            utilities=sum(counts[p] for p in UTILITY_PROMPTS)
+            trenches=sum(counts[p] for p in TRENCH_PROMPTS)
+            results.append(dict(site_group=site,archive=archive,member=row["member"],
+                source_sha256=row["source_sha256"],pixel_sha256=row["pixel_sha256"],
+                width=image.width,height=image.height,suggestions=boxes,unmapped_phrases=unknown,
+                utility_proposals=utilities,trench_proposals=trenches,
+                annotation_status="unreviewed",photo_type="unreviewed",training_eligible=False))
+            print("RESEARCH_VISUAL_PILOT_IMAGE",json.dumps(dict(site_group=site,
+                  utility_proposals=utilities,trench_proposals=trenches)),flush=True)
+        except (OSError,ValueError,TypeError,KeyError,RuntimeError,zipfile.BadZipFile) as exc:
+            errors.append(dict(site_group=site,member=row["member"],error=str(exc)[:180]))
+    summary=dict(selected=len(selected),processed=len(results),errors=len(errors),
+        site_groups=len({r["site_group"] for r in results}),
+        utility_proposals=sum(r["utility_proposals"] for r in results),
+        trench_proposals=sum(r["trench_proposals"] for r in results),
+        photos_visually_confirmed=0,training_eligible=0)
+    output.write_text(json.dumps(dict(status="unreviewed_research_visual_pilot",
+        summary=summary,rows=results,errors=errors,production_approved=False,
+        commercial_training_authorized=False),indent=2))
+    print("RESEARCH_VISUAL_PILOT",json.dumps(summary),flush=True)
+    if not results:raise RuntimeError("No images processed")
+
+def self_test():
+    def row(member,sha,hd=True):
+        return dict(member=member,pixel_sha256=sha,full_hd=hd,status="decoded_unreviewed",
+            duplicate_pixels=False,training_eligible=False)
+    report=dict(source_doi="10.4121/"+DATASET+".v1",license="CC0-1.0",status="technical_review_only",
+        production_approved=False,commercial_training_authorized=False,archives=[
+            dict(archive="1.zip",site_group="one",images=[row("a","a",False),row("b","b"),row("c","c")]),
+            dict(archive="2.zip",site_group="two",images=[row("b","b"),row("d","d")])])
+    assert [r["pixel_sha256"] for _,_,r in choose(report)]==["b","c","d"]
+    print("RESEARCH_VISUAL_SELECTION_SELF_TEST_OK")
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--self-test",action="store_true")
+    for arg in ("report","model","output"):p.add_argument("--"+arg,type=Path)
+    a=p.parse_args()
+    if a.self_test:self_test()
+    elif a.report and a.model and a.output:run(a.report,a.model,a.output)
+    else:p.error("report, model and output required")
