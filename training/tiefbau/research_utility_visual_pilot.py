@@ -8,6 +8,7 @@ from pathlib import Path
 from research_utility_zip import DATASET, RangeFile
 from research_utility_images import metadata, MAX_PNG
 from research_photo_panels import propose_regions
+from scene_annotation import GroundingDino, decode_verified, suggest, UTILITY_PROMPTS, TRENCH_PROMPTS
 
 MAX_PANEL_INFERENCES = 6
 
@@ -29,7 +30,6 @@ def inspect_panels(image, detector, remaining):
         used += 1
     return regions, used
 
-from scene_annotation import GroundingDino, decode_verified, suggest, UTILITY_PROMPTS, TRENCH_PROMPTS
 
 def choose(report, per_site=2, ground_truth_only=False):
     if (report["source_doi"]!="10.4121/"+DATASET+".v1"
@@ -116,6 +116,35 @@ def self_test():
     assert not any("survey_map" in r["member"] for _,_,r in choose(dict(report,archives=[dict(archive="1.zip",site_group="one",images=[row("site/ground-truth.png","gt"),row("site/survey_map.png","map")])]),ground_truth_only=True))
     from PIL import Image
     assert inspect_panels(Image.new("RGB",(640,360),"white"), None, 6)==([],0)
+    from unittest.mock import patch
+    # Nonzero crop origin; one textured panel must not consume the entire
+    # per-run budget or silently become an approved training annotation.
+    def fixture_regions(_):
+        return [dict(box_xyxy=[20,20,120,120], layout_hint="other_panel_candidate",
+                     training_eligible=False, annotation_status="unreviewed"),
+                dict(box_xyxy=[150,40,350,240], layout_hint="textured_panel_candidate",
+                     training_eligible=False, annotation_status="unreviewed"),
+                dict(box_xyxy=[370,40,570,240], layout_hint="textured_panel_candidate",
+                     training_eligible=False, annotation_status="unreviewed")]
+    sample=Image.new("RGB",(640,360),"gray")
+    def fake_suggest(crop, detector, tiles):
+        assert crop.size==(200,200) and tiles is False
+        return [dict(prompt="pipe", box_xyxy=[5,10,195,190], score=.8)], 1
+    with patch(__name__+".propose_regions", side_effect=fixture_regions), \
+         patch(__name__+".suggest", side_effect=fake_suggest) as inference:
+        panels, used=inspect_panels(sample, None, 6)
+        assert used==1 and inference.call_count==1
+        assert panels[0]["inference_status"]=="not_run"
+        assert panels[1]["suggestions"][0]["box_xyxy"]==[155,50,345,230]
+        assert panels[1]["box_coordinates"]=="parent_image_xyxy"
+        assert panels[1]["unmapped_phrases"]==1
+        assert panels[2]["inference_status"]=="not_run"
+        assert all(p["training_eligible"] is False and
+                   p["annotation_status"]=="unreviewed" for p in panels)
+        exhausted, used=inspect_panels(sample, None, 0)
+        assert used==0 and inference.call_count==1
+        assert all(p["inference_status"]=="not_run" and not p["suggestions"]
+                   for p in exhausted)
     print("RESEARCH_VISUAL_SELECTION_SELF_TEST_OK")
 
 if __name__=="__main__":
