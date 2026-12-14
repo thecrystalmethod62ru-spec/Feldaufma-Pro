@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "checked_date": "2026-12-14",
+  "status": "external_candidates_only",
+  "training_eligible_count": 0,
+  "production_approved": false,
+  "candidates": [
+    {
+      "id": "nbn-object",
+      "url": "https://universe.roboflow.com/shuai-sun/nbn-object",
+      "listed_images": 931,
+      "dataset_versions": 0,
+      "listed_classes": [
+        "Cable",
+        "conduit",
+        "Open cut",
+        "Trench",
+        "Y Connector"
+      ],
+      "priority": "high",
+      "declared_license": "CC-BY-4.0",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "telecom-fibre",
+      "url": "https://universe.roboflow.com/object-detection-sisdi/telecom_fibre_data",
+      "listed_images": 301,
+      "dataset_versions": 1,
+      "listed_classes": [
+        "fibre_cable",
+        "trench",
+        "hand_hole",
+        "splicing"
+      ],
+      "priority": "high",
+      "declared_license": "CC-BY-4.0",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "cable-trench-bounding-box",
+      "url": "https://universe.roboflow.com/training-image-model/bounding_box-hrgdz",
+      "listed_images": 113,
+      "dataset_versions": 2,
+      "listed_classes": [
+        "cable",
+        "trench",
+        "scale"
+      ],
+      "priority": "high",
+      "declared_license": "CC-BY-4.0",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "trench-segmentation",
+      "url": "https://universe.roboflow.com/perception06/trench-splpt",
+      "listed_images": 117,
+      "dataset_versions": 1,
+      "listed_classes": [
+        "Trench",
+        "Dirt",
+        "Sand",
+        "Rubble"
+      ],
+      "priority": "medium",
+      "declared_license": "CC-BY-4.0",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "bw-polygon",
+      "url": "https://universe.roboflow.com/robo-flow-cv/bw_polygon",
+      "listed_images": 273,
+      "dataset_versions": 3,
+      "listed_classes": [
+        "pipe",
+        "cable",
+        "water"
+      ],
+      "priority": "medium",
+      "declared_license": "CC-BY-4.0",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "pipe-fittings",
+      "url": "https://universe.roboflow.com/construction-8c2ry/pipe-fittings",
+      "listed_images": 124,
+      "dataset_versions": 1,
+      "listed_classes": [
+        "45-Degree-Elbow",
+        "Tee"
+      ],
+      "priority": "medium",
+      "declared_license": "CC-BY-4.0",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "water-pipe",
+      "url": "https://universe.roboflow.com/water-pipe-f0hcl/water-pipe-joswe",
+      "listed_images": 150,
+      "dataset_versions": 0,
+      "listed_classes": [
+        "1"
+      ],
+      "priority": "low",
+      "declared_license": "CC-BY-4.0",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    }
+  ],
+  "notes": [
+    "Counts from provider listing, not unique or downloaded images; versions may include augmentation.",
+    "Zero dataset versions means no published version verified; do not bypass access controls.",
+    "Verify uploader rights, source provenance, privacy, terms, annotations, near duplicates, site-disjoint holdout before training.",
+    "OpenTrench3D is CC BY-NC 4.0 and point clouds, excluded from commercial pipeline. DVIDS rights require further review."
+  ]
+}
