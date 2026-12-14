@@ -1,0 +1,74 @@
+{
+  "files": [
+    {
+      "name": "spatial93_16.npz",
+      "size": 1578,
+      "sha256": "d04457c98276ca919f67a37d646a075d02598f5fb2f6b467bacac3c576956f88"
+    },
+    {
+      "name": "spatial93_17.npz",
+      "size": 1578,
+      "sha256": "f56cb77f1dc35a3cff4484f703e53b87698b6752402245b6d07b7d7a6d3f0730"
+    }
+  ],
+  "codec": "zlib+base64 concatenated npz",
+  "sha256": "15fd1dab5dd5973c22f34e40d35599afda9f98357afa928932c38290eac8fcc1",
+  "payload": "eNoL8GZm0WWAAEWGWXz/9/2HAg4GEYbc1MQ8vbyCSkYGAQYHRogqGD3ZL9Q3IJKRoYyhWj0ltTi5SN1KQd0mzUJdR0E9Lb+opCgxLz6/KCUVJO6WmFOcChQvzkgsSAXyNYxMdDR1FGoVyAdcylqTFzwQvmO/QMe75lzXV3tGD3k9/6B39j6fvVsNNmy3F36QbT9xxhv7erPPM7s3P7FP+mzi9djsib1ufGzC67599k8/nJ/aof/YvvdaivWOfUftveVWyqsaPbD/yZhfvjTlrb3xha5J+8Ie2fd+0D4+3/6efZpupYZVxQP70ODDH37lf7Rf8UJf3Ml6mf0kl/mZmxie20879kvXt2qj/YKzNbJc/7fa/9RvbzE8vNQ+X0o7OWnLE/tr78yX9ErvsFfKWdN0WuSMfQBKyFcV6CrDQp4TGPLFyYk5qYM16N1ab87fdueZ/cm4y9E79r2y/zC36R5T6iv7WobQMLakC/Y3PolsPFT3zr7q8+UDnOWv7Zs+B6lzf31rz5dm06cYfc1+EdfT+9/mv7B3VAhqaDx7w96Eo22t6aE39p/e2bw/tuC1fapuy7SlLU/tJz7J3dH88bn9zUsJp8oZX9qvU/QTNDB7ZS/iIBZ9onymvYedQEVVwll7rs3TeqddXWz/pMN133ezJfaKUYplnr1T7aOfTTgZMPmM/Ssvvjdcacvsw3prE4tbtqEFfZFbuCVyok/OT02jScgb6igYmVAU9lyTIr/mnKw9by8zp7HIsvDCfsvumrYXcy/YcxjrG5hVb7JPMz79Za3CFfuORqM7nw6v37/g0V2rUw5n9guKHrA7IjTJnktyWcq53Mv2bmVsKpx5pfaHhHfUvPXbtf/XgllL5Quu7Re+wR2U8+PC/m3LFf5aHLtub+F0eG/SjDX21SHG50Mbr9nz+Ruq76jZvj/l/JlNU3Rv7b+nomv6K3Hq/knZNm2MrNP2/0iXec1X9sT+iFzfdPXSa/s7NpxK6xe5bn/5bOfPhJCz+1FDPmv921xYyPMCQz4zryS1KDm1oAQW/B1QpTCawuCnMN0rcDm1lp66/ech0BuMTLrMqOUmKImAMAcDAjSAkw2sFEXXBcrzMF2cKLqqgCLwEgBdGyi9YrfsKxMDPPWi6wKFdQc0KHlRdOWzMKCGfIA3KxtIigUI7wFpM1YQL2C0phitKUZ2TbHRr5hpqNQUdVZzV306f3u/1+JYjbK31+29rF+X6zretV/4weHKi92X9+dbMDv9fHXDXi3RaYPs7Of2vf0BRwLFruw/onNrmrrbDvuMCTlXLe7v3C9352jARJad+1VF+5x8597ar6Tw/03wj1v2J8vffrzd8tLeNeVewdlZC+137+3Lf3jmiv0x8+/Jy8982G+5ufTQrIR7+9X/zHBZpfvGvm9HY8Zkh632cxVePN4ed8H+Rf6mzy3aF+w92R6ufB3wZb/adqHp1dMv7u+reZF38/V2tJpCnOGj8pCqKcJjXspsYPg8sDUFKL2SXlOAwpqimgIAIz3vVA==",
+  "base_sha256": "170afc2598ad1a2c06c3760d9be2fc3a2ebc26e3a3a3796598ce712162a3ba61",
+  "features": {
+    "input_resolution": 320,
+    "decoder": "re_lu_7",
+    "latent_channels": 16,
+    "scales": [
+      9,
+      25
+    ],
+    "each_scale": [
+      "gradient RMS",
+      "structure tensor coherence",
+      "local grayscale stddev",
+      "mean absolute local latent deviation"
+    ],
+    "sobel_scale": 0.125,
+    "border": "BORDER_REFLECT_101"
+  },
+  "experiment": {
+    "train_images": 93,
+    "reference_train_images": 85,
+    "real_training_images": 0,
+    "synthetic_test_house_balanced_accuracy": [
+      0.476957,
+      0.72186
+    ],
+    "synthetic_test_house_recall": [
+      0.55827,
+      0.84146
+    ],
+    "synthetic_test_house_fpr": [
+      0.60435,
+      0.39774
+    ],
+    "synthetic_validation_house_balanced_accuracy": [
+      0.5244,
+      0.8524
+    ],
+    "synthetic_validation_house_positive_pixels": 34,
+    "synthetic_test_house_positive_pixels": 738,
+    "real_fitting_balanced_accuracy": [
+      0.7197219,
+      0.67084
+    ],
+    "real_fitting_fpr": [
+      0.3895626,
+      0.4176
+    ],
+    "synthetic_test_fitting_recall": [
+      0,
+      0.0036
+    ],
+    "weights_unchanged": true,
+    "production_approved": false,
+    "decision": "Retain round69 house head as research candidate only; reject fitting head. Repeated diagnostic and synthetic test, no independent field validation."
+  },
+  "archive_sha256": "970cfb7b2da7068e54e3d0efdacfe86cf321a5919206da01e0df7151b96634c5"
+}
