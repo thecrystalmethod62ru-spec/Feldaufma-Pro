@@ -1,0 +1,382 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-14",
+  "scope": "catalog triage and audited historical workflow evidence; no new training approvals; not all catalog sources independently re-opened during this audit",
+  "catalog_sources": 35,
+  "target": 50000,
+  "counts": {
+    "catalog_listed_images": 43354,
+    "catalog_listed_files": 574,
+    "edk_metadata_rows": 55801,
+    "fully_verified_real_unique_photos_confirmed_in_audit": 0
+  },
+  "wikimedia": {
+    "runs": [
+      49239864351,
+      49240536258,
+      49241503530,
+      49242201965
+    ],
+    "artifact_ids": [
+      16727959012,
+      16728279781,
+      16729424658,
+      16728599790
+    ],
+    "candidate_unique_source_sha1": 111,
+    "download_operations": 64,
+    "unique_original_sha256": 32,
+    "unique_normalized_sha256": 32,
+    "redundant_download_operations": 32,
+    "possible_near_duplicate_files": 2,
+    "not_yet_downloaded_candidates": 79,
+    "license_metadata_counts": {
+      "CC-BY-4.0": 19,
+      "CC-BY-2.0": 10,
+      "CC-BY-3.0": 3
+    },
+    "visual_and_rights_review_pending": true
+  },
+  "research_4tu": {
+    "artifact_ids": [
+      16725952709,
+      16728308335,
+      16729491631,
+      16727439905
+    ],
+    "decoded_unique_pixel_images": 247,
+    "map_filename_candidates": 122,
+    "ground_truth_filename_candidates": 125,
+    "pilot_unique_pixel_images": 52,
+    "full_image_candidate_with_utility_or_trench": 32,
+    "visual_contact_sheet_reviewed": 26,
+    "composites_containing_field_photo": 23,
+    "diagram_only": 3,
+    "diagram_only_review_ids": [
+      7,
+      23,
+      24
+    ],
+    "standalone_original_photos_confirmed": 0,
+    "training_eligible": 0
+  },
+  "cross_source_identical_original_sha256_matches_between_4tu_and_commons": 0,
+  "sources": [
+    {
+      "id": "nbn-object",
+      "url": "https://universe.roboflow.com/shuai-sun/nbn-object",
+      "listed_images": 931,
+      "listed_files": null,
+      "status": "export_not_published",
+      "audit_note": "931 listed, zero published dataset versions",
+      "approved_originals": 0
+    },
+    {
+      "id": "telecom-fibre",
+      "url": "https://universe.roboflow.com/object-detection-sisdi/telecom_fibre_data",
+      "listed_images": 301,
+      "listed_files": null,
+      "status": "promising_export_unverified",
+      "audit_note": "301 listed, one version, fibre cable and trench classes",
+      "approved_originals": 0
+    },
+    {
+      "id": "cable-trench-bounding-box",
+      "url": "https://universe.roboflow.com/training-image-model/bounding_box-hrgdz",
+      "listed_images": 113,
+      "listed_files": null,
+      "status": "promising_export_unverified",
+      "audit_note": "113 listed, two versions, cable and trench classes",
+      "approved_originals": 0
+    },
+    {
+      "id": "trench-segmentation",
+      "url": "https://universe.roboflow.com/perception06/trench-splpt",
+      "listed_images": 117,
+      "listed_files": null,
+      "status": "promising_export_unverified",
+      "audit_note": "117 listed, one version, trench and terrain classes",
+      "approved_originals": 0
+    },
+    {
+      "id": "bw-polygon",
+      "url": "https://universe.roboflow.com/robo-flow-cv/bw_polygon",
+      "listed_images": 273,
+      "listed_files": null,
+      "status": "promising_export_unverified",
+      "audit_note": "273 listed, three versions, pipe and cable classes",
+      "approved_originals": 0
+    },
+    {
+      "id": "pipe-fittings",
+      "url": "https://universe.roboflow.com/construction-8c2ry/pipe-fittings",
+      "listed_images": 124,
+      "listed_files": null,
+      "status": "auxiliary_export_unverified",
+      "audit_note": "124 listed, elbow and tee classes",
+      "approved_originals": 0
+    },
+    {
+      "id": "water-pipe",
+      "url": "https://universe.roboflow.com/water-pipe-f0hcl/water-pipe-joswe",
+      "listed_images": 150,
+      "listed_files": null,
+      "status": "export_not_published",
+      "audit_note": "150 listed, zero published versions",
+      "approved_originals": 0
+    },
+    {
+      "id": "soda",
+      "url": "https://www.sciencedirect.com/science/article/pii/S0926580522003727",
+      "listed_images": 19846,
+      "listed_files": null,
+      "status": "rights_hold",
+      "audit_note": "19,846 reported in paper; author links SharePoint and Baidu; no commercial permission established; derivative dataset describes SODA as research-only",
+      "approved_originals": 0
+    },
+    {
+      "id": "nara-dvids-infrastructure",
+      "url": "https://nara.getarchive.net/topics/infrastructure/construction",
+      "listed_images": 6243,
+      "listed_files": null,
+      "status": "mixed_media_review",
+      "audit_note": "6,243 media; aggregator not official archive, historical material and unrelated construction",
+      "approved_originals": 0
+    },
+    {
+      "id": "nara-sewer",
+      "url": "https://nara.getarchive.net/topics/sewer",
+      "listed_images": 149,
+      "listed_files": null,
+      "status": "mixed_media_review",
+      "audit_note": "149 media including drawings; not 149 photos",
+      "approved_originals": 0
+    },
+    {
+      "id": "dvids-api",
+      "url": "https://api.dvidshub.net/docs",
+      "listed_images": null,
+      "listed_files": null,
+      "status": "access_key_required",
+      "audit_note": "API documentation requires issued key",
+      "approved_originals": 0
+    },
+    {
+      "id": "openconstruction-catalog",
+      "url": "https://azure2212.github.io/OpenConstruction/dataset.html",
+      "listed_images": null,
+      "listed_files": null,
+      "status": "catalog_not_images",
+      "audit_note": "Dataset directory, not images",
+      "approved_originals": 0
+    },
+    {
+      "id": "marniq",
+      "url": "https://universe.roboflow.com/learning-label-eu4ka/marniq-dataset",
+      "listed_images": 557,
+      "listed_files": null,
+      "status": "promising_export_unverified",
+      "audit_note": "557 project images, three versions, CC BY 4.0; displayed model version has 181 images, not additional images",
+      "approved_originals": 0
+    },
+    {
+      "id": "edk-construction-infrastructure-change",
+      "url": "https://huggingface.co/datasets/EDK-Earth/construction-infrastructure-change",
+      "listed_images": null,
+      "listed_files": null,
+      "status": "metadata_not_originals",
+      "audit_note": "55,801 metadata rows; representative archive only, Mapillary attribution; original rights and API retrieval unresolved",
+      "approved_originals": 0
+    },
+    {
+      "id": "commons-construction-excavations",
+      "url": "https://commons.wikimedia.org/wiki/Category:Construction_excavations",
+      "listed_images": null,
+      "listed_files": 412,
+      "status": "individual_review",
+      "audit_note": "412 listed files; verify licenses, content, cross-category duplicates",
+      "approved_originals": 0
+    },
+    {
+      "id": "commons-water-pipelines",
+      "url": "https://commons.wikimedia.org/wiki/Category:Water_pipelines",
+      "listed_images": null,
+      "listed_files": 69,
+      "status": "individual_review",
+      "audit_note": "69 listed files; individual review",
+      "approved_originals": 0
+    },
+    {
+      "id": "usace-digital-library",
+      "url": "https://usace.contentdm.oclc.org/",
+      "listed_images": null,
+      "listed_files": null,
+      "status": "individual_review",
+      "audit_note": "Official archive, relevant subset and individual rights unverified",
+      "approved_originals": 0
+    },
+    {
+      "id": "usbr-photo-archive",
+      "url": "https://www.usbr.gov/history/photos.html",
+      "listed_images": null,
+      "listed_files": null,
+      "status": "individual_review",
+      "audit_note": "Archive-wide count not target photo count",
+      "approved_originals": 0
+    },
+    {
+      "id": "flickr-publicworksgroup-construction",
+      "url": "https://www.flickr.com/photos/publicworksgroup/albums/72157603919486238/",
+      "listed_images": 755,
+      "listed_files": null,
+      "status": "rights_hold",
+      "audit_note": "755 listed; sample CC BY-SA 2.0; outside current conservative allowlist",
+      "approved_originals": 0
+    },
+    {
+      "id": "commons-district-heating-germany",
+      "url": "https://commons.wikimedia.org/wiki/Category:District_heating_pipelines_in_Germany",
+      "listed_images": null,
+      "listed_files": 38,
+      "status": "individual_review",
+      "audit_note": "38 listed files",
+      "approved_originals": 0
+    },
+    {
+      "id": "commons-district-heating-pipelines",
+      "url": "https://commons.wikimedia.org/wiki/Category:District_heating_pipelines",
+      "listed_images": null,
+      "listed_files": 45,
+      "status": "individual_review",
+      "audit_note": "45 listed files, mixed media",
+      "approved_originals": 0
+    },
+    {
+      "id": "commons-gas-pipelines-reconstruction",
+      "url": "https://commons.wikimedia.org/wiki/Category:Gas_pipelines_in_reconstruction",
+      "listed_images": null,
+      "listed_files": 10,
+      "status": "individual_review",
+      "audit_note": "10 listed files, overlap possible",
+      "approved_originals": 0
+    },
+    {
+      "id": "mta-capital-construction-esa",
+      "url": "https://www.flickr.com/people/59595815@N03/",
+      "listed_images": null,
+      "listed_files": null,
+      "status": "individual_review",
+      "audit_note": "One sample CC BY 2.0; archive-wide count and rights unknown",
+      "approved_originals": 0
+    },
+    {
+      "id": "nps-cape-hatteras-utilities",
+      "url": "https://www.flickr.com/people/106602675@N05/",
+      "listed_images": null,
+      "listed_files": null,
+      "status": "individual_review",
+      "audit_note": "Sample US federal public domain; jurisdiction and item-level review needed",
+      "approved_originals": 0
+    },
+    {
+      "id": "underground-cable-l",
+      "url": "https://universe.roboflow.com/l-pyjoq/underground-cable",
+      "listed_images": 2908,
+      "listed_files": null,
+      "status": "content_unverified",
+      "audit_note": "2,908 listed, numeric classes, original photos and export unconfirmed",
+      "approved_originals": 0
+    },
+    {
+      "id": "underground-honz",
+      "url": "https://universe.roboflow.com/honz-x9u78/underground",
+      "listed_images": 50,
+      "listed_files": null,
+      "status": "promising_export_unverified",
+      "audit_note": "50 project images, 13 versions; not multiplied",
+      "approved_originals": 0
+    },
+    {
+      "id": "mep-elements-construction-ets",
+      "url": "https://universe.roboflow.com/yolo-nas-frb7l/mep-elements-in-construction-site",
+      "listed_images": 9125,
+      "listed_files": null,
+      "status": "auxiliary_export_unverified",
+      "audit_note": "9,125 version images; indoor components, augmentation and originals to check",
+      "approved_originals": 0
+    },
+    {
+      "id": "pipe-parts-roboflow",
+      "url": "https://universe.roboflow.com/pipeparts/pipe_parts-pvo4q",
+      "listed_images": 400,
+      "listed_files": null,
+      "status": "auxiliary_export_unverified",
+      "audit_note": "400 listed, classes match MEP, overlap risk",
+      "approved_originals": 0
+    },
+    {
+      "id": "jades-pipeline-gallery",
+      "url": "https://jadespipeline.com/gallery",
+      "listed_images": 81,
+      "listed_files": null,
+      "status": "rights_hold",
+      "audit_note": "81 gallery entries, 54 in excavation/water/storm/fireline categories, permission not established",
+      "approved_originals": 0
+    },
+    {
+      "id": "classic-infrastructure-gallery",
+      "url": "https://classic-infrastructure-projects.vercel.app/gallery",
+      "listed_images": 55,
+      "listed_files": null,
+      "status": "rights_hold",
+      "audit_note": "55 gallery entries, 34 in pipeline and drainage categories, permission not established",
+      "approved_originals": 0
+    },
+    {
+      "id": "usda-nrcs-photo-gallery",
+      "url": "https://photogallery.nrcs.usda.gov/",
+      "listed_images": null,
+      "listed_files": null,
+      "status": "individual_review",
+      "audit_note": "Sample federal photos, item-level rights and relevance needed",
+      "approved_originals": 0
+    },
+    {
+      "id": "basement-scenes-hf",
+      "url": "https://huggingface.co/datasets/BabaDZON/basement-scenes",
+      "listed_images": 179,
+      "listed_files": null,
+      "status": "auxiliary_public_originals_listed",
+      "audit_note": "179 rows, CC0 declared, 636 MB repository, 4240x2832 originals described; bytes and individual content not verified",
+      "approved_originals": 0
+    },
+    {
+      "id": "urban-electrical-distribution-assets-2026",
+      "url": "https://www.preprints.org/manuscript/202604.0778",
+      "listed_images": 997,
+      "listed_files": null,
+      "status": "rights_hold",
+      "audit_note": "997 reported; some Google Maps imagery, original-source rights and release access unresolved",
+      "approved_originals": 0
+    },
+    {
+      "id": "picryl-utilities-construction",
+      "url": "https://picryl.com/topics/utilities/construction",
+      "listed_images": null,
+      "listed_files": null,
+      "status": "individual_review",
+      "audit_note": "Aggregator; potential NARA overlap, individual records required",
+      "approved_originals": 0
+    },
+    {
+      "id": "commons-drainage-pipes",
+      "url": "https://commons.wikimedia.org/wiki/Category:Drainage_pipes",
+      "listed_images": null,
+      "listed_files": null,
+      "status": "individual_review",
+      "audit_note": "Individual relevance and rights required",
+      "approved_originals": 0
+    }
+  ],
+  "next": "Continue original-image retrieval for permissible sources, persist cumulative hashes across runs, then visual relevance, near-duplicate and rights review; keep auxiliary indoor data separate."
+}
