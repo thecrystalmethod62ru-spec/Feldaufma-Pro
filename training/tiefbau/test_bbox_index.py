@@ -6,6 +6,14 @@ from bbox_index import summarize, probe
 
 
 class IndexTest(unittest.TestCase):
+    def test_large_offsets(self):
+        from bbox_index import expand_fields
+        import struct
+        extra = struct.pack('<HHQ', 1, 8, 9_000_000_000)
+        self.assertEqual(expand_fields(extra, 7, 9, 0xffffffff, 2), [7, 9, 9_000_000_000, 2])
+        with self.assertRaises(ValueError):
+            expand_fields(extra[:-1], 7, 9, 0xffffffff, 2)
+
     def test_inventory(self):
         for method in (0, 8):
             f = io.BytesIO()

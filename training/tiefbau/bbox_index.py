@@ -48,6 +48,29 @@ def directory(raw):
     return raw[:LENGTH]
 
 
+def expand_fields(extra, size, packed, offset, disk):
+    fields = [size, packed, offset, disk]
+    if 0xffffffff not in fields[:3] and disk != 65535:
+        return fields
+    cursor = 0
+    while cursor + 4 <= len(extra):
+        tag, length = struct.unpack_from('<HH', extra, cursor)
+        cursor += 4
+        if cursor + length > len(extra):
+            raise ValueError('Truncated extra field')
+        if tag == 1:
+            end = cursor + length
+            for index, width in enumerate((8, 8, 8, 4)):
+                if fields[index] == (65535 if index == 3 else 0xffffffff):
+                    if cursor + width > end:
+                        raise ValueError('Truncated ZIP64 values')
+                    fields[index] = int.from_bytes(extra[cursor:cursor+width], 'little')
+                    cursor += width
+            return fields
+        cursor += length
+    raise ValueError('Missing ZIP64 field')
+
+
 def records(data, expected):
     pos = 0
     for _ in range(expected):
@@ -61,6 +84,9 @@ def records(data, expected):
         flags, method = struct.unpack_from('<HH', data, pos+8)
         crc, compressed, size = struct.unpack_from('<III', data, pos+16)
         local, = struct.unpack_from('<I', data, pos+42)
+        start = pos + 46 + n
+        size, compressed, local, disk = expand_fields(
+            data[start:start+extra], size, compressed, local, disk)
         yield name, disk, local, flags, method, crc, compressed, size
         pos = end
     if pos != len(data):
@@ -171,10 +197,14 @@ def volume_report(data, reader=read_range):
         if disk == 2 and pos + 30 + len(name) + packed <= START and not flags & 0x2041 and method in (0, 8) and 0 < packed <= 4000000 and 0 < size <= 8000000:
             members[ext].append(row)
     print('BBOX_VOLUMES', json.dumps(volumes), flush=True)
+    by_type = [{r[0].replace(b'\\', b'/').rsplit(b'/', 1)[-1].lower().rsplit(b'.', 1)[0]: r
+                for r in members[k]} for k in (b'jpg', b'json', b'xml')]
+    common = sorted(set.intersection(*(set(m) for m in by_type)))
+    print('BBOX_COMPLETE_CANDIDATES', len(common), flush=True)
     stats = collections.Counter()
-    for ext, group in members.items():
-        group.sort(key=lambda r:r[2])
-        for row in (group[0], group[len(group)//2], group[-1]):
+    for key in common[::max(1, len(common)//3)][:3]:
+        for ext, mapping in zip((b'jpg', b'json', b'xml'), by_type):
+            row = mapping[key]
             def validate(buf):
                 if ext == b'jpg':
                     with Image.open(io.BytesIO(buf), formats=['JPEG']) as im:
@@ -198,7 +228,7 @@ def volume_report(data, reader=read_range):
             except (OSError, ValueError, SyntaxError) as e:
                 stats[type(e).__name__] += 1
     print('BBOX_DECODE', json.dumps(stats), flush=True)
-    return dict(volumes=volumes, sample_checks=stats)
+    return dict(volumes=volumes, candidate_triplets=len(common), sample_checks=stats)
 
 
 if __name__ == '__main__':
