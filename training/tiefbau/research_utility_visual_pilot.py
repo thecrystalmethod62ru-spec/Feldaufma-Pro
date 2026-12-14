@@ -2,13 +2,14 @@
 import argparse
 import collections
 import json
+import re
 import zipfile
 from pathlib import Path
 from research_utility_zip import DATASET, RangeFile
 from research_utility_images import metadata, MAX_PNG
 from scene_annotation import GroundingDino, decode_verified, suggest, UTILITY_PROMPTS, TRENCH_PROMPTS
 
-def choose(report, per_site=2):
+def choose(report, per_site=2, ground_truth_only=False):
     if (report["source_doi"]!="10.4121/"+DATASET+".v1"
         or report["license"]!="CC0-1.0" or report["status"]!="technical_review_only"
         or report["production_approved"] is not False
@@ -21,6 +22,8 @@ def choose(report, per_site=2):
     for archive in report["archives"]:
         rows=[r for r in archive["images"] if r["status"]=="decoded_unreviewed"
               and not r["duplicate_pixels"] and r["training_eligible"] is False]
+        if ground_truth_only:
+            rows=[r for r in rows if re.sub(r"[^a-z0-9]+"," ",Path(r["member"]).stem.lower()).strip()=="ground truth"]
         rows.sort(key=lambda r:(not r["full_hd"],r["member"]))
         count=0
         for r in rows:
@@ -33,9 +36,9 @@ def choose(report, per_site=2):
         raise ValueError("Empty or excessive pilot")
     return selected
 
-def run(report_path, model, output):
+def run(report_path, model, output, ground_truth_only=False):
     report=json.loads(report_path.read_text())
-    selected=choose(report)
+    selected=choose(report,ground_truth_only=ground_truth_only)
     files={f["name"]:f for f in metadata()["files"] if f["name"].lower().endswith(".zip")}
     detector=GroundingDino(model)
     results, errors=[], []
@@ -81,13 +84,15 @@ def self_test():
             dict(archive="1.zip",site_group="one",images=[row("a","a",False),row("b","b"),row("c","c")]),
             dict(archive="2.zip",site_group="two",images=[row("b","b"),row("d","d")])])
     assert [r["pixel_sha256"] for _,_,r in choose(report)]==["b","c","d"]
+    assert not any("survey_map" in r["member"] for _,_,r in choose(dict(report,archives=[dict(archive="1.zip",site_group="one",images=[row("site/ground-truth.png","gt"),row("site/survey_map.png","map")])]),ground_truth_only=True))
     print("RESEARCH_VISUAL_SELECTION_SELF_TEST_OK")
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--self-test",action="store_true")
     for arg in ("report","model","output"):p.add_argument("--"+arg,type=Path)
+    p.add_argument("--ground-truth-only",action="store_true")
     a=p.parse_args()
     if a.self_test:self_test()
-    elif a.report and a.model and a.output:run(a.report,a.model,a.output)
+    elif a.report and a.model and a.output:run(a.report,a.model,a.output,a.ground_truth_only)
     else:p.error("report, model and output required")
