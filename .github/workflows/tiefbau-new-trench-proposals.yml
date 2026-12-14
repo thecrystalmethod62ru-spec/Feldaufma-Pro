@@ -1,0 +1,98 @@
+name: Spatial AI new trench photo proposals
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-new-trench-proposals.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  proposals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49231268637
+          name: targeted-utility-photo-candidates-not-training-data
+          path: ${{ runner.temp }}/utility
+      - name: Install pinned CPU review dependencies
+        run: |
+          python -m pip install Pillow==12.1.1 transformers==4.57.6
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0+cpu torchvision==0.23.0+cpu
+          hf download IDEA-Research/grounding-dino-tiny --revision a2bb814dd30d776dcf7e30523b00659f4f141c71 --local-dir "$RUNNER_TEMP/dino" --include '*.json' vocab.txt model.safetensors
+      - name: Review every verified new photograph at original resolution
+        env:
+          HF_HUB_OFFLINE: '1'
+          TRANSFORMERS_OFFLINE: '1'
+        run: |
+          PYTHONPATH=training/tiefbau python - <<'PY'
+          import collections, hashlib, io, json, os, time
+          from pathlib import Path
+          from PIL import Image, ImageOps
+          from real_world_quarantine import fetch, verify
+          from real_world_discovery import LICENSES
+          from scene_annotation import GroundingDino, suggest, UTILITY_PROMPTS, MODEL_SHA256
+          root = Path(os.environ["RUNNER_TEMP"])
+          review = json.loads((root/"utility/utility-technical-review.json").read_text())
+          inventory = json.loads((root/"utility/utility-review-shortlist.json").read_text())
+          if review["status"] != "quarantine_report_only" or review["training_eligible_count"] != 0:
+              raise ValueError("Unexpected review status")
+          rows = review["rows"]
+          if not 1 <= len(rows) <= 20 or sum(r["bytes"] for r in rows) > 100_000_000:
+              raise ValueError("Photo budget exceeded")
+          originals = {r["source_sha1"]:r for r in inventory["candidates"]}
+          detector = GroundingDino(root/"dino")
+          result, errors, seen = [], [], set()
+          for row in rows:
+              try:
+                  original = originals[row["source_sha1"]]
+                  if (row["status"] != "quarantined_pending_review" or row["training_eligible"] is not False
+                      or row["commercial_training_authorized"] is not False or row["source_sha1"] in seen
+                      or LICENSES.get(row["license_url"]) != row["license"] or not row["author"]
+                      or any(row[k] != original[k] for k in ("original_url","source_page","bytes","license","author"))):
+                      raise ValueError("Unverified or duplicate row")
+                  seen.add(row["source_sha1"])
+                  time.sleep(2)
+                  raw = fetch(row)
+                  verify(row,raw)
+                  if hashlib.sha256(raw).hexdigest() != row["original_sha256"]:
+                      raise ValueError("Original photo changed")
+                  with Image.open(io.BytesIO(raw)) as im:
+                      rgb = ImageOps.exif_transpose(im).convert("RGB")
+                  boxes, unknown = suggest(rgb,detector,tiles=True)
+                  result.append(dict(source_sha256=row["original_sha256"],source_page=row["source_page"],
+                      license=row["license"],author=row["author"],width=rgb.width,height=rgb.height,
+                      suggestions=boxes,unmapped_phrases=unknown,annotation_status="unreviewed",
+                      training_eligible=False,commercial_training_authorized=False))
+                  print("NEW_UTILITY_PHOTO_PROCESSED",len(result),flush=True)
+              except (OSError,ValueError,RuntimeError) as exc:
+                  errors.append(dict(source_page=row["source_page"],error=type(exc).__name__))
+          counts = collections.Counter(b["prompt"] for r in result for b in r["suggestions"])
+          summary = dict(selected=len(rows),processed=len(result),failures=len(errors),
+                         utility_proposals=sum(counts[p] for p in UTILITY_PROMPTS),
+                         trench_proposals=sum(n for p,n in counts.items() if "trench" in p),
+                         by_prompt=dict(counts),training_eligible=0)
+          (root/"new-utility-proposals.json").write_text(json.dumps(dict(status="unreviewed_utility_proposals",
+              source_run=49231268637,model_sha256=MODEL_SHA256,rows=result,errors=errors,
+              summary=summary,production_approved=False),indent=2,ensure_ascii=False))
+          print("NEW_UTILITY_PROPOSALS",json.dumps(summary),flush=True)
+          if not result:
+              raise RuntimeError("No photos processed")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: new-utility-proposals-not-training-data
+          path: ${{ runner.temp }}/new-utility-proposals.json
+          retention-days: 7
+          if-no-files-found: warn
