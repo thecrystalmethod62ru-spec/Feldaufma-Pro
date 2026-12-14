@@ -1,0 +1,294 @@
+{
+  "review_date": "2026-12-14",
+  "scope": "Verified license declarations and source/draft identity; data admission pending.",
+  "original_archive_audit": {
+    "status": "draft_consistency_only",
+    "training_eligible_count": 0,
+    "original_images_verified": true,
+    "drafts": [
+      {
+        "source_sha256": "9ace8be800e72a926650fe0bfbd2a6553ab43c3818ec57f043790fce49073a52",
+        "pixel_sha256": "f78981998dee2742532a949778006e1c21cef713797fc21c2d4060cc5613f52e",
+        "kind": "unreviewed_evaluation_candidate",
+        "width": 1204,
+        "height": 903,
+        "labelled_pixels": {
+          "12": 11957
+        },
+        "training_eligible": false
+      },
+      {
+        "source_sha256": "07826d7a8fb90fc618f9cede25a42de6f2e8c0f4a8d77ab2d07adb54fd598e6c",
+        "pixel_sha256": "fc3a588b4e6af45a0c74938e7191b8068b52d0d7432a8f94ddb2125eb7f339c2",
+        "kind": "unreviewed_utility_polygon_draft",
+        "width": 3024,
+        "height": 4032,
+        "labelled_pixels": {
+          "15": 706358,
+          "16": 94996
+        },
+        "training_eligible": false
+      },
+      {
+        "source_sha256": "61d95a4be57058752ce821cf23d8b30268ecba9804cca07e1ad78422a11a45b3",
+        "pixel_sha256": "d2d5837f073abe62ffab2b78fa27599f7d3a5afac31283e9502f0fdf74f25edf",
+        "kind": "unreviewed_evaluation_candidate",
+        "width": 3072,
+        "height": 2304,
+        "labelled_pixels": {
+          "15": 15621,
+          "20": 66215
+        },
+        "training_eligible": false
+      },
+      {
+        "source_sha256": "762eedf20e9c33e6f2270dc404fc60e9a84c56092ef988d1ed6562566752fbdd",
+        "pixel_sha256": "84163692abdcacd1ecb96ae8a28c978105b0958f0369b5ea9975e7374796a4be",
+        "kind": "unreviewed_evaluation_candidate",
+        "width": 2736,
+        "height": 3648,
+        "labelled_pixels": {
+          "10": 665386
+        },
+        "training_eligible": false
+      },
+      {
+        "source_sha256": "74a965c50ba709d3228d3b4aa35900e226ac40e707c908a8ae78d071ae9cac54",
+        "pixel_sha256": "bf6a9ce0adb158eb73413f7b302cae1808138a2e0879589d2dba5f79c0ef8596",
+        "kind": "unreviewed_utility_polygon_draft",
+        "width": 3024,
+        "height": 4032,
+        "labelled_pixels": {
+          "15": 433639
+        },
+        "training_eligible": false
+      },
+      {
+        "source_sha256": "d78d0aec93634a7f3571d9962f6534ff9d0dde3ed11a35479ddd1d308769f058",
+        "pixel_sha256": "cab1df3d49d12d37133e2324c2a511e95a78247f1c3521c37d9424b9d7cbff6d",
+        "kind": "unreviewed_utility_polygon_draft",
+        "width": 6016,
+        "height": 4016,
+        "labelled_pixels": {
+          "14": 185661,
+          "16": 465196
+        },
+        "training_eligible": false
+      }
+    ]
+  },
+  "license_checked_candidates": [
+    {
+      "source_sha256": "07826d7a8fb90fc618f9cede25a42de6f2e8c0f4a8d77ab2d07adb54fd598e6c",
+      "pixel_sha256": "fc3a588b4e6af45a0c74938e7191b8068b52d0d7432a8f94ddb2125eb7f339c2",
+      "kind": "unreviewed_utility_polygon_draft",
+      "width": 3024,
+      "height": 4032,
+      "labelled_pixels": {
+        "15": 706358,
+        "16": 94996
+      },
+      "training_eligible": false,
+      "author": "MTA Capital Construction Mega Projects",
+      "source_page": "https://commons.wikimedia.org/wiki/File:Fire_line_piping_installed_at_Queens_Street_for_the_future_Mid-day_Storage_Yard._(CQ033,_1-29-2018)_(40013809762).jpg",
+      "declared_license": "CC-BY-2.0",
+      "license_url": "https://creativecommons.org/licenses/by/2.0/",
+      "site_group": "queens_CQ033",
+      "label_status": "draft_geometry_verified_pending_independent_review"
+    },
+    {
+      "source_sha256": "74a965c50ba709d3228d3b4aa35900e226ac40e707c908a8ae78d071ae9cac54",
+      "pixel_sha256": "bf6a9ce0adb158eb73413f7b302cae1808138a2e0879589d2dba5f79c0ef8596",
+      "kind": "unreviewed_utility_polygon_draft",
+      "width": 3024,
+      "height": 4032,
+      "labelled_pixels": {
+        "15": 433639
+      },
+      "training_eligible": false,
+      "author": "MTA Capital Construction Mega Projects",
+      "source_page": "https://commons.wikimedia.org/wiki/File:Installation_of_a_detention_pipe_in_a_newly_excavated_trench_west_of_Queens_Boulevard._(CQ033,_1-23-2018)_(39914034491).jpg",
+      "declared_license": "CC-BY-2.0",
+      "license_url": "https://creativecommons.org/licenses/by/2.0/",
+      "site_group": "queens_CQ033",
+      "label_status": "draft_geometry_verified_pending_independent_review"
+    },
+    {
+      "source_sha256": "d78d0aec93634a7f3571d9962f6534ff9d0dde3ed11a35479ddd1d308769f058",
+      "pixel_sha256": "cab1df3d49d12d37133e2324c2a511e95a78247f1c3521c37d9424b9d7cbff6d",
+      "kind": "unreviewed_utility_polygon_draft",
+      "width": 6016,
+      "height": 4016,
+      "labelled_pixels": {
+        "14": 185661,
+        "16": 465196
+      },
+      "training_eligible": false,
+      "author": "Shixart1985",
+      "source_page": "https://commons.wikimedia.org/wiki/File:Water_pipe_system_in_a_construction_site_showing_pipes_and_connections.jpg",
+      "declared_license": "CC-BY-2.0",
+      "license_url": "https://creativecommons.org/licenses/by/2.0/",
+      "site_group": "shixart1985_utility_review",
+      "label_status": "draft_geometry_verified_pending_independent_review"
+    },
+    {
+      "author": "Shixart1985",
+      "source_page": "https://commons.wikimedia.org/wiki/File:Worker_connects_tubing_to_a_valve_at_a_construction_site.jpg",
+      "original_url": "https://upload.wikimedia.org/wikipedia/commons/a/ae/Worker_connects_tubing_to_a_valve_at_a_construction_site.jpg",
+      "declared_license": "CC-BY-2.0",
+      "license_url": "https://creativecommons.org/licenses/by/2.0/",
+      "original_sha256": "24a9ae0e90c9a81ae051760327834c02ce21e9d5501fb640d1904dc6c6f5d798",
+      "site_group": "shixart1985_utility_review",
+      "width": 6048,
+      "height": 4032,
+      "ignore_id": 255,
+      "polygons": [
+        {
+          "class_id": 16,
+          "polygon_xy": [
+            [
+              2513,
+              2083
+            ],
+            [
+              2661,
+              2110
+            ],
+            [
+              2816,
+              2184
+            ],
+            [
+              2950,
+              2265
+            ],
+            [
+              3011,
+              2399
+            ],
+            [
+              2950,
+              2507
+            ],
+            [
+              2782,
+              2439
+            ],
+            [
+              2614,
+              2365
+            ],
+            [
+              2493,
+              2265
+            ]
+          ]
+        },
+        {
+          "class_id": 16,
+          "polygon_xy": [
+            [
+              3064,
+              2258
+            ],
+            [
+              3125,
+              2191
+            ],
+            [
+              3205,
+              2224
+            ],
+            [
+              3293,
+              2298
+            ],
+            [
+              3286,
+              2372
+            ],
+            [
+              3232,
+              2453
+            ],
+            [
+              3158,
+              2507
+            ],
+            [
+              3118,
+              2587
+            ],
+            [
+              3031,
+              2554
+            ],
+            [
+              2997,
+              2460
+            ]
+          ]
+        },
+        {
+          "class_id": 16,
+          "polygon_xy": [
+            [
+              3058,
+              2634
+            ],
+            [
+              3138,
+              2601
+            ],
+            [
+              3232,
+              2621
+            ],
+            [
+              3199,
+              2856
+            ],
+            [
+              3111,
+              3132
+            ],
+            [
+              3031,
+              3367
+            ],
+            [
+              2970,
+              3447
+            ],
+            [
+              2883,
+              3461
+            ],
+            [
+              2856,
+              3427
+            ],
+            [
+              2876,
+              3320
+            ],
+            [
+              2943,
+              3064
+            ]
+          ]
+        }
+      ],
+      "labelled_pixels": {
+        "16": 346409
+      },
+      "mask_sha256": "73ecc60e10f07865db39b41e15d896c460ea3f6c7c8023121017c21f61af01a7",
+      "mask_sha256_encoding": "decoded row-major 8-bit class map",
+      "label_status": "manual_partial_draft_pending_independent_review",
+      "privacy_status": "worker visible; review permitted crop before dataset admission",
+      "context": "indoor auxiliary valve, no residential connection label",
+      "training_eligible": false
+    }
+  ],
+  "training_eligible": 0
+}

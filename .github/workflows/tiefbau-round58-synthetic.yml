@@ -11,10 +11,19 @@ on:
         type: choice
         options: ['100', '500', '1000']
         default: '100'
+      previous_run:
+        description: Run ID of a completed smaller dataset to reuse (required above 100)
+        type: string
+      previous_target:
+        description: Total image count in the previous run
+        type: choice
+        options: ['100', '500']
+        default: '100'
 permissions:
+  actions: read
   contents: read
 concurrency:
-  group: tiefbau-round58-synthetic-${{ inputs.target || '100' }}
+  group: tiefbau-round58-synthetic-${{ inputs.target || '500' }}
   cancel-in-progress: false
 
 jobs:
@@ -26,20 +35,68 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     env:
-      TARGET: ${{ inputs.target || '100' }}
+      TARGET: ${{ inputs.target || '500' }}
       SHARD: ${{ matrix.index }}
+      PREVIOUS_RUN: ${{ inputs.previous_run || (github.event_name == 'push' && '49300234696') || '' }}
+      PREVIOUS_TARGET: ${{ inputs.previous_target || '100' }}
     steps:
       - uses: actions/checkout@v4
       - run: |
           sudo apt-get -o Acquire::Retries=3 update -qq
           sudo apt-get install -y --no-install-recommends blender python3-numpy
-      - name: Render original images and aligned semantic masks
+      - uses: actions/download-artifact@v4
+        if: env.PREVIOUS_RUN != ''
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.PREVIOUS_RUN }}
+          name: original-synthetic-shard-${{ matrix.index }}
+          path: ${{ runner.temp }}/synth
+      - name: Render new images and aligned semantic masks
         run: |
+          start=0
+          focus=()
+          if (( TARGET > 100 )); then
+            [[ "$PREVIOUS_RUN" =~ ^[0-9]+$ ]]
+            (( PREVIOUS_TARGET < TARGET ))
+            start="$PREVIOUS_TARGET"
+            focus=(--focus-training)
+          elif [[ -n "$PREVIOUS_RUN" ]]; then
+            echo "A fresh 100-image run requires no previous run" >&2
+            exit 1
+          fi
           blender -b --factory-startup -t 3 --python-exit-code 1 \
-            --python training/tiefbau/synthetic_3d.py -- "$RUNNER_TEMP/synth" \
+            --python training/tiefbau/synthetic_3d.py -- "$RUNNER_TEMP/new-synth" \
             --train "$((TARGET * 8 / 10))" --val "$((TARGET / 10))" --test "$((TARGET / 10))" \
-            --shard-index "$SHARD" --shard-count 10
-          mv "$RUNNER_TEMP/synth/manifest.json" "$RUNNER_TEMP/synth/manifest-$SHARD.json"
+            --start-counts "$((start * 8 / 10))" "$((start / 10))" "$((start / 10))" \
+            --shard-index "$SHARD" --shard-count 10 "${focus[@]}"
+          python3 - <<'PY'
+          from collections import Counter
+          import json, os
+          from pathlib import Path
+          import shutil
+
+          work = Path(os.environ["RUNNER_TEMP"])
+          shard = os.environ["SHARD"]
+          fresh = work / "new-synth"
+          root = work / "synth"
+          root.mkdir(exist_ok=True)
+          manifest = root / f"manifest-{shard}.json"
+          data = json.loads((fresh / "manifest.json").read_text())
+          previous = json.loads(manifest.read_text()) if manifest.is_file() else {"samples": []}
+          if os.environ["PREVIOUS_RUN"]:
+              size = int(os.environ["PREVIOUS_TARGET"])
+              assert Counter(r["split"] for r in previous["samples"]) == {"train": size * 8 // 100, "val": size // 100, "test": size // 100}
+              assert {k: v for k, v in data.items() if k != "samples"} == {k: v for k, v in previous.items() if k != "samples"}
+          for path in fresh.glob("*/*.png"):
+              target = root / path.relative_to(fresh)
+              if target.exists():
+                  raise FileExistsError(target)
+              target.parent.mkdir(exist_ok=True)
+              shutil.move(path, target)
+          data["samples"] = previous["samples"] + data["samples"]
+          manifest.write_text(json.dumps(data, indent=2))
+          print(f"Shard {shard}: reused {len(previous['samples'])}, total {len(data['samples'])}")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: original-synthetic-shard-${{ matrix.index }}
@@ -52,7 +109,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      TARGET: ${{ inputs.target || '100' }}
+      TARGET: ${{ inputs.target || '500' }}
       TF_NUM_INTRAOP_THREADS: '2'
       TF_NUM_INTEROP_THREADS: '2'
     steps:
@@ -94,3 +151,19 @@ jobs:
           path: ${{ runner.temp }}/probe/
           retention-days: 30
           if-no-files-found: error
+
+  continue-to-1000:
+    if: github.event_name == 'push'
+    needs: fit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Expand the verified 500-image run to 1,000
+        run: |
+          gh workflow run tiefbau-round58-synthetic.yml --repo "$GITHUB_REPOSITORY" \
+            --ref main -f target=1000 -f previous_run="$GITHUB_RUN_ID" -f previous_target=500

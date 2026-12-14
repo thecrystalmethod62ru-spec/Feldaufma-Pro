@@ -1,0 +1,15 @@
+[
+  {
+    "image": "images/recovered_4.png",
+    "source_mask_sha256": "0e05ffc54cc9f84dc19bee03046234f0f94858ac7a809486540fc4fdc6876c7a",
+    "from_class": 14,
+    "to_class": 17,
+    "branch_rectangle_xyxy": [
+      790,
+      200,
+      1325,
+      480
+    ],
+    "changed_pixels": 18050
+  }
+]

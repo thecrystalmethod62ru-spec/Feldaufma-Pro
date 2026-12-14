@@ -68,7 +68,9 @@
     "github-actions-artifact-16734999907.zip": "6bb331384e2fcea288f2a5141100eb34882ca95431beb135544cf558469b9fb6",
     "github-actions-artifact-16736193125.zip": "6031fe90b54d4d88cefec11d3c4aea1fd6398f05387eef6c4e2bcbd647a331d3",
     "Spatial-AI-originals-06.zip": "442833d444573d31767bc3c35274edc24a8cad35ac269cc3d84245c77146dceb",
-    "Spatial-AI-utility-review-03.zip": "a4bf5049bfb4d9a25f6185536d7255566e66cf844e34fad7a35ec298c2303140"
+    "Spatial-AI-utility-review-03.zip": "a4bf5049bfb4d9a25f6185536d7255566e66cf844e34fad7a35ec298c2303140",
+    "github-actions-artifact-16731601086.zip": "e2ca0392fac5607eb115c458da26678c02771d89ed2fc91078e742103cfa710a",
+    "github-actions-artifact-16732535139.zip": "e7eafa4c502773ca36a59dfe5929729ef5ddcf0e48f836922d29a59eabaa8b30"
   },
   "recovered_file_sha256": {
     "keras_checkpoints": {
@@ -184,5 +186,11 @@
   "round57_fitting_heads_training_reported": true,
   "round57_house_connection_class_training_verified": false,
   "round57_fitted_head_bytes_recovered": false,
-  "production_approved": false
+  "production_approved": false,
+  "historical_real_diagnostic_jpegs": {
+    "16731601086": 32,
+    "16732535139": 19
+  },
+  "historical_unique_original_identities": 51,
+  "diagnostic_originals_excluded": 66
 }

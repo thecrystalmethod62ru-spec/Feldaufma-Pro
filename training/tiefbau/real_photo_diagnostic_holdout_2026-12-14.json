@@ -487,6 +487,97 @@
       "scope": "evaluation only in archive",
       "original_sha256": "762eedf20e9c33e6f2270dc404fc60e9a84c56092ef988d1ed6562566752fbdd",
       "training_eligible": false
+    },
+    {
+      "batch": "a",
+      "source_artifact": 16731601086,
+      "review_number": 7,
+      "original_sha256": "8a21c167a80ed4f4fbd1fe6299838649c69d5fd38ea374018abceffc102966ff",
+      "training_eligible": false
+    },
+    {
+      "batch": "a",
+      "source_artifact": 16731601086,
+      "review_number": 11,
+      "original_sha256": "e8014085371373d4b76071bd9069c2819a0702d4e5e1dc8235aef3ab2b9f6bc0",
+      "training_eligible": false
+    },
+    {
+      "batch": "a",
+      "source_artifact": 16731601086,
+      "review_number": 16,
+      "original_sha256": "654dd0503f4ab516f905051a5e5c8bcc27557306b6b528f155402960f1c12d3c",
+      "training_eligible": false
+    },
+    {
+      "batch": "a",
+      "source_artifact": 16731601086,
+      "review_number": 20,
+      "original_sha256": "6eceeb7d6a1bf81ddf99041d89e00894fcfa55ac71b5cb58b3035bbb59314ed8",
+      "training_eligible": false
+    },
+    {
+      "batch": "a",
+      "source_artifact": 16731601086,
+      "review_number": 21,
+      "original_sha256": "21c9751f6756e5877c0316b8af3325b64d298262be04d2160636edab1ebdb0b7",
+      "training_eligible": false
+    },
+    {
+      "batch": "a",
+      "source_artifact": 16731601086,
+      "review_number": 23,
+      "original_sha256": "315a91b2757fe6e9e30b91204b37653ac4b33693d00a4c30f4c50ac9af5728b8",
+      "training_eligible": false
+    },
+    {
+      "batch": "a",
+      "source_artifact": 16731601086,
+      "review_number": 24,
+      "original_sha256": "c45f6aa1cafb95f38faaee19a249d9bd916c5edad946627cb7972c591301f29b",
+      "training_eligible": false
+    },
+    {
+      "batch": "a",
+      "source_artifact": 16731601086,
+      "review_number": 25,
+      "original_sha256": "2bfd58f52d3938856ebe25d722abccaadbc5799d23db35be87c530b0136075e1",
+      "training_eligible": false
+    },
+    {
+      "batch": "a",
+      "source_artifact": 16731601086,
+      "review_number": 26,
+      "original_sha256": "3bf77e47119cd3c7f251aab57003fb96f6693d9f0d6472cc3b702f5d3a50dbab",
+      "training_eligible": false
+    },
+    {
+      "batch": "a",
+      "source_artifact": 16731601086,
+      "review_number": 30,
+      "original_sha256": "867e6db95fef768c5a7bb2e9754c01053d589fef27a5f8881e1fca46e9a09278",
+      "training_eligible": false
+    },
+    {
+      "batch": "b",
+      "source_artifact": 16732535139,
+      "review_number": 2,
+      "original_sha256": "a594c04064a4d06ff3e1aa4ed1673baac81404764202cad3300bfdefb374dec1",
+      "training_eligible": false
+    },
+    {
+      "batch": "b",
+      "source_artifact": 16732535139,
+      "review_number": 15,
+      "original_sha256": "0bc7c2890b9accdc9c0e7fb429b9a2adec02a898ee4b74bd5794f20906da288a",
+      "training_eligible": false
+    },
+    {
+      "batch": "b",
+      "source_artifact": 16732535139,
+      "review_number": 18,
+      "original_sha256": "73f5681cb0e7a5d0ab8811d8ed9c2d4b71a324044e26dc3dd15b4cac73dd37ed",
+      "training_eligible": false
     }
   ]
 }

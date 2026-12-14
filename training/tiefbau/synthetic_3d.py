@@ -3436,9 +3436,11 @@ def mask_rows(scene,family_ids=None,instance_ids=None,instance_lookup=None,
         rows.append(row)
     return rows
 
-def generate(root,counts,shard_index=0,shard_count=1):
+def generate(root,counts,shard_index=0,shard_count=1,start_counts=(0,0,0),focus_training=False):
     if not 0 <= shard_index < shard_count <= max(counts):
         raise ValueError("Invalid render shard")
+    if len(start_counts)!=len(counts) or any(not 0<=start<=count for start,count in zip(start_counts,counts)):
+        raise ValueError("Invalid existing split counts")
     uc.self_test()
     camera_self_test()
     capture_schedule_self_test()
@@ -3447,18 +3449,25 @@ def generate(root,counts,shard_index=0,shard_count=1):
     (root/"fitting_masks").mkdir()
     (root/"fitting_instances").mkdir()
     samples=[]
-    for split_index,(split,count,base) in enumerate(zip(("train","val","test"),counts,(110000,150000,190000))):
-        for i in range(shard_index,count,shard_count):
+    for split_index,(split,count,base,start) in enumerate(zip(
+            ("train","val","test"),counts,(110000,150000,190000),start_counts)):
+        first=start+(shard_index-start)%shard_count
+        for i in range(first,count,shard_count):
             site_index=i//2;visit=i%2
             seed=base+site_index
             closed=site_index%3==2
             partial=site_index%3==1
             view=("overview","inspection","oblique")[i%3]
             if closed and view=="inspection":view="overview"
+            focus_form=None
+            if focus_training and split=="train" and site_index%5==2:
+                focus_form=("T_Stueck","Reduktion")[(site_index//5)%2]
+                closed=partial=False
+                view="inspection"
             weather,mode=capture_conditions(i,split_index)
             lighting_profile=capture_lighting_profile(i,split_index,weather)
             scene=build(seed,closed=closed,view=view,weather=weather,visit=visit,partial=partial,
-                        lighting_profile=lighting_profile)
+                        lighting_profile=lighting_profile,target_form=focus_form)
             applied=json.loads(scene["lighting_metadata"])
             assert applied["lighting_profile"]==lighting_profile
             factor=(1.15 if weather=="clear" else 1.35) if lighting_profile=="diffuse_v52" else 1.
@@ -3517,6 +3526,8 @@ def generate(root,counts,shard_index=0,shard_count=1):
                 "visible_classes":classes,"camera_view":view,"closed_trench":closed,"weather":weather,"exposure_mode":exposure_mode,"lens_mode":lens_mode,
                 "commercial_training_authorized":True,
                 "rights_record":"original procedural geometry and materials; no external assets"})
+            if focus_form is not None:
+                samples[-1]["form_target"]=json.loads(scene["target_form_metadata"])
             print("RENDERED",split,seed,classes,flush=True)
     (root/"manifest.json").write_text(json.dumps({"schema_version":1,"fitting_family_ids":FITTING_FAMILIES,"fitting_family_ignore":255,"fitting_instance_ignore":255,"samples":samples},indent=2))
 
@@ -3526,6 +3537,8 @@ if __name__=="__main__":
     p.add_argument("--val",type=int,default=1);p.add_argument("--test",type=int,default=1)
     p.add_argument("--shard-index",type=int,default=0)
     p.add_argument("--shard-count",type=int,default=1)
+    p.add_argument("--start-counts",nargs=3,type=int,default=(0,0,0),metavar=("TRAIN","VAL","TEST"))
+    p.add_argument("--focus-training",action="store_true")
     a=p.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
     if min(a.train,a.val,a.test)<1 or max(a.train,a.val,a.test)>10000:p.error("counts must be 1..10000")
-    generate(a.output,(a.train,a.val,a.test),a.shard_index,a.shard_count)
+    generate(a.output,(a.train,a.val,a.test),a.shard_index,a.shard_count,a.start_counts,a.focus_training)
