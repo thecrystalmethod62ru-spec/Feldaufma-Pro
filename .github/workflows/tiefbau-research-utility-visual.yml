@@ -6,6 +6,12 @@ on:
       - 'training/tiefbau/research_utility_visual_pilot.py'
       - '.github/workflows/tiefbau-research-utility-visual.yml'
   workflow_dispatch:
+    inputs:
+      batch_index:
+        description: 'Zero-based non-overlapping batch (0 = first pilot)'
+        type: number
+        default: 1
+        required: true
 permissions:
   contents: read
   actions: read
@@ -33,11 +39,12 @@ jobs:
           python -m pip install transformers==4.57.6
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0+cpu torchvision==0.23.0+cpu
           hf download IDEA-Research/grounding-dino-tiny --revision a2bb814dd30d776dcf7e30523b00659f4f141c71 --local-dir "$RUNNER_TEMP/dino" --include '*.json' vocab.txt model.safetensors
-      - name: Generate preliminary proposals from two images per site
+      - name: Generate preliminary proposals for next site-balanced batch
         env:
           HF_HUB_OFFLINE: '1'
           TRANSFORMERS_OFFLINE: '1'
-        run: python training/tiefbau/research_utility_visual_pilot.py --ground-truth-only --report "$RUNNER_TEMP/review/research-image-review.json" --model "$RUNNER_TEMP/dino" --output "$RUNNER_TEMP/research-visual-pilot.json"
+          BATCH_INDEX: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.batch_index) || '1' }}
+        run: python training/tiefbau/research_utility_visual_pilot.py --ground-truth-only --batch-index "$BATCH_INDEX" --report "$RUNNER_TEMP/review/research-image-review.json" --model "$RUNNER_TEMP/dino" --output "$RUNNER_TEMP/research-visual-pilot.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
