@@ -18,6 +18,7 @@ on:
       - training/tiefbau/bbox_index.py
       - training/tiefbau/test_bbox_index.py
       - .github/workflows/bbox-index.yml
+      - training/tiefbau/bbox-batch-plan.json
 permissions:
   contents: read
 jobs:
@@ -41,7 +42,16 @@ jobs:
           if [ "$EVENT" = "workflow_dispatch" ]; then
             python3 training/tiefbau/bbox_index.py --offset "$BATCH_OFFSET" --limit "$BATCH_LIMIT"
           else
-            python3 training/tiefbau/bbox_index.py --limit 256
+            python3 - <<'PY'
+          import json, subprocess, sys
+          from pathlib import Path
+          plan = json.loads(Path('training/tiefbau/bbox-batch-plan.json').read_text())
+          offset, limit = plan['offset'], plan['limit']
+          if type(offset) is not int or type(limit) is not int or offset < 0 or not 1 <= limit <= 1024:
+              raise SystemExit('Invalid archive batch plan')
+          subprocess.run([sys.executable, 'training/tiefbau/bbox_index.py',
+                          '--offset', str(offset), '--limit', str(limit)], check=True)
+          PY
           fi
       - uses: actions/upload-artifact@v4
         with:
