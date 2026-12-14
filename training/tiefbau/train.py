@@ -94,14 +94,30 @@ def native_focus_boxes(labels):
     height, width = labels.shape
     crop_height, crop_width = min(height, SIZE), min(width, SIZE)
     boxes = {}
-    for category in FOCUS_CLASSES:
-        points = np.flatnonzero(labels == category)
-        if not len(points):
-            continue
+    def add_box(points):
         y, x = divmod(int(points[len(points) // 2]), width)
         top = min(max(0, y - crop_height // 2), height - crop_height)
         left = min(max(0, x - crop_width // 2), width - crop_width)
         boxes[(top, left, crop_height, crop_width)] = None
+
+    utilities = {}
+    for category in FOCUS_CLASSES:
+        points = np.flatnonzero(labels == category)
+        if len(points):
+            add_box(points)
+            if category in (12, 13, 14, 15, 16):
+                utilities[category] = len(points)
+
+    # Budget one extra decode per photo. Prioritize the utility with the
+    # smallest fraction covered by the union of all existing native crops.
+    if utilities:
+        remaining = labels.copy()
+        for top, left, h, w in boxes:
+            remaining[top:top+h, left:left+w] = IGNORE
+        counts = {k: np.count_nonzero(remaining == k) for k in utilities}
+        target = max(utilities, key=lambda k: counts[k] / utilities[k])
+        if counts[target]:
+            add_box(np.flatnonzero(remaining == target))
     return list(boxes)
 
 def decode_native_crop(image, mask, box):
@@ -380,6 +396,7 @@ def main():
         "epochs_completed":len(history.epoch),
         "training_focus_crops":{"enabled":not args.no_focus_crops,"classes":list(FOCUS_CLASSES),
                                 "source":"training only; original frames retained",
+                                "extra_uncovered_utility_crops_per_photo_max": 0 if args.no_focus_crops else 1,
                                 "native_real_photo_crops":len(native_examples)},
         "training_class_pixels":training_pixels,
         "training_class_weights":weights.numpy().tolist(),

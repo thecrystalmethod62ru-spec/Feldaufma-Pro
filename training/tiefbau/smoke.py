@@ -143,6 +143,20 @@ def main():
         assert np.all(frame.numpy()[pipe] == (1, 0, 0))
         assert np.all(weighted.numpy()[pipe] > 0)
         assert np.all(weighted.numpy()[target.numpy() == IGNORE] == 0)
+        # Two separated cables vanish in a full-frame nearest resize.
+        labels[-80:, -1, 0] = 12
+        labels[:80, 0, 0] = 12
+        rgb[labels[..., 0] == 12] = (255, 0, 0)
+        tf.io.write_file(image, tf.io.encode_png(rgb))
+        tf.io.write_file(mask, tf.io.encode_png(labels))
+        separated = training_examples(rows, True, [mask])
+        assert len(separated) == 3
+        assert {row[3:] for row in separated[1:]} == {
+            (0, 0, SIZE, SIZE), (SIZE, 2 * SIZE, SIZE, SIZE)}
+        _, counts = class_weights(rows, separated[1:])
+        assert counts[12] == 160
+        assert len(training_examples(rows, True)) == 1
+        assert len(training_examples(rows, False, [mask])) == 1
     print("NATIVE_REAL_PHOTO_CROP_OK")
     from synthetic import scene, generate
     from dataset import validate
