@@ -1,0 +1,345 @@
+{
+  "schema_version": 2,
+  "date": "2026-12-14",
+  "supersedes": "commons_manual_visual_review_2026-12-14.json",
+  "source_run": 49244917012,
+  "source_artifact": 16731601086,
+  "scope": "Visual review of every hash-matched thumbnail; no new rights or training approval. Redundant views are not identical byte duplicates. Core includes earthwork and shoring even without clearly visible utility.",
+  "originals_recovered": 32,
+  "recovery_errors": 0,
+  "visual_reviewed": 32,
+  "counts": {
+    "core": 7,
+    "auxiliary": 9,
+    "historical_hold": 6,
+    "redundant_view": 6,
+    "exclude": 4
+  },
+  "provisional_visual_keep": 16,
+  "fully_verified_count": 0,
+  "commercial_training_authorized": 0,
+  "training_eligible": 0,
+  "review_rows": [
+    {
+      "review_number": 1,
+      "page_id": 29449681,
+      "original_sha256": "6af74dfde2b6f8d4f63ab1fd1e055d414b1feefbea698bc513cd297874e6a9d6",
+      "source_page": "https://commons.wikimedia.org/?curid=29449681",
+      "visual_category": "exclude",
+      "note": "Closed road, manhole only.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 2,
+      "page_id": 66155331,
+      "original_sha256": "ffc2e5b6d4f36859664f404049df0c01ba0736f12409e8f085779f6c44dbf8d9",
+      "source_page": "https://commons.wikimedia.org/?curid=66155331",
+      "visual_category": "core",
+      "note": "Shored trench with large exposed pipe.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 3,
+      "page_id": 67352893,
+      "original_sha256": "2bbf187a7b708290eb88711c4c336d1770f1877c8930d350596e1dbde81df7a4",
+      "source_page": "https://commons.wikimedia.org/?curid=67352893",
+      "visual_category": "auxiliary",
+      "note": "Backfill compaction in concourse.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 4,
+      "page_id": 138475754,
+      "original_sha256": "a38558729b3b8f917f6b5f78f57be075049601b2b9296b7e38a026f0e5b54902",
+      "source_page": "https://commons.wikimedia.org/?curid=138475754",
+      "visual_category": "core",
+      "note": "Open urban trench with colored utility conduits.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 5,
+      "page_id": 72085997,
+      "original_sha256": "532364979ec944d184f7f1a0783d3c596b59bd1992264e491d126d9da0216a82",
+      "source_page": "https://commons.wikimedia.org/?curid=72085997",
+      "visual_category": "core",
+      "note": "Active trench excavation, no confirmed exposed utility.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 6,
+      "page_id": 74541695,
+      "original_sha256": "8068ff4ea3cb1c0b96f6b83f7211892e408f342e32e9a55efe39199a56f5fa4d",
+      "source_page": "https://commons.wikimedia.org/?curid=74541695",
+      "visual_category": "core",
+      "note": "Open excavation around utility structures; do not identify reinforcement as cables.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 7,
+      "page_id": 82494322,
+      "original_sha256": "8a21c167a80ed4f4fbd1fe6299838649c69d5fd38ea374018abceffc102966ff",
+      "source_page": "https://commons.wikimedia.org/?curid=82494322",
+      "visual_category": "exclude",
+      "note": "Trench shoring product rendering.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 8,
+      "page_id": 4176391,
+      "original_sha256": "1003d69f03bbdcdea811673f8306633da912b71ec5d4660d81c4a06ebe7c696b",
+      "source_page": "https://commons.wikimedia.org/?curid=4176391",
+      "visual_category": "auxiliary",
+      "note": "Water-filled ditch; utility installation not established, low priority.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 9,
+      "page_id": 107560839,
+      "original_sha256": "06f653caca06aef1e3bccd1030362369100c3337597ccb789dc7614550871daa",
+      "source_page": "https://commons.wikimedia.org/?curid=107560839",
+      "visual_category": "core",
+      "note": "Multiple exposed district heating pipes in trench.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 10,
+      "page_id": 86619970,
+      "original_sha256": "dba83885b8c7fa97ef1c6e9c51f16040aca1569db7532f677954d326051bcf87",
+      "source_page": "https://commons.wikimedia.org/?curid=86619970",
+      "visual_category": "auxiliary",
+      "note": "Interior drain pipe fittings in restricted space.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 11,
+      "page_id": 53244485,
+      "original_sha256": "e8014085371373d4b76071bd9069c2819a0702d4e5e1dc8235aef3ab2b9f6bc0",
+      "source_page": "https://commons.wikimedia.org/?curid=53244485",
+      "visual_category": "exclude",
+      "note": "Map.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 12,
+      "page_id": 202142132,
+      "original_sha256": "efe8c33ba2c95684e2fa089155a68d300bb11d9c70055e4170db28935d47c8bc",
+      "source_page": "https://commons.wikimedia.org/?curid=202142132",
+      "visual_category": "historical_hold",
+      "note": "Historic pipe construction, 1927.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 13,
+      "page_id": 31398666,
+      "original_sha256": "316c13dbd00c5676dcace1b1c107eb10958369b5e61d3ab359ae59ca3aa4d064",
+      "source_page": "https://commons.wikimedia.org/?curid=31398666",
+      "visual_category": "historical_hold",
+      "note": "Historic wood-stave pipe, 1900.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 14,
+      "page_id": 61284711,
+      "original_sha256": "8586ea610d49952819f4f180e9b13a44a62e2785b3ab8c9b6776e8d74d43d543",
+      "source_page": "https://commons.wikimedia.org/?curid=61284711",
+      "visual_category": "core",
+      "note": "Shored district heating shaft with pipes.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 15,
+      "page_id": 61284714,
+      "original_sha256": "4a735a00274ac4230e6211d54a06b5cbdeda3181c88a3f209b7a2b183244d5f8",
+      "source_page": "https://commons.wikimedia.org/?curid=61284714",
+      "visual_category": "auxiliary",
+      "note": "Pipe stockpile from different viewpoint; group by site.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 16,
+      "page_id": 107801360,
+      "original_sha256": "654dd0503f4ab516f905051a5e5c8bcc27557306b6b528f155402960f1c12d3c",
+      "source_page": "https://commons.wikimedia.org/?curid=107801360",
+      "visual_category": "historical_hold",
+      "note": "Historic pipe construction crew.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 17,
+      "page_id": 123513333,
+      "original_sha256": "d01e4c8eb128ceaa4fa69d83702ea20f5f78417aab5ff728c4c8f6dbedfc4695",
+      "source_page": "https://commons.wikimedia.org/?curid=123513333",
+      "visual_category": "historical_hold",
+      "note": "Historic trench and wood-stave pipe.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 18,
+      "page_id": 61284712,
+      "original_sha256": "b1e1d0a488f4fe6302abfa32143ca5cb8f7d614ba925f603b154c618e8c2d054",
+      "source_page": "https://commons.wikimedia.org/?curid=61284712",
+      "visual_category": "core",
+      "note": "Shored trench; no confirmed pipe class.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 19,
+      "page_id": 61284713,
+      "original_sha256": "6b48c8adf089d6be3b28f5227d3f683a4f86061d3fa9b1e459b7e154669cfc0f",
+      "source_page": "https://commons.wikimedia.org/?curid=61284713",
+      "visual_category": "exclude",
+      "note": "Traffic diversion, no clear utility object.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 20,
+      "page_id": 61284715,
+      "original_sha256": "6eceeb7d6a1bf81ddf99041d89e00894fcfa55ac71b5cb58b3035bbb59314ed8",
+      "source_page": "https://commons.wikimedia.org/?curid=61284715",
+      "visual_category": "redundant_view",
+      "note": "Same pipe-stockpile framing as 22.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 21,
+      "page_id": 61284716,
+      "original_sha256": "21c9751f6756e5877c0316b8af3325b64d298262be04d2160636edab1ebdb0b7",
+      "source_page": "https://commons.wikimedia.org/?curid=61284716",
+      "visual_category": "redundant_view",
+      "note": "Same pipe-stockpile framing as 22.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 22,
+      "page_id": 61284717,
+      "original_sha256": "c290d7f46d25c5b4f0f20140171bfbc4e7107ed3cb832906e9b61fb86c510bfb",
+      "source_page": "https://commons.wikimedia.org/?curid=61284717",
+      "visual_category": "auxiliary",
+      "note": "Representative pipe-stockpile view, fewer cars.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 23,
+      "page_id": 61284718,
+      "original_sha256": "315a91b2757fe6e9e30b91204b37653ac4b33693d00a4c30f4c50ac9af5728b8",
+      "source_page": "https://commons.wikimedia.org/?curid=61284718",
+      "visual_category": "redundant_view",
+      "note": "Same pipe-stockpile framing as 22.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 24,
+      "page_id": 61284719,
+      "original_sha256": "c45f6aa1cafb95f38faaee19a249d9bd916c5edad946627cb7972c591301f29b",
+      "source_page": "https://commons.wikimedia.org/?curid=61284719",
+      "visual_category": "redundant_view",
+      "note": "Same pipe-stockpile framing as 22.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 25,
+      "page_id": 61284720,
+      "original_sha256": "2bfd58f52d3938856ebe25d722abccaadbc5799d23db35be87c530b0136075e1",
+      "source_page": "https://commons.wikimedia.org/?curid=61284720",
+      "visual_category": "redundant_view",
+      "note": "Same pipe-stockpile framing as 22.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 26,
+      "page_id": 61284721,
+      "original_sha256": "3bf77e47119cd3c7f251aab57003fb96f6693d9f0d6472cc3b702f5d3a50dbab",
+      "source_page": "https://commons.wikimedia.org/?curid=61284721",
+      "visual_category": "redundant_view",
+      "note": "Same pipe-stockpile framing as 22.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 27,
+      "page_id": 184601537,
+      "original_sha256": "b79cb6f73c55998ec8dfc82c31a21404408e6cdfbd08f90428e59a51f7cedb57",
+      "source_page": "https://commons.wikimedia.org/?curid=184601537",
+      "visual_category": "auxiliary",
+      "note": "Nighttime cable handling; group with 28,29,32.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 28,
+      "page_id": 184601539,
+      "original_sha256": "ab8c29dd40ee82830b57c084f5606e9ee61f61b4591d6707e1a49da37f3a37f1",
+      "source_page": "https://commons.wikimedia.org/?curid=184601539",
+      "visual_category": "auxiliary",
+      "note": "Cable reel during installation.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 29,
+      "page_id": 184601543,
+      "original_sha256": "8ffdf2de075a2b1d417fcce986d981c829996421c9e4d20f8033db42b01960d7",
+      "source_page": "https://commons.wikimedia.org/?curid=184601543",
+      "visual_category": "auxiliary",
+      "note": "Cable coils and crew.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 30,
+      "page_id": 185635025,
+      "original_sha256": "867e6db95fef768c5a7bb2e9754c01053d589fef27a5f8881e1fca46e9a09278",
+      "source_page": "https://commons.wikimedia.org/?curid=185635025",
+      "visual_category": "historical_hold",
+      "note": "Color trench photograph in historical collection; date and provenance unresolved.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 31,
+      "page_id": 185635026,
+      "original_sha256": "f9002a7e8389ce6418686ff3721c024697b35b62c328890b28a94999679dc927",
+      "source_page": "https://commons.wikimedia.org/?curid=185635026",
+      "visual_category": "historical_hold",
+      "note": "Color excavation photograph; date and provenance unresolved.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 32,
+      "page_id": 184601536,
+      "original_sha256": "9f30a3f5b90407a92928f915e4900cc4155accce76e6b8febdf3f65e86988454",
+      "source_page": "https://commons.wikimedia.org/?curid=184601536",
+      "visual_category": "auxiliary",
+      "note": "Cable feed, same night work sequence; retain only pending split and redundancy review.",
+      "rights_review_pending": true,
+      "training_eligible": false
+    }
+  ],
+  "next": "Check original provenance, license attribution, privacy and cross-source/site redundancy before approving; recover remaining candidate inventory without repeating prior downloads."
+}
