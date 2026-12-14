@@ -12,6 +12,12 @@ on:
       - 'training/tiefbau/dataset.py'
       - '.github/workflows/tiefbau-real-world-discovery.yml'
   workflow_dispatch:
+    inputs:
+      offset:
+        description: 'Offset in current discovery inventory'
+        type: number
+        default: 12
+        required: true
 permissions:
   contents: read
 concurrency:
@@ -42,9 +48,11 @@ jobs:
         run: python training/tiefbau/mixed_training.py --self-test
       - name: Test validation-only model selection
         run: python training/tiefbau/validation_selection.py --self-test
-      - name: Quarantine up to twelve candidate images temporarily
+      - name: Quarantine next twenty candidate images temporarily
+        env:
+          PHOTO_OFFSET: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.offset) || '12' }}
         run: |
-          python training/tiefbau/real_world_quarantine.py --inventory "$RUNNER_TEMP/real-world-candidates.json" --quarantine "$RUNNER_TEMP/real-world-quarantine" --report "$RUNNER_TEMP/real-world-quarantine-report.json" --limit 12
+          python training/tiefbau/real_world_quarantine.py --inventory "$RUNNER_TEMP/real-world-candidates.json" --quarantine "$RUNNER_TEMP/real-world-quarantine" --report "$RUNNER_TEMP/real-world-quarantine-report.json" --limit 20 --offset "$PHOTO_OFFSET"
           python training/tiefbau/real_world_priority.py --report "$RUNNER_TEMP/real-world-quarantine-report.json" --quarantine "$RUNNER_TEMP/real-world-quarantine" --output "$RUNNER_TEMP/real-world-priority.json"
           rm -rf "$RUNNER_TEMP/real-world-quarantine"
       - uses: actions/upload-artifact@v4
