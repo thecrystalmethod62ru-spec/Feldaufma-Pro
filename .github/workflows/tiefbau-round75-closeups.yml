@@ -1,0 +1,58 @@
+name: Spatial AI round75 independent branch closeups
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-round75-closeups.yml'
+      - 'training/tiefbau/experiments/round75/*.py'
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-round75-closeups
+  cancel-in-progress: false
+jobs:
+  render:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        family: [tee, saddle]
+        split: [train, val, test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends blender python3-numpy
+      - name: Render at most two visible independently seeded closeups
+        run: blender -b --factory-startup -t 2 --python-exit-code 1 --python training/tiefbau/experiments/round75/render_closeups.py -- "$RUNNER_TEMP/round75" "${{ matrix.family }}" "${{ matrix.split }}"
+      - name: Archive RGB, instance masks and coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: round75-closeups-${{ matrix.family }}-${{ matrix.split }}
+          path: ${{ runner.temp }}/round75/
+          retention-days: 30
+          if-no-files-found: error
+  audit:
+    needs: render
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: round75-closeups-*
+          path: ${{ runner.temp }}/shards
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy==2.2.6 pillow
+      - run: python training/tiefbau/experiments/round75/audit_closeups.py "$RUNNER_TEMP/shards" "$RUNNER_TEMP/coverage.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: round75-coverage
+          path: ${{ runner.temp }}/coverage.json
+          retention-days: 30
