@@ -408,6 +408,64 @@
       "visual_reviewed": false,
       "commercial_training_authorized": false,
       "training_eligible": false
+    },
+    {
+      "id": "pipe-parts-roboflow",
+      "url": "https://universe.roboflow.com/pipeparts/pipe_parts-pvo4q",
+      "listed_images": 400,
+      "dataset_versions": 1,
+      "declared_license": "CC-BY-4.0",
+      "priority": "medium",
+      "notes": "Pipe and cable tray fittings; check overlap with ETS MEP dataset, original rights and field relevance.",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "jades-pipeline-gallery",
+      "url": "https://jadespipeline.com/gallery",
+      "listed_images": 81,
+      "declared_license": null,
+      "priority": "high",
+      "notes": "Contractor gallery; explicit permission required before collection for training. Listed photographs not deduplicated.",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "classic-infrastructure-gallery",
+      "url": "https://classic-infrastructure-projects.vercel.app/gallery",
+      "listed_images": 55,
+      "declared_license": null,
+      "priority": "high",
+      "notes": "Company describes authentic field records; explicit permission required before training use.",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "usda-nrcs-photo-gallery",
+      "url": "https://photogallery.nrcs.usda.gov/",
+      "listed_images": null,
+      "declared_license": null,
+      "priority": "high",
+      "sample_urls": [
+        "https://commons.wikimedia.org/wiki/File:Watersheds_db034_(39075905741).jpg",
+        "https://commons.wikimedia.org/wiki/File:NRCS-EQIP_Water_Wise_Irrigation_at_Schirmer_Farms_(20200728-NRCS-LSC-0107).jpg",
+        "https://commons.wikimedia.org/wiki/File:Irrigation11_(38144289664).jpg"
+      ],
+      "notes": "Sample records identify US federal employee photographs as public domain in US. Verify individual provenance, commercial rights in relevant jurisdictions, relevance, duplicate versions and privacy.",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
     }
   ],
   "notes": [
