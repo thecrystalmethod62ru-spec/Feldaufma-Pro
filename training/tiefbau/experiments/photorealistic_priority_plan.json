@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "status": "planned_not_generated",
+  "based_on_commit": "b7e9630a0f1e57af261a1d099f78597dfade5211",
+  "priority": "photorealistic_generated_then_verified_real; Blender supplementary",
+  "baseline": {
+    "report": "training/tiefbau/experiments/round58/expanded-mixed-report.json",
+    "real_diagnostic_balanced_accuracy": 0.7003901224641864,
+    "real_diagnostic_pipe_false_positive_rate": 0.3068253063550869,
+    "production_approved": false
+  },
+  "round60": {
+    "decision": "reject restricted-negative candidate for promotion",
+    "real_diagnostic_balanced_accuracy": 0.6174151447192441,
+    "real_diagnostic_pipe_false_positive_rate": 0.6038187517811342
+  },
+  "batch": {
+    "target_images": 16,
+    "source": "photorealistic AI-generated original training images, not Blender",
+    "split": "train",
+    "constraints": [
+      "One independent scene per image; no exact or near-duplicate scenes across splits",
+      "Construction documentary appearance, realistic German utility excavation, natural lighting, no text or watermark, no diagrams",
+      "Do not use the inspected real diagnostic images as generation references or training inputs",
+      "Class IDs follow classes.json; mark ambiguous pixels 255; manually review mask alignment, physical plausibility, and class labels before admitting images",
+      "Record generation provenance, image and mask SHA256, scene group, and review status; keep family labels as metadata, not new semantic class IDs"
+    ],
+    "scenes": [
+      {
+        "count": 2,
+        "family": "coupling",
+        "class_ids": [
+          14,
+          15,
+          16
+        ],
+        "variation": "PE electrofusion and ductile iron coupling, wet or sandy ground"
+      },
+      {
+        "count": 2,
+        "family": "tee",
+        "class_ids": [
+          14,
+          15,
+          16
+        ],
+        "variation": "one metal flange tee, one PE tee; partly occluded"
+      },
+      {
+        "count": 2,
+        "family": "reducer",
+        "class_ids": [
+          14,
+          15,
+          16
+        ],
+        "variation": "concentric reducer and stepped transition; oblique view"
+      },
+      {
+        "count": 2,
+        "family": "elbow",
+        "class_ids": [
+          14,
+          15,
+          16
+        ],
+        "variation": "different bend angles, rusty metal and PE"
+      },
+      {
+        "count": 2,
+        "family": "negative_straight_pipe",
+        "class_ids": [
+          14,
+          15
+        ],
+        "variation": "mud stripes, scratches, shadows and markings; no fittings"
+      },
+      {
+        "count": 2,
+        "family": "negative_cable_conduit",
+        "class_ids": [
+          12,
+          13
+        ],
+        "variation": "multiple cables or conduits crossing, no fittings"
+      },
+      {
+        "count": 2,
+        "family": "service_connection",
+        "class_ids": [
+          14,
+          15,
+          16,
+          17
+        ],
+        "variation": "utility branch, one wide trench scene and one closer view; verify labels with existing annotation policy"
+      },
+      {
+        "count": 2,
+        "family": "mixed_hard_negative",
+        "class_ids": [
+          12,
+          13,
+          14,
+          15
+        ],
+        "variation": "adjacent pipes, cables, soil clumps and trench hardware; no fittings"
+      }
+    ]
+  },
+  "evaluation": {
+    "training": "resume from existing checkpoint and compare broad-negative fitting head with same baseline; no Android promotion",
+    "validation": "independent grouped validation only for threshold tuning; report positive image count, pixel support, precision, recall, false-positive rate and balanced accuracy",
+    "test": "freeze a new source/site-disjoint real holdout before training; existing real diagnostic remains regression-only; report per-image and pooled metrics",
+    "promotion": "require improvement on untouched real holdout without material pipe/cable regression; no claim of general accuracy from small samples"
+  },
+  "blender": "retain existing generated assets and running expansion; no additional Blender-specific expansion commissioned by this plan"
+}
