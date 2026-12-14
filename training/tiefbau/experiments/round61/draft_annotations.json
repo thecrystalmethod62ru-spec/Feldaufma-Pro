@@ -1,0 +1,471 @@
+{
+  "round": 61,
+  "schema_version": 1,
+  "ignore_id": 255,
+  "status": "draft_not_admitted",
+  "asset_status": "Original PNGs and raster masks exist in chat-generated draft ZIP only; not uploaded to repository. Relative paths refer to that ZIP. No training executed.",
+  "samples": [
+    {
+      "image": "images/r61_001.png",
+      "mask": "masks/r61_001.png",
+      "image_sha256": "66de3a0e644ff2cd4a63865411fbd3750050a885f9f57f50c949ab6df7f61dd9",
+      "mask_sha256": "2228c3b4f89e891f691db04b88a5df2ccda6a0f98f34afc1710ac9ca3c09dbcd",
+      "site_group": "r61_001",
+      "generation_id": "54ca2763-d83d-42aa-a952-b4eed4d34a80",
+      "review_note": "Candidate; conservative interiors only; orange pipe coupling rather than planned PE electrofusion or ductile iron.",
+      "polygons": [
+        {
+          "class_id": 16,
+          "points": [
+            [
+              638,
+              392
+            ],
+            [
+              710,
+              330
+            ],
+            [
+              786,
+              354
+            ],
+            [
+              991,
+              404
+            ],
+            [
+              1025,
+              413
+            ],
+            [
+              987,
+              460
+            ],
+            [
+              939,
+              598
+            ],
+            [
+              931,
+              725
+            ],
+            [
+              878,
+              711
+            ],
+            [
+              702,
+              660
+            ],
+            [
+              621,
+              625
+            ],
+            [
+              625,
+              507
+            ]
+          ]
+        },
+        {
+          "class_id": 15,
+          "points": [
+            [
+              8,
+              163
+            ],
+            [
+              172,
+              226
+            ],
+            [
+              350,
+              282
+            ],
+            [
+              576,
+              350
+            ],
+            [
+              615,
+              368
+            ],
+            [
+              587,
+              504
+            ],
+            [
+              566,
+              555
+            ],
+            [
+              436,
+              507
+            ],
+            [
+              193,
+              419
+            ],
+            [
+              10,
+              314
+            ]
+          ]
+        },
+        {
+          "class_id": 15,
+          "points": [
+            [
+              1064,
+              458
+            ],
+            [
+              1298,
+              528
+            ],
+            [
+              1659,
+              658
+            ],
+            [
+              1660,
+              841
+            ],
+            [
+              1540,
+              819
+            ],
+            [
+              1309,
+              758
+            ],
+            [
+              984,
+              664
+            ],
+            [
+              1000,
+              562
+            ]
+          ]
+        }
+      ],
+      "pixel_counts": {
+        "15": 250841,
+        "16": 106731,
+        "255": 1215780
+      },
+      "width": 1672,
+      "height": 941,
+      "split": "train",
+      "source_type": "synthetic_ai_generated",
+      "review_status": "draft_not_admitted"
+    },
+    {
+      "image": "images/r61_002.png",
+      "mask": "masks/r61_002.png",
+      "image_sha256": "ebac58dff72dcdbd245471fcbb5e6fab28208e94764b46180a356c74640797f6",
+      "mask_sha256": "d92b1e3f72ef82b6750f17b9f0614ae0ece45cbf41a192212143bb6f80dce86e",
+      "site_group": "r61_002",
+      "generation_id": "83411c69-e583-4fcc-87dc-b53b9d72a664",
+      "review_note": "Hold: uncertain junction topology; excluded from automatic training.",
+      "polygons": [
+        {
+          "class_id": 16,
+          "points": [
+            [
+              296,
+              489
+            ],
+            [
+              382,
+              482
+            ],
+            [
+              384,
+              619
+            ],
+            [
+              299,
+              623
+            ]
+          ]
+        },
+        {
+          "class_id": 16,
+          "points": [
+            [
+              559,
+              486
+            ],
+            [
+              777,
+              486
+            ],
+            [
+              827,
+              484
+            ],
+            [
+              821,
+              598
+            ],
+            [
+              773,
+              614
+            ],
+            [
+              760,
+              654
+            ],
+            [
+              769,
+              687
+            ],
+            [
+              639,
+              690
+            ],
+            [
+              634,
+              644
+            ],
+            [
+              619,
+              618
+            ],
+            [
+              558,
+              613
+            ]
+          ]
+        },
+        {
+          "class_id": 16,
+          "points": [
+            [
+              832,
+              319
+            ],
+            [
+              855,
+              269
+            ],
+            [
+              917,
+              220
+            ],
+            [
+              991,
+              176
+            ],
+            [
+              1021,
+              182
+            ],
+            [
+              1050,
+              258
+            ],
+            [
+              1044,
+              276
+            ],
+            [
+              998,
+              285
+            ],
+            [
+              958,
+              310
+            ],
+            [
+              940,
+              351
+            ],
+            [
+              948,
+              371
+            ],
+            [
+              845,
+              349
+            ]
+          ]
+        },
+        {
+          "class_id": 16,
+          "points": [
+            [
+              1122,
+              472
+            ],
+            [
+              1167,
+              472
+            ],
+            [
+              1199,
+              493
+            ],
+            [
+              1256,
+              502
+            ],
+            [
+              1287,
+              503
+            ],
+            [
+              1287,
+              565
+            ],
+            [
+              1258,
+              573
+            ],
+            [
+              1197,
+              588
+            ],
+            [
+              1165,
+              604
+            ],
+            [
+              1120,
+              609
+            ]
+          ]
+        },
+        {
+          "class_id": 15,
+          "points": [
+            [
+              12,
+              505
+            ],
+            [
+              260,
+              493
+            ],
+            [
+              265,
+              621
+            ],
+            [
+              12,
+              636
+            ]
+          ]
+        },
+        {
+          "class_id": 15,
+          "points": [
+            [
+              424,
+              495
+            ],
+            [
+              514,
+              492
+            ],
+            [
+              515,
+              619
+            ],
+            [
+              421,
+              616
+            ]
+          ]
+        },
+        {
+          "class_id": 15,
+          "points": [
+            [
+              878,
+              487
+            ],
+            [
+              1084,
+              488
+            ],
+            [
+              1094,
+              600
+            ],
+            [
+              877,
+              614
+            ]
+          ]
+        },
+        {
+          "class_id": 15,
+          "points": [
+            [
+              655,
+              732
+            ],
+            [
+              779,
+              729
+            ],
+            [
+              809,
+              933
+            ],
+            [
+              696,
+              934
+            ]
+          ]
+        },
+        {
+          "class_id": 15,
+          "points": [
+            [
+              1117,
+              145
+            ],
+            [
+              1388,
+              63
+            ],
+            [
+              1587,
+              10
+            ],
+            [
+              1660,
+              10
+            ],
+            [
+              1656,
+              55
+            ],
+            [
+              1127,
+              252
+            ],
+            [
+              1105,
+              224
+            ]
+          ]
+        }
+      ],
+      "pixel_counts": {
+        "15": 142363,
+        "16": 95197,
+        "255": 1335792
+      },
+      "width": 1672,
+      "height": 941,
+      "split": "train",
+      "source_type": "synthetic_ai_generated",
+      "review_status": "draft_not_admitted"
+    }
+  ]
+}
