@@ -1,0 +1,61 @@
+{
+  "files": [
+    {
+      "name": "baseline_16.npz",
+      "size": 1386,
+      "sha256": "de9b01080735bb4ab7b5db9d730de88139427cce75bd3c7111fbc4636656e260"
+    },
+    {
+      "name": "baseline_17.npz",
+      "size": 1386,
+      "sha256": "31062048a54821172049b012019d040859691023de0f70562e5ac3c9e755baf9"
+    },
+    {
+      "name": "candidate_16.npz",
+      "size": 1386,
+      "sha256": "cc873bf41895b473c8e881ae1a167efb1ff0c60a360712f1198edc767cc3d126"
+    },
+    {
+      "name": "candidate_17.npz",
+      "size": 1386,
+      "sha256": "f8db05827159690a3ca19cf563b7c3a8832f45973fb291ab6476b4396437218b"
+    }
+  ],
+  "codec": "zlib+base64 concatenated npz",
+  "sha256": "5f9eb285c35834b77c50a6ddc2a1af9eeae748a7cf86cc9e95d9b06373a381e7",
+  "payload": "eNrtlns0lGkYwGdQiWrbTm0bu6WLsDtISm71SKISM4VCisEo5RIzEeq4LIdcqi3JZclaEpW0VkTrdZl2ZN2GdZ+DmsG4DSKXCjvT0q7Z/Ud2TzvneL7znee87/c+5zvn9z7v7/sI+sIi8pg/Yj0mjCIqPTkVopiVGEcS0UnB6awHFrMcg8FOLZvK1w1NDAhmWIwbxkvGlkS2cZVRl5LRtFOVwUnJ2Dm7UlyJTpbOrrYk3rwu0YFM4s6TTxHPkrhjWSUVnBxO6qLUh4eYmKvNp33VjXCCrOGZuH4EfDqLRu5kcyBl9zUVofBcGPzhmG8urRfWxZm3SSq2wUjHE8LTIiZ4xMvVZZ3OhIwrpOWZK5nQbNHTbXiECowIDQ/cmVZYV6he3hnZA7pr2aM4aSa0Nmruw3bVQ13h2Ns3cq1w6YuKCNWL/UCYQS5u7CZrmtxiLjmyDdGB9H9FZ5J1IXDoWDsInRmK33i5CxheJ139fLsgIyZNblU0HdID7SLLNDmgmqNV7u7XDTrN3SvihDmwyZru9YZJh8jjyVqvMWwwFiXEMjXrwdKghx4W3wvpxSUFjMAuqDRxTnkR3AapppbuksQ2aBt+2qeLZ8PTjsHIQw87+dARC321/9p0Ns4ku/+GHE5KSWVO7MRkFcpo+exfYMMDn1Lp/ArkhL8aom6aiIpE1C9Sootgd8ToygqrBHDcqlyRPdmMht9STYzlHyHCrrDLipYFkNSksOHtjRq47N0biFuQjtj6veIDrGHEOimu+KtoHqor36LnVZIKJ4rtI7CURhjTQetV9+SBTJM7Bc95wkeOkx11e5rcUi45eycKydWGdJYyjS9oaul0niO+OfadlJjEBJLIU32OCPpYIXnhmd55t8XcWxTzZ/i82/ZpC/FX8c7cdNXiGVXq3Jn3J5C/jNdv//yyc0KY993HX8VjHTSFcumMqgfCmJnkCfoLFvIeiXCvZm52E+GNCPOmnTftxzXto4XlQoJi2uqam6HyDgy0WXcLLXokH5YNvarLX1IPd8MDKN2dLLRkMmJ1sEUDZDYkWxnRGiH4AKn6nm8L0qXqLRA6WASjIYkmA1dL0XigGaFGKhQZSO/VWXWRgbxpW9nZvgygpjPH+qkdsPeQrVCzSwqQ1mqXxRxpAvF8eRcFXC+aSe5+KIwIlGmto+QSA2M7Pq5pef02e9PyWP+LpjW/Jb5fUEzrcbxYLDKtCXYVr8Mmew2Dht9gQUEnB5bsfzaZIpkD0uZfho+19gIn+qY92YQFcU37WCf6mKASfLLkYN8jELvRuSdqOxN2Ld+z9lQVFbYkFQ3TylvBO61GSTavBywHbtg0G72AEOOSHZmVDXDG3+8rnWct0Ef0Pl7nyW9aA8+figXGtAGLBnd+nt8OywJ102n+XXAulZ328rsu2KlGdcZJ0KHDMFNpbw4HwvNyGXo7uyGL9o3PBQkO+FcanF4cVAWAzZIvVWCD6ZCG2Xmrepj4mYHPOtQLfhP0HRYsrrnxqkd89rXB88xbA/Ub2yFWI20i1ooNjlaGtUdD+E076btms6CYFrdUeRweVsPwUcphXAYLWadaS2a8igEtBtlBRbYAYrRD7lxpuYaKt4o9fnHpOUr0NHWy93mMNo1h48b7C5BeTGgC7WgF95vVU5vY6gLWLmXOubQO5L9p25B63CWkEqR9O9ilEv22qLFKM6EWRuP7/Yu86ECWvmdsJpnEZ1q3wdXtAmXaiDp/xeLaqr+Zlued2ZuWd+Y+wLS8fpu9aXms5007b1pBNi2+SUJPUEx7n3p43FGyBeE9SzbaNzwDLVEj/Hm1enBTW2Nka8FC2R5RSnfpDeDucmsgILoZolpilIlfN6MVLPPCg/sL4TPNXLOwNaVo+4/KCa+rvkVJavlX8dcZSIm4yiTgWCN458S3nS9jQ+n3TQ1hL5NBSScUv/lAA+CQ2cg2DP8/7Sdud8UFyrRdpnEd5RXsj2taXr/N3rQ81nMy7e/xk32o",
+  "experiment": {
+    "baseline_train": 85,
+    "candidate_train": 88,
+    "real_training_images": 0,
+    "real_diagnostic_source": "reused previously inspected partial masks; artifacts 16734999907 and 16736193125",
+    "real_fitting_balanced_accuracy": [
+      0.7300525587889042,
+      0.6779529341440877
+    ],
+    "real_fitting_recall": [
+      0.7359600620064204,
+      0.8102090885788568
+    ],
+    "real_fitting_fpr": [
+      0.27585494442861214,
+      0.4543032202906811
+    ],
+    "synthetic_test_fitting_balanced_accuracy": [
+      0.35901881036274896,
+      0.2852475624280342
+    ],
+    "synthetic_test_house_balanced_accuracy": [
+      0.4239866964128221,
+      0.44273814964481
+    ],
+    "synthetic_validation_fitting_balanced_accuracy": [
+      0.6425032403729565,
+      0.369578124346699
+    ],
+    "synthetic_validation_fitting_positive_pixels": 20,
+    "keras_weights_unchanged": true,
+    "production_approved": false,
+    "decision": "Reject new fitting head. Keep previous heads. Both new and baseline experimental heads stored for reproducibility. House connection result insufficient for promotion."
+  }
+}
