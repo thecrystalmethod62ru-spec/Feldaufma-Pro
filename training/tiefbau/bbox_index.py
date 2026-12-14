@@ -11,6 +11,25 @@ import zlib
 URL = ('https://data.mendeley.com/public-files/datasets/rz8723t6d7/files/'
        '3339180e-a181-4d48-937e-14a72f40a572/file_downloaded')
 TOTAL, START, LENGTH, COUNT = 9365648759, 9314340660, 51308001, 269807
+DIRECTORY_SHA256 = 'd8199261cfde29aaa1e570a01303083b59feb61f257dd6b87d9722bbd22ae319'
+SOURCE = {
+    'title': 'Development of an AI Dataset for Object Detection at Construction Sites',
+    'dataset_id': 'rz8723t6d7',
+    'repository': 'Mendeley Data',
+    'license': 'CC BY 4.0',
+    'license_url': 'https://creativecommons.org/licenses/by/4.0/',
+    'version_pages': [
+        'https://data.mendeley.com/datasets/rz8723t6d7/1',
+        'https://data.mendeley.com/datasets/rz8723t6d7/2',
+    ],
+    'contributors_v1': ['jongho na', 'HyuSoung Shin', 'IlDong Yun'],
+    'additional_contributor_v2': 'JaeKang Lee',
+    'archive_file_uuid': '3339180e-a181-4d48-937e-14a72f40a572',
+    'archive_version_verified': False,
+    'license_checked': '2026-12-14',
+    'published_image_count': 87766,
+    'scope': 'construction machinery; not verified pipe or cable annotations',
+}
 IMAGES = {b'jpg', b'jpeg', b'png', b'bmp', b'webp', b'tiff', b'tif'}
 LABELS = {b'xml', b'json', b'txt', b'csv', b'yaml', b'yml'}
 
@@ -124,7 +143,7 @@ def probe(row, reader=read_range, validate=None):
     if pos + 30 + len(name) + packed > START:
         return 'outside_payload'
     raw = reader(pos, min(START-pos, 30+len(name)+65535+packed))
-    if (raw[:4] != b'PK\x03\x04' or struct.unpack_from('<HH', raw, 6) != (flags, method)):
+    if (len(raw) < 30 or raw[:4] != b'PK\x03\x04' or struct.unpack_from('<HH', raw, 6) != (flags, method)):
         return 'header_mismatch'
     n, extra = struct.unpack_from('<HH', raw, 26)
     if raw[30:30+n] != name:
@@ -283,6 +302,10 @@ def volume_report(data, reader=read_range):
 if __name__ == '__main__':
     data = directory(read_range(START, TOTAL-START))
     report = summarize(data, COUNT)
+    if report['directory_sha256'] != DIRECTORY_SHA256:
+        raise ValueError('Archive directory fingerprint changed; review source before processing')
+    report['source'] = SOURCE
+    report['published_count_delta'] = report['image_entries'] - SOURCE['published_image_count']
     print('BBOX_DIRECTORY', json.dumps(report), flush=True)
     report['prefix'] = scan_prefix(data, read_range(0, 48*1024**2))
     print('BBOX_PHYSICAL', json.dumps(report['prefix']))
