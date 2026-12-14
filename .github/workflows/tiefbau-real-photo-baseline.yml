@@ -112,7 +112,7 @@ jobs:
               source=json.loads((folder/"index.json").read_text())["rows"]
               for n,expected in spec.items():
                   item=source[n-1]
-                  assert item["review_number"]==n and item["training_eligible"] is False
+                  assert item.get("review_number",n)==n and item["review_image"]==f"review-{n:02d}.jpg" and item["training_eligible"] is False
                   original=item["original_sha256"]
                   assert original not in seen
                   seen.add(original)
