@@ -103,7 +103,9 @@ class SceneAnnotationTest(unittest.TestCase):
                 generate_report(queue_bytes, root, detector, 1)
 
     def test_tiles_translate_clip_and_merge_only_matching_prompts(self):
-        def detector(image, _):
+        def detector(image, prompts):
+            if "pipe" not in prompts:
+                return []
             if image.width == 1600:
                 return [("pipe", .51, [720, 10, 800, 70]), ("unmapped", .96, [1, 1, 4, 4])]
             return [("pipe", .88, [-5, 10, 80, 70]), ("cable conduit", .85, [0, 10, 80, 70]),
@@ -126,6 +128,20 @@ class SceneAnnotationTest(unittest.TestCase):
         prompts = {b["prompt"] for b in boxes}
         self.assertTrue({"pipe valve", "corrugated cable duct", "trench bottom"} <= prompts)
         self.assertEqual(next(b for b in boxes if b["prompt"] == "pipe valve")["possible_class_ids"], [16])
+
+    def test_trench_focus_and_tiles_have_geometry_prompts(self):
+        calls = []
+        def detector(image, prompts):
+            calls.append((image.size, prompts))
+            if "person" not in prompts and "open utility trench" in prompts:
+                return [("open utility trench", .70, [10, 10, 100, 100])]
+            return []
+        boxes, unknown = suggest(Image.new("RGB", (1920, 1080)), detector, tiles=True)
+        self.assertEqual(len(calls), 6)
+        self.assertEqual(unknown, 0)
+        self.assertTrue(any(b["view"] == "trench_focus" for b in boxes))
+        self.assertTrue(any(b["view"].startswith("tile_") for b in boxes))
+        self.assertTrue(all(b["possible_class_ids"] == [9, 10, 11] for b in boxes))
 
     def test_known_illustration_excluded_before_model_sees_it(self):
         rendered = {**self.row, "source_sha256": "1" * 64, "pixel_sha256": min(SCENE_RENDER_PIXELS)}
