@@ -35,6 +35,10 @@ PROMPTS = {
     "trench wall": (10,),
     "trench edge": (11,),
     "excavation trench": (9, 10, 11),
+    "open utility trench": (9, 10, 11),
+    "ditch dug in road": (9, 10, 11),
+    "earthen trench wall": (10,),
+    "floor of trench": (9,),
     "electrical cable": (12,),
     "cable conduit": (13,),
     "water pipe": (14, 15),
@@ -58,6 +62,7 @@ PROMPTS = {
 UTILITY_PROMPTS = tuple(
     phrase for phrase, ids in PROMPTS.items() if any(12 <= category <= 18 for category in ids)
 )
+TRENCH_PROMPTS = tuple(phrase for phrase, ids in PROMPTS.items() if any(9 <= n <= 11 for n in ids))
 MAX_IMAGES = 73
 MAX_IMAGE_BYTES = 4_000_000
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
@@ -129,6 +134,8 @@ def find_sources(root, selected, max_bytes=MAX_IMAGE_BYTES):
 
 def views(image, tiles):
     yield image, 0, 0, "full", tuple(PROMPTS)
+    # Separate short prompt list to avoid competing with unrelated object categories.
+    yield image, 0, 0, "trench_focus", TRENCH_PROMPTS
     if tiles and image.width >= 1280 and image.height >= 720:
         width, height = image.size
         left_end, right_start = math.ceil(width * .55), math.floor(width * .45)
@@ -137,7 +144,7 @@ def views(image, tiles):
             (0, 0, left_end, top_end), (right_start, 0, width, top_end),
             (0, bottom_start, left_end, height), (right_start, bottom_start, width, height),
         )):
-            yield image.crop((left, top, right, bottom)), left, top, f"tile_{index}", UTILITY_PROMPTS
+            yield image.crop((left, top, right, bottom)), left, top, f"tile_{index}", UTILITY_PROMPTS + TRENCH_PROMPTS
 
 
 def overlap(a, b):
