@@ -1,0 +1,29 @@
+name: Spatial AI research utility ZIP directory inventory
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'training/tiefbau/research_utility_zip.py'
+      - '.github/workflows/tiefbau-research-utility-zip.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test bounded ZIP reader
+        run: python3 training/tiefbau/research_utility_zip.py --self-test
+      - name: Read ZIP directories from public CC0 research archive
+        run: python3 training/tiefbau/research_utility_zip.py --output "$RUNNER_TEMP/utility-zip-inventory.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research-utility-zip-inventory-not-training-data
+          path: ${{ runner.temp }}/utility-zip-inventory.json
+          retention-days: 7
+          if-no-files-found: warn
