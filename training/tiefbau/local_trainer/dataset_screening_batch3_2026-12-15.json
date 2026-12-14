@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "date": "2026-12-15",
+  "scope": "Source metadata screening only; not image inspection",
+  "approved_new_images": 0,
+  "rows": [
+    {
+      "id": "anoop-pipe-fittings",
+      "url": "https://universe.roboflow.com/anoops-workspace/pipe-fittings-kajiw",
+      "reported_images": 773,
+      "license_reported": "CC BY 4.0",
+      "annotation": "boxes",
+      "classes": [
+        "aplex duo 20 DVGW",
+        "Profipress-Muffe Modell 2415"
+      ],
+      "status": "candidate",
+      "notes": "Project page opened; domain and original rights unverified; no mask supervision.",
+      "downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "meloncutter-pipe",
+      "url": "https://universe.roboflow.com/meloncutter/pipe-m1ype",
+      "reported_version_images": 1664,
+      "version": 1,
+      "license_reported": "CC BY 4.0",
+      "annotation": "boxes",
+      "status": "candidate_metadata_partial",
+      "notes": "Search index only; page unavailable. Class labels and source provenance need review.",
+      "downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "hull-plumbing",
+      "url": "https://universe.roboflow.com/hull/plumbing-pipe-and-fittings",
+      "reported_images": 249,
+      "license_reported": "Public Domain",
+      "annotation": "instance segmentation",
+      "classes": [
+        "pipe",
+        "elbow",
+        "tee"
+      ],
+      "status": "previously_found_metadata_confirmed",
+      "notes": "Already found earlier, do not add twice. Copy project with 250 images excluded as potential duplicate.",
+      "downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "tongji-foundation-pit",
+      "url": "https://data.mendeley.com/datasets/xjm2czccx9/1",
+      "license_reported": "CC BY 4.0",
+      "status": "candidate",
+      "notes": "Publisher page has Download All; file list, image count, classes and archive access not confirmed. General excavation safety context, not necessarily pipes.",
+      "downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "construction-traversability",
+      "url": "https://huggingface.co/datasets/vla-model/construction-multimodel-dataset",
+      "license_reported": "CC BY-NC 4.0",
+      "status": "excluded_commercial",
+      "notes": "RGB pixel masks, includes pipes per indexed metadata; noncommercial license. Mirrored copies not independent.",
+      "downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "asbuilt-trench-research",
+      "url": "https://doi.org/10.1111/phor.70022",
+      "status": "contact_candidate",
+      "notes": "Study explicitly uses RGB trench imagery for pipes/cables instance segmentation and photogrammetry. Public dataset download and permission not confirmed; full article inaccessible. No request sent.",
+      "downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "marinapipe",
+      "url": "https://zenodo.org/records/10951363",
+      "archive_gb": 27.8,
+      "status": "deprioritized",
+      "notes": "Underwater video and frames; direct archive listed but license not verified. Prior underwater training transferred poorly to field diagnostics.",
+      "downloaded": false,
+      "training_eligible": false
+    }
+  ]
+}
