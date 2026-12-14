@@ -103,12 +103,12 @@ def decode_verified(raw, row):
     return rgb
 
 
-def find_sources(root, selected):
+def find_sources(root, selected, max_bytes=MAX_IMAGE_BYTES):
     paths = {}
     wanted = {row["source_sha256"] for row in selected}
     for path in sorted(root.rglob("*")):
         if (path.suffix.lower() not in IMAGE_EXTENSIONS or path.is_symlink()
-                or not path.is_file() or path.stat().st_size > MAX_IMAGE_BYTES):
+                or not path.is_file() or path.stat().st_size > max_bytes):
             continue
         sha = digest(path.read_bytes())
         if sha in wanted:

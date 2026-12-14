@@ -92,7 +92,8 @@ def audit(paths, queue=None, originals=None):
                     results.append(item)
     check(results, "Missing draft archives")
     if originals is not None:
-        files = find_sources(originals, results)
+        # Full-resolution utility photographs exceed the scene queue limit.
+        files = find_sources(originals, results, max_bytes=32 * 1024**2)
         for item in results:
             decode_verified(files[item["source_sha256"]].read_bytes(), item).close()
     return {"status": "draft_consistency_only", "training_eligible_count": 0,

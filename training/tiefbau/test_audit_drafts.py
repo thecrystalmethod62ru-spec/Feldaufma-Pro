@@ -61,6 +61,21 @@ class AuditDrafts(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing"):
                 check_original(digest(photo.tobytes()))
 
+    def test_large_utility_original(self):
+        from scene_annotation import find_sources
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            photo = Image.new("RGB", (5, 5))
+            photo.save(root / "test.png")
+            # Padding after IEND changes the source hash but not the RGB pixels.
+            with (root / "test.png").open("ab") as stream:
+                stream.write(bytes(4_000_000))
+            source = digest((root / "test.png").read_bytes())
+            with self.assertRaisesRegex(ValueError, "missing"):
+                find_sources(root, [{"source_sha256": source}])
+            package = self.package(source_sha256=source, oriented_rgb_sha256=digest(photo.tobytes()))
+            self.assertTrue(audit([package], originals=root)["original_images_verified"])
+
     def test_leakage(self):
         for changes in (dict(source_sha256="c"*64), dict(oriented_rgb_sha256="c"*64)):
             with self.assertRaisesRegex(ValueError, "Repeated"):
