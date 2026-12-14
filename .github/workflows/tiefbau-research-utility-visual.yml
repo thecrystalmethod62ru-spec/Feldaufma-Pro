@@ -1,0 +1,47 @@
+name: Spatial AI CC0 research visual pilot
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'training/tiefbau/research_utility_visual_pilot.py'
+      - '.github/workflows/tiefbau-research-utility-visual.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49232669655
+          name: research-utility-image-review-not-training-data
+          path: ${{ runner.temp }}/review
+      - run: python -m pip install Pillow==12.1.1
+      - run: python training/tiefbau/research_utility_visual_pilot.py --self-test
+      - name: Install pinned CPU review dependencies
+        run: |
+          python -m pip install transformers==4.57.6
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0+cpu torchvision==0.23.0+cpu
+          hf download IDEA-Research/grounding-dino-tiny --revision a2bb814dd30d776dcf7e30523b00659f4f141c71 --local-dir "$RUNNER_TEMP/dino" --include '*.json' vocab.txt model.safetensors
+      - name: Generate preliminary proposals from two images per site
+        env:
+          HF_HUB_OFFLINE: '1'
+          TRANSFORMERS_OFFLINE: '1'
+        run: python training/tiefbau/research_utility_visual_pilot.py --report "$RUNNER_TEMP/review/research-image-review.json" --model "$RUNNER_TEMP/dino" --output "$RUNNER_TEMP/research-visual-pilot.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research-visual-pilot-not-training-data
+          path: ${{ runner.temp }}/research-visual-pilot.json
+          retention-days: 7
+          if-no-files-found: warn
