@@ -37,7 +37,7 @@ jobs:
         env:
           HF_HUB_OFFLINE: '1'
           TRANSFORMERS_OFFLINE: '1'
-        run: python training/tiefbau/research_utility_visual_pilot.py --report "$RUNNER_TEMP/review/research-image-review.json" --model "$RUNNER_TEMP/dino" --output "$RUNNER_TEMP/research-visual-pilot.json"
+        run: python training/tiefbau/research_utility_visual_pilot.py --ground-truth-only --report "$RUNNER_TEMP/review/research-image-review.json" --model "$RUNNER_TEMP/dino" --output "$RUNNER_TEMP/research-visual-pilot.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
