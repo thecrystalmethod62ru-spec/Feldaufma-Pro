@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "jobs": [
+    {
+      "id": "intake-001-pipe1764",
+      "kind": "collect_archive",
+      "source": "pipe1764"
+    },
+    {
+      "id": "intake-002-underground-cable",
+      "kind": "collect_archive",
+      "source": "underground-cable"
+    }
+  ]
+}
