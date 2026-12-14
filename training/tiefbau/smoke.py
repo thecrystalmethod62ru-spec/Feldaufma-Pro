@@ -157,6 +157,24 @@ def main():
         assert counts[12] == 160
         assert len(training_examples(rows, True)) == 1
         assert len(training_examples(rows, False, [mask])) == 1
+    from train import native_focus_boxes
+    # The median remaining cable pixel is isolated between two dense groups.
+    sparse = np.full((1600, 640), IGNORE, np.uint8)
+    sparse[0:100, 0] = 12
+    sparse[400, 0] = 12
+    sparse[700:800, 0] = 12
+    sparse[1200:1400, :2] = 12
+    boxes = native_focus_boxes(sparse)
+    assert len(boxes) == 2 and boxes == native_focus_boxes(sparse)
+    y, x, h, w = boxes[-1]
+    assert np.count_nonzero(sparse[y:y+h, x:x+w] == 12) == 100
+    # Preserve the median window when moving it would lose a fitting.
+    sparse[401, 1] = 16
+    sparse[1200:1400, 2:4] = 16
+    boxes = native_focus_boxes(sparse)
+    y, x, h, w = boxes[-1]
+    assert y <= 400 < y+h and y <= 401 < y+h and x == 0
+    print("UTILITY_WINDOW_COVERAGE_OK")
     print("NATIVE_REAL_PHOTO_CROP_OK")
     from synthetic import scene, generate
     from dataset import validate

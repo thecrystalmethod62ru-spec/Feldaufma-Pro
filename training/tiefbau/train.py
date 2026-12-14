@@ -94,17 +94,17 @@ def native_focus_boxes(labels):
     height, width = labels.shape
     crop_height, crop_width = min(height, SIZE), min(width, SIZE)
     boxes = {}
-    def add_box(points):
-        y, x = divmod(int(points[len(points) // 2]), width)
+    def centered_box(point):
+        y, x = divmod(int(point), width)
         top = min(max(0, y - crop_height // 2), height - crop_height)
         left = min(max(0, x - crop_width // 2), width - crop_width)
-        boxes[(top, left, crop_height, crop_width)] = None
+        return top, left, crop_height, crop_width
 
     utilities = {}
     for category in FOCUS_CLASSES:
         points = np.flatnonzero(labels == category)
         if len(points):
-            add_box(points)
+            boxes[centered_box(points[len(points) // 2])] = None
             if category in (12, 13, 14, 15, 16):
                 utilities[category] = len(points)
 
@@ -117,7 +117,27 @@ def native_focus_boxes(labels):
         counts = {k: np.count_nonzero(remaining == k) for k in utilities}
         target = max(utilities, key=lambda k: counts[k] / utilities[k])
         if counts[target]:
-            add_box(np.flatnonzero(remaining == target))
+            # Compare a bounded set of candidate windows on the mask only.
+            # Keep the median window unless the alternative preserves its
+            # coverage for every utility and covers more of the target.
+            points = np.flatnonzero(remaining == target)
+            baseline = centered_box(points[len(points) // 2])
+            def coverage(box):
+                y, x, h, w = box
+                window = remaining[y:y+h, x:x+w]
+                return {k: np.count_nonzero(window == k) for k in utilities}
+
+            minimum = coverage(baseline)
+            best, score = baseline, minimum[target]
+            candidates = dict.fromkeys(centered_box(points[i])
+                                       for i in np.linspace(0, len(points)-1, 17, dtype=int))
+            for box in candidates:
+                if box == baseline:
+                    continue
+                actual = coverage(box)
+                if actual[target] > score and all(actual[k] >= minimum[k] for k in utilities):
+                    best, score = box, actual[target]
+            boxes[best] = None
     return list(boxes)
 
 def decode_native_crop(image, mask, box):
