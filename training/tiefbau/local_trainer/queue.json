@@ -8,6 +8,10 @@
     {
       "id": "local-002-live-poll",
       "kind": "check"
+    },
+    {
+      "id": "local-003-live-without-restart",
+      "kind": "check"
     }
   ]
 }
