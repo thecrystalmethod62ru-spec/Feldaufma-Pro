@@ -20,6 +20,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Check archive motion label policy
+        working-directory: training/tiefbau
+        run: python -m unittest test_bbox_motion_policy
       - name: Install training-only TensorFlow
         run: python -m pip install tensorflow-cpu==2.19.1 Pillow==12.1.1
       - name: Check synthetic training and TFLite export
