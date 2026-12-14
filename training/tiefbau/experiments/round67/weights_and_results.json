@@ -1,0 +1,56 @@
+{
+  "files": [
+    {
+      "name": "weighted_16.npz",
+      "size": 1386,
+      "sha256": "502d1e31fdfabbd024dd56491d275d316d0c5727ca8b99e784d95686c595c3a9"
+    },
+    {
+      "name": "weighted_17.npz",
+      "size": 1386,
+      "sha256": "c651b034606ae1f72cd043270db4e4445bb5ce797a53e04507797d6f056512bc"
+    }
+  ],
+  "codec": "zlib+base64 concatenated npz",
+  "sha256": "dc696984cdb17efb5637be86de6f0ce8ae828f3750dde7eb52f096991ce7bcd9",
+  "payload": "eNoL8GZm0WWAAEWG3hIO1f9QwMEgwpCbmpinl1dQycggwMDACFUGpSf7hfoGRDIylDFUq6ekFicXqVspqNukWajrKKin5ReVFCXmxecXpaSCxN0Sc4pTgeLFGYkFqUC+hqGZjqaOQq0C+YCLqyhZ8P3lW/ZxxdZVSxS/2ze8PPx9xY539isdJ5kxTdlt/3lxdOPu42/t5edFPZXWf2r//fmegKOHH9tXLtC8vj1rq/3m/lSBrSKP7e/FvHntF3bE/s4060qd7Af28oeszr2c8cbeTe7FDx3Vx/YPbtl4ML66YX/90M8/vzUf2HfKnJ9mUfvBPgAl5Ob9nP4EFnKcwJArTk7MSR2sQRe6vab9S/Qze6bsLwuU+17Z36lOL2pqfGW/efY6TdFZF+03tKfNOGvzzt5il8O58qbX9i73XgvNY35nr5J0sfr344v2M2KXO/xieGEfwhEw97HNDft43zcXexe8td9w4tTBO+2v7C+E5q981PXUflVEfLl04lP7p9+Ovnfzf2F/9PnnGYEbX6IF3ROehzuQE11yfmoabUJOR8HQjKKw42L0fPrl+enz9s5OnyRMl97Y/7q3Ui1iyXL7WyHG37d6HbTfHNx88fGlSftFla91T9a7s99zYfTWFzuX71+TGx56YPO+/Rt4uctvPLtgL7B2pl305Hn7tx/JPFXn/Wb/Xfbd/s8P7t5/KdEy77fyzv3mV0LEnJZdsf/mWJmiU3Ta3sQx+ebfuvb9qCHH9fKMNCzkeIEhl5lXklqUnFpQAgu+DqhSGE1h8FGY7hS4tG6HCu3nvwr0BiOTLjNquQOOYiDmYECABnC0w0ohdF2gPAfTxYmiywooAs+B6NpA6Q27ZaVMDPDUh64LFNYd0KDkRdG1npkBNeQDvFnZQFIsQHgPSJexgHgBoyXtaEk7sCXtw6K7fkOlpJWYl3nmzJr7+72/2LLvsj5vv/2MTmGF5g17kSDVfxu2P9k/U1qqb177DfvjdguPXL/9wD5m2xQlEa27+0MUbq8WObzLnqHoamCOxKn9Dh/25Sbv6Nl/lr34Bduve/uVhdpmey29Yd/03+5NyoGX9qpPsmfu3rbEfgvbritXLty0N8+4/ipR6R1aSRs4p61tSJW0VT907Vy3PhvYkhaU3kgvaUFhTVFJCwBwD0a2",
+  "experiment": {
+    "baseline_train": 85,
+    "candidate_train": 88,
+    "real_training_images": 0,
+    "weights_new_fitting": 0.5,
+    "weights_new_pipe": 3,
+    "normalization": "equal aggregate positive and negative weight per target",
+    "baseline_scaler": true,
+    "real_diagnostic_source": "reused previously inspected partial masks; artifacts 16734999907 and 16736193125",
+    "real_fitting_balanced_accuracy": [
+      0.7300525587889042,
+      0.6779529341440877,
+      0.7151463999589012
+    ],
+    "real_fitting_fpr": [
+      0.27585494442861214,
+      0.4543032202906811,
+      0.34241949273297234
+    ],
+    "real_fitting_recall": [
+      0.7359600620064204,
+      0.8102090885788568,
+      0.7727122926507745
+    ],
+    "synthetic_test_fitting_balanced_accuracy": [
+      0.35901881036274896,
+      0.2852475624280342,
+      0.2961687414238155
+    ],
+    "synthetic_test_house_balanced_accuracy": [
+      0.4239866964128221,
+      0.44273814964481,
+      0.45696178300540397
+    ],
+    "synthetic_validation_fitting_positive_pixels": 20,
+    "keras_weights_unchanged": true,
+    "production_approved": false,
+    "decision": "Retain original baseline; weighted heads improved over unweighted candidate but fitting remains worse than baseline and synthetic test insufficient. No Android changes."
+  }
+}
