@@ -4,6 +4,10 @@
     {
       "id": "local-001-check",
       "kind": "check"
+    },
+    {
+      "id": "local-002-live-poll",
+      "kind": "check"
     }
   ]
 }
