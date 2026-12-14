@@ -17,6 +17,13 @@ from scene_annotation import GroundingDino, suggest, UTILITY_PROMPTS
 TARGETS = ("cable", "pipe", "fitting", "trench")
 MAX_IMAGES = 12
 MAX_SOURCE_BYTES = 90_000_000
+# Generic excavation or equipment alone is not evidence of an open utility trench.
+TARGET_PATTERNS = {
+    "cable": r"kabel|cabl[eé]|underground power|cable duct",
+    "pipe": r"pipe|rohr|water main|waterline|canalisation|leiding|sewer|fernwärme",
+    "fitting": r"muffe|schieber|formst.ck|flange|coupling|valve|fitting|rohrverbinder",
+    "trench": r"graben|trench|tranch.e|sleuf|exposed utilit",
+}
 
 
 def select(rows, state, limit=MAX_IMAGES):
@@ -33,7 +40,7 @@ def select(rows, state, limit=MAX_IMAGES):
         group, score, hits = profile(row)
         if group not in TARGETS or hits[group] < 2:
             continue
-        if not re.search(GROUPS[group], words, re.I):
+        if not re.search(TARGET_PATTERNS[group], words, re.I):
             continue
         if record["review"].get("original_sha256") is None:
             continue
@@ -101,7 +108,8 @@ def self_test():
         return dict(title=title, description="", query="", width=1920, height=1080, bytes=1000)
     rows = dict(a=row("electrical cable trench"), b=row("water pipe"),
                 c=row("pipe valve coupling"), d=row("military trench warfare"),
-                e=row("excavator"), f=row("open trench"))
+                e=row("excavator"), f=row("open trench"), g=row("electric excavator"),
+                h=row("foundation excavation"))
     state = {"records": {k:dict(status="integrity_verified", review={"original_sha256":"a"*64}) for k in rows}}
     selected = select(rows,state)
     assert {k for _,k in selected} == {"a","b","c","f"}
