@@ -1,0 +1,121 @@
+name: Spatial AI targeted trench and utility discovery
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-utility-discovery.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48862478254
+          name: real-media-scale-metadata-not-training-data
+          path: ${{ runner.temp }}/prior-inventory
+      - name: Discover new high-resolution utility and trench photographs
+        run: |
+          PYTHONPATH=training/tiefbau python3 - <<'PY'
+          import collections, json, os, re, time
+          from pathlib import Path
+          from urllib.error import HTTPError
+          import real_world_discovery as commons
+          from real_media_scale import fetch
+          from real_media_shortlist import profile, shortlist
+          root = Path(os.environ["RUNNER_TEMP"])
+          old = json.loads((root/"prior-inventory/real-media-scale.json").read_text())
+          seen = {r["source_sha1"] for r in old["commons_candidates"]}
+          candidates, failures, counts = [], [], collections.Counter()
+          topics = {
+              "cable": ["20 kV cables trench", "underground power cable installation excavation",
+                        "Kabelgraben Kabelschutzrohre", "tranchée câbles électriques", "kabels in sleuf"],
+              "pipe": ["water main pipe in trench", "sewer pipe installation trench", "Rohrgraben Wasserleitung",
+                       "pose de canalisation", "Fernwärme Verteilungsleitung Baustelle",
+                       "gas water lines trench", "aanleg waterleiding sleuf"],
+              "fitting": ["water main valve installation excavation", "pipe coupling in trench",
+                          "Rohrleitung Schieber Baustelle", "PE Rohr Elektroschweißmuffe",
+                          "pipe flange underground installation", "Hausanschluss Wasserleitung"],
+              "trench": ["exposed underground utilities trench", "utility infrastructure trench maintenance",
+                         "open utility trench pipes", "Leitungsgraben Tiefbau",
+                         "tranchée réseaux enterrés", "proefsleuf kabels leidingen"],
+          }
+          categories = ["Trenches (infrastructure)", "Utility infrastructure", "Pipe construction",
+                        "Underground cables", "Pipelines under construction"]
+          fixed = dict(action="query",format="json",formatversion=2,prop="imageinfo",
+                       iiprop="url|size|sha1|mime|mediatype|timestamp|extmetadata",
+                       iiextmetadatafilter="LicenseUrl|LicenseShortName|Artist|Credit|Attribution|Restrictions|ImageDescription",
+                       maxlag=5)
+          tasks = [(g,q,dict(generator="search",gsrsearch=q+" filetype:bitmap",gsrnamespace=6,gsrlimit=50))
+                   for g,queries in topics.items() for q in queries]
+          tasks += [("category",q,dict(generator="categorymembers",gcmtitle="Category:"+q,
+                         gcmnamespace=6,gcmtype="file",gcmlimit=50)) for q in categories]
+          distractor = re.compile(r"archaeolog|archéolog|trench warfare|world war|diagram|historic map|museum|trenchless",re.I)
+          relevant = re.compile(r"pipe|rohr|canalisat|leiding|kabel|cable|duct|conduit|trench|graben|sleuf|tranchée|valve|schieber|muffe|sewer|fernwärme",re.I)
+          for group,topic,args in tasks:
+              if counts["requests"]:
+                  time.sleep(2)
+              counts["requests"] += 1
+              try:
+                  data = fetch(commons.API,{**fixed,**args})
+              except (OSError,ValueError,RuntimeError) as exc:
+                  failures.append({"topic":topic,"type":type(exc).__name__})
+                  if (isinstance(exc,HTTPError) and exc.code in (403,429)) or "maxlag" in str(exc).lower():
+                      counts["rate_stop"] = 1
+                      break
+                  continue
+              counts["successful_queries"] += 1
+              for page in data.get("query",{}).get("pages",[]):
+                  counts["scanned"] += 1
+                  row,reason = commons.candidate(page,topic)
+                  if not row:
+                      counts["reject_"+reason] += 1
+                      continue
+                  if row["source_sha1"] in seen:
+                      counts["already_known"] += 1
+                      continue
+                  words = row["title"]+" "+row["description"]
+                  if distractor.search(words) or not relevant.search(words):
+                      counts["weak_metadata"] += 1
+                      continue
+                  if max(row["width"],row["height"]) < 1920 or min(row["width"],row["height"]) < 1080:
+                      counts["below_full_hd"] += 1
+                      continue
+                  seen.add(row["source_sha1"])
+                  candidates.append({**row,"target_group":group})
+          output = {"status":"candidate_inventory_only","candidates":candidates,
+                    "counts":dict(counts),"errors":failures,"training_eligible_count":0,
+                    "production_approved":False,"scope":"New Full HD or larger metadata candidates; content, privacy, rights and labels require review"}
+          (root/"utility-new-candidates.json").write_text(json.dumps(output,indent=2,ensure_ascii=False))
+          selected = shortlist(candidates,limit=20)
+          (root/"utility-review-shortlist.json").write_text(json.dumps(selected,indent=2,ensure_ascii=False))
+          print("UTILITY_DISCOVERY",json.dumps(dict(counts,new_candidates=len(candidates),
+                selected=len(selected["candidates"]),by_group=collections.Counter(r["target_group"] for r in candidates))),flush=True)
+          if not counts["successful_queries"]:
+              raise RuntimeError("No successful discovery requests")
+          PY
+      - name: Verify the selected original photo bytes
+        run: |
+          python3 -m pip install Pillow==12.1.1
+          python3 training/tiefbau/real_world_quarantine.py --inventory "$RUNNER_TEMP/utility-review-shortlist.json" --quarantine "$RUNNER_TEMP/utility-temporary" --report "$RUNNER_TEMP/utility-technical-review.json" --limit 20
+      - name: Delete temporary images
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/utility-temporary"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: targeted-utility-photo-candidates-not-training-data
+          path: |
+            ${{ runner.temp }}/utility-new-candidates.json
+            ${{ runner.temp }}/utility-review-shortlist.json
+            ${{ runner.temp }}/utility-technical-review.json
+          retention-days: 7
+          if-no-files-found: warn
