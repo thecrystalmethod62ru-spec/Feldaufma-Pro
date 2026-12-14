@@ -243,6 +243,68 @@ def compare_coco(doc, dimensions, xml_boxes):
         return 'json_schema_review', []
 
 
+class RangeCache:
+    """Bounded block cache for adjacent image and annotation records."""
+    def __init__(self, reader, block_size=4*1024**2, max_blocks=8, end=START):
+        if block_size <= 0 or max_blocks <= 0 or end <= 0:
+            raise ValueError('Invalid cache configuration')
+        self.reader, self.block_size, self.max_blocks, self.end = reader, block_size, max_blocks, end
+        self.blocks = collections.OrderedDict()
+        self.requests = self.bytes_read = self.hits = 0
+
+    def __call__(self, start, length):
+        if start < 0 or length < 0 or start + length > self.end:
+            raise ValueError('Range outside archive payload')
+        parts = []
+        stop = start + length
+        while start < stop:
+            base = start // self.block_size * self.block_size
+            if base not in self.blocks:
+                count = min(self.block_size, self.end - base)
+                block = self.reader(base, count)
+                if len(block) != count:
+                    raise ValueError('Short cache block')
+                self.requests += 1
+                self.bytes_read += count
+                self.blocks[base] = block
+                if len(self.blocks) > self.max_blocks:
+                    self.blocks.popitem(last=False)
+            else:
+                self.hits += 1
+            self.blocks.move_to_end(base)
+            block = self.blocks[base]
+            take = min(stop-start, len(block)-(start-base))
+            parts.append(block[start-base:start-base+take])
+            start += take
+        return b''.join(parts)
+
+    def report(self):
+        return dict(requests=self.requests, bytes_read=self.bytes_read, cache_hits=self.hits)
+
+
+def clustered_keys(keys, limit=256, cluster_size=32):
+    """Sample contiguous groups across the archive, avoiding repeated keys."""
+    if limit <= 0 or cluster_size <= 0:
+        raise ValueError('Invalid sample size')
+    total = min(limit, len(keys))
+    if not total:
+        return []
+    groups = (total + cluster_size - 1) // cluster_size
+    result = []
+    remaining = total
+    for i in range(groups):
+        count = min(cluster_size, remaining)
+        lower = i * len(keys) // groups
+        upper = (i+1) * len(keys) // groups
+        start = lower + (upper-lower-count)//2
+        if start < lower or start + count > upper:
+            # Small archives and non-divisible limits: deterministic full spread.
+            return [keys[j*len(keys)//total] for j in range(total)]
+        result.extend(keys[start:start+count])
+        remaining -= count
+    return result
+
+
 def volume_report(data, reader=read_range):
     from PIL import Image
     import io
@@ -262,9 +324,9 @@ def volume_report(data, reader=read_range):
     common = sorted(set.intersection(*(set(m) for m in by_type)))
     print('BBOX_COMPLETE_CANDIDATES', len(common), flush=True)
     stats = collections.Counter()
-    sample_count = min(96, len(common))
-    sample_keys = [common[i * (len(common)-1) // max(1, sample_count-1)]
-                   for i in range(sample_count)]
+    sample_keys = clustered_keys(common)
+    sample_count = len(sample_keys)
+    cached_reader = RangeCache(reader)
     schemas, classes = collections.Counter(), collections.Counter()
     unique_images = set()
     json_classes = collections.Counter()
@@ -298,7 +360,7 @@ def volume_report(data, reader=read_range):
                     schemas['xml_root:' + decoded['xml'].tag[:80]] += 1
                     stats['xml_parsed'] += 1
             try:
-                result = probe(row, reader, validate)
+                result = probe(row, cached_reader, validate)
                 if result not in ('jpeg_markers_and_crc_ok','verified'):
                     stats[result] += 1
                     complete = False
@@ -340,13 +402,14 @@ def volume_report(data, reader=read_range):
         except (ValueError, TypeError):
             stats['xml_geometry_review'] += 1
     stats['distinct_sample_rgb'] = len(unique_images)
+    print('BBOX_RANGE_IO', json.dumps(cached_reader.report()), flush=True)
     print('BBOX_JSON_CLASSES', json.dumps(json_classes), flush=True)
     print('BBOX_SCHEMA', json.dumps(schemas), flush=True)
     print('BBOX_CLASSES', json.dumps(classes), flush=True)
     print('BBOX_DECODE', json.dumps(stats), flush=True)
     return dict(volumes=volumes, candidate_triplets=len(common), sampled_triplets=sample_count,
                 sample_checks=stats, schemas=schemas, sampled_xml_classes=classes,
-                sampled_json_classes=json_classes)
+                sampled_json_classes=json_classes, range_io=cached_reader.report())
 
 
 if __name__ == '__main__':
