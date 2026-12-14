@@ -1,0 +1,153 @@
+name: Spatial AI fixed real photo baseline
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-real-photo-baseline.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      OMP_NUM_THREADS: '2'
+      TF_NUM_INTEROP_THREADS: '2'
+      TF_NUM_INTRAOP_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install tensorflow-cpu==2.19.1 Pillow==12.1.1
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48811675648
+          name: experimental-pbr-normalization-diagnostic
+          path: ${{ runner.temp }}/baseline-model
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49244917012
+          name: commons-visual-review-not-training-data
+          path: ${{ runner.temp }}/review-a
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49246568201
+          name: commons-remaining-review-not-training-data
+          path: ${{ runner.temp }}/review-b
+      - name: Evaluate fixed photo cohort without fitting
+        run: |
+          python - <<'PY'
+          import hashlib,json,os,time
+          from pathlib import Path
+          import numpy as np
+          import tensorflow as tf
+          from PIL import Image,ImageDraw
+          root=Path(os.environ["RUNNER_TEMP"])
+          out=root/"photo-baseline"
+          out.mkdir()
+          model,=list((root/"baseline-model").rglob("tiefbau.tflite"))
+          prior=json.loads(model.with_name("report.json").read_text())
+          sha=hashlib.sha256(model.read_bytes()).hexdigest()
+          assert sha==prior["model_sha256"]
+          classes=json.loads(Path("training/tiefbau/classes.json").read_text())["classes"]
+          assert len(classes)==23
+          assert [x["id"] for x in classes]==list(range(23))
+          groups={"trench":[9,10,11],"utility":[12,13,14,15,16,17],"cable":[12,13],"pipe":[14,15],"fitting":[16]}
+          # Weak image-level reference labels fixed before inference.
+          # Unspecified groups are unknown, not negatives. No accuracy on pixels.
+          cohort={
+              "a":{
+                  1:{"trench":False},2:{"trench":True,"utility":True,"pipe":True},
+                  4:{"trench":True,"utility":True},5:{"trench":True},
+                  6:{"trench":True},9:{"trench":True,"utility":True,"pipe":True},
+                  14:{"trench":True,"utility":True,"pipe":True},18:{"trench":True},
+                  10:{"utility":True,"pipe":True,"fitting":True},
+                  22:{"utility":True,"pipe":True,"trench":False},
+                  27:{"utility":True,"cable":True},32:{"utility":True,"cable":True},
+                  19:{"trench":False}},
+              "b":{
+                  1:{"trench":False},3:{"utility":True,"cable":True,"trench":False},
+                  4:{"utility":True,"trench":False},5:{"utility":True,"cable":True},
+                  8:{"utility":True,"cable":True,"trench":False},
+                  9:{"trench":True},10:{"utility":True,"cable":True},
+                  11:{"utility":True,"cable":True,"trench":False},
+                  13:{"utility":True,"cable":True},
+                  16:{"trench":True},17:{"trench":True},19:{"trench":True}}
+          }
+          assert sum(map(len,cohort.values()))==25
+          interpreter=tf.lite.Interpreter(model_path=str(model),num_threads=2)
+          interpreter.allocate_tensors()
+          inp=interpreter.get_input_details()[0]
+          output=interpreter.get_output_details()[0]
+          assert list(inp["shape"])==[1,320,320,3] and inp["dtype"]==np.float32
+          thresholds={"confidence":.85,"minimum_area_fraction":.001}
+          def predict(image):
+              a=np.asarray(image.convert("RGB").resize((320,320),Image.Resampling.BILINEAR),dtype=np.float32)/255
+              start=time.perf_counter()
+              interpreter.set_tensor(inp["index"],a[None])
+              interpreter.invoke()
+              ms=(time.perf_counter()-start)*1000
+              p=interpreter.get_tensor(output["index"])[0]
+              assert p.shape==(320,320,23) and np.isfinite(p).all()
+              assert p.min()>=-1e-5 and p.max()<=1.00001
+              assert np.allclose(p.sum(axis=-1),1,atol=.01)
+              labels=p.argmax(-1); conf=p.max(-1)
+              accepted=conf>=thresholds["confidence"]
+              class_area=[float(np.mean(accepted&(labels==i))) for i in range(23)]
+              area={k:sum(class_area[i] for i in ids) for k,ids in groups.items()}
+              return dict(area=area,detected={k:v>=thresholds["minimum_area_fraction"] for k,v in area.items()},
+                          class_area={c["name"]:class_area[c["id"]] for c in classes},
+                          accepted_non_background=float(np.mean(accepted&(labels!=0))),latency_ms=ms)
+          rows=[]; seen=set()
+          for batch,spec in cohort.items():
+              folder=root/("review-"+batch)
+              source=json.loads((folder/"index.json").read_text())["rows"]
+              for n,expected in spec.items():
+                  item=source[n-1]
+                  assert item["review_number"]==n and item["training_eligible"] is False
+                  original=item["original_sha256"]
+                  assert original not in seen
+                  seen.add(original)
+                  with Image.open(folder/item["review_image"]) as im:
+                      im=im.convert("RGB")
+                  full=predict(im)
+                  w,h=im.size
+                  tiles=[predict(im.crop((x0,y0,x1,y1))) for x0,x1 in ((0,w//2),(w//2,w)) for y0,y1 in ((0,h//2),(h//2,h))]
+                  combined={k:full["detected"][k] or any(t["detected"][k] for t in tiles) for k in groups}
+                  rows.append(dict(batch=batch,review_number=n,original_sha256=original,source_page=item["source_page"],
+                                   license=item["license"],author=item["author"],
+                                   expected=expected,full=full,tiles=tiles,combined_detected=combined,
+                                   held_out_from_future_training=True))
+          assert len(rows)==25
+          def metrics(mode):
+              result={}
+              for group in groups:
+                  r=[(row["expected"][group],row["full"]["detected"][group] if mode=="full" else row["combined_detected"][group]) for row in rows if group in row["expected"]]
+                  tp=sum(y and p for y,p in r); fn=sum(y and not p for y,p in r)
+                  fp=sum(not y and p for y,p in r); tn=sum(not y and not p for y,p in r)
+                  result[group]=dict(positive=tp+fn,negative=fp+tn,tp=tp,fn=fn,fp=fp,tn=tn,recall=tp/(tp+fn) if tp+fn else None,false_positive_rate=fp/(fp+tn) if fp+tn else None)
+              return result
+          summary={"full":metrics("full"),"full_plus_tiles":metrics("full_plus_tiles")}
+          report=dict(scope="Diagnostic image-level presence test on reviewed downscaled thumbnails from real photos, not masks or field AR accuracy. Weak partial labels; class presence not localization; independent training history not certified. Same-site groups present. Not the installed Android model.",
+                      model_source_run=48811675648,model_sha256=sha,source_runs=[49244917012,49246568201],
+                      thresholds=thresholds,photos=len(rows),training_performed=False,production_approved=False,
+                      summary=summary,rows=rows)
+          (out/"report.json").write_text(json.dumps(report,indent=2,ensure_ascii=False))
+          (out/"holdout-sha256.json").write_text(json.dumps(sorted(seen),indent=2))
+          print("REAL_PHOTO_BASELINE",json.dumps(summary),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-real-photo-baseline
+          path: ${{ runner.temp }}/photo-baseline
+          retention-days: 30
+          if-no-files-found: warn
