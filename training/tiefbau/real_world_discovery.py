@@ -79,7 +79,10 @@ def candidate(page,topic):
 
 CATEGORY_TOPICS=("Trenches (infrastructure)","Sewer construction","Pipelines under construction",
                  "Pipe construction","Underground cables","Cable lining",
-                 "Underground construction","Wormington-Sapperton gas pipeline")
+                 "Underground construction","Wormington-Sapperton gas pipeline",
+                 "Water main constructions","Cable ducts beside rail tracks",
+                 "Utility infrastructure","Underground pipelines",
+                 "High-voltage underground power lines in the United Kingdom")
 def request_page_batch(args):
     args={**args,"action":"query","format":"json","formatversion":2,
         "prop":"imageinfo","iiprop":"url|size|sha1|mime|mediatype|timestamp|extmetadata",
