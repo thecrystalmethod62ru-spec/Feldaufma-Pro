@@ -5,12 +5,13 @@ import io
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageOps
 
-from dataset import validate_real_world
+from dataset import DIAGNOSTIC_HOLDOUT, diagnostic_originals, validate_real_world
 from rasterize import rasterize
 from scene_annotation import (
     MODEL_SHA256, SCENE_ARCHIVE_ID, SCENE_RENDER_PIXELS, SCENE_SOURCE, decode_verified, generate_report,
@@ -216,6 +217,42 @@ class SceneAnnotationTest(unittest.TestCase):
             path.write_text(json.dumps({**draft, "vertices": draft["vertices"] + [[12, 11]]}))
             with self.assertRaisesRegex(ValueError, "pending points"):
                 load_scene_draft(path, self.row)
+
+    def test_seen_diagnostic_photo_is_blocked_by_export_and_original_identity(self):
+        image = encode(decode_verified(self.raw, self.row))
+        mask = encode(Image.new("L", self.image.size, 13))
+        record = scene_review_record(self.row, "a", "b", "c", "2026-12-12", "record", image, mask)
+        original = min(diagnostic_originals())
+        self.assertNotEqual(digest(image), original)
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            image_path, mask_path = root / "image.png", root / "mask.png"
+            image_path.write_bytes(image)
+            mask_path.write_bytes(mask)
+            # Even a different export with valid review hashes retains the original ID.
+            manual = {**record, "label_method": "manual_independent", "source_image_id": original}
+            for split in ("train", "val", "test"):
+                with self.subTest(split=split), self.assertRaisesRegex(ValueError, "diagnostic photo"):
+                    validate_real_world({"split": split, "real_world_review": manual}, image_path, mask_path)
+
+            # An unchanged original must also be rejected without a source ID.
+            manual.pop("source_image_id")
+            with patch("dataset.diagnostic_originals", return_value={digest(image)}):
+                with self.assertRaisesRegex(ValueError, "diagnostic photo"):
+                    validate_real_world({"split": "train", "real_world_review": manual}, image_path, mask_path)
+
+    def test_diagnostic_inventory_cannot_silently_disappear_or_allow_training(self):
+        data = json.loads(DIAGNOSTIC_HOLDOUT.read_text(encoding="utf-8"))
+        self.assertEqual(len(diagnostic_originals()), 25)
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "holdout.json"
+            with patch("dataset.DIAGNOSTIC_HOLDOUT", path):
+                with self.assertRaises(FileNotFoundError):
+                    diagnostic_originals()
+                data["cohort"][0]["training_eligible"] = True
+                path.write_text(json.dumps(data), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "diagnostic photo exclusion"):
+                    diagnostic_originals()
 
     def test_review_requires_second_person_geometry_and_hash_bound_mask(self):
         image = encode(decode_verified(self.raw, self.row))

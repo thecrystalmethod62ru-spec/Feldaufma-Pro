@@ -7,6 +7,23 @@ import struct
 CLASSES = json.loads(Path(__file__).with_name("classes.json").read_text(encoding="utf-8"))
 NUM_CLASSES = len(CLASSES["classes"])
 IGNORE = CLASSES["ignore_id"]
+DIAGNOSTIC_HOLDOUT = Path(__file__).with_name("real_photo_diagnostic_holdout_2026-12-14.json")
+
+
+def diagnostic_originals():
+    """Never use the already-inspected cohort as training data or blind evaluation."""
+    data = json.loads(DIAGNOSTIC_HOLDOUT.read_text(encoding="utf-8"))
+    rows = data.get("cohort")
+    if data.get("schema_version") != 1 or not isinstance(rows, list) or not rows:
+        raise ValueError("Invalid diagnostic photo exclusion inventory")
+    originals = set()
+    for row in rows:
+        sha = row.get("original_sha256") if isinstance(row, dict) else None
+        if (not isinstance(sha, str) or len(sha) != 64 or set(sha) - set("0123456789abcdef")
+                or sha in originals or row.get("training_eligible") is not False):
+            raise ValueError("Invalid diagnostic photo exclusion identity")
+        originals.add(sha)
+    return originals
 
 def local_path(root, value):
     if not isinstance(value, str) or not value:
@@ -33,7 +50,8 @@ def validate_real_world(row,image,mask):
             raise ValueError("Missing real photo review provenance: "+key)
     if review["license"] not in ("CC0-1.0","CC-BY-2.0","CC-BY-2.5","CC-BY-3.0","CC-BY-4.0"):
         raise ValueError("Real photo license not allowed")
-    if review.get("image_sha256")!=digest(image) or review.get("mask_sha256")!=digest(mask):
+    image_sha = digest(image)
+    if review.get("image_sha256")!=image_sha or review.get("mask_sha256")!=digest(mask):
         raise ValueError("Reviewed real photo or label bytes changed")
     if review.get("label_method") not in ("manual_independent","model_assisted_human_corrected"):
         raise ValueError("Unverified real photo labels")
@@ -51,6 +69,10 @@ def validate_real_world(row,image,mask):
         if (not isinstance(annotator, str) or not annotator.strip()
                 or annotator.strip().casefold() == review["label_reviewer"].strip().casefold()):
             raise ValueError("Source image requires a separate annotation reviewer")
+    excluded = diagnostic_originals()
+    # An exported PNG or crop can have different bytes from the original photo.
+    if image_sha in excluded or review.get("source_image_id") in excluded:
+        raise ValueError("Previously inspected diagnostic photo cannot be reused")
 
 def validate(manifest):
     manifest = Path(manifest).resolve()
