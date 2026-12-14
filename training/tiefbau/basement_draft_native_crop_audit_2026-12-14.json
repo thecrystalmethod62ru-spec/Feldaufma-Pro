@@ -1,0 +1,278 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-14",
+  "source_run": 49257883969,
+  "source_artifact": 16734999907,
+  "scope": "Local audit of downloaded draft masks. Each mask SHA256 verified against artifact report. One 320x320 crop centered on median row-major target-class pixel, clamped to review image dimensions. Counts are only draft target-class pixels, not independently verified labels or unique new photos.",
+  "review_image_size": [
+    1280,
+    855
+  ],
+  "photos": 11,
+  "crops": 18,
+  "ignore_id": 255,
+  "training_eligible": 0,
+  "independently_reviewed": false,
+  "training_performed": false,
+  "production_approved": false,
+  "summary": [
+    {
+      "class_id": 12,
+      "photos": 1,
+      "full_resize_target_pixels": 158,
+      "native_crop_target_pixels": 1572,
+      "ratio": 9.949367088607595
+    },
+    {
+      "class_id": 15,
+      "photos": 10,
+      "full_resize_target_pixels": 13075,
+      "native_crop_target_pixels": 81461,
+      "ratio": 6.230286806883365
+    },
+    {
+      "class_id": 16,
+      "photos": 7,
+      "full_resize_target_pixels": 7579,
+      "native_crop_target_pixels": 64219,
+      "ratio": 8.473281435545587
+    }
+  ],
+  "rows": [
+    {
+      "source_index": 4,
+      "class_id": 15,
+      "crop_xywh": [
+        926,
+        302,
+        320,
+        320
+      ],
+      "target_pixels": 5840,
+      "full_resize_target_pixels": 1297,
+      "training_eligible": false
+    },
+    {
+      "source_index": 12,
+      "class_id": 15,
+      "crop_xywh": [
+        544,
+        0,
+        320,
+        320
+      ],
+      "target_pixels": 8998,
+      "full_resize_target_pixels": 841,
+      "training_eligible": false
+    },
+    {
+      "source_index": 12,
+      "class_id": 16,
+      "crop_xywh": [
+        529,
+        261,
+        320,
+        320
+      ],
+      "target_pixels": 24283,
+      "full_resize_target_pixels": 2248,
+      "training_eligible": false
+    },
+    {
+      "source_index": 30,
+      "class_id": 15,
+      "crop_xywh": [
+        605,
+        0,
+        320,
+        320
+      ],
+      "target_pixels": 8639,
+      "full_resize_target_pixels": 1399,
+      "training_eligible": false
+    },
+    {
+      "source_index": 30,
+      "class_id": 16,
+      "crop_xywh": [
+        746,
+        368,
+        320,
+        320
+      ],
+      "target_pixels": 7188,
+      "full_resize_target_pixels": 672,
+      "training_eligible": false
+    },
+    {
+      "source_index": 59,
+      "class_id": 15,
+      "crop_xywh": [
+        316,
+        0,
+        320,
+        320
+      ],
+      "target_pixels": 3724,
+      "full_resize_target_pixels": 503,
+      "training_eligible": false
+    },
+    {
+      "source_index": 59,
+      "class_id": 16,
+      "crop_xywh": [
+        484,
+        0,
+        320,
+        320
+      ],
+      "target_pixels": 616,
+      "full_resize_target_pixels": 56,
+      "training_eligible": false
+    },
+    {
+      "source_index": 80,
+      "class_id": 15,
+      "crop_xywh": [
+        475,
+        535,
+        320,
+        320
+      ],
+      "target_pixels": 5710,
+      "full_resize_target_pixels": 1402,
+      "training_eligible": false
+    },
+    {
+      "source_index": 100,
+      "class_id": 15,
+      "crop_xywh": [
+        0,
+        535,
+        320,
+        320
+      ],
+      "target_pixels": 9861,
+      "full_resize_target_pixels": 2043,
+      "training_eligible": false
+    },
+    {
+      "source_index": 100,
+      "class_id": 16,
+      "crop_xywh": [
+        429,
+        232,
+        320,
+        320
+      ],
+      "target_pixels": 1830,
+      "full_resize_target_pixels": 170,
+      "training_eligible": false
+    },
+    {
+      "source_index": 122,
+      "class_id": 15,
+      "crop_xywh": [
+        71,
+        519,
+        320,
+        320
+      ],
+      "target_pixels": 7040,
+      "full_resize_target_pixels": 1509,
+      "training_eligible": false
+    },
+    {
+      "source_index": 122,
+      "class_id": 16,
+      "crop_xywh": [
+        648,
+        534,
+        320,
+        320
+      ],
+      "target_pixels": 3195,
+      "full_resize_target_pixels": 302,
+      "training_eligible": false
+    },
+    {
+      "source_index": 134,
+      "class_id": 15,
+      "crop_xywh": [
+        784,
+        387,
+        320,
+        320
+      ],
+      "target_pixels": 6400,
+      "full_resize_target_pixels": 985,
+      "training_eligible": false
+    },
+    {
+      "source_index": 134,
+      "class_id": 16,
+      "crop_xywh": [
+        353,
+        359,
+        320,
+        320
+      ],
+      "target_pixels": 18861,
+      "full_resize_target_pixels": 2746,
+      "training_eligible": false
+    },
+    {
+      "source_index": 148,
+      "class_id": 12,
+      "crop_xywh": [
+        628,
+        247,
+        320,
+        320
+      ],
+      "target_pixels": 1572,
+      "full_resize_target_pixels": 158,
+      "training_eligible": false
+    },
+    {
+      "source_index": 161,
+      "class_id": 15,
+      "crop_xywh": [
+        228,
+        123,
+        320,
+        320
+      ],
+      "target_pixels": 22407,
+      "full_resize_target_pixels": 2079,
+      "training_eligible": false
+    },
+    {
+      "source_index": 161,
+      "class_id": 16,
+      "crop_xywh": [
+        63,
+        337,
+        320,
+        320
+      ],
+      "target_pixels": 8246,
+      "full_resize_target_pixels": 1385,
+      "training_eligible": false
+    },
+    {
+      "source_index": 178,
+      "class_id": 15,
+      "crop_xywh": [
+        224,
+        188,
+        320,
+        320
+      ],
+      "target_pixels": 2842,
+      "full_resize_target_pixels": 1017,
+      "training_eligible": false
+    }
+  ],
+  "review_note": "Visual inspection of all 11 overlay previews is a further assistant review, not independent human approval. Some class-16 regions cover valve bodies; verify against target class definition. Only one indoor electrical-wire photo, no trench, water-pipe-specific or cable-duct labels. Separate original rights, privacy and label review remain mandatory. Never count crops as independent photographs."
+}
