@@ -119,9 +119,10 @@ class SceneAnnotationTest(unittest.TestCase):
     def test_utilities_and_trench_survive_crowded_proposal_budget(self):
         def detector(image, prompts):
             rows = [("excavator", .95, [i*12, 0, i*12+10, 10]) for i in range(35)]
-            return rows + [("pipe valve", .35, [0, 20, 10, 30]),
-                           ("corrugated cable duct", .36, [20, 20, 30, 30]),
-                           ("trench bottom", .33, [0, 40, 100, 60])]
+            rows += [("pipe valve", .35, [0, 20, 10, 30]),
+                     ("corrugated cable duct", .36, [20, 20, 30, 30]),
+                     ("trench bottom", .33, [0, 40, 100, 60])]
+            return [row for row in rows if row[0] in prompts]
         boxes, unknown = suggest(Image.new("RGB", (500, 100)), detector, tiles=False)
         self.assertEqual(len(boxes), 30)
         self.assertEqual(unknown, 0)
