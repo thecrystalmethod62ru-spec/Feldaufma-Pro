@@ -40,6 +40,12 @@ PROMPTS = {
     "water pipe": (14, 15),
     "pipe": (13, 14, 15),
     "pipe coupling": (16,),
+    "pipe valve": (16,),
+    "gate valve": (16,),
+    "pipe flange": (16,),
+    "electrofusion coupling": (16,),
+    "corrugated cable duct": (13,),
+    "bundle of electrical cables": (12,),
     "pipe elbow": (16,),
     "pipe tee fitting": (16,),
     "house service connection": (17,),
@@ -167,9 +173,14 @@ def suggest(image, detector, tiles):
                and overlap(candidate["box_xyxy"], prior["box_xyxy"]) >= .65 for prior in kept):
             continue
         kept.append(candidate)
-        if len(kept) == 30:
-            break
-    return kept, unknown
+    # Preserve low-scoring utility and trench proposals even when large,
+    # easy-to-detect objects dominate the frame. These remain review hints.
+    utility = [b for b in kept if b["prompt"] in UTILITY_PROMPTS][:12]
+    trench = [b for b in kept if any(9 <= n <= 11 for n in b["possible_class_ids"])][:6]
+    selected = utility + trench
+    selected_ids = {id(b) for b in selected}
+    selected.extend(b for b in kept if id(b) not in selected_ids)
+    return sorted(selected[:30], key=lambda row: -row["score"]), unknown
 
 
 class GroundingDino:
