@@ -268,5 +268,111 @@
       "training_eligible": false
     }
   ],
-  "next": "Audit training class balance and build separately sourced, rights-reviewed pixel annotations for pipes, cable conduits, fittings, trench and hard negatives. Do not select deployment thresholds using this cohort alone."
+  "next": "Audit training class balance and build separately sourced, rights-reviewed pixel annotations for pipes, cable conduits, fittings, trench and hard negatives. Do not select deployment thresholds using this cohort alone.",
+  "additional_previously_inspected": [
+    {
+      "batch": "a",
+      "review_number": 8,
+      "page_id": 4176391,
+      "diagnostic_round": 15,
+      "original_sha256": "1003d69f03bbdcdea811673f8306633da912b71ec5d4660d81c4a06ebe7c696b",
+      "training_eligible": false
+    },
+    {
+      "batch": "a",
+      "review_number": 29,
+      "page_id": 184601543,
+      "diagnostic_round": 15,
+      "original_sha256": "8ffdf2de075a2b1d417fcce986d981c829996421c9e4d20f8033db42b01960d7",
+      "training_eligible": false
+    },
+    {
+      "batch": "b",
+      "review_number": 14,
+      "page_id": 86620583,
+      "diagnostic_round": 15,
+      "original_sha256": "88a94ba2493413cd18a7842b0a38861032b2c51f1fb70e03e3f98c5d8dd3c715",
+      "training_eligible": false
+    },
+    {
+      "batch": "a",
+      "review_number": 12,
+      "page_id": 202142132,
+      "diagnostic_round": 15,
+      "original_sha256": "efe8c33ba2c95684e2fa089155a68d300bb11d9c70055e4170db28935d47c8bc",
+      "training_eligible": false
+    },
+    {
+      "batch": "a",
+      "review_number": 31,
+      "page_id": 185635026,
+      "diagnostic_round": 15,
+      "original_sha256": "f9002a7e8389ce6418686ff3721c024697b35b62c328890b28a94999679dc927",
+      "training_eligible": false
+    },
+    {
+      "batch": "a",
+      "review_number": 15,
+      "page_id": 61284714,
+      "diagnostic_round": 15,
+      "original_sha256": "4a735a00274ac4230e6211d54a06b5cbdeda3181c88a3f209b7a2b183244d5f8",
+      "training_eligible": false
+    },
+    {
+      "batch": "a",
+      "review_number": 13,
+      "page_id": 31398666,
+      "diagnostic_round": 24,
+      "original_sha256": "316c13dbd00c5676dcace1b1c107eb10958369b5e61d3ab359ae59ca3aa4d064",
+      "training_eligible": false
+    },
+    {
+      "batch": "a",
+      "review_number": 17,
+      "page_id": 123513333,
+      "diagnostic_round": 24,
+      "original_sha256": "d01e4c8eb128ceaa4fa69d83702ea20f5f78417aab5ff728c4c8f6dbedfc4695",
+      "training_eligible": false
+    },
+    {
+      "batch": "a",
+      "review_number": 3,
+      "page_id": 67352893,
+      "diagnostic_round": 24,
+      "original_sha256": "2bbf187a7b708290eb88711c4c336d1770f1877c8930d350596e1dbde81df7a4",
+      "training_eligible": false
+    },
+    {
+      "batch": "a",
+      "review_number": 28,
+      "page_id": 184601539,
+      "diagnostic_round": 24,
+      "original_sha256": "ab8c29dd40ee82830b57c084f5606e9ee61f61b4591d6707e1a49da37f3a37f1",
+      "training_eligible": false
+    },
+    {
+      "batch": "b",
+      "review_number": 6,
+      "page_id": 74529669,
+      "diagnostic_round": 24,
+      "original_sha256": "c98ac800e3b4cd94de5cb56c7ea3a17dd1d440015a3a92dd51a5aef2014f0551",
+      "training_eligible": false
+    },
+    {
+      "batch": "b",
+      "review_number": 7,
+      "page_id": 74979167,
+      "diagnostic_round": 24,
+      "original_sha256": "b400d672e46580f5b81590f8389a83669343605f1daa24870e07c92223757e80",
+      "training_eligible": false
+    },
+    {
+      "batch": "b",
+      "review_number": 12,
+      "page_id": 76405184,
+      "diagnostic_round": 24,
+      "original_sha256": "6ba0c956c8fa786fa0b163a63795210a289cb0dc279c3e22a7ce276668afc17f",
+      "training_eligible": false
+    }
+  ]
 }

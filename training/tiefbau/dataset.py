@@ -14,10 +14,12 @@ def diagnostic_originals():
     """Never use the already-inspected cohort as training data or blind evaluation."""
     data = json.loads(DIAGNOSTIC_HOLDOUT.read_text(encoding="utf-8"))
     rows = data.get("cohort")
-    if data.get("schema_version") != 1 or not isinstance(rows, list) or not rows:
+    extra = data.get("additional_previously_inspected")
+    if (data.get("schema_version") != 1 or not isinstance(rows, list) or not rows
+            or not isinstance(extra, list) or not extra):
         raise ValueError("Invalid diagnostic photo exclusion inventory")
     originals = set()
-    for row in rows:
+    for row in rows + extra:
         sha = row.get("original_sha256") if isinstance(row, dict) else None
         if (not isinstance(sha, str) or len(sha) != 64 or set(sha) - set("0123456789abcdef")
                 or sha in originals or row.get("training_eligible") is not False):

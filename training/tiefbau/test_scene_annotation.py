@@ -222,7 +222,8 @@ class SceneAnnotationTest(unittest.TestCase):
         image = encode(decode_verified(self.raw, self.row))
         mask = encode(Image.new("L", self.image.size, 13))
         record = scene_review_record(self.row, "a", "b", "c", "2026-12-12", "record", image, mask)
-        original = min(diagnostic_originals())
+        original = json.loads(DIAGNOSTIC_HOLDOUT.read_text(encoding="utf-8"))[
+            "additional_previously_inspected"][0]["original_sha256"]
         self.assertNotEqual(digest(image), original)
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
@@ -243,7 +244,10 @@ class SceneAnnotationTest(unittest.TestCase):
 
     def test_diagnostic_inventory_cannot_silently_disappear_or_allow_training(self):
         data = json.loads(DIAGNOSTIC_HOLDOUT.read_text(encoding="utf-8"))
-        self.assertEqual(len(diagnostic_originals()), 25)
+        self.assertEqual(len(data["cohort"]), 25)
+        self.assertEqual(len(diagnostic_originals()), 38)
+        self.assertTrue(all(row["original_sha256"] in diagnostic_originals()
+                            for row in data["additional_previously_inspected"]))
         with tempfile.TemporaryDirectory() as work:
             path = Path(work) / "holdout.json"
             with patch("dataset.DIAGNOSTIC_HOLDOUT", path):
