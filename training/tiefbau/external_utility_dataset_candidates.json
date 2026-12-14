@@ -151,12 +151,13 @@
       "listed_images": 6243,
       "priority": "medium",
       "declared_license": null,
-      "notes": "Broad public-domain archive index; verify original agency record and rights per item; may overlap other NARA collections.",
+      "notes": "Broad public-domain archive index; verify original agency record and rights per item; may overlap other NARA collections. Official NARA search and bulk retrieval API requires an issued key; no authorized key available in this session.",
       "original_rights_verified": false,
       "export_verified": false,
       "visual_reviewed": false,
       "commercial_training_authorized": false,
-      "training_eligible": false
+      "training_eligible": false,
+      "official_api_documentation": "https://www.archives.gov/research/catalog/help/api-getting-started"
     },
     {
       "id": "nara-sewer",
@@ -484,14 +485,17 @@
       "id": "urban-electrical-distribution-assets-2026",
       "url": "https://www.preprints.org/manuscript/202604.0778",
       "listed_images": 997,
-      "declared_license": null,
+      "declared_license": "Apache-2.0",
       "priority": "medium",
-      "notes": "2026 preprint, four classes of electrical utility assets, 291 images with inspection chamber, 396 with overhead-underground transition; class counts overlap. Some source photos are from Google Maps; exclude unless independently authorized. Verify dataset release rights and identify original phone photos.",
+      "notes": "Author paper reports 997 image-label pairs and 1939 object instances. Hugging Face viewer displays text annotation rows, not image count. Repository declares Apache-2.0 but source paper explicitly identifies some Google Maps imagery and unresolved redistribution rights. Do not grant commercial training authorization without per-image original-source provenance. Public file listing and individual originals remain to be verified.",
       "original_rights_verified": false,
       "export_verified": false,
       "visual_reviewed": false,
       "commercial_training_authorized": false,
-      "training_eligible": false
+      "training_eligible": false,
+      "public_repository": "https://huggingface.co/datasets/Garcia-Atutxa/Urban-Electrical-Distribution-Dataset",
+      "repository_listed_bytes": 90500000,
+      "dataset_viewer_rows": 1939
     },
     {
       "id": "picryl-utilities-construction",
