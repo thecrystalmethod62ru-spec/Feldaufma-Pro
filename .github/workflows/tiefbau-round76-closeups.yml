@@ -1,11 +1,8 @@
 name: Spatial AI round76 expanded independent closeups
+# Paused: prioritize verified photorealistic and real photo training.
+# Retained for reproducibility; only an explicit manual launch can resume.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'training/tiefbau/experiments/round76/render_closeups.py'
-      - 'training/tiefbau/experiments/round76/audit_closeups.py'
 permissions:
   contents: read
 concurrency:
