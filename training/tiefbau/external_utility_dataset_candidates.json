@@ -366,6 +366,48 @@
       "visual_reviewed": false,
       "commercial_training_authorized": false,
       "training_eligible": false
+    },
+    {
+      "id": "underground-cable-l",
+      "url": "https://universe.roboflow.com/l-pyjoq/underground-cable",
+      "listed_images": 2908,
+      "dataset_versions": 1,
+      "declared_license": "CC-BY-4.0",
+      "priority": "high",
+      "notes": "Four numeric classes, no description; browse page did not expose actual images to this check. Confirm RGB field photography rather than scans, source rights and export access.",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "underground-honz",
+      "url": "https://universe.roboflow.com/honz-x9u78/underground",
+      "listed_images": 50,
+      "dataset_versions": 13,
+      "declared_license": "CC-BY-4.0",
+      "priority": "high",
+      "notes": "Classes pipe and object. Verify originals, export and rights, not counts across versions.",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "mep-elements-construction-ets",
+      "url": "https://universe.roboflow.com/yolo-nas-frb7l/mep-elements-in-construction-site",
+      "listed_images": 9125,
+      "dataset_versions": 3,
+      "declared_license": "CC-BY-4.0",
+      "priority": "medium",
+      "notes": "INIT Robots Lab, ETS Montreal; paper arXiv:2501.09267. Classes include pipe fittings, pumps, valves and cable tray fittings. Select relevant subset only; indoor MEP is auxiliary and not open trench footage.",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
     }
   ],
   "notes": [
@@ -398,6 +440,11 @@
       "id": "open-trench-3d",
       "url": "https://github.com/SimonBuusJensen/OpenTrench3D",
       "reason": "Noncommercial point clouds, not target photos."
+    },
+    {
+      "id": "culvert-visual-blockage-zenodo",
+      "url": "https://zenodo.org/records/7623641",
+      "reason": "CC BY 4.0 but comprises Unity synthetic images and scaled hydraulic lab experiments, not original real construction site photographs."
     }
   ]
 }
