@@ -1,0 +1,74 @@
+{
+  "scope": "Reused single-source draft component masks, no confirmed Hausanschluss positives. Activation on labeled cable/pipe/fitting pixels, not verified house false-positive rate; service role may overlap these object labels. No training or threshold tuning.",
+  "threshold": 0.5,
+  "images": 11,
+  "source_artifacts": [
+    16734999907,
+    16736193125
+  ],
+  "checkpoint_sha256": "170afc2598ad1a2c06c3760d9be2fc3a2ebc26e3a3a3796598ce712162a3ba61",
+  "heads": {
+    "baseline": "31062048a54821172049b012019d040859691023de0f70562e5ac3c9e755baf9",
+    "visual93": "57fefdb6518d21ecec6ceb53b9dfd3831e1ecfa140fd9e3c1f3abb62323ca054",
+    "spatial93": "f56cb77f1dc35a3cff4484f703e53b87698b6752402245b6d07b7d7a6d3f0730"
+  },
+  "counts": {
+    "class_ids": [
+      12,
+      15,
+      16
+    ],
+    "labeled_pixels": [
+      1572,
+      140360,
+      81927
+    ],
+    "images_per_class": [
+      1,
+      10,
+      7
+    ],
+    "baseline_predicted_house": [
+      531,
+      12817,
+      25678
+    ],
+    "visual93_predicted_house": [
+      405,
+      10465,
+      23969
+    ],
+    "spatial93_predicted_house": [
+      59,
+      10016,
+      23854
+    ]
+  },
+  "source_candidates": [
+    {
+      "url": "https://commons.wikimedia.org/wiki/File:DC_WASA_lead_water_main.jpg",
+      "publisher_description": "Excavation revealing pipe running to a house",
+      "license": "CC BY 2.0",
+      "status": "metadata-only candidate, verify pixels and deduplication"
+    },
+    {
+      "url": "https://commons.wikimedia.org/wiki/File:Water_service.jpg",
+      "publisher_description": "water service line",
+      "license": "CC0 1.0",
+      "status": "metadata-only candidate, verify scene and deduplication"
+    },
+    {
+      "url": "https://commons.wikimedia.org/wiki/File:Mehrsparten_hausanschluss.JPG",
+      "publisher_description": "multi-utility building entry",
+      "license": "CC BY-SA 3.0",
+      "status": "evaluation candidate only pending rights and scope review"
+    },
+    {
+      "url": "https://commons.wikimedia.org/wiki/File:Abzweigschrumpfmuffe.jpg",
+      "publisher_description": "telecom branch splice for house connection",
+      "license": "CC BY-SA 3.0",
+      "status": "evaluation candidate only pending rights and scope review"
+    }
+  ],
+  "production_approved": false
+}
