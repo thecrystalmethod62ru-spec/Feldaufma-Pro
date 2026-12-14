@@ -34,7 +34,7 @@ For straight sections with visible parallel edges, select the class and click **
 
 After confirming the contours and classes, the independent reviewer uses **Freigeben**. The editor requires the current saved draft, a reviewer different from the annotator, a construction site ID, documented commercial training rights and privacy review. It records the draft, image and mask hashes in `scene-reviewed.json`, which is compatible with `mixed_training.py --reviewed`. Keep photos from the same site under one site ID. Reserve independent real evaluation images from other sites and annotate them without model assistance.
 
-For approved high-resolution training photos, `train.py` keeps the full frame and adds up to one distinct 320-pixel crop per present focus class, including pipes, cables and fittings. It locates these crops on the original mask before resizing and includes their labeled pixels in the training class weights. `--no-focus-crops` disables the additional views.
+For approved high-resolution training photos, `train.py` keeps the full frame and adds up to one distinct 320-pixel crop per present focus class, including pipes, cables and fittings. One additional window may cover missed utilities. The selector checks up to 17 candidate positions against the median window and preserves its coverage for each utility class. It locates these crops on the original mask before resizing and includes their labeled pixels in the training class weights. `--no-focus-crops` disables the additional views.
 
 ## Independent real evaluation
 
@@ -59,6 +59,17 @@ The merge keeps the evaluation files outside the training directory. The evaluat
 ## Model provenance
 
 The [exact Grounding DINO Tiny snapshot](https://huggingface.co/IDEA-Research/grounding-dino-tiny/tree/a2bb814dd30d776dcf7e30523b00659f4f141c71) declares Apache-2.0. The optional SafeTensors file is checked against SHA-256 `1a2412ef99bd74bcd3c2a246fa1e48581f8889a1300c9051974741314fc042f3`. Preserve the model card, [Apache-2.0 license](https://github.com/IDEA-Research/GroundingDINO/blob/main/LICENSE) and attribution if redistributing the checkpoint. The CPU tooling uses Transformers under Apache-2.0, PyTorch and TorchVision under BSD-3-Clause, and Pillow under HPND. The checkpoint and these review dependencies are outside the Android build. [SAM 2](https://github.com/facebookresearch/sam2) publishes its checkpoints under Apache-2.0 and could assist with contours after separately validating an exact checkpoint on thin utilities.
+
+## Check local draft archives before review
+
+Run from the repository root with Pillow and NumPy installed. Pass all candidate ZIPs together to detect repeated source or decoded pixel hashes across roles.
+
+```bash
+python training/tiefbau/audit_drafts.py --proposals scene-annotation-proposals.json \
+  --originals /work/originals /work/drafts/*.zip
+```
+
+Omit `--proposals` for batches without scene drafts. Omit `--originals` for an archive-only check. In that case image hashes are compared as declared and the report marks originals unverified. The command reconstructs masks in memory, checks embedded utility and evaluation PNGs, and validates scene drafts against their proposal rows. It cannot confirm object identity, detect related views of a site, or grant training or evaluation approval. Keep the report local. Run `python -m unittest test_audit_drafts` from `training/tiefbau` to test the checks.
 
 ## Additional sources under review
 
