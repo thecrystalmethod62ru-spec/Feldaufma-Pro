@@ -1,0 +1,50 @@
+name: Spatial AI branch fitting probe
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-branch-probe.yml'
+      - 'training/tiefbau/experiments/round73/branch_probe.py'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-branch-probe
+  cancel-in-progress: false
+jobs:
+  train:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TF_CPP_MIN_LOG_LEVEL: '2'
+      TF_NUM_INTRAOP_THREADS: '2'
+      TF_NUM_INTEROP_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49314355734
+          pattern: original-synthetic-shard-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/synth
+      - name: Retrieve reference experiment report
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16774193016/zip" > "$RUNNER_TEMP/reference.zip"
+          unzip -p "$RUNNER_TEMP/reference.zip" report.json > "$RUNNER_TEMP/reference.json"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install tensorflow-cpu==2.20.0 numpy==2.2.6 opencv-python-headless==4.12.0.88 pillow scipy scikit-learn==1.7.2
+      - name: Fit and compare branch heads
+        run: python training/tiefbau/experiments/round73/branch_probe.py "$RUNNER_TEMP/synth" "$RUNNER_TEMP/reference.json" "$RUNNER_TEMP/branch-results"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-round73-branch-heads-not-release
+          path: ${{ runner.temp }}/branch-results/
+          retention-days: 30
