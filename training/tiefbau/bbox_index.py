@@ -1,4 +1,5 @@
 """Read the pinned Mendeley ZIP64 directory. No extraction or training."""
+import argparse
 import collections
 import hashlib
 import json
@@ -305,7 +306,15 @@ def clustered_keys(keys, limit=256, cluster_size=32):
     return result
 
 
-def volume_report(data, reader=read_range):
+def batch_keys(keys, offset, limit):
+    if offset < 0 or not 1 <= limit <= 1024:
+        raise ValueError('Invalid batch offset or size')
+    if offset > len(keys):
+        raise ValueError('Batch offset exceeds available candidates')
+    return keys[offset:offset+limit]
+
+
+def volume_report(data, reader=read_range, offset=None, limit=256):
     from PIL import Image
     import io
     volumes = collections.defaultdict(collections.Counter)
@@ -324,12 +333,15 @@ def volume_report(data, reader=read_range):
     common = sorted(set.intersection(*(set(m) for m in by_type)))
     print('BBOX_COMPLETE_CANDIDATES', len(common), flush=True)
     stats = collections.Counter()
-    sample_keys = clustered_keys(common)
+    # Physical order improves locality across sequential, non-overlapping batches.
+    ordered = sorted(common, key=lambda key: (by_type[0][key][2], key))
+    sample_keys = clustered_keys(common, limit) if offset is None else batch_keys(ordered, offset, limit)
     sample_count = len(sample_keys)
     cached_reader = RangeCache(reader)
     schemas, classes = collections.Counter(), collections.Counter()
     unique_images = set()
     json_classes = collections.Counter()
+    verified = []
     for key in sample_keys:
         decoded = {}
         complete = True
@@ -399,6 +411,11 @@ def volume_report(data, reader=read_range):
                 result, names = compare_coco(decoded['json'], (width, height), xml_boxes)
                 stats[result] += 1
                 json_classes.update(names)
+                if result == 'json_xml_geometry_agrees':
+                    verified.append(dict(key_sha256=hashlib.sha256(key).hexdigest(),
+                                         rgb_sha256=decoded['pixel_digest'].hex(),
+                                         width=width, height=height,
+                                         classes=dict(collections.Counter(names))))
         except (ValueError, TypeError):
             stats['xml_geometry_review'] += 1
     stats['distinct_sample_rgb'] = len(unique_images)
@@ -409,10 +426,18 @@ def volume_report(data, reader=read_range):
     print('BBOX_DECODE', json.dumps(stats), flush=True)
     return dict(volumes=volumes, candidate_triplets=len(common), sampled_triplets=sample_count,
                 sample_checks=stats, schemas=schemas, sampled_xml_classes=classes,
-                sampled_json_classes=json_classes, range_io=cached_reader.report())
+                sampled_json_classes=json_classes, range_io=cached_reader.report(),
+                batch_offset=offset, next_offset=None if offset is None else offset+sample_count,
+                batch_limit=limit, verified_records=verified)
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--offset', type=int, default=None)
+    parser.add_argument('--limit', type=int, choices=range(1, 1025), default=256)
+    args = parser.parse_args()
+    if args.offset is not None and args.offset < 0:
+        parser.error('offset must be nonnegative')
     data = directory(read_range(START, TOTAL-START))
     report = summarize(data, COUNT)
     if report['directory_sha256'] != DIRECTORY_SHA256:
@@ -422,5 +447,5 @@ if __name__ == '__main__':
     print('BBOX_DIRECTORY', json.dumps(report), flush=True)
     report['prefix'] = scan_prefix(data, read_range(0, 48*1024**2))
     print('BBOX_PHYSICAL', json.dumps(report['prefix']))
-    report.update(volume_report(data))
+    report.update(volume_report(data, offset=args.offset, limit=args.limit))
     Path('bbox-summary.json').write_text(json.dumps(report, indent=2))
