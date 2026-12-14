@@ -44,12 +44,13 @@ def verify(row,raw):
         out.thumbnail((1280,1280))
         return out
 
-def quarantine(inventory,root,limit=12,fetcher=fetch):
+def quarantine(inventory,root,limit=12,fetcher=fetch,offset=0):
     if inventory.get("status")!="candidate_inventory_only":raise ValueError("Require candidate inventory")
     if type(limit) is not int or not 1<=limit<=20:raise ValueError("Download budget 1..20")
+    if type(offset) is not int or not 0<=offset<max(1,len(inventory["candidates"])):raise ValueError("Invalid or exhausted offset")
     root=Path(root);root.mkdir(parents=True,exist_ok=False)
     saved=[];errors=[];seen=set()
-    for row in inventory["candidates"][:limit]:
+    for row in inventory["candidates"][offset:offset+limit]:
         try:
             if row.get("training_eligible") is not False or row.get("commercial_training_authorized") is not False:
                 raise ValueError("Unexpected approval")
@@ -70,7 +71,7 @@ def quarantine(inventory,root,limit=12,fetcher=fetch):
                 "status":"quarantined_pending_review","training_eligible":False,"commercial_training_authorized":False})
         except (OSError,ValueError,KeyError,Image.DecompressionBombError) as exc:
             errors.append({"page_id":row.get("page_id"),"error":str(exc)[:240]})
-    return {"status":"quarantine_report_only","downloaded":len(saved),"rows":saved,"errors":errors,
+    return {"status":"quarantine_report_only","offset":offset,"requested":min(limit,len(inventory["candidates"])-offset),"downloaded":len(saved),"rows":saved,"errors":errors,
             "training_eligible_count":0,"production_approved":False}
 
 def self_test():
@@ -86,6 +87,14 @@ def self_test():
         result=quarantine({"status":"candidate_inventory_only","candidates":[row,row]},Path(d)/"q",fetcher=lambda r:payload)
         assert result["downloaded"]==1 and len(result["errors"])==1 and result["training_eligible_count"]==0
         assert not result["rows"][0]["training_eligible"]
+    with tempfile.TemporaryDirectory() as d:
+        calls=[]
+        rows=[{**row,"page_id":1},{**row,"page_id":2}]
+        result=quarantine({"status":"candidate_inventory_only","candidates":rows},Path(d)/"q",limit=1,fetcher=lambda r:(calls.append(r["page_id"]) or payload),offset=1)
+        assert calls==[2] and result["offset"]==1 and result["downloaded"]==1
+        try:quarantine({"status":"candidate_inventory_only","candidates":rows},Path(d)/"invalid",offset=2)
+        except ValueError:pass
+        else:raise AssertionError("Exhausted offset accepted")
     try:verify({**row,"source_sha1":"0"*40},payload)
     except ValueError:pass
     else:raise AssertionError("Corrupt source accepted")
@@ -105,10 +114,11 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--inventory",type=Path);p.add_argument("--quarantine",type=Path)
     p.add_argument("--report",type=Path);p.add_argument("--limit",type=int,default=12)
+    p.add_argument("--offset",type=int,default=0)
     p.add_argument("--self-test",action="store_true");a=p.parse_args()
     if a.self_test:self_test()
     else:
         if not all((a.inventory,a.quarantine,a.report)):p.error("inventory, quarantine and report required")
-        result=quarantine(json.loads(a.inventory.read_text()),a.quarantine,a.limit)
+        result=quarantine(json.loads(a.inventory.read_text()),a.quarantine,a.limit,offset=a.offset)
         with a.report.open("x",encoding="utf-8") as f:json.dump(result,f,indent=2,ensure_ascii=False)
         print("Quarantined",result["downloaded"],"errors",len(result["errors"]))
