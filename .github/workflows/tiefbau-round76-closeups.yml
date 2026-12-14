@@ -4,8 +4,8 @@ on:
   push:
     branches: [main]
     paths:
-      - '.github/workflows/tiefbau-round76-closeups.yml'
-      - 'training/tiefbau/experiments/round76/*.py'
+      - 'training/tiefbau/experiments/round76/render_closeups.py'
+      - 'training/tiefbau/experiments/round76/audit_closeups.py'
 permissions:
   contents: read
 concurrency:
