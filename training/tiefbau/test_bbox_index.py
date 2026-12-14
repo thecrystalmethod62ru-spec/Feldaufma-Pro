@@ -2,7 +2,7 @@ import io
 import unittest
 import zipfile
 
-from bbox_index import summarize, probe, records, scan_prefix
+from bbox_index import summarize, probe, records, scan_prefix, compare_coco
 
 
 class IndexTest(unittest.TestCase):
@@ -48,3 +48,28 @@ class IndexTest(unittest.TestCase):
             for invalid in (central[:-1], central+b'x', b'x'+central):
                 with self.assertRaises(ValueError):
                     summarize(invalid, 7)
+
+    def test_coco_voc_agreement(self):
+        doc = {
+            'images': [{'id': 42, 'width': 1920, 'height': 1080}],
+            'categories': [{'id': 7, 'name': 'excavator'}],
+            'annotations': [{'image_id': 42, 'category_id': 7, 'bbox': [10, 20, 100, 200]}],
+        }
+        boxes = [('excavator', 10, 20, 110, 220)]
+        self.assertEqual(compare_coco(doc, (1920, 1080), boxes),
+                         ('json_xml_geometry_agrees', ['excavator']))
+        self.assertEqual(compare_coco(doc, (1920, 1080), [('excavator', 10, 20, 111, 220)])[0],
+                         'json_xml_geometry_agrees')
+        self.assertEqual(compare_coco(doc, (1920, 1080), [('excavator', 10, 20, 112, 220)])[0],
+                         'json_xml_box_mismatch')
+        self.assertEqual(compare_coco(doc, (1920, 1080), [])[0],
+                         'json_xml_count_mismatch')
+        self.assertEqual(compare_coco(doc, (1280, 720), boxes)[0], 'json_dimension_mismatch')
+        doc['annotations'][0]['image_id'] = 999
+        self.assertEqual(compare_coco(doc, (1920, 1080), boxes)[0], 'json_image_id_mismatch')
+        doc['annotations'][0]['image_id'] = 42
+        doc['annotations'][0]['bbox'] = [10, 20, -1, 200]
+        self.assertEqual(compare_coco(doc, (1920, 1080), boxes)[0], 'json_invalid_geometry')
+        doc['annotations'][0]['bbox'] = [10, 20, 100, 200]
+        doc['annotations'][0]['category_id'] = 99
+        self.assertEqual(compare_coco(doc, (1920, 1080), boxes)[0], 'json_schema_review')
