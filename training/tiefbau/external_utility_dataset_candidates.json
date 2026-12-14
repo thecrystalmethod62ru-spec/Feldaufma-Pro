@@ -466,6 +466,58 @@
       "visual_reviewed": false,
       "commercial_training_authorized": false,
       "training_eligible": false
+    },
+    {
+      "id": "basement-scenes-hf",
+      "url": "https://huggingface.co/datasets/BabaDZON/basement-scenes",
+      "listed_images": 179,
+      "declared_license": "CC0-1.0",
+      "priority": "medium",
+      "notes": "Dataset card lists original camera photographs 4240x2832, 636 MB, unannotated. Indoor utility pipes, valves and wires only; auxiliary data, select relevant individual photographs. Original rights and privacy not independently verified.",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "urban-electrical-distribution-assets-2026",
+      "url": "https://www.preprints.org/manuscript/202604.0778",
+      "listed_images": 997,
+      "declared_license": null,
+      "priority": "medium",
+      "notes": "2026 preprint, four classes of electrical utility assets, 291 images with inspection chamber, 396 with overhead-underground transition; class counts overlap. Some source photos are from Google Maps; exclude unless independently authorized. Verify dataset release rights and identify original phone photos.",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "picryl-utilities-construction",
+      "url": "https://picryl.com/topics/utilities/construction",
+      "listed_images": null,
+      "declared_license": null,
+      "priority": "medium",
+      "notes": "Public domain aggregator with trench and pipe photographs; verify original institutional records, dates and rights individually; many historical files and possible NARA overlap.",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "commons-drainage-pipes",
+      "url": "https://commons.wikimedia.org/wiki/Category:Drainage_pipes",
+      "listed_images": null,
+      "declared_license": null,
+      "priority": "high",
+      "notes": "Includes drainage pipe installation photography; select field photographs only and validate licenses individually.",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
     }
   ],
   "notes": [
