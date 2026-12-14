@@ -1,0 +1,38 @@
+name: Spatial AI research utility review sheets
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'training/tiefbau/research_utility_review_sheets.py'
+      - '.github/workflows/tiefbau-research-review-sheets.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install Pillow==12.1.1
+      - run: python training/tiefbau/research_utility_review_sheets.py --self-test
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49238053993
+          name: research-visual-pilot-not-training-data
+          path: ${{ runner.temp }}/pilot
+      - run: python training/tiefbau/research_utility_review_sheets.py --report "$RUNNER_TEMP/pilot/research-visual-pilot.json" --output "$RUNNER_TEMP/review-sheets"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: utility-review-sheets-not-training-data
+          path: ${{ runner.temp }}/review-sheets
+          retention-days: 7
+          if-no-files-found: warn
