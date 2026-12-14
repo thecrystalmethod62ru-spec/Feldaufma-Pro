@@ -99,7 +99,7 @@ def summarize(data, expected):
                 training_eligible=False), probes
 
 
-def probe(row, reader=read_range):
+def probe(row, reader=read_range, validate=None):
     name, _, pos, flags, method, crc, packed, size = row
     if pos + 30 + len(name) + packed > START:
         return 'outside_payload'
@@ -123,6 +123,10 @@ def probe(row, reader=read_range):
             return 'bad_stream'
     if len(buf) != size or zlib.crc32(buf) != crc:
         return 'crc_or_size_mismatch'
+    if validate:
+        validate(buf)
+    if not name.lower().endswith((b'.jpg', b'.jpeg')):
+        return 'verified'
     return 'jpeg_markers_and_crc_ok' if buf.startswith(b'\xff\xd8') and buf.endswith(b'\xff\xd9') else 'bad_markers'
 
 
@@ -144,7 +148,7 @@ def scan_prefix(data, raw):
         ext = name.rsplit(b'.', 1)[-1].lower()
         if ext in (b'jpg', b'json', b'xml'):
             result = probe((name, disk, pos, *rest), lambda i,n: raw[i:i+n])
-            if ext != b'jpg' and result == 'bad_markers':
+            if ext != b'jpg' and result == 'verified':
                 result = 'crc_ok'
             checks[ext.decode()+':'+result] += 1
         pos += 4
@@ -153,12 +157,55 @@ def scan_prefix(data, raw):
                 headers_found=raw.count(b'PK\x03\x04'))
 
 
+def volume_report(data, reader=read_range):
+    from PIL import Image
+    import io
+    volumes = collections.defaultdict(collections.Counter)
+    members = collections.defaultdict(list)
+    for row in records(data, COUNT):
+        name, disk, pos, flags, method, crc, packed, size = row
+        ext = name.rsplit(b'.', 1)[-1].lower()
+        if ext not in (b'jpg', b'json', b'xml'):
+            continue
+        volumes[disk][ext.decode()] += 1
+        if disk == 2 and pos + 30 + len(name) + packed <= START and not flags & 0x2041 and method in (0, 8) and 0 < packed <= 4000000 and 0 < size <= 8000000:
+            members[ext].append(row)
+    print('BBOX_VOLUMES', json.dumps(volumes), flush=True)
+    stats = collections.Counter()
+    for ext, group in members.items():
+        group.sort(key=lambda r:r[2])
+        for row in (group[0], group[len(group)//2], group[-1]):
+            def validate(buf):
+                if ext == b'jpg':
+                    with Image.open(io.BytesIO(buf), formats=['JPEG']) as im:
+                        if im.width * im.height > 40000000:
+                            raise ValueError('oversized')
+                        im.load()
+                        stats['jpeg_decoded'] += 1
+                elif ext == b'json':
+                    json.loads(buf)
+                    stats['json_parsed'] += 1
+                else:
+                    import xml.etree.ElementTree as ET
+                    if b'<!DOCTYPE' in buf.upper():
+                        raise ValueError('unsupported XML')
+                    ET.fromstring(buf)
+                    stats['xml_parsed'] += 1
+            try:
+                result = probe(row, reader, validate)
+                if result not in ('jpeg_markers_and_crc_ok','verified'):
+                    stats[result] += 1
+            except (OSError, ValueError, SyntaxError) as e:
+                stats[type(e).__name__] += 1
+    print('BBOX_DECODE', json.dumps(stats), flush=True)
+    return dict(volumes=volumes, sample_checks=stats)
+
+
 if __name__ == '__main__':
     data = directory(read_range(START, TOTAL-START))
     report, candidates = summarize(data, COUNT)
     print('BBOX_DIRECTORY', json.dumps(report), flush=True)
     report['prefix'] = scan_prefix(data, read_range(0, 8*1024**2))
     print('BBOX_PHYSICAL', json.dumps(report['prefix']))
-    report['jpeg_probes'] = [probe(c) for c in candidates]
-    print('BBOX_PROBES', report['jpeg_probes'])
+    report.update(volume_report(data))
     Path('bbox-summary.json').write_text(json.dumps(report, indent=2))

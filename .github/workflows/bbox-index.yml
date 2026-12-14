@@ -20,6 +20,7 @@ jobs:
           sparse-checkout: training/tiefbau
       - run: python3 -m unittest test_bbox_index
         working-directory: training/tiefbau
+      - run: python3 -m pip install Pillow==12.1.1
       - run: python3 training/tiefbau/bbox_index.py
       - uses: actions/upload-artifact@v4
         with:
