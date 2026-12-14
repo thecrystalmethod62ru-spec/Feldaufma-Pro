@@ -1,0 +1,825 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-14",
+  "source_run": 49256658004,
+  "source_artifact": 16736193125,
+  "source_dataset": "BabaDZON/basement-scenes",
+  "scope": "Assistant visual draft of conservative partial object interiors on the review JPEGs, not exhaustive segmentation or independently approved labels. Review all polygons and exact coordinate alignment before rasterization. Never use as ground truth automatically.",
+  "coordinate_system": {
+    "width": 1280,
+    "height": 855,
+    "transform": "half-resolution review sheet coordinates multiplied by two; clamp to pixel bounds",
+    "unmarked_class": 255
+  },
+  "counts": {
+    "photos_reviewed": 12,
+    "detector_boxes": 9,
+    "photos_with_detector_boxes": 7,
+    "photos_with_draft_regions": 11,
+    "polygons": 29,
+    "independently_reviewed_masks": 0,
+    "training_eligible": 0
+  },
+  "rows": [
+    {
+      "source_index": 4,
+      "original_sha256": "cbdaa05aad90eb7df208c896c842f83d094aa7558767297eea1705199624c1fd",
+      "review_jpeg_sha256": "8283a05f1a0721f5a4a693f36366397c43cec2e971978af1e187a2eaace7d6e6",
+      "site_group": "basement-scenes-single-source-conservative",
+      "polygons": [
+        {
+          "class_id": 15,
+          "points": [
+            [
+              700,
+              160
+            ],
+            [
+              1004,
+              126
+            ],
+            [
+              1006,
+              140
+            ],
+            [
+              700,
+              174
+            ]
+          ]
+        },
+        {
+          "class_id": 15,
+          "points": [
+            [
+              1068,
+              330
+            ],
+            [
+              1088,
+              330
+            ],
+            [
+              1092,
+              810
+            ],
+            [
+              1072,
+              810
+            ]
+          ]
+        }
+      ],
+      "note": "Orange pipe interiors; the cable proposal is not sufficiently clear.",
+      "annotation_status": "assistant_draft_pending_independent_review",
+      "training_eligible": false,
+      "commercial_training_authorized": false
+    },
+    {
+      "source_index": 12,
+      "original_sha256": "95f4c80354e22e132a5c85f0de4904ad7fd897b7f108b154eb8c7ce98a3a2bab",
+      "review_jpeg_sha256": "b0e5f38ac0196057f416411905229fd9c5e34c65854e70747ba59f0be4b7fa86",
+      "site_group": "basement-scenes-single-source-conservative",
+      "polygons": [
+        {
+          "class_id": 15,
+          "points": [
+            [
+              664,
+              60
+            ],
+            [
+              712,
+              60
+            ],
+            [
+              716,
+              240
+            ],
+            [
+              664,
+              240
+            ]
+          ]
+        },
+        {
+          "class_id": 16,
+          "points": [
+            [
+              580,
+              280
+            ],
+            [
+              800,
+              280
+            ],
+            [
+              800,
+              308
+            ],
+            [
+              580,
+              308
+            ]
+          ]
+        },
+        {
+          "class_id": 16,
+          "points": [
+            [
+              620,
+              382
+            ],
+            [
+              754,
+              378
+            ],
+            [
+              790,
+              434
+            ],
+            [
+              774,
+              510
+            ],
+            [
+              646,
+              500
+            ]
+          ]
+        }
+      ],
+      "note": "Visible pipe and flange/valve body; coupling prediction describes valve handwheel incorrectly.",
+      "annotation_status": "assistant_draft_pending_independent_review",
+      "training_eligible": false,
+      "commercial_training_authorized": false
+    },
+    {
+      "source_index": 30,
+      "original_sha256": "611a0aa2a212c120c0163c63d3b89ace9ee6934f5d849ec7e0ab3eb1e17268fc",
+      "review_jpeg_sha256": "cfbd376fe2a82f1663d1490d89babf470cdcea9af48101f6fc82fd70a9a4f7a7",
+      "site_group": "basement-scenes-single-source-conservative",
+      "polygons": [
+        {
+          "class_id": 15,
+          "points": [
+            [
+              490,
+              90
+            ],
+            [
+              1040,
+              104
+            ],
+            [
+              1040,
+              130
+            ],
+            [
+              490,
+              118
+            ]
+          ]
+        },
+        {
+          "class_id": 16,
+          "points": [
+            [
+              804,
+              484
+            ],
+            [
+              856,
+              502
+            ],
+            [
+              906,
+              514
+            ],
+            [
+              962,
+              520
+            ],
+            [
+              956,
+              560
+            ],
+            [
+              904,
+              562
+            ],
+            [
+              842,
+              546
+            ],
+            [
+              800,
+              522
+            ]
+          ]
+        }
+      ],
+      "note": "White pipe and elbow interiors; predicted coupling region mixes gauge assembly and hanging material.",
+      "annotation_status": "assistant_draft_pending_independent_review",
+      "training_eligible": false,
+      "commercial_training_authorized": false
+    },
+    {
+      "source_index": 40,
+      "original_sha256": "a2676f02550688c01177d35c473c03150aa551c7862680c9f9e75bc40ece2683",
+      "review_jpeg_sha256": "bb9f198eda9ae82c1dcdcbb7c79f9eecb875333c3e7b015605fe0da1f3440f6f",
+      "site_group": "basement-scenes-single-source-conservative",
+      "polygons": [],
+      "note": "Coiled material could be cable or hose; do not assign an uncertain class.",
+      "annotation_status": "assistant_draft_pending_independent_review",
+      "training_eligible": false,
+      "commercial_training_authorized": false
+    },
+    {
+      "source_index": 59,
+      "original_sha256": "1f1d2045968ba6cb96a848cb94772d85ab971f1cbd62b8a48def26bdd0642a24",
+      "review_jpeg_sha256": "2ff69e5b0517051238fa31d49b6cd1f09bd7f46119a7a3d5c05d4c5dd9324b7e",
+      "site_group": "basement-scenes-single-source-conservative",
+      "polygons": [
+        {
+          "class_id": 15,
+          "points": [
+            [
+              402,
+              112
+            ],
+            [
+              618,
+              112
+            ],
+            [
+              618,
+              126
+            ],
+            [
+              402,
+              126
+            ]
+          ]
+        },
+        {
+          "class_id": 15,
+          "points": [
+            [
+              700,
+              158
+            ],
+            [
+              834,
+              158
+            ],
+            [
+              834,
+              170
+            ],
+            [
+              700,
+              170
+            ]
+          ]
+        },
+        {
+          "class_id": 15,
+          "points": [
+            [
+              548,
+              200
+            ],
+            [
+              618,
+              200
+            ],
+            [
+              618,
+              210
+            ],
+            [
+              548,
+              210
+            ]
+          ]
+        },
+        {
+          "class_id": 16,
+          "points": [
+            [
+              644,
+              110
+            ],
+            [
+              672,
+              110
+            ],
+            [
+              672,
+              132
+            ],
+            [
+              644,
+              132
+            ]
+          ]
+        }
+      ],
+      "note": "Detector missed visible pipes and fitting; unknown medium so use generic pipe class.",
+      "annotation_status": "assistant_draft_pending_independent_review",
+      "training_eligible": false,
+      "commercial_training_authorized": false
+    },
+    {
+      "source_index": 80,
+      "original_sha256": "c5c4145ae0190d864071ecd3bae182d9e5bea7495a9a6b746150a9172eafd1b3",
+      "review_jpeg_sha256": "f6068a532ee70f8ff406016fba845e1a4794c88ce9efdd5650b72e5231258b08",
+      "site_group": "basement-scenes-single-source-conservative",
+      "polygons": [
+        {
+          "class_id": 15,
+          "points": [
+            [
+              40,
+              752
+            ],
+            [
+              720,
+              748
+            ],
+            [
+              720,
+              760
+            ],
+            [
+              40,
+              762
+            ]
+          ]
+        },
+        {
+          "class_id": 15,
+          "points": [
+            [
+              40,
+              784
+            ],
+            [
+              720,
+              780
+            ],
+            [
+              720,
+              792
+            ],
+            [
+              40,
+              794
+            ]
+          ]
+        }
+      ],
+      "note": "Heating system pipe interiors; no guess about buried utility.",
+      "annotation_status": "assistant_draft_pending_independent_review",
+      "training_eligible": false,
+      "commercial_training_authorized": false
+    },
+    {
+      "source_index": 100,
+      "original_sha256": "a61070ae975a3f2c4bcf0909310d1f1b91bd3815a1ee29ebb0378f746c7cd426",
+      "review_jpeg_sha256": "edb53ea32d12bd307968db0ce6fdf22b9d4bc6a266d1541af57728ae120c1ac8",
+      "site_group": "basement-scenes-single-source-conservative",
+      "polygons": [
+        {
+          "class_id": 15,
+          "points": [
+            [
+              30,
+              680
+            ],
+            [
+              690,
+              680
+            ],
+            [
+              690,
+              698
+            ],
+            [
+              30,
+              700
+            ]
+          ]
+        },
+        {
+          "class_id": 15,
+          "points": [
+            [
+              30,
+              744
+            ],
+            [
+              690,
+              740
+            ],
+            [
+              690,
+              756
+            ],
+            [
+              30,
+              758
+            ]
+          ]
+        },
+        {
+          "class_id": 16,
+          "points": [
+            [
+              510,
+              388
+            ],
+            [
+              540,
+              388
+            ],
+            [
+              570,
+              376
+            ],
+            [
+              596,
+              376
+            ],
+            [
+              596,
+              394
+            ],
+            [
+              562,
+              400
+            ],
+            [
+              540,
+              410
+            ],
+            [
+              510,
+              410
+            ]
+          ]
+        }
+      ],
+      "note": "Pipe interiors and visible offset fitting; no box predictions.",
+      "annotation_status": "assistant_draft_pending_independent_review",
+      "training_eligible": false,
+      "commercial_training_authorized": false
+    },
+    {
+      "source_index": 122,
+      "original_sha256": "ca1d6ef04c1ad31525b1905ff9a6b4326f57ac3ef95e730856ce1dd01a0ea5e2",
+      "review_jpeg_sha256": "ffbc7e6f21887541bad5cfa4c5189ffa18f9c5c0fb4515bc2e3e5f246e474ccd",
+      "site_group": "basement-scenes-single-source-conservative",
+      "polygons": [
+        {
+          "class_id": 15,
+          "points": [
+            [
+              40,
+              686
+            ],
+            [
+              560,
+              628
+            ],
+            [
+              560,
+              650
+            ],
+            [
+              40,
+              708
+            ]
+          ]
+        },
+        {
+          "class_id": 16,
+          "points": [
+            [
+              804,
+              668
+            ],
+            [
+              848,
+              668
+            ],
+            [
+              878,
+              686
+            ],
+            [
+              876,
+              718
+            ],
+            [
+              812,
+              718
+            ]
+          ]
+        },
+        {
+          "class_id": 15,
+          "points": [
+            [
+              810,
+              756
+            ],
+            [
+              860,
+              756
+            ],
+            [
+              860,
+              848
+            ],
+            [
+              810,
+              848
+            ]
+          ]
+        }
+      ],
+      "note": "White pipe and tee region; cable suggestion is wall crack; elbow proposal is tee.",
+      "annotation_status": "assistant_draft_pending_independent_review",
+      "training_eligible": false,
+      "commercial_training_authorized": false
+    },
+    {
+      "source_index": 134,
+      "original_sha256": "053742e23367b8490ad89780f4b4c9e450feb2f9e542ed25612f5f54c90b9ac3",
+      "review_jpeg_sha256": "4c3486fcaf3b76f544a96f7db43ba0280505b03bd1fb62ae75f3a7a22d5c4328",
+      "site_group": "basement-scenes-single-source-conservative",
+      "polygons": [
+        {
+          "class_id": 16,
+          "points": [
+            [
+              452,
+              306
+            ],
+            [
+              522,
+              306
+            ],
+            [
+              522,
+              552
+            ],
+            [
+              452,
+              552
+            ]
+          ]
+        },
+        {
+          "class_id": 16,
+          "points": [
+            [
+              372,
+              660
+            ],
+            [
+              632,
+              658
+            ],
+            [
+              654,
+              690
+            ],
+            [
+              632,
+              704
+            ],
+            [
+              372,
+              708
+            ]
+          ]
+        },
+        {
+          "class_id": 15,
+          "points": [
+            [
+              944,
+              284
+            ],
+            [
+              964,
+              284
+            ],
+            [
+              964,
+              810
+            ],
+            [
+              944,
+              810
+            ]
+          ]
+        }
+      ],
+      "note": "Valve stem and body, adjacent orange pipe; coupling label needs correction.",
+      "annotation_status": "assistant_draft_pending_independent_review",
+      "training_eligible": false,
+      "commercial_training_authorized": false
+    },
+    {
+      "source_index": 148,
+      "original_sha256": "24da665422d266637c7deed7a8d23d4ad834d74c2077a0970b3f09a9be9b5834",
+      "review_jpeg_sha256": "b3fcc7970d9418cdeecedadf966e44ba484429f8fd95c6b1b35875d4903bd0cc",
+      "site_group": "basement-scenes-single-source-conservative",
+      "polygons": [
+        {
+          "class_id": 12,
+          "points": [
+            [
+              726,
+              382
+            ],
+            [
+              736,
+              382
+            ],
+            [
+              736,
+              432
+            ],
+            [
+              726,
+              432
+            ]
+          ]
+        },
+        {
+          "class_id": 12,
+          "points": [
+            [
+              786,
+              380
+            ],
+            [
+              798,
+              380
+            ],
+            [
+              798,
+              436
+            ],
+            [
+              786,
+              436
+            ]
+          ]
+        },
+        {
+          "class_id": 12,
+          "points": [
+            [
+              854,
+              382
+            ],
+            [
+              862,
+              382
+            ],
+            [
+              862,
+              432
+            ],
+            [
+              854,
+              432
+            ]
+          ]
+        }
+      ],
+      "note": "Clearly visible electrical wire segments; no proposals.",
+      "annotation_status": "assistant_draft_pending_independent_review",
+      "training_eligible": false,
+      "commercial_training_authorized": false
+    },
+    {
+      "source_index": 161,
+      "original_sha256": "3a9d3b9d355f5b0d0c500a56e75abef15ac81d7dfc20cb1e55d74772c110fde7",
+      "review_jpeg_sha256": "fb52821a8ecf89919dcd56712c320851f60f88f03b24a7bfdab5ae38d32e45ac",
+      "site_group": "basement-scenes-single-source-conservative",
+      "polygons": [
+        {
+          "class_id": 15,
+          "points": [
+            [
+              352,
+              146
+            ],
+            [
+              432,
+              146
+            ],
+            [
+              438,
+              416
+            ],
+            [
+              352,
+              416
+            ]
+          ]
+        },
+        {
+          "class_id": 16,
+          "points": [
+            [
+              200,
+              480
+            ],
+            [
+              512,
+              470
+            ],
+            [
+              550,
+              494
+            ],
+            [
+              516,
+              514
+            ],
+            [
+              204,
+              526
+            ]
+          ]
+        }
+      ],
+      "note": "Foreground flange and orange pipe; suggested coupling is a valve assembly.",
+      "annotation_status": "assistant_draft_pending_independent_review",
+      "training_eligible": false,
+      "commercial_training_authorized": false
+    },
+    {
+      "source_index": 178,
+      "original_sha256": "5bfb082bf4f023356472e65c3006b3dbf905b350fb6f7e92fad31026ef3104a9",
+      "review_jpeg_sha256": "ec1da9bc83af343aa4b8e85762f91e880708d7a38313a3b9961088ef1b630559",
+      "site_group": "basement-scenes-single-source-conservative",
+      "polygons": [
+        {
+          "class_id": 15,
+          "points": [
+            [
+              332,
+              28
+            ],
+            [
+              350,
+              28
+            ],
+            [
+              392,
+              360
+            ],
+            [
+              376,
+              360
+            ]
+          ]
+        },
+        {
+          "class_id": 15,
+          "points": [
+            [
+              560,
+              694
+            ],
+            [
+              1220,
+              676
+            ],
+            [
+              1220,
+              684
+            ],
+            [
+              560,
+              702
+            ]
+          ]
+        }
+      ],
+      "note": "Visible pipes; model proposal near connection needs finer review.",
+      "annotation_status": "assistant_draft_pending_independent_review",
+      "training_eligible": false,
+      "commercial_training_authorized": false
+    }
+  ]
+}
