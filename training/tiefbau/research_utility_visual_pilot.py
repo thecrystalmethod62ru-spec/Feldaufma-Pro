@@ -7,6 +7,28 @@ import zipfile
 from pathlib import Path
 from research_utility_zip import DATASET, RangeFile
 from research_utility_images import metadata, MAX_PNG
+from research_photo_panels import propose_regions
+
+MAX_PANEL_INFERENCES = 6
+
+def inspect_panels(image, detector, remaining):
+    regions = propose_regions(image)
+    used = 0
+    for region in regions:
+        region['suggestions'] = []
+        region['inference_status'] = 'not_run'
+        if used >= min(1, remaining) or region['layout_hint'] != 'textured_panel_candidate':
+            continue
+        x0,y0,x1,y1 = region['box_xyxy']
+        boxes, unknown = suggest(image.crop((x0,y0,x1,y1)), detector, tiles=False)
+        for box in boxes:
+            a,b,c,d = box['box_xyxy']
+            box['box_xyxy'] = [a+x0,b+y0,c+x0,d+y0]
+        region.update(suggestions=boxes, unmapped_phrases=unknown,
+                      inference_status='unreviewed', box_coordinates='parent_image_xyxy')
+        used += 1
+    return regions, used
+
 from scene_annotation import GroundingDino, decode_verified, suggest, UTILITY_PROMPTS, TRENCH_PROMPTS
 
 def choose(report, per_site=2, ground_truth_only=False):
@@ -42,6 +64,7 @@ def run(report_path, model, output, ground_truth_only=False):
     files={f["name"]:f for f in metadata()["files"] if f["name"].lower().endswith(".zip")}
     detector=GroundingDino(model)
     results, errors=[], []
+    panel_inferences = 0
     for archive,site,row in selected:
         try:
             f=files[archive]
@@ -52,13 +75,15 @@ def run(report_path, model, output, ground_truth_only=False):
                     raise ValueError("Member changed or too large")
                 image=decode_verified(z.read(info),row)
             boxes,unknown=suggest(image,detector,tiles=False)
+            panels, used = inspect_panels(image, detector, MAX_PANEL_INFERENCES-panel_inferences)
+            panel_inferences += used
             counts=collections.Counter(b["prompt"] for b in boxes)
             utilities=sum(counts[p] for p in UTILITY_PROMPTS)
             trenches=sum(counts[p] for p in TRENCH_PROMPTS)
             results.append(dict(site_group=site,archive=archive,member=row["member"],
                 source_sha256=row["source_sha256"],pixel_sha256=row["pixel_sha256"],
                 width=image.width,height=image.height,suggestions=boxes,unmapped_phrases=unknown,
-                utility_proposals=utilities,trench_proposals=trenches,
+                utility_proposals=utilities,trench_proposals=trenches, panel_candidates=panels,
                 annotation_status="unreviewed",photo_type="unreviewed",training_eligible=False))
             print("RESEARCH_VISUAL_PILOT_IMAGE",json.dumps(dict(site_group=site,
                   utility_proposals=utilities,trench_proposals=trenches)),flush=True)
@@ -68,6 +93,10 @@ def run(report_path, model, output, ground_truth_only=False):
         site_groups=len({r["site_group"] for r in results}),
         utility_proposals=sum(r["utility_proposals"] for r in results),
         trench_proposals=sum(r["trench_proposals"] for r in results),
+        panel_candidates=sum(len(r['panel_candidates']) for r in results),
+        panel_inferences=panel_inferences,
+        panel_utility_proposals=sum(b['prompt'] in UTILITY_PROMPTS for r in results for p in r['panel_candidates'] for b in p['suggestions']),
+        panel_trench_proposals=sum(b['prompt'] in TRENCH_PROMPTS for r in results for p in r['panel_candidates'] for b in p['suggestions']),
         photos_visually_confirmed=0,training_eligible=0)
     output.write_text(json.dumps(dict(status="unreviewed_research_visual_pilot",
         summary=summary,rows=results,errors=errors,production_approved=False,
@@ -85,6 +114,8 @@ def self_test():
             dict(archive="2.zip",site_group="two",images=[row("b","b"),row("d","d")])])
     assert [r["pixel_sha256"] for _,_,r in choose(report)]==["b","c","d"]
     assert not any("survey_map" in r["member"] for _,_,r in choose(dict(report,archives=[dict(archive="1.zip",site_group="one",images=[row("site/ground-truth.png","gt"),row("site/survey_map.png","map")])]),ground_truth_only=True))
+    from PIL import Image
+    assert inspect_panels(Image.new("RGB",(640,360),"white"), None, 6)==([],0)
     print("RESEARCH_VISUAL_SELECTION_SELF_TEST_OK")
 
 if __name__=="__main__":
