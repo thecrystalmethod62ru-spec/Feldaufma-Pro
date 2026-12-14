@@ -1,0 +1,85 @@
+name: Spatial AI Commons visual review
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-commons-visual-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install Pillow==12.1.1
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49240536258
+          name: real-world-candidate-inventory-not-training-data
+          path: ${{ runner.temp }}/batch-a
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49241503530
+          name: real-world-candidate-inventory-not-training-data
+          path: ${{ runner.temp }}/batch-b
+      - name: Recover hash-verified thumbnails for review only
+        run: |
+          PYTHONPATH=training/tiefbau python - <<'PY'
+          import hashlib, json, os, time
+          from pathlib import Path
+          from real_world_quarantine import fetch, verify
+          from real_world_discovery import LICENSES
+          root=Path(os.environ["RUNNER_TEMP"])
+          out=root/"commons-review"
+          out.mkdir()
+          rows={}
+          for batch in ("batch-a","batch-b"):
+              report=json.loads((root/batch/"real-world-quarantine-report.json").read_text())
+              assert report["status"]=="quarantine_report_only" and report["production_approved"] is False
+              for row in report["rows"]:
+                  assert row["training_eligible"] is False and row["commercial_training_authorized"] is False
+                  rows.setdefault(row["original_sha256"],row)
+          assert len(rows)==32
+          index=[]
+          for i,(sha,row) in enumerate(rows.items(),1):
+              item={k:row[k] for k in ("title","source_page","license","license_url","author","original_sha256")}
+              item.update(review_number=i,visual_status="unreviewed",training_eligible=False)
+              try:
+                  if LICENSES.get(row["license_url"])!=row["license"]:
+                      raise ValueError("Unexpected license metadata")
+                  time.sleep(2)
+                  raw=fetch(row)
+                  if hashlib.sha256(raw).hexdigest()!=sha:
+                      raise ValueError("Historical original changed")
+                  im=verify(row,raw)
+                  im.thumbnail((960,960))
+                  name=f"review-{i:02d}.jpg"
+                  im.save(out/name,quality=90)
+                  item["review_image"]=name
+              except (OSError,ValueError,KeyError) as exc:
+                  item["error"]=str(exc)[:240]
+              index.append(item)
+          count=sum("review_image" in row for row in index)
+          summary=dict(status="unreviewed",unique_originals=len(rows),rendered=count,errors=len(rows)-count,training_eligible=0)
+          (out/"index.json").write_text(json.dumps(dict(summary=summary,rows=index),indent=2,ensure_ascii=False))
+          print("COMMONS_VISUAL_REVIEW",json.dumps(summary),flush=True)
+          if count!=len(rows):
+              raise RuntimeError("Incomplete review archive")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: commons-visual-review-not-training-data
+          path: ${{ runner.temp }}/commons-review
+          retention-days: 7
+          if-no-files-found: warn
