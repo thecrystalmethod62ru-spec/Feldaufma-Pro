@@ -70,6 +70,7 @@ def records(data, expected):
 def summarize(data, expected):
     counts, disks, images, labels = (collections.Counter() for _ in range(4))
     probes = []
+    xml, js = collections.Counter(), collections.Counter()
     for row in records(data, expected):
         name, disk, local, flags, method, _, packed, size = row
         disks[disk] += 1
@@ -88,10 +89,13 @@ def summarize(data, expected):
                 probes.append(row)
         elif ext in LABELS:
             labels[stem] += 1
+            if ext in (b'xml', b'json'):
+                (xml if ext == b'xml' else js)[stem] += 1
     return dict(directory_sha256=hashlib.sha256(data).hexdigest(), entries=expected,
                 types=dict(counts), disk_fields=dict(disks), image_entries=sum(images.values()),
-                possible_label_files=sum(labels.values()), unique_stem_pairs=sum(
-                    n == 1 and labels[k] == 1 for k, n in images.items()),
+                possible_label_files=sum(labels.values()), distinct_image_stems=len(images),
+                unique_stem_triplets=sum(n == xml[k] == js[k] == 1 for k, n in images.items()),
+                images_missing_either_label=sum(n for k,n in images.items() if not xml[k] or not js[k]),
                 training_eligible=False), probes
 
 
@@ -122,10 +126,39 @@ def probe(row, reader=read_range):
     return 'jpeg_markers_and_crc_ok' if buf.startswith(b'\xff\xd8') and buf.endswith(b'\xff\xd9') else 'bad_markers'
 
 
+def scan_prefix(data, raw):
+    """Match physical headers to the directory by exact name and verify their bytes."""
+    lookup = {row[0]: row for row in records(data, COUNT)}
+    pos, deltas, checks = 0, collections.Counter(), collections.Counter()
+    while True:
+        pos = raw.find(b'PK\x03\x04', pos)
+        if pos < 0 or pos + 30 > len(raw):
+            break
+        n, extra = struct.unpack_from('<HH', raw, pos+26)
+        row = lookup.get(raw[pos+30:pos+30+n])
+        if not row or pos+30+n+extra+row[6] > len(raw) or row[7] > 8_000_000 or row[4] not in (0, 8):
+            pos += 4
+            continue
+        name, disk, offset, *rest = row
+        deltas[f'{disk}:{pos-offset}'] += 1
+        ext = name.rsplit(b'.', 1)[-1].lower()
+        if ext in (b'jpg', b'json', b'xml'):
+            result = probe((name, disk, pos, *rest), lambda i,n: raw[i:i+n])
+            if ext != b'jpg' and result == 'bad_markers':
+                result = 'crc_ok'
+            checks[ext.decode()+':'+result] += 1
+        pos += 4
+    return dict(physical_matches=sum(deltas.values()), common_deltas=deltas.most_common(5),
+                checks=dict(checks), starts_with_header=raw.startswith(b'PK\x03\x04'),
+                headers_found=raw.count(b'PK\x03\x04'))
+
+
 if __name__ == '__main__':
     data = directory(read_range(START, TOTAL-START))
     report, candidates = summarize(data, COUNT)
     print('BBOX_DIRECTORY', json.dumps(report), flush=True)
+    report['prefix'] = scan_prefix(data, read_range(0, 8*1024**2))
+    print('BBOX_PHYSICAL', json.dumps(report['prefix']))
     report['jpeg_probes'] = [probe(c) for c in candidates]
     print('BBOX_PROBES', report['jpeg_probes'])
     Path('bbox-summary.json').write_text(json.dumps(report, indent=2))
