@@ -1,0 +1,49 @@
+name: Spatial AI round74 background-aware probe
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-round74-background.yml'
+      - 'training/tiefbau/experiments/round74/background_probe.py'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-round74-background
+  cancel-in-progress: false
+jobs:
+  train:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TF_CPP_MIN_LOG_LEVEL: '2'
+      TF_NUM_INTRAOP_THREADS: '2'
+      TF_NUM_INTEROP_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49314355734
+          pattern: original-synthetic-shard-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/synth
+      - name: Retrieve reference experiment report
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16774193016/zip" > "$RUNNER_TEMP/reference.zip"
+          unzip -p "$RUNNER_TEMP/reference.zip" report.json > "$RUNNER_TEMP/reference.json"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install tensorflow-cpu==2.20.0 numpy==2.2.6 opencv-python-headless==4.12.0.88 pillow scipy scikit-learn==1.7.2
+      - run: python training/tiefbau/experiments/round74/background_probe.py "$RUNNER_TEMP/synth" "$RUNNER_TEMP/reference.json" "$RUNNER_TEMP/round74"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-round74-background-not-release
+          path: ${{ runner.temp }}/round74/
+          retention-days: 30
