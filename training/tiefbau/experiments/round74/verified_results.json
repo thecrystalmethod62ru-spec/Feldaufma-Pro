@@ -1,0 +1,250 @@
+{
+  "scope": "Synthetic internal grouped holdout, reused round73 training corpus only. No original val/test use, no real data, no production approval.",
+  "production_approved": false,
+  "real_training_images": 0,
+  "reference_sha256": "1cab73d79478b2d22ce05d407b9916a7a968b3461fc6f3fe9da15fe83e505c46",
+  "baseline_sha256": "0d261b2d34906743f363aeab54226a6b8231b7afcdfdb5aff2a4376674f43253",
+  "train_sample_counts": {
+    "0": 131072,
+    "1": 18662,
+    "4": 2173,
+    "7": 470
+  },
+  "head_sha256": {
+    "baseline": "778453b71b0bb27da764a8e5a422f13a8d0b29ad0a1ad2e0e2d13804bd1d05c2",
+    "aware": "13a051bba2ef70ee77d3477ce180fabe5e8d9a5436bbe8afb06564cdc6560c7a",
+    "gate": "7887aa194afd7d993a547d0a89bdddc87e16abd0fed4583379a5093c111deb9f"
+  },
+  "calibration": {
+    "baseline": {
+      "status": "no_feasible_threshold",
+      "diagnostic_at_0_5": {
+        "pixel_activation": {
+          "0": 0.7100752599836322,
+          "1": 0.2714974832214765,
+          "4": 0.9463440294581799,
+          "7": 0.38461538461538464
+        },
+        "pixel_counts": {
+          "0": 10854241,
+          "1": 9536,
+          "4": 3802,
+          "7": 52
+        },
+        "macro_branch_pixel_recall": 0.6654797070367823,
+        "background_scene_alarm_rate_at_1pct_area": 1,
+        "background_scene_count": 144,
+        "instance_recall_at_50pct_visible_pixels": {
+          "4": 0.8,
+          "7": 0.5
+        },
+        "instance_count": {
+          "4": 5,
+          "7": 2
+        }
+      }
+    },
+    "aware": {
+      "status": "feasible",
+      "threshold": 0.85,
+      "metrics": {
+        "pixel_activation": {
+          "0": 0.027890480780738146,
+          "1": 0.010381711409395974,
+          "4": 0.24881641241451868,
+          "7": 0
+        },
+        "pixel_counts": {
+          "0": 10854241,
+          "1": 9536,
+          "4": 3802,
+          "7": 52
+        },
+        "macro_branch_pixel_recall": 0.12440820620725934,
+        "background_scene_alarm_rate_at_1pct_area": 0.9166666666666666,
+        "background_scene_count": 144,
+        "instance_recall_at_50pct_visible_pixels": {
+          "4": 0.2,
+          "7": 0
+        },
+        "instance_count": {
+          "4": 5,
+          "7": 2
+        }
+      }
+    },
+    "gated": {
+      "status": "feasible",
+      "threshold": 0.44999999999999996,
+      "metrics": {
+        "pixel_activation": {
+          "0": 0.03997561874662632,
+          "1": 0.07550335570469799,
+          "4": 0.07048921620199895,
+          "7": 0.038461538461538464
+        },
+        "pixel_counts": {
+          "0": 10854241,
+          "1": 9536,
+          "4": 3802,
+          "7": 52
+        },
+        "macro_branch_pixel_recall": 0.05447537733176871,
+        "background_scene_alarm_rate_at_1pct_area": 0.9513888888888888,
+        "background_scene_count": 144,
+        "instance_recall_at_50pct_visible_pixels": {
+          "4": 0,
+          "7": 0.5
+        },
+        "instance_count": {
+          "4": 5,
+          "7": 2
+        }
+      }
+    }
+  },
+  "internal_test": {
+    "baseline": {
+      "fixed_0_5_diagnostic": {
+        "pixel_activation": {
+          "0": 0.7050727562718744,
+          "1": 0.3734981595944163,
+          "4": 0.7982556805141152,
+          "7": 0.11764705882352941
+        },
+        "pixel_counts": {
+          "0": 10677430,
+          "1": 14399,
+          "4": 4357,
+          "7": 51
+        },
+        "macro_branch_pixel_recall": 0.45795136966882233,
+        "background_scene_alarm_rate_at_1pct_area": 1,
+        "background_scene_count": 144,
+        "instance_recall_at_50pct_visible_pixels": {
+          "4": 0.8,
+          "7": 0.3333333333333333
+        },
+        "instance_count": {
+          "4": 5,
+          "7": 3
+        }
+      },
+      "calibrated": null
+    },
+    "aware": {
+      "fixed_0_5_diagnostic": {
+        "pixel_activation": {
+          "0": 0.3078237928040736,
+          "1": 0.4237099798597125,
+          "4": 0.7378930456736287,
+          "7": 0.2549019607843137
+        },
+        "pixel_counts": {
+          "0": 10677430,
+          "1": 14399,
+          "4": 4357,
+          "7": 51
+        },
+        "macro_branch_pixel_recall": 0.4963975032289712,
+        "background_scene_alarm_rate_at_1pct_area": 1,
+        "background_scene_count": 144,
+        "instance_recall_at_50pct_visible_pixels": {
+          "4": 0.6,
+          "7": 0.6666666666666666
+        },
+        "instance_count": {
+          "4": 5,
+          "7": 3
+        }
+      },
+      "calibrated": {
+        "pixel_activation": {
+          "0": 0.02604372025852663,
+          "1": 0.06132370303493298,
+          "4": 0.10534771631856782,
+          "7": 0
+        },
+        "pixel_counts": {
+          "0": 10677430,
+          "1": 14399,
+          "4": 4357,
+          "7": 51
+        },
+        "macro_branch_pixel_recall": 0.05267385815928391,
+        "background_scene_alarm_rate_at_1pct_area": 0.9097222222222222,
+        "background_scene_count": 144,
+        "instance_recall_at_50pct_visible_pixels": {
+          "4": 0,
+          "7": 0
+        },
+        "instance_count": {
+          "4": 5,
+          "7": 3
+        }
+      }
+    },
+    "gated": {
+      "fixed_0_5_diagnostic": {
+        "pixel_activation": {
+          "0": 0.023325931427319122,
+          "1": 0.0783387735259393,
+          "4": 0.07367454670644939,
+          "7": 0
+        },
+        "pixel_counts": {
+          "0": 10677430,
+          "1": 14399,
+          "4": 4357,
+          "7": 51
+        },
+        "macro_branch_pixel_recall": 0.036837273353224696,
+        "background_scene_alarm_rate_at_1pct_area": 0.8402777777777778,
+        "background_scene_count": 144,
+        "instance_recall_at_50pct_visible_pixels": {
+          "4": 0,
+          "7": 0
+        },
+        "instance_count": {
+          "4": 5,
+          "7": 3
+        }
+      },
+      "calibrated": {
+        "pixel_activation": {
+          "0": 0.0387110943363712,
+          "1": 0.10611848045003125,
+          "4": 0.1276107413357815,
+          "7": 0.0392156862745098
+        },
+        "pixel_counts": {
+          "0": 10677430,
+          "1": 14399,
+          "4": 4357,
+          "7": 51
+        },
+        "macro_branch_pixel_recall": 0.08341321380514566,
+        "background_scene_alarm_rate_at_1pct_area": 0.9375,
+        "background_scene_count": 144,
+        "instance_recall_at_50pct_visible_pixels": {
+          "4": 0,
+          "7": 0
+        },
+        "instance_count": {
+          "4": 5,
+          "7": 3
+        }
+      }
+    }
+  },
+  "provenance": {
+    "run_id": 49370409026,
+    "job_id": 151941366659,
+    "commit": "1d8a573ad48f456b754cc226ccb3237b468f0076",
+    "training_step": "success",
+    "artifact_upload": "failure: ECONNRESET",
+    "weights_recovered": false,
+    "source": "GitHub Actions job log; full split manifest not present in log"
+  },
+  "decision": "Reject for deployment: calibrated variants miss every target instance at 50% visible pixel criterion; background scene alarm remains above 90%. Do not tune against this internal test. New independent test sites and object-scale shape context needed."
+}
