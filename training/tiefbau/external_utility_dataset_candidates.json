@@ -294,6 +294,48 @@
       "visual_reviewed": false,
       "commercial_training_authorized": false,
       "training_eligible": false
+    },
+    {
+      "id": "commons-district-heating-germany",
+      "url": "https://commons.wikimedia.org/wiki/Category:District_heating_pipelines_in_Germany",
+      "listed_files": 38,
+      "notes": "Includes high-resolution Cottbus pipeline photographs; individual rights and relevance review required.",
+      "listed_images": null,
+      "priority": "high",
+      "declared_license": null,
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "commons-district-heating-pipelines",
+      "url": "https://commons.wikimedia.org/wiki/Category:District_heating_pipelines",
+      "listed_files": 45,
+      "notes": "Includes trench installations, pipe sections and valves; also audio and unrelated files.",
+      "listed_images": null,
+      "priority": "high",
+      "declared_license": null,
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "commons-gas-pipelines-reconstruction",
+      "url": "https://commons.wikimedia.org/wiki/Category:Gas_pipelines_in_reconstruction",
+      "listed_files": 10,
+      "notes": "Listed subcategory in Construction excavations; possible overlap with other collections.",
+      "listed_images": null,
+      "priority": "high",
+      "declared_license": null,
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
     }
   ],
   "notes": [
