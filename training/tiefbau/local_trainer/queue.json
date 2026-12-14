@@ -12,6 +12,10 @@
     {
       "id": "local-003-live-without-restart",
       "kind": "check"
+    },
+    {
+      "id": "local-004-v12-live",
+      "kind": "check"
     }
   ]
 }
