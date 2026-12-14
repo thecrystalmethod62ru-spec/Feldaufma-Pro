@@ -73,3 +73,5 @@ The two inputs to the probe are `expanded-dataset/manifest.json` and `expanded-d
 ## Incremental stages
 
 The 500-image stage retrieves the ten published shards from the successful run 49300234696. It renders new indices only and preserves earlier images, fitting masks and split membership. Some new training sites use inspection camera views and explicitly request tees or reducers to improve fitting coverage. A successful 500-image push run dispatches the 1,000-image stage using its own shard artifacts. Each stage trains and archives experimental heads and reports. The workflow never publishes a model into the Android build.
+
+Run [49303291670](https://github.com/thecrystalmethod62ru-spec/Feldaufma-Pro/actions/runs/49303291670) hit a Blender 4.0.2 segmentation fault inside Cycles scene BVH construction in shard 7. The recovery run copies any completed shard archives from that run and renders missing shards one frame per Blender process. A failing frame is retried once with a fresh process and one render thread. A frame's image and three masks are copied into the assembled data only after its process succeeds and its split, seed and visit have been checked.

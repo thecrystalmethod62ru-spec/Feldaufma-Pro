@@ -41,17 +41,31 @@ jobs:
       PREVIOUS_TARGET: ${{ inputs.previous_target || '100' }}
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - name: Recover completed 500-image shards from the interrupted run
+        id: recover
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name="original-synthetic-shard-$SHARD"
+          exists="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/49303291670/artifacts?name=$name" --jq '[.artifacts[] | select(.expired == false)] | length')"
+          if (( exists > 0 )); then
+            gh run download 49303291670 --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$RUNNER_TEMP/synth"
+            echo "reused=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.recover.outputs.reused != 'true'
+        run: |
           sudo apt-get -o Acquire::Retries=3 update -qq
           sudo apt-get install -y --no-install-recommends blender python3-numpy
       - uses: actions/download-artifact@v4
-        if: env.PREVIOUS_RUN != ''
+        if: env.PREVIOUS_RUN != '' && steps.recover.outputs.reused != 'true'
         with:
           github-token: ${{ github.token }}
           run-id: ${{ env.PREVIOUS_RUN }}
           name: original-synthetic-shard-${{ matrix.index }}
           path: ${{ runner.temp }}/synth
       - name: Render new images and aligned semantic masks
+        if: steps.recover.outputs.reused != 'true'
         run: |
           start=0
           focus=()
@@ -64,11 +78,10 @@ jobs:
             echo "A fresh 100-image run requires no previous run" >&2
             exit 1
           fi
-          blender -b --factory-startup -t 3 --python-exit-code 1 \
-            --python training/tiefbau/synthetic_3d.py -- "$RUNNER_TEMP/new-synth" \
-            --train "$((TARGET * 8 / 10))" --val "$((TARGET / 10))" --test "$((TARGET / 10))" \
-            --start-counts "$((start * 8 / 10))" "$((start / 10))" "$((start / 10))" \
-            --shard-index "$SHARD" --shard-count 10 "${focus[@]}"
+          python3 training/tiefbau/render_isolated_shard.py "$RUNNER_TEMP/new-synth" \
+            --counts "$((TARGET * 8 / 10))" "$((TARGET / 10))" "$((TARGET / 10))" \
+            --starts "$((start * 8 / 10))" "$((start / 10))" "$((start / 10))" \
+            --shard "$SHARD" "${focus[@]}"
           python3 - <<'PY'
           from collections import Counter
           import json, os

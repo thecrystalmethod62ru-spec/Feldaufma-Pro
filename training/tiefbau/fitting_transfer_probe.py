@@ -39,7 +39,7 @@ def infer(extractor, image):
     return feature[ys[:, None], xs], scores.numpy()[0]
 
 
-def fit_heads(extractor, rows):
+def fit_heads(extractor, rows, fitting_pipe_only=False):
     rng = np.random.default_rng(58)
     features, classes = [], []
     for image_path, mask_path in rows:
@@ -65,10 +65,11 @@ def fit_heads(extractor, rows):
     scaled = scaler.transform(x)
     heads = {}
     for name, target in TARGETS.items():
-        binary = y == target
+        include = np.isin(y, (14, 15, 16)) if fitting_pipe_only and name == "fitting" else np.ones(y.shape, dtype=bool)
+        binary = y[include] == target
         if binary.any() and (~binary).any():
             head = LogisticRegression(C=0.1, class_weight="balanced", solver="liblinear", random_state=58)
-            heads[name] = head.fit(scaled, binary)
+            heads[name] = head.fit(scaled[include], binary)
     return scaler, heads, {int(k): int((y == k).sum()) for k in UTILITY_IDS}
 
 
@@ -175,6 +176,8 @@ def main():
     parser.add_argument("checkpoint", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--real-diagnostics", nargs=2, type=Path, metavar=("MASK_ZIP", "PHOTO_ZIP"))
+    parser.add_argument("--fitting-pipe-only", action="store_true",
+                        help="Train the fitting head against classes 14 and 15 only")
     args = parser.parse_args()
     manifest = json.loads(args.manifest.read_text())
     for row in manifest["samples"]:
@@ -188,7 +191,7 @@ def main():
         raise ValueError("Unexpected checkpoint input or class schema")
     decoder = model.get_layer("re_lu_7")
     extractor = tf.keras.Model(model.input, [decoder.output, model.output])
-    scaler, heads, counts = fit_heads(extractor, groups["train"])
+    scaler, heads, counts = fit_heads(extractor, groups["train"], args.fitting_pipe_only)
     if not heads:
         raise ValueError("No targets were present in the synthetic training masks")
     args.output.mkdir(parents=True, exist_ok=False)
@@ -199,7 +202,8 @@ def main():
         artifacts[name] = digest(path)
     targets = {name: (class_id, UTILITY_IDS) for name, class_id in TARGETS.items()}
     report = {
-        "round": 58, "production_approved": False,
+        "round": 60 if args.fitting_pipe_only else 58, "production_approved": False,
+        "fitting_negative_class_ids": [14, 15] if args.fitting_pipe_only else [12, 13, 14, 15, 17],
         "scope": "Frozen decoder transfer. Synthetic site splits. Real partial masks are a previously inspected single-source diagnostic.",
         "checkpoint_sha256": digest(args.checkpoint), "decoder_layer": decoder.name,
         "manifest_sha256": digest(args.manifest), "candidate_sha256": artifacts,
