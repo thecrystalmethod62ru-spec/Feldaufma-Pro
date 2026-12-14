@@ -1,0 +1,206 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-14",
+  "source_run": 49246568201,
+  "source_artifact": 16732535139,
+  "source_index": "index.json",
+  "scope": "Manual visual triage of all 19 recovered thumbnails; join to original hashes and license metadata by review_number and page_id in source index. Core includes earthwork and utility installation, not necessarily visible pipes and cables together.",
+  "requested": 20,
+  "downloaded": 19,
+  "errors": [
+    {
+      "page_id": 184601548,
+      "error": "Decoded image exceeds pixel budget; retain for separate bounded review"
+    }
+  ],
+  "previous_unique_originals": 32,
+  "new_unique_originals": 19,
+  "cumulative_unique_originals": 51,
+  "exact_original_hash_overlap": 0,
+  "thumbnail_dhash64_pairs_distance_at_most_8": 0,
+  "visual_reviewed": 19,
+  "counts": {
+    "core": 6,
+    "auxiliary": 12,
+    "exclude": 1
+  },
+  "provisional_visual_keep": 18,
+  "cumulative_provisional_visual_keep": 34,
+  "cumulative_core": 13,
+  "cumulative_auxiliary": 21,
+  "commercial_training_authorized": 0,
+  "training_eligible": 0,
+  "review_rows": [
+    {
+      "review_number": 1,
+      "page_id": 184601545,
+      "visual_category": "exclude",
+      "note": "Portrait of technician holding duct rod; no useful utility scene",
+      "rights_review_pending": true,
+      "site_and_near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 2,
+      "page_id": 80261974,
+      "visual_category": "auxiliary",
+      "note": "Cable tray and steel structure",
+      "rights_review_pending": true,
+      "site_and_near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 3,
+      "page_id": 80266724,
+      "visual_category": "auxiliary",
+      "note": "Indoor red wiring",
+      "rights_review_pending": true,
+      "site_and_near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 4,
+      "page_id": 80269198,
+      "visual_category": "auxiliary",
+      "note": "Indoor pipe/conduit network",
+      "rights_review_pending": true,
+      "site_and_near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 5,
+      "page_id": 67352871,
+      "visual_category": "core",
+      "note": "Outdoor open pull box with visible conduit and cable installation",
+      "rights_review_pending": true,
+      "site_and_near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 6,
+      "page_id": 74529669,
+      "visual_category": "auxiliary",
+      "note": "Indoor cable pulls",
+      "rights_review_pending": true,
+      "site_and_near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 7,
+      "page_id": 74979167,
+      "visual_category": "auxiliary",
+      "note": "Indoor conduit installation",
+      "rights_review_pending": true,
+      "site_and_near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 8,
+      "page_id": 86620334,
+      "visual_category": "auxiliary",
+      "note": "Data cables laid over raised floor",
+      "rights_review_pending": true,
+      "site_and_near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 9,
+      "page_id": 86620777,
+      "visual_category": "core",
+      "note": "Outdoor excavation and concrete duct bank under construction; reinforcement is not labeled as cable",
+      "rights_review_pending": true,
+      "site_and_near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 10,
+      "page_id": 86622043,
+      "visual_category": "core",
+      "note": "Outdoor rail-side cable installation in open duct channel",
+      "rights_review_pending": true,
+      "site_and_near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 11,
+      "page_id": 74540757,
+      "visual_category": "auxiliary",
+      "note": "Indoor control-wire installation",
+      "rights_review_pending": true,
+      "site_and_near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 12,
+      "page_id": 76405184,
+      "visual_category": "auxiliary",
+      "note": "Indoor ceiling wiring",
+      "rights_review_pending": true,
+      "site_and_near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 13,
+      "page_id": 86620428,
+      "visual_category": "auxiliary",
+      "note": "Cable runs on tunnel wall; not an open trench",
+      "rights_review_pending": true,
+      "site_and_near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 14,
+      "page_id": 86620583,
+      "visual_category": "auxiliary",
+      "note": "Indoor cable coils",
+      "rights_review_pending": true,
+      "site_and_near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 15,
+      "page_id": 15073061,
+      "visual_category": "auxiliary",
+      "note": "Distant urban excavation; utility detail uncertain",
+      "rights_review_pending": true,
+      "site_and_near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 16,
+      "page_id": 70305935,
+      "visual_category": "core",
+      "note": "Open urban excavation, visible linear structures; utility material uncertain",
+      "rights_review_pending": true,
+      "site_and_near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 17,
+      "page_id": 70309955,
+      "visual_category": "core",
+      "note": "Excavation with trench shoring and machinery",
+      "rights_review_pending": true,
+      "site_and_near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 18,
+      "page_id": 70310738,
+      "visual_category": "auxiliary",
+      "note": "Distant metro construction excavation; low utility detail",
+      "rights_review_pending": true,
+      "site_and_near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "review_number": 19,
+      "page_id": 70317428,
+      "visual_category": "core",
+      "note": "Open linear urban excavation and visible parallel pipes or conduits",
+      "rights_review_pending": true,
+      "site_and_near_duplicate_review_pending": true,
+      "training_eligible": false
+    }
+  ]
+}
