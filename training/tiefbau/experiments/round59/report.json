@@ -1,0 +1,2009 @@
+{
+  "round": 59,
+  "scope": "Experimental warm start of the final decoder block and multiclass head.",
+  "production_approved": false,
+  "real_train_images": 0,
+  "checkpoint_sha256": "0d261b2d34906743f363aeab54226a6b8231b7afcdfdb5aff2a4376674f43253",
+  "candidate_sha256": "08c1e506fd99657457bfbe4482550fa5204f6e7c9b55b3b41eb0a812a00d4916",
+  "manifest_sha256": "a0bcaa5ec92cb588a066f61e7e69a8cfecfdba6b919cdf9393684c32dd7dec6d",
+  "dataset_content_sha256": "48be28e2c05bcc9b89f03959d36cad7ce75036faf5f3cdaf8ddcc8b7df519f6c",
+  "split_images": {
+    "train": 86,
+    "val": 10,
+    "test": 10
+  },
+  "trainable_layers": [
+    "class_probabilities",
+    "group_normalization_7",
+    "separable_conv2d_7"
+  ],
+  "training_pixels": [
+    1223668,
+    429119,
+    199595,
+    26998,
+    1737776,
+    586575,
+    42115,
+    347316,
+    949382,
+    25588,
+    581520,
+    85410,
+    51227,
+    73042,
+    58845,
+    62887,
+    9710,
+    5757,
+    9445,
+    53375,
+    280882,
+    306856,
+    182535
+  ],
+  "history": {
+    "loss": [
+      2.8744618892669678,
+      2.7393136024475098,
+      2.650146722793579
+    ],
+    "val_loss": [
+      2.4964356422424316,
+      2.419490337371826,
+      2.362433433532715
+    ]
+  },
+  "synthetic_validation": {
+    "checkpoint": {
+      "macro_iou": 0.09043523986123775,
+      "class_metrics": [
+        {
+          "id": 0,
+          "class": "unbekannt",
+          "test_pixels": 173969,
+          "iou": 0.7671168584491022,
+          "precision": 0.951126172383104,
+          "recall": 0.7985963016399473
+        },
+        {
+          "id": 1,
+          "class": "gebaeude_fassade",
+          "test_pixels": 38250,
+          "iou": 0.059043207944753914,
+          "precision": 0.22620094317001038,
+          "recall": 0.07398692810457516
+        },
+        {
+          "id": 2,
+          "class": "feste_konstruktion",
+          "test_pixels": 17907,
+          "iou": 0.0,
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        {
+          "id": 3,
+          "class": "bordstein",
+          "test_pixels": 3483,
+          "iou": 0.0,
+          "precision": null,
+          "recall": 0.0
+        },
+        {
+          "id": 4,
+          "class": "asphalt",
+          "test_pixels": 224296,
+          "iou": 0.18194434939709567,
+          "precision": 0.32034450517143326,
+          "recall": 0.29633609159325175
+        },
+        {
+          "id": 5,
+          "class": "pflaster",
+          "test_pixels": 75871,
+          "iou": 0.0017685535572634235,
+          "precision": 0.11683848797250859,
+          "recall": 0.0017925162446784674
+        },
+        {
+          "id": 6,
+          "class": "schotter",
+          "test_pixels": 1271,
+          "iou": 0.0,
+          "precision": null,
+          "recall": 0.0
+        },
+        {
+          "id": 7,
+          "class": "sand",
+          "test_pixels": 44431,
+          "iou": 0.262371181877263,
+          "precision": 0.5998981064787298,
+          "recall": 0.31802120141342755
+        },
+        {
+          "id": 8,
+          "class": "mutterboden",
+          "test_pixels": 135000,
+          "iou": 0.0022413093965421905,
+          "precision": 0.32374866879659214,
+          "recall": 0.0022518518518518517
+        },
+        {
+          "id": 9,
+          "class": "grabensohle",
+          "test_pixels": 492,
+          "iou": 0.0,
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        {
+          "id": 10,
+          "class": "grabenwand",
+          "test_pixels": 83396,
+          "iou": 0.12334097306341557,
+          "precision": 0.16229868186431057,
+          "recall": 0.3394287495803156
+        },
+        {
+          "id": 11,
+          "class": "grabenkante",
+          "test_pixels": 13276,
+          "iou": 0.0,
+          "precision": null,
+          "recall": 0.0
+        },
+        {
+          "id": 12,
+          "class": "kabel",
+          "test_pixels": 0,
+          "iou": null,
+          "precision": 0.0,
+          "recall": null
+        },
+        {
+          "id": 13,
+          "class": "kabelschutzrohr",
+          "test_pixels": 8484,
+          "iou": 0.0001440590065690907,
+          "precision": 0.00019062869343093524,
+          "recall": 0.0005893446487505894
+        },
+        {
+          "id": 14,
+          "class": "wasserleitung",
+          "test_pixels": 13480,
+          "iou": 0.016500056798818583,
+          "precision": 0.0175544611294075,
+          "recall": 0.21550445103857566
+        },
+        {
+          "id": 15,
+          "class": "sonstige_rohrleitung",
+          "test_pixels": 1919,
+          "iou": 0.0007188426633120675,
+          "precision": 0.0008678672163159037,
+          "recall": 0.004168837936425221
+        },
+        {
+          "id": 16,
+          "class": "muffe_formstueck",
+          "test_pixels": 20,
+          "iou": 6.768189509306261e-05,
+          "precision": 6.77690431011114e-05,
+          "recall": 0.05
+        },
+        {
+          "id": 17,
+          "class": "hausanschluss",
+          "test_pixels": 34,
+          "iou": 0.0,
+          "precision": null,
+          "recall": 0.0
+        },
+        {
+          "id": 18,
+          "class": "schachtdeckel",
+          "test_pixels": 597,
+          "iou": 0.0,
+          "precision": null,
+          "recall": 0.0
+        },
+        {
+          "id": 19,
+          "class": "person",
+          "test_pixels": 4085,
+          "iou": 0.0,
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        {
+          "id": 20,
+          "class": "fahrzeug_baumaschine",
+          "test_pixels": 22756,
+          "iou": 0.2145652139473726,
+          "precision": 0.2512288772235722,
+          "recall": 0.5951836878185973
+        },
+        {
+          "id": 21,
+          "class": "werkzeug_material",
+          "test_pixels": 47268,
+          "iou": 0.1460616122486626,
+          "precision": 0.5328398384925975,
+          "recall": 0.1675129051366675
+        },
+        {
+          "id": 22,
+          "class": "vegetation",
+          "test_pixels": 29614,
+          "iou": 0.21369137670196672,
+          "precision": 0.25069777427896656,
+          "recall": 0.591443236307152
+        }
+      ],
+      "reference_policy": [
+        {
+          "confidence_threshold": 0.85,
+          "semantic_stable_precision": null,
+          "semantic_stable_recall": 0.0,
+          "nonstable_false_candidate_rate": 0.0,
+          "movable_false_candidate_rate": 0.0,
+          "movable_false_candidate_pixels": 0,
+          "stable_candidate_pixels": 0,
+          "abstention_rate": 0.9996531542218898,
+          "movable_test_pixels": 74109,
+          "stable_test_pixels": 60237
+        },
+        {
+          "confidence_threshold": 0.95,
+          "semantic_stable_precision": null,
+          "semantic_stable_recall": 0.0,
+          "nonstable_false_candidate_rate": 0.0,
+          "movable_false_candidate_rate": 0.0,
+          "movable_false_candidate_pixels": 0,
+          "stable_candidate_pixels": 0,
+          "abstention_rate": 1.0,
+          "movable_test_pixels": 74109,
+          "stable_test_pixels": 60237
+        }
+      ],
+      "utility": {
+        "pixels_pooled": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 20,
+              "negative": 23917,
+              "true_positive": 0,
+              "false_positive": 0,
+              "recall": 0.0,
+              "false_positive_rate": 0.0,
+              "balanced_accuracy": 0.5,
+              "auc": 0.8749372831040683
+            }
+          },
+          "house_connection": {
+            "checkpoint": {
+              "positive": 34,
+              "negative": 23903,
+              "true_positive": 0,
+              "false_positive": 0,
+              "recall": 0.0,
+              "false_positive_rate": 0.0,
+              "balanced_accuracy": 0.5,
+              "auc": 0.6124864956650777
+            }
+          }
+        },
+        "image_macro": {
+          "fitting": {
+            "checkpoint": {
+              "images": 2,
+              "balanced_accuracy": 0.5
+            }
+          },
+          "house_connection": {
+            "checkpoint": {
+              "images": 1,
+              "balanced_accuracy": 0.5
+            }
+          }
+        },
+        "per_image": {
+          "val_150000_0.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 1513,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 1513,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            }
+          },
+          "val_150000_1.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 4499,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 4499,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            }
+          },
+          "val_150001_0.png": {},
+          "val_150001_1.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 17,
+                "negative": 470,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": 0.0,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": 0.5
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 487,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            }
+          },
+          "val_150002_0.png": {},
+          "val_150002_1.png": {},
+          "val_150003_0.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 2972,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 34,
+                "negative": 2938,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": 0.0,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": 0.5
+              }
+            }
+          },
+          "val_150003_1.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 14338,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 14338,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            }
+          },
+          "val_150004_0.png": {},
+          "val_150004_1.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 3,
+                "negative": 125,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": 0.0,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": 0.5
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 128,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            }
+          }
+        }
+      }
+    },
+    "candidate": {
+      "macro_iou": 0.10172853741513989,
+      "class_metrics": [
+        {
+          "id": 0,
+          "class": "unbekannt",
+          "test_pixels": 173969,
+          "iou": 0.8193217070721704,
+          "precision": 0.8622128997324165,
+          "recall": 0.9427599169967064
+        },
+        {
+          "id": 1,
+          "class": "gebaeude_fassade",
+          "test_pixels": 38250,
+          "iou": 0.06955383304586356,
+          "precision": 0.253215312452716,
+          "recall": 0.08750326797385621
+        },
+        {
+          "id": 2,
+          "class": "feste_konstruktion",
+          "test_pixels": 17907,
+          "iou": 0.0002718868950516585,
+          "precision": 0.010245901639344262,
+          "recall": 0.00027922041659686155
+        },
+        {
+          "id": 3,
+          "class": "bordstein",
+          "test_pixels": 3483,
+          "iou": 0.0,
+          "precision": null,
+          "recall": 0.0
+        },
+        {
+          "id": 4,
+          "class": "asphalt",
+          "test_pixels": 224296,
+          "iou": 0.20532126966511505,
+          "precision": 0.3263616949166384,
+          "recall": 0.3563371616078753
+        },
+        {
+          "id": 5,
+          "class": "pflaster",
+          "test_pixels": 75871,
+          "iou": 0.0016860981858106343,
+          "precision": 0.16840731070496084,
+          "recall": 0.0017002543791435462
+        },
+        {
+          "id": 6,
+          "class": "schotter",
+          "test_pixels": 1271,
+          "iou": 0.0,
+          "precision": null,
+          "recall": 0.0
+        },
+        {
+          "id": 7,
+          "class": "sand",
+          "test_pixels": 44431,
+          "iou": 0.26516042561339204,
+          "precision": 0.4032865314612584,
+          "recall": 0.4363619995048502
+        },
+        {
+          "id": 8,
+          "class": "mutterboden",
+          "test_pixels": 135000,
+          "iou": 0.01040454371232447,
+          "precision": 0.14947937525030036,
+          "recall": 0.01105925925925926
+        },
+        {
+          "id": 9,
+          "class": "grabensohle",
+          "test_pixels": 492,
+          "iou": 0.0,
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        {
+          "id": 10,
+          "class": "grabenwand",
+          "test_pixels": 83396,
+          "iou": 0.17362895325409883,
+          "precision": 0.22026943053780587,
+          "recall": 0.4505491870113674
+        },
+        {
+          "id": 11,
+          "class": "grabenkante",
+          "test_pixels": 13276,
+          "iou": 0.0,
+          "precision": null,
+          "recall": 0.0
+        },
+        {
+          "id": 12,
+          "class": "kabel",
+          "test_pixels": 0,
+          "iou": null,
+          "precision": 0.0,
+          "recall": null
+        },
+        {
+          "id": 13,
+          "class": "kabelschutzrohr",
+          "test_pixels": 8484,
+          "iou": 0.005812468063362289,
+          "precision": 0.006678408924115661,
+          "recall": 0.0429042904290429
+        },
+        {
+          "id": 14,
+          "class": "wasserleitung",
+          "test_pixels": 13480,
+          "iou": 0.0065506706022474236,
+          "precision": 0.009962591061232526,
+          "recall": 0.018768545994065283
+        },
+        {
+          "id": 15,
+          "class": "sonstige_rohrleitung",
+          "test_pixels": 1919,
+          "iou": 0.005352851212584662,
+          "precision": 0.006727073036792971,
+          "recall": 0.02553413236060448
+        },
+        {
+          "id": 16,
+          "class": "muffe_formstueck",
+          "test_pixels": 20,
+          "iou": 0.0,
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        {
+          "id": 17,
+          "class": "hausanschluss",
+          "test_pixels": 34,
+          "iou": 0.0,
+          "precision": null,
+          "recall": 0.0
+        },
+        {
+          "id": 18,
+          "class": "schachtdeckel",
+          "test_pixels": 597,
+          "iou": 0.0,
+          "precision": null,
+          "recall": 0.0
+        },
+        {
+          "id": 19,
+          "class": "person",
+          "test_pixels": 4085,
+          "iou": 0.034229267172065245,
+          "precision": 0.35731414868105515,
+          "recall": 0.036474908200734395
+        },
+        {
+          "id": 20,
+          "class": "fahrzeug_baumaschine",
+          "test_pixels": 22756,
+          "iou": 0.21912343948194138,
+          "precision": 0.26107100956471596,
+          "recall": 0.5769467393214976
+        },
+        {
+          "id": 21,
+          "class": "werkzeug_material",
+          "test_pixels": 47268,
+          "iou": 0.21536346831403158,
+          "precision": 0.4596371729161047,
+          "recall": 0.2883769146145384
+        },
+        {
+          "id": 22,
+          "class": "vegetation",
+          "test_pixels": 29614,
+          "iou": 0.20624694084301828,
+          "precision": 0.2372963486824873,
+          "recall": 0.6118389950698994
+        }
+      ],
+      "reference_policy": [
+        {
+          "confidence_threshold": 0.85,
+          "semantic_stable_precision": null,
+          "semantic_stable_recall": 0.0,
+          "nonstable_false_candidate_rate": 0.0,
+          "movable_false_candidate_rate": 0.0,
+          "movable_false_candidate_pixels": 0,
+          "stable_candidate_pixels": 0,
+          "abstention_rate": 0.9993722729782668,
+          "movable_test_pixels": 74109,
+          "stable_test_pixels": 60237
+        },
+        {
+          "confidence_threshold": 0.95,
+          "semantic_stable_precision": null,
+          "semantic_stable_recall": 0.0,
+          "nonstable_false_candidate_rate": 0.0,
+          "movable_false_candidate_rate": 0.0,
+          "movable_false_candidate_pixels": 0,
+          "stable_candidate_pixels": 0,
+          "abstention_rate": 0.9998265771109449,
+          "movable_test_pixels": 74109,
+          "stable_test_pixels": 60237
+        }
+      ],
+      "utility": {
+        "pixels_pooled": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 20,
+              "negative": 23917,
+              "true_positive": 0,
+              "false_positive": 0,
+              "recall": 0.0,
+              "false_positive_rate": 0.0,
+              "balanced_accuracy": 0.5,
+              "auc": 0.9022839402935151
+            }
+          },
+          "house_connection": {
+            "checkpoint": {
+              "positive": 34,
+              "negative": 23903,
+              "true_positive": 0,
+              "false_positive": 0,
+              "recall": 0.0,
+              "false_positive_rate": 0.0,
+              "balanced_accuracy": 0.5,
+              "auc": 0.5436617603992607
+            }
+          }
+        },
+        "image_macro": {
+          "fitting": {
+            "checkpoint": {
+              "images": 2,
+              "balanced_accuracy": 0.5
+            }
+          },
+          "house_connection": {
+            "checkpoint": {
+              "images": 1,
+              "balanced_accuracy": 0.5
+            }
+          }
+        },
+        "per_image": {
+          "val_150000_0.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 1513,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 1513,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            }
+          },
+          "val_150000_1.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 4499,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 4499,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            }
+          },
+          "val_150001_0.png": {},
+          "val_150001_1.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 17,
+                "negative": 470,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": 0.0,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": 0.5
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 487,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            }
+          },
+          "val_150002_0.png": {},
+          "val_150002_1.png": {},
+          "val_150003_0.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 2972,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 34,
+                "negative": 2938,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": 0.0,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": 0.5
+              }
+            }
+          },
+          "val_150003_1.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 14338,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 14338,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            }
+          },
+          "val_150004_0.png": {},
+          "val_150004_1.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 3,
+                "negative": 125,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": 0.0,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": 0.5
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 128,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "synthetic_test": {
+    "checkpoint": {
+      "macro_iou": 0.09072900059145854,
+      "class_metrics": [
+        {
+          "id": 0,
+          "class": "unbekannt",
+          "test_pixels": 145726,
+          "iou": 0.7194789475891739,
+          "precision": 0.8501377059394094,
+          "recall": 0.8239847384818083
+        },
+        {
+          "id": 1,
+          "class": "gebaeude_fassade",
+          "test_pixels": 62251,
+          "iou": 0.12483245588580746,
+          "precision": 0.4717000835421888,
+          "recall": 0.14512216671218134
+        },
+        {
+          "id": 2,
+          "class": "feste_konstruktion",
+          "test_pixels": 22789,
+          "iou": 0.0,
+          "precision": null,
+          "recall": 0.0
+        },
+        {
+          "id": 3,
+          "class": "bordstein",
+          "test_pixels": 2634,
+          "iou": 0.0,
+          "precision": null,
+          "recall": 0.0
+        },
+        {
+          "id": 4,
+          "class": "asphalt",
+          "test_pixels": 180192,
+          "iou": 0.33236362674671155,
+          "precision": 0.4511631455188383,
+          "recall": 0.5579548481619606
+        },
+        {
+          "id": 5,
+          "class": "pflaster",
+          "test_pixels": 57619,
+          "iou": 0.00032684798128365243,
+          "precision": 0.035781544256120526,
+          "recall": 0.0003297523386382964
+        },
+        {
+          "id": 6,
+          "class": "schotter",
+          "test_pixels": 1223,
+          "iou": 0.0,
+          "precision": null,
+          "recall": 0.0
+        },
+        {
+          "id": 7,
+          "class": "sand",
+          "test_pixels": 33193,
+          "iou": 0.10847099500576259,
+          "precision": 0.23035816268254874,
+          "recall": 0.17012623143433855
+        },
+        {
+          "id": 8,
+          "class": "mutterboden",
+          "test_pixels": 164793,
+          "iou": 0.00031502741344318903,
+          "precision": 0.16049382716049382,
+          "recall": 0.00031554738368741393
+        },
+        {
+          "id": 9,
+          "class": "grabensohle",
+          "test_pixels": 147,
+          "iou": 0.0,
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        {
+          "id": 10,
+          "class": "grabenwand",
+          "test_pixels": 90646,
+          "iou": 0.2206505245715456,
+          "precision": 0.27625130389683045,
+          "recall": 0.5229684707543631
+        },
+        {
+          "id": 11,
+          "class": "grabenkante",
+          "test_pixels": 12554,
+          "iou": 0.0,
+          "precision": null,
+          "recall": 0.0
+        },
+        {
+          "id": 12,
+          "class": "kabel",
+          "test_pixels": 105,
+          "iou": 0.0,
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        {
+          "id": 13,
+          "class": "kabelschutzrohr",
+          "test_pixels": 336,
+          "iou": 0.0,
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        {
+          "id": 14,
+          "class": "wasserleitung",
+          "test_pixels": 159,
+          "iou": 0.000683254569264932,
+          "precision": 0.0006835610683489864,
+          "recall": 0.6037735849056604
+        },
+        {
+          "id": 15,
+          "class": "sonstige_rohrleitung",
+          "test_pixels": 15069,
+          "iou": 0.0025552517147083877,
+          "precision": 0.007813570938999315,
+          "recall": 0.0037826000398168426
+        },
+        {
+          "id": 16,
+          "class": "muffe_formstueck",
+          "test_pixels": 555,
+          "iou": 0.0,
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        {
+          "id": 17,
+          "class": "hausanschluss",
+          "test_pixels": 738,
+          "iou": 0.0,
+          "precision": null,
+          "recall": 0.0
+        },
+        {
+          "id": 18,
+          "class": "schachtdeckel",
+          "test_pixels": 3514,
+          "iou": 0.0,
+          "precision": null,
+          "recall": 0.0
+        },
+        {
+          "id": 19,
+          "class": "person",
+          "test_pixels": 13423,
+          "iou": 0.0005959919541086195,
+          "precision": 1.0,
+          "recall": 0.0005959919541086195
+        },
+        {
+          "id": 20,
+          "class": "fahrzeug_baumaschine",
+          "test_pixels": 22055,
+          "iou": 0.26922540403738465,
+          "precision": 0.32447881640887694,
+          "recall": 0.6125595103151212
+        },
+        {
+          "id": 21,
+          "class": "werkzeug_material",
+          "test_pixels": 57647,
+          "iou": 0.09599237228185649,
+          "precision": 0.4582629762866163,
+          "recall": 0.10827970232622687
+        },
+        {
+          "id": 22,
+          "class": "vegetation",
+          "test_pixels": 20574,
+          "iou": 0.2112763138524952,
+          "precision": 0.23257924418227782,
+          "recall": 0.6975794692330125
+        }
+      ],
+      "reference_policy": [
+        {
+          "confidence_threshold": 0.85,
+          "semantic_stable_precision": null,
+          "semantic_stable_recall": 0.0,
+          "nonstable_false_candidate_rate": 0.0,
+          "movable_false_candidate_rate": 0.0,
+          "movable_false_candidate_pixels": 0,
+          "stable_candidate_pixels": 0,
+          "abstention_rate": 0.9994272761916511,
+          "movable_test_pixels": 93125,
+          "stable_test_pixels": 91188
+        },
+        {
+          "confidence_threshold": 0.95,
+          "semantic_stable_precision": null,
+          "semantic_stable_recall": 0.0,
+          "nonstable_false_candidate_rate": 0.0,
+          "movable_false_candidate_rate": 0.0,
+          "movable_false_candidate_pixels": 0,
+          "stable_candidate_pixels": 0,
+          "abstention_rate": 1.0,
+          "movable_test_pixels": 93125,
+          "stable_test_pixels": 91188
+        }
+      ],
+      "utility": {
+        "pixels_pooled": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 555,
+              "negative": 16407,
+              "true_positive": 0,
+              "false_positive": 275,
+              "recall": 0.0,
+              "false_positive_rate": 0.01676113853842872,
+              "balanced_accuracy": 0.4916194307307856,
+              "auc": 0.2924912844825078
+            }
+          },
+          "house_connection": {
+            "checkpoint": {
+              "positive": 738,
+              "negative": 16224,
+              "true_positive": 0,
+              "false_positive": 0,
+              "recall": 0.0,
+              "false_positive_rate": 0.0,
+              "balanced_accuracy": 0.5,
+              "auc": 0.3989344802841519
+            }
+          }
+        },
+        "image_macro": {
+          "fitting": {
+            "checkpoint": {
+              "images": 2,
+              "balanced_accuracy": 0.5
+            }
+          },
+          "house_connection": {
+            "checkpoint": {
+              "images": 3,
+              "balanced_accuracy": 0.5
+            }
+          }
+        },
+        "per_image": {
+          "test_190000_0.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 27,
+                "negative": 2144,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": 0.0,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": 0.5
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 504,
+                "negative": 1667,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": 0.0,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": 0.5
+              }
+            }
+          },
+          "test_190000_1.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 528,
+                "negative": 6401,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": 0.0,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": 0.5
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 6929,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            }
+          },
+          "test_190001_0.png": {},
+          "test_190001_1.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 441,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 441,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            }
+          },
+          "test_190002_0.png": {},
+          "test_190002_1.png": {},
+          "test_190003_0.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 479,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 4,
+                "negative": 475,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": 0.0,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": 0.5
+              }
+            }
+          },
+          "test_190003_1.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 6145,
+                "true_positive": 0,
+                "false_positive": 262,
+                "recall": null,
+                "false_positive_rate": 0.04263628966639545,
+                "balanced_accuracy": null
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 230,
+                "negative": 5915,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": 0.0,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": 0.5
+              }
+            }
+          },
+          "test_190004_0.png": {},
+          "test_190004_1.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 797,
+                "true_positive": 0,
+                "false_positive": 13,
+                "recall": null,
+                "false_positive_rate": 0.01631116687578419,
+                "balanced_accuracy": null
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 797,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            }
+          }
+        }
+      }
+    },
+    "candidate": {
+      "macro_iou": 0.11301123571528394,
+      "class_metrics": [
+        {
+          "id": 0,
+          "class": "unbekannt",
+          "test_pixels": 145726,
+          "iou": 0.7568270904152368,
+          "precision": 0.7828442286015511,
+          "recall": 0.9579347542648532
+        },
+        {
+          "id": 1,
+          "class": "gebaeude_fassade",
+          "test_pixels": 62251,
+          "iou": 0.265973273477058,
+          "precision": 0.5863686057885954,
+          "recall": 0.32740036304637676
+        },
+        {
+          "id": 2,
+          "class": "feste_konstruktion",
+          "test_pixels": 22789,
+          "iou": 0.031295425395468146,
+          "precision": 0.5491372843210802,
+          "recall": 0.0321207600157971
+        },
+        {
+          "id": 3,
+          "class": "bordstein",
+          "test_pixels": 2634,
+          "iou": 0.0,
+          "precision": null,
+          "recall": 0.0
+        },
+        {
+          "id": 4,
+          "class": "asphalt",
+          "test_pixels": 180192,
+          "iou": 0.37957159259886686,
+          "precision": 0.466141168040129,
+          "recall": 0.6714671017581246
+        },
+        {
+          "id": 5,
+          "class": "pflaster",
+          "test_pixels": 57619,
+          "iou": 5.189234069051408e-05,
+          "precision": 0.015306122448979591,
+          "recall": 5.206615873236259e-05
+        },
+        {
+          "id": 6,
+          "class": "schotter",
+          "test_pixels": 1223,
+          "iou": 0.0,
+          "precision": null,
+          "recall": 0.0
+        },
+        {
+          "id": 7,
+          "class": "sand",
+          "test_pixels": 33193,
+          "iou": 0.12305269430492892,
+          "precision": 0.1886993603411514,
+          "recall": 0.26129003103063897
+        },
+        {
+          "id": 8,
+          "class": "mutterboden",
+          "test_pixels": 164793,
+          "iou": 0.005182675906819185,
+          "precision": 0.23173333333333335,
+          "recall": 0.005273282238930052
+        },
+        {
+          "id": 9,
+          "class": "grabensohle",
+          "test_pixels": 147,
+          "iou": 0.0,
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        {
+          "id": 10,
+          "class": "grabenwand",
+          "test_pixels": 90646,
+          "iou": 0.3420308877856697,
+          "precision": 0.3966609378836239,
+          "recall": 0.7129272113496459
+        },
+        {
+          "id": 11,
+          "class": "grabenkante",
+          "test_pixels": 12554,
+          "iou": 0.0,
+          "precision": null,
+          "recall": 0.0
+        },
+        {
+          "id": 12,
+          "class": "kabel",
+          "test_pixels": 105,
+          "iou": 0.0,
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        {
+          "id": 13,
+          "class": "kabelschutzrohr",
+          "test_pixels": 336,
+          "iou": 0.0,
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        {
+          "id": 14,
+          "class": "wasserleitung",
+          "test_pixels": 159,
+          "iou": 0.0021534320323014803,
+          "precision": 0.0021719948415122514,
+          "recall": 0.20125786163522014
+        },
+        {
+          "id": 15,
+          "class": "sonstige_rohrleitung",
+          "test_pixels": 15069,
+          "iou": 0.017536210822070436,
+          "precision": 0.06098382749326146,
+          "recall": 0.024022828323047314
+        },
+        {
+          "id": 16,
+          "class": "muffe_formstueck",
+          "test_pixels": 555,
+          "iou": 0.0,
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        {
+          "id": 17,
+          "class": "hausanschluss",
+          "test_pixels": 738,
+          "iou": 0.0,
+          "precision": null,
+          "recall": 0.0
+        },
+        {
+          "id": 18,
+          "class": "schachtdeckel",
+          "test_pixels": 3514,
+          "iou": 0.0,
+          "precision": null,
+          "recall": 0.0
+        },
+        {
+          "id": 19,
+          "class": "person",
+          "test_pixels": 13423,
+          "iou": 0.03344768439108062,
+          "precision": 0.4513018322082932,
+          "recall": 0.03486552931535424
+        },
+        {
+          "id": 20,
+          "class": "fahrzeug_baumaschine",
+          "test_pixels": 22055,
+          "iou": 0.29214450745641674,
+          "precision": 0.35244780052706265,
+          "recall": 0.6306506461119927
+        },
+        {
+          "id": 21,
+          "class": "werkzeug_material",
+          "test_pixels": 57647,
+          "iou": 0.15041629855701014,
+          "precision": 0.39712326830647443,
+          "recall": 0.19492774992627543
+        },
+        {
+          "id": 22,
+          "class": "vegetation",
+          "test_pixels": 20574,
+          "iou": 0.1995747559679134,
+          "precision": 0.21799125320464485,
+          "recall": 0.7025857878876252
+        }
+      ],
+      "reference_policy": [
+        {
+          "confidence_threshold": 0.85,
+          "semantic_stable_precision": null,
+          "semantic_stable_recall": 0.0,
+          "nonstable_false_candidate_rate": 0.0,
+          "movable_false_candidate_rate": 0.0,
+          "movable_false_candidate_pixels": 0,
+          "stable_candidate_pixels": 0,
+          "abstention_rate": 0.9987499201490844,
+          "movable_test_pixels": 93125,
+          "stable_test_pixels": 91188
+        },
+        {
+          "confidence_threshold": 0.95,
+          "semantic_stable_precision": null,
+          "semantic_stable_recall": 0.0,
+          "nonstable_false_candidate_rate": 0.0,
+          "movable_false_candidate_rate": 0.0,
+          "movable_false_candidate_pixels": 0,
+          "stable_candidate_pixels": 0,
+          "abstention_rate": 1.0,
+          "movable_test_pixels": 93125,
+          "stable_test_pixels": 91188
+        }
+      ],
+      "utility": {
+        "pixels_pooled": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 555,
+              "negative": 16407,
+              "true_positive": 0,
+              "false_positive": 23,
+              "recall": 0.0,
+              "false_positive_rate": 0.001401840677759493,
+              "balanced_accuracy": 0.49929907966112025,
+              "auc": 0.34005349287850656
+            }
+          },
+          "house_connection": {
+            "checkpoint": {
+              "positive": 738,
+              "negative": 16224,
+              "true_positive": 0,
+              "false_positive": 0,
+              "recall": 0.0,
+              "false_positive_rate": 0.0,
+              "balanced_accuracy": 0.5,
+              "auc": 0.32894244299321695
+            }
+          }
+        },
+        "image_macro": {
+          "fitting": {
+            "checkpoint": {
+              "images": 2,
+              "balanced_accuracy": 0.5
+            }
+          },
+          "house_connection": {
+            "checkpoint": {
+              "images": 3,
+              "balanced_accuracy": 0.5
+            }
+          }
+        },
+        "per_image": {
+          "test_190000_0.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 27,
+                "negative": 2144,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": 0.0,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": 0.5
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 504,
+                "negative": 1667,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": 0.0,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": 0.5
+              }
+            }
+          },
+          "test_190000_1.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 528,
+                "negative": 6401,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": 0.0,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": 0.5
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 6929,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            }
+          },
+          "test_190001_0.png": {},
+          "test_190001_1.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 441,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 441,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            }
+          },
+          "test_190002_0.png": {},
+          "test_190002_1.png": {},
+          "test_190003_0.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 479,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 4,
+                "negative": 475,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": 0.0,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": 0.5
+              }
+            }
+          },
+          "test_190003_1.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 6145,
+                "true_positive": 0,
+                "false_positive": 3,
+                "recall": null,
+                "false_positive_rate": 0.00048820179007323027,
+                "balanced_accuracy": null
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 230,
+                "negative": 5915,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": 0.0,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": 0.5
+              }
+            }
+          },
+          "test_190004_0.png": {},
+          "test_190004_1.png": {
+            "fitting": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 797,
+                "true_positive": 0,
+                "false_positive": 20,
+                "recall": null,
+                "false_positive_rate": 0.025094102885821833,
+                "balanced_accuracy": null
+              }
+            },
+            "house_connection": {
+              "checkpoint": {
+                "positive": 0,
+                "negative": 797,
+                "true_positive": 0,
+                "false_positive": 0,
+                "recall": null,
+                "false_positive_rate": 0.0,
+                "balanced_accuracy": null
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "real_diagnostic": {
+    "checkpoint": {
+      "pixels_pooled": {
+        "fitting": {
+          "checkpoint": {
+            "positive": 81927,
+            "negative": 140360,
+            "true_positive": 57488,
+            "false_positive": 105514,
+            "recall": 0.7016978529666654,
+            "false_positive_rate": 0.7517383870048446,
+            "balanced_accuracy": 0.47497973298091045,
+            "auc": 0.4233016116951776
+          }
+        }
+      },
+      "image_macro": {
+        "fitting": {
+          "checkpoint": {
+            "images": 7,
+            "balanced_accuracy": 0.46752688210230825
+          }
+        }
+      },
+      "per_image": {
+        "4": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 0,
+              "negative": 13886,
+              "true_positive": 0,
+              "false_positive": 12210,
+              "recall": null,
+              "false_positive_rate": 0.8793028950021604,
+              "balanced_accuracy": null
+            }
+          }
+        },
+        "12": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 24283,
+              "negative": 8998,
+              "true_positive": 11318,
+              "false_positive": 7747,
+              "recall": 0.46608738623728535,
+              "false_positive_rate": 0.8609691042453879,
+              "balanced_accuracy": 0.30255914099594877
+            }
+          }
+        },
+        "30": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 7188,
+              "negative": 14849,
+              "true_positive": 1358,
+              "false_positive": 14849,
+              "recall": 0.1889259877573734,
+              "false_positive_rate": 1.0,
+              "balanced_accuracy": 0.09446299387868673
+            }
+          }
+        },
+        "59": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 616,
+              "negative": 5332,
+              "true_positive": 616,
+              "false_positive": 5332,
+              "recall": 1.0,
+              "false_positive_rate": 1.0,
+              "balanced_accuracy": 0.5
+            }
+          }
+        },
+        "80": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 0,
+              "negative": 14960,
+              "true_positive": 0,
+              "false_positive": 6486,
+              "recall": null,
+              "false_positive_rate": 0.4335561497326203,
+              "balanced_accuracy": null
+            }
+          }
+        },
+        "100": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 1830,
+              "negative": 22442,
+              "true_positive": 1768,
+              "false_positive": 10379,
+              "recall": 0.966120218579235,
+              "false_positive_rate": 0.4624810622939132,
+              "balanced_accuracy": 0.7518195781426609
+            }
+          }
+        },
+        "122": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 3195,
+              "negative": 16040,
+              "true_positive": 3086,
+              "false_positive": 13971,
+              "recall": 0.9658841940532081,
+              "false_positive_rate": 0.8710099750623441,
+              "balanced_accuracy": 0.547437109495432
+            }
+          }
+        },
+        "134": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 29943,
+              "negative": 10520,
+              "true_positive": 29568,
+              "false_positive": 5712,
+              "recall": 0.9874762047890993,
+              "false_positive_rate": 0.5429657794676807,
+              "balanced_accuracy": 0.7222552126607094
+            }
+          }
+        },
+        "148": {},
+        "161": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 14872,
+              "negative": 22407,
+              "true_positive": 9774,
+              "false_positive": 21262,
+              "recall": 0.6572081764389457,
+              "false_positive_rate": 0.9488998973535056,
+              "balanced_accuracy": 0.35415413954272007
+            }
+          }
+        },
+        "178": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 0,
+              "negative": 10926,
+              "true_positive": 0,
+              "false_positive": 7566,
+              "recall": null,
+              "false_positive_rate": 0.6924766611751785,
+              "balanced_accuracy": null
+            }
+          }
+        }
+      }
+    },
+    "candidate": {
+      "pixels_pooled": {
+        "fitting": {
+          "checkpoint": {
+            "positive": 81927,
+            "negative": 140360,
+            "true_positive": 45645,
+            "false_positive": 90937,
+            "recall": 0.5571423340290746,
+            "false_positive_rate": 0.6478840125391849,
+            "balanced_accuracy": 0.45462916074494486,
+            "auc": 0.37445816625886874
+          }
+        }
+      },
+      "image_macro": {
+        "fitting": {
+          "checkpoint": {
+            "images": 7,
+            "balanced_accuracy": 0.47584648494500387
+          }
+        }
+      },
+      "per_image": {
+        "4": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 0,
+              "negative": 13886,
+              "true_positive": 0,
+              "false_positive": 12372,
+              "recall": null,
+              "false_positive_rate": 0.8909693216188967,
+              "balanced_accuracy": null
+            }
+          }
+        },
+        "12": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 24283,
+              "negative": 8998,
+              "true_positive": 8218,
+              "false_positive": 5882,
+              "recall": 0.33842605938310755,
+              "false_positive_rate": 0.6537008224049788,
+              "balanced_accuracy": 0.3423626184890643
+            }
+          }
+        },
+        "30": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 7188,
+              "negative": 14849,
+              "true_positive": 1373,
+              "false_positive": 14849,
+              "recall": 0.19101279910962715,
+              "false_positive_rate": 1.0,
+              "balanced_accuracy": 0.09550639955481355
+            }
+          }
+        },
+        "59": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 616,
+              "negative": 5332,
+              "true_positive": 616,
+              "false_positive": 5332,
+              "recall": 1.0,
+              "false_positive_rate": 1.0,
+              "balanced_accuracy": 0.5
+            }
+          }
+        },
+        "80": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 0,
+              "negative": 14960,
+              "true_positive": 0,
+              "false_positive": 2474,
+              "recall": null,
+              "false_positive_rate": 0.16537433155080214,
+              "balanced_accuracy": null
+            }
+          }
+        },
+        "100": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 1830,
+              "negative": 22442,
+              "true_positive": 1655,
+              "false_positive": 9301,
+              "recall": 0.9043715846994536,
+              "false_positive_rate": 0.41444612779609663,
+              "balanced_accuracy": 0.7449627284516784
+            }
+          }
+        },
+        "122": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 3195,
+              "negative": 16040,
+              "true_positive": 2879,
+              "false_positive": 12434,
+              "recall": 0.9010954616588419,
+              "false_positive_rate": 0.7751870324189526,
+              "balanced_accuracy": 0.5629542146199447
+            }
+          }
+        },
+        "134": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 29943,
+              "negative": 10520,
+              "true_positive": 21982,
+              "false_positive": 2744,
+              "recall": 0.7341281768693851,
+              "false_positive_rate": 0.26083650190114066,
+              "balanced_accuracy": 0.7366458374841222
+            }
+          }
+        },
+        "148": {},
+        "161": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 14872,
+              "negative": 22407,
+              "true_positive": 8922,
+              "false_positive": 20232,
+              "recall": 0.599919311457773,
+              "false_positive_rate": 0.9029321194269648,
+              "balanced_accuracy": 0.3484935960154041
+            }
+          }
+        },
+        "178": {
+          "fitting": {
+            "checkpoint": {
+              "positive": 0,
+              "negative": 10926,
+              "true_positive": 0,
+              "false_positive": 5317,
+              "recall": null,
+              "false_positive_rate": 0.48663737872963575,
+              "balanced_accuracy": null
+            }
+          }
+        }
+      }
+    }
+  },
+  "real_diagnostic_zip_sha256": [
+    "6bb331384e2fcea288f2a5141100eb34882ca95431beb135544cf558469b9fb6",
+    "6031fe90b54d4d88cefec11d3c4aea1fd6398f05387eef6c4e2bcbd647a331d3"
+  ]
+}

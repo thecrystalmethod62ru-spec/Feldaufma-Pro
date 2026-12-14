@@ -78,7 +78,7 @@ def diagnostics(extractor, scaler, heads, rows, targets):
     for key, image, mask in rows:
         labels = checked_mask(image, mask)
         embedding, scores = infer(extractor, image)
-        normalized = scaler.transform(embedding.reshape(-1, embedding.shape[-1]))
+        normalized = scaler.transform(embedding.reshape(-1, embedding.shape[-1])) if heads else None
         resized = {}
         # The binary comparison is conditional on labeled utility pixels.
         # Neither the crop location nor a utility mask is passed to the model.
