@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "date": "2026-12-15",
+  "scope": "Source metadata screening; auxiliary debris datasets must not be conflated with installed utilities. No downloads or image-level validation.",
+  "new_reported_images": 4915,
+  "approved_new_images": 0,
+  "rows": [
+    {
+      "id": "codd-v3",
+      "url": "https://data.mendeley.com/datasets/wds85kt64j/3",
+      "doi": "10.17632/wds85kt64j.3",
+      "reported_images": 3129,
+      "reported_instances": 16545,
+      "resolution": [
+        1920,
+        1200
+      ],
+      "license_reported": "CC BY 4.0",
+      "annotation": "PASCAL VOC XML polygons and boxes",
+      "classes": [
+        "bricks",
+        "concrete",
+        "tiles",
+        "wood",
+        "pipes",
+        "plastics",
+        "general waste",
+        "foaming insulation",
+        "stones",
+        "plaster boards"
+      ],
+      "domain": "recycling facility, Cyprus",
+      "status": "auxiliary_candidate",
+      "notes": "Do not interpret loose waste pipes as installed utilities. Actual pipe-positive image count unknown. Versions 2 and 3 not additive. Download All listed, file API inaccessible in current environment.",
+      "downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "convr-construction-item",
+      "url": "https://universe.roboflow.com/convr2022/construction-item",
+      "reported_images": 1036,
+      "license_reported": "CC BY 4.0",
+      "annotation": "bounding boxes",
+      "classes": [
+        "rebar",
+        "brick",
+        "cementitious_debris",
+        "PVC",
+        "wires"
+      ],
+      "domain": "construction materials/debris",
+      "status": "auxiliary_candidate",
+      "notes": "Dataset page verified; PVC/wires are not necessarily installed utilities. Original image rights and overlap need review; boxes not segmentation masks.",
+      "downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "annotation-pipe",
+      "url": "https://universe.roboflow.com/annotation-dsrrr/pipe-mdf1d",
+      "reported_images": 750,
+      "license_reported": "CC BY 4.0",
+      "annotation": "instance segmentation",
+      "classes": [
+        "pipe",
+        "17"
+      ],
+      "status": "mapping_blocked",
+      "notes": "Numeric class 17 unknown; original photos and annotations not inspected.",
+      "downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "tongji-foundation-pit-v2",
+      "url": "https://data.mendeley.com/datasets/xjm2czccx9/2",
+      "doi": "10.17632/xjm2czccx9.2",
+      "license_reported": "CC BY 4.0",
+      "status": "candidate",
+      "notes": "New version adds videos, not independent of v1. Frame count unknown; group by recording/site. Download All listed, file API inaccessible.",
+      "downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "cdw-seg",
+      "url": "https://doi.org/10.6084/m9.figshare.28573229",
+      "reported_instances": 5413,
+      "annotation": "semantic segmentation",
+      "status": "license_and_access_unverified",
+      "notes": "Authentic construction-site waste bins; not 5413 images. Article and dataset licensing separate; Figshare metadata unavailable.",
+      "downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "plastic-waste-pipes-cables",
+      "url": "https://www.sciencedirect.com/science/article/pii/S0921344925005968",
+      "status": "permission_required",
+      "notes": "Plastic waste classes include cables and pipes; data available on request. No request sent.",
+      "downloaded": false,
+      "training_eligible": false
+    }
+  ]
+}
