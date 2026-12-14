@@ -336,6 +336,36 @@
       "visual_reviewed": false,
       "commercial_training_authorized": false,
       "training_eligible": false
+    },
+    {
+      "id": "mta-capital-construction-esa",
+      "url": "https://www.flickr.com/people/59595815@N03/",
+      "sample_url": "https://commons.wikimedia.org/wiki/File:Removing_old_cables_from_a_trough_in_preparation_of_the_construction_of_a_new_approach_structure._(CH058A,_04-30-2019)_(40823718713).jpg",
+      "sample_license": "CC-BY-2.0",
+      "notes": "Sample file 1512x2016, MTA Capital Construction Mega Projects, Flickr license reviewed on Commons. Search archive for cables, pipes, trenches, surface excavation; no archive-wide rights assumption.",
+      "listed_images": null,
+      "priority": "high",
+      "declared_license": null,
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "nps-cape-hatteras-utilities",
+      "url": "https://www.flickr.com/people/106602675@N05/",
+      "sample_url": "https://commons.wikimedia.org/wiki/File:Heavy_equipment_digging_trench_(50856317566).jpg",
+      "sample_license": "Public Domain Mark; US federal government work per Commons",
+      "notes": "Sample file 1124x843, 2021 underground cable trench. Confirm each asset and jurisdiction of use; public domain mark alone does not establish commercial clearance everywhere.",
+      "listed_images": null,
+      "priority": "high",
+      "declared_license": null,
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
     }
   ],
   "notes": [
