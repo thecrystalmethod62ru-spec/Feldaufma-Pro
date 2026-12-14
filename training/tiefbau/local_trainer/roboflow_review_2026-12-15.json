@@ -1,0 +1,153 @@
+{
+  "schema": 1,
+  "date": "2026-12-15",
+  "scope": "Roboflow public project metadata review, not image-level verification. Counts not additive as unique original photos.",
+  "reported_total": 54575,
+  "downloaded_images": 0,
+  "approved_training_images": 0,
+  "rows": [
+    {
+      "id": "pipe1764",
+      "source": "https://universe.roboflow.com/university-rwckl/pipe1764",
+      "project_reported_images": 1764,
+      "annotation": "instance_segmentation",
+      "selected_or_all_classes": [
+        "pipe"
+      ],
+      "priority": "priority_1",
+      "note": "Single class; actual outdoor context and masks not reviewed.",
+      "license_reported": "CC BY 4.0",
+      "archive_downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "water-pipeline",
+      "source": "https://universe.roboflow.com/ancilpersonalprojects-os3nj/water-pipeline-instance-segmentation",
+      "project_reported_images": 162,
+      "annotation": "instance_segmentation",
+      "selected_or_all_classes": [
+        "Water",
+        "Pipe"
+      ],
+      "priority": "priority_1",
+      "note": "Check actual scene context and source rights.",
+      "license_reported": "CC BY 4.0",
+      "archive_downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "piping-components",
+      "source": "https://universe.roboflow.com/mestrado-b0h2b/piping-system-components-xmuvn",
+      "project_reported_images": 78,
+      "annotation": "instance_segmentation",
+      "selected_or_all_classes": [
+        "pipe",
+        "cap",
+        "elbow90",
+        "gate-valve",
+        "piping-system-components",
+        "pump",
+        "reducer",
+        "tee",
+        "vessel"
+      ],
+      "priority": "priority_1",
+      "note": "Component geometry; field context unverified.",
+      "license_reported": "CC BY 4.0",
+      "archive_downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "telecom-fibre",
+      "source": "https://universe.roboflow.com/object-detection-sisdi/telecom_fibre_data",
+      "project_reported_images": 301,
+      "annotation": "object_detection",
+      "selected_or_all_classes": [
+        "fibre_cable",
+        "trench",
+        "trenching",
+        "hand_hole",
+        "splicing",
+        "trench_filling"
+      ],
+      "priority": "priority_1",
+      "note": "Bounding boxes only, selected classes; no automatic mask conversion. Dataset version uses augmentation.",
+      "license_reported": "CC BY 4.0",
+      "archive_downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "plumbing-vol2",
+      "source": "https://universe.roboflow.com/rmecv-0tp2s/plumbing-objects-vol-2-rvwrp",
+      "project_reported_images": 89,
+      "annotation": "instance_segmentation",
+      "selected_or_all_classes": [
+        "Elbow",
+        "Pipes",
+        "Tee"
+      ],
+      "priority": "priority_1",
+      "note": "Version 6 reports 231 images versus project 89; do not sum versions. Publisher model metrics do not validate labels.",
+      "license_reported": "CC BY 4.0",
+      "archive_downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "underground-cable",
+      "source": "https://universe.roboflow.com/l-pyjoq/underground-cable",
+      "project_reported_images": 2908,
+      "annotation": "object_detection",
+      "selected_or_all_classes": [
+        "0",
+        "1",
+        "2",
+        "3"
+      ],
+      "priority": "mapping_blocked",
+      "note": "Numeric labels lack semantic mapping; review image/class examples before using; bounding boxes only.",
+      "license_reported": "CC BY 4.0",
+      "archive_downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "construction-monitoring",
+      "source": "https://universe.roboflow.com/i-hate-myself/construction-monitoring-7mjtf",
+      "project_reported_images": 38412,
+      "annotation": "instance_segmentation",
+      "selected_or_all_classes": [
+        "Excavation",
+        "Graded Ground",
+        "Soil Pile",
+        "Steel Pipe"
+      ],
+      "priority": "filter_before_training",
+      "note": "38 classes overall; relevant subset count unknown; other classes not verified negatives.",
+      "license_reported": "CC BY 4.0",
+      "archive_downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "pd18",
+      "source": "https://universe.roboflow.com/pwd3606/pd_18-c3l2z",
+      "project_reported_images": 10861,
+      "annotation": "instance_segmentation",
+      "selected_or_all_classes": [
+        "TRENCH"
+      ],
+      "priority": "filter_before_training",
+      "note": "17 classes mostly road inspection; relevant subset count unknown; other classes not verified negatives.",
+      "license_reported": "CC BY 4.0",
+      "archive_downloaded": false,
+      "training_eligible": false
+    }
+  ],
+  "export_docs": "https://docs.roboflow.com/reference/fr/platform/rest-api/platform-api-openapi",
+  "requirements": [
+    "Authenticate locally with scoped version:export access; never send API key to repository or chat",
+    "Verify provenance, privacy, licensing and actual annotations",
+    "Audit original identities, augmentation, site groups and diagnostic holdout exclusions",
+    "Only use selected valid polygon classes for segmentation; bounding boxes need separate detection task or reviewed masks",
+    "No production promotion from reused diagnostic data"
+  ],
+  "note": "No archive bytes or per-class image counts verified in this review. Five project pages were accessible through indexed excerpts; three directly opened."
+}
