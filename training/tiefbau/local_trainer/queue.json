@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "jobs": [
+    {
+      "id": "local-001-check",
+      "kind": "check"
+    }
+  ]
+}
