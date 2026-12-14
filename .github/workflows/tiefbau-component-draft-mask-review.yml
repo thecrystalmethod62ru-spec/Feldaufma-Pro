@@ -1,0 +1,113 @@
+name: Spatial AI component draft mask review
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-component-draft-mask-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  masks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install Pillow==12.1.1 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49256658004
+          name: component-annotation-pilot-not-training-data
+          path: ${{ runner.temp }}/source
+      - name: Rasterize hash-bound partial draft masks and inspect class coverage
+        run: |
+          PYTHONPATH=training/tiefbau python - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          import numpy as np
+          from PIL import Image,ImageDraw
+          from rasterize import rasterize
+          root=Path(os.environ["RUNNER_TEMP"])
+          src=root/"source"
+          out=root/"draft-masks"
+          out.mkdir()
+          proposals=json.loads((src/"report.json").read_text())
+          draft=json.loads(Path("training/tiefbau/basement_component_draft_polygons_2026-12-14.json").read_text())
+          holdout=json.loads(Path("training/tiefbau/real_photo_diagnostic_holdout_2026-12-14.json").read_text())
+          forbidden={r["original_sha256"] for r in holdout["cohort"]}
+          source={r["source_index"]:r for r in proposals["rows"]}
+          assert draft["counts"]["training_eligible"]==0 and len(source)==12 and len(forbidden)==25
+          size=(draft["coordinate_system"]["width"],draft["coordinate_system"]["height"])
+          assert draft["coordinate_system"]["unmarked_class"]==255
+          colors={12:(35,170,255),15:(0,220,140),16:(255,165,25)}
+          rows=[];total=np.zeros(256,dtype=np.int64);small_total=np.zeros(256,dtype=np.int64)
+          seen=set()
+          for r in draft["rows"]:
+              i=r["source_index"];item=source[i];sha=r["original_sha256"]
+              assert sha==item["original_sha256"] and sha not in forbidden and sha not in seen
+              seen.add(sha)
+              assert r["training_eligible"] is False and r["commercial_training_authorized"] is False
+              assert r["annotation_status"]=="assistant_draft_pending_independent_review"
+              p=src/item["review_image"]
+              assert hashlib.sha256(p.read_bytes()).hexdigest()==r["review_jpeg_sha256"]
+              with Image.open(p) as im: rgb=im.convert("RGB")
+              assert rgb.size==size==tuple(item["review_size"])
+              mask=np.full(size[::-1],255,np.uint8)
+              for poly in r["polygons"]:
+                  c=poly["class_id"];pts=poly["points"]
+                  assert c in colors and len(pts)>=3
+                  assert all(type(x) is int and type(y) is int and 0<=x<size[0] and 0<=y<size[1] for x,y in pts)
+                  layer=np.full_like(mask,255)
+                  rasterize(layer,pts,c)
+                  selected=layer!=255
+                  assert selected.any()
+                  assert not np.any(selected&(mask!=255)&(mask!=c))
+                  mask[selected]=c
+              counts=np.bincount(mask.ravel(),minlength=256)
+              total+=counts
+              if not r["polygons"]:
+                  assert counts[255]==mask.size
+                  rows.append(dict(source_index=i,original_sha256=sha,mask=None,training_eligible=False,status="unmarked"))
+                  continue
+              m=out/f"{i:03d}-draft-mask.png"
+              Image.fromarray(mask).save(m)
+              small=np.array(Image.fromarray(mask).resize((320,320),Image.Resampling.NEAREST))
+              sh=np.bincount(small.ravel(),minlength=256);small_total+=sh
+              a=np.asarray(rgb).copy()
+              for c,color in colors.items():
+                  sel=mask==c
+                  a[sel]=(a[sel].astype(np.float32)*.45+np.array(color)*.55).astype(np.uint8)
+              overlay=Image.fromarray(a)
+              draw=ImageDraw.Draw(overlay)
+              for j,poly in enumerate(r["polygons"],1):
+                  pts=[tuple(p) for p in poly["points"]]
+                  draw.line(pts+[pts[0]],fill=colors[poly["class_id"]],width=2)
+                  draw.text(pts[0],str(j),fill="white",stroke_width=1,stroke_fill="black")
+              overlay.save(out/f"{i:03d}-overlay.jpg",quality=90)
+              rows.append(dict(source_index=i,original_sha256=sha,review_jpeg_sha256=r["review_jpeg_sha256"],
+                  mask=m.name,mask_sha256=hashlib.sha256(m.read_bytes()).hexdigest(),
+                  class_pixels={str(c):int(counts[c]) for c in colors},ignore_pixels=int(counts[255]),
+                  resized_320_class_pixels={str(c):int(sh[c]) for c in colors},
+                  training_eligible=False,commercial_training_authorized=False,status="draft_pending_independent_review"))
+          assert len(seen)==12
+          summary=dict(images=len(rows),draft_masks=sum(r["mask"] is not None for r in rows),
+                       class_pixels={str(c):int(total[c]) for c in colors},
+                       resized_320_class_pixels={str(c):int(small_total[c]) for c in colors},
+                       ignore_pixels=int(total[255]),training_eligible=0,holdout_overlap=0)
+          (out/"report.json").write_text(json.dumps(dict(scope="Draft mask geometry and pixel coverage only. No independent approval or training.",summary=summary,rows=rows),indent=2))
+          print("COMPONENT_DRAFT_MASKS",json.dumps(summary),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: component-draft-masks-not-training-data
+          path: ${{ runner.temp }}/draft-masks
+          retention-days: 30
+          if-no-files-found: warn
