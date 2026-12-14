@@ -131,6 +131,88 @@
       "visual_reviewed": false,
       "commercial_training_authorized": false,
       "training_eligible": false
+    },
+    {
+      "id": "soda",
+      "url": "https://www.sciencedirect.com/science/article/pii/S0926580522003727",
+      "listed_images": 19846,
+      "priority": "medium",
+      "declared_license": null,
+      "notes": "General construction; only utility-relevant subset, original dataset terms needed.",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "nara-dvids-infrastructure",
+      "url": "https://nara.getarchive.net/topics/infrastructure/construction",
+      "listed_images": 6243,
+      "priority": "medium",
+      "declared_license": null,
+      "notes": "Broad public-domain archive index; verify original agency record and rights per item; may overlap other NARA collections.",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "nara-sewer",
+      "url": "https://nara.getarchive.net/topics/sewer",
+      "listed_images": 149,
+      "priority": "high",
+      "declared_license": null,
+      "notes": "Potential modern and historical photographs; exclude diagrams and unverified rights; may overlap infrastructure index.",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "dvids-api",
+      "url": "https://api.dvidshub.net/docs",
+      "listed_images": null,
+      "priority": "high",
+      "declared_license": null,
+      "notes": "API requires issued key; no bulk collection without authorization and terms review. Per-asset copyright verification required.",
+      "sample_urls": [
+        "https://www.dvidshub.net/image/5119401/nsa-naples-public-works-department-installs-water-drainage-line-carney-park",
+        "https://www.dvidshub.net/image/7693478/repairing-pipes-maintaining-water-flow"
+      ],
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "openconstruction-catalog",
+      "url": "https://azure2212.github.io/OpenConstruction/dataset.html",
+      "listed_images": null,
+      "priority": "medium",
+      "declared_license": null,
+      "notes": "Discovery catalog only; underlying datasets carry individual licenses.",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
+    },
+    {
+      "id": "marniq",
+      "url": "https://universe.roboflow.com/learning-label-eu4ka/marniq-dataset",
+      "listed_images": 557,
+      "priority": "high",
+      "declared_license": null,
+      "notes": "Exposed pipe and drainage trench labels; export, image provenance and license need verification.",
+      "original_rights_verified": false,
+      "export_verified": false,
+      "visual_reviewed": false,
+      "commercial_training_authorized": false,
+      "training_eligible": false
     }
   ],
   "notes": [
@@ -138,5 +220,31 @@
     "Zero dataset versions means no published version verified; do not bypass access controls.",
     "Verify uploader rights, source provenance, privacy, terms, annotations, near duplicates, site-disjoint holdout before training.",
     "OpenTrench3D is CC BY-NC 4.0 and point clouds, excluded from commercial pipeline. DVIDS rights require further review."
+  ],
+  "target_verified_unique_real_images": 50000,
+  "target_scope": "Real photographs relevant to open trench, underground utility installation, pipes, cables, fittings, shafts, road reinstatement and associated earthwork; no synthetic, diagrams, pipe-interior-only or machinery-only padding.",
+  "verification_requirements": [
+    "Original image successfully decoded and source and pixel hashes recorded",
+    "Exact and near duplicates removed across all providers",
+    "Visually relevant real photo; record category and review evidence",
+    "Commercial training rights and source provenance checked; required attribution retained; privacy cleared"
+  ],
+  "target_count_rule": "Count only distinct accepted original real photographs across sources after every verification requirement is met; keep annotation approval separate; never count candidate listings, crops or augmented copies.",
+  "excluded_sources": [
+    {
+      "id": "sewer-ml",
+      "url": "https://vap.aau.dk/sewer-ml/",
+      "reason": "Interior pipe inspection images are not the target domain; no count toward goal."
+    },
+    {
+      "id": "construction-site-10k",
+      "url": "https://huggingface.co/datasets/LouisChen15/ConstructionSite",
+      "reason": "CC BY-NC 4.0, not cleared for commercial training."
+    },
+    {
+      "id": "open-trench-3d",
+      "url": "https://github.com/SimonBuusJensen/OpenTrench3D",
+      "reason": "Noncommercial point clouds, not target photos."
+    }
   ]
 }
