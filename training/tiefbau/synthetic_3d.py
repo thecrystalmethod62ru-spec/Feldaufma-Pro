@@ -341,7 +341,7 @@ def camera_self_test():
 def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=False,lighting_profile="original",target_form=None):
     # Opt-in rare-fitting experiment. Default scene generation is unchanged.
     # A target is a preference, not permission to violate catalogue or clearance rules.
-    if target_form not in (None,"Reduktion","T_Stueck"):
+    if target_form not in (None,"Reduktion","T_Stueck","Anbohrbruecke"):
         raise ValueError("Unsupported targeted form")
     if target_form is not None and (closed or partial):
         raise ValueError("Targeted forms require an open trench")
@@ -1233,10 +1233,14 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                         available.append(candidate)
                     elif target_form=="T_Stueck" and width/2-abs(x)>uc.TEE[cd][1]/1000+.02:
                         available.append(candidate)
+                    elif (target_form=="Anbohrbruecke" and candidate["class_id"]==14 and cd in uc.SADDLES
+                          and uc.SADDLES[cd][3]<=lane_width*900
+                          and -depth+bedding+cd/2000+.015+uc.SADDLES[cd][4]/1000<-.02):
+                        available.append(candidate)
                 if available:
                     product=trench.choice(available);label=product["class_id"]
                     d=product["outer_mm"];r=d/2000
-                    forced_form="reducer" if target_form=="Reduktion" else "tee"
+                    forced_form={"Reduktion":"reducer","T_Stueck":"tee","Anbohrbruecke":"saddle"}[target_form]
             if label==13:
                 inner_mm=d-2*product["wall_mm"]
                 inner=inner_mm/2000
@@ -1327,14 +1331,20 @@ def build(seed,closed=False,view="overview",weather="clear",visit=0,partial=Fals
                     continue
             # Additional fittings only in open trenches. Their catalog dimensions
             # are explicit; unspecified casting surfaces are approximate.
-            if label in (14,15) and not partial and forced_form is None:
+            if label in (14,15) and not partial and forced_form in (None,"saddle"):
                 medium=product["medium"]
                 options=[]
                 if d in uc.VALVES[medium] and d*2.15<=lane_width*900 and depth>bedding+d*2.15/2000+uc.VALVES[medium][d][3]/1000+.03:options.append("valve")
                 if label==14 and d in uc.SADDLES and uc.SADDLES[d][3]<=lane_width*900:options.append("saddle")
                 if label==14 and d in uc.FLANGES and uc.FLANGES[d][1]<=lane_width*900:options.append("flange")
-                if options and trench.random()<.48:
-                    kind=trench.choice(options);y=trench.uniform(-1.5,1.5)
+                if forced_form=="saddle" or (options and trench.random()<.48):
+                    if forced_form=="saddle":
+                        assert "saddle" in options
+                        kind="saddle"
+                        target_placed=True
+                    else:
+                        kind=trench.choice(options)
+                    y=trench.uniform(-1.5,1.5)
                     fittings=[]
                     if kind=="valve":
                         article,length,end,height,spindle=uc.VALVES[medium][d]
