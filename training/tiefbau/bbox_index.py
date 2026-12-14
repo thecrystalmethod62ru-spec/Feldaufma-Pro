@@ -207,6 +207,42 @@ def scan_prefix(data, raw, expected=COUNT):
                 common_dimensions=dimensions.most_common(5))
 
 
+def compare_coco(doc, dimensions, xml_boxes):
+    """Check a single-image COCO record against Pascal VOC without assuming agreement."""
+    try:
+        images = doc['images']
+        if not isinstance(images, list) or len(images) != 1:
+            return 'json_image_count_review', []
+        image = images[0]
+        if (int(image['width']), int(image['height'])) != dimensions:
+            return 'json_dimension_mismatch', []
+        categories = {entry['id']: str(entry['name']).strip() for entry in doc['categories']}
+        boxes = []
+        w, h = dimensions
+        for ann in doc['annotations']:
+            if ann['image_id'] != image['id']:
+                return 'json_image_id_mismatch', []
+            name = categories[ann['category_id']]
+            x, y, bw, bh = map(float, ann['bbox'])
+            if not name or not (0 <= x < x+bw <= w and 0 <= y < y+bh <= h):
+                return 'json_invalid_geometry', []
+            boxes.append((name, x, y, x+bw, y+bh))
+        names = [b[0] for b in boxes]
+        if len(boxes) != len(xml_boxes):
+            return 'json_xml_count_mismatch', names
+        remaining = list(xml_boxes)
+        for name, *coords in boxes:
+            matches = [(sum(abs(a-b) for a,b in zip(coords, other[1:])), i)
+                       for i, other in enumerate(remaining)
+                       if other[0] == name and all(abs(a-b) <= 1.0 for a,b in zip(coords, other[1:]))]
+            if not matches:
+                return 'json_xml_box_mismatch', names
+            remaining.pop(min(matches)[1])
+        return 'json_xml_geometry_agrees', names
+    except (TypeError, ValueError, KeyError, AttributeError, OverflowError):
+        return 'json_schema_review', []
+
+
 def volume_report(data, reader=read_range):
     from PIL import Image
     import io
@@ -226,10 +262,12 @@ def volume_report(data, reader=read_range):
     common = sorted(set.intersection(*(set(m) for m in by_type)))
     print('BBOX_COMPLETE_CANDIDATES', len(common), flush=True)
     stats = collections.Counter()
-    sample_count = min(24, len(common))
+    sample_count = min(96, len(common))
     sample_keys = [common[i * (len(common)-1) // max(1, sample_count-1)]
                    for i in range(sample_count)]
     schemas, classes = collections.Counter(), collections.Counter()
+    unique_images = set()
+    json_classes = collections.Counter()
     for key in sample_keys:
         decoded = {}
         complete = True
@@ -240,11 +278,13 @@ def volume_report(data, reader=read_range):
                     with Image.open(io.BytesIO(buf), formats=['JPEG']) as im:
                         if im.width * im.height > 40000000:
                             raise ValueError('oversized')
-                        im.load()
+                        rgb = im.convert('RGB')
+                        decoded['pixel_digest'] = hashlib.sha256(rgb.tobytes()).digest()
                         decoded['dimensions'] = im.size
                         stats['jpeg_decoded'] += 1
                 elif ext == b'json':
                     obj = json.loads(buf)
+                    decoded['json'] = obj
                     schemas['json:' + type(obj).__name__] += 1
                     if isinstance(obj, dict):
                         for field in sorted(obj)[:30]:
@@ -268,6 +308,7 @@ def volume_report(data, reader=read_range):
         if not complete:
             continue
         stats['complete_triplets'] += 1
+        unique_images.add((decoded['dimensions'], decoded['pixel_digest']))
         root = decoded['xml']
         width, height = decoded['dimensions']
         if root.tag != 'annotation':
@@ -279,6 +320,7 @@ def volume_report(data, reader=read_range):
                 continue
             objects = root.findall('object')
             invalid = 0
+            xml_boxes = []
             for obj in objects:
                 name = (obj.findtext('name') or '').strip()
                 x1, y1, x2, y2 = (float(obj.findtext('bndbox/' + field))
@@ -287,16 +329,24 @@ def volume_report(data, reader=read_range):
                     invalid += 1
                 else:
                     classes[name[:80]] += 1
+                    xml_boxes.append((name, x1, y1, x2, y2))
             stats['xml_valid_boxes'] += len(objects) - invalid
             stats['xml_invalid_boxes'] += invalid
             stats['xml_geometry_ok' if objects and not invalid else 'xml_geometry_review'] += 1
+            if objects and not invalid:
+                result, names = compare_coco(decoded['json'], (width, height), xml_boxes)
+                stats[result] += 1
+                json_classes.update(names)
         except (ValueError, TypeError):
             stats['xml_geometry_review'] += 1
+    stats['distinct_sample_rgb'] = len(unique_images)
+    print('BBOX_JSON_CLASSES', json.dumps(json_classes), flush=True)
     print('BBOX_SCHEMA', json.dumps(schemas), flush=True)
     print('BBOX_CLASSES', json.dumps(classes), flush=True)
     print('BBOX_DECODE', json.dumps(stats), flush=True)
     return dict(volumes=volumes, candidate_triplets=len(common), sampled_triplets=sample_count,
-                sample_checks=stats, schemas=schemas, sampled_xml_classes=classes)
+                sample_checks=stats, schemas=schemas, sampled_xml_classes=classes,
+                sampled_json_classes=json_classes)
 
 
 if __name__ == '__main__':
