@@ -207,7 +207,13 @@ def volume_report(data, reader=read_range):
     common = sorted(set.intersection(*(set(m) for m in by_type)))
     print('BBOX_COMPLETE_CANDIDATES', len(common), flush=True)
     stats = collections.Counter()
-    for key in common[::max(1, len(common)//3)][:3]:
+    sample_count = min(24, len(common))
+    sample_keys = [common[i * (len(common)-1) // max(1, sample_count-1)]
+                   for i in range(sample_count)]
+    schemas, classes = collections.Counter(), collections.Counter()
+    for key in sample_keys:
+        decoded = {}
+        complete = True
         for ext, mapping in zip((b'jpg', b'json', b'xml'), by_type):
             row = mapping[key]
             def validate(buf):
@@ -216,24 +222,62 @@ def volume_report(data, reader=read_range):
                         if im.width * im.height > 40000000:
                             raise ValueError('oversized')
                         im.load()
+                        decoded['dimensions'] = im.size
                         stats['jpeg_decoded'] += 1
                 elif ext == b'json':
-                    json.loads(buf)
+                    obj = json.loads(buf)
+                    schemas['json:' + type(obj).__name__] += 1
+                    if isinstance(obj, dict):
+                        for field in sorted(obj)[:30]:
+                            schemas['json_key:' + field[:80]] += 1
                     stats['json_parsed'] += 1
                 else:
                     import xml.etree.ElementTree as ET
                     if b'<!DOCTYPE' in buf.upper():
                         raise ValueError('unsupported XML')
-                    ET.fromstring(buf)
+                    decoded['xml'] = ET.fromstring(buf)
+                    schemas['xml_root:' + decoded['xml'].tag[:80]] += 1
                     stats['xml_parsed'] += 1
             try:
                 result = probe(row, reader, validate)
                 if result not in ('jpeg_markers_and_crc_ok','verified'):
                     stats[result] += 1
-            except (OSError, ValueError, SyntaxError) as e:
+                    complete = False
+            except (OSError, ValueError, SyntaxError, EOFError) as e:
                 stats[type(e).__name__] += 1
+                complete = False
+        if not complete:
+            continue
+        stats['complete_triplets'] += 1
+        root = decoded['xml']
+        width, height = decoded['dimensions']
+        if root.tag != 'annotation':
+            stats['unrecognized_xml_schema'] += 1
+            continue
+        try:
+            if (int(root.findtext('size/width')), int(root.findtext('size/height'))) != (width, height):
+                stats['xml_dimension_mismatch'] += 1
+                continue
+            objects = root.findall('object')
+            invalid = 0
+            for obj in objects:
+                name = (obj.findtext('name') or '').strip()
+                x1, y1, x2, y2 = (float(obj.findtext('bndbox/' + field))
+                                  for field in ('xmin', 'ymin', 'xmax', 'ymax'))
+                if not name or not (0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height):
+                    invalid += 1
+                else:
+                    classes[name[:80]] += 1
+            stats['xml_valid_boxes'] += len(objects) - invalid
+            stats['xml_invalid_boxes'] += invalid
+            stats['xml_geometry_ok' if objects and not invalid else 'xml_geometry_review'] += 1
+        except (ValueError, TypeError):
+            stats['xml_geometry_review'] += 1
+    print('BBOX_SCHEMA', json.dumps(schemas), flush=True)
+    print('BBOX_CLASSES', json.dumps(classes), flush=True)
     print('BBOX_DECODE', json.dumps(stats), flush=True)
-    return dict(volumes=volumes, candidate_triplets=len(common), sample_checks=stats)
+    return dict(volumes=volumes, candidate_triplets=len(common), sampled_triplets=sample_count,
+                sample_checks=stats, schemas=schemas, sampled_xml_classes=classes)
 
 
 if __name__ == '__main__':
