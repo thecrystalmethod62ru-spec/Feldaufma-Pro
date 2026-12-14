@@ -373,6 +373,120 @@
       "diagnostic_round": 24,
       "original_sha256": "6ba0c956c8fa786fa0b163a63795210a289cb0dc279c3e22a7ce276668afc17f",
       "training_eligible": false
+    },
+    {
+      "source": "BabaDZON/basement-scenes",
+      "source_index": 4,
+      "source_artifact": 16736193125,
+      "diagnostic_round": 58,
+      "original_sha256": "cbdaa05aad90eb7df208c896c842f83d094aa7558767297eea1705199624c1fd",
+      "training_eligible": false
+    },
+    {
+      "source": "BabaDZON/basement-scenes",
+      "source_index": 12,
+      "source_artifact": 16736193125,
+      "diagnostic_round": 58,
+      "original_sha256": "95f4c80354e22e132a5c85f0de4904ad7fd897b7f108b154eb8c7ce98a3a2bab",
+      "training_eligible": false
+    },
+    {
+      "source": "BabaDZON/basement-scenes",
+      "source_index": 30,
+      "source_artifact": 16736193125,
+      "diagnostic_round": 58,
+      "original_sha256": "611a0aa2a212c120c0163c63d3b89ace9ee6934f5d849ec7e0ab3eb1e17268fc",
+      "training_eligible": false
+    },
+    {
+      "source": "BabaDZON/basement-scenes",
+      "source_index": 40,
+      "source_artifact": 16736193125,
+      "diagnostic_round": 58,
+      "original_sha256": "a2676f02550688c01177d35c473c03150aa551c7862680c9f9e75bc40ece2683",
+      "training_eligible": false
+    },
+    {
+      "source": "BabaDZON/basement-scenes",
+      "source_index": 59,
+      "source_artifact": 16736193125,
+      "diagnostic_round": 58,
+      "original_sha256": "1f1d2045968ba6cb96a848cb94772d85ab971f1cbd62b8a48def26bdd0642a24",
+      "training_eligible": false
+    },
+    {
+      "source": "BabaDZON/basement-scenes",
+      "source_index": 80,
+      "source_artifact": 16736193125,
+      "diagnostic_round": 58,
+      "original_sha256": "c5c4145ae0190d864071ecd3bae182d9e5bea7495a9a6b746150a9172eafd1b3",
+      "training_eligible": false
+    },
+    {
+      "source": "BabaDZON/basement-scenes",
+      "source_index": 100,
+      "source_artifact": 16736193125,
+      "diagnostic_round": 58,
+      "original_sha256": "a61070ae975a3f2c4bcf0909310d1f1b91bd3815a1ee29ebb0378f746c7cd426",
+      "training_eligible": false
+    },
+    {
+      "source": "BabaDZON/basement-scenes",
+      "source_index": 122,
+      "source_artifact": 16736193125,
+      "diagnostic_round": 58,
+      "original_sha256": "ca1d6ef04c1ad31525b1905ff9a6b4326f57ac3ef95e730856ce1dd01a0ea5e2",
+      "training_eligible": false
+    },
+    {
+      "source": "BabaDZON/basement-scenes",
+      "source_index": 134,
+      "source_artifact": 16736193125,
+      "diagnostic_round": 58,
+      "original_sha256": "053742e23367b8490ad89780f4b4c9e450feb2f9e542ed25612f5f54c90b9ac3",
+      "training_eligible": false
+    },
+    {
+      "source": "BabaDZON/basement-scenes",
+      "source_index": 148,
+      "source_artifact": 16736193125,
+      "diagnostic_round": 58,
+      "original_sha256": "24da665422d266637c7deed7a8d23d4ad834d74c2077a0970b3f09a9be9b5834",
+      "training_eligible": false
+    },
+    {
+      "source": "BabaDZON/basement-scenes",
+      "source_index": 161,
+      "source_artifact": 16736193125,
+      "diagnostic_round": 58,
+      "original_sha256": "3a9d3b9d355f5b0d0c500a56e75abef15ac81d7dfc20cb1e55d74772c110fde7",
+      "training_eligible": false
+    },
+    {
+      "source": "BabaDZON/basement-scenes",
+      "source_index": 178,
+      "source_artifact": 16736193125,
+      "diagnostic_round": 58,
+      "original_sha256": "5bfb082bf4f023356472e65c3006b3dbf905b350fb6f7e92fad31026ef3104a9",
+      "training_eligible": false
+    },
+    {
+      "source_archive": "Spatial-AI-originals-06.zip",
+      "scope": "evaluation only in archive",
+      "original_sha256": "9ace8be800e72a926650fe0bfbd2a6553ab43c3818ec57f043790fce49073a52",
+      "training_eligible": false
+    },
+    {
+      "source_archive": "Spatial-AI-originals-06.zip",
+      "scope": "evaluation only in archive",
+      "original_sha256": "61d95a4be57058752ce821cf23d8b30268ecba9804cca07e1ad78422a11a45b3",
+      "training_eligible": false
+    },
+    {
+      "source_archive": "Spatial-AI-originals-06.zip",
+      "scope": "evaluation only in archive",
+      "original_sha256": "762eedf20e9c33e6f2270dc404fc60e9a84c56092ef988d1ed6562566752fbdd",
+      "training_eligible": false
     }
   ]
 }

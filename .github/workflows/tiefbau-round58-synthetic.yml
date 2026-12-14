@@ -1,0 +1,96 @@
+name: Spatial AI round 58 synthetic expansion
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-round58-synthetic.yml'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Total procedural images across all three splits
+        type: choice
+        options: ['100', '500', '1000']
+        default: '100'
+permissions:
+  contents: read
+concurrency:
+  group: tiefbau-round58-synthetic-${{ inputs.target || '100' }}
+  cancel-in-progress: false
+
+jobs:
+  render:
+    strategy:
+      fail-fast: false
+      matrix:
+        index: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      TARGET: ${{ inputs.target || '100' }}
+      SHARD: ${{ matrix.index }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get install -y --no-install-recommends blender python3-numpy
+      - name: Render original images and aligned semantic masks
+        run: |
+          blender -b --factory-startup -t 3 --python-exit-code 1 \
+            --python training/tiefbau/synthetic_3d.py -- "$RUNNER_TEMP/synth" \
+            --train "$((TARGET * 8 / 10))" --val "$((TARGET / 10))" --test "$((TARGET / 10))" \
+            --shard-index "$SHARD" --shard-count 10
+          mv "$RUNNER_TEMP/synth/manifest.json" "$RUNNER_TEMP/synth/manifest-$SHARD.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: original-synthetic-shard-${{ matrix.index }}
+          path: ${{ runner.temp }}/synth/
+          retention-days: 7
+          if-no-files-found: error
+
+  fit:
+    needs: render
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TARGET: ${{ inputs.target || '100' }}
+      TF_NUM_INTRAOP_THREADS: '2'
+      TF_NUM_INTEROP_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: original-synthetic-shard-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/synth
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install tensorflow-cpu==2.20.0 keras==3.16.0 numpy==2.2.6 Pillow==12.1.1 scikit-learn==1.7.2
+      - name: Validate expansion and fit experimental decoder heads
+        run: |
+          python - <<'PY'
+          import json, os
+          from collections import Counter
+          from pathlib import Path
+
+          root = Path(os.environ["RUNNER_TEMP"]) / "synth"
+          chunks = [json.loads((root / f"manifest-{i}.json").read_text()) for i in range(10)]
+          samples = sorted((row for chunk in chunks for row in chunk["samples"]), key=lambda row: row["image"])
+          n = int(os.environ["TARGET"])
+          assert Counter(row["split"] for row in samples) == {"train": n * 8 // 10, "val": n // 10, "test": n // 10}
+          header = {k: v for k, v in chunks[0].items() if k != "samples"}
+          assert all({k: v for k, v in chunk.items() if k != "samples"} == header for chunk in chunks)
+          (root / "manifest.json").write_text(json.dumps({**header, "samples": samples}, indent=2))
+          PY
+          python training/tiefbau/dataset.py "$RUNNER_TEMP/synth/manifest.json"
+          checkpoint=training/tiefbau/experiments/round58/experimental_synthetic_head_round8.keras
+          echo "0d261b2d34906743f363aeab54226a6b8231b7afcdfdb5aff2a4376674f43253  $checkpoint" | sha256sum --check
+          python training/tiefbau/fitting_transfer_probe.py "$RUNNER_TEMP/synth/manifest.json" \
+            "$checkpoint" "$RUNNER_TEMP/probe"
+          cp "$RUNNER_TEMP/synth/manifest.json" "$RUNNER_TEMP/probe/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-round58-synthetic-transfer-${{ env.TARGET }}
+          path: ${{ runner.temp }}/probe/
+          retention-days: 30
+          if-no-files-found: error

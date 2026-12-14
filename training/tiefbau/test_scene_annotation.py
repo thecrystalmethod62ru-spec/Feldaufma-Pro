@@ -245,7 +245,7 @@ class SceneAnnotationTest(unittest.TestCase):
     def test_diagnostic_inventory_cannot_silently_disappear_or_allow_training(self):
         data = json.loads(DIAGNOSTIC_HOLDOUT.read_text(encoding="utf-8"))
         self.assertEqual(len(data["cohort"]), 25)
-        self.assertEqual(len(diagnostic_originals()), 38)
+        self.assertEqual(len(diagnostic_originals()), 53)
         self.assertTrue(all(row["original_sha256"] in diagnostic_originals()
                             for row in data["additional_previously_inspected"]))
         with tempfile.TemporaryDirectory() as work:

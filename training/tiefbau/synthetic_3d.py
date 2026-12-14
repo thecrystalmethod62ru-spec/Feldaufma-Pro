@@ -3436,7 +3436,9 @@ def mask_rows(scene,family_ids=None,instance_ids=None,instance_lookup=None,
         rows.append(row)
     return rows
 
-def generate(root,counts):
+def generate(root,counts,shard_index=0,shard_count=1):
+    if not 0 <= shard_index < shard_count <= max(counts):
+        raise ValueError("Invalid render shard")
     uc.self_test()
     camera_self_test()
     capture_schedule_self_test()
@@ -3446,7 +3448,7 @@ def generate(root,counts):
     (root/"fitting_instances").mkdir()
     samples=[]
     for split_index,(split,count,base) in enumerate(zip(("train","val","test"),counts,(110000,150000,190000))):
-        for i in range(count):
+        for i in range(shard_index,count,shard_count):
             site_index=i//2;visit=i%2
             seed=base+site_index
             closed=site_index%3==2
@@ -3522,6 +3524,8 @@ if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("output");p.add_argument("--train",type=int,default=3)
     p.add_argument("--val",type=int,default=1);p.add_argument("--test",type=int,default=1)
+    p.add_argument("--shard-index",type=int,default=0)
+    p.add_argument("--shard-count",type=int,default=1)
     a=p.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
     if min(a.train,a.val,a.test)<1 or max(a.train,a.val,a.test)>10000:p.error("counts must be 1..10000")
-    generate(a.output,(a.train,a.val,a.test))
+    generate(a.output,(a.train,a.val,a.test),a.shard_index,a.shard_count)

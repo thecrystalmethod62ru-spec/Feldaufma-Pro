@@ -1,0 +1,197 @@
+{
+  "round": 55,
+  "scope": "Exploratory indoor auxiliary real-photo draft mask audit; paired full-image and oracle native crops on identical labeled pixels, only classes 15 and 16. Crops selected with draft target labels, not deployable inference. All masks and review images hash-verified. Single source group, partial assistant-draft labels, valve bodies may be ambiguous. No training or independent accuracy claim.",
+  "source_artifacts": [
+    16734999907,
+    16736193125
+  ],
+  "images": 11,
+  "images_with_fitting": 7,
+  "checkpoint_sha256": "54ca0a8bc16fc28604b129bdb1109e619307ef7e9e0db00f1da7b43abfa954cd",
+  "training_performed": false,
+  "production_approved": false,
+  "summary": {
+    "round50_fitting_decoder": {
+      "full": {
+        "positive_pixels": 64219,
+        "negative_pixels": 10873,
+        "fitting_recall": 0.4936856693501923,
+        "pipe_false_positive": 0.2436310126000184,
+        "balanced_accuracy": 0.6250273283750869,
+        "auc": 0.6614604352675872
+      },
+      "native_crop": {
+        "positive_pixels": 64219,
+        "negative_pixels": 10873,
+        "fitting_recall": 0.40928697114561113,
+        "pipe_false_positive": 0.3313712866734112,
+        "balanced_accuracy": 0.5389578422361,
+        "auc": 0.5953255448585586
+      }
+    },
+    "round53_fitting_decoder_texture": {
+      "full": {
+        "positive_pixels": 64219,
+        "negative_pixels": 10873,
+        "fitting_recall": 0.5882215543686448,
+        "pipe_false_positive": 0.8335326036972317,
+        "balanced_accuracy": 0.37734447533570653,
+        "auc": 0.4150295944155855
+      },
+      "native_crop": {
+        "positive_pixels": 64219,
+        "negative_pixels": 10873,
+        "fitting_recall": 0.2610598109593734,
+        "pipe_false_positive": 0.1962659799503357,
+        "balanced_accuracy": 0.5323969155045188,
+        "auc": 0.5709684802340902
+      }
+    }
+  },
+  "rows": [
+    {
+      "source_index": 4,
+      "classes": {
+        "12": 0,
+        "15": 13886,
+        "16": 0
+      }
+    },
+    {
+      "source_index": 12,
+      "classes": {
+        "12": 0,
+        "15": 8998,
+        "16": 24283
+      },
+      "crop_xywh": [
+        529,
+        261,
+        320,
+        320
+      ],
+      "crop_labeled_pixels": 24283,
+      "crop_fitting_pixels": 24283
+    },
+    {
+      "source_index": 30,
+      "classes": {
+        "12": 0,
+        "15": 14849,
+        "16": 7188
+      },
+      "crop_xywh": [
+        746,
+        368,
+        320,
+        320
+      ],
+      "crop_labeled_pixels": 7188,
+      "crop_fitting_pixels": 7188
+    },
+    {
+      "source_index": 59,
+      "classes": {
+        "12": 0,
+        "15": 5332,
+        "16": 616
+      },
+      "crop_xywh": [
+        484,
+        0,
+        320,
+        320
+      ],
+      "crop_labeled_pixels": 4440,
+      "crop_fitting_pixels": 616
+    },
+    {
+      "source_index": 80,
+      "classes": {
+        "12": 0,
+        "15": 14960,
+        "16": 0
+      }
+    },
+    {
+      "source_index": 100,
+      "classes": {
+        "12": 0,
+        "15": 22442,
+        "16": 1830
+      },
+      "crop_xywh": [
+        429,
+        232,
+        320,
+        320
+      ],
+      "crop_labeled_pixels": 1830,
+      "crop_fitting_pixels": 1830
+    },
+    {
+      "source_index": 122,
+      "classes": {
+        "12": 0,
+        "15": 16040,
+        "16": 3195
+      },
+      "crop_xywh": [
+        648,
+        534,
+        320,
+        320
+      ],
+      "crop_labeled_pixels": 7795,
+      "crop_fitting_pixels": 3195
+    },
+    {
+      "source_index": 134,
+      "classes": {
+        "12": 0,
+        "15": 10520,
+        "16": 29943
+      },
+      "crop_xywh": [
+        353,
+        359,
+        320,
+        320
+      ],
+      "crop_labeled_pixels": 18861,
+      "crop_fitting_pixels": 18861
+    },
+    {
+      "source_index": 148,
+      "classes": {
+        "12": 1572,
+        "15": 0,
+        "16": 0
+      }
+    },
+    {
+      "source_index": 161,
+      "classes": {
+        "12": 0,
+        "15": 22407,
+        "16": 14872
+      },
+      "crop_xywh": [
+        63,
+        337,
+        320,
+        320
+      ],
+      "crop_labeled_pixels": 10695,
+      "crop_fitting_pixels": 8246
+    },
+    {
+      "source_index": 178,
+      "classes": {
+        "12": 0,
+        "15": 10926,
+        "16": 0
+      }
+    }
+  ]
+}
