@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-14",
+  "scope": "Manual visual triage of available Wikimedia image previews matched to historical quarantine report identifiers; original bytes not independently recovered in current chat.",
+  "historical_unique_originals": 32,
+  "visual_reviewed": 11,
+  "core": 3,
+  "auxiliary": 2,
+  "historical_hold": 3,
+  "outside_core": 3,
+  "not_visually_reviewed": 21,
+  "commercial_training_authorized": 0,
+  "training_eligible": 0,
+  "review_rows": [
+    {
+      "page_id": 29449681,
+      "original_sha256": "6af74dfde2b6f8d4f63ab1fd1e055d414b1feefbea698bc513cd297874e6a9d6",
+      "source_page": "https://commons.wikimedia.org/?curid=29449681",
+      "visual_category": "outside_core",
+      "note": "Closed road, manhole, no open trench.",
+      "rights_review_pending": true,
+      "near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "page_id": 67352893,
+      "original_sha256": "2bbf187a7b708290eb88711c4c336d1770f1877c8930d350596e1dbde81df7a4",
+      "source_page": "https://commons.wikimedia.org/?curid=67352893",
+      "visual_category": "auxiliary",
+      "note": "Indoor backfill compaction, no clearly exposed utility.",
+      "rights_review_pending": true,
+      "near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "page_id": 138475754,
+      "original_sha256": "a38558729b3b8f917f6b5f78f57be075049601b2b9296b7e38a026f0e5b54902",
+      "source_page": "https://commons.wikimedia.org/?curid=138475754",
+      "visual_category": "core",
+      "note": "Modern shored open trench, red conduits and other pipes.",
+      "rights_review_pending": true,
+      "near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "page_id": 74541695,
+      "original_sha256": "8068ff4ea3cb1c0b96f6b83f7211892e408f342e32e9a55efe39199a56f5fa4d",
+      "source_page": "https://commons.wikimedia.org/?curid=74541695",
+      "visual_category": "core",
+      "note": "Modern excavation, underground installation and backfill; do not assume reinforcement bars are cables.",
+      "rights_review_pending": true,
+      "near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "page_id": 82494322,
+      "original_sha256": "8a21c167a80ed4f4fbd1fe6299838649c69d5fd38ea374018abceffc102966ff",
+      "source_page": "https://commons.wikimedia.org/?curid=82494322",
+      "visual_category": "outside_core",
+      "note": "Product rendering of trench shoring, not field photography.",
+      "rights_review_pending": true,
+      "near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "page_id": 53244485,
+      "original_sha256": "e8014085371373d4b76071bd9069c2819a0702d4e5e1dc8235aef3ab2b9f6bc0",
+      "source_page": "https://commons.wikimedia.org/?curid=53244485",
+      "visual_category": "outside_core",
+      "note": "Map, not photograph.",
+      "rights_review_pending": true,
+      "near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "page_id": 31398666,
+      "original_sha256": "316c13dbd00c5676dcace1b1c107eb10958369b5e61d3ab359ae59ca3aa4d064",
+      "source_page": "https://commons.wikimedia.org/?curid=31398666",
+      "visual_category": "historical_hold",
+      "note": "Black and white wood-stave pipeline installation, 1900.",
+      "rights_review_pending": true,
+      "near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "page_id": 61284711,
+      "original_sha256": "8586ea610d49952819f4f180e9b13a44a62e2785b3ab8c9b6776e8d74d43d543",
+      "source_page": "https://commons.wikimedia.org/?curid=61284711",
+      "visual_category": "core",
+      "note": "Modern district heating installation in shored shaft.",
+      "rights_review_pending": true,
+      "near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "page_id": 107801360,
+      "original_sha256": "654dd0503f4ab516f905051a5e5c8bcc27557306b6b528f155402960f1c12d3c",
+      "source_page": "https://commons.wikimedia.org/?curid=107801360",
+      "visual_category": "historical_hold",
+      "note": "Historical wood-stave pipeline and crew.",
+      "rights_review_pending": true,
+      "near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "page_id": 123513333,
+      "original_sha256": "d01e4c8eb128ceaa4fa69d83702ea20f5f78417aab5ff728c4c8f6dbedfc4695",
+      "source_page": "https://commons.wikimedia.org/?curid=123513333",
+      "visual_category": "historical_hold",
+      "note": "Historical wood-stave pipe in trench.",
+      "rights_review_pending": true,
+      "near_duplicate_review_pending": true,
+      "training_eligible": false
+    },
+    {
+      "page_id": 61284720,
+      "original_sha256": "2bfd58f52d3938856ebe25d722abccaadbc5799d23db35be87c530b0136075e1",
+      "source_page": "https://commons.wikimedia.org/?curid=61284720",
+      "visual_category": "auxiliary",
+      "note": "Modern pipe stockpile along street; no exposed trench.",
+      "rights_review_pending": true,
+      "near_duplicate_review_pending": true,
+      "training_eligible": false
+    }
+  ],
+  "review_workflow_commit": "bc9719a45ce518b226ba2997838a9973d2e8bf08"
+}
