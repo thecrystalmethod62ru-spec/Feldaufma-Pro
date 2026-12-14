@@ -2,7 +2,7 @@ import io
 import unittest
 import zipfile
 
-from bbox_index import summarize, probe, records, scan_prefix, compare_coco
+from bbox_index import summarize, probe, records, scan_prefix, compare_coco, RangeCache, batch_keys, clustered_keys
 
 
 class IndexTest(unittest.TestCase):
@@ -73,3 +73,35 @@ class IndexTest(unittest.TestCase):
         doc['annotations'][0]['bbox'] = [10, 20, 100, 200]
         doc['annotations'][0]['category_id'] = 99
         self.assertEqual(compare_coco(doc, (1920, 1080), boxes)[0], 'json_schema_review')
+
+    def test_batch_keys(self):
+        keys = list(range(550))
+        batches = [batch_keys(keys, offset, 256) for offset in range(0, len(keys), 256)]
+        self.assertEqual([x for batch in batches for x in batch], keys)
+        self.assertEqual(batch_keys(keys, len(keys), 256), [])
+        with self.assertRaises(ValueError):
+            batch_keys(keys, -1, 256)
+        with self.assertRaises(ValueError):
+            batch_keys(keys, 0, 1025)
+        with self.assertRaises(ValueError):
+            batch_keys(keys, len(keys)+1, 256)
+        sample = clustered_keys(keys, 256)
+        self.assertEqual(len(set(sample)), 256)
+
+    def test_range_cache(self):
+        source = bytes(range(29))
+        calls = []
+        def read(start, length):
+            calls.append((start, length))
+            return source[start:start+length]
+        cache = RangeCache(read, block_size=8, max_blocks=2, end=len(source))
+        self.assertEqual(cache(6, 8), source[6:14])
+        self.assertEqual(cache(7, 4), source[7:11])
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(cache(24, 5), source[24:29])
+        self.assertEqual(calls[-1], (24, 5))
+        self.assertEqual(len(cache.blocks), 2)
+        self.assertEqual(cache(0, 1), source[:1])
+        self.assertEqual(cache.report()['requests'], 4)
+        with self.assertRaises(ValueError):
+            cache(28, 2)
