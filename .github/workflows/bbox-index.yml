@@ -1,6 +1,17 @@
 name: Spatial AI construction archive inventory
 on:
   workflow_dispatch:
+    inputs:
+      offset:
+        description: First candidate index (physical archive order)
+        type: number
+        required: true
+        default: 0
+      limit:
+        description: Number of candidates (1–1024)
+        type: number
+        required: true
+        default: 1024
   push:
     branches: [main]
     paths:
@@ -12,7 +23,7 @@ permissions:
 jobs:
   index:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,9 +32,19 @@ jobs:
       - run: python3 -m pip install Pillow==12.1.1
       - run: python3 -m unittest test_bbox_index
         working-directory: training/tiefbau
-      - run: python3 training/tiefbau/bbox_index.py
+      - name: Audit archive batch
+        env:
+          EVENT: ${{ github.event_name }}
+          BATCH_OFFSET: ${{ inputs.offset }}
+          BATCH_LIMIT: ${{ inputs.limit }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            python3 training/tiefbau/bbox_index.py --offset "$BATCH_OFFSET" --limit "$BATCH_LIMIT"
+          else
+            python3 training/tiefbau/bbox_index.py --limit 256
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: bbox-directory-summary
+          name: bbox-directory-summary-${{ github.run_id }}
           path: bbox-summary.json
           retention-days: 7
