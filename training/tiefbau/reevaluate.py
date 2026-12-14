@@ -36,21 +36,36 @@ def label_coverage(rows):
     native_images = np.zeros(NUM_CLASSES, dtype=np.int64)
     input_images = np.zeros(NUM_CLASSES, dtype=np.int64)
     native_pixels = np.zeros(NUM_CLASSES, dtype=np.int64)
+    input_pixels = np.zeros(NUM_CLASSES, dtype=np.int64)
+    expected_pixels = np.zeros(NUM_CLASSES, dtype=np.float64)
+    deficits = []
     empty_input_images = 0
-    for _, mask in rows:
+    for row_index, (_, mask) in enumerate(rows):
         labels = tf.io.decode_png(tf.io.read_file(mask), channels=1, dtype=tf.uint8)
         input_labels = tf.image.resize(labels, (SIZE, SIZE), method="nearest")
         original = np.bincount(labels.numpy().ravel(), minlength=NUM_CLASSES)[:NUM_CLASSES]
         resized = np.bincount(input_labels.numpy().ravel(), minlength=NUM_CLASSES)[:NUM_CLASSES]
+        # Compare with the area fraction of each class in this specific frame.
+        # Pooling native counts first would overweight high-resolution photos.
+        expected = original * (SIZE * SIZE / int(tf.size(labels).numpy()))
+        expected_pixels += expected
+        input_pixels += resized
+        for index in np.flatnonzero((original > 0) & (2 * resized <= expected)):
+            deficits.append({"row_index": row_index, "id": int(index),
+                             "expected_input_pixels": float(expected[index]),
+                             "input_pixels": int(resized[index])})
         native_pixels += original
         native_images += original > 0
         input_images += resized > 0
         empty_input_images += not resized.any()
     return {
         "input_size": [SIZE, SIZE],
+        "at_most_half_expected_area": deficits,
         "images_without_labels_at_input": int(empty_input_images),
         "classes": [
             {"id": category["id"], "class": category["name"],
+             "input_pixels": int(input_pixels[index]),
+             "expected_input_pixels": float(expected_pixels[index]),
              "native_pixels": int(native_pixels[index]),
              "native_images": int(native_images[index]),
              "input_images": int(input_images[index]),

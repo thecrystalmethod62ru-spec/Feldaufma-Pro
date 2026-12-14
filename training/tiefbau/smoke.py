@@ -308,6 +308,19 @@ def main():
         assert thin_coverage["images_without_labels_at_input"] == 1
         assert thin_coverage["classes"][0]["id"] == 15
         assert thin_coverage["classes"][0]["images_lost_at_input"] == 1
+        assert thin_coverage["classes"][0]["input_pixels"] == 0
+        # Three columns shrink to one, with just half of that column labelled.
+        partial = tf.concat([tf.fill((320, 3, 1), 15), tf.fill((320, 637, 1), 255)], axis=1)
+        partial = tf.concat([partial, thin_labels[:320]], axis=0)
+        partial_mask = holdout / "partial_fixture.png"
+        tf.io.write_file(str(partial_mask), tf.io.encode_png(tf.cast(partial, tf.uint8)))
+        pair = label_coverage([(None, str(thin_mask)), (None, str(partial_mask))])
+        assert pair["classes"][0]["input_pixels"] == 160
+        assert pair["classes"][0]["expected_input_pixels"] == 480
+        assert pair["classes"][0]["images_lost_at_input"] == 1
+        assert pair["at_most_half_expected_area"] == [
+            {"row_index": 0, "id": 15, "expected_input_pixels": 160, "input_pixels": 0},
+            {"row_index": 1, "id": 15, "expected_input_pixels": 320, "input_pixels": 160}]
         training_image = Path(groups["train"][0][0])
         original_training_image = training_image.read_bytes()
         try:
