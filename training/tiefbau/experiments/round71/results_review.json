@@ -1,0 +1,66 @@
+{
+  "run_id": 49333775820,
+  "artifact_id": 16779516956,
+  "status": "completed_success",
+  "threshold": 0.5,
+  "positive_pixels": 18887,
+  "metrics": {
+    "baseline": {
+      "positive_activation_fraction": 0.0208609096203738,
+      "mean_probability": 0.20085766911506653
+    },
+    "visual93": {
+      "positive_activation_fraction": 0.023720019060729604,
+      "mean_probability": 0.21766149997711182
+    },
+    "spatial93": {
+      "positive_activation_fraction": 0.0319796685550908,
+      "mean_probability": 0.11820847541093826
+    }
+  },
+  "reviewed_sources": [
+    {
+      "file": "DC WASA lead water main.jpg",
+      "sha256": "8f9d166fe47231e50940da8a86355f89628a162a6098288f68d7e58e77a9d149",
+      "decision": "Keep diagnostic only; author describes service to house; photo shows short exposed pipe, destination not visible. Draft positive polygon visually checked."
+    },
+    {
+      "file": "Water service.jpg",
+      "sha256": "492263a1557fcda844d89bea5e6da35f721b2d71f3f650d1469ab18ff874d05d",
+      "decision": "Indoor plumbing; outside trench domain."
+    },
+    {
+      "file": "Mehrsparten hausanschluss.JPG",
+      "sha256": "fdf4f0bd4bbec5ff74c9b9635cef00a86e1b3a385460e0bd9c4b5a9ffbc0d095",
+      "decision": "Indoor multi-utility entry; outside trench domain."
+    },
+    {
+      "file": "Abzweigschrumpfmuffe.jpg",
+      "sha256": "251f709b9c2827e096fb4d46beea49705619c65b31f9fd672f3673d4494a3e9c",
+      "decision": "Visible underground branch splice; building destination not visible; keep separately as fitting diagnostic, pending rights and mask review."
+    }
+  ],
+  "interpretation": "A utility object and its network role are distinct. A pipe or splice alone does not establish a house service. Positive pixel activation on this one labeled photo is not field accuracy; low activation may reflect missing context as well as domain shift. Preserve confirmed role metadata; never treat uncertain role as a negative. No threshold tuning on this diagnostic.",
+  "next_experiment": {
+    "object_labels": [
+      "pipe",
+      "cable",
+      "fitting",
+      "branch",
+      "wall penetration"
+    ],
+    "network_role": [
+      "confirmed_service",
+      "candidate_service",
+      "unknown"
+    ],
+    "role_evidence": [
+      "visible building entry",
+      "documented connection endpoints",
+      "survey plan or user confirmation"
+    ],
+    "holdout": "Keep all four downloaded originals out of training, use new independently sourced sites, record scene group, rights, role and pixel object labels.",
+    "android_changes": false
+  },
+  "production_approved": false
+}
