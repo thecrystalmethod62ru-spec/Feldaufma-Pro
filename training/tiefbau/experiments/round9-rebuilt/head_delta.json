@@ -1,0 +1,35 @@
+{
+  "base_sha256": "0d261b2d34906743f363aeab54226a6b8231b7afcdfdb5aff2a4376674f43253",
+  "candidate_archive_sha256": "170afc2598ad1a2c06c3760d9be2fc3a2ebc26e3a3a3796598ce712162a3ba61",
+  "kernel_shape": [
+    1,
+    1,
+    16,
+    23
+  ],
+  "dtype": "little-endian float32",
+  "kernel_b64": "i1BZPat0DDyd/x6/ZwgTv2BoCL+G272+qZEavwVCX74APji7k49nvvudKL0/o46+oiSvPdl2gr7DC4u91bQDv7RDEj7YrMK+4e0OO14l674VVJw+/+WJvlj5WT6OSPO+hSp4vbH98r2aMCc90dCXvt4pFz0xGl6+MwBWPsqEub5LCai+/wEAPwTv9b0TOJk+6V6jvsLOIT7Mh8K+iJaIPugMH79O7h2/hNczvtPyRD7ueAK/8ZkPvoMF3b4feO2+n/g/vgjK0r76laE+XBOUvnskrL5LBfy+SL2evdvMqT7saMc+GQcnPkgTub2oz5W+Ancsvirowj2AuWe+RcAxv6XqEz7CWo6+0DI6PjBg4724Low+LpcZv9N+Bb8IvbK+eUezvovrNb8f/r29+tM8PBI9X75vq7O8/iWvvr5WqTzlQke9UucovnMmzj4VuBo+qQR+PbycP77CFRi/cgrBvS/Ny74po5q+6t+qvpMG4L6M6Vm+9QJavsedLr9Tfwe/kQqLPsBbGT5ERk++ynkdPl1CZb3rx/k+7hdTvGdmtL5SuIm+6vtivkiJrL3Hi5K+57nTvSJFlb5B7h+/S1DiviMdsr5qm/U9WL3JvQa5kL4GRpO+f+Ycv9lQeD49HcC+MqzhvlZdlr6L8BC/sDqDvtuaWb6wQNu+AHKwvjJQur0gUZ8892UZPfYvxL4auKq+t5/4vUzDnL64Xq89T2RrPtUIRD1YxCE+oRAFvlw0Gr+2Mxq+Vx0bvvCNK71vud47U9E5vj/Wtb50vIg+fcHgvq/Cvb1wh06+xvz7u8l2Hj4Wkrm+QKGGPkkRuL4mAwS/wVL8vhVW1r76fr6+Nxc8PtZuB79bHYQ+8J/Tvts9c75CS12+l6Skvlus+Lwyppq+4jMQv8hT776vnhy9n35mvqwvV74JLYC+BYCnPka8SD2vZEe9msLJvns6Q75n0Ys8psU4v1PNAL8a5gS/4k8qvjk3v77lTZQ+u3BxvlgDs75uFhq+EGFfPmp1k77Knm6+AKPxvetQtL40dna+RSLyvkAv8L2Shbu+HXmZvDpBBb/07FS98k4Cv3nPwb7DEra+uOSovtp/lr5HDSc9dyKEPnIgEb+32Q2/VYZsPXdgYj7sC/G+vB3Fvq2JJT4nVaM+vwHpvrDOoL6jxum+ybaUvgoJFr+2arm8Mlobv44PBL+Sr1i+KXG2vgG/jb4MQQ6/wMA0v3ZAKb9radA9wTtCPWCnBT5p0409TYHDvp+4i74KaP48etfyPCORz77sp5a+/5cJv2PwGb65lca+j/HbPta8Cr/yPBK/tikAv+SQI74oZw+/UPPKvjTdp75n/HK+p7OAPaKGkb5SRPY9rs6PPsCp5byP8Mu+MtMfvVJS6b0BrH6+ancIv6Rnqr7dKBa/rF4Lv19SPr4j1WO+2VaPPtFw5Dyos/m+3iSsPdNaij1EVNi+8FNiPmIxHL/0dfm+BsMcv34g1D0HCJe+8BPlvdjRkrwpJse+Fu6CPrBDAz5Sby++6vvHvb51cL6AUvk7vcPCvjexHj6Lwom+1XbsPZHq6L2P5Ma+uMUtv7OgFz5XC8y+1xVjPi6qJz45hmk+YAo7vuGQTD0j8xQ9vKzCvtsW6L5Ezw6+zE0Dv8NA6b5HYYe+ZlcLPdKQOr39sVo922mSvqn/cD5iGpK+SRbsPgDIjr4B9Em/F5LqvqzOKr+MVpm+HxfEvsQ2wL6ME7a+bC10PiVtsb5MFrS+6rIDvvKmFb+FmhC/q72Jvmi2lb5FmKQ+0wYBvx0mFjywTBq+3DrkvmUV/j10I7W+5IUjv13fBr9GlCI+V0qvPp9M1bwJrVa+vxR0Pqu2B7/5FdO9bcG0vtuks73Qe6W+stOwvmirMT6s8+6+P37fvk8nhb4HdQ6/qeN9vrYEib7+DKA+VwggvU/RwD6LkAS+yqOzPB4/BD4wqc++RrMcPktd274=",
+  "bias_b64": "HBFuPT+4M75/K22+TQoYvrxVSb1oBuy9IGgSvg9qgD0Ogaq9okCUPQAjyj0bESS+tMDtvXKLLD13yhy+3xw6vqrw6b2xjcW+782Yvu0dQL6YIi++0qhwvq6kyr0=",
+  "weight_payload_sha256": "79fd2ae889bc4f6de1ebf41946e23f02da5f114c47fcfd3bb4ac1b0a5fb71f50",
+  "base_path": "training/tiefbau/experiments/round58/experimental_synthetic_head_round8.keras",
+  "scope": "Experimental approximate reconstruction, not original round9. Only last layer changed; base plus exact kernel and bias reconstruct all model weights. 22 procedural + 5 later generated pairs substitute original unavailable 27 images. No real training, no deployment.",
+  "train_steps": 60,
+  "training_images": 27,
+  "sampled_pixels": 311218,
+  "validation_images": 10,
+  "test_images": 10,
+  "validation_miou": {
+    "baseline": 0.09043458270828787,
+    "candidate": 0.100438206753231
+  },
+  "test_miou": {
+    "baseline": 0.09072899638189805,
+    "candidate": 0.1026971357183825
+  },
+  "water_pipe_recall": {
+    "baseline": 0.6037735849056604,
+    "candidate": 0.5157232704402516
+  },
+  "feature_layer30_max_abs_difference_vs_round8_on_five_real_images": 0,
+  "production_approved": false
+}
