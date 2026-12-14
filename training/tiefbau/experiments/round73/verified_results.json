@@ -1,0 +1,101 @@
+{
+  "round": 73,
+  "source_commit": "c64cbe04b77391153d0f3b0cd9ff52152db0123b",
+  "run_id": 49338294417,
+  "job_id": 151826121275,
+  "artifact_id": 16781649764,
+  "artifact_zip_sha256": "2f08c223e3be003071c0bfc4dc2f77d27e05b558069566401ba80bcad2e4ffd6",
+  "artifact_expires_at": "2027-01-13T16:44:04Z",
+  "scope": "Synthetic conditional pixel classification of annotated tee/saddle vs other fittings; background activation is separately sampled. Not full-scene detection or network-role inference.",
+  "real_training_images": 0,
+  "production_approved": false,
+  "threshold": 0.5,
+  "split_images": {
+    "train": 800,
+    "val": 100,
+    "test": 100
+  },
+  "visible_instances": {
+    "train": {
+      "1": 35,
+      "2": 368,
+      "3": 15,
+      "4": 30,
+      "5": 35,
+      "6": 16,
+      "7": 11,
+      "8": 6
+    },
+    "val": {
+      "1": 2,
+      "2": 29,
+      "3": 2,
+      "5": 3,
+      "6": 3,
+      "8": 1
+    },
+    "test": {
+      "1": 4,
+      "2": 38,
+      "3": 4,
+      "4": 4,
+      "6": 2
+    }
+  },
+  "evaluation": {
+    "val": {
+      "positive_pixels": 0,
+      "negative_pixels": 3757,
+      "background_samples": 51200,
+      "latent": {
+        "tp": 0,
+        "fp": 1961,
+        "recall": null,
+        "balanced_accuracy": null,
+        "background_activation": 0.5115234375
+      },
+      "spatial": {
+        "tp": 0,
+        "fp": 1527,
+        "recall": null,
+        "balanced_accuracy": null,
+        "background_activation": 0.656015625
+      }
+    },
+    "test": {
+      "positive_pixels": 1461,
+      "negative_pixels": 5076,
+      "background_samples": 51200,
+      "latent": {
+        "tp": 782,
+        "fp": 2396,
+        "recall": 0.5352498288843258,
+        "false_positive_rate": 0.4720252167060678,
+        "balanced_accuracy": 0.5316123060891291,
+        "auc": 0.5545407276879454,
+        "background_activation": 0.491015625
+      },
+      "spatial": {
+        "tp": 1030,
+        "fp": 2332,
+        "recall": 0.7049965776865161,
+        "false_positive_rate": 0.4594168636721828,
+        "balanced_accuracy": 0.6227898570071666,
+        "auc": 0.6799455935758671,
+        "background_activation": 0.6670703125
+      }
+    }
+  },
+  "decision": "Retain both experimental heads. Do not deploy. Spatial features improve conditional balanced accuracy but increase nonutility false activation. Validation lacks branch positives; test has four visible T fittings and no saddle. Neither supports real-world accuracy claims.",
+  "next_experiment": {
+    "goal": "Reduce background false activation and measure class-specific performance on independent sites.",
+    "requirements": [
+      "Keep original round73 split and reports unchanged as historical diagnostics; do not tune on its test set.",
+      "Use independent site groups with positive examples of both tee and saddle in validation and test; fail preflight if absent.",
+      "Train with verified definite nonutility background negatives; unknown utility pixels remain ignored.",
+      "Compare frozen baseline, background-aware head and gated head with threshold selected only on validation.",
+      "Report full-scene false alarms, per-instance recall by family, and independent real-photo evaluation when reviewed labels and rights are available.",
+      "Keep Android production model unchanged unless independently validated."
+    ]
+  }
+}
