@@ -1,0 +1,60 @@
+{
+  "scope": "Negative proxy diagnostic on existing real draft labels, not independent validation. No verified house connection positive. Fire line and detention pipe are same construction project; two source groups. No training or threshold tuning. Draft masks pending independent review; fractions are conditional on labeled pixels, not full-image FPR.",
+  "base": "training/tiefbau/experiments/round9-rebuilt/head_delta.json",
+  "heads": "training/tiefbau/experiments/round69/weights_and_results.json",
+  "archived_source": "Spatial-AI-originals-06.zip",
+  "reviewed_images": 57,
+  "confirmed_positive_images": 0,
+  "negative_diagnostic_images": 3,
+  "results": [
+    {
+      "scene": "fire_line",
+      "original_sha256": "07826d7a8fb90fc618f9cede25a42de6f2e8c0f4a8d77ab2d07adb54fd598e6c",
+      "mask_sha256": "028db7642e09324232a5da9241c9c237249d034158aed96771bb052809c4ad21",
+      "draft_negative_pixels": 801354,
+      "flagged_pixels": {
+        "baseline": 83201,
+        "visual93": 82668,
+        "spatial93": 182166
+      }
+    },
+    {
+      "scene": "detention_pipe",
+      "original_sha256": "74a965c50ba709d3228d3b4aa35900e226ac40e707c908a8ae78d071ae9cac54",
+      "mask_sha256": "421c6b22959c3007c404788042664a830e7a65f2a6e6ecabbe811e91f4d55308",
+      "draft_negative_pixels": 433639,
+      "flagged_pixels": {
+        "baseline": 220128,
+        "visual93": 228281,
+        "spatial93": 163929
+      }
+    },
+    {
+      "scene": "montana_watershed",
+      "original_sha256": "61d95a4be57058752ce821cf23d8b30268ecba9804cca07e1ad78422a11a45b3",
+      "mask_sha256": "0267ee0fbe66b8727455c18ddc06fddd02d2733967efdac7b13c9fe801f52edf",
+      "draft_negative_pixels": 15621,
+      "flagged_pixels": {
+        "baseline": 13940,
+        "visual93": 14008,
+        "spatial93": 9408
+      }
+    }
+  ],
+  "pooled": {
+    "baseline": 0.2536905871835754,
+    "visual93": 0.25983796759031963,
+    "spatial93": 0.2842627701273135
+  },
+  "threshold": 0.5,
+  "new_training": false,
+  "weights_unchanged": true,
+  "production_approved": false,
+  "decision": "Do not promote. Need verified positive examples showing actual service branch context and independently reviewed negative examples. Candidate discovery links below are not verified training data.",
+  "candidate_sources": [
+    "https://commons.wikimedia.org/wiki/File:Mehrsparten_hausanschluss.JPG",
+    "https://commons.wikimedia.org/wiki/File:Hausanschluss_Fernwaerme_Wasser_Strom_Telefon_FTTH.jpg",
+    "https://commons.wikimedia.org/wiki/File:Abzweigschrumpfmuffe.jpg",
+    "https://commons.wikimedia.org/wiki/File:FEMA_-_33779_-_FEMA_contractor_installs_water_service_for_a_mobile_home_in_California.jpg"
+  ]
+}
