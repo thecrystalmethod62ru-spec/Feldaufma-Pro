@@ -1,0 +1,182 @@
+{
+  "scope": "Synthetic closeup comparison; four independent scenes per split; not real validation",
+  "production_approved": false,
+  "real_training_images": 0,
+  "frozen_backbone_sha256": "0d261b2d34906743f363aeab54226a6b8231b7afcdfdb5aff2a4376674f43253",
+  "old_training_images": 800,
+  "new_training_images": 4,
+  "new_validation_images": 4,
+  "new_test_images": 4,
+  "closeup_weight_multiplier": 4,
+  "calibration": {
+    "original_only": {
+      "threshold": 0.85,
+      "metrics": {
+        "pixel_activation": {
+          "0": 0.03921997728778272,
+          "1": 0.01638065522620905,
+          "4": 0.18501984126984128,
+          "7": 0.038860872144764164
+        },
+        "pixel_counts": {
+          "0": 338144,
+          "1": 1282,
+          "4": 2016,
+          "7": 3371
+        },
+        "macro_branch_pixel_recall": 0.11194035670730272,
+        "background_scene_alarm_rate_at_1pct_area": 1,
+        "background_scene_count": 4,
+        "instance_recall_at_50pct_visible_pixels": {
+          "4": 0,
+          "7": 0
+        },
+        "instance_count": {
+          "4": 2,
+          "7": 2
+        }
+      }
+    },
+    "augmented": {
+      "threshold": 0.85,
+      "metrics": {
+        "pixel_activation": {
+          "0": 0.03878525125390366,
+          "1": 0.0202808112324493,
+          "4": 0.27728174603174605,
+          "7": 0.16760605161673095
+        },
+        "pixel_counts": {
+          "0": 338144,
+          "1": 1282,
+          "4": 2016,
+          "7": 3371
+        },
+        "macro_branch_pixel_recall": 0.22244389882423848,
+        "background_scene_alarm_rate_at_1pct_area": 1,
+        "background_scene_count": 4,
+        "instance_recall_at_50pct_visible_pixels": {
+          "4": 0.5,
+          "7": 0
+        },
+        "instance_count": {
+          "4": 2,
+          "7": 2
+        }
+      }
+    }
+  },
+  "test": {
+    "original_only": {
+      "fixed_0_5": {
+        "pixel_activation": {
+          "0": 0.45999428162973555,
+          "1": 0.29304916444659723,
+          "4": 0.72776009381806,
+          "7": 0.524375
+        },
+        "pixel_counts": {
+          "0": 349750,
+          "1": 4129,
+          "4": 5969,
+          "7": 1600
+        },
+        "macro_branch_pixel_recall": 0.62606754690903,
+        "background_scene_alarm_rate_at_1pct_area": 1,
+        "background_scene_count": 4,
+        "instance_recall_at_50pct_visible_pixels": {
+          "4": 1,
+          "7": 0.5
+        },
+        "instance_count": {
+          "4": 2,
+          "7": 2
+        }
+      },
+      "calibrated": {
+        "pixel_activation": {
+          "0": 0.046104360257326664,
+          "1": 0.0036328408815693874,
+          "4": 0.07002848048249288,
+          "7": 0.106875
+        },
+        "pixel_counts": {
+          "0": 349750,
+          "1": 4129,
+          "4": 5969,
+          "7": 1600
+        },
+        "macro_branch_pixel_recall": 0.08845174024124644,
+        "background_scene_alarm_rate_at_1pct_area": 1,
+        "background_scene_count": 4,
+        "instance_recall_at_50pct_visible_pixels": {
+          "4": 0,
+          "7": 0
+        },
+        "instance_count": {
+          "4": 2,
+          "7": 2
+        }
+      }
+    },
+    "augmented": {
+      "fixed_0_5": {
+        "pixel_activation": {
+          "0": 0.4933238027162259,
+          "1": 0.2429159602809397,
+          "4": 0.8488859105377785,
+          "7": 0.949375
+        },
+        "pixel_counts": {
+          "0": 349750,
+          "1": 4129,
+          "4": 5969,
+          "7": 1600
+        },
+        "macro_branch_pixel_recall": 0.8991304552688892,
+        "background_scene_alarm_rate_at_1pct_area": 1,
+        "background_scene_count": 4,
+        "instance_recall_at_50pct_visible_pixels": {
+          "4": 1,
+          "7": 1
+        },
+        "instance_count": {
+          "4": 2,
+          "7": 2
+        }
+      },
+      "calibrated": {
+        "pixel_activation": {
+          "0": 0.04554110078627591,
+          "1": 0.01792201501574231,
+          "4": 0.14424526721393868,
+          "7": 0.346875
+        },
+        "pixel_counts": {
+          "0": 349750,
+          "1": 4129,
+          "4": 5969,
+          "7": 1600
+        },
+        "macro_branch_pixel_recall": 0.24556013360696932,
+        "background_scene_alarm_rate_at_1pct_area": 1,
+        "background_scene_count": 4,
+        "instance_recall_at_50pct_visible_pixels": {
+          "4": 0,
+          "7": 0.5
+        },
+        "instance_count": {
+          "4": 2,
+          "7": 2
+        }
+      }
+    }
+  },
+  "head_sha256": {
+    "original_only": "c4d690646c54fe8992b5d885a19fa5c3d28e7c2c167654ba0831f052f09b6d3e",
+    "augmented": "c4e98a35a09f07e4d27e378bdf8bc1c74f92be0c23a0e4669718f778cbfafcc5"
+  },
+  "github_run_id": 49388025659,
+  "github_artifact_id": 16806724898,
+  "decision": "Research only: augmented pixel recall improved, but every test scene still alarms on at least 1% background; no deployment. Four test scenes only."
+}
