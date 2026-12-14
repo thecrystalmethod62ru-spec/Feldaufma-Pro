@@ -1,0 +1,97 @@
+name: Spatial AI CC0 basement original review
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-basement-original-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_DISABLE_XET: '1'
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install Pillow==12.1.1 huggingface_hub==0.36.0
+      - name: Verify published original image files and create review sheets
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, re, time
+          from pathlib import Path
+          from PIL import Image, ImageOps, ImageDraw
+          from huggingface_hub import HfApi, hf_hub_download
+          REPO="BabaDZON/basement-scenes"
+          out=Path(os.environ["RUNNER_TEMP"])/"basement-review"
+          out.mkdir()
+          api=HfApi(token=False)
+          info=api.dataset_info(REPO,token=False)
+          assert not info.private and not info.gated
+          card=info.card_data.to_dict()
+          if card.get("license")!="cc0-1.0":
+              raise ValueError("CC0 declaration not confirmed")
+          revision=info.sha
+          assert re.fullmatch(r"[a-f0-9]{40}",revision)
+          files=[f for f in api.list_repo_tree(REPO,repo_type="dataset",revision=revision,recursive=True,token=False)
+                 if Path(f.path).suffix.lower() in (".jpg",".jpeg",".png") and isinstance(getattr(f,"size",None),int)]
+          files.sort(key=lambda f:f.path)
+          assert 1<=len(files)<=200, "Unexpected original-file inventory; no fallback to previews"
+          assert all(0<f.size<=25_000_000 for f in files)
+          assert sum(f.size for f in files)<=800_000_000
+          rows=[]; errors=[]; seen_bytes=set(); seen_pixels=set()
+          thumbs=[]
+          for i,f in enumerate(files,1):
+              try:
+                  local=Path(hf_hub_download(REPO,f.path,repo_type="dataset",revision=revision,token=False,etag_timeout=20))
+                  if local.stat().st_size!=f.size: raise ValueError("Size mismatch")
+                  with local.open("rb") as stream: sha=hashlib.file_digest(stream,"sha256").hexdigest()
+                  with Image.open(local) as im:
+                      if im.width*im.height>40_000_000: raise ValueError("Pixel budget exceeded")
+                      if im.format not in ("JPEG","PNG"): raise ValueError("Unexpected image format")
+                      im.verify()
+                  with Image.open(local) as im:
+                      rgb=ImageOps.exif_transpose(im).convert("RGB")
+                  pixel=hashlib.sha256(str(rgb.size).encode("ascii")+rgb.tobytes()).hexdigest()
+                  duplicate=sha in seen_bytes or pixel in seen_pixels
+                  seen_bytes.add(sha);seen_pixels.add(pixel)
+                  row=dict(path=f.path,original_sha256=sha,pixel_sha256=pixel,width=rgb.width,height=rgb.height,
+                           duplicate=duplicate,full_hd=max(rgb.size)>=1920 and min(rgb.size)>=1080,
+                           review_status="unreviewed",domain="auxiliary_indoor",training_eligible=False)
+                  rows.append(row)
+                  if not duplicate:
+                      rgb.thumbnail((380,240))
+                      thumbs.append((i,rgb.copy(),sha))
+                  print("BASEMENT_IMAGE",i,"decoded",duplicate,flush=True)
+              except (OSError,ValueError,RuntimeError) as exc:
+                  errors.append(dict(path=f.path,error=str(exc)[:240]))
+          for start in range(0,len(thumbs),12):
+              batch=thumbs[start:start+12]
+              sheet=Image.new("RGB",(1200,1100),"white")
+              draw=ImageDraw.Draw(sheet)
+              for j,(i,im,sha) in enumerate(batch):
+                  x=(j%3)*400;y=(j//3)*275
+                  sheet.paste(im,(x+(400-im.width)//2,y))
+                  draw.text((x+10,y+245),f"{i:03d} {sha[:12]} UNREVIEWED",fill="black")
+              sheet.save(out/f"sheet-{start//12+1:02d}.jpg",quality=88)
+          summary=dict(listed_original_files=len(files),decoded=len(rows),errors=len(errors),
+                       unique_originals=sum(not r["duplicate"] for r in rows),
+                       unique_full_hd=sum(r["full_hd"] and not r["duplicate"] for r in rows),
+                       core_trench_confirmed=0,visual_reviewed=0,training_eligible=0)
+          (out/"index.json").write_text(json.dumps(dict(source=REPO,revision=revision,declared_license="CC0-1.0",
+              scope="technical review only, rights provenance and visual review pending",summary=summary,rows=rows,errors=errors),indent=2))
+          print("BASEMENT_REVIEW",json.dumps(summary),flush=True)
+          if not rows: raise RuntimeError("No originals decoded")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: basement-original-review-not-training-data
+          path: ${{ runner.temp }}/basement-review
+          retention-days: 7
+          if-no-files-found: warn
