@@ -27,11 +27,15 @@ def context(rgb,z):
     extras=[]
     for k in (9,25):
         def avg(a): return cv2.boxFilter(a,-1,(k,k),normalize=True,borderType=cv2.BORDER_REFLECT_101)
-        xx,yy,xy=avg(dx*dx),avg(dy*dy),avg(dx*dy)
-        extras.extend([np.sqrt(xx+yy),np.sqrt((xx-yy)**2+4*xy**2)/(xx+yy+1e-6),
+        xx,yy,xy=np.maximum(avg(dx*dx),0),np.maximum(avg(dy*dy),0),avg(dx*dy)
+        energy=np.maximum(xx+yy,0)
+        extras.extend([np.sqrt(energy),np.clip(np.sqrt(np.maximum((xx-yy)**2+4*xy**2,0))/(energy+1e-6),0,1),
                        np.sqrt(np.maximum(avg(gray*gray)-avg(gray)**2,0)),
                        np.mean(np.abs(z-avg(z)),axis=-1)])
-    return np.concatenate([z,np.stack(extras,-1)],axis=-1)
+    result=np.concatenate([z,np.stack(extras,-1)],axis=-1)
+    if not np.isfinite(result).all():
+        raise ValueError('Non-finite branch context features')
+    return result
 def metrics(y,p):
     y=y.astype(bool); pred=p>=.5
     pos=int(y.sum()); neg=int((~y).sum())
