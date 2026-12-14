@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-14",
+  "scope": "Primary-source and public preview audit, not bulk image verification",
+  "sources": [
+    {
+      "id": "soda",
+      "listed": 19846,
+      "source": "https://linjiarui.net/en/portfolio/2022-02-22-SODA-site-object-detection-dataset-for-deep-learning-in-construction",
+      "paper": "https://doi.org/10.1016/j.autcon.2022.104499",
+      "findings": "Author confirms construction RGB dataset and SharePoint/Baidu links. SharePoint could not be opened in current web session. 15 general site-object categories; no dedicated trench or pipe classes confirmed. Commercial grant not established; do not confuse with unrelated Small Object Detection SODA.",
+      "status": "rights_and_access_hold"
+    },
+    {
+      "id": "mep-elements-construction-ets",
+      "listed": 9125,
+      "paper_images": 8885,
+      "paper": "https://arxiv.org/html/2501.09267v2",
+      "source": "https://universe.roboflow.com/yolo-nas-frb7l/mep-elements-in-construction-site/dataset/2",
+      "paper_class_image_counts": {
+        "pipe_fitting": 3625,
+        "valve": 610,
+        "cable_tray_fitting": 252,
+        "pump": 1536
+      },
+      "findings": "Author paper links directly to Roboflow project; RGB frames acquired at 10 Hz from robot on construction site; counts overlap. CC BY 4.0 displayed. Dataset versions 2 and 5 list 9125; v4 lists 21775; do not sum versions. Authorized export requires account/API access, not available in current session. Treat as auxiliary components, not open trench images.",
+      "status": "priority_authorized_export_pending"
+    },
+    {
+      "id": "underground-cable-l",
+      "listed": 2908,
+      "source": "https://universe.roboflow.com/l-pyjoq/underground-cable/dataset/1",
+      "sample_previews": 4,
+      "sample_field_rgb_photos": 0,
+      "findings": "All four published sample thumbnails appear false-color surface imagery, not conventional open-trench photos; four numeric labels, no class descriptions. Version resized 512x512. Exclude from core photo count pending contrary evidence.",
+      "status": "out_of_domain_sample_hold"
+    },
+    {
+      "id": "nara-dvids-infrastructure",
+      "listed": 6243,
+      "source": "https://nara.getarchive.net/topics/infrastructure/construction",
+      "rights": "https://www.archives.gov/research/still-pictures/permissions",
+      "findings": "Third-party aggregation of media including maps, old photos, dams, bridges and other construction. NARA does not confirm rights for all assets. Not a downloadable targeted RGB archive.",
+      "status": "item_selection_required"
+    },
+    {
+      "id": "telecom-fibre",
+      "listed": 301,
+      "source": "https://universe.roboflow.com/object-detection-sisdi/telecom_fibre_data",
+      "sample_previews": 2,
+      "findings": "Public sample thumbnails show roadwork equipment and a residential excavation. CC BY 4.0 declared. Candidate for core dataset; provenance, export, original dimensions and uniqueness remain to be checked.",
+      "status": "priority_authorized_export_pending"
+    },
+    {
+      "id": "marniq",
+      "listed": 557,
+      "source": "https://universe.roboflow.com/learning-label-eu4ka/marniq-dataset",
+      "sample_previews": 2,
+      "findings": "Samples are aerial views; relevance to close-range AR limited. CC BY 4.0 declared. Exposed pipe and drainage classes exist, but no verified count of original relevant photos.",
+      "status": "secondary_export_pending"
+    }
+  ],
+  "new_original_images_downloaded": 0,
+  "new_accepted_images": 0,
+  "access_policy": "Use official permitted Roboflow dataset export only; https://roboflow.com/terms restricts unauthorized bulk access. Do not scrape previews. No paid actions initiated.",
+  "next": "Obtain authorized MEP and Telecom Fibre exports. Check archive safety, decode, hashes, near duplicates, per-class and scene counts, rights provenance and site-disjoint splits before training. Prioritize field photos over generic MEP."
+}
