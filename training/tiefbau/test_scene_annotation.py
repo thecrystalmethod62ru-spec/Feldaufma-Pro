@@ -114,6 +114,19 @@ class SceneAnnotationTest(unittest.TestCase):
         self.assertEqual({b["prompt"] for b in matching}, {"pipe", "cable conduit"})
         self.assertFalse(any(b["view"] == "full" for b in boxes))
 
+    def test_utilities_and_trench_survive_crowded_proposal_budget(self):
+        def detector(image, prompts):
+            rows = [("excavator", .95, [i*12, 0, i*12+10, 10]) for i in range(35)]
+            return rows + [("pipe valve", .35, [0, 20, 10, 30]),
+                           ("corrugated cable duct", .36, [20, 20, 30, 30]),
+                           ("trench bottom", .33, [0, 40, 100, 60])]
+        boxes, unknown = suggest(Image.new("RGB", (500, 100)), detector, tiles=False)
+        self.assertEqual(len(boxes), 30)
+        self.assertEqual(unknown, 0)
+        prompts = {b["prompt"] for b in boxes}
+        self.assertTrue({"pipe valve", "corrugated cable duct", "trench bottom"} <= prompts)
+        self.assertEqual(next(b for b in boxes if b["prompt"] == "pipe valve")["possible_class_ids"], [16])
+
     def test_known_illustration_excluded_before_model_sees_it(self):
         rendered = {**self.row, "source_sha256": "1" * 64, "pixel_sha256": min(SCENE_RENDER_PIXELS)}
         queue = {**self.queue, "rows": [rendered, self.row]}
