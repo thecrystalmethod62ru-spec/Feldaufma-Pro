@@ -1,0 +1,104 @@
+name: Spatial AI photorealistic paired probe
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - training/tiefbau/experiments/round64/spatial_ai_round64_reviewed.zip
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-photorealistic-paired
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TF_NUM_INTRAOP_THREADS: '2'
+      TF_NUM_INTEROP_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check reviewed archive and frozen checkpoint
+        run: |
+          echo '06251cc6cdeed5bf4dc9617b3dcce5e4833a5e6c0a3c4c69216f9bd58a310e47  training/tiefbau/experiments/round64/spatial_ai_round64_reviewed.zip' | sha256sum -c
+          echo '0d261b2d34906743f363aeab54226a6b8231b7afcdfdb5aff2a4376674f43253  training/tiefbau/experiments/round58/experimental_synthetic_head_round8.keras' | sha256sum -c
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49300234696
+          pattern: original-synthetic-shard-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/synth
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install tensorflow-cpu==2.20.0 keras==3.16.0 numpy==2.2.6 Pillow==12.1.1 scikit-learn==1.7.2
+      - name: Reassemble and verify frozen procedural baseline
+        run: |
+          python - <<'PY'
+          import json, os, hashlib
+          from collections import Counter
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"]) / "synth"
+          chunks = [json.loads((root / f"manifest-{i}.json").read_text()) for i in range(10)]
+          samples = sorted((r for c in chunks for r in c["samples"]), key=lambda r:r["image"])
+          assert Counter(r["split"] for r in samples) == {"train":80,"val":10,"test":10}
+          header = {k:v for k,v in chunks[0].items() if k != "samples"}
+          assert all({k:v for k,v in c.items() if k != "samples"} == header for c in chunks)
+          report = json.loads(Path("training/tiefbau/experiments/round58/expanded-procedural-report.json").read_text())
+          expected = {(r["image"],r["mask"],r["split"],r["site_group"]):(r["image_sha256"],r["mask_sha256"]) for r in report["data"]}
+          actual = {(r["image"],r["mask"],r["split"],r["site_group"]):tuple(hashlib.sha256((root/r[k]).read_bytes()).hexdigest() for k in ("image","mask")) for r in samples}
+          assert actual == expected, "Baseline differs from round 58"
+          (root/"manifest.json").write_text(json.dumps({**header,"samples":samples},indent=2))
+          PY
+          python training/tiefbau/dataset.py "$RUNNER_TEMP/synth/manifest.json"
+      - name: Import exactly three hash-verified generated training scenes
+        run: |
+          archive=training/tiefbau/experiments/round64/spatial_ai_round64_reviewed.zip
+          unzip -p "$archive" round64_import.py > "$RUNNER_TEMP/round64_import.py"
+          python "$RUNNER_TEMP/round64_import.py" "$archive" "$RUNNER_TEMP/synth/manifest.json"
+          python training/tiefbau/dataset.py "$RUNNER_TEMP/synth/manifest-round64.json"
+      - name: Retrieve existing real regression diagnostics
+        run: |
+          for id in 16734999907 16736193125; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/$id.zip"
+            unzip -tq "$RUNNER_TEMP/$id.zip"
+          done
+      - name: Train paired experimental heads
+        run: |
+          checkpoint=training/tiefbau/experiments/round58/experimental_synthetic_head_round8.keras
+          for variant in baseline candidate; do
+            manifest=manifest.json
+            if [[ "$variant" == candidate ]]; then manifest=manifest-round64.json; fi
+            python training/tiefbau/fitting_transfer_probe.py "$RUNNER_TEMP/synth/$manifest" "$checkpoint" "$RUNNER_TEMP/$variant" --real-diagnostics "$RUNNER_TEMP/16734999907.zip" "$RUNNER_TEMP/16736193125.zip"
+          done
+      - name: Compare and retain diagnostics (no deployment)
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          a,b = [json.loads((root/x/"report.json").read_text()) for x in ("baseline","candidate")]
+          assert a["checkpoint_sha256"] == b["checkpoint_sha256"]
+          assert a["real_diagnostic_zip_sha256"] == b["real_diagnostic_zip_sha256"]
+          assert [x for x in a["data"] if x["split"] != "train"] == [x for x in b["data"] if x["split"] != "train"]
+          assert len(b["data"]) == len(a["data"]) + 3
+          assert all(x in b["data"] for x in a["data"])
+          result = {"experiment":"100 procedural versus 100 procedural plus three reviewed photorealistic training scenes", "production_approved":False}
+          for split in ("synthetic_validation","synthetic_test","real_diagnostic"):
+              result[split] = {k: v["candidate"] for k,v in a[split]["pixels_pooled"].items()}, {k: v["candidate"] for k,v in b[split]["pixels_pooled"].items()}
+          (root/"paired-comparison.json").write_text(json.dumps(result,indent=2))
+          print(json.dumps(result,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: photorealistic-paired-probe
+          path: |
+            ${{ runner.temp }}/baseline/
+            ${{ runner.temp }}/candidate/
+            ${{ runner.temp }}/paired-comparison.json
+          retention-days: 30
+          if-no-files-found: error
