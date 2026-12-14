@@ -1,0 +1,29 @@
+{
+  "files": [
+    {
+      "name": "fitting.npz",
+      "size": 1386,
+      "sha256": "1c7b0101537d972e2d44481691d2b36f080c8373de71ccb6bea0bbba8c0b4aab"
+    },
+    {
+      "name": "house_connection.npz",
+      "size": 1386,
+      "sha256": "02c8e4c7aa3a53732d79130cd87bc5922d9da1f00ffb19f75372fdcd6c8a8c37"
+    }
+  ],
+  "codec": "zlib+base64 concatenated npz",
+  "sha256": "15f7e7548f1d77a196da8427798257a229c70b741eb31b30cfd7d6f598397dfc",
+  "payload": "eNoL8GZm0WWAAEWGCGdXzv9QwMEgwpCbmpinl1dQycggwMDACFUGpSf7hfoGRDIylDFUq6ekFicXqVspqNukWajrKKin5ReVFCXmxecXpaSCxN0Sc4pTgeLFGYkFqUC+hqGZjqaOQq0C+YBrgXVx6mb/G/ZrHB3euSp+t1fMls2b8vOL/brz1tvDknfZ+7VNnFdj99b+uplTgxjzbfvtD5ktTJWf2M8IdvvXsn6tfbWiSfQqnwf2cz9M4TTVP2u/dLNF8I1lD+z1fmq7KO97Zr+3KvNXic4De+m4Ljfbqov2W3blTZrOcdOes3cVb96eF/YBKCG3rujUKljIcQJDrjg5MSd1sAbdmrRk1fTgp/Yi/Vl/9z1/Yf/9eFzD7JPv7ANtmS3ebL9g/0QsdIt88Fv7s7cXyedue24/SXEjs0bxW/uZxsvyDTaetT/+2Wm7d/0z+8T/C2K+/79r/66myOW6+hv7Q54eW6Oyn9uLBZZa2dY8tv+YvfxHvfMD+/JGkdW/JJ/aTzyXzuvw4Rla0IVUPLFETnTJ+alptAk5HQVDM4rCjmvblelCX3Ye32/lqDHrXvxE+4oz3N8V1S/bX31oE3LL/Nz+BLXYV6eentxvfFztQ8C+o/t7l+i8NmRbZB/CceT/Pc7j+4vFkz4KG520N5e4OcFxxVT73u5V4gVsW+3jbhUsu+57Y3/e2pxJH7i27N+we/9rq/er9quG75CuuTPT/vfhDVtK8g/vRw25W+7vDsBCjhcYcpl5JalFyakFJbDg64AqhdEUBh+F6U6Bi2FP0fNJ+ReA3mBk0mVGLXfAUQzEHAwI0ACOdlgphK4LlOdgujhRdFkBReA5EF0bKL1ht6yUiQGe+tB1gcK6AxqUvCi61jMzoIZ8gDcrG0iKBQjvAekyFhAvYLSkHS1pB7akFd31vn6olLSx7IZGqWe27efsyVl74+oF+zuXPS0rdx3eX9KtKOvTtmN/bz3fzHuFV+1jr+XdvTDxlL054yQe21Nn7E+55hQ/n3R8/1GjO2VzTp+wF7GYuFns7Ob9cS2/FY55nNq/sqAz+qb+lf3qyq/y1cou2v+zMSv1mXDVfr/ge/EzHZfslwcYqLRaPkArabW7kxcOqZL2TmBCJ9uJcwNb0oLSG+klLSisKSppARc/JcE=",
+  "run_id": 49314355734,
+  "artifact_id": 16774193016,
+  "train": 800,
+  "validation": 100,
+  "test": 100,
+  "test_balanced_accuracy": {
+    "fitting": 0.5345358109986829,
+    "house_connection": 0.7506660073110651
+  },
+  "production_approved": false,
+  "real_training_images": 0,
+  "note": "Recovered completed procedural experiment; separate from round69 spatial head. No production deployment. Synthetic-only evaluation."
+}
