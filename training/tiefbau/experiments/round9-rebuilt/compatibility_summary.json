@@ -1,0 +1,80 @@
+{
+  "scope": "Replayed historical diagnostic cohorts, not independent test. No fitting or tuning performed. The exact original round9 full checkpoint remains unavailable. Frozen feature output is bitwise identical to round8 on 28 archived photographs.",
+  "candidate_sha256": "170afc2598ad1a2c06c3760d9be2fc3a2ebc26e3a3a3796598ce712162a3ba61",
+  "source_artifact_ids": [
+    16731601086,
+    16732535139
+  ],
+  "classifier_count": 11,
+  "unique_photos": 28,
+  "score_comparisons": 147,
+  "max_absolute_score_difference": 2.9121137279375375e-8,
+  "threshold_decisions_matched": 111,
+  "threshold_decisions_total": 111,
+  "metrics": [
+    {
+      "round": 23,
+      "n": 12,
+      "balanced_accuracy": 0.8285714285714285,
+      "auc": 0.9714285714285715
+    },
+    {
+      "round": 30,
+      "n": 11,
+      "balanced_accuracy": 0.5,
+      "auc": 0.875
+    },
+    {
+      "round": 32,
+      "n": 11,
+      "balanced_accuracy": 0.5,
+      "auc": 0.9166666666666666
+    },
+    {
+      "round": 33,
+      "n": 11,
+      "balanced_accuracy": 0.6041666666666666,
+      "auc": 0.875
+    },
+    {
+      "round": 36,
+      "n": 22,
+      "balanced_accuracy": 0.8303571428571428,
+      "auc": 0.8214285714285713
+    },
+    {
+      "round": 39,
+      "n": 22,
+      "balanced_accuracy": 0.6875,
+      "auc": 0.8571428571428572
+    },
+    {
+      "round": 43,
+      "n": 22,
+      "balanced_accuracy": 0.8303571428571428,
+      "auc": 0.8482142857142857
+    },
+    {
+      "round": 50,
+      "n": 9,
+      "auc": 0.375
+    },
+    {
+      "round": 51,
+      "n": 9,
+      "auc": 0
+    },
+    {
+      "round": 52,
+      "n": 9,
+      "auc": 0
+    },
+    {
+      "round": 53,
+      "n": 9,
+      "auc": 0
+    }
+  ],
+  "notes": "All metrics reproduced the historical values. Fitting cohort has one positive and eight visual negatives, no calibrated decision threshold. Poor fitting rankings must not be interpreted as restored high accuracy. All classifiers stored as original NPZ bytes in zlib/base64 bundle; repository blob SHA verified against local payload. Production promotion prohibited. Next: improve fitting with real and photorealistic reviewed images; protect existing feature extractor and tube/cable heads.",
+  "production_approved": false
+}
