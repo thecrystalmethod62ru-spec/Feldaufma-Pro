@@ -245,7 +245,7 @@ class SceneAnnotationTest(unittest.TestCase):
     def test_diagnostic_inventory_cannot_silently_disappear_or_allow_training(self):
         data = json.loads(DIAGNOSTIC_HOLDOUT.read_text(encoding="utf-8"))
         self.assertEqual(len(data["cohort"]), 25)
-        self.assertEqual(len(diagnostic_originals()), 66)
+        self.assertEqual(len(diagnostic_originals()), 72)
         self.assertTrue(all(row["original_sha256"] in diagnostic_originals()
                             for row in data["additional_previously_inspected"]))
         with tempfile.TemporaryDirectory() as work:
@@ -257,6 +257,15 @@ class SceneAnnotationTest(unittest.TestCase):
                 path.write_text(json.dumps(data), encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "diagnostic photo exclusion"):
                     diagnostic_originals()
+
+    def test_round70_and_71_diagnostic_originals_remain_excluded(self):
+        experiments = DIAGNOSTIC_HOLDOUT.parent / "experiments"
+        negative = json.loads((experiments / "round70/negative_diagnostic.json").read_text())
+        positive = json.loads((experiments / "round71/results_review.json").read_text())
+        expected = {row["original_sha256"] for row in negative["results"]}
+        expected.update(row["sha256"] for row in positive["reviewed_sources"])
+        self.assertEqual(len(expected), 7)
+        self.assertLessEqual(expected, diagnostic_originals())
 
     def test_review_requires_second_person_geometry_and_hash_bound_mask(self):
         image = encode(decode_verified(self.raw, self.row))

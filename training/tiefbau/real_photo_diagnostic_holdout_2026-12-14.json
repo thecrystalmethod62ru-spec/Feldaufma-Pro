@@ -578,6 +578,46 @@
       "review_number": 18,
       "original_sha256": "73f5681cb0e7a5d0ab8811d8ed9c2d4b71a324044e26dc3dd15b4cac73dd37ed",
       "training_eligible": false
+    },
+    {
+      "diagnostic_round": 70,
+      "scene": "fire_line",
+      "original_sha256": "07826d7a8fb90fc618f9cede25a42de6f2e8c0f4a8d77ab2d07adb54fd598e6c",
+      "training_eligible": false
+    },
+    {
+      "diagnostic_round": 70,
+      "scene": "detention_pipe",
+      "original_sha256": "74a965c50ba709d3228d3b4aa35900e226ac40e707c908a8ae78d071ae9cac54",
+      "training_eligible": false
+    },
+    {
+      "diagnostic_round": 71,
+      "source_artifact": 16779516956,
+      "source_file": "DC WASA lead water main.jpg",
+      "original_sha256": "8f9d166fe47231e50940da8a86355f89628a162a6098288f68d7e58e77a9d149",
+      "training_eligible": false
+    },
+    {
+      "diagnostic_round": 71,
+      "source_artifact": 16779516956,
+      "source_file": "Water service.jpg",
+      "original_sha256": "492263a1557fcda844d89bea5e6da35f721b2d71f3f650d1469ab18ff874d05d",
+      "training_eligible": false
+    },
+    {
+      "diagnostic_round": 71,
+      "source_artifact": 16779516956,
+      "source_file": "Mehrsparten hausanschluss.JPG",
+      "original_sha256": "fdf4f0bd4bbec5ff74c9b9635cef00a86e1b3a385460e0bd9c4b5a9ffbc0d095",
+      "training_eligible": false
+    },
+    {
+      "diagnostic_round": 71,
+      "source_artifact": 16779516956,
+      "source_file": "Abzweigschrumpfmuffe.jpg",
+      "original_sha256": "251f709b9c2827e096fb4d46beea49705619c65b31f9fd672f3673d4494a3e9c",
+      "training_eligible": false
     }
   ]
 }
