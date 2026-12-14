@@ -1,0 +1,97 @@
+{
+  "schema": 1,
+  "date": "2026-12-15",
+  "scope": "Supplementary source metadata review; no archives downloaded; no training",
+  "rows": [
+    {
+      "id": "goose-ex",
+      "source": "https://goose-dataset.de/docs/setup/",
+      "count": 4394,
+      "count_scope": "annotated images and point clouds reported uploaded 2024-10-25; not unique sites or pipe-positive count",
+      "license": "CC BY-SA 4.0",
+      "status": "license_review_required",
+      "classes": [
+        "pipe",
+        "soil",
+        "gravel",
+        "rock",
+        "debris",
+        "asphalt",
+        "cobble",
+        "barrier_tape"
+      ],
+      "download": {
+        "train_gb": 15,
+        "val_gb": 1.4,
+        "test_gb": 2.3
+      },
+      "notes": "Official RGB ZIP links; assess ShareAlike obligations before commercial training; filter masks by actual class presence; group by recording sequence. No fittings/cable-specific class established.",
+      "downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "goose-2d",
+      "source": "https://goose-dataset.de/docs/setup/",
+      "count": 8807,
+      "count_scope": "annotated camera images train+val initial release",
+      "license": "CC BY-SA 4.0",
+      "status": "license_review_required",
+      "download": {
+        "train_gb": 22.5,
+        "val_gb": 2.9,
+        "test_gb": 3.4
+      },
+      "notes": "General outdoor backgrounds; overlap with extension to check; no target-positive count.",
+      "downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "rr-pipe-flange",
+      "source": "https://universe.roboflow.com/rr-fibri/pipe-qrbhe",
+      "count": 100,
+      "license": "CC BY 4.0 (publisher claim)",
+      "classes": [
+        "pipe",
+        "flange"
+      ],
+      "status": "candidate",
+      "notes": "Instance segmentation; source rights, scene content, masks and versions unverified.",
+      "downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "construction-site-segmentation",
+      "source": "https://github.com/RyanWangZf/construction-site-segmentation",
+      "count": 859,
+      "status": "excluded_commercial",
+      "notes": "README explicitly restricts images to research and no commercial use; repository MIT badge does not clear dataset rights.",
+      "downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "cis-v1",
+      "source": "https://github.com/XZ-YAN/CIS-Dataset",
+      "count": 50000,
+      "license": "CC BY-NC 4.0",
+      "status": "excluded_commercial",
+      "downloaded": false,
+      "training_eligible": false
+    },
+    {
+      "id": "vip",
+      "source": "https://zenodo.org/records/17398349",
+      "count": 3400,
+      "status": "permission_required",
+      "notes": "Written request for access/use required, insulated pipeline inspection domain.",
+      "downloaded": false,
+      "training_eligible": false
+    }
+  ],
+  "references": [
+    "https://goose-dataset.de/docs/changelog/",
+    "https://goose-dataset.de/docs/class-definitions/",
+    "https://goose-dataset.de/docs/about/",
+    "https://www.openconstruction.org/datasets/resource-construction-site-segmentation-de2eb55d.html"
+  ],
+  "approved_new_images": 0
+}
