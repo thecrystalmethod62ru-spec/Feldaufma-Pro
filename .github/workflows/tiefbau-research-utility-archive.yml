@@ -1,0 +1,80 @@
+name: Spatial AI research utility archive inventory
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-research-utility-archive.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check published research dataset metadata and file manifest
+        run: |
+          python3 - <<'PY'
+          import collections, json, os
+          from pathlib import Path, PurePosixPath
+          from urllib.request import Request, build_opener, HTTPRedirectHandler
+          from urllib.error import HTTPError
+          uid = "96303227-5886-41c9-8607-70fdd2cfe7c1"
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          def fetch(url):
+              request = Request(url,headers={"Accept":"application/json","User-Agent":"FeldaufmassProResearch/1.0"})
+              with build_opener(NoRedirect()).open(request,timeout=25) as response:
+                  raw = response.read(8_000_001)
+              if len(raw)>8_000_000: raise ValueError("metadata cap")
+              return json.loads(raw)
+          report = dict(source_url="https://data.4tu.nl/datasets/"+uid,
+                        status="research_metadata_only",training_eligible=False,
+                        commercial_training_authorized=False,production_approved=False,
+                        errors=[],files=[],media_downloaded=0)
+          def request(name,url):
+              try:return fetch(url)
+              except HTTPError as exc:
+                  report["errors"].append(dict(endpoint=name,status=exc.code))
+                  return None
+              except (OSError,ValueError) as exc:
+                  report["errors"].append(dict(endpoint=name,error=type(exc).__name__))
+                  return None
+          dc = request("datacite","https://api.datacite.org/dois/10.4121/"+uid+".v1")
+          if isinstance(dc,dict):
+              attr=dc.get("data",{}).get("attributes",{})
+              report["datacite"]={k:attr.get(k) for k in ("doi","titles","rightsList","version","publisher","url")}
+          base="https://data.4tu.nl/v2/articles/"+uid
+          meta=request("repository",base)
+          if isinstance(meta,dict):
+              report["repository"]={k:meta.get(k) for k in ("uuid","doi","title","license","version","is_public","is_embargoed","is_metadata_record")}
+              files=meta.get("files")
+              if not isinstance(files,list) and not meta.get("is_embargoed"):
+                  files=request("repository_files",base+"/files")
+              if isinstance(files,list):
+                  if len(files)>20000:raise ValueError("file inventory cap")
+                  for f in files:
+                      if not isinstance(f,dict):continue
+                      name=str(f.get("name",""))
+                      report["files"].append(dict(name=name[:500],size=f.get("size"),
+                          extension=PurePosixPath(name).suffix.lower(),uuid=f.get("uuid"),
+                          md5=f.get("computed_md5") or f.get("supplied_md5")))
+          counts=collections.Counter(f["extension"] for f in report["files"])
+          report["summary"]=dict(file_entries=len(report["files"]),extensions=dict(counts),
+               direct_image_candidates=sum(counts[e] for e in (".png",".jpg",".jpeg",".tif",".tiff")),
+               archive_candidates=sum(counts[e] for e in (".zip",".rar",".7z",".gz")),
+               image_content_verified=0,training_eligible=0)
+          path=Path(os.environ["RUNNER_TEMP"])/"research-utility-archive.json"
+          path.write_text(json.dumps(report,indent=2,ensure_ascii=False))
+          print("RESEARCH_UTILITY_INVENTORY",json.dumps(report["summary"]),flush=True)
+          print("RESEARCH_UTILITY_METADATA",json.dumps({k:report.get(k) for k in ("datacite","repository","errors")}),flush=True)
+          if not report.get("datacite") and not report.get("repository"):
+              raise RuntimeError("Research metadata unavailable")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research-utility-archive-metadata-not-training-data
+          path: ${{ runner.temp }}/research-utility-archive.json
+          retention-days: 7
+          if-no-files-found: warn
