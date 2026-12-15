@@ -1,0 +1,323 @@
+{
+  "round": 93,
+  "training_eligible": false,
+  "rows": [
+    {
+      "id": "mattes_trench",
+      "title": "File:Kabelverlegung-Tiefbau.JPG",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/9/9d/Kabelverlegung-Tiefbau.JPG",
+      "sha1": "4953ce313c2f54bd626ee4c33c53aa3fb2af4471",
+      "dimensions": [
+        2816,
+        2112
+      ],
+      "credit": "Mattes",
+      "license": "PD-self, permissive fallback",
+      "site_group": "mattes_cable_civil_works",
+      "reference_size": [
+        1000,
+        750
+      ],
+      "crop": [
+        0,
+        0,
+        1000,
+        750
+      ],
+      "regions": [
+        {
+          "class_id": 12,
+          "points": [
+            [
+              3,
+              508
+            ],
+            [
+              77,
+              494
+            ],
+            [
+              83,
+              503
+            ],
+            [
+              5,
+              519
+            ]
+          ],
+          "note": "Conservative interior of cable entering red joint; visual draft."
+        },
+        {
+          "class_id": 12,
+          "points": [
+            [
+              515,
+              508
+            ],
+            [
+              581,
+              521
+            ],
+            [
+              654,
+              535
+            ],
+            [
+              722,
+              540
+            ],
+            [
+              800,
+              540
+            ],
+            [
+              858,
+              534
+            ],
+            [
+              951,
+              519
+            ],
+            [
+              985,
+              516
+            ],
+            [
+              985,
+              524
+            ],
+            [
+              941,
+              532
+            ],
+            [
+              860,
+              543
+            ],
+            [
+              790,
+              550
+            ],
+            [
+              717,
+              550
+            ],
+            [
+              650,
+              545
+            ],
+            [
+              580,
+              531
+            ],
+            [
+              515,
+              518
+            ]
+          ],
+          "note": "Cable emerging from splice; dirt-covered; verify class independently."
+        },
+        {
+          "class_id": 16,
+          "points": [
+            [
+              120,
+              477
+            ],
+            [
+              181,
+              475
+            ],
+            [
+              272,
+              480
+            ],
+            [
+              306,
+              477
+            ],
+            [
+              371,
+              480
+            ],
+            [
+              406,
+              480
+            ],
+            [
+              430,
+              488
+            ],
+            [
+              458,
+              492
+            ],
+            [
+              464,
+              513
+            ],
+            [
+              439,
+              517
+            ],
+            [
+              343,
+              518
+            ],
+            [
+              255,
+              518
+            ],
+            [
+              170,
+              514
+            ],
+            [
+              121,
+              506
+            ]
+          ],
+          "note": "Red apparent cable joint casing; only interior, not voltage/type identification."
+        }
+      ]
+    },
+    {
+      "id": "tallinn_007",
+      "title": "File:110kV underground cable lining 007.JPG",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/4/4a/110kV_underground_cable_lining_007.JPG",
+      "dimensions": [
+        2736,
+        3648
+      ],
+      "credit": "Dmitry G",
+      "license": "PD-self, permissive fallback",
+      "site_group": "tallinn_110kv_2014",
+      "reference_size": [
+        750,
+        1000
+      ],
+      "crop": [
+        300,
+        720,
+        690,
+        950
+      ],
+      "regions": [
+        {
+          "class_id": 13,
+          "points": [
+            [
+              330,
+              751
+            ],
+            [
+              357,
+              757
+            ],
+            [
+              420,
+              778
+            ],
+            [
+              472,
+              798
+            ],
+            [
+              523,
+              817
+            ],
+            [
+              552,
+              830
+            ],
+            [
+              550,
+              837
+            ],
+            [
+              515,
+              824
+            ],
+            [
+              469,
+              808
+            ],
+            [
+              413,
+              785
+            ],
+            [
+              357,
+              768
+            ],
+            [
+              330,
+              760
+            ]
+          ],
+          "note": "Partial visible hollow pipe stack, probable ducts; independent review pending."
+        },
+        {
+          "class_id": 13,
+          "points": [
+            [
+              343,
+              770
+            ],
+            [
+              393,
+              786
+            ],
+            [
+              447,
+              806
+            ],
+            [
+              506,
+              829
+            ],
+            [
+              566,
+              850
+            ],
+            [
+              600,
+              861
+            ],
+            [
+              600,
+              867
+            ],
+            [
+              562,
+              858
+            ],
+            [
+              503,
+              837
+            ],
+            [
+              443,
+              814
+            ],
+            [
+              390,
+              794
+            ],
+            [
+              343,
+              778
+            ]
+          ],
+          "note": "Partial second tube; ignore surrounding structure."
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "Coordinates drafted from browser-rendered originals, scaled from recorded reference size; validate overlay on recovered original.",
+    "Unmarked pixels are ignore 255, not negatives. No verified cable voltage or pipe material.",
+    "Both sources previously discovered; not new independent sites. Tallinn crop excludes people/vehicles in distant background.",
+    "Exact holdout matching does not exclude near-duplicates or same-site views; approval remains false."
+  ]
+}
