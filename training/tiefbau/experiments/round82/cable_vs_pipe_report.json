@@ -1,0 +1,88 @@
+{
+  "round": 82,
+  "variant": "cable_vs_pipe",
+  "training_performed": true,
+  "training_images": 22,
+  "real_training_images": 0,
+  "training_images_with_class": {
+    "12": 7,
+    "14": 6,
+    "15": 12
+  },
+  "training_pixels": 23448,
+  "generation_groups": [
+    "generated",
+    "pbr270",
+    "r61",
+    "r63",
+    "r68",
+    "v44"
+  ],
+  "cv_base": {
+    "recall": 0.16823360451414066,
+    "fpr": 0.05289713541666667,
+    "balanced_accuracy": 0.5576682345487369,
+    "auc": 0.6558993820802893
+  },
+  "cv_candidates": {
+    "0.001": {
+      "recall": 0.3840468353426396,
+      "fpr": 0.4262451201777204,
+      "balanced_accuracy": 0.4789008575824596,
+      "auc": 0.4698780772505701
+    },
+    "0.01": {
+      "recall": 0.3643413762237128,
+      "fpr": 0.41665707621421644,
+      "balanced_accuracy": 0.4738421500047482,
+      "auc": 0.4531589591798485
+    },
+    "0.1": {
+      "recall": 0.3361605726522842,
+      "fpr": 0.42382241096058665,
+      "balanced_accuracy": 0.45616908084584884,
+      "auc": 0.4457465959979663
+    },
+    "1.0": {
+      "recall": 0.3328123583665699,
+      "fpr": 0.42350955235160503,
+      "balanced_accuracy": 0.4546514030074824,
+      "auc": 0.44483913066823777
+    }
+  },
+  "selected_c": 0.001,
+  "diagnostic_images": 11,
+  "diagnostic_images_with_class": {
+    "12": 1,
+    "15": 10
+  },
+  "diagnostic_positive_pixels": 1572,
+  "diagnostic_negative_pixels": 140360,
+  "real_diagnostic": {
+    "base": {
+      "recall": 0,
+      "fpr": 0.023717583357081788,
+      "balanced_accuracy": 0.48814120832145913,
+      "auc": 0.2023862394555041
+    },
+    "candidate": {
+      "recall": 0.6227735368956743,
+      "fpr": 0.1779851809632374,
+      "balanced_accuracy": 0.7223941779662184,
+      "auc": 0.8603575493260877
+    }
+  },
+  "base_sha256": "170afc2598ad1a2c06c3760d9be2fc3a2ebc26e3a3a3796598ce712162a3ba61",
+  "candidate_sha256": "e359991efe3fe6aa142f5e86c7a15fe07d91f4fe1b673697c33551205bd5ac04",
+  "manifest_sha256": "3153e921b0fd6ba23fcfec5b6661bb4123aa8afca6322ce2e5c3f8284497fe4b",
+  "script_sha256": "9fa22d9be334414cb2d5b368ed505239fe0b1f10cf7bad4ed5ca8f37e73c838c",
+  "train_seconds": 2.2283132689999547,
+  "production_approved": false,
+  "base_weights_changed": false,
+  "decision": "research_only_preserve_base_due_to_cv_regression_and_insufficient_real_data",
+  "limitations": [
+    "Conditional classification of annotated cable and pipe pixels, not whole-scene detection. Ducts excluded.",
+    "Synthetic training, generation groups inferred from names, not verified sites.",
+    "Only one real diagnostic image with cable labels; repeated diagnostic, not independent evaluation."
+  ]
+}
