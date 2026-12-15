@@ -1,0 +1,118 @@
+{
+  "round": 88,
+  "variant": "recovered_shards_utility",
+  "date": "2026-12-15",
+  "execution": "Chat container CPU, Keras torch backbone, logistic regression",
+  "training_performed": true,
+  "initial_training_images": 22,
+  "recovered_training_images": 42,
+  "training_images": 64,
+  "real_training_images": 0,
+  "training_images_with_class": {
+    "cable": 27,
+    "duct": 27,
+    "pipe": 51
+  },
+  "new_images_with_class": {
+    "cable": 20,
+    "duct": 21,
+    "pipe": 34
+  },
+  "new_procedural_site_groups": 27,
+  "without_target_classes_skipped": 38,
+  "exact_decoded_duplicates_skipped": 0,
+  "source_archive": "Spatial_AI_recovery_backup.zip",
+  "diagnostic_images": 11,
+  "training_pixels": 23950,
+  "generation_groups": [
+    "generated",
+    "pbr270",
+    "r61",
+    "r63",
+    "r68",
+    "v44"
+  ],
+  "parameter_combinations": 8,
+  "feasible_count": 1,
+  "selected": "24/0.001/0.25",
+  "cv_base": {
+    "recall": [
+      0.10632462857769248,
+      0.3542707206062985,
+      0.9052910444363723
+    ],
+    "macro_recall": 0.4552954645401211
+  },
+  "cv_candidate": {
+    "recall": [
+      0.14116685103491794,
+      0.37711215349093397,
+      0.8907235145305354
+    ],
+    "macro_recall": 0.4696675063521291
+  },
+  "real_diagnostic": {
+    "base": {
+      "confusion": [
+        [
+          0,
+          0,
+          1572
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          1429,
+          23930,
+          115001
+        ]
+      ],
+      "recall": [
+        0,
+        null,
+        0.8193288686235395
+      ]
+    },
+    "candidate": {
+      "confusion": [
+        [
+          0,
+          0,
+          1572
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          5256,
+          36296,
+          98808
+        ]
+      ],
+      "recall": [
+        0,
+        null,
+        0.7039612425192362
+      ]
+    }
+  },
+  "base_sha256": "170afc2598ad1a2c06c3760d9be2fc3a2ebc26e3a3a3796598ce712162a3ba61",
+  "candidate_sha256": "aa3c6e6cd0772c9feba1b79446d48a46f30fba90bb4feadffd33f1ee2baea167",
+  "manifest_sha256": "a1f283480d3f91c2ac424edf03f74e8e0a1b50dc13bf29fbcf15985e3dd060ea",
+  "script_sha256": "12b459e15f7303aa50afc305f92f312d5f213245505cb6013fd2d0ac60b74e6e",
+  "train_seconds": 9.225063154000054,
+  "production_approved": false,
+  "base_weights_changed": false,
+  "decision": "reject_preserve_base",
+  "limitations": [
+    "Recovered synthetic training scenes, not new real images. Exact decoded image deduplication against local manifest, not near-duplicate screening.",
+    "Conditional pixel classification, not whole-scene detection.",
+    "Generation-batch CV; provenance of older generated photos not independently verified.",
+    "One real cable diagnostic image and no duct labels; repeated diagnostic, not independent test."
+  ]
+}
