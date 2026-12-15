@@ -1,0 +1,346 @@
+{
+  "round": 98,
+  "date": "2026-12-15",
+  "encoding": {
+    "0": "nonutility negative for binary utility-vs-background task only",
+    "255": "ignore"
+  },
+  "rows": [
+    {
+      "id": "mattes_trench",
+      "ref": [
+        1000,
+        750
+      ],
+      "group": "mattes_cable_civil_works",
+      "regions": [
+        [
+          "brick_wall",
+          [
+            [
+              15,
+              10
+            ],
+            [
+              490,
+              10
+            ],
+            [
+              486,
+              46
+            ],
+            [
+              357,
+              66
+            ],
+            [
+              238,
+              93
+            ],
+            [
+              150,
+              115
+            ],
+            [
+              65,
+              118
+            ],
+            [
+              15,
+              112
+            ]
+          ]
+        ],
+        [
+          "granular_ground",
+          [
+            [
+              285,
+              151
+            ],
+            [
+              397,
+              109
+            ],
+            [
+              526,
+              94
+            ],
+            [
+              618,
+              97
+            ],
+            [
+              714,
+              141
+            ],
+            [
+              783,
+              183
+            ],
+            [
+              785,
+              228
+            ],
+            [
+              300,
+              231
+            ],
+            [
+              170,
+              223
+            ],
+            [
+              191,
+              185
+            ]
+          ]
+        ],
+        [
+          "ground",
+          [
+            [
+              540,
+              445
+            ],
+            [
+              670,
+              453
+            ],
+            [
+              795,
+              463
+            ],
+            [
+              925,
+              473
+            ],
+            [
+              968,
+              482
+            ],
+            [
+              967,
+              500
+            ],
+            [
+              852,
+              500
+            ],
+            [
+              740,
+              495
+            ],
+            [
+              650,
+              483
+            ],
+            [
+              548,
+              476
+            ]
+          ]
+        ],
+        [
+          "concrete",
+          [
+            [
+              910,
+              23
+            ],
+            [
+              987,
+              20
+            ],
+            [
+              988,
+              202
+            ],
+            [
+              954,
+              204
+            ],
+            [
+              917,
+              188
+            ]
+          ]
+        ],
+        [
+          "concrete_support",
+          [
+            [
+              237,
+              544
+            ],
+            [
+              395,
+              545
+            ],
+            [
+              395,
+              562
+            ],
+            [
+              237,
+              557
+            ]
+          ]
+        ]
+      ],
+      "native_size": [
+        2816,
+        2112
+      ],
+      "negative_pixels": 1008616,
+      "positive_overlap_pixels": 0,
+      "negative_mask_sha256": "37bbf98508a7df7f209dd3b9d8b85b692da14e02247d275ecbda268d7383dcad",
+      "source_image_sha256": "5b0877621f90d25759f33b4740aa1200220ab6aad4e3e71efedcce717d9ff08e",
+      "source_positive_mask_sha256": "62c2119b4a0bcc7c0db7142bb09dd44e7e904aa6d7559c5e71a27a80a40438cc",
+      "training_eligible": false
+    },
+    {
+      "id": "tallinn_007",
+      "ref": [
+        1000,
+        590
+      ],
+      "group": "tallinn_110kv_2014",
+      "regions": [
+        [
+          "asphalt",
+          [
+            [
+              18,
+              274
+            ],
+            [
+              112,
+              285
+            ],
+            [
+              195,
+              307
+            ],
+            [
+              257,
+              332
+            ],
+            [
+              283,
+              363
+            ],
+            [
+              219,
+              380
+            ],
+            [
+              150,
+              355
+            ],
+            [
+              63,
+              320
+            ],
+            [
+              17,
+              317
+            ]
+          ]
+        ],
+        [
+          "asphalt",
+          [
+            [
+              395,
+              465
+            ],
+            [
+              516,
+              469
+            ],
+            [
+              599,
+              490
+            ],
+            [
+              650,
+              520
+            ],
+            [
+              649,
+              577
+            ],
+            [
+              437,
+              577
+            ],
+            [
+              350,
+              552
+            ],
+            [
+              319,
+              519
+            ]
+          ]
+        ],
+        [
+          "asphalt",
+          [
+            [
+              728,
+              511
+            ],
+            [
+              818,
+              520
+            ],
+            [
+              927,
+              520
+            ],
+            [
+              978,
+              542
+            ],
+            [
+              979,
+              579
+            ],
+            [
+              746,
+              579
+            ],
+            [
+              711,
+              550
+            ]
+          ]
+        ]
+      ],
+      "native_size": [
+        1423,
+        839
+      ],
+      "negative_pixels": 116701,
+      "positive_overlap_pixels": 0,
+      "negative_mask_sha256": "ef2a1b0709119cdfd91c4afb72ed0d8732d392f8184c0acbdc02d8daea484b2a",
+      "source_image_sha256": "9dc1cd9e4b1fdde221933de0d69ff0e047bc9d9af15f4d3c8114094e2bb198b6",
+      "source_positive_mask_sha256": "366b01d161cfcc05736d3a4ef31a42c4483845843e708cf6c60a3a54fd887e0f",
+      "training_eligible": false
+    }
+  ],
+  "total_negative_pixels": 1125317,
+  "training_performed": false,
+  "weights_changed": false,
+  "ordinary_pipe_negatives_added": 0,
+  "visual_overlay_review": "both inspected in chat",
+  "rasterizer": "Pillow ImageDraw, scale by native/reference dimensions and round each coordinate",
+  "limitations": [
+    "Draft labels reviewed by same assistant, no independent verification.",
+    "Only background/nonutility negatives, not cable-vs-pipe negatives.",
+    "Same two source sites as earlier positives; not additional independent photos.",
+    "Do not merge into semantic class-ID mask."
+  ]
+}
