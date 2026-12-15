@@ -1,0 +1,120 @@
+{
+  "round": 83,
+  "variant": "cable_duct_pipe",
+  "date": "2026-12-15",
+  "execution": "Chat container CPU; Keras torch backbone and logistic regression",
+  "class_order": [
+    "cable_12",
+    "duct_13",
+    "pipe_14_15"
+  ],
+  "training_performed": true,
+  "training_images": 22,
+  "real_training_images": 0,
+  "training_images_with_class": {
+    "cable": 7,
+    "duct": 6,
+    "pipe": 17
+  },
+  "training_pixels": 28351,
+  "generation_groups": [
+    "generated",
+    "pbr270",
+    "r61",
+    "r63",
+    "r68",
+    "v44"
+  ],
+  "parameter_combinations": 18,
+  "selected": "24/0.1/1.0",
+  "selection": "highest training-only generation-group CV macro recall; 24 features, C=0.1, candidate-only predictions",
+  "cv_base": {
+    "recall": [
+      0.15417507025019345,
+      0.5864354621669657,
+      0.8755779024738864
+    ],
+    "macro_recall": 0.5387294782970152,
+    "predicted_duct_on_nonduct": 0.0721609430212092
+  },
+  "cv_candidate": {
+    "recall": [
+      0.34218211792967373,
+      0.6783950975836331,
+      0.6269031636934222
+    ],
+    "macro_recall": 0.549160126402243,
+    "predicted_duct_on_nonduct": 0.04155999884026855
+  },
+  "diagnostic_images": 11,
+  "diagnostic_pixels": [
+    1572,
+    0,
+    140360
+  ],
+  "real_diagnostic": {
+    "base": {
+      "confusion": [
+        [
+          0,
+          0,
+          1572
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          1429,
+          23930,
+          115001
+        ]
+      ],
+      "recall": [
+        0,
+        null,
+        0.8193288686235395
+      ],
+      "macro_recall": 0.40966443431176974
+    },
+    "candidate": {
+      "confusion": [
+        [
+          1572,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          39157,
+          47926,
+          53277
+        ]
+      ],
+      "recall": [
+        1,
+        null,
+        0.3795739526930749
+      ],
+      "macro_recall": 0.6897869763465374
+    }
+  },
+  "base_sha256": "170afc2598ad1a2c06c3760d9be2fc3a2ebc26e3a3a3796598ce712162a3ba61",
+  "candidate_sha256": "de79e6c50bf78f23108e450480f09af8598e790e5bcdef3ce73269a742052245",
+  "manifest_sha256": "3153e921b0fd6ba23fcfec5b6661bb4123aa8afca6322ce2e5c3f8284497fe4b",
+  "script_sha256": "ca362ff6b7f591699bc9c983b4d2a6acc30307e2d585a0cd3521a0d9fdd4f813",
+  "train_seconds": 10.893300721999822,
+  "production_approved": false,
+  "base_weights_changed": false,
+  "decision": "reject_for_deployment_due_to_pipe_recall_regression",
+  "limitations": [
+    "Conditional classification of annotated pixels, not full scene detection.",
+    "Groups inferred from filenames, not verified sites.",
+    "One real cable diagnostic image and no duct labels; no independent real evaluation."
+  ]
+}
