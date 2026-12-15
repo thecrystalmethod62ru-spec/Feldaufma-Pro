@@ -1,0 +1,54 @@
+{
+  "round": 77,
+  "date": "2026-12-15",
+  "strategy": "image_group_cv_v2",
+  "execution": "Chat container CPU, Keras 3.13.2 torch backend; not local GTX 1060",
+  "scope": "Frozen feature extractor; fitting-vs-pipe binary head; reused generated training and repeated real diagnostic; no independent test",
+  "input_archives": {
+    "SpatialAI_local_photos_zip": "a522afd8216c84fca62ae2c5f07b32bb924cf5aa418320a3f3eaa77455bc6031",
+    "round76_photo_verified_zip": "8686bf8b2c0d56cc711b98560a4fa5dec73c90e3695b7b9b62f8c59695895d73"
+  },
+  "strategy_source_commit": "69961ca98819a1682ab7a9fbd2b2ce5f8dfd9f6f",
+  "executed_script_sha256": "03e33b3a799189175ce5588ca04a34f6b3ed9d4dfa8bdddd40d0282cfc2c5048",
+  "training_images": 13,
+  "training_images_with_target_pixels": 9,
+  "real_training_images": 0,
+  "diagnostic_images": 11,
+  "training_pixels": 14336,
+  "training_seconds": 4.064536996000015,
+  "diagnostic_seconds": 2.341685591999976,
+  "prior_cv_log_loss": 0.8577675898265268,
+  "cv_scores": {
+    "0.05": 0.5756203439334603,
+    "0.2": 0.5789134398629798,
+    "0.8": 0.6405810114089964,
+    "3.2": 0.7580097773391024
+  },
+  "selected_regularization": 0.05,
+  "metrics": {
+    "prior": {
+      "recall": 0.7592857055671512,
+      "fpr": 0.417604730692505,
+      "balanced_accuracy": 0.670840487437323,
+      "auc": 0.7185132649838342
+    },
+    "candidate": {
+      "recall": 0.7447849915168382,
+      "fpr": 0.4553006554573953,
+      "balanced_accuracy": 0.6447421680297214,
+      "auc": 0.6265461620388317
+    }
+  },
+  "checkpoint_sha256": "170afc2598ad1a2c06c3760d9be2fc3a2ebc26e3a3a3796598ce712162a3ba61",
+  "prior_sha256": "d04457c98276ca919f67a37d646a075d02598f5fb2f6b467bacac3c576956f88",
+  "candidate_sha256": "3b6e0a3abc3e73af93f3c77aece34f0b3504bd1391638bcdb75fe8910ce52f51",
+  "decision": "reject_candidate_preserve_prior",
+  "base_weights_changed": false,
+  "prior_overwritten": false,
+  "production_approved": false,
+  "limitations": [
+    "Only nine training images contained sampled target classes; image folds not verified site-group folds.",
+    "Synthetic improvement does not transfer to repeated real diagnostic.",
+    "No new photos and no independent real evaluation; do not promote."
+  ]
+}
