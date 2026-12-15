@@ -1,0 +1,151 @@
+{
+  "round": 100,
+  "source_run": 49508796873,
+  "source_artifact": 16863288006,
+  "training_performed": false,
+  "weights_changed": false,
+  "original_pipe_mask_sha256": "d9964dd854fbad008298b4fe9c64ed9b0e48269b55b1e1447df8edb869ce98ea",
+  "refinement": {
+    "erase_polygon": [
+      [
+        662,
+        12
+      ],
+      [
+        806,
+        12
+      ],
+      [
+        723,
+        116
+      ],
+      [
+        694,
+        137
+      ],
+      [
+        668,
+        105
+      ],
+      [
+        628,
+        78
+      ]
+    ],
+    "new_polygon": [
+      [
+        676,
+        18
+      ],
+      [
+        792,
+        18
+      ],
+      [
+        741,
+        72
+      ],
+      [
+        713,
+        98
+      ],
+      [
+        671,
+        74
+      ],
+      [
+        650,
+        66
+      ]
+    ],
+    "reference_size": [
+      1000,
+      862
+    ],
+    "erase_class": 255,
+    "new_class": 15,
+    "rasterizer": "Pillow ImageDraw, scale by native/reference dimensions and round each coordinate",
+    "overlay_review": "Both original and corrected overlay inspected; upper pipe boundary excluded from fitting."
+  },
+  "rows": [
+    {
+      "id": "alu_cross_section",
+      "site_group": "grobe_cable_section",
+      "size": [
+        1015,
+        1015
+      ],
+      "image_sha256": "23bc5e3e218a62ad1d91be53bb19a68c557bb06a2e6b42b76c6d737b6db4c844",
+      "mask_sha256": "f39ddc35f54ca1a3e716cb1bdaac10f98743c9573663b78fad7b3c511b0341b1",
+      "counts": {
+        "12": 531108,
+        "255": 499117
+      },
+      "split": "quarantine",
+      "training_eligible": false,
+      "exact_local_archive_match": false
+    },
+    {
+      "id": "mattes_trench",
+      "site_group": "mattes_cable_civil_works",
+      "size": [
+        2816,
+        2112
+      ],
+      "image_sha256": "5b0877621f90d25759f33b4740aa1200220ab6aad4e3e71efedcce717d9ff08e",
+      "mask_sha256": "62c2119b4a0bcc7c0db7142bb09dd44e7e904aa6d7559c5e71a27a80a40438cc",
+      "counts": {
+        "12": 24500,
+        "16": 69463,
+        "255": 5853429
+      },
+      "split": "quarantine",
+      "training_eligible": false,
+      "exact_local_archive_match": false
+    },
+    {
+      "id": "tallinn_007",
+      "site_group": "tallinn_110kv_2014",
+      "size": [
+        1423,
+        839
+      ],
+      "image_sha256": "9dc1cd9e4b1fdde221933de0d69ff0e047bc9d9af15f4d3c8114094e2bb198b6",
+      "mask_sha256": "366b01d161cfcc05736d3a4ef31a42c4483845843e708cf6c60a3a54fd887e0f",
+      "counts": {
+        "13": 13458,
+        "255": 1180439
+      },
+      "split": "quarantine",
+      "training_eligible": false,
+      "exact_local_archive_match": false
+    },
+    {
+      "id": "pe_saddle",
+      "site_group": "pe_saddle_demo_series",
+      "size": [
+        3104,
+        2676
+      ],
+      "image_sha256": "1375a22b389a71bb00a69937a9ef1f57e396d67767183de22d6541c6f6f8328b",
+      "mask_sha256": "54c4012e573a14ad91f17ab4d68321e3c34ed668f5f2dfffb97b9ba5f436d0ac",
+      "counts": {
+        "15": 1078210,
+        "16": 2093852,
+        "255": 5134242
+      },
+      "split": "quarantine",
+      "training_eligible": false,
+      "exact_local_archive_match": false
+    }
+  ],
+  "local_archive_images_checked": 24,
+  "total_labelled_pixels": 3810591,
+  "approved_real_training_images": 0,
+  "limitations": [
+    "Draft labels reviewed by same assistant; no independent approval.",
+    "Exact file hashes checked against the 24-image local archive, not all historical or same-site images.",
+    "64-image expanded synthetic set not reconstructed here.",
+    "Negative-only background masks remain separate."
+  ]
+}
