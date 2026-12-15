@@ -1,0 +1,116 @@
+{
+  "round": 87,
+  "variant": "tiled_feature_training",
+  "training_performed": true,
+  "training_images": 22,
+  "training_images_with_class": {
+    "cable": 7,
+    "duct": 6,
+    "pipe": 17
+  },
+  "training_pixels": 7680,
+  "real_training_images": 0,
+  "diagnostic_images": 11,
+  "generation_groups": [
+    "generated",
+    "pbr270",
+    "r61",
+    "r63",
+    "r68",
+    "v44"
+  ],
+  "parameter_combinations": 8,
+  "feasible_count": 2,
+  "selected": "0.01/0.25",
+  "cv_base": {
+    "recall": [
+      0.1595982142857094,
+      0.582031250000001,
+      0.8738511029411821
+    ],
+    "macro_recall": 0.5384935224089641
+  },
+  "cv_candidate": {
+    "recall": [
+      0.2109374999999938,
+      0.6054687500000012,
+      0.8683363970588296
+    ],
+    "macro_recall": 0.5615808823529416
+  },
+  "cv_candidates_macro_recall": {
+    "0.001/0.1": 0.545727926587302,
+    "0.001/0.25": 0.5552072391456585,
+    "0.001/0.5": 0.5796842174369772,
+    "0.001/1.0": 0.6171054359243769,
+    "0.01/0.1": 0.54937339519141,
+    "0.01/0.25": 0.5615808823529416,
+    "0.01/0.5": 0.6159638334500509,
+    "0.01/1.0": 0.6327103758170002
+  },
+  "real_diagnostic": {
+    "base": {
+      "confusion": [
+        [
+          0,
+          0,
+          1572
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          1429,
+          23930,
+          115001
+        ]
+      ],
+      "recall": [
+        0,
+        null,
+        0.8193288686235395
+      ]
+    },
+    "candidate": {
+      "confusion": [
+        [
+          0,
+          0,
+          1572
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          5590,
+          28779,
+          105991
+        ]
+      ],
+      "recall": [
+        0,
+        null,
+        0.7551367911085779
+      ]
+    }
+  },
+  "base_sha256": "170afc2598ad1a2c06c3760d9be2fc3a2ebc26e3a3a3796598ce712162a3ba61",
+  "candidate_sha256": "d5f4c7d329e2fc727936983d7c7be7b9d6bd00bc4b54d7c9472ee0755088e2eb",
+  "manifest_sha256": "3153e921b0fd6ba23fcfec5b6661bb4123aa8afca6322ce2e5c3f8284497fe4b",
+  "script_sha256": "56ac45748840028c91a1b7be3bf586bcfc02c6ddb884dd618a900ae195f5468f",
+  "train_seconds": 10.20930233900026,
+  "production_approved": false,
+  "base_weights_changed": false,
+  "decision": "reject_preserve_base",
+  "limitations": [
+    "Reduced sampling to 256 pixels per class per image and two regularization values to fit execution budget.",
+    "Conditional classification of annotated pixels, not full scene detection.",
+    "Generation groups inferred from filenames, not verified sites.",
+    "One reused real cable diagnostic image, no duct labels, no independent evaluation.",
+    "Tile features averaged across overlaps; training only on synthetic images."
+  ]
+}
