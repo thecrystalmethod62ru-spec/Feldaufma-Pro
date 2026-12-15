@@ -1,0 +1,125 @@
+{
+  "round": 78,
+  "date": "2026-12-15",
+  "strategy": "generation_batch_cv_cost_sensitive_v1",
+  "execution": "Chat container CPU; Keras torch feature extraction; scipy logistic head fit",
+  "training_images": 13,
+  "training_images_with_target_pixels": 9,
+  "real_training_images": 0,
+  "diagnostic_images": 11,
+  "training_pixels": 14336,
+  "groups": [
+    "generated",
+    "r61",
+    "r63",
+    "r68"
+  ],
+  "selection_rules": {
+    "minimum_fpr_reduction": 0.02,
+    "maximum_recall_loss": 0.02,
+    "positive_balanced_accuracy_change": true
+  },
+  "base_cv": {
+    "recall": 0.7823350694444444,
+    "fpr": 0.7607421875000002,
+    "balanced_accuracy": 0.5107964409722221
+  },
+  "cv_scores": {
+    "0.2/1.0": [
+      0.6491970486111112,
+      0.25722656250000003,
+      0.6959852430555555
+    ],
+    "0.2/2.0": [
+      0.6068793402777778,
+      0.17617187500000006,
+      0.7153537326388888
+    ],
+    "0.2/4.0": [
+      0.5762803819444445,
+      0.1193359375,
+      0.7284722222222223
+    ],
+    "0.8/1.0": [
+      0.6943359375000001,
+      0.47792968750000003,
+      0.608203125
+    ],
+    "0.8/2.0": [
+      0.6678602430555557,
+      0.34257812500000007,
+      0.6626410590277778
+    ],
+    "0.8/4.0": [
+      0.6468098958333334,
+      0.2673828125,
+      0.6897135416666668
+    ],
+    "3.2/1.0": [
+      0.7587890625,
+      0.6886718750000002,
+      0.5350585937499999
+    ],
+    "3.2/2.0": [
+      0.7470703125,
+      0.6527343750000001,
+      0.54716796875
+    ],
+    "3.2/4.0": [
+      0.7369791666666669,
+      0.6289062500000001,
+      0.5540364583333333
+    ],
+    "12.8/1.0": [
+      0.7795138888888888,
+      0.7439453125000003,
+      0.5177842881944443
+    ],
+    "12.8/2.0": [
+      0.7776692708333334,
+      0.7380859375000002,
+      0.5197916666666667
+    ],
+    "12.8/4.0": [
+      0.775390625,
+      0.7339843750000002,
+      0.520703125
+    ]
+  },
+  "cv_score_fields": [
+    "recall",
+    "fpr",
+    "balanced_accuracy"
+  ],
+  "selected_regularization": 12.8,
+  "selected_negative_cost": 4,
+  "metrics": {
+    "prior": {
+      "recall": 0.7592857055671512,
+      "fpr": 0.417604730692505,
+      "balanced_accuracy": 0.670840487437323,
+      "auc": 0.7185132649838342
+    },
+    "candidate": {
+      "recall": 0.7469698634149914,
+      "fpr": 0.4359931604445711,
+      "balanced_accuracy": 0.6554883514852102,
+      "auc": 0.7172984113469731
+    }
+  },
+  "checkpoint_sha256": "170afc2598ad1a2c06c3760d9be2fc3a2ebc26e3a3a3796598ce712162a3ba61",
+  "prior_sha256": "d04457c98276ca919f67a37d646a075d02598f5fb2f6b467bacac3c576956f88",
+  "candidate_sha256": "e563495b37b0d045fea2b778c14dfd3190eca27d722d839eb1e40969f0c65e61",
+  "executed_script_sha256": "72c7dd860848eeefb321f21a27a901e15c10bf8c0833ee055d46f0f6cddcf41b",
+  "training_seconds": 2.8702645060000123,
+  "diagnostic_seconds": 2.3597686210000575,
+  "decision": "reject_candidate_preserve_prior",
+  "base_weights_changed": false,
+  "prior_overwritten": false,
+  "production_approved": false,
+  "limitations": [
+    "Groups inferred from filenames, not verified independent sites.",
+    "Previously used synthetic training images and repeated real diagnostic; no independent test.",
+    "No new approved images."
+  ]
+}
