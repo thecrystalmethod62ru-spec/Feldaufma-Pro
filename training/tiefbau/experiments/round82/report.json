@@ -1,0 +1,68 @@
+{
+  "round": 82,
+  "source_run": 49491514811,
+  "training_performed": false,
+  "weights_changed": false,
+  "production_approved": false,
+  "validation_prior": {
+    "recall": 0.5800086887913629,
+    "fpr": 0.17300197463104294,
+    "balanced_accuracy": 0.70350335708016,
+    "scenes_with_both_classes": 12
+  },
+  "selected": {
+    "threshold": 0.54,
+    "recall": 0.772562869350535,
+    "fpr": 0.17185293869733873,
+    "balanced_accuracy": 0.8003549653265981,
+    "scenes_with_both_classes": 12
+  },
+  "repeated_synthetic_test": {
+    "prior": {
+      "recall": 0.4989113581146561,
+      "fpr": 0.15652493903792272,
+      "balanced_accuracy": 0.6711932095383667,
+      "scenes_with_both_classes": 12
+    },
+    "candidate_uncalibrated": {
+      "recall": 0.7952851128734756,
+      "fpr": 0.2888438474977943,
+      "balanced_accuracy": 0.7532206326878407,
+      "scenes_with_both_classes": 12
+    },
+    "candidate_calibrated": {
+      "recall": 0.781679796020427,
+      "fpr": 0.26822672967604855,
+      "balanced_accuracy": 0.7567265331721892,
+      "scenes_with_both_classes": 12
+    }
+  },
+  "real_diagnostic": {
+    "images": 11,
+    "prior": {
+      "recall": 0.7592857055671512,
+      "fpr": 0.417604730692505,
+      "balanced_accuracy": 0.670840487437323,
+      "positive_pixels": 81927,
+      "negative_pixels": 140360
+    },
+    "candidate_uncalibrated": {
+      "recall": 0.7038827248648187,
+      "fpr": 0.2866272442291251,
+      "balanced_accuracy": 0.7086277403178468,
+      "positive_pixels": 81927,
+      "negative_pixels": 140360
+    },
+    "candidate_calibrated": {
+      "recall": 0.6923846839259341,
+      "fpr": 0.2683528070675406,
+      "balanced_accuracy": 0.7120159384291969,
+      "positive_pixels": 81927,
+      "negative_pixels": 140360
+    }
+  },
+  "scope": "Threshold chosen on synthetic validation; synthetic test reused from round81 and real diagnostic previously inspected. Conditional fitting-vs-pipe pixels only. No independent field evaluation.",
+  "github_run_id": 49492104289,
+  "github_artifact_id": 16856526295,
+  "full_threshold_sweep_in_artifact": true
+}
