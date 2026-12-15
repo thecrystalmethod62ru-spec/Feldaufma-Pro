@@ -1,0 +1,98 @@
+{
+  "round": 84,
+  "variant": "confidence_gated_hybrid",
+  "date": "2026-12-15",
+  "execution": "Chat container CPU; Keras torch backbone and logistic regression",
+  "training_images": 22,
+  "real_training_images": 0,
+  "diagnostic_images": 11,
+  "parameter_combinations": 384,
+  "feasible_count": 3,
+  "selected": "24/0.01/0.25/0.95/0.7",
+  "selection_gate": {
+    "cable_recall_gain": 0.02,
+    "maximum_duct_or_pipe_recall_loss": 0.02,
+    "macro_recall_improvement_required": true
+  },
+  "cv_base": {
+    "recall": [
+      0.15417507025019345,
+      0.5864354621669657,
+      0.8755779024738864
+    ],
+    "macro_recall": 0.5387294782970152
+  },
+  "cv_candidate": {
+    "recall": [
+      0.17510140953590922,
+      0.5902281630782629,
+      0.8596075483239228
+    ],
+    "macro_recall": 0.541645706979365
+  },
+  "real_diagnostic": {
+    "base": {
+      "confusion": [
+        [
+          0,
+          0,
+          1572
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          1429,
+          23930,
+          115001
+        ]
+      ],
+      "recall": [
+        0,
+        null,
+        0.8193288686235395
+      ],
+      "macro_recall": 0.40966443431176974
+    },
+    "candidate": {
+      "confusion": [
+        [
+          1,
+          0,
+          1571
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          2544,
+          24423,
+          113393
+        ]
+      ],
+      "recall": [
+        0.0006361323155216285,
+        null,
+        0.8078726132801368
+      ],
+      "macro_recall": 0.4042543727978292
+    }
+  },
+  "base_sha256": "170afc2598ad1a2c06c3760d9be2fc3a2ebc26e3a3a3796598ce712162a3ba61",
+  "candidate_sha256": "6549531a69e39ed3e8209329bbeb517b0642e5a9cf884c2060a6d57464073834",
+  "manifest_sha256": "3153e921b0fd6ba23fcfec5b6661bb4123aa8afca6322ce2e5c3f8284497fe4b",
+  "script_sha256": "b9a676ae6e89a351157ffbe6085a9a4cf5145506cca0c5952ca0991514ccacc1",
+  "train_seconds": 12.181226081999739,
+  "production_approved": false,
+  "base_weights_changed": false,
+  "decision": "reject_candidate_preserve_base",
+  "limitations": [
+    "Conditional classification of annotated pixels, not full scene detection.",
+    "Groups inferred from filenames, not verified sites.",
+    "One real cable diagnostic image and no duct labels; no independent real evaluation."
+  ]
+}
