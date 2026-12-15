@@ -1,0 +1,71 @@
+{
+  "round": 79,
+  "date": "2026-12-15",
+  "strategy": "multiscale_shape_context_v1",
+  "execution": "Chat container CPU, Keras torch backend",
+  "prior_feature_count": 24,
+  "feature_count": 36,
+  "extra_feature_scales": [
+    7,
+    19,
+    41
+  ],
+  "added_features": [
+    "local Laplacian energy",
+    "gradient coherence",
+    "center-surround luminance contrast",
+    "neural neighborhood contrast"
+  ],
+  "training_images": 13,
+  "training_images_with_target_pixels": 9,
+  "real_training_images": 0,
+  "diagnostic_images": 11,
+  "training_pixels": 14336,
+  "groups": [
+    "generated",
+    "r61",
+    "r63",
+    "r68"
+  ],
+  "parameter_combinations": 12,
+  "selected_regularization": 12.8,
+  "selected_negative_cost": 4,
+  "base_cv": {
+    "recall": 0.7823350694444444,
+    "fpr": 0.7607421875000002,
+    "balanced_accuracy": 0.5107964409722221
+  },
+  "selected_cv": {
+    "recall": 0.7706163194444444,
+    "fpr": 0.7304687500000002,
+    "balanced_accuracy": 0.5200737847222221
+  },
+  "metrics": {
+    "prior": {
+      "recall": 0.7592857055671512,
+      "fpr": 0.417604730692505,
+      "balanced_accuracy": 0.670840487437323,
+      "auc": 0.7185132649838342
+    },
+    "candidate": {
+      "recall": 0.7438329244327267,
+      "fpr": 0.42919635223710456,
+      "balanced_accuracy": 0.6573182860978111,
+      "auc": 0.7180741048139865
+    }
+  },
+  "checkpoint_sha256": "170afc2598ad1a2c06c3760d9be2fc3a2ebc26e3a3a3796598ce712162a3ba61",
+  "prior_sha256": "d04457c98276ca919f67a37d646a075d02598f5fb2f6b467bacac3c576956f88",
+  "candidate_sha256": "180a0f9b3f7fc0cd10f492a4079642d23992556c67d988631acf2be599868bcc",
+  "training_seconds": 3.136301301000003,
+  "diagnostic_seconds": 1.6018032760000551,
+  "decision": "reject_candidate_preserve_prior",
+  "base_weights_changed": false,
+  "prior_overwritten": false,
+  "production_approved": false,
+  "limitations": [
+    "No new training photos; repeated real diagnostic is not independent evaluation.",
+    "Generation batch groups inferred from filenames, not verified independent sites.",
+    "Experimental candidate requires 36-feature extraction, not compatible with original 24-feature head without modification."
+  ]
+}
