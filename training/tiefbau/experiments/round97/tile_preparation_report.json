@@ -1,0 +1,89 @@
+{
+  "round": 97,
+  "date": "2026-12-15",
+  "execution": "Chat container; deterministic native-resolution tiles with synchronized image/mask crops",
+  "training_performed": false,
+  "weights_changed": false,
+  "source_images": 3,
+  "site_groups": 3,
+  "tile_size": 640,
+  "stride": 320,
+  "min_labelled_pixels": 256,
+  "tiles": 37,
+  "duplicate_tiles": 0,
+  "all_original_label_pixels_covered": true,
+  "counts_320_overlapping_tiles": {
+    "12": 658285,
+    "13": 11405,
+    "16": 69756
+  },
+  "sources": [
+    {
+      "source_id": "alu_cross_section",
+      "site_group": "grobe_cable_section",
+      "tiles": 9,
+      "skipped_low_label_tiles": 0,
+      "original_label_counts": {
+        "12": 531108
+      },
+      "covered_unique_label_counts": {
+        "12": 531108
+      },
+      "whole_image_counts_320": {
+        "12": 52791
+      },
+      "tile_counts_320": {
+        "12": 628771
+      }
+    },
+    {
+      "source_id": "mattes_trench",
+      "site_group": "mattes_cable_civil_works",
+      "tiles": 20,
+      "skipped_low_label_tiles": 28,
+      "original_label_counts": {
+        "12": 24500,
+        "16": 69463
+      },
+      "covered_unique_label_counts": {
+        "12": 24500,
+        "16": 69463
+      },
+      "whole_image_counts_320": {
+        "12": 407,
+        "16": 1197
+      },
+      "tile_counts_320": {
+        "12": 29514,
+        "16": 69756
+      }
+    },
+    {
+      "source_id": "tallinn_007",
+      "site_group": "tallinn_110kv_2014",
+      "tiles": 8,
+      "skipped_low_label_tiles": 0,
+      "original_label_counts": {
+        "13": 13458
+      },
+      "covered_unique_label_counts": {
+        "13": 13458
+      },
+      "whole_image_counts_320": {
+        "13": 1155
+      },
+      "tile_counts_320": {
+        "13": 11405
+      }
+    }
+  ],
+  "script_sha256": "82a2603c5bfda3dc7418b65a7d9d1e25350ae653355cf0dbae5f39ee8a4c9542",
+  "local_full_manifest_sha256": "5f273ced442c19a59cbdfb17645c7eea48fb99697a208e23572be6dae07f61d6",
+  "approved_training_tiles": 0,
+  "limitations": [
+    "All overlapping crops stay in the parent site group; they are not independent photographs.",
+    "Draft labels not independently verified; all tiles remain quarantined.",
+    "320 counts include repeated pixels across overlapping tiles; not independent sample count.",
+    "No ordinary pipe or background negative annotations."
+  ]
+}
