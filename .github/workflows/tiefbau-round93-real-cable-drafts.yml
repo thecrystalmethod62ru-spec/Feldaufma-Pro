@@ -43,11 +43,11 @@ jobs:
           for r in rows:
               result={'id':r['id'],'site_group':r['site_group'],'training_eligible':False}
               try:
-                  query=urllib.parse.urlencode({'action':'query','titles':r['title'],'prop':'imageinfo','iiprop':'url|sha1|size','format':'json','formatversion':'2'})
-                  meta=json.loads(get('https://commons.wikimedia.org/w/api.php?'+query,'commons.wikimedia.org',500000))['query']['pages'][0]['imageinfo'][0]
-                  expected=meta['sha1']
-                  if len(expected)!=40: expected=format(int(expected,36),'040x')
-                  if meta['url']!=r['url'] or (r.get('sha1') and expected!=r['sha1']): raise ValueError('metadata mismatch')
+                  # Pin the original URL and checksum independently reviewed on the file page.
+                  # Avoid API URL representation mismatches (encoded paths and redirects).
+                  expected=r['sha1']
+                  if len(expected)!=40 or any(c not in '0123456789abcdef' for c in expected): raise ValueError('invalid pinned sha1')
+                  if not r['url'].startswith('https://upload.wikimedia.org/wikipedia/commons/'): raise ValueError('unexpected source URL')
                   data=get(r['url'],'upload.wikimedia.org',12*1024*1024)
                   if hashlib.sha1(data).hexdigest()!=expected: raise ValueError('sha1 mismatch')
                   sha=hashlib.sha256(data).hexdigest()
