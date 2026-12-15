@@ -1,0 +1,116 @@
+{
+  "round": 89,
+  "date": "2026-12-15",
+  "variant": "real_cable_source_discovery",
+  "training_performed": false,
+  "weights_changed": false,
+  "prior_training_images": 64,
+  "new_training_eligible": 0,
+  "source_groups": [
+    {
+      "group": "tallinn_110kv_2014",
+      "category": "https://commons.wikimedia.org/wiki/Category:110kV_underground_cable_lining_between_East-Coast_substations_in_Tallinn_(2014)",
+      "listed_files": 11,
+      "files": [
+        {
+          "source_page": "https://commons.wikimedia.org/wiki/File:110kV_underground_cable_lining_001.JPG",
+          "license_metadata": "PD-self with permissive fallback; publisher page checked",
+          "original_downloaded": false,
+          "training_eligible": false
+        },
+        {
+          "source_page": "https://commons.wikimedia.org/wiki/File:110kV_underground_cable_lining_002.JPG",
+          "license_metadata": "PD-self with permissive fallback; publisher page checked",
+          "original_downloaded": false,
+          "training_eligible": false
+        },
+        {
+          "source_page": "https://commons.wikimedia.org/wiki/File:110kV_underground_cable_lining_003.JPG",
+          "license_metadata": "file page opened; per-file rights not yet extracted",
+          "original_downloaded": false,
+          "training_eligible": false
+        },
+        {
+          "source_page": "https://commons.wikimedia.org/wiki/File:110kV_underground_cable_lining_004.JPG",
+          "license_metadata": "file page opened; per-file rights not yet extracted",
+          "original_downloaded": false,
+          "training_eligible": false
+        },
+        {
+          "source_page": "https://commons.wikimedia.org/wiki/File:110kV_underground_cable_lining_005.JPG",
+          "license_metadata": "file page opened; per-file rights not yet extracted",
+          "original_downloaded": false,
+          "training_eligible": false
+        },
+        {
+          "source_page": "https://commons.wikimedia.org/wiki/File:110kV_underground_cable_lining_006.JPG",
+          "license_metadata": "file page opened; per-file rights not yet extracted",
+          "original_downloaded": false,
+          "training_eligible": false
+        },
+        {
+          "source_page": "https://commons.wikimedia.org/wiki/File:110kV_underground_cable_lining_007.JPG",
+          "license_metadata": "file page opened; per-file rights not yet extracted",
+          "original_downloaded": false,
+          "training_eligible": false
+        },
+        {
+          "source_page": "https://commons.wikimedia.org/wiki/File:110kV_underground_cable_lining_008.JPG",
+          "license_metadata": "file page opened; per-file rights not yet extracted",
+          "original_downloaded": false,
+          "training_eligible": false
+        },
+        {
+          "source_page": "https://commons.wikimedia.org/wiki/File:110kV_underground_cable_lining_009.JPG",
+          "license_metadata": "file page opened; per-file rights not yet extracted",
+          "original_downloaded": false,
+          "training_eligible": false
+        },
+        {
+          "source_page": "https://commons.wikimedia.org/wiki/File:110kV_underground_cable_lining_010.JPG",
+          "license_metadata": "file page opened; per-file rights not yet extracted",
+          "original_downloaded": false,
+          "training_eligible": false
+        },
+        {
+          "source_page": "https://commons.wikimedia.org/wiki/File:110kV_underground_cable_lining_011.JPG",
+          "license_metadata": "file page opened; per-file rights not yet extracted",
+          "original_downloaded": false,
+          "training_eligible": false
+        }
+      ],
+      "split_policy": "Keep entire project in one split; compare against earlier Dmitry G source group."
+    },
+    {
+      "group": "german_fibre_installation_drums",
+      "source_page": "https://commons.wikimedia.org/wiki/File:Construction_site_with_large_wooden_cable_drums_and_orange_conduit_for_fibre-optic_installation,_Germany.jpg",
+      "license_metadata": "CC0; author Profpcde",
+      "dimensions": [
+        4032,
+        3024
+      ],
+      "scope": "Conduit on drums, not confirmed exposed cable",
+      "training_eligible": false
+    },
+    {
+      "group": "indoor_open_cable_channel",
+      "source_page": "https://commons.wikimedia.org/wiki/File:Geoeffneter_Kabelkanal.jpg",
+      "license_metadata": "CC0; author Stündle",
+      "dimensions": [
+        1600,
+        1200
+      ],
+      "scope": "Indoor auxiliary only",
+      "training_eligible": false
+    }
+  ],
+  "total_candidate_file_pages": 13,
+  "verified_downloads": 0,
+  "approved_masks": 0,
+  "decision": "quarantine_pending_original_recovery_visual_annotation_and_duplicate_review",
+  "limitations": [
+    "Metadata and candidate discovery only; no verified image download or visual mask review in this round.",
+    "11 Tallinn images constitute one site, not 11 independent sites.",
+    "Previously recorded outdoor intake and frozen diagnostic cohort must be excluded from fitting."
+  ]
+}
