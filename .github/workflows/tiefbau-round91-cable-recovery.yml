@@ -1,0 +1,58 @@
+name: Spatial AI round91 cable original recovery
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-round91-cable-recovery.yml'
+permissions:
+  contents: read
+jobs:
+  recover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Recover known originals, check checksums
+        run: |
+          python - <<'PY'
+          import hashlib, json, pathlib, os, urllib.request, urllib.parse
+          src=pathlib.Path('training/tiefbau/experiments/round91/cable_candidates.json')
+          rows=json.loads(src.read_text())['rows']
+          out=pathlib.Path(os.environ['RUNNER_TEMP'])/'round91'
+          out.mkdir()
+          report=[]
+          for r in rows:
+              result={'id':r['id'],'training_eligible':False}
+              if not r.get('sha1'):
+                  result['status']='pending_source_checksum'
+                  report.append(result)
+                  continue
+              try:
+                  request=urllib.request.Request(r['original'],headers={'User-Agent':'FeldaufmassProResearch/1.0 (Wikimedia original integrity audit)'})
+                  with urllib.request.urlopen(request,timeout=25) as response:
+                      if urllib.parse.urlsplit(response.geturl()).hostname!='upload.wikimedia.org':
+                          raise ValueError('unexpected host')
+                      data=response.read(12*1024*1024+1)
+                  if len(data)>12*1024*1024 or hashlib.sha1(data).hexdigest()!=r['sha1']:
+                      raise ValueError('size or checksum mismatch')
+                  if not data.startswith(b'\xff\xd8'):
+                      raise ValueError('not JPEG')
+                  result.update(status='original_checksum_verified',bytes=len(data),sha256=hashlib.sha256(data).hexdigest())
+                  # Only publish the CC BY image with attribution; keep other sources metadata-only.
+                  if r['id']=='alu_cross_section':
+                      (out/'alu_cross_section.jpg').write_bytes(data)
+                      (out/'attribution.txt').write_text('Hannes Grobe, Kabel-alu-4adrig hg.jpg, CC BY 3.0\n'+r['source']+'\nhttps://creativecommons.org/licenses/by/3.0/\nUnmodified original.\n')
+              except Exception as e:
+                  result.update(status='failed',error=type(e).__name__)
+              report.append(result)
+          (out/'report.json').write_text(json.dumps({'round':91,'training_performed':False,'rows':report},indent=2))
+          print(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: round91-cable-recovery-quarantine
+          path: ${{ runner.temp }}/round91/
+          retention-days: 30
