@@ -1,0 +1,49 @@
+{
+  "round": 91,
+  "scope": "Visual browser review, no new weights or masks; cross-section and splice candidate new to this round, prior NPS candidate revisited; historical overlap not verified",
+  "training_performed": false,
+  "new_training_eligible": 0,
+  "rows": [
+    {
+      "id": "alu_cross_section",
+      "source": "https://commons.wikimedia.org/wiki/File:Kabel-alu-4adrig_hg.jpg",
+      "original": "https://upload.wikimedia.org/wikipedia/commons/3/30/Kabel-alu-4adrig_hg.jpg",
+      "sha1": "757d3e9bf8d689723d40bf0256e1b61a866f7f81",
+      "size": [
+        1015,
+        1015
+      ],
+      "license": "CC BY 3.0",
+      "author": "Hannes Grobe",
+      "visual": "Four aluminum conductors in cable section; auxiliary close-up, not field scene",
+      "training_eligible": false
+    },
+    {
+      "id": "pole_road",
+      "source": "https://commons.wikimedia.org/wiki/File:Underground_cable_in_trench_(50855598013).jpg",
+      "original": "https://upload.wikimedia.org/wikipedia/commons/d/da/Underground_cable_in_trench_(50855598013).jpg",
+      "sha1": "c160547611eb3451efd177a664eabbb0c236dc79",
+      "size": [
+        1204,
+        903
+      ],
+      "license": "Public Domain Mark; US NPS work",
+      "author": "Cape Hatteras National Seashore",
+      "visual": "Red linear utility ambiguous cable versus conduit; black pipe and excavators; prior candidate",
+      "training_eligible": false
+    },
+    {
+      "id": "mv_splices",
+      "source": "https://commons.wikimedia.org/wiki/File:VerbindungsmuffenStromkabel.jpg",
+      "original": "https://upload.wikimedia.org/wikipedia/commons/b/b2/VerbindungsmuffenStromkabel.jpg",
+      "size": [
+        452,
+        599
+      ],
+      "license": "CC BY-SA 3.0 or GFDL",
+      "author": "Uwe Schwöbel",
+      "visual": "Three visible cable splices in trench; low resolution; share-alike review pending",
+      "training_eligible": false
+    }
+  ]
+}
