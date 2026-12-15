@@ -1,0 +1,193 @@
+{
+  "round": 86,
+  "variant": "overlapping_tile_inference",
+  "training_performed": false,
+  "base_weights_changed": false,
+  "base_sha256": "170afc2598ad1a2c06c3760d9be2fc3a2ebc26e3a3a3796598ce712162a3ba61",
+  "manifest_sha256": "3153e921b0fd6ba23fcfec5b6661bb4123aa8afca6322ce2e5c3f8284497fe4b",
+  "script_sha256": "52ba8952137d21763f790c040c9e86a60ee8a1aafcd7d0236cab0cf22f0f8e0b",
+  "class_order": [
+    "cable12",
+    "duct13",
+    "pipe14_15"
+  ],
+  "image_counts_with_class": {
+    "train": {
+      "0": 7,
+      "1": 6,
+      "2": 17
+    },
+    "diagnostic": {
+      "0": 1,
+      "2": 10
+    }
+  },
+  "results": {
+    "train": {
+      "whole320": {
+        "confusion": [
+          [
+            4228,
+            11619,
+            479470
+          ],
+          [
+            14,
+            50026,
+            62177
+          ],
+          [
+            38098,
+            128848,
+            1517542
+          ]
+        ],
+        "recall": [
+          0.008535947686027332,
+          0.44579698263186507,
+          0.9008921405198493
+        ],
+        "macro_recall": 0.45174169027924727
+      },
+      "tiles576": {
+        "confusion": [
+          [
+            5918,
+            12342,
+            477057
+          ],
+          [
+            30,
+            52046,
+            60141
+          ],
+          [
+            28287,
+            105188,
+            1551013
+          ]
+        ],
+        "recall": [
+          0.011947904069515078,
+          0.46379782029460775,
+          0.920762273165496
+        ],
+        "macro_recall": 0.46550266584320626
+      },
+      "blend_equal": {
+        "confusion": [
+          [
+            2154,
+            8824,
+            484339
+          ],
+          [
+            0,
+            47560,
+            64657
+          ],
+          [
+            18985,
+            85167,
+            1580336
+          ]
+        ],
+        "recall": [
+          0.004348730207119885,
+          0.4238217025940811,
+          0.9381699365029611
+        ],
+        "macro_recall": 0.45544678976805403
+      }
+    },
+    "diagnostic": {
+      "whole320": {
+        "confusion": [
+          [
+            0,
+            0,
+            1572
+          ],
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            1429,
+            23930,
+            115001
+          ]
+        ],
+        "recall": [
+          0,
+          null,
+          0.8193288686235395
+        ],
+        "macro_recall": 0.40966443431176974
+      },
+      "tiles576": {
+        "confusion": [
+          [
+            0,
+            0,
+            1572
+          ],
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            3342,
+            34991,
+            102027
+          ]
+        ],
+        "recall": [
+          0,
+          null,
+          0.7268951268167569
+        ],
+        "macro_recall": 0.36344756340837847
+      },
+      "blend_equal": {
+        "confusion": [
+          [
+            0,
+            0,
+            1572
+          ],
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            786,
+            23012,
+            116562
+          ]
+        ],
+        "recall": [
+          0,
+          null,
+          0.8304502707324024
+        ],
+        "macro_recall": 0.4152251353662012
+      }
+    }
+  },
+  "elapsed_seconds": 9.493459419999908,
+  "inference_seconds": {
+    "whole320": 1.9571295430005193,
+    "tiles576": 6.224645190000047
+  },
+  "production_approved": false,
+  "limitations": [
+    "Train split used only for exploratory comparison, not independent validation.",
+    "Repeated real diagnostic contains one cable-labeled image and no duct labels.",
+    "Conditional pixel classification; no whole-scene detection metrics.",
+    "No weight fitting; fixed 4-tile 576 square canvas and equal blend."
+  ]
+}
