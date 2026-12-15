@@ -5,11 +5,12 @@
   "status": "quarantined_candidate_intake",
   "checked_sources": 19,
   "status_counts": {
-    "shortlisted_pending_review": 3,
+    "existing_draft_pending_review": 2,
     "license_or_restrictions_need_review": 9,
     "download_unverified": 3,
     "excluded_already_recorded_original": 3,
-    "already_known_project": 1
+    "already_known_project": 1,
+    "shortlisted_pending_review": 1
   },
   "training_eligible_count": 0,
   "evaluation_eligible_count": 0,
@@ -30,11 +31,18 @@
       "width": 2816,
       "height": 2112,
       "original_sha256": "13660542c261dc60ec8f19df1278975dc1c092a558ee093bf544b4c2814c00e6",
-      "status": "shortlisted_pending_review",
+      "status": "existing_draft_pending_review",
       "exact_sha256_seen_in_tracked_json": false,
       "visual_note": "Exposed conduits and cables; red feature is a fitting candidate; exact role or voltage unverified. Copyright-holder public-domain dedication with permissive fallback; this license is not yet enrolled in the dataset gate.",
       "commercial_training_authorized": false,
-      "same_site_and_near_duplicate_review_required": true
+      "same_site_and_near_duplicate_review_required": true,
+      "existing_draft": {
+        "id": "mattes_trench",
+        "original_report": "experiments/round96/mixed_dataset_audit.json",
+        "staging_report": "experiments/round100/staging_report.json",
+        "staged_image_sha256": "5b0877621f90d25759f33b4740aa1200220ab6aad4e3e71efedcce717d9ff08e",
+        "staged_mask_sha256": "62c2119b4a0bcc7c0db7142bb09dd44e7e904aa6d7559c5e71a27a80a40438cc"
+      }
     },
     {
       "title": "Verlegung von Kabeln unter dem Gehweg.JPG",
@@ -217,11 +225,18 @@
       "width": 3104,
       "height": 2676,
       "original_sha256": "1375a22b389a71bb00a69937a9ef1f57e396d67767183de22d6541c6f6f8328b",
-      "status": "shortlisted_pending_review",
+      "status": "existing_draft_pending_review",
       "exact_sha256_seen_in_tracked_json": false,
       "visual_note": "Clearly visible mounted tapping saddle and PE pipe in an outdoor close-up. No excavation context; useful as a component reference only. Keep detail frames in one source group.",
       "commercial_training_authorized": false,
-      "same_site_and_near_duplicate_review_required": true
+      "same_site_and_near_duplicate_review_required": true,
+      "existing_draft": {
+        "id": "pe_saddle",
+        "original_report": "experiments/round99/pipe_draft.json",
+        "staging_report": "experiments/round100/staging_report.json",
+        "staged_image_sha256": "1375a22b389a71bb00a69937a9ef1f57e396d67767183de22d6541c6f6f8328b",
+        "staged_mask_sha256": "54c4012e573a14ad91f17ab4d68321e3c34ed668f5f2dfffb97b9ba5f436d0ac"
+      }
     },
     {
       "title": "Tapping tee on PE pipe, saddle mount, cutting bolt.jpg",
@@ -378,5 +393,7 @@
       "commercial_training_authorized": false,
       "same_site_and_near_duplicate_review_required": true
     }
-  ]
+  ],
+  "reconciled_at": "2026-12-16",
+  "reconciliation_note": "Two byte-identical originals already have quarantined drafts. Alias comparison uses original SHA-256 plus the staged derivative identity. This is not a site or near-duplicate clearance."
 }

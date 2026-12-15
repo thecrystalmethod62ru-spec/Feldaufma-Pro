@@ -258,6 +258,30 @@ class SceneAnnotationTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "diagnostic photo exclusion"):
                     diagnostic_originals()
 
+    def test_outdoor_intake_reuses_existing_quarantined_drafts_by_original(self):
+        root = DIAGNOSTIC_HOLDOUT.parent
+        intake = json.loads((root / "outdoor_photo_intake_2026-12-15.json").read_text())
+        linked = [row for row in intake["rows"] if row["status"] == "existing_draft_pending_review"]
+        self.assertEqual(len(linked), 2)
+        for row in linked:
+            with self.subTest(page_id=row["page_id"]):
+                ref = row["existing_draft"]
+                staging = json.loads((root / ref["staging_report"]).read_text())
+                drafted = next(r for r in staging["rows"] if r["id"] == ref["id"])
+                source = json.loads((root / ref["original_report"]).read_text())
+                original = (source["sha256"] if "sha256" in source else
+                            next(r["original_sha256"] for r in source["rows"] if r["id"] == ref["id"]))
+                self.assertEqual(row["original_sha256"], original)
+                self.assertEqual(row["site_group_hypothesis"], drafted["site_group"])
+                self.assertEqual(ref["staged_image_sha256"], drafted["image_sha256"])
+                self.assertEqual(ref["staged_mask_sha256"], drafted["mask_sha256"])
+                self.assertEqual(drafted["split"], "quarantine")
+                self.assertIs(drafted["training_eligible"], False)
+                for flag in ("training_eligible", "commercial_training_authorized", "evaluation_eligible"):
+                    self.assertIs(row[flag], False)
+        mattes = next(row for row in linked if row["existing_draft"]["id"] == "mattes_trench")
+        self.assertNotEqual(mattes["original_sha256"], mattes["existing_draft"]["staged_image_sha256"])
+
     def test_round70_and_71_diagnostic_originals_remain_excluded(self):
         experiments = DIAGNOSTIC_HOLDOUT.parent / "experiments"
         negative = json.loads((experiments / "round70/negative_diagnostic.json").read_text())
