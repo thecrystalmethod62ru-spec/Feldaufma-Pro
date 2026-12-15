@@ -1,0 +1,61 @@
+name: Spatial AI round82 calibration and real diagnostic
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-round82-calibration.yml'
+      - 'training/tiefbau/experiments/round82/calibrate.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-round82
+  cancel-in-progress: false
+jobs:
+  experiment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TF_CPP_MIN_LOG_LEVEL: '2'
+      TF_NUM_INTRAOP_THREADS: '2'
+      TF_NUM_INTEROP_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49394828898
+          pattern: round76-closeups-*
+          path: ${{ runner.temp }}/round76
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49491514811
+          name: experimental-round81-not-release
+          path: ${{ runner.temp }}/round81
+      - name: Recover immutable real diagnostic archives
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16734999907/zip" > "$RUNNER_TEMP/masks.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16736193125/zip" > "$RUNNER_TEMP/photos.zip"
+          echo "6bb331384e2fcea288f2a5141100eb34882ca95431beb135544cf558469b9fb6  $RUNNER_TEMP/masks.zip" | sha256sum -c
+          echo "6031fe90b54d4d88cefec11d3c4aea1fd6398f05387eef6c4e2bcbd647a331d3  $RUNNER_TEMP/photos.zip" | sha256sum -c
+      - run: python -m pip install tensorflow-cpu==2.20.0 numpy==2.2.6 opencv-python-headless==4.12.0.88 pillow scipy scikit-learn==1.7.2
+      - name: Calibrate on validation and compare real diagnostic
+        run: |
+          python training/tiefbau/experiments/round82/calibrate.py "$RUNNER_TEMP/round76" "$RUNNER_TEMP/round81" "$RUNNER_TEMP/masks.zip" "$RUNNER_TEMP/photos.zip" "$RUNNER_TEMP/round82"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-round82-calibration-not-release
+          path: ${{ runner.temp }}/round82/
+          retention-days: 30
+          if-no-files-found: warn
