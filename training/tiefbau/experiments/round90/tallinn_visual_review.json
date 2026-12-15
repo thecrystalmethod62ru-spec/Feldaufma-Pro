@@ -1,0 +1,126 @@
+{
+  "round": 90,
+  "date": "2026-12-15",
+  "source": "https://commons.wikimedia.org/wiki/Category:110kV_underground_cable_lining_between_East-Coast_substations_in_Tallinn_(2014)",
+  "site_group": "tallinn_110kv_2014",
+  "visual_reviewed": 11,
+  "counts": {
+    "duct_candidate": 6,
+    "excavation": 2,
+    "machinery": 2,
+    "distant": 1
+  },
+  "verified_original_downloads": 0,
+  "approved_masks": 0,
+  "new_training_eligible": 0,
+  "training_performed": false,
+  "weights_changed": false,
+  "rows": [
+    {
+      "file": "110kV_underground_cable_lining_001.JPG",
+      "original_url": "https://upload.wikimedia.org/wikipedia/commons/c/c1/110kV_underground_cable_lining_001.JPG",
+      "visual_category": "machinery",
+      "note": "Excavator and shored roadworks; no confidently identified target cable.",
+      "viewed_via": "web image render",
+      "license_review": "PD-self with permissive fallback observed on file page",
+      "training_eligible": false
+    },
+    {
+      "file": "110kV_underground_cable_lining_002.JPG",
+      "original_url": "https://upload.wikimedia.org/wikipedia/commons/e/ec/110kV_underground_cable_lining_002.JPG",
+      "visual_category": "machinery",
+      "note": "Horizontal drilling machine; drilling rods are not cable.",
+      "viewed_via": "web image render",
+      "license_review": "PD-self with permissive fallback observed on file page",
+      "training_eligible": false
+    },
+    {
+      "file": "110kV_underground_cable_lining_003.JPG",
+      "original_url": "https://upload.wikimedia.org/wikipedia/commons/4/4a/110kV_underground_cable_lining_003.JPG",
+      "visual_category": "excavation",
+      "note": "Shored excavation; dark linear object not reliably identified.",
+      "viewed_via": "web image render",
+      "license_review": "PD-self with permissive fallback observed on file page",
+      "training_eligible": false
+    },
+    {
+      "file": "110kV_underground_cable_lining_004.JPG",
+      "original_url": "https://upload.wikimedia.org/wikipedia/commons/e/e1/110kV_underground_cable_lining_004.JPG",
+      "visual_category": "duct_candidate",
+      "note": "Long black linear utilities near truck; same site as 005–009.",
+      "viewed_via": "web thumbnail",
+      "license_review": "PD-self with permissive fallback observed on file page",
+      "training_eligible": false
+    },
+    {
+      "file": "110kV_underground_cable_lining_005.JPG",
+      "original_url": "https://upload.wikimedia.org/wikipedia/commons/5/56/110kV_underground_cable_lining_005.JPG",
+      "visual_category": "duct_candidate",
+      "note": "Similar view to 004; near duplicate candidate.",
+      "viewed_via": "web thumbnail",
+      "license_review": "pending per-file extraction",
+      "training_eligible": false
+    },
+    {
+      "file": "110kV_underground_cable_lining_006.JPG",
+      "original_url": "https://upload.wikimedia.org/wikipedia/commons/4/47/110kV_underground_cable_lining_006.JPG",
+      "visual_category": "duct_candidate",
+      "note": "Black linear utilities adjacent to drilling machine.",
+      "viewed_via": "web image render",
+      "license_review": "PD-self with permissive fallback observed on file page",
+      "training_eligible": false
+    },
+    {
+      "file": "110kV_underground_cable_lining_007.JPG",
+      "original_url": "https://upload.wikimedia.org/wikipedia/commons/4/4a/110kV_underground_cable_lining_007.JPG",
+      "visual_category": "duct_candidate",
+      "note": "Clearly visible hollow pipe ends; probable cable ducts.",
+      "viewed_via": "web image render",
+      "license_review": "pending per-file extraction",
+      "training_eligible": false
+    },
+    {
+      "file": "110kV_underground_cable_lining_008.JPG",
+      "original_url": "https://upload.wikimedia.org/wikipedia/commons/1/1b/110kV_underground_cable_lining_008.JPG",
+      "visual_category": "duct_candidate",
+      "note": "Stack of open-ended pipes; probable ducts, related view.",
+      "viewed_via": "web thumbnail",
+      "license_review": "pending per-file extraction",
+      "training_eligible": false
+    },
+    {
+      "file": "110kV_underground_cable_lining_009.JPG",
+      "original_url": "https://upload.wikimedia.org/wikipedia/commons/6/62/110kV_underground_cable_lining_009.JPG",
+      "visual_category": "duct_candidate",
+      "note": "Open-ended black tubes and capped assemblies; label only confirmed regions.",
+      "viewed_via": "web image render",
+      "license_review": "pending per-file extraction",
+      "training_eligible": false
+    },
+    {
+      "file": "110kV_underground_cable_lining_010.JPG",
+      "original_url": "https://upload.wikimedia.org/wikipedia/commons/6/69/110kV_underground_cable_lining_010.JPG",
+      "visual_category": "distant",
+      "note": "Distant roadway and partly visible tubes.",
+      "viewed_via": "web thumbnail",
+      "license_review": "pending per-file extraction",
+      "training_eligible": false
+    },
+    {
+      "file": "110kV_underground_cable_lining_011.JPG",
+      "original_url": "https://upload.wikimedia.org/wikipedia/commons/3/32/110kV_underground_cable_lining_011.JPG",
+      "visual_category": "excavation",
+      "note": "Shored flooded excavation with cross-member and hose; no verified cable.",
+      "viewed_via": "web image render",
+      "license_review": "pending per-file extraction",
+      "training_eligible": false
+    }
+  ],
+  "limitations": [
+    "Original download to execution container failed; browser render is not verified original file.",
+    "All frames from same project; keep together, check earlier diagnostic overlap.",
+    "No reliable cable-positive region confirmed; duct candidates need pixel labels and provenance review.",
+    "Remaining two candidates from round89 not reviewed in this round."
+  ],
+  "decision": "retain six duct candidates in quarantine; no fitting or weight update"
+}
