@@ -1,0 +1,52 @@
+{
+  "round": 80,
+  "date": "2026-12-15",
+  "strategy": "mask_guided_crop_group_cv_v1",
+  "execution": "Chat container CPU; Keras torch feature extraction and CPU logistic head optimization",
+  "training_images": 13,
+  "real_training_images": 0,
+  "derived_views": 28,
+  "diagnostic_images": 11,
+  "training_pixels": 63072,
+  "groups": [
+    "generated",
+    "r61",
+    "r63",
+    "r68"
+  ],
+  "selected_negative_cost": 2,
+  "selected_regularization": 12.8,
+  "base_cv": {
+    "recall": 0.8127025462962962,
+    "fpr": 0.7674218749999999,
+    "balanced_accuracy": 0.5226403356481482
+  },
+  "training_seconds": 4.70317487699981,
+  "diagnostic_seconds": 1.0627578969999831,
+  "metrics": {
+    "prior": {
+      "recall": 0.7592857055671512,
+      "fpr": 0.417604730692505,
+      "balanced_accuracy": 0.670840487437323,
+      "auc": 0.7185132649838342
+    },
+    "candidate": {
+      "recall": 0.7481294322994861,
+      "fpr": 0.43821601595896265,
+      "balanced_accuracy": 0.6549567081702616,
+      "auc": 0.7175034456871768
+    }
+  },
+  "checkpoint_sha256": "170afc2598ad1a2c06c3760d9be2fc3a2ebc26e3a3a3796598ce712162a3ba61",
+  "prior_sha256": "d04457c98276ca919f67a37d646a075d02598f5fb2f6b467bacac3c576956f88",
+  "candidate_sha256": "3868eb0385f998860d71834dbd4a0983790b7691076c836112199a22b456fcee",
+  "decision": "reject_candidate_preserve_prior",
+  "base_weights_changed": false,
+  "prior_overwritten": false,
+  "production_approved": false,
+  "limitations": [
+    "Derived views are not new independent images; all variants grouped by original generation batch.",
+    "No new approved real training photographs; repeated real diagnostic is not independent evaluation.",
+    "Only the fitting versus pipe classifier head was trained."
+  ]
+}
