@@ -5,10 +5,14 @@ on:
     paths:
       - 'training/tiefbau/real_media_batch_review.py'
       - '.github/workflows/tiefbau-real-media-batch-review.yml'
+  schedule:
+    # Midnight in Berlin: select the matching UTC schedule in the first step.
+    - cron: '0 22 * * *'
+    - cron: '0 23 * * *'
   workflow_dispatch:
     inputs:
       previous_run:
-        description: "Previous batch checkpoint run ID (empty starts from initial inventory)"
+        description: "Previous batch checkpoint run ID (empty resumes automatically; initial explicitly resets)"
         required: false
         type: string
 permissions:
@@ -22,33 +26,75 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 22
     env:
-      PREVIOUS_RUN: ${{ github.event_name == 'push' && '49233206015' || inputs.previous_run || '' }}
+      REQUESTED_RUN: ${{ inputs.previous_run || '' }}
+      SCHEDULE_CRON: ${{ github.event.schedule || '' }}
     steps:
+      - name: Resolve previous checkpoint automatically
+        id: resume
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$SCHEDULE_CRON" ]]; then
+            offset=$(TZ=Europe/Berlin date +%z)
+            if [[ "$offset" == "+0200" && "$SCHEDULE_CRON" != "0 22 * * *" ]] || [[ "$offset" == "+0100" && "$SCHEDULE_CRON" != "0 23 * * *" ]]; then
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          if [[ "$REQUESTED_RUN" == "initial" ]]; then
+            echo "PREVIOUS_RUN=" >> "$GITHUB_ENV"
+          elif [[ -n "$REQUESTED_RUN" ]]; then
+            [[ "$REQUESTED_RUN" =~ ^[0-9]+$ ]]
+            echo "PREVIOUS_RUN=$REQUESTED_RUN" >> "$GITHUB_ENV"
+          else
+            # Only resume checkpoints produced by this workflow on main.
+            run_id=""
+            while IFS= read -r candidate; do
+              [[ "$candidate" =~ ^[0-9]+$ ]] || continue
+              if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$candidate" --jq '.workflow_id == 450319207 and .head_branch == "main" and .status == "completed"' | grep -qx true; then
+                run_id="$candidate"
+                break
+              fi
+            done < <(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?name=real-media-batch-checkpoint-not-training-data&per_page=100" --jq '.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main") | .workflow_run.id')
+            if [[ -z "$run_id" ]]; then
+              echo "::error::No retained checkpoint found; refusing to reset automatically."
+              exit 1
+            fi
+            echo "PREVIOUS_RUN=$run_id" >> "$GITHUB_ENV"
+            echo "Resuming checkpoint run $run_id" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
+        if: steps.resume.outputs.skip == 'false'
       - uses: actions/download-artifact@v4
-        if: env.PREVIOUS_RUN == ''
+        if: steps.resume.outputs.skip == 'false' && env.PREVIOUS_RUN == ''
         with:
           github-token: ${{ github.token }}
           run-id: 48862478254
           name: real-media-scale-metadata-not-training-data
           path: ${{ runner.temp }}/inventory
       - uses: actions/download-artifact@v4
-        if: env.PREVIOUS_RUN == ''
+        if: steps.resume.outputs.skip == 'false' && env.PREVIOUS_RUN == ''
         with:
           github-token: ${{ github.token }}
           run-id: 48863874909
           name: real-media-review-queue-not-training-data
           path: ${{ runner.temp }}/prior
       - uses: actions/download-artifact@v4
-        if: env.PREVIOUS_RUN != ''
+        if: steps.resume.outputs.skip == 'false' && env.PREVIOUS_RUN != ''
         with:
           github-token: ${{ github.token }}
           run-id: ${{ env.PREVIOUS_RUN }}
           name: real-media-batch-checkpoint-not-training-data
           path: ${{ runner.temp }}/previous
-      - run: python3 -m pip install Pillow==12.1.1 numpy==2.1.3
-      - run: python3 training/tiefbau/real_media_batch_review.py --self-test
+      - if: steps.resume.outputs.skip == 'false'
+        run: python3 -m pip install Pillow==12.1.1 numpy==2.1.3
+      - if: steps.resume.outputs.skip == 'false'
+        run: python3 training/tiefbau/real_media_batch_review.py --self-test
       - name: Review up to three batches with checkpoint after each
+        if: steps.resume.outputs.skip == 'false'
         timeout-minutes: 16
         run: |
           if [ -n "$PREVIOUS_RUN" ]; then
@@ -57,9 +103,9 @@ jobs:
             python3 training/tiefbau/real_media_batch_review.py --source "$RUNNER_TEMP/inventory/real-media-scale.json" --prior "$RUNNER_TEMP/prior/real-media-review.json" --output "$RUNNER_TEMP/checkpoint"
           fi
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.resume.outputs.skip == 'false'
         with:
           name: real-media-batch-checkpoint-not-training-data
           path: ${{ runner.temp }}/checkpoint/
-          retention-days: 30
+          retention-days: 90
           if-no-files-found: warn
