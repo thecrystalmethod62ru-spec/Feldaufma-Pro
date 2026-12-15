@@ -16,7 +16,8 @@ import time
 ROOT = Path(__file__).resolve().parent
 RUN = ROOT / "continuous_training"
 TRAIN_HASH = "df27ce885bbb7372cb96cdb7fc13bd706fd0599a4176053e8a90b74b26a2c6ce"
-MAX_ROUNDS = 3
+STRATEGY = 'image_group_cv_v2'
+MAX_ROUNDS = 1
 POLL_SECONDS = 120
 
 def read(p):
@@ -46,15 +47,54 @@ def accepted(metrics):
             and b["auc"] >= a["auc"] - .01)
 
 def patched_train(source, round_number):
-    seed = "rng=np.random.default_rng(77)"
-    sample = "ids=rng.choice(ids,min(1024,len(ids)),replace=False)"
-    if source.count(seed) != 1 or source.count(sample) != 1:
-        raise ValueError("Training script does not match expected version")
-    # Prefer hard examples from training masks ONLY; never use diagnostic masks for mining.
-    repl = ("prob=expit(design(x[ids])@theta);"
-            "difficulty=np.abs(prob-float(k==16))+.20;"
-            "ids=rng.choice(ids,min(1024,len(ids)),replace=False,p=difficulty/difficulty.sum())")
-    return source.replace(seed, "rng=np.random.default_rng(" + str(77 + round_number) + ")").replace(sample, repl)
+    """Select regularization on whole training images, never diagnostic images."""
+    replacements = {
+        'X=[];Y=[];W=[]; inventory=[]': 'X=[];Y=[];W=[];G=[]; inventory=[]',
+        'for k in (12,13,14,15,16):': 'for k in (15,16):',
+        'X.append(design(x[ids]));Y.append(np.full(len(ids),k==16));W.append(np.full(len(ids),1/len(ids)));counts[str(k)]=int(len(ids))': 'X.append(design(x[ids]));Y.append(np.full(len(ids),k==16));W.append(np.full(len(ids),1/len(ids)));G.append(np.full(len(ids),len(inventory)));counts[str(k)]=int(len(ids))',
+        'x,y,w=map(np.concatenate,(X,Y,W));assert set(y)=={False,True}\nfor k in (False,True):w[y==k]*=.5/w[y==k].sum()\ndef loss(t):\n z=x@t;delta=t-theta\n return float(np.dot(w,np.logaddexp(0,z)-y*z)+.05*np.dot(delta,delta)),x.T@(w*(expit(z)-y))+.1*delta\nfit=minimize(loss,theta,jac=True,method=\'L-BFGS-B\',options={\'maxiter\':200});assert fit.success,fit.message\ncandidate=fit.x;train_seconds=time.perf_counter()-t0': '''x,y,w,g=map(np.concatenate,(X,Y,W,G));assert set(y)=={False,True}
+def balanced_weights(labels,weights):
+ weights=weights.copy()
+ for k in (False,True):
+  if np.any(labels==k):weights[labels==k]*=.5/weights[labels==k].sum()
+ return weights
+
+def fit_subset(xx,yy,ww,reg):
+ ww=balanced_weights(yy,ww)
+ def loss(t):
+  z=xx@t;delta=t-theta
+  return float(np.dot(ww,np.logaddexp(0,z)-yy*z)+reg*np.dot(delta,delta)),xx.T@(ww*(expit(z)-yy))+2*reg*delta
+ fit=minimize(loss,theta,jac=True,method='L-BFGS-B',options={'maxiter':200})
+ if not fit.success or not np.isfinite(fit.x).all():raise RuntimeError('Invalid fit: '+str(fit.message))
+ return fit.x
+
+folds=[(g!=i,g==i) for i in np.unique(g)]
+cv_scores={}
+selected_regularization=None
+candidate=theta.copy()
+# Whole-image folds prevent pixels from the same image leaking between train and validation.
+# If either label disappears in a training fold, keep the prior instead of selecting on diagnostics.
+if len(folds)>=3 and all(set(y[train])=={False,True} for train,_ in folds):
+ baseline_loss=float(np.dot(balanced_weights(y,w),np.logaddexp(0,x@theta)-y*(x@theta)))
+ for reg in (.05,.2,.8,3.2):
+  oof=np.empty(len(y),dtype=float)
+  for tr,va in folds:oof[va]=x[va]@fit_subset(x[tr],y[tr],w[tr],reg)
+  cv_scores[str(reg)]=float(np.dot(balanced_weights(y,w),np.logaddexp(0,oof)-y*oof))
+ best=min(cv_scores,key=cv_scores.get)
+ if cv_scores[best]<baseline_loss-1e-4:
+  selected_regularization=float(best)
+  candidate=fit_subset(x,y,w,selected_regularization)
+ print('TRAIN-ONLY IMAGE CV:',json.dumps(dict(prior_log_loss=baseline_loss,candidates=cv_scores,selected=selected_regularization)),flush=True)
+else:print('INSUFFICIENT WHOLE-IMAGE FOLDS; keeping prior',flush=True)
+train_seconds=time.perf_counter()-t0''',
+        "result=dict(training_images=": "result=dict(strategy='image_group_cv_v2',cv_scores=cv_scores,selected_regularization=selected_regularization,training_images=",
+    }
+    for old,new in replacements.items():
+        if source.count(old)!=1:
+            raise ValueError('Training script does not match expected version: '+old[:60])
+        source=source.replace(old,new)
+    return source
+
 
 def local_rows():
     data = read(ROOT / "photos" / "manifest.json")
@@ -195,7 +235,7 @@ def train_round(v15, state, expected):
         atomic(work / "round76" / "report.json", ref)
         script = work / "train_local.py"
         script.write_text(patched_train(source.read_text(), number), encoding="utf-8")
-        env = {**os.environ, "TF_FORCE_GPU_ALLOW_GROWTH": "true", "PYTHONUNBUFFERED": "1"}
+        env = {**os.environ, "TF_FORCE_GPU_ALLOW_GROWTH": "true", "PYTHONUNBUFFERED": "1", "OPENBLAS_NUM_THREADS": "2", "OMP_NUM_THREADS": "2"}
         with (run_dir / "log.txt").open("w") as log:
             proc = subprocess.Popen([sys.executable, str(script)], cwd=work, env=env,
                                     stdout=log, stderr=subprocess.STDOUT)
@@ -250,7 +290,10 @@ def self_test():
     assert not accepted(dict(prior=good, candidate=good))
     assert not accepted(dict(prior=good, candidate=dict(good, balanced_accuracy=.81, recall=.7)))
     assert not accepted(dict(prior=good, candidate=dict(good, balanced_accuracy=.81, fpr=.25)))
-    assert "difficulty" in patched_train("rng=np.random.default_rng(77)\nids=rng.choice(ids,min(1024,len(ids)),replace=False)", 1)
+    source = ROOT / "train_local.py"
+    if sha(source) != TRAIN_HASH:
+        raise ValueError("Unexpected local training script")
+    compile(patched_train(source.read_text(), 1), "patched_train.py", "exec")
     assert fingerprint([]) == fingerprint([])
     print("CONTINUOUS TRAINER SELF TEST OK")
 
@@ -285,8 +328,8 @@ def main():
                 rows = assemble()
                 current = fingerprint(rows)
                 state = initialize(rows)
-                if state["dataset"] != current:
-                    state.update(dataset=current, attempted=0)
+                if state["dataset"] != current or state.get("strategy") != STRATEGY:
+                    state.update(dataset=current, attempted=0, strategy=STRATEGY)
                     atomic(RUN / "state.json", state)
                 if state["attempted"] < MAX_ROUNDS:
                     train_round(v15, state, current)
