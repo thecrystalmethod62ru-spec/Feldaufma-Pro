@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "jobs": [
+    {
+      "id": "local-006-collect-pipe1764",
+      "kind": "collect_roboflow",
+      "source": "pipe1764-v2"
+    },
+    {
+      "id": "local-007-collect-plumbing",
+      "kind": "collect_roboflow",
+      "source": "plumbing-fittings-v5"
+    }
+  ]
+}
