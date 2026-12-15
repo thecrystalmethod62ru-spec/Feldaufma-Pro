@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "status": "search_plan_only",
+  "target": 50000,
+  "topics": {
+    "de": [
+      "Baustellendokumentation Rohrleitungsbau",
+      "Kabelverlegung offener Graben",
+      "Wasserleitung Baufortschritt"
+    ],
+    "en": [
+      "water main installation progress photographs",
+      "utility trench construction photo report",
+      "underground cable installation project photos"
+    ],
+    "fr": [
+      "rapport travaux tranchée canalisation photos",
+      "pose câbles souterrains chantier"
+    ],
+    "es": [
+      "informe fotográfico instalación tuberías zanja",
+      "obra canalización eléctrica fotografías"
+    ],
+    "pl": [
+      "dokumentacja fotograficzna budowa wodociągu wykop",
+      "układanie kabli ziemnych zdjęcia"
+    ],
+    "ru": [
+      "фотоотчет прокладка водопровода траншея",
+      "фотоотчет монтаж кабельной линии"
+    ]
+  },
+  "source_types": [
+    "municipal project reports",
+    "water utilities",
+    "electric utilities",
+    "fiber network projects",
+    "government open data",
+    "contractor galleries"
+  ],
+  "search_suffixes": [
+    "filetype:pdf",
+    "photo gallery"
+  ],
+  "limits": {
+    "max_queries_per_run": 12,
+    "max_reports_per_run": 10
+  },
+  "rules": [
+    "Check original publisher and explicit commercial training rights before acquiring images; public access alone is insufficient.",
+    "Do not count PDF pages, diagrams, thumbnails, synthetic images or augmented copies.",
+    "Extract embedded photographs only when authorized; record source document, page, image hashes, resolution, author and license.",
+    "Keep unverified candidates quarantined; deduplicate across providers and review privacy and relevance.",
+    "Stop on access restrictions; no paid jobs."
+  ],
+  "training_eligible_count": 0,
+  "images_downloaded": 0
+}
