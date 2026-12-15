@@ -1,0 +1,67 @@
+{
+  "round": 81,
+  "variant": "local_recovered_data",
+  "date": "2026-12-15",
+  "strategy": "recovered_synthetic_training_cv_v1",
+  "execution": "Chat container CPU, Keras torch feature extraction and logistic head optimization",
+  "initial_training_images": 13,
+  "recovered_training_images": 9,
+  "total_training_images": 22,
+  "real_training_images": 0,
+  "diagnostic_images": 11,
+  "training_pixels": 22147,
+  "groups": [
+    "generated",
+    "pbr270",
+    "r61",
+    "r63",
+    "r68",
+    "v44"
+  ],
+  "recovered_sources": [
+    {
+      "archive": "github-actions-artifact-16546240534.zip",
+      "images": 4
+    },
+    {
+      "archive": "blender-scenes.zip",
+      "images": 5
+    }
+  ],
+  "base_cv": {
+    "recall": 0.6444528635708242,
+    "fpr": 0.40113719605442266,
+    "balanced_accuracy": 0.6216578337582008
+  },
+  "parameter_combinations": 12,
+  "selected_regularization": null,
+  "selected_negative_cost": null,
+  "metrics": {
+    "prior": {
+      "recall": 0.7592857055671512,
+      "fpr": 0.417604730692505,
+      "balanced_accuracy": 0.670840487437323,
+      "auc": 0.7185132649838342
+    },
+    "candidate": {
+      "recall": 0.7592857055671512,
+      "fpr": 0.417604730692505,
+      "balanced_accuracy": 0.670840487437323,
+      "auc": 0.7185132649838342
+    }
+  },
+  "checkpoint_sha256": "170afc2598ad1a2c06c3760d9be2fc3a2ebc26e3a3a3796598ce712162a3ba61",
+  "prior_sha256": "d04457c98276ca919f67a37d646a075d02598f5fb2f6b467bacac3c576956f88",
+  "candidate_sha256": "d04457c98276ca919f67a37d646a075d02598f5fb2f6b467bacac3c576956f88",
+  "script_sha256": "ae7b455f346695d7b2d2402095aadece4ac14fef1f68d6ae254c8cda0030187e",
+  "manifest_sha256": "3153e921b0fd6ba23fcfec5b6661bb4123aa8afca6322ce2e5c3f8284497fe4b",
+  "decision": "no_candidate_met_training_cv_gate_preserve_prior",
+  "base_weights_changed": false,
+  "prior_overwritten": false,
+  "production_approved": false,
+  "limitations": [
+    "No newly approved real training photographs; recovered synthetic images are not new independent field photographs.",
+    "Exact decoded image deduplication performed against local dataset; near duplicates and historical cross-experiment exposure not fully verified.",
+    "Repeated real diagnostic is not independent evaluation."
+  ]
+}
