@@ -1,0 +1,66 @@
+name: Spatial AI round99 PE pipe draft
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-round99-pipe-draft.yml'
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install Pillow==12.1.1
+      - name: Verify source and prepare draft overlay
+        run: |
+          python - <<'PY'
+          import hashlib, io, json, os, pathlib, urllib.request, urllib.parse
+          from collections import Counter
+          from PIL import Image, ImageOps, ImageDraw
+          root=pathlib.Path('training/tiefbau')
+          r=json.loads((root/'experiments/round99/pipe_draft.json').read_text())
+          holdout=json.loads((root/'real_photo_diagnostic_holdout_2026-12-14.json').read_text())
+          out=pathlib.Path(os.environ['RUNNER_TEMP'])/'round99'
+          out.mkdir()
+          req=urllib.request.Request(r['url'],headers={'User-Agent':'FeldaufmassProResearch/1.0 (small Wikimedia integrity audit)'})
+          with urllib.request.urlopen(req,timeout=30) as resp:
+              assert urllib.parse.urlsplit(resp.geturl()).hostname=='upload.wikimedia.org'
+              data=resp.read(12*1024*1024+1)
+          assert len(data)<=12*1024*1024
+          assert hashlib.sha1(data).hexdigest()==r['sha1']
+          assert hashlib.sha256(data).hexdigest()==r['sha256']
+          assert r['sha256'] not in {row.get('original_sha256') for row in holdout['cohort']}
+          Image.MAX_IMAGE_PIXELS=25000000
+          im=ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert('RGB')
+          assert list(im.size)==r['native_size']
+          w,h=im.size
+          rw,rh=r['reference_size']
+          mask=Image.new('L',im.size,255)
+          draw=ImageDraw.Draw(mask)
+          for region in r['regions']:
+              assert region['class_id'] in (15,16)
+              draw.polygon([(round(x*w/rw),round(y*h/rh)) for x,y in region['points']],fill=region['class_id'])
+          mask.save(out/'pipe_draft.png')
+          (out/'original.jpg').write_bytes(data)
+          overlay=im.copy()
+          for k,c in [(15,(0,220,255)),(16,(255,0,180))]:
+              overlay.paste(c,(0,0,w,h),mask.point(lambda p:110 if p==k else 0))
+          overlay.thumbnail((1000,1000))
+          overlay.save(out/'review.jpg',quality=92)
+          report={'round':99,'source_sha256':r['sha256'],'mask_sha256':hashlib.sha256((out/'pipe_draft.png').read_bytes()).hexdigest(),'counts':dict(Counter(mask.getdata())),'training_eligible':False,'training_performed':False,'site_group':r['site_group'],'source_page':r['source_page'],'credit':r['credit'],'license':r['license']}
+          (out/'report.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: round99-pipe-draft-not-approved
+          path: ${{ runner.temp }}/round99/
+          retention-days: 30
