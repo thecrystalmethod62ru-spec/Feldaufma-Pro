@@ -1,0 +1,56 @@
+name: Spatial AI round81 recovery and fitting adaptation
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-round81-recovery-training.yml'
+      - 'training/tiefbau/experiments/round81/train.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiefbau-round81
+  cancel-in-progress: false
+jobs:
+  experiment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      KERAS_BACKEND: tensorflow
+      TF_CPP_MIN_LOG_LEVEL: '2'
+      TF_NUM_INTRAOP_THREADS: '2'
+      TF_NUM_INTEROP_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49394828898
+          pattern: round76-closeups-*
+          path: ${{ runner.temp }}/round76
+      - run: python -m pip install tensorflow-cpu==2.20.0 numpy==2.2.6 opencv-python-headless==4.12.0.88 pillow scipy scikit-learn==1.7.2
+      - name: Restore archived weights with checksum checks
+        run: |
+          python training/tiefbau/experiments/round69/restore_heads.py "$RUNNER_TEMP/heads"
+          python training/tiefbau/experiments/round9-rebuilt/restore.py "$RUNNER_TEMP/rebuilt.keras"
+      - name: Fit and compare without changing prior
+        run: |
+          python training/tiefbau/experiments/round81/train.py "$RUNNER_TEMP/round76" "$RUNNER_TEMP/rebuilt.keras" "$RUNNER_TEMP/heads/spatial93_16.npz" "$RUNNER_TEMP/round81"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-round81-not-release
+          path: |
+            ${{ runner.temp }}/round81/
+            ${{ runner.temp }}/heads/
+            ${{ runner.temp }}/rebuilt.keras
+          retention-days: 30
+          if-no-files-found: warn
