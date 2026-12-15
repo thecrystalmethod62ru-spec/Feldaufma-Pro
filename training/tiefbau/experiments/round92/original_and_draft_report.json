@@ -1,0 +1,133 @@
+{
+  "round": 92,
+  "date": "2026-12-15",
+  "source_run": 49504792048,
+  "source_artifact": 16862030734,
+  "original_downloads_verified": 2,
+  "originals_recovered_in_chat": 1,
+  "training_performed": false,
+  "weights_changed": false,
+  "rows": [
+    {
+      "id": "alu_cross_section",
+      "source": "https://commons.wikimedia.org/wiki/File:Kabel-alu-4adrig_hg.jpg",
+      "credit": "Hannes Grobe",
+      "license": "CC BY 3.0",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "sha256": "23bc5e3e218a62ad1d91be53bb19a68c557bb06a2e6b42b76c6d737b6db4c844",
+      "size": [
+        1015,
+        1015
+      ],
+      "visual_review": "Four visible metal conductors and insulation within cable sheath. Close-up auxiliary example; no trench context.",
+      "draft_annotation": {
+        "class_id": 12,
+        "ignore_id": 255,
+        "polygon": [
+          [
+            496,
+            126
+          ],
+          [
+            620,
+            132
+          ],
+          [
+            744,
+            180
+          ],
+          [
+            835,
+            266
+          ],
+          [
+            897,
+            389
+          ],
+          [
+            930,
+            521
+          ],
+          [
+            918,
+            660
+          ],
+          [
+            858,
+            772
+          ],
+          [
+            764,
+            856
+          ],
+          [
+            634,
+            909
+          ],
+          [
+            490,
+            925
+          ],
+          [
+            362,
+            904
+          ],
+          [
+            243,
+            847
+          ],
+          [
+            155,
+            758
+          ],
+          [
+            100,
+            644
+          ],
+          [
+            83,
+            515
+          ],
+          [
+            106,
+            396
+          ],
+          [
+            171,
+            286
+          ],
+          [
+            264,
+            207
+          ],
+          [
+            378,
+            151
+          ]
+        ],
+        "rasterizer": "Pillow ImageDraw polygon, L mask",
+        "labelled_pixels": 531108,
+        "mask_sha256": "f39ddc35f54ca1a3e716cb1bdaac10f98743c9573663b78fad7b3c511b0341b1",
+        "status": "conservative partial interior draft; independent review pending"
+      },
+      "training_eligible": false
+    },
+    {
+      "id": "pole_road",
+      "sha256": "9ace8be800e72a926650fe0bfbd2a6553ab43c3818ec57f043790fce49073a52",
+      "status": "download verified in runner; original not retained in artifact; classification ambiguous",
+      "training_eligible": false
+    },
+    {
+      "id": "mv_splices",
+      "status": "pending original source checksum",
+      "training_eligible": false
+    }
+  ],
+  "new_training_eligible": 0,
+  "limitations": [
+    "Only one original included in artifact; two downloaded on runner.",
+    "Draft class-12 polygon covers interior of the cable cross-section, not exhaustive segmentation. No negative pixels labelled.",
+    "No independent annotation or site/duplicate review. Not enough to train a useful cable-versus-pipe classifier."
+  ]
+}
