@@ -1,0 +1,77 @@
+{
+  "round": 81,
+  "strategy": "prior_centered_logistic_adaptation",
+  "source_run": 49394828898,
+  "training_images": 12,
+  "real_training_images": 0,
+  "val_images": 12,
+  "test_images": 12,
+  "training_pixels": 37994,
+  "prior_sha256": "d04457c98276ca919f67a37d646a075d02598f5fb2f6b467bacac3c576956f88",
+  "reconstructed_backbone_archive_sha256": "a46d9c186f83b2ce2ee5faa73b4d49fb758cf77e8101c89183dcca1943c2dd69",
+  "feature_arrays_match_round8": true,
+  "validation": {
+    "prior": {
+      "recall": 0.5800086887913629,
+      "fpr": 0.17300197463104294,
+      "balanced_accuracy": 0.70350335708016,
+      "scenes": 12
+    },
+    "0.01": {
+      "recall": 0.78938516512269,
+      "fpr": 0.1837119252266973,
+      "balanced_accuracy": 0.8028366199479966,
+      "scenes": 12
+    },
+    "0.1": {
+      "recall": 0.8064712469882998,
+      "fpr": 0.2008116440540091,
+      "balanced_accuracy": 0.8028298014671454,
+      "scenes": 12
+    },
+    "1.0": {
+      "recall": 0.7383055912419131,
+      "fpr": 0.21824367641867573,
+      "balanced_accuracy": 0.7600309574116185,
+      "scenes": 12
+    },
+    "10.0": {
+      "recall": 0.6150426167325663,
+      "fpr": 0.18385339627246766,
+      "balanced_accuracy": 0.7155946102300494,
+      "scenes": 12
+    }
+  },
+  "selected_on_validation": "0.01",
+  "synthetic_test": {
+    "prior": {
+      "recall": 0.4989113581146561,
+      "fpr": 0.15652493903792272,
+      "balanced_accuracy": 0.6711932095383668,
+      "scenes": 12
+    },
+    "0.01": {
+      "recall": 0.7952851128734756,
+      "fpr": 0.2888438474977943,
+      "balanced_accuracy": 0.7532206326878409,
+      "scenes": 12
+    }
+  },
+  "candidate_sha256": {
+    "candidate_1.0.npz": "3d2ecd0abd78f9ff5f44655def7adf6ae2a394f5996d853179a0fa52b205eca8",
+    "candidate_10.0.npz": "12eb50ca6d3d1daea08c5383955ce13f2d65a2c7bef2bf61d0c542f0513953ab",
+    "candidate_0.01.npz": "d285b73089e5628f9848f577ed6d9892a098b8faaea482aa82518f3ad226e132",
+    "candidate_0.1.npz": "4609d8c2562cc08cbe96485ce714e08ef439a4c9939626235ea063f0b3d2595a"
+  },
+  "training_performed": true,
+  "production_approved": false,
+  "prior_overwritten": false,
+  "decision": "research_only_preserve_prior",
+  "limitations": [
+    "Synthetic scenes only; no new real labels or independent real evaluation.",
+    "Conditional fitting versus pipe pixels, not full scene detection.",
+    "No Android integration or automatic promotion."
+  ],
+  "github_run_id": 49491514811,
+  "github_artifact_id": 16855942625
+}
