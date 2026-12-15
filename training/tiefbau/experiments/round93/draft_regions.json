@@ -179,7 +179,9 @@
           ],
           "note": "Red apparent cable joint casing; only interior, not voltage/type identification."
         }
-      ]
+      ],
+      "source_page": "https://commons.wikimedia.org/wiki/File:Kabelverlegung-Tiefbau.JPG",
+      "training_eligible": false
     },
     {
       "id": "tallinn_007",
@@ -311,7 +313,10 @@
           ],
           "note": "Partial second tube; ignore surrounding structure."
         }
-      ]
+      ],
+      "sha1": "561d191af7d838362fbea91ed5327d4444ddf0db",
+      "source_page": "https://commons.wikimedia.org/wiki/File:110kV_underground_cable_lining_007.JPG",
+      "training_eligible": false
     }
   ],
   "limitations": [
