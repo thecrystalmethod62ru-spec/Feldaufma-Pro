@@ -1,0 +1,88 @@
+name: Spatial AI round93 real cable draft pairs
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiefbau-round93-real-cable-drafts.yml'
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install Pillow==12.1.1
+      - name: Recover originals and rasterize quarantined draft masks
+        run: |
+          python - <<'PY'
+          import hashlib, io, json, os, pathlib, urllib.parse, urllib.request
+          from collections import Counter
+          from PIL import Image, ImageDraw, ImageOps
+          Image.MAX_IMAGE_PIXELS=25000000
+          root=pathlib.Path('training/tiefbau')
+          rows=json.loads((root/'experiments/round93/draft_regions.json').read_text())['rows']
+          holdout=json.loads((root/'real_photo_diagnostic_holdout_2026-12-14.json').read_text())
+          holdout_hashes={r.get('original_sha256') for r in holdout['cohort']}
+          out=pathlib.Path(os.environ['RUNNER_TEMP'])/'round93'
+          out.mkdir()
+          report=[]
+          headers={'User-Agent':'FeldaufmassProResearch/1.0 (small public image integrity audit)'}
+          def get(url, host, cap):
+              with urllib.request.urlopen(urllib.request.Request(url,headers=headers),timeout=30) as resp:
+                  if urllib.parse.urlsplit(resp.geturl()).hostname!=host: raise ValueError('host mismatch')
+                  data=resp.read(cap+1)
+              if len(data)>cap: raise ValueError('size exceeded')
+              return data
+          for r in rows:
+              result={'id':r['id'],'site_group':r['site_group'],'training_eligible':False}
+              try:
+                  query=urllib.parse.urlencode({'action':'query','titles':r['title'],'prop':'imageinfo','iiprop':'url|sha1|size','format':'json','formatversion':'2'})
+                  meta=json.loads(get('https://commons.wikimedia.org/w/api.php?'+query,'commons.wikimedia.org',500000))['query']['pages'][0]['imageinfo'][0]
+                  expected=meta['sha1']
+                  if len(expected)!=40: expected=format(int(expected,36),'040x')
+                  if meta['url']!=r['url'] or (r.get('sha1') and expected!=r['sha1']): raise ValueError('metadata mismatch')
+                  data=get(r['url'],'upload.wikimedia.org',12*1024*1024)
+                  if hashlib.sha1(data).hexdigest()!=expected: raise ValueError('sha1 mismatch')
+                  sha=hashlib.sha256(data).hexdigest()
+                  if sha in holdout_hashes: raise ValueError('holdout exact match')
+                  im=ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert('RGB')
+                  if list(im.size)!=r['dimensions']: raise ValueError('dimensions mismatch')
+                  w,h=im.size
+                  rw,rh=r['reference_size']
+                  def xy(p): return (round(p[0]*w/rw),round(p[1]*h/rh))
+                  mask=Image.new('L',im.size,255)
+                  draw=ImageDraw.Draw(mask)
+                  for p in r['regions']:
+                      draw.polygon([xy(v) for v in p['points']],fill=p['class_id'])
+                  a,b,c,d=r['crop']
+                  crop=(*xy((a,b)),*xy((c,d)))
+                  im=im.crop(crop); mask=mask.crop(crop)
+                  im.save(out/(r['id']+'.jpg'),quality=95)
+                  mask.save(out/(r['id']+'_draft.png'))
+                  overlay=im.copy()
+                  colors=Image.new('RGB',im.size)
+                  for k,v in [(12,(0,220,255)),(13,(0,220,50)),(16,(255,0,180))]:
+                      alpha=mask.point(lambda p:110 if p==k else 0)
+                      overlay.paste(v,(0,0,im.width,im.height),alpha)
+                  overlay.thumbnail((1000,1000))
+                  overlay.save(out/(r['id']+'_review.jpg'),quality=90)
+                  result.update(status='draft_pair_created',original_sha256=sha,original_sha1=expected,output_size=list(im.size),mask_counts=dict(Counter(mask.getdata())),image_sha256=hashlib.sha256((out/(r['id']+'.jpg')).read_bytes()).hexdigest(),mask_sha256=hashlib.sha256((out/(r['id']+'_draft.png')).read_bytes()).hexdigest(),credit=r['credit'],license=r['license'],source=r['title'])
+              except Exception as e:
+                  result.update(status='failed',error=type(e).__name__+': '+str(e)[:160])
+              report.append(result)
+          result={'round':93,'training_performed':False,'rows':report}
+          (out/'report.json').write_text(json.dumps(result,indent=2))
+          print(json.dumps(result,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: round93-draft-pairs-not-approved
+          path: ${{ runner.temp }}/round93/
+          retention-days: 30
