@@ -1,0 +1,72 @@
+{
+  "round": 85,
+  "variant": "oriented_line_continuity",
+  "training_images": 22,
+  "diagnostic_images": 11,
+  "features": 36,
+  "real_training_images": 0,
+  "base": {
+    "confusion": [
+      [
+        0,
+        0,
+        1572
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        1429,
+        23930,
+        115001
+      ]
+    ],
+    "recall": [
+      0,
+      null,
+      0.8193288686235395
+    ]
+  },
+  "candidate": {
+    "confusion": [
+      [
+        3,
+        0,
+        1569
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        2257,
+        23909,
+        114194
+      ]
+    ],
+    "recall": [
+      0.0019083969465648854,
+      null,
+      0.8135793673411228
+    ]
+  },
+  "candidate_sha256": "e592941e677ba46fa155a94a7b88a341dcd7a21a341e1df7f72d31820209a67d",
+  "base_sha256": "170afc2598ad1a2c06c3760d9be2fc3a2ebc26e3a3a3796598ce712162a3ba61",
+  "script_sha256": "1828cf643021ee8d83143ee3d99203657269ef8c90dd16e1e76aff7b415725c3",
+  "diagnostic_script_sha256": "b8ddbe5b48486baeec8585de1afc97252a6a685ab643dd97fa32463b85a72035",
+  "selection_parameters": {
+    "alpha": 0.25,
+    "expert_min": 0.95,
+    "base_max": 0.7
+  },
+  "production_approved": false,
+  "decision": "reject_preserve_base",
+  "limitations": [
+    "Training reached candidate save after group CV gate, but initial process timed out before report; full CV metrics not recovered.",
+    "One real cable image, no duct labels, reused diagnostic.",
+    "Conditional pixel classification, not full scene detection."
+  ]
+}
