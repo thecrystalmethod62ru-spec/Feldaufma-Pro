@@ -1,0 +1,112 @@
+{
+  "round": 96,
+  "date": "2026-12-15",
+  "scope": "Technical audit in chat container, mixed dataset staging, no model training",
+  "reference_images": 75,
+  "local_diagnostic_images": 11,
+  "local_training_images": 13,
+  "historical_commons_preview_images": 51,
+  "additional_frozen_original_hashes_checked": 25,
+  "frozen_holdout_blob_sha": "c3ef9b965e1816be1b0e052c0538f02969b3addd",
+  "verified_pairs": 3,
+  "rows": [
+    {
+      "id": "alu_cross_section",
+      "site_group": "grobe_cable_section",
+      "original_sha256": "23bc5e3e218a62ad1d91be53bb19a68c557bb06a2e6b42b76c6d737b6db4c844",
+      "image_sha256": "23bc5e3e218a62ad1d91be53bb19a68c557bb06a2e6b42b76c6d737b6db4c844",
+      "mask_sha256": "f39ddc35f54ca1a3e716cb1bdaac10f98743c9573663b78fad7b3c511b0341b1",
+      "native_size": [
+        1015,
+        1015
+      ],
+      "native_mask_counts": {
+        "12": 531108,
+        "255": 499117
+      },
+      "mask_counts_320": {
+        "12": 52791,
+        "255": 49609
+      },
+      "closest_phash": {
+        "distance": 24,
+        "split": "diagnostic",
+        "image": "diagnostic/images/100.jpg"
+      },
+      "exact_matches": [],
+      "phash_candidates_at_most_8": [],
+      "frozen_holdout_exact_match": false,
+      "training_eligible": false,
+      "planned_split": "quarantine"
+    },
+    {
+      "id": "mattes_trench",
+      "site_group": "mattes_cable_civil_works",
+      "original_sha256": "13660542c261dc60ec8f19df1278975dc1c092a558ee093bf544b4c2814c00e6",
+      "image_sha256": "5b0877621f90d25759f33b4740aa1200220ab6aad4e3e71efedcce717d9ff08e",
+      "mask_sha256": "62c2119b4a0bcc7c0db7142bb09dd44e7e904aa6d7559c5e71a27a80a40438cc",
+      "native_size": [
+        2816,
+        2112
+      ],
+      "native_mask_counts": {
+        "12": 24500,
+        "16": 69463,
+        "255": 5853429
+      },
+      "mask_counts_320": {
+        "12": 407,
+        "16": 1197,
+        "255": 100796
+      },
+      "closest_phash": {
+        "distance": 24,
+        "split": "historical_commons_review",
+        "image": "File:CHP pipes in trench, George Square, Edinburgh (41175890631).jpg"
+      },
+      "exact_matches": [],
+      "phash_candidates_at_most_8": [],
+      "frozen_holdout_exact_match": false,
+      "training_eligible": false,
+      "planned_split": "quarantine"
+    },
+    {
+      "id": "tallinn_007",
+      "site_group": "tallinn_110kv_2014",
+      "original_sha256": "a8fda197a5a030332bd1e91465fa818e6c12ec4d58ffd19fa28680b4c17e5289",
+      "image_sha256": "9dc1cd9e4b1fdde221933de0d69ff0e047bc9d9af15f4d3c8114094e2bb198b6",
+      "mask_sha256": "366b01d161cfcc05736d3a4ef31a42c4483845843e708cf6c60a3a54fd887e0f",
+      "native_size": [
+        1423,
+        839
+      ],
+      "native_mask_counts": {
+        "13": 13458,
+        "255": 1180439
+      },
+      "mask_counts_320": {
+        "13": 1155,
+        "255": 101245
+      },
+      "closest_phash": {
+        "distance": 24,
+        "split": "historical_commons_review",
+        "image": "File:Identifying and tagging power feed and communication conduits installed in the staff room of the Yard Service Building located in Queens. (CS179, 01-15-2019) (32913707008).jpg"
+      },
+      "exact_matches": [],
+      "phash_candidates_at_most_8": [],
+      "frozen_holdout_exact_match": false,
+      "training_eligible": false,
+      "planned_split": "quarantine"
+    }
+  ],
+  "training_performed": false,
+  "weights_changed": false,
+  "approved_real_training_images": 0,
+  "limitations": [
+    "Perceptual hash screening uses 63 DCT bits on resized image or crop; cannot rule out same-site or crop-level duplicates.",
+    "The 64-image round88 expanded training set was not fully reconstructed for this audit: 13 original training images, 11 diagnostics and 51 historical review previews were compared.",
+    "No independent annotation review. Unlabelled pixels remain ignore ID 255. No negative class regions on new real photos; preserve quarantine."
+  ],
+  "next": "Review original scene grouping and labels, then prepare site-grouped native-resolution tiles with explicit ignore handling."
+}
