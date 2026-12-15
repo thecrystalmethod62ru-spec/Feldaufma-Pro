@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "date": "2026-12-15",
+  "source": "https://universe.roboflow.com/hull/plumbing-pipe-and-fittings/dataset/5",
+  "local_archive": "dataset_archives/roboflow/plumbing-fittings-v5/dataset.zip",
+  "reported_license": "Public Domain",
+  "local_audit_from_user_terminal": {
+    "unique_decoded_images": 245,
+    "images_with_valid_polygon_rows": 245
+  },
+  "class_order": [
+    "elbow",
+    "pipe",
+    "tee"
+  ],
+  "visual_review": {
+    "sample_images": 12,
+    "scope": "User-supplied contact sheet, four examples per row; not a full archive audit",
+    "observations": [
+      "Predominantly isolated catalog product photos, mixed product layouts and collages, not outdoor trench scenes.",
+      "Straight pipe and elbow contours often plausible, but some visible objects are unannotated.",
+      "Some valve bodies are labeled tee in mixed product images; a valve must not be automatically treated as an ordinary tee.",
+      "Manufacturer and marketplace marks are visible in examples; underlying image provenance and rights need independent verification."
+    ]
+  },
+  "status": "quarantined",
+  "training_allowed": false,
+  "original_rights_verified": false,
+  "independent_field_evaluation_allowed": false,
+  "next": "Verify original image rights and individually audit masks before any experimental use; prioritize site photographs. Do not retry prior Yellow pipes training."
+}
