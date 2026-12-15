@@ -1,0 +1,394 @@
+{
+  "round": 95,
+  "source_run": 49505901868,
+  "source_artifact": 16860874662,
+  "training_performed": false,
+  "weights_changed": false,
+  "visual_reviewed_pairs": 2,
+  "original_labelled_pixels": 204535,
+  "refined_labelled_pixels": 107421,
+  "ignore_id": 255,
+  "rasterizer": "Pillow ImageDraw, scale by native/reference dimensions and round each coordinate",
+  "rows": [
+    {
+      "id": "mattes_trench",
+      "reference_size": [
+        1000,
+        750
+      ],
+      "native_size": [
+        2816,
+        2112
+      ],
+      "regions": [
+        {
+          "class_id": 12,
+          "points": [
+            [
+              4,
+              511
+            ],
+            [
+              79,
+              497
+            ],
+            [
+              79,
+              501
+            ],
+            [
+              4,
+              516
+            ]
+          ]
+        },
+        {
+          "class_id": 12,
+          "points": [
+            [
+              525,
+              503
+            ],
+            [
+              580,
+              513
+            ],
+            [
+              654,
+              529
+            ],
+            [
+              724,
+              533
+            ],
+            [
+              799,
+              534
+            ],
+            [
+              858,
+              529
+            ],
+            [
+              949,
+              516
+            ],
+            [
+              981,
+              513
+            ],
+            [
+              981,
+              518
+            ],
+            [
+              948,
+              522
+            ],
+            [
+              858,
+              535
+            ],
+            [
+              799,
+              540
+            ],
+            [
+              724,
+              539
+            ],
+            [
+              654,
+              535
+            ],
+            [
+              580,
+              519
+            ],
+            [
+              525,
+              509
+            ]
+          ]
+        },
+        {
+          "class_id": 16,
+          "points": [
+            [
+              122,
+              482
+            ],
+            [
+              177,
+              480
+            ],
+            [
+              269,
+              485
+            ],
+            [
+              306,
+              484
+            ],
+            [
+              371,
+              486
+            ],
+            [
+              404,
+              486
+            ],
+            [
+              427,
+              494
+            ],
+            [
+              450,
+              497
+            ],
+            [
+              453,
+              510
+            ],
+            [
+              428,
+              513
+            ],
+            [
+              344,
+              513
+            ],
+            [
+              255,
+              513
+            ],
+            [
+              170,
+              509
+            ],
+            [
+              123,
+              502
+            ]
+          ]
+        }
+      ],
+      "mask_counts": {
+        "12": 24500,
+        "16": 69463,
+        "255": 5853429
+      },
+      "image_sha256": "5b0877621f90d25759f33b4740aa1200220ab6aad4e3e71efedcce717d9ff08e",
+      "mask_sha256": "62c2119b4a0bcc7c0db7142bb09dd44e7e904aa6d7559c5e71a27a80a40438cc",
+      "training_eligible": false
+    },
+    {
+      "id": "tallinn_007",
+      "reference_size": [
+        1000,
+        590
+      ],
+      "native_size": [
+        1423,
+        839
+      ],
+      "regions": [
+        {
+          "class_id": 13,
+          "points": [
+            [
+              64,
+              79
+            ],
+            [
+              111,
+              93
+            ],
+            [
+              155,
+              110
+            ],
+            [
+              164,
+              117
+            ],
+            [
+              160,
+              125
+            ],
+            [
+              114,
+              109
+            ],
+            [
+              68,
+              95
+            ]
+          ]
+        },
+        {
+          "class_id": 13,
+          "points": [
+            [
+              180,
+              131
+            ],
+            [
+              226,
+              149
+            ],
+            [
+              251,
+              160
+            ],
+            [
+              258,
+              171
+            ],
+            [
+              250,
+              178
+            ],
+            [
+              209,
+              159
+            ],
+            [
+              180,
+              144
+            ]
+          ]
+        },
+        {
+          "class_id": 13,
+          "points": [
+            [
+              310,
+              195
+            ],
+            [
+              346,
+              212
+            ],
+            [
+              362,
+              221
+            ],
+            [
+              359,
+              232
+            ],
+            [
+              348,
+              229
+            ],
+            [
+              311,
+              211
+            ]
+          ]
+        },
+        {
+          "class_id": 13,
+          "points": [
+            [
+              394,
+              239
+            ],
+            [
+              440,
+              261
+            ],
+            [
+              458,
+              272
+            ],
+            [
+              453,
+              285
+            ],
+            [
+              434,
+              277
+            ],
+            [
+              394,
+              257
+            ]
+          ]
+        },
+        {
+          "class_id": 13,
+          "points": [
+            [
+              487,
+              284
+            ],
+            [
+              529,
+              305
+            ],
+            [
+              547,
+              314
+            ],
+            [
+              543,
+              329
+            ],
+            [
+              531,
+              326
+            ],
+            [
+              488,
+              303
+            ]
+          ]
+        },
+        {
+          "class_id": 13,
+          "points": [
+            [
+              562,
+              325
+            ],
+            [
+              600,
+              344
+            ],
+            [
+              612,
+              352
+            ],
+            [
+              607,
+              364
+            ],
+            [
+              598,
+              361
+            ],
+            [
+              562,
+              344
+            ]
+          ]
+        }
+      ],
+      "mask_counts": {
+        "13": 13458,
+        "255": 1180439
+      },
+      "image_sha256": "9dc1cd9e4b1fdde221933de0d69ff0e047bc9d9af15f4d3c8114094e2bb198b6",
+      "mask_sha256": "366b01d161cfcc05736d3a4ef31a42c4483845843e708cf6c60a3a54fd887e0f",
+      "training_eligible": false
+    }
+  ],
+  "decision": "refined_partial_drafts_not_approved",
+  "limitations": [
+    "Same assistant reviewed draft overlays; not independent annotation verification.",
+    "No ordinary pipe or background negative annotations, no near-duplicate/site audit completed.",
+    "No claim of model improvement."
+  ]
+}
