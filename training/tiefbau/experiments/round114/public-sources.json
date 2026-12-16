@@ -1,0 +1,51 @@
+{
+  "cabacu-2": {
+    "sha256": "a621b204e60b2558f0561ff7ef1d597dc6f0b31b42e5bbdd2d6e8ddd0ff81f37",
+    "size": [
+      3832,
+      2833
+    ],
+    "reference_size": [
+      445,
+      329
+    ],
+    "source_page": "https://commons.wikimedia.org/wiki/File:BCA_pipe_repair_2_in_Cabac%C3%BA.jpg",
+    "original_url": "https://upload.wikimedia.org/wikipedia/commons/c/cf/BCA_pipe_repair_2_in_Cabac%C3%BA.jpg",
+    "license": "Public domain dedication",
+    "credit": "Sarang",
+    "domain": "field"
+  },
+  "wyoming-gas": {
+    "sha256": "97f61b83c9415304aef2dce2701dde9cd69d82fe5d1eb26ac88defbaecdc0b8c",
+    "size": [
+      4032,
+      3024
+    ],
+    "reference_size": [
+      445,
+      334
+    ],
+    "source_page": "https://commons.wikimedia.org/wiki/File:Natural_Gas_Main_Pipeline_Buried_Underground_with_Repair_%2854124031775%29.jpg",
+    "original_url": "https://upload.wikimedia.org/wikipedia/commons/5/56/Natural_Gas_Main_Pipeline_Buried_Underground_with_Repair_%2854124031775%29.jpg",
+    "license": "CC-BY-2.0",
+    "credit": "Tony Webster",
+    "domain": "field"
+  },
+  "pe-saddle": {
+    "sha256": "1375a22b389a71bb00a69937a9ef1f57e396d67767183de22d6541c6f6f8328b",
+    "size": [
+      3104,
+      2676
+    ],
+    "reference_size": [
+      438,
+      378
+    ],
+    "source_page": "https://commons.wikimedia.org/wiki/File:Tapping_tee_on_PE_pipe,_saddle_mount,_clamped_and_elektrofusion_welded.jpg",
+    "original_url": "https://upload.wikimedia.org/wikipedia/commons/4/43/Tapping_tee_on_PE_pipe%2C_saddle_mount%2C_clamped_and_elektrofusion_welded.jpg",
+    "license": "CC0-1.0",
+    "credit": "PalmölCroissant299",
+    "domain": "bench",
+    "mask_sha256": "54c4012e573a14ad91f17ab4d68321e3c34ed668f5f2dfffb97b9ba5f436d0ac"
+  }
+}

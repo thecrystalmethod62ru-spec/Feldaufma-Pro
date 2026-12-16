@@ -90,7 +90,8 @@ def metrics(model, rows):
             "labeled_pixels": total, "confusion": confusion.tolist()}
 
 
-def run(cohort, approval, checkpoint, output, wall_fp_penalty=0.0, max_wall_fp_ratio=None):
+def run(cohort, approval, checkpoint, output, wall_fp_penalty=0.0, max_wall_fp_ratio=None,
+        fitting_weight_multiplier=1.0):
     tf.keras.utils.set_random_seed(112)
     sets, scene_domains = load_reviewed(cohort, approval)
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -106,9 +107,9 @@ def run(cohort, approval, checkpoint, output, wall_fp_penalty=0.0, max_wall_fp_r
         counts += np.bincount(labels[valid], minlength=NUM_CLASSES)
     if np.any(counts[list(TARGETS)] == 0):
         raise ValueError("A target class is missing from training")
-    weights = tf.constant(
-        np.sqrt(counts.max() / np.maximum(counts, 1)).clip(1, 6), dtype=tf.float32,
-    )
+    weight_values = np.sqrt(counts.max() / np.maximum(counts, 1)).clip(1, 6)
+    weight_values[16] *= fitting_weight_multiplier
+    weights = tf.constant(weight_values, dtype=tf.float32)
     optimizer = tf.keras.optimizers.Adam(learning_rate=3e-4)
 
     @tf.function
@@ -186,6 +187,7 @@ def run(cohort, approval, checkpoint, output, wall_fp_penalty=0.0, max_wall_fp_r
         "epochs": history, "selected_epoch": best_epoch,
         "wall_fp_penalty": wall_fp_penalty, "validation_wall_fp_cap": wall_fp_cap,
         "validation_wall_guard_passed": best_key[0],
+        "fitting_weight_multiplier": fitting_weight_multiplier,
         "validation": {"baseline": baseline_val, "candidate": candidate_val},
         "test": {"baseline": baseline_test, "candidate": candidate_test},
     }, indent=2) + "\n")
@@ -197,9 +199,12 @@ if __name__ == "__main__":
         parser.add_argument(name, type=Path)
     parser.add_argument("--wall-fp-penalty", type=float, default=0.0)
     parser.add_argument("--max-wall-fp-ratio", type=float)
+    parser.add_argument("--fitting-weight-multiplier", type=float, default=1.0)
     args = parser.parse_args()
     if (not np.isfinite(args.wall_fp_penalty) or args.wall_fp_penalty < 0
             or args.max_wall_fp_ratio is not None
             and (not np.isfinite(args.max_wall_fp_ratio) or args.max_wall_fp_ratio < 0)):
         parser.error("Wall false-positive penalty and cap ratio must be finite and nonnegative")
+    if not np.isfinite(args.fitting_weight_multiplier) or args.fitting_weight_multiplier <= 0:
+        parser.error("Fitting weight multiplier must be finite and positive")
     run(**vars(args))
