@@ -1,0 +1,1122 @@
+{
+  "training_performed": true,
+  "production_approved": false,
+  "scope": "Small real-photo crop pilot. Metrics cover only labeled pixels at 320px. The source-held-out test remained out of optimization and epoch selection.",
+  "checkpoint_sha256": "84b4377ab0400b8ca3a865c43e004dac0c7c45248e56fe06b95003ab1f6701e4",
+  "candidate_sha256": "0fab9c66d5cade48af30731ac2469ea71e14636789ead1dbe7a13eb75fb1a318",
+  "cohort_sha256": "644884f6b1d105197ad1f69d536c776f30908ca576eb83493005425442aa4f82",
+  "review_sha256": "c1112d2262ea3a589f76dc7c1e3b0ece4cfe4491d429607f6732827950b2050a",
+  "split_images": {
+    "train": 22,
+    "val": 4,
+    "test": 7
+  },
+  "source_domains": {
+    "train": 1,
+    "val": 2,
+    "test": 1
+  },
+  "optimizer_updates": 88,
+  "epochs": [
+    {
+      "epoch": 1,
+      "train_loss": 2.4230830669403076,
+      "validation_macro_iou": 0.15334952122437717,
+      "validation_wall_false_positive_pixels": 17619,
+      "validation_wall_guard_passed": true
+    },
+    {
+      "epoch": 2,
+      "train_loss": 2.369787497953935,
+      "validation_macro_iou": 0.1528795123545867,
+      "validation_wall_false_positive_pixels": 17929,
+      "validation_wall_guard_passed": false
+    },
+    {
+      "epoch": 3,
+      "train_loss": 2.316333055496216,
+      "validation_macro_iou": 0.1514872228513699,
+      "validation_wall_false_positive_pixels": 17512,
+      "validation_wall_guard_passed": true
+    },
+    {
+      "epoch": 4,
+      "train_loss": 2.317952795462175,
+      "validation_macro_iou": 0.15145030246684582,
+      "validation_wall_false_positive_pixels": 17519,
+      "validation_wall_guard_passed": true
+    },
+    {
+      "epoch": 5,
+      "train_loss": 2.236400084062056,
+      "validation_macro_iou": 0.1529851047886551,
+      "validation_wall_false_positive_pixels": 16847,
+      "validation_wall_guard_passed": true
+    },
+    {
+      "epoch": 6,
+      "train_loss": 2.13002855127508,
+      "validation_macro_iou": 0.1526095431038908,
+      "validation_wall_false_positive_pixels": 16221,
+      "validation_wall_guard_passed": true
+    },
+    {
+      "epoch": 7,
+      "train_loss": 2.0289067896929653,
+      "validation_macro_iou": 0.15422434287933917,
+      "validation_wall_false_positive_pixels": 15798,
+      "validation_wall_guard_passed": true
+    },
+    {
+      "epoch": 8,
+      "train_loss": 2.093764467672868,
+      "validation_macro_iou": 0.1542973370041288,
+      "validation_wall_false_positive_pixels": 14942,
+      "validation_wall_guard_passed": true
+    }
+  ],
+  "selected_epoch": 8,
+  "wall_fp_penalty": 0.9,
+  "validation_wall_fp_cap": 17923.0,
+  "validation_wall_guard_passed": true,
+  "validation": {
+    "baseline": {
+      "macro_iou_four_targets": 0.15429494577722067,
+      "class_metrics": [
+        {
+          "class": "unbekannt",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 1588,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.014877829410882925
+        },
+        {
+          "class": "gebaeude_fassade",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 418,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.003916204467096387
+        },
+        {
+          "class": "feste_konstruktion",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "bordstein",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "asphalt",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 10352,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.09698695847698996
+        },
+        {
+          "class": "pflaster",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 1376,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.01289162044670964
+        },
+        {
+          "class": "schotter",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "sand",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 5082,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.04761280167890871
+        },
+        {
+          "class": "mutterboden",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 204,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0019112576825063708
+        },
+        {
+          "class": "grabensohle",
+          "support_pixels": 25325,
+          "precision": 0.1429945495351074,
+          "recall": 0.017611056268509378,
+          "iou": 0.015929709264947495,
+          "f1": 0.03135986499789059,
+          "false_positive_pixels": 2673,
+          "false_negative_pixels": 24879,
+          "false_positive_rate_on_other_labelled_pixels": 0.032833400891771385
+        },
+        {
+          "class": "grabenwand",
+          "support_pixels": 69310,
+          "precision": 0.7387736660302284,
+          "recall": 0.7313230414081662,
+          "iou": 0.5810645054050646,
+          "f1": 0.7350294733941894,
+          "false_positive_pixels": 17923,
+          "false_negative_pixels": 18622,
+          "false_positive_rate_on_other_labelled_pixels": 0.4788916795810399
+        },
+        {
+          "class": "grabenkante",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "kabel",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "kabelschutzrohr",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 474,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.004440863438764803
+        },
+        {
+          "class": "wasserleitung",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 1523,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.01426885024733923
+        },
+        {
+          "class": "sonstige_rohrleitung",
+          "support_pixels": 3162,
+          "precision": 0.017926407380228535,
+          "recall": 0.054079696394686905,
+          "iou": 0.013647246608140463,
+          "f1": 0.026927013620974726,
+          "false_positive_pixels": 9368,
+          "false_negative_pixels": 2991,
+          "false_positive_rate_on_other_labelled_pixels": 0.09044740958155521
+        },
+        {
+          "class": "muffe_formstueck",
+          "support_pixels": 1953,
+          "precision": 0.022004889975550123,
+          "recall": 0.009216589861751152,
+          "iou": 0.006538321830730113,
+          "f1": 0.012991699747383616,
+          "false_positive_pixels": 800,
+          "false_negative_pixels": 1935,
+          "false_positive_rate_on_other_labelled_pixels": 0.0076348262599849216
+        },
+        {
+          "class": "hausanschluss",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "schachtdeckel",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "person",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "fahrzeug_baumaschine",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 472,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.004422125618348074
+        },
+        {
+          "class": "werkzeug_material",
+          "support_pixels": 6986,
+          "precision": 0.16819571865443425,
+          "recall": 0.0393644431720584,
+          "iou": 0.03294991612748622,
+          "f1": 0.06379770328268182,
+          "false_positive_pixels": 1360,
+          "false_negative_pixels": 6711,
+          "false_positive_rate_on_other_labelled_pixels": 0.013634085213032582
+        },
+        {
+          "class": "vegetation",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 1525,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.01428758806775596
+        }
+      ],
+      "labeled_pixels": 106736
+    },
+    "candidate": {
+      "macro_iou_four_targets": 0.1542973370041288,
+      "class_metrics": [
+        {
+          "class": "unbekannt",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 196,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0018363064008394543
+        },
+        {
+          "class": "gebaeude_fassade",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 35,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0003279118572927597
+        },
+        {
+          "class": "feste_konstruktion",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "bordstein",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "asphalt",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 15144,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.14188277619547293
+        },
+        {
+          "class": "pflaster",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 24,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0002248538450007495
+        },
+        {
+          "class": "schotter",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "sand",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 271,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0025389746664667965
+        },
+        {
+          "class": "mutterboden",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "grabensohle",
+          "support_pixels": 25325,
+          "precision": 0.15038327526132403,
+          "recall": 0.042606120434353405,
+          "iou": 0.03434009102192801,
+          "f1": 0.0664,
+          "false_positive_pixels": 6096,
+          "false_negative_pixels": 24246,
+          "false_positive_rate_on_other_labelled_pixels": 0.07487931606293989
+        },
+        {
+          "class": "grabenwand",
+          "support_pixels": 69310,
+          "precision": 0.7443014580053392,
+          "recall": 0.6275284951666427,
+          "iou": 0.5162370032758866,
+          "f1": 0.6809450002348411,
+          "false_positive_pixels": 14942,
+          "false_negative_pixels": 25816,
+          "false_positive_rate_on_other_labelled_pixels": 0.39924116924063485
+        },
+        {
+          "class": "grabenkante",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "kabel",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "kabelschutzrohr",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 129,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0012085894168790286
+        },
+        {
+          "class": "wasserleitung",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 579,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.005424599010643082
+        },
+        {
+          "class": "sonstige_rohrleitung",
+          "support_pixels": 3162,
+          "precision": 0.06675567423230974,
+          "recall": 0.5060088551549652,
+          "iou": 0.06267136701919311,
+          "f1": 0.11795060818282345,
+          "false_positive_pixels": 22368,
+          "false_negative_pixels": 1562,
+          "false_positive_rate_on_other_labelled_pixels": 0.2159615347481028
+        },
+        {
+          "class": "muffe_formstueck",
+          "support_pixels": 1953,
+          "precision": 0.09411764705882353,
+          "recall": 0.00409626216077829,
+          "iou": 0.003940886699507389,
+          "f1": 0.007850834151128557,
+          "false_positive_pixels": 77,
+          "false_negative_pixels": 1945,
+          "false_positive_rate_on_other_labelled_pixels": 0.0007348520275235487
+        },
+        {
+          "class": "hausanschluss",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "schachtdeckel",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "person",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "fahrzeug_baumaschine",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 92,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0008619397391695397
+        },
+        {
+          "class": "werkzeug_material",
+          "support_pixels": 6986,
+          "precision": 0.06015037593984962,
+          "recall": 0.0034354423131978244,
+          "iou": 0.0032604265724765656,
+          "f1": 0.006499661475964793,
+          "false_positive_pixels": 375,
+          "false_negative_pixels": 6962,
+          "false_positive_rate_on_other_labelled_pixels": 0.0037593984962406013
+        },
+        {
+          "class": "vegetation",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 203,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0019018887722980064
+        }
+      ],
+      "labeled_pixels": 106736
+    }
+  },
+  "test": {
+    "baseline": {
+      "macro_iou_four_targets": 0.04410952804519832,
+      "class_metrics": [
+        {
+          "class": "unbekannt",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 321,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.002948551902780457
+        },
+        {
+          "class": "gebaeude_fassade",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 3989,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.03664103906601633
+        },
+        {
+          "class": "feste_konstruktion",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 3295,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.030266288223244876
+        },
+        {
+          "class": "bordstein",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "asphalt",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 8943,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.08214610488026675
+        },
+        {
+          "class": "pflaster",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 5378,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0493997262715056
+        },
+        {
+          "class": "schotter",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "sand",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 1398,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.012841356885006476
+        },
+        {
+          "class": "mutterboden",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 36,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.00033067871806883627
+        },
+        {
+          "class": "grabensohle",
+          "support_pixels": 10489,
+          "precision": 0.0,
+          "recall": 0.0,
+          "iou": 0.0,
+          "f1": 0.0,
+          "false_positive_pixels": 4644,
+          "false_negative_pixels": 10489,
+          "false_positive_rate_on_other_labelled_pixels": 0.047205676065787065
+        },
+        {
+          "class": "grabenwand",
+          "support_pixels": 12952,
+          "precision": 0.16137619936773215,
+          "recall": 0.6739499691167388,
+          "iou": 0.14968961141406867,
+          "f1": 0.26040004176424086,
+          "false_positive_pixels": 45362,
+          "false_negative_pixels": 4223,
+          "false_positive_rate_on_other_labelled_pixels": 0.472939581921493
+        },
+        {
+          "class": "grabenkante",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "kabel",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "kabelschutzrohr",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 210,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0019289591887348783
+        },
+        {
+          "class": "wasserleitung",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 13118,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.1204956506563054
+        },
+        {
+          "class": "sonstige_rohrleitung",
+          "support_pixels": 15851,
+          "precision": 0.13401232913428035,
+          "recall": 0.03154375118289067,
+          "iou": 0.026202704119065088,
+          "f1": 0.0510673067102441,
+          "false_positive_pixels": 3231,
+          "false_negative_pixels": 15351,
+          "false_positive_rate_on_other_labelled_pixels": 0.03473595940483358
+        },
+        {
+          "class": "muffe_formstueck",
+          "support_pixels": 69575,
+          "precision": 0.4418604651162791,
+          "recall": 0.0005461731943945383,
+          "iou": 0.0005457966476595378,
+          "f1": 0.00109099783235957,
+          "false_positive_pixels": 48,
+          "false_negative_pixels": 69537,
+          "false_positive_rate_on_other_labelled_pixels": 0.0012216227221826326
+        },
+        {
+          "class": "hausanschluss",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "schachtdeckel",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "person",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "fahrzeug_baumaschine",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 5885,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.05405678488430837
+        },
+        {
+          "class": "werkzeug_material",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 2665,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.02447941065704024
+        },
+        {
+          "class": "vegetation",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 1077,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.009892804982226019
+        }
+      ],
+      "labeled_pixels": 108867
+    },
+    "candidate": {
+      "macro_iou_four_targets": 0.051262799069355366,
+      "class_metrics": [
+        {
+          "class": "unbekannt",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "gebaeude_fassade",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 2757,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.025324478492105045
+        },
+        {
+          "class": "feste_konstruktion",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 766,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.007036108278909128
+        },
+        {
+          "class": "bordstein",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "asphalt",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 10753,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.09877189598317213
+        },
+        {
+          "class": "pflaster",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 277,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.002544389025140768
+        },
+        {
+          "class": "schotter",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "sand",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 6,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 5.511311967813938e-05
+        },
+        {
+          "class": "mutterboden",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "grabensohle",
+          "support_pixels": 10489,
+          "precision": 0.0048861743475846755,
+          "recall": 0.0041948708170464295,
+          "iou": 0.0022622107969151673,
+          "f1": 0.004514209500359085,
+          "false_positive_pixels": 8961,
+          "false_negative_pixels": 10445,
+          "false_positive_rate_on_other_labelled_pixels": 0.09108743824838887
+        },
+        {
+          "class": "grabenwand",
+          "support_pixels": 12952,
+          "precision": 0.0994381243063263,
+          "recall": 0.4427115503397159,
+          "iou": 0.08837582072069294,
+          "f1": 0.1623994562138892,
+          "false_positive_pixels": 51930,
+          "false_negative_pixels": 7218,
+          "false_positive_rate_on_other_labelled_pixels": 0.5414168795287494
+        },
+        {
+          "class": "grabenkante",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "kabel",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "kabelschutzrohr",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 12,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.00011022623935627876
+        },
+        {
+          "class": "wasserleitung",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 5382,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.04943646835129103
+        },
+        {
+          "class": "sonstige_rohrleitung",
+          "support_pixels": 15851,
+          "precision": 0.1811822660098522,
+          "recall": 0.23203583370134376,
+          "iou": 0.11326332645582483,
+          "f1": 0.2034798484135985,
+          "false_positive_pixels": 16622,
+          "false_negative_pixels": 12173,
+          "false_positive_rate_on_other_labelled_pixels": 0.17870043863421348
+        },
+        {
+          "class": "muffe_formstueck",
+          "support_pixels": 69575,
+          "precision": 1.0,
+          "recall": 0.0011498383039885017,
+          "iou": 0.0011498383039885017,
+          "f1": 0.002297035388701457,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 69495,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "hausanschluss",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "schachtdeckel",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "person",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "fahrzeug_baumaschine",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 716,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.006576832281591299
+        },
+        {
+          "class": "werkzeug_material",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 1045,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.009598868343942609
+        },
+        {
+          "class": "vegetation",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 104,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0009552940744210826
+        }
+      ],
+      "labeled_pixels": 108867
+    }
+  }
+}

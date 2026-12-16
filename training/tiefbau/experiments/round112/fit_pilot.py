@@ -50,8 +50,8 @@ def load_reviewed(cohort, approval):
             rgb = np.asarray(image.convert("RGB").resize((SIZE, SIZE), Image.Resampling.BILINEAR),
                              dtype=np.float32) / 255
             labels = np.asarray(mask.resize((SIZE, SIZE), Image.Resampling.NEAREST), dtype=np.int32)
-        if np.any((labels >= NUM_CLASSES) & (labels != IGNORE)) or not np.isin(labels, TARGETS).any():
-            raise ValueError("Invalid training label values or absent target")
+        if np.any((labels >= NUM_CLASSES) & (labels != IGNORE)) or not (labels != IGNORE).any():
+            raise ValueError("Invalid label values or no labeled pixels")
         out[split].append((rgb, labels))
     if any(not rows for rows in out.values()):
         raise ValueError("Require disjoint nonempty train, validation and test subsets")
@@ -90,7 +90,7 @@ def metrics(model, rows):
             "labeled_pixels": total, "confusion": confusion.tolist()}
 
 
-def run(cohort, approval, checkpoint, output):
+def run(cohort, approval, checkpoint, output, wall_fp_penalty=0.0, max_wall_fp_ratio=None):
     tf.keras.utils.set_random_seed(112)
     sets, scene_domains = load_reviewed(cohort, approval)
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -122,12 +122,23 @@ def run(cohort, approval, checkpoint, output):
             objective = tf.math.divide_no_nan(
                 tf.reduce_sum(loss * sample_weight), tf.reduce_sum(sample_weight),
             )
+            if wall_fp_penalty:
+                # The ground-truth mask marks other known classes. Unlabeled
+                # pixels provide no evidence for or against the wall class.
+                other = valid & (safe != 10)
+                not_wall = tf.clip_by_value(1.0 - predictions[..., 10], 1e-6, 1.0)
+                cost = tf.where(other, -tf.math.log(not_wall), 0.0)
+                objective += wall_fp_penalty * tf.math.divide_no_nan(
+                    tf.reduce_sum(cost), tf.reduce_sum(tf.cast(other, tf.float32)),
+                )
         variables = model.trainable_variables
         optimizer.apply_gradients(zip(tape.gradient(objective, variables), variables))
         return objective
 
     baseline_val = metrics(model, sets["val"])
-    best_score = -1.0
+    baseline_wall_fp = baseline_val["class_metrics"][10]["false_positive_pixels"]
+    wall_fp_cap = None if max_wall_fp_ratio is None else baseline_wall_fp * max_wall_fp_ratio
+    best_key = None
     best, history = None, []
     rng = np.random.default_rng(112)
     for epoch in range(1, EPOCHS + 1):
@@ -141,10 +152,18 @@ def run(cohort, approval, checkpoint, output):
             raise ValueError("Nonfinite training loss")
         validation = metrics(model, sets["val"])
         score = validation["macro_iou_four_targets"]
-        history.append({"epoch": epoch, "train_loss": float(np.mean(losses)), "validation_macro_iou": score})
+        wall_fp = validation["class_metrics"][10]["false_positive_pixels"]
+        allowed = wall_fp_cap is None or wall_fp <= wall_fp_cap
+        history.append({
+            "epoch": epoch, "train_loss": float(np.mean(losses)), "validation_macro_iou": score,
+            "validation_wall_false_positive_pixels": wall_fp, "validation_wall_guard_passed": allowed,
+        })
         print(json.dumps(history[-1]), flush=True)
-        if score > best_score:
-            best, best_score = model.get_weights(), score
+        # If every epoch exceeds the guard, retain the least false-positive
+        # candidate for analysis and explicitly record the failed guard.
+        key = (allowed, score if allowed else -wall_fp)
+        if best_key is None or key > best_key:
+            best, best_key = model.get_weights(), key
             best_epoch = epoch
     if not any(not np.array_equal(a, b) for a, b in zip(base_weights, best)):
         raise ValueError("Optimizer did not change any checkpoint weights")
@@ -165,6 +184,8 @@ def run(cohort, approval, checkpoint, output):
         "split_images": {name: len(items) for name, items in sets.items()},
         "source_domains": scene_domains, "optimizer_updates": int(optimizer.iterations),
         "epochs": history, "selected_epoch": best_epoch,
+        "wall_fp_penalty": wall_fp_penalty, "validation_wall_fp_cap": wall_fp_cap,
+        "validation_wall_guard_passed": best_key[0],
         "validation": {"baseline": baseline_val, "candidate": candidate_val},
         "test": {"baseline": baseline_test, "candidate": candidate_test},
     }, indent=2) + "\n")
@@ -174,4 +195,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("cohort", "approval", "checkpoint", "output"):
         parser.add_argument(name, type=Path)
-    run(**vars(parser.parse_args()))
+    parser.add_argument("--wall-fp-penalty", type=float, default=0.0)
+    parser.add_argument("--max-wall-fp-ratio", type=float)
+    args = parser.parse_args()
+    if (not np.isfinite(args.wall_fp_penalty) or args.wall_fp_penalty < 0
+            or args.max_wall_fp_ratio is not None
+            and (not np.isfinite(args.max_wall_fp_ratio) or args.max_wall_fp_ratio < 0)):
+        parser.error("Wall false-positive penalty and cap ratio must be finite and nonnegative")
+    run(**vars(args))
