@@ -1,0 +1,743 @@
+{
+  "training_performed": true,
+  "production_approved": false,
+  "scope": "Small real-photo crop pilot. Metrics cover only labeled pixels at 320px. The source-held-out test remained out of optimization and epoch selection.",
+  "checkpoint_sha256": "206ac8ad4b4a418c0c9ecfc7b3c6b0306eda033a5a07f2d1d8f649f2ddcd86ce",
+  "candidate_sha256": "0ba68f7a08a8c0231408269e4926d6f7157519fd69c9dffee4229e9809cef0e9",
+  "cohort_sha256": "76d487aa9666f8f61a90a2f7851193e692968f10e0478141ea9bac4c75eef150",
+  "review_sha256": "edcc3b1c40d337cb50cbc692d78f1bbd725b3ac40cb0f968e0c84b1b745d0536",
+  "split_images": {
+    "train": 28,
+    "val": 4,
+    "test": 7
+  },
+  "source_domains": {
+    "train": 6,
+    "val": 2,
+    "test": 1
+  },
+  "optimizer_updates": 184,
+  "epochs": [
+    {
+      "epoch": 1,
+      "train_loss": 2.135843751223191,
+      "validation_macro_iou": 0.15725377974986218,
+      "validation_wall_false_positive_pixels": 11128,
+      "validation_wall_guard_passed": false
+    },
+    {
+      "epoch": 2,
+      "train_loss": 2.0804476997126704,
+      "validation_macro_iou": 0.15550560553510606,
+      "validation_wall_false_positive_pixels": 11733,
+      "validation_wall_guard_passed": false
+    },
+    {
+      "epoch": 3,
+      "train_loss": 1.9733705883440764,
+      "validation_macro_iou": 0.15227743426553847,
+      "validation_wall_false_positive_pixels": 11052,
+      "validation_wall_guard_passed": false
+    },
+    {
+      "epoch": 4,
+      "train_loss": 2.051063972970714,
+      "validation_macro_iou": 0.1455640244287042,
+      "validation_wall_false_positive_pixels": 10422,
+      "validation_wall_guard_passed": false
+    },
+    {
+      "epoch": 5,
+      "train_loss": 1.9614343798678855,
+      "validation_macro_iou": 0.13663745008597358,
+      "validation_wall_false_positive_pixels": 9358,
+      "validation_wall_guard_passed": true
+    },
+    {
+      "epoch": 6,
+      "train_loss": 1.9088441807290781,
+      "validation_macro_iou": 0.13283095650811036,
+      "validation_wall_false_positive_pixels": 8211,
+      "validation_wall_guard_passed": true
+    },
+    {
+      "epoch": 7,
+      "train_loss": 1.9197256927904875,
+      "validation_macro_iou": 0.12990344277697521,
+      "validation_wall_false_positive_pixels": 7564,
+      "validation_wall_guard_passed": true
+    },
+    {
+      "epoch": 8,
+      "train_loss": 1.8847260734309321,
+      "validation_macro_iou": 0.1254574268013064,
+      "validation_wall_false_positive_pixels": 7055,
+      "validation_wall_guard_passed": true
+    }
+  ],
+  "selected_epoch": 5,
+  "wall_fp_penalty": 0.9,
+  "validation_wall_fp_cap": 10331.0,
+  "validation_wall_guard_passed": true,
+  "fitting_weight_multiplier": 3.0,
+  "additional_training_crops": 17,
+  "validation": {
+    "baseline": {
+      "macro_iou_four_targets": 0.16016812695184587,
+      "labeled_pixels": 106736,
+      "class_metrics": [
+        {
+          "class": "grabensohle",
+          "support_pixels": 25325,
+          "precision": 0.18348846620801296,
+          "recall": 0.08951628825271471,
+          "iou": 0.0640160393075989,
+          "f1": 0.12032908704883227,
+          "false_positive_pixels": 10088,
+          "false_negative_pixels": 23058,
+          "false_positive_rate_on_other_labelled_pixels": 0.1239144587340777
+        },
+        {
+          "class": "grabenwand",
+          "support_pixels": 69310,
+          "precision": 0.7818853583869946,
+          "recall": 0.5343240513634396,
+          "iou": 0.46501174018407604,
+          "f1": 0.6348232269123634,
+          "false_positive_pixels": 10331,
+          "false_negative_pixels": 32276,
+          "false_positive_rate_on_other_labelled_pixels": 0.27603804841553997
+        },
+        {
+          "class": "wasserleitung",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 301,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0028200419727177333
+        },
+        {
+          "class": "sonstige_rohrleitung",
+          "support_pixels": 3162,
+          "precision": 0.06456913127075686,
+          "recall": 0.584123972169513,
+          "iou": 0.06173128342245989,
+          "f1": 0.11628419428967167,
+          "false_positive_pixels": 26758,
+          "false_negative_pixels": 1315,
+          "false_positive_rate_on_other_labelled_pixels": 0.2583466893235754
+        },
+        {
+          "class": "muffe_formstueck",
+          "support_pixels": 1953,
+          "precision": 0.10260972716488731,
+          "recall": 0.08858166922683051,
+          "iou": 0.0499134448932487,
+          "f1": 0.09508106622698544,
+          "false_positive_pixels": 1513,
+          "false_negative_pixels": 1780,
+          "false_positive_rate_on_other_labelled_pixels": 0.014439365164196482
+        }
+      ]
+    },
+    "candidate": {
+      "macro_iou_four_targets": 0.13663745008597358,
+      "labeled_pixels": 106736,
+      "class_metrics": [
+        {
+          "class": "grabensohle",
+          "support_pixels": 25325,
+          "precision": 0.28515024100092295,
+          "recall": 0.21958538993089832,
+          "iou": 0.14162379666887384,
+          "f1": 0.24810939835367077,
+          "false_positive_pixels": 13941,
+          "false_negative_pixels": 19764,
+          "false_positive_rate_on_other_labelled_pixels": 0.1712422154254339
+        },
+        {
+          "class": "grabenwand",
+          "support_pixels": 69310,
+          "precision": 0.7407540792863673,
+          "recall": 0.3857884865098831,
+          "iou": 0.33989678141048457,
+          "f1": 0.5073477093551662,
+          "false_positive_pixels": 9358,
+          "false_negative_pixels": 42571,
+          "false_positive_rate_on_other_labelled_pixels": 0.25004007908940307
+        },
+        {
+          "class": "wasserleitung",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 0,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0
+        },
+        {
+          "class": "sonstige_rohrleitung",
+          "support_pixels": 3162,
+          "precision": 0.042129008657480795,
+          "recall": 0.4370651486401012,
+          "iou": 0.03996067545685866,
+          "f1": 0.07685035867207919,
+          "false_positive_pixels": 31422,
+          "false_negative_pixels": 1780,
+          "false_positive_rate_on_other_labelled_pixels": 0.30337729546025066
+        },
+        {
+          "class": "muffe_formstueck",
+          "support_pixels": 1953,
+          "precision": 0.02874595759971254,
+          "recall": 0.1638504864311316,
+          "iou": 0.02506854680767724,
+          "f1": 0.04891096675582728,
+          "false_positive_pixels": 10812,
+          "false_negative_pixels": 1633,
+          "false_positive_rate_on_other_labelled_pixels": 0.1031846769036962
+        }
+      ]
+    }
+  },
+  "test": {
+    "baseline": {
+      "macro_iou_four_targets": 0.05419165248442105,
+      "labeled_pixels": 108867,
+      "class_metrics": [
+        {
+          "class": "grabensohle",
+          "support_pixels": 10489,
+          "precision": 0.050589759323651735,
+          "recall": 0.07074077605110116,
+          "iou": 0.03039239780453838,
+          "f1": 0.05899189060263953,
+          "false_positive_pixels": 13925,
+          "false_negative_pixels": 9747,
+          "false_positive_rate_on_other_labelled_pixels": 0.14154587407753766
+        },
+        {
+          "class": "grabenwand",
+          "support_pixels": 12952,
+          "precision": 0.045668301779705676,
+          "recall": 0.17394996911673874,
+          "iou": 0.037529358852631055,
+          "f1": 0.07234370484539061,
+          "false_positive_pixels": 47081,
+          "false_negative_pixels": 10699,
+          "false_positive_rate_on_other_labelled_pixels": 0.49086170046395244
+        },
+        {
+          "class": "wasserleitung",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 4210,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.03867103897416113
+        },
+        {
+          "class": "sonstige_rohrleitung",
+          "support_pixels": 15851,
+          "precision": 0.1690062653660084,
+          "recall": 0.26887893508296007,
+          "iou": 0.11579319151248404,
+          "f1": 0.20755314227276048,
+          "false_positive_pixels": 20956,
+          "false_negative_pixels": 11589,
+          "false_positive_rate_on_other_labelled_pixels": 0.22529457297669217
+        },
+        {
+          "class": "muffe_formstueck",
+          "support_pixels": 69575,
+          "precision": 0.6622310305775765,
+          "recall": 0.033618397412863814,
+          "iou": 0.033051661768030746,
+          "f1": 0.06398840056355752,
+          "false_positive_pixels": 1193,
+          "false_negative_pixels": 67236,
+          "false_positive_rate_on_other_labelled_pixels": 0.03036241474091418
+        }
+      ]
+    },
+    "candidate": {
+      "macro_iou_four_targets": 0.11636527983497126,
+      "labeled_pixels": 108867,
+      "class_metrics": [
+        {
+          "class": "grabensohle",
+          "support_pixels": 10489,
+          "precision": 0.17313839789394508,
+          "recall": 0.3511297549814091,
+          "iou": 0.1311703112757319,
+          "f1": 0.23191964988507918,
+          "false_positive_pixels": 17589,
+          "false_negative_pixels": 6806,
+          "false_positive_rate_on_other_labelled_pixels": 0.17878997336802943
+        },
+        {
+          "class": "grabenwand",
+          "support_pixels": 12952,
+          "precision": 0.02738408441540072,
+          "recall": 0.07473749227918468,
+          "iou": 0.02045084824541018,
+          "f1": 0.04008198588020952,
+          "false_positive_pixels": 34381,
+          "false_negative_pixels": 11984,
+          "false_positive_rate_on_other_labelled_pixels": 0.35845279674711983
+        },
+        {
+          "class": "wasserleitung",
+          "support_pixels": 0,
+          "precision": null,
+          "recall": null,
+          "iou": null,
+          "f1": null,
+          "false_positive_pixels": 320,
+          "false_negative_pixels": 0,
+          "false_positive_rate_on_other_labelled_pixels": 0.0029393663828341005
+        },
+        {
+          "class": "sonstige_rohrleitung",
+          "support_pixels": 15851,
+          "precision": 0.1457582311944244,
+          "recall": 0.2295754211090783,
+          "iou": 0.09788046694281564,
+          "f1": 0.17830805791704438,
+          "false_positive_pixels": 21327,
+          "false_negative_pixels": 12212,
+          "false_positive_rate_on_other_labelled_pixels": 0.22928313408445858
+        },
+        {
+          "class": "muffe_formstueck",
+          "support_pixels": 69575,
+          "precision": 0.7065319750021403,
+          "recall": 0.2372403880704276,
+          "iou": 0.2159594928759273,
+          "f1": 0.355208366958262,
+          "false_positive_pixels": 6856,
+          "false_negative_pixels": 53069,
+          "false_positive_rate_on_other_labelled_pixels": 0.17448844548508602
+        }
+      ]
+    }
+  },
+  "new_oregon_field_check": {
+    "scope": "Partial-mask audit. Field and bench groups are reported separately when present.",
+    "used_in_fitting_or_epoch_selection": false,
+    "public_cohort_sha256": "e4af3f2646e83487635e845b5f5e68efc8243665f5c8c75da615ca4907dc5fc8",
+    "scene_counts": {
+      "field": 1
+    },
+    "models": [
+      {
+        "checkpoint": "round115.keras",
+        "sha256": "206ac8ad4b4a418c0c9ecfc7b3c6b0306eda033a5a07f2d1d8f649f2ddcd86ce",
+        "domains": {
+          "field": {
+            "macro_iou_four_targets": 0.4177924217462932,
+            "labeled_pixels": 18349,
+            "class_metrics": [
+              {
+                "class": "grabensohle",
+                "support_pixels": 0,
+                "precision": null,
+                "recall": null,
+                "iou": null,
+                "f1": null,
+                "false_positive_pixels": 1165,
+                "false_negative_pixels": 0,
+                "false_positive_rate_on_other_labelled_pixels": 0.06349119843043217
+              },
+              {
+                "class": "grabenwand",
+                "support_pixels": 11548,
+                "precision": 0.9448584202682563,
+                "recall": 0.8784205057152754,
+                "iou": 0.8355848434925864,
+                "f1": 0.9104290073595405,
+                "false_positive_pixels": 592,
+                "false_negative_pixels": 1404,
+                "false_positive_rate_on_other_labelled_pixels": 0.08704602264372886
+              },
+              {
+                "class": "wasserleitung",
+                "support_pixels": 4293,
+                "precision": 1.0,
+                "recall": 0.005590496156533892,
+                "iou": 0.005590496156533892,
+                "f1": 0.011118832522585128,
+                "false_positive_pixels": 0,
+                "false_negative_pixels": 4269,
+                "false_positive_rate_on_other_labelled_pixels": 0.0
+              },
+              {
+                "class": "sonstige_rohrleitung",
+                "support_pixels": 0,
+                "precision": null,
+                "recall": null,
+                "iou": null,
+                "f1": null,
+                "false_positive_pixels": 3714,
+                "false_negative_pixels": 0,
+                "false_positive_rate_on_other_labelled_pixels": 0.2024088506185623
+              },
+              {
+                "class": "muffe_formstueck",
+                "support_pixels": 2508,
+                "precision": 0.0,
+                "recall": 0.0,
+                "iou": 0.0,
+                "f1": 0.0,
+                "false_positive_pixels": 38,
+                "false_negative_pixels": 2508,
+                "false_positive_rate_on_other_labelled_pixels": 0.002398838457168108
+              }
+            ]
+          }
+        }
+      },
+      {
+        "checkpoint": "round116.keras",
+        "sha256": "0ba68f7a08a8c0231408269e4926d6f7157519fd69c9dffee4229e9809cef0e9",
+        "domains": {
+          "field": {
+            "macro_iou_four_targets": 0.3765323257766583,
+            "labeled_pixels": 18349,
+            "class_metrics": [
+              {
+                "class": "grabensohle",
+                "support_pixels": 0,
+                "precision": null,
+                "recall": null,
+                "iou": null,
+                "f1": null,
+                "false_positive_pixels": 1934,
+                "false_negative_pixels": 0,
+                "false_positive_rate_on_other_labelled_pixels": 0.1054008392827947
+              },
+              {
+                "class": "grabenwand",
+                "support_pixels": 11548,
+                "precision": 0.961204586861001,
+                "recall": 0.776671285071008,
+                "iou": 0.7530646515533166,
+                "f1": 0.8591407634465252,
+                "false_positive_pixels": 362,
+                "false_negative_pixels": 2579,
+                "false_positive_rate_on_other_labelled_pixels": 0.05322746654903691
+              },
+              {
+                "class": "wasserleitung",
+                "support_pixels": 4293,
+                "precision": null,
+                "recall": 0.0,
+                "iou": 0.0,
+                "f1": 0.0,
+                "false_positive_pixels": 0,
+                "false_negative_pixels": 4293,
+                "false_positive_rate_on_other_labelled_pixels": 0.0
+              },
+              {
+                "class": "sonstige_rohrleitung",
+                "support_pixels": 0,
+                "precision": null,
+                "recall": null,
+                "iou": null,
+                "f1": null,
+                "false_positive_pixels": 5333,
+                "false_negative_pixels": 0,
+                "false_positive_rate_on_other_labelled_pixels": 0.2906425418278925
+              },
+              {
+                "class": "muffe_formstueck",
+                "support_pixels": 2508,
+                "precision": 0.0,
+                "recall": 0.0,
+                "iou": 0.0,
+                "f1": 0.0,
+                "false_positive_pixels": 905,
+                "false_negative_pixels": 2508,
+                "false_positive_rate_on_other_labelled_pixels": 0.0571302316772931
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "repeated_public_checks": {
+    "scope": "Partial-mask audit. Field and bench groups are reported separately when present.",
+    "used_in_fitting_or_epoch_selection": false,
+    "public_cohort_sha256": "ffa79e30b75ee3376ad738c78cd83f5ba706dd2da06b82f91391249f8a3c510a",
+    "scene_counts": {
+      "field": 2,
+      "bench": 1
+    },
+    "models": [
+      {
+        "checkpoint": "round115.keras",
+        "sha256": "206ac8ad4b4a418c0c9ecfc7b3c6b0306eda033a5a07f2d1d8f649f2ddcd86ce",
+        "domains": {
+          "field": {
+            "macro_iou_four_targets": 0.30824103575485245,
+            "labeled_pixels": 43574,
+            "class_metrics": [
+              {
+                "class": "grabensohle",
+                "support_pixels": 0,
+                "precision": null,
+                "recall": null,
+                "iou": null,
+                "f1": null,
+                "false_positive_pixels": 4622,
+                "false_negative_pixels": 0,
+                "false_positive_rate_on_other_labelled_pixels": 0.10607242851241566
+              },
+              {
+                "class": "grabenwand",
+                "support_pixels": 19192,
+                "precision": 0.8441676792223572,
+                "recall": 0.5791996665277199,
+                "iou": 0.5232536245528149,
+                "f1": 0.6870210135970334,
+                "false_positive_pixels": 2052,
+                "false_negative_pixels": 8076,
+                "false_positive_rate_on_other_labelled_pixels": 0.08416044623082602
+              },
+              {
+                "class": "wasserleitung",
+                "support_pixels": 5561,
+                "precision": 0.21756414889772316,
+                "recall": 0.10825391116705628,
+                "iou": 0.07791871602381568,
+                "f1": 0.14457252641690682,
+                "false_positive_pixels": 2165,
+                "false_negative_pixels": 4959,
+                "false_positive_rate_on_other_labelled_pixels": 0.05695419987898877
+              },
+              {
+                "class": "sonstige_rohrleitung",
+                "support_pixels": 8264,
+                "precision": 0.40892381797439475,
+                "recall": 0.7807357212003873,
+                "iou": 0.3667993177942013,
+                "f1": 0.5367273937276433,
+                "false_positive_pixels": 9326,
+                "false_negative_pixels": 1812,
+                "false_positive_rate_on_other_labelled_pixels": 0.26411781365052395
+              },
+              {
+                "class": "muffe_formstueck",
+                "support_pixels": 10557,
+                "precision": 0.7628865979381443,
+                "recall": 0.03504783555934451,
+                "iou": 0.03467016491754123,
+                "f1": 0.06701684477449737,
+                "false_positive_pixels": 115,
+                "false_negative_pixels": 10187,
+                "false_positive_rate_on_other_labelled_pixels": 0.003483054184208135
+              }
+            ]
+          },
+          "bench": {
+            "macro_iou_four_targets": 0.01990762290092735,
+            "labeled_pixels": 41688,
+            "class_metrics": [
+              {
+                "class": "grabensohle",
+                "support_pixels": 0,
+                "precision": null,
+                "recall": null,
+                "iou": null,
+                "f1": null,
+                "false_positive_pixels": 1631,
+                "false_negative_pixels": 0,
+                "false_positive_rate_on_other_labelled_pixels": 0.039123968528113603
+              },
+              {
+                "class": "grabenwand",
+                "support_pixels": 0,
+                "precision": null,
+                "recall": null,
+                "iou": null,
+                "f1": null,
+                "false_positive_pixels": 25772,
+                "false_negative_pixels": 0,
+                "false_positive_rate_on_other_labelled_pixels": 0.6182114757244291
+              },
+              {
+                "class": "wasserleitung",
+                "support_pixels": 0,
+                "precision": null,
+                "recall": null,
+                "iou": null,
+                "f1": null,
+                "false_positive_pixels": 830,
+                "false_negative_pixels": 0,
+                "false_positive_rate_on_other_labelled_pixels": 0.019909806179236232
+              },
+              {
+                "class": "sonstige_rohrleitung",
+                "support_pixels": 14110,
+                "precision": 0.0,
+                "recall": 0.0,
+                "iou": 0.0,
+                "f1": 0.0,
+                "false_positive_pixels": 11019,
+                "false_negative_pixels": 14110,
+                "false_positive_rate_on_other_labelled_pixels": 0.39955761839147147
+              },
+              {
+                "class": "muffe_formstueck",
+                "support_pixels": 27578,
+                "precision": 0.760082023239918,
+                "recall": 0.04032199579374864,
+                "iou": 0.0398152458018547,
+                "f1": 0.07658138493853517,
+                "false_positive_pixels": 351,
+                "false_negative_pixels": 26466,
+                "false_positive_rate_on_other_labelled_pixels": 0.024875974486180015
+              }
+            ]
+          }
+        }
+      },
+      {
+        "checkpoint": "round116.keras",
+        "sha256": "0ba68f7a08a8c0231408269e4926d6f7157519fd69c9dffee4229e9809cef0e9",
+        "domains": {
+          "field": {
+            "macro_iou_four_targets": 0.34816565201710903,
+            "labeled_pixels": 43574,
+            "class_metrics": [
+              {
+                "class": "grabensohle",
+                "support_pixels": 0,
+                "precision": null,
+                "recall": null,
+                "iou": null,
+                "f1": null,
+                "false_positive_pixels": 6673,
+                "false_negative_pixels": 0,
+                "false_positive_rate_on_other_labelled_pixels": 0.15314178179648413
+              },
+              {
+                "class": "grabenwand",
+                "support_pixels": 19192,
+                "precision": 0.9057941152229457,
+                "recall": 0.572634431012922,
+                "iou": 0.540447504302926,
+                "f1": 0.7016759776536313,
+                "false_positive_pixels": 1143,
+                "false_negative_pixels": 8202,
+                "false_positive_rate_on_other_labelled_pixels": 0.04687884504962678
+              },
+              {
+                "class": "wasserleitung",
+                "support_pixels": 5561,
+                "precision": 0.0,
+                "recall": 0.0,
+                "iou": 0.0,
+                "f1": 0.0,
+                "false_positive_pixels": 140,
+                "false_negative_pixels": 5561,
+                "false_positive_rate_on_other_labelled_pixels": 0.003682950569541999
+              },
+              {
+                "class": "sonstige_rohrleitung",
+                "support_pixels": 8264,
+                "precision": 0.39550860177808567,
+                "recall": 0.8290174249757987,
+                "iou": 0.36567921003469445,
+                "f1": 0.5355272414601735,
+                "false_positive_pixels": 10471,
+                "false_negative_pixels": 1413,
+                "false_positive_rate_on_other_labelled_pixels": 0.2965448881336732
+              },
+              {
+                "class": "muffe_formstueck",
+                "support_pixels": 10557,
+                "precision": 0.36961144403634255,
+                "recall": 0.18111205834991,
+                "iou": 0.13837024171370677,
+                "f1": 0.2431023521932613,
+                "false_positive_pixels": 3261,
+                "false_negative_pixels": 8645,
+                "false_positive_rate_on_other_labelled_pixels": 0.0987673016930672
+              }
+            ]
+          },
+          "bench": {
+            "macro_iou_four_targets": 0.13986883411556275,
+            "labeled_pixels": 41688,
+            "class_metrics": [
+              {
+                "class": "grabensohle",
+                "support_pixels": 0,
+                "precision": null,
+                "recall": null,
+                "iou": null,
+                "f1": null,
+                "false_positive_pixels": 2124,
+                "false_negative_pixels": 0,
+                "false_positive_rate_on_other_labelled_pixels": 0.05094991364421416
+              },
+              {
+                "class": "grabenwand",
+                "support_pixels": 0,
+                "precision": null,
+                "recall": null,
+                "iou": null,
+                "f1": null,
+                "false_positive_pixels": 14212,
+                "false_negative_pixels": 0,
+                "false_positive_rate_on_other_labelled_pixels": 0.34091345231241604
+              },
+              {
+                "class": "wasserleitung",
+                "support_pixels": 0,
+                "precision": null,
+                "recall": null,
+                "iou": null,
+                "f1": null,
+                "false_positive_pixels": 0,
+                "false_negative_pixels": 0,
+                "false_positive_rate_on_other_labelled_pixels": 0.0
+              },
+              {
+                "class": "sonstige_rohrleitung",
+                "support_pixels": 14110,
+                "precision": 0.0,
+                "recall": 0.0,
+                "iou": 0.0,
+                "f1": 0.0,
+                "false_positive_pixels": 11324,
+                "false_negative_pixels": 14110,
+                "false_positive_rate_on_other_labelled_pixels": 0.4106171586046849
+              },
+              {
+                "class": "muffe_formstueck",
+                "support_pixels": 27578,
+                "precision": 0.6620080912100037,
+                "recall": 0.32634708825875697,
+                "iou": 0.2797376682311255,
+                "f1": 0.4371797051465766,
+                "false_positive_pixels": 4595,
+                "false_negative_pixels": 18578,
+                "false_positive_rate_on_other_labelled_pixels": 0.32565556343019136
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

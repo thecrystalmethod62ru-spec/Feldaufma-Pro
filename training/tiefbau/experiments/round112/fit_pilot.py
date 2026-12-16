@@ -24,9 +24,12 @@ def load_reviewed(cohort, approval):
     manifest = json.loads(cohort.read_text())
     review = json.loads(approval.read_text())
     ids = {row["id"] for row in manifest["samples"]}
+    mixed_sources = any("public_rights" in row for row in manifest["samples"])
+    rights_mode = ("owner_authorized_and_verified_open_licenses" if mixed_sources
+                   else "owner_explicitly_authorized_training")
     if (review["cohort_sha256"] != digest(cohort) or set(review["approved_ids"]) != ids
             or len(ids) != len(manifest["samples"])
-            or review["training_rights"] != "owner_explicitly_authorized_training"):
+            or review["training_rights"] != rights_mode):
         raise ValueError("This cohort lacks explicit approval for local training")
     excluded = diagnostic_originals()
     seen, groups = set(), {}
@@ -34,6 +37,12 @@ def load_reviewed(cohort, approval):
     for row in manifest["samples"]:
         split = row["split"]
         sources = set(row["source_identities"])
+        if "public_rights" in row:
+            rights = row["public_rights"]
+            if (split != "train" or rights["sha256"] not in sources
+                    or rights["license"] not in {"CC0-1.0", "CC-BY-2.0", "Public domain dedication"}
+                    or not rights["credit"] or not rights["source_page"].startswith("https://")):
+                raise ValueError("Invalid reviewed rights for a public training photograph")
         if not sources or sources & excluded or sources & seen:
             raise ValueError("Missing or repeated source identity, or historical diagnostic overlap")
         seen.update(sources)

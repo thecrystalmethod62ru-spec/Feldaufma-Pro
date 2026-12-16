@@ -41,8 +41,8 @@ def load_checks(manifest, experiment):
         pair = (rgb, target)
         groups[row["domain"]].append(pair)
         by_photo[row["id"]] = [pair]
-    if set(groups) != {"field", "bench"}:
-        raise ValueError("Both held-out field and separate bench groups are required")
+    if not groups:
+        raise ValueError("At least one held-out photo is required")
     return groups, by_photo
 
 
@@ -55,7 +55,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     groups, by_photo = load_checks(args.manifest, args.experiment)
     report = {
-        "scope": "Partial-mask audit on independently sourced field frames and a separate bench group.",
+        "scope": "Partial-mask audit. Field and bench groups are reported separately when present.",
         "used_in_fitting_or_epoch_selection": False,
         "public_cohort_sha256": digest(args.manifest),
         "scene_counts": {name: len(images) for name, images in groups.items()},

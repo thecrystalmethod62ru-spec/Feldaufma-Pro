@@ -1,0 +1,116 @@
+{
+  "steam-joint": {
+    "source_page": "https://commons.wikimedia.org/wiki/File:Green_steam_pipe_joint.jpg",
+    "original_url": "https://upload.wikimedia.org/wikipedia/commons/1/16/Green_steam_pipe_joint.jpg",
+    "credit": "Fumikas Sagisavas",
+    "license": "CC0-1.0",
+    "group": "green-steam-pipes",
+    "sha256": "2f365f57495c7083632ddcc693312a843275848e44f88a60d74f5f34322eeb1f",
+    "size": [
+      4000,
+      3000
+    ],
+    "reference_size": [
+      445,
+      334
+    ],
+    "split": "train",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "Metadata removed; photo cropped locally; independent partial mask added."
+  },
+  "city-gas-valve": {
+    "source_page": "https://commons.wikimedia.org/wiki/File:Schieber_an_Stadtgas-Leitung_zu_Gasometer.jpg",
+    "original_url": "https://upload.wikimedia.org/wikipedia/commons/d/dd/Schieber_an_Stadtgas-Leitung_zu_Gasometer.jpg",
+    "credit": "Fernost",
+    "license": "Public domain dedication",
+    "group": "city-gas-valve",
+    "sha256": "763e37e6be5a9b02147e0fe55bc34f4f62f1359ea104158c3029af937366369e",
+    "size": [
+      2048,
+      1536
+    ],
+    "reference_size": [
+      445,
+      334
+    ],
+    "split": "train",
+    "license_url": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "changes": "Metadata removed; photo cropped locally; independent partial mask added."
+  },
+  "exposed-gas": {
+    "source_page": "https://commons.wikimedia.org/wiki/File:Exposed_gas_pipe_-_29_April_2026.jpg",
+    "original_url": "https://upload.wikimedia.org/wikipedia/commons/8/87/Exposed_gas_pipe_-_29_April_2026.jpg",
+    "credit": "Aethonatic",
+    "license": "CC0-1.0",
+    "group": "aethonatic-exposed-gas",
+    "sha256": "21adae483877ee61330ec337a743bfcd6aed1e056687c002d46f0ad58f1291b9",
+    "size": [
+      4581,
+      3057
+    ],
+    "reference_size": [
+      445,
+      297
+    ],
+    "split": "train",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "Metadata removed; photo cropped locally; independent partial mask added."
+  },
+  "water-valve": {
+    "source_page": "https://commons.wikimedia.org/wiki/File:Absperrschieber_Wasserleitung.jpg",
+    "original_url": "https://upload.wikimedia.org/wikipedia/commons/c/c9/Absperrschieber_Wasserleitung.jpg",
+    "credit": "Dergreg:",
+    "license": "CC-BY-2.0",
+    "group": "dergreg-water-valve",
+    "sha256": "4a7de5a2d23398ffe3fff3d6bf4481567f8a4b82866db27d7e41487eca84ccae",
+    "size": [
+      480,
+      640
+    ],
+    "reference_size": [
+      277,
+      370
+    ],
+    "split": "train",
+    "license_url": "https://creativecommons.org/licenses/by/2.0/",
+    "changes": "Metadata removed; photo cropped locally; independent partial mask added."
+  },
+  "electrofusion": {
+    "source_page": "https://commons.wikimedia.org/wiki/File:Electrofusion_fitting_%282%29.jpg",
+    "original_url": "https://upload.wikimedia.org/wikipedia/commons/3/39/Electrofusion_fitting_%282%29.jpg",
+    "credit": "Bilko2",
+    "license": "CC0-1.0",
+    "group": "bilko2-electrofusion",
+    "sha256": "e886bb90ef5c262557d7a8e6ef8082b6b6caf0e5d310e22a0a63f5e206b09c77",
+    "size": [
+      462,
+      431
+    ],
+    "reference_size": [
+      397,
+      370
+    ],
+    "split": "train",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "Metadata removed; photo cropped locally; independent partial mask added."
+  },
+  "oregon-repair": {
+    "source_page": "https://commons.wikimedia.org/wiki/File:Water_line_repair_%2851003309733%29.jpg",
+    "original_url": "https://upload.wikimedia.org/wikipedia/commons/7/72/Water_line_repair_%2851003309733%29.jpg",
+    "credit": "Oregon Department of Transportation",
+    "license": "CC-BY-2.0",
+    "group": "oregon-repair",
+    "sha256": "294cf270df17ddf964cc790d460eb7a731934434196bd66045d356d204cc76cb",
+    "size": [
+      4912,
+      7360
+    ],
+    "reference_size": [
+      247,
+      370
+    ],
+    "split": "test",
+    "license_url": "https://creativecommons.org/licenses/by/2.0/",
+    "changes": "Metadata removed; photo cropped locally; independent partial mask added."
+  }
+}
