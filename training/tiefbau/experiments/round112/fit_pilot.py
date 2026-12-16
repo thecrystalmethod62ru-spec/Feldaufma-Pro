@@ -90,10 +90,45 @@ def metrics(model, rows):
             "labeled_pixels": total, "confusion": confusion.tolist()}
 
 
+def utility_context_crops(cohort):
+    """Keep more source pixels around one known utility in each training photo."""
+    manifest = json.loads(cohort.read_text())
+    crops = []
+    for row in manifest["samples"]:
+        if row["split"] != "train":
+            continue
+        image_path = local_path(cohort.parent, row["image"])
+        mask_path = local_path(cohort.parent, row["mask"])
+        with Image.open(mask_path) as mask:
+            data = np.asarray(mask)
+            target = 16 if (data == 16).any() else 15
+            ys, xs = np.nonzero(data == target)
+            if not len(xs):
+                continue
+            width, height = mask.size
+            crop_width = min(width, max(SIZE, round(width * .6)))
+            crop_height = min(height, max(SIZE, round(height * .6)))
+            if (crop_width, crop_height) == (width, height):
+                continue
+            left = int(np.clip(np.median(xs) - crop_width // 2, 0, width - crop_width))
+            top = int(np.clip(np.median(ys) - crop_height // 2, 0, height - crop_height))
+            box = (left, top, left + crop_width, top + crop_height)
+            labels = np.asarray(mask.crop(box).resize((SIZE, SIZE), Image.Resampling.NEAREST),
+                                dtype=np.int32)
+        with Image.open(image_path) as image:
+            rgb = np.asarray(image.crop(box).convert("RGB").resize(
+                (SIZE, SIZE), Image.Resampling.BILINEAR), dtype=np.float32) / 255
+        if (labels == target).any():
+            crops.append((rgb, labels))
+    return crops
+
+
 def run(cohort, approval, checkpoint, output, wall_fp_penalty=0.0, max_wall_fp_ratio=None,
-        fitting_weight_multiplier=1.0):
+        fitting_weight_multiplier=1.0, native_utility_crops=False):
     tf.keras.utils.set_random_seed(112)
     sets, scene_domains = load_reviewed(cohort, approval)
+    extra_crops = utility_context_crops(cohort.resolve()) if native_utility_crops else []
+    train_rows = sets["train"] + extra_crops
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
     model = tf.keras.models.load_model(checkpoint, compile=False, safe_mode=True)
     if not LAST_BLOCK <= {layer.name for layer in model.layers}:
@@ -102,7 +137,7 @@ def run(cohort, approval, checkpoint, output, wall_fp_penalty=0.0, max_wall_fp_r
         layer.trainable = layer.name in LAST_BLOCK
     base_weights = model.get_weights()
     counts = np.zeros(NUM_CLASSES, dtype=np.int64)
-    for _, labels in sets["train"]:
+    for _, labels in train_rows:
         valid = labels != IGNORE
         counts += np.bincount(labels[valid], minlength=NUM_CLASSES)
     if np.any(counts[list(TARGETS)] == 0):
@@ -143,10 +178,10 @@ def run(cohort, approval, checkpoint, output, wall_fp_penalty=0.0, max_wall_fp_r
     best, history = None, []
     rng = np.random.default_rng(112)
     for epoch in range(1, EPOCHS + 1):
-        order = rng.permutation(len(sets["train"]))
+        order = rng.permutation(len(train_rows))
         losses = []
         for start in range(0, len(order), BATCH_SIZE):
-            selected = [sets["train"][i] for i in order[start:start + BATCH_SIZE]]
+            selected = [train_rows[i] for i in order[start:start + BATCH_SIZE]]
             images, labels = map(np.stack, zip(*selected))
             losses.append(float(step(images, labels)))
         if not np.isfinite(losses).all():
@@ -188,6 +223,7 @@ def run(cohort, approval, checkpoint, output, wall_fp_penalty=0.0, max_wall_fp_r
         "wall_fp_penalty": wall_fp_penalty, "validation_wall_fp_cap": wall_fp_cap,
         "validation_wall_guard_passed": best_key[0],
         "fitting_weight_multiplier": fitting_weight_multiplier,
+        "additional_training_crops": len(extra_crops),
         "validation": {"baseline": baseline_val, "candidate": candidate_val},
         "test": {"baseline": baseline_test, "candidate": candidate_test},
     }, indent=2) + "\n")
@@ -200,6 +236,7 @@ if __name__ == "__main__":
     parser.add_argument("--wall-fp-penalty", type=float, default=0.0)
     parser.add_argument("--max-wall-fp-ratio", type=float)
     parser.add_argument("--fitting-weight-multiplier", type=float, default=1.0)
+    parser.add_argument("--native-utility-crops", action="store_true")
     args = parser.parse_args()
     if (not np.isfinite(args.wall_fp_penalty) or args.wall_fp_penalty < 0
             or args.max_wall_fp_ratio is not None
