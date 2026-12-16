@@ -76,19 +76,28 @@ def validate_real_world(row,image,mask):
     if image_sha in excluded or review.get("source_image_id") in excluded:
         raise ValueError("Previously inspected diagnostic photo cannot be reused")
 
+def source_keys(review, image_sha):
+    """Keep original and delivered image identities distinct from pixel digests."""
+    keys = {("bytes", image_sha)}
+    for field, namespace in (("source_image_id", "bytes"), ("source_pixel_sha256", "pixels")):
+        if value := review.get(field):
+            keys.add((namespace, value))
+    return keys
+
+
 def validate(manifest):
     manifest = Path(manifest).resolve()
     root = manifest.parent
     data = json.loads(manifest.read_text(encoding="utf-8"))
     if data.get("schema_version") != 1 or not isinstance(data.get("samples"), list):
         raise ValueError("Invalid manifest schema")
-    sites, images, masks = {}, set(), set()
+    sites, source_splits, images, masks = {}, {}, set(), set()
     groups = {s: [] for s in ("train", "val", "test")}
     for row in data["samples"]:
         split, site = row["split"], row["site_group"]
         if split not in groups or not isinstance(site, str) or not site.strip():
             raise ValueError("Invalid split or site group")
-        if sites.setdefault(site, split) != split:
+        if sites.setdefault(site.strip().casefold(), split) != split:
             raise ValueError("Site leakage between splits")
         if row.get("commercial_training_authorized") is not True or not str(row.get("rights_record", "")).strip():
             raise ValueError("Missing documented commercial training permission")
@@ -106,6 +115,10 @@ def validate(manifest):
         if image == mask or image in masks or mask in masks or mask in images:
             raise ValueError("Reused or conflicting image/mask paths")
         h = digest(image)
+        # Different crops/exports can have different stored bytes and site labels.
+        for identity in source_keys(row.get("real_world_review", {}), h):
+            if source_splits.setdefault(identity, split) != split:
+                raise ValueError("Original photo identity overlaps dataset splits")
         if h in images:
             raise ValueError("Duplicate image content")
         images.update((h, image))

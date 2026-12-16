@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import numpy as np
 from PIL import Image, ImageOps
-from dataset import validate,validate_real_world,local_path,digest,NUM_CLASSES,IGNORE
+from dataset import validate,validate_real_world,local_path,digest,NUM_CLASSES,IGNORE,source_keys
 
 def check_annotation(image,mask):
     with Image.open(image) as im, Image.open(mask) as labels:
@@ -39,10 +39,9 @@ def independent_holdout(manifest, exposed_manifests):
         path = Path(path).resolve()
         for row in json.loads(path.read_text())["samples"]:
             exposed_sites.add(row["site_group"].strip().casefold())
-            source_id = row.get("real_world_review", {}).get("source_image_id")
-            if source_id:
-                exposed_source_ids.add(source_id)
-            exposed_pixels.add(image_pixels(local_path(path.parent, row["image"])))
+            image = local_path(path.parent, row["image"])
+            exposed_source_ids.update(source_keys(row.get("real_world_review", {}), digest(image)))
+            exposed_pixels.add(image_pixels(image))
 
     pairs, seen_pixels, seen_sources = [], set(), set()
     for row in data["samples"]:
@@ -66,13 +65,12 @@ def independent_holdout(manifest, exposed_manifests):
                 raise ValueError("Use normalized, single-frame evaluation images and PNG masks")
         check_annotation(image, mask)
         pixels = image_pixels(image)
-        source_id = review.get("source_image_id")
+        identities = source_keys(review, digest(image))
         if (pixels in exposed_pixels or pixels in seen_pixels
-                or source_id in exposed_source_ids or source_id in seen_sources):
+                or identities & exposed_source_ids or identities & seen_sources):
             raise ValueError("Real evaluation image is duplicated or was exposed to development")
         seen_pixels.add(pixels)
-        if source_id:
-            seen_sources.add(source_id)
+        seen_sources.update(identities)
         pairs.append((str(image), str(mask)))
     return pairs
 
@@ -218,6 +216,15 @@ def self_test():
             try: independent_holdout(holdout_manifest, (rm,))
             except ValueError as error: assert expected in str(error)
             else: raise AssertionError("Invalid holdout accepted")
+        # Byte identity of the uncropped real training file must match an exported
+        # evaluation crop when the crop retains the original SHA as provenance.
+        linked = {**held, "real_world_review": {**held["real_world_review"],
+                  "source_image_id": digest(image), "source_pixel_sha256": "1" * 64,
+                  "annotator": "separate fixture annotator"}}
+        write_holdout(linked)
+        try: independent_holdout(holdout_manifest, (rm,))
+        except ValueError as error: assert "duplicated" in str(error)
+        else: raise AssertionError("Training photo crop accepted into holdout")
         with Image.open(image) as same_pixels:
             same_pixels.save(holdout_image, compress_level=0)
         assert digest(holdout_image) != digest(image)

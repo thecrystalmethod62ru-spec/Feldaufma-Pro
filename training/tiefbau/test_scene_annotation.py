@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageOps
 
-from dataset import DIAGNOSTIC_HOLDOUT, diagnostic_originals, validate_real_world
+from dataset import DIAGNOSTIC_HOLDOUT, diagnostic_originals, validate, validate_real_world
 from rasterize import rasterize
 from scene_annotation import (
     MODEL_SHA256, SCENE_ARCHIVE_ID, SCENE_RENDER_PIXELS, SCENE_SOURCE, decode_verified, generate_report,
@@ -241,6 +241,40 @@ class SceneAnnotationTest(unittest.TestCase):
             with patch("dataset.diagnostic_originals", return_value={digest(image)}):
                 with self.assertRaisesRegex(ValueError, "diagnostic photo"):
                     validate_real_world({"split": "train", "real_world_review": manual}, image_path, mask_path)
+
+    def test_exported_originals_and_site_aliases_cannot_cross_splits(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            rows = []
+            for n, split in enumerate(("train", "val", "test")):
+                image_path, mask_path = root / f"{n}.jpg", root / f"{n}.png"
+                Image.new("RGB", (32, 32), (n * 60, 35, 40)).save(image_path)
+                Image.new("L", (32, 32), 13).save(mask_path)
+                rows.append(dict(image=image_path.name, mask=mask_path.name, split=split,
+                    site_group=f"fixture_site_{n}", source_type="real_world_reviewed",
+                    commercial_training_authorized=True, rights_record="fixture only",
+                    real_world_review=dict(rights_status="reviewed_approved",
+                        privacy_status="reviewed_approved", label_status="independently_reviewed",
+                        rights_reviewer="rights", label_reviewer="labels", annotator="drawing",
+                        reviewed_at="2026-12-17", license="CC0-1.0", source_page=f"fixture {n}",
+                        author="fixture", rights_evidence="fixture only", label_method="manual_independent",
+                        image_sha256=digest(image_path.read_bytes()), mask_sha256=digest(mask_path.read_bytes()),
+                        source_image_id=digest(f"original {n}".encode()),
+                        source_pixel_sha256=digest(f"source pixels {n}".encode()))))
+            manifest = root / "manifest.json"
+            def write(samples):
+                manifest.write_text(json.dumps(dict(schema_version=1, samples=samples)))
+            write(rows)
+            self.assertEqual({k:len(v) for k,v in validate(manifest).items()}, dict(train=1,val=1,test=1))
+            for field in ("source_image_id", "source_pixel_sha256"):
+                linked = {**rows[1], "real_world_review": {**rows[1]["real_world_review"],
+                          field: rows[0]["real_world_review"][field]}}
+                write([rows[0], linked, rows[2]])
+                with self.subTest(field=field), self.assertRaisesRegex(ValueError, "identity overlaps"):
+                    validate(manifest)
+            write([rows[0], {**rows[1], "site_group": " FIXTURE_SITE_0 "}, rows[2]])
+            with self.assertRaisesRegex(ValueError, "Site leakage"):
+                validate(manifest)
 
     def test_diagnostic_inventory_cannot_silently_disappear_or_allow_training(self):
         data = json.loads(DIAGNOSTIC_HOLDOUT.read_text(encoding="utf-8"))
