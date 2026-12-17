@@ -7,6 +7,7 @@ import numpy as np
 import tensorflow as tf
 from dataset import validate, digest, CLASSES, NUM_CLASSES
 from proposals import LocalProposer
+from negative_frames import false_alarm_report
 from train import (
     SIZE, evaluate, STRESS_CASES, dataset, test_content_fingerprint,
     evaluation_fingerprint, dataset_content_fingerprint,
@@ -78,6 +79,7 @@ def reevaluate(path,manifest,batch=4,split="test",training_manifest=None,trainin
     if batch<1:raise ValueError("Positive batch required")
     if split not in ("val","test"):raise ValueError("Require validation or test split")
     training = {}
+    negative_records = []
     if training_manifest is None and training_report is None:
         groups = validate(manifest)
     else:
@@ -89,12 +91,22 @@ def reevaluate(path,manifest,batch=4,split="test",training_manifest=None,trainin
         if (report.get("model_sha256") != digest(path) or report.get("manifest_sha256") != training_hash
                 or report.get("dataset_content_sha256") != dataset_content_fingerprint(used)):
             raise ValueError("Training report does not match the model and dataset content")
-        from mixed_training import independent_holdout
-        groups = {"test": independent_holdout(manifest, (training_manifest,))}
+        from mixed_training import reviewed_holdout
+        records = reviewed_holdout(manifest, (training_manifest,))
+        groups = {"test": [pair for pair, _, _ in records]}
+        negative_records = [record for record in records if record[2]]
         training = {"evaluation_dataset_scope": "independent_reviewed_real_photos",
                     "training_manifest_sha256": training_hash,
                     "label_coverage": label_coverage(groups["test"])}
     model=ExportedModel(path)
+    if negative_records:
+        negative_data = dataset([pair for pair, _, _ in negative_records], batch)
+        predictions = (frame for rgb, _ in negative_data for frame in model(rgb).numpy())
+        training["whole_frame_utility_false_alarms"] = {
+            "scope": "A frame counts once per absent class and threshold when any pixel wins that class. Not object counts.",
+            "protocol_sha256": digest(Path(__file__).with_name("negative_frames.py")),
+            "classes": false_alarm_report(negative_records, predictions),
+        }
     data=dataset(groups[split],batch)
     metrics,policy=evaluate(model,data)
     stress={}

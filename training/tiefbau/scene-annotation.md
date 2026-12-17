@@ -54,6 +54,8 @@ python training/tiefbau/reevaluate.py /work/model/tiefbau.tflite \
   --training-manifest /work/mixed/manifest.json --training-report /work/model/report.json
 ```
 
+For a whole-frame false-alarm check, optionally record `real_world_review.whole_frame_absent_class_ids` (distinct integer IDs 12–17) **before inference**, using the same manual label review. List only classes the reviewer can confidently rule out across the entire delivered frame. Omit uncertain classes, including objects hidden from view; do not infer absence from a sparse mask. The mask still needs verified canonical foreground (e.g. asphalt or paving for a road-only photo); unknown-only masks, all-ignore masks and draft aggregate IDs are rejected. Crop-only pictures do not certify absence outside the crop. Reports count frames with at least one winning pixel at 0.85 and 0.95 and give frame/site denominators separately by class. This is a whole-frame alarm check, not an object count or a field accuracy claim.
+
 The merge keeps the evaluation files outside the training directory. The evaluator binds the exported model to the manifest and image/mask contents recorded during training. Both commands check for overlapping site IDs and exact decoded images, including photos stored with different lossless encoding. Assign related views and near-duplicates to the same site before splitting. Real evaluation reports cover the reviewed mask pixels at model input resolution and carry no production approval. Check `label_coverage` for photos where a class disappears completely at 320 × 320. The class metrics have fewer contributing photos in those cases. An image counted in `images_without_labels_at_input` contributes zero labeled pixels.
 
 ## Model provenance

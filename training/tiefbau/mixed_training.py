@@ -26,7 +26,25 @@ def image_pixels(path):
         return rgb.size, hashlib.sha256(rgb.tobytes()).hexdigest()
 
 
-def independent_holdout(manifest, exposed_manifests):
+UTILITY_IDS = frozenset(range(12, 18))
+
+
+def whole_frame_absence(review, mask):
+    """Use only explicit class-by-class absence, never infer it from sparse masks."""
+    if "whole_frame_absent_class_ids" not in review:
+        return ()
+    ids = review["whole_frame_absent_class_ids"]
+    if (not isinstance(ids, list) or not ids
+            or any(type(i) is not int or i not in UTILITY_IDS for i in ids)
+            or len(ids) != len(set(ids))):
+        raise ValueError("Invalid whole-frame absence classes")
+    with Image.open(mask) as labels:
+        if np.isin(np.asarray(labels), ids).any():
+            raise ValueError("Whole-frame absence contradicts reviewed mask")
+    return tuple(sorted(ids))
+
+
+def reviewed_holdout(manifest, exposed_manifests):
     """Validate blind evaluation rows against every site and image exposed to development."""
     manifest = Path(manifest).resolve()
     data = json.loads(manifest.read_text())
@@ -71,8 +89,12 @@ def independent_holdout(manifest, exposed_manifests):
             raise ValueError("Real evaluation image is duplicated or was exposed to development")
         seen_pixels.add(pixels)
         seen_sources.update(identities)
-        pairs.append((str(image), str(mask)))
+        pairs.append(((str(image), str(mask)), site, whole_frame_absence(review, mask)))
     return pairs
+
+
+def independent_holdout(manifest, exposed_manifests):
+    return [pair for pair, _, _ in reviewed_holdout(manifest, exposed_manifests)]
 
 
 def merge(base_manifest,reviewed_manifest,output,max_real=128,max_fraction=.6,holdout_manifest=None):
@@ -216,6 +238,26 @@ def self_test():
             try: independent_holdout(holdout_manifest, (rm,))
             except ValueError as error: assert expected in str(error)
             else: raise AssertionError("Invalid holdout accepted")
+        negative = {**held, "real_world_review": {**held["real_world_review"],
+                     "whole_frame_absent_class_ids": [12, 13]}}
+        write_holdout(negative)
+        assert reviewed_holdout(holdout_manifest, (rm,))[0][2] == (12, 13)
+        for ids, expected in (([14], "contradicts"), ([23], "Invalid"),
+                              ([12, 12], "Invalid"), ([], "Invalid"), (None, "Invalid")):
+            write_holdout({**held, "real_world_review": {**held["real_world_review"],
+                           "whole_frame_absent_class_ids": ids}})
+            try: reviewed_holdout(holdout_manifest, (rm,))
+            except ValueError as error: assert expected in str(error)
+            else: raise AssertionError("Invalid absence record accepted")
+        for value in (0, IGNORE, 23):
+            Image.new("L", (32, 32), value).save(holdout_mask)
+            write_holdout({**negative, "real_world_review": {**negative["real_world_review"],
+                           "mask_sha256": digest(holdout_mask)}})
+            try: reviewed_holdout(holdout_manifest, (rm,))
+            except ValueError as error:
+                assert ("Invalid reviewed label IDs" if value == 23 else "foreground") in str(error)
+            else: raise AssertionError("Unreviewed mask accepted as a field negative")
+        shutil.copyfile(mask, holdout_mask)
         # Byte identity of the uncropped real training file must match an exported
         # evaluation crop when the crop retains the original SHA as provenance.
         linked = {**held, "real_world_review": {**held["real_world_review"],
